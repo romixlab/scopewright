@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
 - The Agent panel shows a tile per agent with its sign, and a card that goes on with the last one (AI-38).
 - An agent tile's tab shows the sign of its program (AI-25).
+- A Portwright's power reading is an input of the Record panel, with its volts and amperes as levels (REC-21).
 - Settings, Timeline: the spotlight on or off, its animation, the light's width and the card's update time (TL-365).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
@@ -76,6 +77,23 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- The Record panel lists every input by device, with a tick, a button, its state, format, length and size (REC-1).
+- Every input shows its level before and during a recording, on a scale with its unit (REC-2).
+- A line under the level says whether it is fine, too loud or too quiet, and what to do (REC-3).
+- Set up of an input holds its name, rate and bits, size a minute, tracks and technical details (REC-4, REC-5).
+- An input in trouble shows a line with what was lost and the button that helps (REC-6).
+- With no input the Record panel says what to plug in, or which privacy setting is in the way (REC-7).
+- From 720 points on the Record panel shows a large level and the set-up of the selected input (REC-8).
+- The Record panel sets a sound card's gain, mute, knob, input kind, +48 V, pad and note (REC-9, REC-10).
+- A sound card has its technical details, and lines for what harms a recording (REC-11, REC-12).
+- A sound card shows its level before a recording while the panel is open (REC-13).
+- `record.default_rate`: a sound card nobody has set records at 48 kHz or the nearest rate, with most bits (REC-14).
+- `session.inputs` gives agents each input's state, scale and rates, and its level without a recording (REC-15, REC-16, REC-17).
+- An input unplugged while it records goes on by itself on the same tracks when it comes back (REC-19).
+- A device on another port is offered as the input that is missing (REC-19).
+- A sound card on another port goes on with its tracks; with another format it gets new ones (REC-19).
+- Record an input, Record again on a track, Ctrl+R and a sound card's Record open the Record panel (REC-20).
+- Name, tick, format, tracks and set-up of an input stay with its device over restarts and projects (REC-22).
 - On a device's page, the browser's tab says "Scopewright" before the page's title and shows the app's icon (PLAT-6).
 - `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
@@ -84,6 +102,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The light of an agent's tab says if it is connected; the "connected" line above its terminal is gone (AI-30).
 - A call to approve shows at the bottom of an agent's tile; the terminal's first line stays in place (AI-29).
 - Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
+- Spectrograms start at their noise floor by default: noise is dark, also while recording; levels you set stay (TL-304).
 - The light on the item pointed at and its card show at once, without an animation (TL-365).
 - Lists, menus, pictures, links and exports call a track by the name on its lane (TL-7).
 - Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).
@@ -105,19 +124,26 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
+- The Record panel replaces Sources and the audio input panel; saved layouts open it in their place (REC-21).
 - On Wayland a busy or hidden OS window no longer slows the others: each runs on its own thread (PLAT-8).
 - A board whose API declares no short name gets its number as role: `b135b`, the second `b135b_2` (DEV-10).
 - A role may contain `_` (DEV-10).
-- With a device connected, the start page names it and offers to record from it or open it (PLAT-6).
+- With a device connected, the start page names it and offers to open it (PLAT-6).
 
 ### Fixed
 
 - An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; the web build does not (AI-25).
+- Markers show on the timeline, its ruler and its overview, with kind, name and author; a click goes there (TL-366).
+- Agents ask first before an input's wait ends or its format changes, as other projects may use it (AI-3).
+- A sound recording that ends in an error keeps what came before on its tape (DEV-19).
+- Settings of one device that do not read no longer hide those of the others (REC-22).
+- A waiting input reads as waiting, not recording, once a device is back on another port (REC-19).
+- An input's settings that could not be written once are written with the next change or at quit (REC-22).
 - A popped-out XY view plays smoothly while the timeline's window is hidden (PLAT-8, TL-262).
 - What an agent plays, selects or shows reaches a hidden timeline and its linked views too (AI-28).
 - An XY view, table or histogram in its own window follows a recording smoothly, without mouse movement (PLAT-8, TL-262).
 - A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
-- The Record page and the API view name such a part and what helps (DEV-5).
+- The Record panel and the API view name such a part and what helps (DEV-5).
 - A page's device that does not open is explained in full on the Devices page (PLAT-6).
 - The Devices panel no longer draws the product over the firmware of a device without a serial number (DEV-1).
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
@@ -181,6 +207,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
 - A comparison stays quick after a project it compares closes (PLAT-32).
+
+### Removed
+
+- The "Audio input…" button on the Devices page; a sound card's Record leads to the Record panel (REC-20).
 
 ## [0.35.0] - 2026-12-23
 

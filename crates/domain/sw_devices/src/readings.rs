@@ -3,6 +3,10 @@
 //! A sound card's endpoint and a stream of a device each implement [InputReadings]; `sw_commands` serves them as
 //! `session.inputs` and adds what only the session knows: the recording, and what happens when the device comes back.
 
+mod stream;
+
+pub use self::stream::{ReadingClock, Sent, StreamItem, StreamReadings, StreamTap, Told};
+
 use core::fmt;
 use sw_api::sw_session_api::{InputFormat, InputInfoOwned, SourceReadingOwned};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
@@ -17,8 +21,6 @@ pub trait InputReadings: Send + Sync {
     /// Its levels, one reading every `every`, until the stream is dropped. The first follower opens the input and the
     /// last one closes it; while it records, the readings come from the stream the recording opened. An input another
     /// program uses gives a reading that says so, or is taken from it with `take_over`.
-    // TODO(REC-13): a sound card's
-    // TODO(REC-15): a stream's of a device
     fn follow(&self, every: Millis<u32>, take_over: bool) -> BoxFuture<'_, Result<ItemStream<SourceReadingOwned>, ReadingsError>>;
 
     /// Sets what its next recordings record at, one of the choices [Self::info] tells.

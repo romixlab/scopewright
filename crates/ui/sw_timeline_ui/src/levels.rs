@@ -5,12 +5,16 @@ use eventfull_view::heatmap::{LevelSpan, LevelsShown};
 use sw_across::Across;
 use sw_settings::SpectrogramLevels;
 
+/// The least span of a spectrogram's colours by default: noise alone, some 13 dB from its floor to its top, stays dark,
+/// and a loud recording's signal, 40 dB over its noise, still takes the brightest colour. 60 dB would dim it.
+const LEAST_SPAN: LevelSpan = LevelSpan::new(40);
+
 /// The setting last given.
 #[derive(Default, PartialEq)]
 struct Given(SpectrogramLevels);
 
-/// Shows `levels` on the spectrogram lanes of the timelines that set none of their own; all until it is called. The
-/// window calls it each frame from the setting `timeline.spectrogram_levels`.
+/// Shows `levels` on the spectrogram lanes of the timelines that set none of their own; the default until it is
+/// called. The window calls it each frame from the setting `timeline.spectrogram_levels`.
 pub fn give_levels(ctx: &egui::Context, levels: SpectrogramLevels) {
     Across::of(ctx).give(Given(levels));
 }
@@ -25,4 +29,11 @@ pub(crate) fn given(ctx: &egui::Context) -> LevelsShown {
         SpectrogramLevels::Db90 => LevelsShown::Span(LevelSpan::new(90)),
         SpectrogramLevels::Db120 => LevelsShown::Span(LevelSpan::new(120)),
     }
+}
+
+/// The least span of the lanes' colours: [LEAST_SPAN] at the default setting; none at levels a person picked, which show
+/// as they are.
+pub(crate) fn least(ctx: &egui::Context) -> Option<LevelSpan> {
+    let default = Across::of(ctx).show(ctx, |Given(levels)| *levels == SpectrogramLevels::default());
+    default.then_some(LEAST_SPAN)
 }

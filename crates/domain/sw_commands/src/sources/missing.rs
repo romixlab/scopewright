@@ -13,8 +13,13 @@ use ww_api::prelude::MaxLen;
 /// What [streaming](super::streaming) leaves out and why, at most [MISSING_MAX].
 pub(crate) async fn missing(process: &Process, cx: &CallContext) -> Vec<MissingSourcesOwned> {
     let mut all = Vec::new();
+    let waiting = process.inputs.waiting();
     for (role, device) in process.devices.mounted() {
         let Some(hash) = api_hash(&device) else {
+            // a source that waits for its device is listed
+            if waiting.iter().any(|source| source.role.0.as_str() == role) {
+                continue;
+            }
             all.push(told(&role, None, MissingCause::NotConnected, "the device is not connected"));
             continue;
         };

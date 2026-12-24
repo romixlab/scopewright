@@ -140,6 +140,9 @@ pub struct InputRecording {
     pub lost: SessionSpan,
     /// Where the last gap starts; `None` without one.
     pub last_gap: Option<SessionTime>,
+    /// Whether it went on with new tracks after its device was away: the device that came back is another one, or its
+    /// rate, channels or bits differ.
+    pub is_split: bool,
 }
 
 /// What an input tells beside its row in `session.sources.list`.

@@ -3,24 +3,26 @@
 
 use crate::changes::Follower;
 use crate::edits::{text, time};
-use crate::record::{of_pw0, record};
+use crate::record::{of_pw0, record, sources};
 use crate::session::{cycle, name, refused};
 use crate::{AGENT, Bench};
 use core::num::NonZeroUsize;
 use futures_lite::{StreamExt, future};
+use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
+use sw_api_types::{ActorId, AnswerOwned, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
 use sw_session_api::{
-    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, Project as _, SESSIONS_MAX, Session as _, SessionError, Tapes as _,
-    Threads as _, UserItemKindOwned,
+    Change, ChangeKind, History as _, Inputs as _, PROJECT_COLOURS_MAX, Project as _, SESSIONS_MAX, Session as _, SessionError, Tapes as _,
+    Threads as _, UserItemKindOwned, WhenBack,
 };
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
 use wire_weaver::stream::Positioned;
 use wire_weaver::{CallContext, ConnectionId};
+use ww_api::prelude::MaxLen;
 use ww_si::Index;
 
 /// The person's second tab.
@@ -109,6 +111,26 @@ async fn a_stream_one_session_records_is_refused_to_another() {
     let c = session.new(&Bench::person(), name("bench C")).await.expect("room for one more");
     assert!(c != b && c != SESSION, "a new session");
     record(&bench, of_pw0(&["console[0].received"])).await.expect("A let it go");
+}
+
+/// Ending the wait of an unplugged input ends its recording, so an agent in B asks first where A records it (REC-19).
+#[tokio::test(start_paused = true)]
+async fn an_agent_asks_before_it_ends_the_wait_of_another_sessions_input() {
+    let bench = Bench::new();
+    record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+    let b = second(&bench).await;
+    bench.served.session().attach(&Bench::agent(), b).await.expect("an open session");
+    let served = bench.served.clone();
+    let asking = tokio::spawn(async move {
+        let source = sources("pw0", &["console[0].received"]).remove(0);
+        served.session().inputs().when_back(&Bench::agent(), source, WhenBack::Wait).await
+    });
+
+    let approval = bench.pending().await.remove(0);
+    assert_eq!(approval.path.as_str(), "session.inputs.when_back");
+    let no = AnswerOwned::Refuse { why: MaxLen::new("it records".to_owned()).expect("short") };
+    bench.served.actors().answer(&Bench::person(), approval.id, no).await.expect("answered");
+    assert!(asking.await.expect("the task ends").is_err(), "refused");
 }
 
 #[tokio::test(start_paused = true)]

@@ -310,7 +310,7 @@ fn sealed(bench: &Bench, run: RunId) -> (TrackId, u64) {
 
 /// Lets the session's work go on until its one spectrogram holds every time step of the first `samples` of its input
 /// and, once the input `ended`, its job is done; the spectrogram and its job.
-fn reaches(bench: &Bench, samples: u64, ended: bool) -> (SpectrogramInfo, JobInfoOwned) {
+pub(crate) fn reaches(bench: &Bench, samples: u64, ended: bool) -> (SpectrogramInfo, JobInfoOwned) {
     let served = bench.commands.clone().served();
     let cx = CallContext::local();
     let session = served.session();

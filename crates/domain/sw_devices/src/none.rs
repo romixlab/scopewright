@@ -31,7 +31,7 @@ impl HubPort for NoDevices {
         Box::pin(async { Err(PortError::UnknownDevice) })
     }
 
-    fn move_to<'a>(&'a self, _key: &'a str, _to: crate::Route) -> BoxFuture<'a, Result<(), PortError>> {
+    fn move_to<'a>(&'a self, _key: &'a str, _to: crate::port::Route) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async { Err(PortError::NotOpen) })
     }
 

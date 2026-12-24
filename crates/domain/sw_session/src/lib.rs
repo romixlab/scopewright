@@ -45,7 +45,7 @@ pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
-pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};
+pub use items::{ArgumentError, Editor, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers};
 pub use layout::ProjectLayoutError;
 pub use run::{DeviceTrack, Run, RunKind};
 pub use tape::{RUNS_MAX, Tape};

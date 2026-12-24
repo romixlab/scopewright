@@ -132,7 +132,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-17 Open API connects its device](features/dev/DEV-17-open-api-connects-its.md): Open API on a device not yet connected connects it and shows its API, instead of a Reconnect button.
 - ✅ [DEV-18 Discover the LAN on demand](features/dev/DEV-18-discover-the-lan-on.md): On Windows the app opens no network socket at start, so the firewall does not ask then.
 - 🚧 [DEV-19 Sound cards as devices](features/dev/DEV-19-sound-cards-as-devices.md): Each sound card capture endpoint is listed beside the hub's devices, so the generic view and agents read and set it like a device.
-- ✅ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it.
 - 📋 [DEV-22 Show a hidden tab's panel from its toast](features/dev/DEV-22-show-a-hidden-tab.md): "Show in audio0" opens a second panel when the role's panel is behind another tab of its tile.
 - ✅ [DEV-23 A quantity call refused by the B135B](features/dev/DEV-23-a-quantity-call-refused.md): `can[0].set_termination(On(120 Ω))` failed with ArgsDesFailed.
 - ✅ [DEV-24 Values as Rust expressions](features/dev/DEV-24-values-as-rust-expressions.md): Arguments, property values, sink items, answers and stream items read and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103).
@@ -149,28 +148,28 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Recording inputs (`REC`)
 
-- 📋 [REC-1 Record panel](features/rec/REC-1-record-panel.md): One panel lists every input, sound cards, ADCs, power channels and buses alike, each with its live level and its own record button.
-- 📋 [REC-2 Level before and during a recording](features/rec/REC-2-live-level.md): Each channel of an input shows its peak, average and held level, before and during a recording, on a scale with its unit.
-- 📋 [REC-3 Verdict on the level](features/rec/REC-3-level-verdict.md): A line under the level says whether it is fine, too loud or too quiet, and what to do about it.
-- 📋 [REC-4 Set up of an input](features/rec/REC-4-input-set-up.md): Set up holds what an input can be told before a recording: its name, its channels, its note and what its kind adds.
-- 📋 [REC-5 Tracks of an input in Set up](features/rec/REC-5-input-tracks.md): Set up chooses one track for all channels or a track each, and the tracks of the last recording or new ones.
-- 📋 [REC-6 Trouble comes up by itself](features/rec/REC-6-input-trouble.md): An input shows a line for each trouble with what was lost and the button that helps, and nothing while all is well.
-- 📋 [REC-7 Panel without an input](features/rec/REC-7-no-input.md): With no input the panel says what to plug in, what works on this system, or which privacy setting is in the way.
-- 📋 [REC-8 Wide Record panel](features/rec/REC-8-wide-record-panel.md): From 720 points of width the panel shows the list beside a large meter of the input selected in it.
-- 📋 [REC-9 Set up of a sound card](features/rec/REC-9-sound-card-set-up.md): A sound card adds its rate and bits and how its inputs are set on the device itself.
-- 📋 [REC-10 Gain and mute of a sound card](features/rec/REC-10-sound-card-gain.md): The gain in the computer and the mute of a sound card are set in the panel, before a recording and while listening.
-- 📋 [REC-11 Technical details of a sound card](features/rec/REC-11-sound-card-details.md): A fold holds what an engineer asks of a sound card: block, clock, counters, formats tried, driver and ids.
-- 📋 [REC-12 Trouble of a sound card](features/rec/REC-12-sound-card-trouble.md): A sound card adds lines for a thread that is not realtime, system effects, a shared clock and a quirk that applies.
-- 📋 [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card while it is visible and no other program uses the card, and lets it go after.
-- 📋 [REC-14 Rate and bits chosen by the app](features/rec/REC-14-default-format.md): A sound card nobody has set yet records at 48 kHz and the most bits it takes, afterwards at what was used last.
-- 📋 [REC-15 Level of ADCs, power channels and buses](features/rec/REC-15-stream-readings.md): The streams of a device give a level without a recording: a value with its unit, or items a second for a bus.
-- 📋 [REC-16 Levels over the command API](features/rec/REC-16-readings-commands.md): An agent reads the level of any input, as a stream or once over a time, without recording it.
-- 📋 [REC-17 Inputs described over the command API](features/rec/REC-17-input-format-command.md): A list tells each input's scale, state, users, rate choices and size a second, and a command sets the rate.
+- ✅ [REC-1 Record panel](features/rec/REC-1-record-panel.md): One panel lists every input, sound cards, ADCs, power channels and buses alike, each with its live level and its own record button.
+- ✅ [REC-2 Level before and during a recording](features/rec/REC-2-live-level.md): Each channel of an input shows its peak, average and held level, before and during a recording, on a scale with its unit.
+- ✅ [REC-3 Verdict on the level](features/rec/REC-3-level-verdict.md): A line under the level says whether it is fine, too loud or too quiet, and what to do about it.
+- ✅ [REC-4 Set up of an input](features/rec/REC-4-input-set-up.md): Set up holds what an input can be told before a recording: its name, its channels, its note and what its kind adds.
+- ✅ [REC-5 Tracks of an input in Set up](features/rec/REC-5-input-tracks.md): Set up chooses one track for all channels or a track each, and the tracks of the last recording or new ones.
+- ✅ [REC-6 Trouble comes up by itself](features/rec/REC-6-input-trouble.md): An input shows a line for each trouble with what was lost and the button that helps, and nothing while all is well.
+- ✅ [REC-7 Panel without an input](features/rec/REC-7-no-input.md): With no input the panel says what to plug in, what works on this system, or which privacy setting is in the way.
+- ✅ [REC-8 Wide Record panel](features/rec/REC-8-wide-record-panel.md): From 720 points of width the panel shows the list beside a large meter of the input selected in it.
+- ✅ [REC-9 Set up of a sound card](features/rec/REC-9-sound-card-set-up.md): A sound card adds its rate and bits and how its inputs are set on the device itself.
+- ✅ [REC-10 Gain and mute of a sound card](features/rec/REC-10-sound-card-gain.md): The gain in the computer and the mute of a sound card are set in the panel, before a recording and while listening.
+- ✅ [REC-11 Technical details of a sound card](features/rec/REC-11-sound-card-details.md): A fold holds what an engineer asks of a sound card: block, clock, counters, formats tried, driver and ids.
+- ✅ [REC-12 Trouble of a sound card](features/rec/REC-12-sound-card-trouble.md): A sound card adds lines for a thread that is not realtime, system effects, a shared clock and a quirk that applies.
+- ✅ [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card while it is visible and no other program uses the card, and lets it go after.
+- ✅ [REC-14 Rate and bits chosen by the app](features/rec/REC-14-default-format.md): A sound card nobody has set yet records at 48 kHz and the most bits it takes, afterwards at what was used last.
+- ✅ [REC-15 Level of ADCs, power channels and buses](features/rec/REC-15-stream-readings.md): The streams of a device give a level without a recording: a value with its unit, or items a second for a bus.
+- ✅ [REC-16 Levels over the command API](features/rec/REC-16-readings-commands.md): An agent reads the level of any input, as a stream or once over a time, without recording it.
+- ✅ [REC-17 Inputs described over the command API](features/rec/REC-17-input-format-command.md): A list tells each input's scale, state, users, rate choices and size a second, and a command sets the rate.
 - 📋 [REC-18 Channels to tracks for every source](features/rec/REC-18-tracks-of-every-source.md): An ADC with several channels records onto one track or a track each, on the same tracks or new ones, as a sound card does.
-- 📋 [REC-19 Recording goes on after an unplug](features/rec/REC-19-resume-after-unplug.md): An input unplugged while it records goes on by itself on the same tracks when it comes back, with the missing time marked.
-- 📋 [REC-20 Ways into the Record panel](features/rec/REC-20-ways-into-record.md): The start page, the bottom bar, a track's menu, the palette and the card on Devices open the panel at the right input.
-- 📋 [REC-21 One panel in place of two](features/rec/REC-21-one-record-panel.md): The Record panel replaces the Sources panel and the audio panel on the Devices page.
-- 📋 [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
+- ✅ [REC-19 Recording goes on after an unplug](features/rec/REC-19-resume-after-unplug.md): An input unplugged while it records goes on by itself on the same tracks when it comes back, with the missing time marked.
+- ✅ [REC-20 Ways into the Record panel](features/rec/REC-20-ways-into-record.md): The start page, the bottom bar, a track's menu, the palette and the card on Devices open the panel at the right input.
+- ✅ [REC-21 One panel in place of two](features/rec/REC-21-one-record-panel.md): The Record panel replaces the Sources panel and the audio panel on the Devices page.
+- ✅ [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
 
 ## Power (`PWR`)
 
@@ -205,7 +204,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-2 Button and switch events](features/tl/TL-2-button-and-switch-events.md): Button and switch events of a device on the timeline; a panel with the button, switch, USB hub and SWD.
 - ✅ [TL-3 Counted and reliable streams recorded](features/tl/TL-3-counted-and-reliable-streams.md): Counted and reliable streams are recorded, on wire_weaver's positioned items.
 - 🚧 [TL-4 Recording goes on when a device returns](features/tl/TL-4-recording-goes-on-when.md): A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
-- ✅ [TL-5 Record button](features/tl/TL-5-record-button.md): Start and stop a recording from the window, its sources picked from the Sources tree.
+- ✅ [TL-5 Record button](features/tl/TL-5-record-button.md): Start and stop a recording from the window, its inputs picked in the Record panel.
 - 📋 [TL-6 Device lanes show decoded values](features/tl/TL-6-device-lanes-show-decoded.md): A lane shows its items as text or hex until eventfull's timeline takes a decoder that a device's own API description built.
 - ✅ [TL-7 Reads of saved and opened projects](features/tl/TL-7-reads-of-a-closed.md): The reads of `capture` answer for every track of the open project, recorded now, saved or opened again, analyses' results too.
 - 🐛 [TL-8 Hub recording test times out under load](features/tl/TL-8-hub-recording-test-times.md): `ww_hub.rs`'s stamped-item test failed once with `a tape: DeadlineExceeded(Timeout)` while four crates' tests ran at once.
@@ -252,7 +251,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-272 Analysis views keep their project](features/tl/TL-272-analysis-views-keep-their.md): A table, histogram or XY view keeps reading its own project's track when another project comes to the front.
 - ✅ [TL-273 A later recording draws live](features/tl/TL-273-a-later-recording-draws.md): A stream recorded a second time in one session draws while it records, not only as a whole chunk at Stop.
 - ✅ [TL-274 Recording keeps its device](features/tl/TL-274-recording-keeps-its-device.md): A device stream's track keeps the device it was recorded from, with product, serial, label, firmware, port and route.
-- ✅ [TL-275 Each source records on its own](features/tl/TL-275-each-source-records-on.md): In the Sources tool a source starts or stops while others record; picking what to record is no longer one set fixed at Record.
+- ✅ [TL-275 Each source records on its own](features/tl/TL-275-each-source-records-on.md): In the Record panel a source starts or stops while others record; picking what to record is no longer one set fixed at Record.
 - ✅ [TL-276 Not recording between recordings](features/tl/TL-276-not-recording-between-recordings.md): Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits.
 - ✅ [TL-278 Analyses kept over a save and a reopen](features/tl/TL-278-analyses-kept-over-a-save.md): A Save As takes the computed analyses along, and a project closed and opened again in the same app draws and computes them.
 - ✅ [TL-279 Follow stays at a sound card's newest sample](features/tl/TL-279-follow-stays-at-a-sound-card-s-newest-sample.md): A sound card's lane stands at the session's time while it records, so follow shows its newest sample.
@@ -267,9 +266,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
-- ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
-- ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): A setting picks the levels spectrograms show unless a lane's menu sets its own; all by default.
+- ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): Spectrograms start their colours at the noise floor of their data; a setting or a lane's menu picks other levels.
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
 - ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
@@ -280,7 +278,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 - ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
+- 🐛 [TL-362 Live light goes out at Stop](features/tl/TL-362-live-light-after-stop.md): A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
 - ✅ [TL-365 Spotlight settings](features/tl/TL-365-spotlight-settings.md): Settings for the light on what the pointer is over; on or off, its animation, its width, the card's updates.
+- ✅ [TL-366 Markers on the timeline](features/tl/TL-366-markers-on-the-timeline.md): The project's markers show in a lane, on the ruler and in the overview, with kind, name and author; a click goes there.
 
 ## Decoding (`DEC`)
 
@@ -331,4 +331,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Dropped and superseded
 
+- ❌ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it. Superseded by REC-21.
 - ❌ [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale. Superseded by TL-330.
+- ❌ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The Record panel's level bars follow the signal at the screen's frame rate while the card records. Superseded by REC-2.

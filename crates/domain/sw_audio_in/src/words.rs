@@ -1,18 +1,14 @@
 //! Values in the panel's words.
 //!
 //! Rates and counts with their digits grouped, gains and drifts with a true minus, a
-//! take's length, periods in milliseconds, when the card was probed, a USB identity cut to its tail, and what the card's output says of each rate it took.
+//! take's length, periods in milliseconds, and when the card was probed.
 
-use crate::read::Card;
-use eventfull_audio_in::{Format, Gain, ProbeCause, Probed, Rate, SampleKind, SessionState};
+use eventfull_audio_in::{Format, Gain, ProbeCause, Probed, Rate, SampleKind};
 use exact_units::units::Frame;
 use exact_units::{Count, Nanos};
 
 /// The minus sign the panel writes: U+2212, as wide as the plus, not the hyphen.
 const MINUS: char = '\u{2212}';
-
-/// What stands for the part of a USB location path cut away.
-const CUT: char = '…';
 
 /// `n` with its digits in groups of three: `28 800 000`.
 // spirit-level: allow(exact-units-plain-number) the digits of any count, rate or index, grouped for reading
@@ -71,53 +67,6 @@ pub fn length(frames: Count<Frame, u64>, rate: Rate) -> String {
     let hundredths = frames.get().saturating_mul(100) / rate;
     let (minutes, rest) = (hundredths / 6_000, hundredths % 6_000);
     format!("{minutes}:{:02}.{:02}", rest / 100, rest % 100)
-}
-
-/// A USB identity cut to the tail of its location path: `usb:1397:0507@…USBROOT(0)-7`; as it is with no path, or one
-/// of a single part.
-pub fn usb_tail(identity: &str) -> String {
-    let Some((head, path)) = identity.split_once('@') else {
-        return identity.to_owned();
-    };
-    match path.rsplit_once('#') {
-        Some((_, tail)) => format!("{head}@{CUT}{tail}"),
-        None => identity.to_owned(),
-    }
-}
-
-/// What the card's other endpoints say of a rate it took.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RateNote {
-    /// Another endpoint of the device runs at this rate: the device keeps it.
-    OutputsRate,
-    /// Another endpoint of the device runs at another rate: the device may refuse this one while it does.
-    MayBeRefused,
-}
-
-impl RateNote {
-    /// Its words in the probe table.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::OutputsRate => "output's rate",
-            Self::MayBeRefused => "may be refused",
-        }
-    }
-}
-
-/// What the card's other endpoints, as its state reads them now, say of `rate`: `None` while none of them plays.
-pub fn rate_note(card: &Card, rate: Rate) -> Option<RateNote> {
-    let playing =
-        card.state.same_device.iter().filter(|other| {
-            other.sessions.iter().any(|session| matches!(session.state, SessionState::Active)) && other.shared_rate.is_some()
-        });
-    let rates: Vec<Rate> = playing.filter_map(|other| other.shared_rate).collect();
-    if rates.is_empty() {
-        None
-    } else if rates.contains(&rate) {
-        Some(RateNote::OutputsRate)
-    } else {
-        Some(RateNote::MayBeRefused)
-    }
 }
 
 /// A span in milliseconds, its decimals only where it has them: `10 ms`, `2.5 ms`.

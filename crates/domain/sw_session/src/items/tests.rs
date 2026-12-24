@@ -81,6 +81,21 @@ fn a_comment_and_a_marker_list_with_their_author_target_and_words() {
 }
 
 #[test]
+fn the_markers_to_draw_have_their_kind_author_and_place_and_no_comments() {
+    let mut tapes = tapes();
+    tapes.comment(by(ANNA), &[time(10)], "a spike", vec![]).expect("put");
+    let range = TimeRange { start: at(5), end: at(20) };
+    let marker = tapes.mark(by(AGENT), &TargetOwned::Range(range), "boot", MarkerKind::Flag).expect("put");
+    let shown = markers(tapes.captures());
+    let [boot] = shown.as_slice() else {
+        panic!("one marker: {shown:?}")
+    };
+    assert_eq!((boot.id, boot.kind, boot.name.as_str()), (marker.item, MarkerKind::Flag, "boot"));
+    assert_eq!(boot.author.as_ref().map(|(name, _)| name.as_str()), Some("agent"));
+    assert_eq!(boot.spots, [MarkSpot { range, track: None }]);
+}
+
+#[test]
 fn a_track_and_one_of_its_items_take_a_comment_while_the_tape_is_written_and_after() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = dir.path().join("bench.wwt");

@@ -1,5 +1,6 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
-//! time under the pointer there for a file dropped on it (FILE-3).
+//! time under the pointer there for a file dropped on it (FILE-3). What a click here or in a lane's menu asks of the app
+//! waits in egui's memory until the app takes it.
 
 use crate::ways::Ways;
 use egui::{RichText, TextStyle, TextWrapMode, WidgetText};
@@ -14,14 +15,14 @@ use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
 use sw_across::Across;
 use sw_api_types::ww_si::Nanos;
-use sw_api_types::{SessionId, SessionTime};
+use sw_api_types::{SessionId, SessionTime, SourceRefOwned};
 use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 
 /// What the panel is headed while the session has no track.
 pub const EMPTY_TITLE: &str = "No tracks yet";
 /// What the panel is headed while the session has no track and the demo loop plays over it.
 pub const DEMO_TITLE: &str = "Demo playing";
-/// Id of the empty timeline's action that shows what can be recorded.
+/// Id of the empty timeline's action that opens the Record panel.
 pub(crate) const RECORD_INPUT: &str = "timeline.record_input";
 /// Id of the empty timeline's action that opens the view of the connected device.
 pub(crate) const OPEN_DEVICE: &str = "timeline.open_device";
@@ -37,7 +38,7 @@ const DEMO: &str = "timeline.demo";
 /// What a click on the empty timeline asks of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// Show what can be recorded, for the person to tick; nothing records yet.
+    /// Open the Record panel, where an input is picked and recorded; nothing records yet (REC-20).
     Record,
     /// Show the view of the connected device.
     OpenDevice,
@@ -57,14 +58,31 @@ fn start_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::start")
 }
 
-/// What was clicked on an empty timeline of a session, for the app, which may draw another window.
-#[derive(Default)]
-struct Started(Option<(SessionId, Start)>);
+/// What a click on a timeline of a session asked, for the app, which may draw another window.
+struct Clicked<T>(Option<(SessionId, T)>);
+
+impl<T> Default for Clicked<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T: Send + 'static> Clicked<T> {
+    /// Keeps `what` for the app, over what an earlier click asked.
+    fn tell(ctx: &egui::Context, session: SessionId, what: T) {
+        Across::of(ctx).change(|Self(clicked)| *clicked = Some((session, what)));
+    }
+
+    /// Takes what was asked in a session that `is_own`.
+    fn take(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<T> {
+        Across::of(ctx).show(ctx, |Self(clicked)| clicked.take_if(|(session, _)| is_own(*session)).map(|(_, what)| what))
+    }
+}
 
 /// Gives the app the click on the start card of this frame, over the empty session `session`.
 pub(crate) fn tell_start(ctx: &egui::Context, session: SessionId) {
     if let Some(start) = ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten()) {
-        Across::of(ctx).change(|Started(started)| *started = Some((session, start)));
+        Clicked::tell(ctx, session, start);
     }
 }
 
@@ -77,7 +95,19 @@ fn time_id() -> egui::Id {
 /// What a click on an empty timeline asked since the last call, in any window, over a session that `is_own`; the app
 /// follows it.
 pub fn take_start(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<Start> {
-    Across::of(ctx).show(ctx, |Started(started)| started.take_if(|(session, _)| is_own(*session)).map(|(_, start)| start))
+    Clicked::take(ctx, is_own)
+}
+
+/// Asks the window of `session` to open the Record panel at `input`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn ask_to_record(ctx: &egui::Context, session: SessionId, input: SourceRefOwned) {
+    Clicked::tell(ctx, session, input);
+}
+
+/// The input whose Record panel a lane's menu asked for since the last call, in any window, in a session that `is_own`
+/// (REC-20); the app opens the panel at it and records nothing.
+pub fn take_record(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<SourceRefOwned> {
+    Clicked::take(ctx, is_own)
 }
 
 /// A timeline's lane area as last drawn, and the time along it.
@@ -135,16 +165,22 @@ fn no_lane<T>(_: T, _: Option<u16>) -> LaneSize {
     LaneSize { across: 0.0, tall_head: false, grows: false, default_across: 0.0 }
 }
 
-/// Where the lanes are in the timeline drawn in `rect` while it has none: what the arrangement leaves between the
-/// ruler, the heads and the edges, and the readout bar while the timeline shows its `own_bar`.
-pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&LayoutOwned, &Frame<'_>), own_bar: bool) -> egui::Rect {
+/// Where the lanes and the ruler are in the timeline drawn in `rect` while it has no lane: the lanes take what the
+/// arrangement leaves between the ruler, the heads and the edges, and the readout bar while the timeline shows its
+/// `own_bar`.
+pub(crate) fn lanes_and_ruler(
+    theme: &Theme,
+    rect: egui::Rect,
+    (layout, frame): (&LayoutOwned, &Frame<'_>),
+    own_bar: bool,
+) -> [egui::Rect; 2] {
     let mut sizes = window::sizes(theme, layout.arrangement.orientation);
     if !own_bar {
         sizes.readout = 0.0;
     }
     let lanes = Lanes::default();
     let by_view = |_: &str, _: Option<u16>| no_lane((), None);
-    let area = arrange::arrange(&Input {
+    let arranged = arrange::arrange(&Input {
         settings: layout.arrangement,
         ruler_style: layout.ruler_style,
         narrow_ruler: frame.narrow_ruler,
@@ -157,9 +193,9 @@ pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&Lay
         markers: !frame.markers.is_empty(),
         view: &by_view,
         hidden: arrange::HiddenRoom::default(),
-    })
-    .lanes_area();
-    egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1))
+    });
+    [arranged.lanes_area(), arranged.ruler]
+        .map(|area| egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1)))
 }
 
 /// Keeps the time at the edges of `area`, the lanes of `timeline`, for [time_at].
@@ -216,9 +252,9 @@ fn elsewhere(ui: &mut egui::Ui, area: egui::Rect) {
 }
 
 /// What will show in the empty timeline, and how it gets there.
-pub(crate) const TEXT: &str = "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while they are \
-                    recorded, and so does each act on hardware. Or open a project, import a file, or drop one here: its track \
-                    starts where you drop it.";
+pub(crate) const TEXT: &str = "Record an input, such as a microphone or a power channel: its track shows here while it records, and so does \
+                    each act on hardware. Or open a project, import a file, or drop one here: its track starts where you drop \
+                    it.";
 
 /// What Try the demo does.
 const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
@@ -230,7 +266,12 @@ const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
 };
 
 /// The ways to start: each action's id, its label and what a click does.
-pub(crate) const ACTIONS: [(&str, &str, &str); 4] = [
+pub(crate) const ACTIONS: [(&str, &str, &str); 5] = [
+    (
+        RECORD_INPUT,
+        "Record an input",
+        "Opens the Record panel: every input with its level. Nothing records until you press Record there",
+    ),
     (CONNECT, "Connect a device", "Shows the Devices page: pick a device the WireWeaver hub finds"),
     (OPEN_PROJECT, "Open a project", "Pick a project (.wwt) to open; Ctrl+O does the same"),
     (
@@ -391,4 +432,34 @@ fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), (parts,
         at.x += size.x + parts.gap.x;
     }
     clicked
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::{ACTIONS, RECORD_INPUT, ask_to_record, take_record};
+    use sw_across::Across;
+    use sw_api_types::{RoleOwned, SessionId, SourceRefOwned};
+    use ww_api::prelude::MaxLen;
+
+    #[test]
+    fn recording_an_input_is_the_first_way_to_start() {
+        assert_eq!(ACTIONS.first().map(|(id, label, _)| (*id, *label)), Some((RECORD_INPUT, "Record an input")));
+    }
+
+    #[test]
+    fn an_input_asked_for_in_another_window_is_taken_once() {
+        let input = SourceRefOwned {
+            role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
+            path: MaxLen::new("plug.current".to_owned()).expect("short"),
+        };
+        let ctx = egui::Context::default();
+        let (across, tile) = (Across::default(), egui::Context::default());
+        let _windows = [across.join(&ctx), across.join(&tile)];
+        let session = SessionId(3);
+        assert_eq!(take_record(&ctx, |_| true), None);
+        ask_to_record(&tile, session, input.clone());
+        assert_eq!(take_record(&ctx, |id| id != session), None, "it waits for the window of its session");
+        assert_eq!(take_record(&ctx, |id| id == session), Some(input));
+        assert_eq!(take_record(&ctx, |_| true), None);
+    }
 }

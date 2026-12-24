@@ -128,7 +128,7 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.manifest_timeout = 30  # default".to_owned(),
         "updates.stall_timeout = 30  # default".to_owned(),
         "start.demo_loop = true  # default".to_owned(),
-        r#"timeline.spectrogram_levels = "all"  # default"#.to_owned(),
+        r#"timeline.spectrogram_levels = "120 dB"  # default"#.to_owned(),
         "timeline.fold_lanes = true  # default".to_owned(),
         "timeline.folded_height = 22  # default".to_owned(),
         "timeline.spotlight = true  # default".to_owned(),
@@ -142,6 +142,11 @@ fn config_show_names_the_origin_of_each_value() {
         r#"exports.time = "relative"  # default"#.to_owned(),
         r#"exports.digits = "all"  # default"#.to_owned(),
         "exports.provenance = true  # default".to_owned(),
+        r#"record.default_rate = "48000 Hz"  # default"#.to_owned(),
+        r#"record.level_from = "-24 dB"  # default"#.to_owned(),
+        r#"record.level_to = "-6 dB"  # default"#.to_owned(),
+        r#"record.level_window = "30 s"  # default"#.to_owned(),
+        r#"record.level_hold = "3 s"  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -335,7 +340,7 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     h.set_size(egui::vec2(1100.0, 1500.0));
     h.state_mut().app_mut().open_settings("timeline");
     h.run_steps(4);
-    enter(&mut h, "all", "60 dB");
+    enter(&mut h, "120 dB", "60 dB");
     h.run_steps(4);
     assert_eq!(home.text(), "[timeline]\nspectrogram_levels = \"60 dB\"\n");
     // the window covers the lanes: its own Close, the topmost one

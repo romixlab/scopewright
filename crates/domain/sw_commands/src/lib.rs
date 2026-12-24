@@ -28,6 +28,8 @@ mod demo;
 mod demo_dongle;
 mod describe;
 mod devices;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk;
 mod edits;
 mod extent;
 mod extract;
@@ -46,6 +48,7 @@ mod host;
 mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
+mod keeper;
 mod latest;
 mod layouts;
 mod library;
@@ -82,6 +85,7 @@ mod saving;
 mod scripts;
 mod seats;
 mod session;
+mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
 mod similar;
@@ -89,6 +93,7 @@ mod similar;
 mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound_take;
+mod source_names;
 mod sources;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
@@ -126,6 +131,7 @@ pub use hand_over::{HandOver, HandOverError};
 pub use held_tasks::HeldTasks;
 pub use host::{Clock, Tasks};
 pub use hub::HubArea;
+pub use keeper::Keeper;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use links::LinkCard;
@@ -152,7 +158,7 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
-pub use sw_session::{PlayAsk, RunsExtent};
+pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use tasks::Threads;
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
@@ -438,9 +444,10 @@ impl Commands {
     /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to
     /// its store are asked to stop, and its file closes with its final index, each run on its tape. An untitled project
     /// with something in it spills to the untitled folder first. Waits for a save or a spill that runs, and for another
-    /// quit. What fails is logged.
+    /// quit. What is remembered of the devices and not in its file yet is written too. What fails is logged.
     pub fn quit(&self) {
         quitting::quit(&self.process);
+        self.process.keeper.write_rest();
     }
 
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
@@ -471,13 +478,11 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts, the saved I2C lists, how each source is recorded and how each agent's tile was started in
+    /// Keeps the saved layouts, the saved I2C lists, what is remembered of each device and how each agent's tile was started in
     /// `folders`, and confines an agent's layout files to its layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
-        if let Err(error) = self.process.take_layouts.keep_in(folders.sources()) {
-            marks::take_layouts_not_read(&error);
-        }
+        self.remember_in(folders.sources());
         self.process.agents.keep_in(folders.agents());
         self.process.agents.keep_projects_in(folders.projects());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
@@ -486,32 +491,6 @@ impl Commands {
     /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
     pub fn use_page_files(&self, files: Arc<dyn PageFiles>) {
         *locked(&self.process.page_files) = Some(files);
-    }
-
-    /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).
-    pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
-        *locked(&self.process.tape_settings) = settings;
-    }
-
-    /// Keeps the analyses' results in a save as `settings` say (TL-230): a result begun from now on is written into
-    /// the project or held in RAM by its kind's setting, and the next save of a project on disk keeps an unsaved one
-    /// the setting now saves.
-    pub fn use_analysis_settings(&self, settings: sw_settings::AnalysisSettings) {
-        *locked(&self.process.analysis) = settings;
-    }
-
-    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
-    pub fn use_export_settings(&self, settings: sw_settings::ExportsSettings) {
-        *locked(&self.process.exports) = settings;
-    }
-
-    /// Lets agents and tools read and write files as far as `settings` reach (AI-9).
-    pub fn use_agents_settings(&self, settings: sw_settings::AgentsSettings) {
-        let reach = sw_actors::Reach {
-            read_anywhere: settings.read_anywhere,
-            write_anywhere: settings.write_anywhere,
-        };
-        self.process.actors.set_reach(reach);
     }
 
     /// Lets a layout arrange the app shell through `arranger`: a save asks it for the arrangement, a load hands the

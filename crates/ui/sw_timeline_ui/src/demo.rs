@@ -568,7 +568,7 @@ impl Shown {
         let stopped = shown.transport_changed && self.stopped_since(before);
         ui.advance_cursor_after_rect(rect);
         let own_bar = self.timeline.own_bar();
-        let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
+        let [area, _] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), own_bar);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), pointer, area, self.layout.arrangement.orientation);
         let gap = Tokens::of_ui(ui).space.l;
         let bottoms = self

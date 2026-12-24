@@ -382,6 +382,11 @@ mod tests {
             "exports.time",
             "exports.digits",
             "exports.provenance",
+            "record.default_rate",
+            "record.level_from",
+            "record.level_to",
+            "record.level_window",
+            "record.level_hold",
         ];
         let sections = [
             "mcp",
@@ -401,6 +406,7 @@ mod tests {
             "start",
             "timeline",
             "exports",
+            "record",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

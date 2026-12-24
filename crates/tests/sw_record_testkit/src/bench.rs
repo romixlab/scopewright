@@ -9,11 +9,12 @@ use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TapeRun};
 use sw_api::sw_capture_api::{CaptureState, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
 use sw_api::sw_session_api::SourceInfoOwned;
-use sw_commands::{Clock as _, Commands, SettledTasks, SystemClock};
+use sw_commands::{Clock as _, Commands, Limits, SettledTasks, SystemClock};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
-use sw_fake_device::FakePortwright;
+use sw_fake_device::{FakeMeter, FakePortwright};
 use ww_api::prelude::MaxLen;
-use ww_si::Millis;
+use ww_si::units::Byte;
+use ww_si::{Count, Millis};
 
 /// The role of the sound card, a fake UMC202HD. Its input is the source `samples`.
 pub const SOUND: &str = "audio0";
@@ -42,6 +43,13 @@ pub fn source(role: &str, path: &str) -> SourceRefOwned {
 
 fn role(role: &str) -> RoleOwned {
     RoleOwned(MaxLen::new(role.to_owned()).expect("a short role"))
+}
+
+/// The clock, the person and the background work of a new session.
+fn started() -> (Arc<SystemClock>, Arc<Actors>, Arc<SettledTasks>) {
+    let clock = Arc::new(SystemClock::new());
+    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+    (clock, Arc::new(actors), Arc::new(SettledTasks::new()))
 }
 
 /// The person's session with a sound card, a power meter and a bus.
@@ -79,13 +87,30 @@ impl Bench {
     ///
     /// When the session refuses to start or to connect the card: the test cannot go on.
     pub fn with_card(card: FakeEndpoint) -> Self {
-        let clock = Arc::new(SystemClock::new());
-        let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let tasks = Arc::new(SettledTasks::new());
-        let commands = Commands::new(Arc::new(actors), clock, tasks.clone(), [1; 16]);
+        let (clock, actors, tasks) = started();
+        let commands = Commands::new(actors, clock, tasks.clone(), [1; 16]);
         let root = tempfile::tempdir().expect("a scratch folder");
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
+        Self::connected(card, commands, tasks, root)
+    }
 
+    /// [Self::with_card] whose project is on a disk with `free` left.
+    ///
+    /// # Panics
+    ///
+    /// When the session refuses to start or to connect the card: the test cannot go on.
+    pub fn on_disk_with(card: FakeEndpoint, free: Count<Byte, u64>) -> Self {
+        let (clock, actors, tasks) = started();
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let folders = sw_paths::Folders::under(root.path().to_owned());
+        let commands = Commands::on_files(actors, clock, tasks.clone(), folders, [1; 16], Limits::default());
+        let commands = commands.expect("the scratch folder takes a project");
+        commands.answer_disk_left(free);
+        Self::connected(card, commands, tasks, root)
+    }
+
+    /// The bench of `commands` with its three devices connected.
+    fn connected(card: FakeEndpoint, commands: Commands, tasks: Arc<SettledTasks>, root: tempfile::TempDir) -> Self {
         let sound = Arc::new(FakeInput::new(card.paced(FakePace::Stepped)));
         commands.use_hub(Arc::new(SoundPort::new(Arc::new(FakeHub::new()), sound.clone())));
         let (power, bus) = (Arc::new(FakePortwright::new()), Arc::new(FakePortwright::new()));
@@ -97,6 +122,15 @@ impl Bench {
         block_on(api.hub().bind(&api.cx(), role(SOUND), key)).expect("the card is found");
         block_on(api.hub().connect(&api.cx(), role(SOUND))).expect("the card connects");
         Self { api, commands, tasks, sound, power, bus, _root: root }
+    }
+
+    /// Connects a meter under `role`: two rails it measures, and its supply and limits, which are settings and states.
+    ///
+    /// # Panics
+    ///
+    /// When the role is taken.
+    pub fn connect_meter(&self, role: &str) {
+        self.commands.mount(role, Arc::new(FakeMeter::new())).expect("a role of its own");
     }
 
     /// Lets the sound card deliver its next `blocks` blocks of 10 ms, to whoever has its stream open.
