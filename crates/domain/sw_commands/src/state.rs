@@ -21,13 +21,13 @@ use sw_settings::{AnalysisSettings, Bytes};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
-use ww_si::{Index, Secs};
+use ww_si::{Index, Nanos, Secs};
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
 
-/// The least time between two calls of an analysis script over a run still recorded, in nanoseconds: a second.
-const SCRIPT_PAUSE_NS: i64 = 1_000_000_000;
+/// The least time between two calls of an analysis script over a run still recorded: a second.
+const SCRIPT_PAUSE: Nanos<i64> = Nanos::new(1_000_000_000);
 
 /// What the process counts across its sessions.
 #[derive(Default)]
@@ -282,7 +282,7 @@ impl Session {
             read_only: self.read_only(),
             compares: self.compares(),
             colour,
-            zero: ww_si::Nanos::new(zero.0),
+            zero: Nanos::new(zero.0),
         }
     }
 
@@ -474,8 +474,8 @@ impl Host for Session {
     }
 
     fn pause(&self) -> wire_weaver::call::BoxFuture<'static, ()> {
-        let until = self.clock.now().raw().saturating_add(SCRIPT_PAUSE_NS);
-        self.clock.sleep_until(sw_api_types::SessionTime::new(ww_si::Nanos::new(until)))
+        let until = self.clock.now().raw().saturating_add(SCRIPT_PAUSE.get());
+        self.clock.sleep_until(sw_api_types::SessionTime::new(Nanos::new(until)))
     }
 
     fn job_ended(session: &Arc<Self>, actor: ActorId) {

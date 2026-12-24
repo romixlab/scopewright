@@ -19,9 +19,9 @@ use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
 use ww_api::prelude::*;
-use ww_si::Count;
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Item;
+use ww_si::{Count, Nanos, Permille};
 use ww_tape::summary::{SeriesStats, SeriesSummarySpec};
 use ww_tape::{
     ClockNum, DimensionOwned, Element, ElementDesc, Ends, EventsDef, GridDefOwned, ItemsOwned, Magnitude, TrackDefOwned, TrackKey,
@@ -41,10 +41,12 @@ const HOLDS: &str = "script.holds";
 const LABEL_MAX: usize = 128;
 /// Most grids of time the values of one track lie on.
 const GRIDS_MAX: usize = 100_000;
-/// The period of a series of one value, in ns.
-const PERIOD_ALONE: i64 = 1_000_000;
-/// How far off its place on the grid a value may lie, as a part of the period.
-const PERIOD_PARTS: i64 = 1000;
+/// The period of a series of one value or none.
+const PERIOD_ALONE: Nanos<i64> = Nanos::new(1_000_000);
+/// How far off its place on the grid a value may lie, of the period.
+const PLACE_OFF_MAX: Permille<i64> = Permille::new(1);
+/// The [Permille] of a whole.
+const WHOLE: Permille<i64> = Permille::new(1000);
 /// Values handed to the store at once.
 const BATCH: usize = 1 << 14;
 /// A summary node at level 0 holds 2^this values.
@@ -239,7 +241,7 @@ impl Writing<'_> {
                 let unit = (!unit.is_empty()).then(|| unit_of(unit));
                 let grid = GridDefOwned {
                     channels: UNib32(1),
-                    period: PERIOD_DEFAULT,
+                    period: whole_ns(PERIOD_ALONE),
                     scale: Magnitude::ONE,
                     summaries: Some(SeriesSummarySpec {
                         base_shift: BASE_SHIFT,
@@ -288,12 +290,12 @@ impl Writing<'_> {
         let (period, grids) = even(&points).map_or_else(
             || {
                 let period = smallest_distance(&points);
-                (Ratio64::new(period.unsigned_abs(), 1), grids(&points, period))
+                (whole_ns(period), grids(&points, period))
             },
-            |period| (Some(period), core::iter::once(0..points.len()).collect()),
+            |period| (period, core::iter::once(0..points.len()).collect()),
         );
         if let TrackKindOwned::Series(grid) = &mut def.kind {
-            grid.period = period.unwrap_or(PERIOD_DEFAULT);
+            grid.period = period;
         }
         if grids.len() > GRIDS_MAX {
             return Err(Unwritten::Uneven { track: def.label.clone() });
@@ -345,11 +347,15 @@ impl Writing<'_> {
     }
 }
 
-/// The period of a series of one value or none.
-const PERIOD_DEFAULT: Ratio64 = match Ratio64::new(PERIOD_ALONE.unsigned_abs(), 1) {
-    Some(period) => period,
-    None => panic!("PERIOD_ALONE over 1 is a ratio"),
-};
+/// `period` as a grid of time holds it, in ns; one below a ns is a ns, the least distance of two ticks.
+fn whole_ns(period: Nanos<i64>) -> Ratio64 {
+    u64::try_from(period.get()).ok().and_then(Ratio64::int).unwrap_or(Ratio64::ONE)
+}
+
+/// How far off its place a value on a grid of `period` ns may lie, in ns.
+fn off_max(period: i128) -> i128 {
+    period * i128::from(PLACE_OFF_MAX.get()) / i128::from(WHOLE.get())
+}
 
 /// `points` in order of their ticks, the last one of each tick.
 fn in_order(mut points: Vec<(i64, f64)>) -> Vec<(i64, f64)> {
@@ -373,7 +379,7 @@ fn even(points: &[(i64, f64)]) -> Option<Ratio64> {
     if steps < 1 || whole < steps {
         return None;
     }
-    let off_max = (whole / steps / i128::from(PERIOD_PARTS)).max(1);
+    let off_max = off_max(whole / steps).max(1);
     let on_its_place = |(at, (tick, _)): (i128, &(i64, f64))| {
         let place = i128::from(*first) + at * whole / steps;
         (i128::from(*tick) - place).abs() <= off_max
@@ -383,25 +389,25 @@ fn even(points: &[(i64, f64)]) -> Option<Ratio64> {
 }
 
 /// The smallest distance of two of `points`, which are in order and each at a tick of its own.
-fn smallest_distance(points: &[(i64, f64)]) -> i64 {
+fn smallest_distance(points: &[(i64, f64)]) -> Nanos<i64> {
     let pairs = points.iter().zip(points.iter().skip(1));
     let distances = pairs.map(|((one, _), (next, _))| next.saturating_sub(*one));
-    distances.min().unwrap_or(PERIOD_ALONE).max(1)
+    distances.min().map_or(PERIOD_ALONE, |least| Nanos::new(least.max(1)))
 }
 
-/// The stretches of `points` that lie on a grid of `period` each, no point further off its place than the
-/// [PERIOD_PARTS]th part of the period.
+/// The stretches of `points` that lie on a grid of `period` each, no point further off its place than
+/// [PLACE_OFF_MAX] of the period.
 ///
 /// No two points are nearer than the period, so one that is off its place is past it, and a new grid begins more than a
 /// period after the last place, as the store asks.
-fn grids(points: &[(i64, f64)], period: i64) -> Vec<core::ops::Range<usize>> {
-    let off_max = period / PERIOD_PARTS;
+fn grids(points: &[(i64, f64)], period: Nanos<i64>) -> Vec<core::ops::Range<usize>> {
+    let off_max = off_max(period.get().into());
     let mut grids: Vec<core::ops::Range<usize>> = Vec::new();
     let mut place = 0_i64;
     for (at, (tick, _)) in points.iter().enumerate() {
-        place = place.saturating_add(period);
+        place = place.saturating_add(period.get());
         match grids.last_mut() {
-            Some(grid) if tick.saturating_sub(place).saturating_abs() <= off_max => grid.end = at + 1,
+            Some(grid) if i128::from(tick.saturating_sub(place).saturating_abs()) <= off_max => grid.end = at + 1,
             _ => {
                 place = *tick;
                 grids.push(at..at + 1);
@@ -503,8 +509,8 @@ mod tests {
     #[test]
     fn values_at_an_even_pace_make_one_grid() {
         let points = at(&[100, 200, 300, 400]);
-        assert_eq!(smallest_distance(&points), 100, "their distance");
-        assert_eq!(grids(&points, 100), [0..4], "one grid");
+        assert_eq!(smallest_distance(&points), Nanos::new(100), "their distance");
+        assert_eq!(grids(&points, Nanos::new(100)), [0..4], "one grid");
     }
 
     #[test]
@@ -533,6 +539,6 @@ mod tests {
 
     #[test]
     fn one_value_has_a_period() {
-        assert_eq!(smallest_distance(&at(&[7])), 1_000_000, "a millisecond");
+        assert_eq!(smallest_distance(&at(&[7])), Nanos::new(1_000_000), "a millisecond");
     }
 }
