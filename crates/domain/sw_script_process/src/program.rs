@@ -157,11 +157,7 @@ impl Run<'_> {
                 let stream = self.host.open(&path, &read_args(args)?)?.0;
                 AnswerOwned::Opened { stream }
             }
-            AskOwned::Next { stream, until } => match self.host.next(StreamId(stream), until.map(SessionTime::new))? {
-                Next::Item(item) => AnswerOwned::Item { item: Some(flat(&item)?) },
-                Next::TimedOut => AnswerOwned::Item { item: None },
-                Next::Ended => AnswerOwned::Ended,
-            },
+            AskOwned::Next { stream, until } => next_answer(self.host.next(StreamId(stream), until.map(SessionTime::new))?)?,
             AskOwned::Now => AnswerOwned::Time { now: nanos(self.host.now()) },
             AskOwned::SleepUntil { until } => {
                 self.host.sleep_until(SessionTime::new(until))?;
@@ -179,4 +175,13 @@ impl Run<'_> {
             }
         })
     }
+}
+
+/// What the script reads for what its stream gave.
+fn next_answer(next: Next) -> Result<AnswerOwned, NoAnswer> {
+    Ok(match next {
+        Next::Item(item) => AnswerOwned::Item { item: Some(flat(&item)?) },
+        Next::TimedOut => AnswerOwned::Item { item: None },
+        Next::Ended => AnswerOwned::Ended,
+    })
 }
