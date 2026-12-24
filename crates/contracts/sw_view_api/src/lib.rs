@@ -102,6 +102,11 @@ pub enum StretchJump {
     Next,
     /// At the session's start.
     Start,
+    /// At the nearest start or end of any one lane's recording before it, the others recording on or not; before the
+    /// first one, at the session's start.
+    PreviousOnAnyLane,
+    /// At the nearest start or end of any one lane's recording after it.
+    NextOnAnyLane,
 }
 
 /// The number of a link, unique in its session and never given twice.

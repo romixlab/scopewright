@@ -111,7 +111,7 @@ fn drag(h: &mut App, line: &[Pos2]) {
 fn lasso(h: &mut App, area: Rect) {
     h.key_press_modifiers(Modifiers::CTRL | Modifiers::SHIFT, Key::L);
     h.run_steps(2);
-    assert!(ve_picture::lasso_armed(&h.ctx), "the key arms it");
+    assert!(ve_picture::armed_tool(&h.ctx).is_some(), "the key arms it");
     drag(
         h,
         &[

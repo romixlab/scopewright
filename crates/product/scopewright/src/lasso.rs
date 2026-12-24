@@ -11,7 +11,7 @@ use sw_agent::TileId;
 use sw_api::sw_api_types::{SessionId, TargetOwned};
 use sw_api::sw_view_api::LinkId;
 use sw_commands::Commands;
-use ve_picture::{Outline, Place};
+use ve_picture::{Arm, Drawing, Drawn, Ended, Outline, Place, Tool};
 use ve_theme::{Tip, UiExt as _};
 use ww_si::{Count, units};
 
@@ -94,10 +94,8 @@ pub(crate) struct Board {
     refused: Option<(WindowId, String)>,
     /// The lasso just drawn, with its window, until the app takes it up.
     drawn: Option<(WindowId, Outline)>,
-    /// Counts how often the person asked to draw; every window lets them.
-    armed: u64,
-    /// The one of those that is over: the lasso was drawn or given up in one window.
-    over: u64,
+    /// The armed lasso, one for all windows.
+    drawing: Drawing,
 }
 
 /// Runs `with` on the board of the app of `ctx`.
@@ -117,30 +115,22 @@ pub(crate) fn use_commands(ctx: &Context, commands: Commands) {
 
 /// Lets the person draw a lasso, in any window.
 pub(crate) fn arm(ctx: &Context) {
-    with_board(ctx, |board| board.armed += 1);
-    Across::of(ctx).wake_all();
+    ve_picture::arm_tool(ctx, Arm::new(Tool::Lasso, HINT));
 }
 
-/// Lets the person draw in the window of `ctx` while they can in every one, and takes the lasso drawn there. Called at the
-/// start of each window's frame.
+/// Makes the window of `ctx` one of those that share the armed lasso, and takes the lasso drawn there. Called at the start
+/// of each window's frame.
 pub(crate) fn follow_drawing(ctx: &Context) {
-    let drawn = ve_picture::lasso_drawn(ctx).map(|outline| (WindowId::at(ctx, outline.window), outline));
-    let (armed, over) = with_board(ctx, |board| {
-        if drawn.is_some() {
-            board.drawn = drawn;
-        }
-        (board.armed, board.over)
-    });
-    let here = ctx.data_mut(|data| core::mem::replace(data.get_temp_mut_or_default::<u64>(Id::new("sw.lasso.armed")), armed));
-    match (ve_picture::lasso_armed(ctx), over == armed) {
-        (_, false) if here != armed => ve_picture::arm_lasso(ctx, HINT),
-        (true, true) => ve_picture::cancel_lasso(ctx),
-        // it was drawn or given up here
-        (false, false) => {
-            with_board(ctx, |board| board.over = armed);
-            Across::of(ctx).wake_all();
-        }
-        (true, false) | (false, true) => {}
+    let joined = Id::new("sw.lasso.joined");
+    if !ctx.data_mut(|data| core::mem::replace(data.get_temp_mut_or_default::<bool>(joined), true)) {
+        let (across, here) = (Across::of(ctx), WindowId::of(ctx));
+        let drawing = with_board(ctx, |board| board.drawing.clone());
+        drawing.join(ctx, move || across.wake_window(here));
+    }
+    if let Some(Ended::Drawn(Drawn { outline, .. })) = ve_picture::tool_ended(ctx) {
+        let drawn = (WindowId::at(ctx, outline.window), outline);
+        with_board(ctx, |board| board.drawn = Some(drawn));
+        Across::of(ctx).wake_all();
     }
 }
 
@@ -387,4 +377,41 @@ fn answers(ui: &mut Ui, question: &Question) -> Option<Answer> {
         ui.muted_label(format!("Not given: {why}"));
     }
     answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{PointerButton, Pos2, RawInput, pos2};
+
+    /// A frame of the window `ctx` that gets `events`.
+    fn frame(ctx: &Context, events: Vec<Event>) {
+        let mut drawn = ctx.run_ui(RawInput { events, ..RawInput::default() }, |ui| follow_drawing(ui.ctx()));
+        drawn.textures_delta.clear();
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+        Event::PointerButton { pos, button, pressed, modifiers }
+    }
+
+    #[test]
+    fn a_lasso_armed_in_one_window_is_drawn_in_another() {
+        let across = Across::default();
+        let [main, other] = [Context::default(), Context::default()];
+        let _joined = [&main, &other].map(|ctx| across.join(ctx));
+        frame(&main, Vec::new());
+        frame(&other, Vec::new());
+
+        arm(&main);
+        assert!(ve_picture::armed_tool(&other).is_some(), "each window lets the person draw");
+        let corners = [pos2(10.0, 10.0), pos2(90.0, 10.0), pos2(90.0, 90.0), pos2(10.0, 90.0)];
+        frame(&other, vec![button(corners[0], true)]);
+        frame(&other, corners.map(Event::PointerMoved).to_vec());
+        frame(&other, vec![button(corners[3], false)]);
+
+        let (window, _) = take_drawn(&main).expect("the app takes it up");
+        assert_eq!(window, WindowId::of(&other), "with the window it was drawn in");
+        assert!(ve_picture::armed_tool(&main).is_none(), "it is over in each window");
+    }
 }

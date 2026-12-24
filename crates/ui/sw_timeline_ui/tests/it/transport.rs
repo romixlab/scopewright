@@ -196,6 +196,9 @@ fn the_jumps_go_to_the_recordings_ends() {
 
     press(&mut h, NEXT);
     assert!(playhead(&h) >= RECORDED_NS, "the jump forward ends at the end: {}", playhead(&h));
+    button(&h, BACK).click_modifiers(egui::Modifiers::COMMAND);
+    h.run_steps(3);
+    assert_eq!(playhead(&h), start, "Ctrl+click goes to the session's start");
 }
 
 /// On a page not shown the timeline plays on, and the bar's buttons reach it.
@@ -265,4 +268,26 @@ fn play_from_before_a_lane_plays_into_it() {
     clock.step(FloatSecs::of(0.2));
     h.run_steps(4);
     assert!(h.state().panel.plays(), "the file's lane plays: {}", playhead(&h));
+}
+
+/// The jumps say what a click, one with Shift and one with Ctrl do, and with which keys (TL-356).
+#[test]
+fn the_jumps_say_what_each_click_does() {
+    let (_bench, mut h) = recording(&ManualPlayClock::new());
+    h.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+    put_playhead(&mut h);
+    for (name, coarse, fine, rewinds) in [
+        (BACK, "Click: back to", "Ctrl+Shift+[", 1),
+        (NEXT, "Click: on to", "Ctrl+Shift+]", 0),
+    ] {
+        let at = button(&h, name).rect().center();
+        h.hover_at(at);
+        h.run_steps(40);
+        assert!(h.query_by_label_contains(coarse).is_some(), "{name}: a click");
+        let on_lane = h.query_by_label_contains("Shift+Click: to the nearest start or end on any one lane");
+        assert!(on_lane.is_some(), "{name}: one with Shift");
+        assert!(h.query_by_label_contains(fine).is_some(), "{name}: its key");
+        let rewind = h.query_all_by_label_contains("Ctrl+Click: to the session's start");
+        assert_eq!(rewind.count(), rewinds, "{name}: one with Ctrl");
+    }
 }

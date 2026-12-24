@@ -156,6 +156,11 @@ impl Desk {
         self.h.run_steps(2);
     }
 
+    fn ctrl_shift(&mut self, key: Key) {
+        self.h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, key);
+        self.h.run_steps(2);
+    }
+
     /// Asks for a jump as an agent does, and gives the timeline the frames to take it.
     fn jump(&mut self, to: StretchJump) -> i64 {
         let served = self.bench.commands.clone().served();
@@ -305,4 +310,10 @@ fn the_jumps_go_from_edge_to_edge() {
     }
     assert_eq!(desk.seen().playhead_ns, start, "repeated, it ends at the session's start");
     assert_eq!(desk.jump(StretchJump::Previous), start, "there is nothing before it");
+    is_near(desk.jump(StretchJump::NextOnAnyLane), EDGES[1]);
+    desk.ctrl_shift(Key::CloseBracket);
+    is_near(desk.seen().playhead_ns, EDGES[2]);
+    is_near(desk.jump(StretchJump::PreviousOnAnyLane), EDGES[1]);
+    desk.ctrl_shift(Key::OpenBracket);
+    assert_eq!(desk.seen().playhead_ns, start);
 }
