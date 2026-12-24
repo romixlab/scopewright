@@ -34,8 +34,11 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         self.process.actors.me(connection(cx)).map_err(CallError::Api)
     }
 
-    async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<ActorInfoOwned>, ACTORS_MAX>, Error> {
-        Ok(first(self.process.actors.list()))
+    async fn list(&self, cx: &CallContext) -> Result<MaxLen<Vec<ActorInfoOwned>, ACTORS_MAX>, Error> {
+        let seen = self.process.actors.seen_by(connection(cx));
+        let mut actors = self.process.actors.list();
+        actors.retain(|actor| seen.has(actor.id));
+        Ok(first(actors))
     }
 
     async fn policy(&self, _cx: &CallContext) -> Result<PolicyOwned, Error> {
@@ -46,8 +49,11 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         self.process.actors.set_policy(connection(cx), policy).map_err(CallError::Api)
     }
 
-    async fn grants(&self, _cx: &CallContext) -> Result<MaxLen<Vec<GrantOwned>, GRANTS_MAX>, Error> {
-        Ok(first(self.process.actors.grants(self.process.clock.now())))
+    async fn grants(&self, cx: &CallContext) -> Result<MaxLen<Vec<GrantOwned>, GRANTS_MAX>, Error> {
+        let seen = self.process.actors.seen_by(connection(cx));
+        let mut grants = self.process.actors.grants(self.process.clock.now());
+        grants.retain(|grant| seen.has(grant.spec.actor));
+        Ok(first(grants))
     }
 
     async fn grant(&self, cx: &CallContext, spec: GrantSpecOwned) -> Result<GrantId, CallError<ActorsError>> {
@@ -59,8 +65,11 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         self.process.actors.revoke(connection(cx), grant).map_err(CallError::Api)
     }
 
-    async fn approvals(&self, _cx: &CallContext, filter: ApprovalFilter) -> Result<MaxLen<Vec<ApprovalOwned>, APPROVALS_MAX>, Error> {
-        Ok(first(self.process.actors.approvals(filter, self.process.clock.now())))
+    async fn approvals(&self, cx: &CallContext, filter: ApprovalFilter) -> Result<MaxLen<Vec<ApprovalOwned>, APPROVALS_MAX>, Error> {
+        let seen = self.process.actors.seen_by(connection(cx));
+        let mut approvals = self.process.actors.approvals(filter, self.process.clock.now());
+        approvals.retain(|approval| seen.has(approval.actor));
+        Ok(first(approvals))
     }
 
     async fn answer(&self, cx: &CallContext, approval: ApprovalId, answer: AnswerOwned) -> Result<(), CallError<ActorsError>> {

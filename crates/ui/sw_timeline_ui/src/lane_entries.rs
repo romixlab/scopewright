@@ -1,9 +1,21 @@
 //! How a lane's menu draws what `sw_jobs::offers` lists (TL-317): the analyses and operators as tiles with a picture,
 //! those for the other kind of lane folded away, and a result's own settings under its name: a slider for sizes and
 //! times, a row of choices for the rest. In the selection's menu every entry is a line of text ([plain]).
+//!
+//! The lane of a recorded input also offers to record it again (REC-20): the entry opens the Record panel at the input
+//! and starts nothing.
 
-use eventfull_timeline::widget::{LaneAction, LaneActionControl, LaneActionGroup, LaneInput, LanePicture};
+use crate::hints;
+use eventfull_timeline::widget::{
+    LaneAction, LaneActionChosen, LaneActionControl, LaneActionGroup, LaneActions, LaneInput, LanePicture,
+};
+use sw_api_types::{RoleOwned, SourceRefOwned};
+use sw_capture::DEVICE_DIMENSION;
+use sw_capture::eventfull_store::describe::Described;
+use sw_capture::eventfull_store::{LaneTrack, Store};
+use sw_commands::Commands;
 use sw_jobs::{ANALYSE, OPERATORS, Offer};
+use ww_api::prelude::MaxLen;
 
 /// The settings of many ordered values, by the submenu that lists them: a slider each. "Window" is a rate's: a
 /// spectrogram's window function is a choice of three pictures.
@@ -22,6 +34,84 @@ const CHANNEL: &str = "Channel";
 const CHANNELS_IN_ROW: usize = 6;
 /// The submenu of the user's own presets, whose names have any length: a list that unfolds.
 const PRESETS: &str = "Presets";
+
+/// The id of the entry that opens the Record panel at a lane's input.
+const RECORD_AGAIN: &str = "record.again";
+/// The dimension that names the bus a track's items are of.
+const BUS_DIMENSION: &str = "bus";
+/// The path of a sound card's one stream.
+const SOUND_PATH: &str = "samples";
+
+/// The entries of `rest` in a lane's menu, before them "Record again" on the lane of an input the session of `commands`
+/// recorded.
+pub(crate) fn offered_again(commands: Commands, rest: LaneActions) -> LaneActions {
+    Box::new(move |lane| {
+        let input = input_of(commands.captures().store(), lane);
+        let mut entries: Vec<LaneAction> = input.map(|input| again(&input, lane)).into_iter().collect();
+        entries.extend(rest(lane));
+        entries
+    })
+}
+
+/// Follows the entry `chosen` in a lane's menu when it is "Record again": asks the window `ctx` draws for the Record
+/// panel at the lane's input. Whether it was that entry.
+pub(crate) fn chosen_again(ctx: &egui::Context, commands: &Commands, chosen: &LaneActionChosen) -> bool {
+    if chosen.id != RECORD_AGAIN {
+        return false;
+    }
+    match input_of(commands.captures().store(), chosen.track) {
+        Some(input) => hints::ask_to_record(ctx, input),
+        None => sw_panels::notice::raise(ctx, "Record did not open", "the lane no longer says which input it is of"),
+    }
+    true
+}
+
+/// The entry that opens the Record panel at `input`, the one `lane` was recorded from.
+fn again(input: &SourceRefOwned, lane: LaneTrack) -> LaneAction {
+    let (role, path) = (input.role.0.as_str(), input.path.as_str());
+    LaneAction {
+        id: RECORD_AGAIN.to_owned(),
+        label: "Record again".to_owned(),
+        hover: format!("Opens the Record panel at {role} {path}. Nothing records until you press Record there"),
+        off: lane
+            .project
+            .map(|_| "The lane is of a compared project: its inputs are recorded in its own window".to_owned()),
+        ..LaneAction::default()
+    }
+}
+
+/// The input `lane` in `store` was recorded from, by its newest run that names one; `None` for an imported file, a result
+/// and every other lane of no input.
+fn input_of(store: &Store, lane: LaneTrack) -> Option<SourceRefOwned> {
+    let runs = lane.run.map_or_else(|| sw_jobs::runs_over(store, lane.track), |run| vec![run]);
+    runs.into_iter().rev().find_map(|run| {
+        let described = store.described(run).ok()?;
+        device_input(&described, lane).or_else(|| sound_input(&described, lane))
+    })
+}
+
+/// The stream or the bus of a device the track of `lane` holds, as the run `described` says.
+fn device_input(described: &Described, lane: LaneTrack) -> Option<SourceRefOwned> {
+    let def = described.track_by_id(lane.track)?;
+    let named = |name: &str| def.dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| dimension.value.as_str());
+    // a bus's track goes by the bus, a stream's by its label
+    source(named(DEVICE_DIMENSION)?, named(BUS_DIMENSION).unwrap_or(def.label.as_str()))
+}
+
+/// The sound card's input the track of `lane` is a take of, as the run `described` says.
+fn sound_input(described: &Described, lane: LaneTrack) -> Option<SourceRefOwned> {
+    described.track_by_id(lane.track)?;
+    let take = sw_sound::TakeName::of(&sw_sound::source_of(described.run.as_ref()?)?)?;
+    source(&take.role, SOUND_PATH)
+}
+
+/// The source `path` of the device under `role`; `None` for a name longer than any source has.
+fn source(role: &str, path: &str) -> Option<SourceRefOwned> {
+    Some(SourceRefOwned {
+        role: RoleOwned(MaxLen::new(role.to_owned()).ok()?),
+        path: MaxLen::new(path.to_owned()).ok()?,
+    })
+}
 
 /// `offer` as an entry of the selection's menu, in the submenus it names.
 pub(crate) fn plain(offer: Offer) -> LaneAction {
@@ -156,6 +246,18 @@ mod tests {
         (1..=n)
             .map(|at| offer(&format!("spectrogram.channel.{}", at - 1), &["Channel"], &format!("Channel {at}")))
             .collect()
+    }
+
+    #[test]
+    fn record_again_names_its_input_and_is_off_on_a_compared_lane() {
+        let input = source("pw0", "plug.current").expect("short");
+        let own = LaneTrack::of(sw_api_types::TrackId(1));
+        let entry = again(&input, own);
+        assert_eq!((entry.id.as_str(), entry.label.as_str(), entry.off.as_deref()), (RECORD_AGAIN, "Record again", None));
+        assert!(entry.hover.contains("pw0 plug.current"), "{}", entry.hover);
+
+        let compared = LaneTrack { project: Some(sw_api_types::ProjectId([1; 16])), ..own };
+        assert!(again(&input, compared).off.is_some_and(|why| why.contains("compared project")));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
-use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed, WidgetKind, open_widget, views_of};
+use sw_panels::{DEVICE_API, Failed, WidgetKind, open_widget, views_of};
 use sw_tree::Reached;
 use sw_tree::walk::trait_of;
 use ve_theme::Tone;
@@ -69,6 +69,8 @@ pub(crate) enum Command {
     Label(DeviceKeyOwned, Option<Label>),
     /// Open a role's device, and the dedicated view of its API's root trait unless the layout has one on the role.
     Connect(RoleOwned),
+    /// Open the sound card of a role and no view of it: the Record panel shows its input (REC-20).
+    ConnectCard(RoleOwned),
     /// Close a role's device.
     Disconnect(RoleOwned),
     /// Blink a role's device.
@@ -88,10 +90,8 @@ pub(crate) enum Command {
 pub(crate) enum Open {
     /// The generic view of the role's device (DEV-5).
     Api(RoleOwned),
-    /// The dedicated view of the root trait of the role's device's API, such as a sound card's audio input panel.
+    /// The dedicated view of the root trait of the role's device's API.
     View(RoleOwned),
-    /// The audio input panel, with or without its sound card (DEV-19).
-    AudioInput(RoleOwned),
 }
 
 /// What a finished call gives the panel.
@@ -144,6 +144,7 @@ pub(crate) fn send(
             Command::Pin(role, pinned) => area.pin(&cx, role, pinned).await,
             Command::Label(device, text) => area.label(&cx, device, text).await,
             Command::Connect(role) => return Ok(Done::Sent { what, key, result: connect(&api, &cx, role).await }),
+            Command::ConnectCard(role) => area.connect(&cx, role).await,
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
@@ -159,8 +160,7 @@ pub(crate) fn send(
 }
 
 /// Opens `view` in the current layout. The generic and the dedicated view connect the device of their role first, as
-/// Reconnect does (DEV-17): they would otherwise show "No device connected" until Reconnect was clicked. The audio
-/// input panel of a role without a card opens as it is: it says itself what its role lacks.
+/// Reconnect does (DEV-17): they would otherwise show "No device connected" until Reconnect was clicked.
 async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> {
     match view {
         Open::Api(role) => {
@@ -174,7 +174,6 @@ async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> 
                 None => Err(format!("the API of {} has no dedicated view", role.0.as_str())),
             }
         }
-        Open::AudioInput(role) => open_widget(api, AUDIO_INPUT, role, "").await,
     }
 }
 

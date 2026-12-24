@@ -6,6 +6,7 @@ summary: A random token in the program's environment binds its connection to its
 code:
   - crates/domain/sw_agent/src/token.rs
   - crates/domain/sw_commands/src/seats.rs
+  - crates/domain/sw_commands/src/reaching.rs
   - crates/domain/sw_actors/src/registry.rs
   - crates/faces/sw_serve/src/greeting.rs
   - crates/faces/sw_serve/src/bridge.rs
@@ -24,6 +25,9 @@ tests:
 - A right token: the actor has the tile's name as given ("Claude 2") and acts on the tile's project, whichever is in
   front. Several connections of one program are the same actor.
 - It stays on that project: `session.attach` to another one is refused. What it opens, makes or compares does not move it.
+- It colours its tile's project alone. To load a layout or set how a sound card records, which all projects share, it asks
+  the person (`sw_commands/src/reaching.rs`).
+- Agents and scripts leave a quarter of `session.open_max` to the person, so one more project opens for them.
 - A variable that is empty, or left as its own name (`$SCOPEWRIGHT_TILE`), counts as not set. Gemini hands on an unset one
   like that.
 - A wrong token, or one of a program that ended, is refused: the connection closes and no actor joins.

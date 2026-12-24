@@ -46,6 +46,10 @@ pub struct KeptHere {
     /// The agent on another PC it was; `None` for a program of this one.
     #[serde(default)]
     pub remote: Option<Remote>,
+    /// The mark of the tile's starts on another PC, in the text of a [crate::Token]: the next start ends by it what an
+    /// earlier one left running there. It opens nothing.
+    #[serde(default)]
+    pub run: Option<String>,
     /// When it was last started, seconds since 1970: past [HERE_MAX] the oldest goes.
     #[serde(default)]
     pub used: u64,

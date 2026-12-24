@@ -16,13 +16,6 @@ const WINDOW: egui::Vec2 = egui::vec2(1100.0, 700.0);
 /// The smallest window the layout still works in, in points.
 const WINDOW_MIN: egui::Vec2 = egui::vec2(480.0, 320.0);
 
-/// The key lines of `deploy/release-keys/{release,backup}.pub`, when the build had both (`build.rs`): the binary
-/// reads them once and hands them to the updater.
-const RELEASE_KEYS: Option<(&str, &str)> = match (option_env!("SW_RELEASE_KEY"), option_env!("SW_BACKUP_KEY")) {
-    (Some(release), Some(backup)) => Some((release, backup)),
-    _ => None,
-};
-
 /// Runs what the command line asks for.
 pub(crate) fn main() -> ExitCode {
     let build = scopewright::build_info();
@@ -128,7 +121,7 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
             if let Err(error) = app.follow_stops(&cc.egui_ctx) {
                 app.warn(format!("A logout will not close the open projects properly: {error}"));
             }
-            match scopewright::updates::start(&cc.egui_ctx, &updates, launched.as_ref(), RELEASE_KEYS) {
+            match scopewright::updates::start(&cc.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
                 Ok((source, warnings)) => {
                     app.use_updates(&cc.egui_ctx, source, relaunch);
                     warnings.into_iter().for_each(|text| app.warn(text));
@@ -171,7 +164,7 @@ mod tests {
     fn the_build_carries_the_release_keys_exactly_when_both_files_are_there() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/release-keys");
         let there = dir.join("release.pub").is_file() && dir.join("backup.pub").is_file();
-        let keys = scopewright::updates::keys(super::RELEASE_KEYS).expect("the build's key files read");
+        let keys = scopewright::updates::keys(crate::RELEASE_KEYS).expect("the build's key files read");
         assert_eq!(keys.is_some(), there, "deploy/release-keys");
     }
 }

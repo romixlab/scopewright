@@ -15,6 +15,8 @@ futures-channel = { workspace = true }
 # what a project and this PC keep of a tile
 serde = { workspace = true }
 serde_json = { workspace = true }
+# the proofs that both ends of a connection from another PC know its token
+sha2 = { workspace = true }
 # the session a tile's agent acts on, the target a line hands over
 sw_api_types = { workspace = true, features = ["std"] }
 # how long the login shell may take

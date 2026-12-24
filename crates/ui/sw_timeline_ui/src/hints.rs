@@ -1,5 +1,6 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
-//! time under the pointer there for a file dropped on it (FILE-3).
+//! time under the pointer there for a file dropped on it (FILE-3). What a click here or in a lane's menu asks of the app
+//! waits in egui's memory until the app takes it.
 
 use egui::{RichText, TextStyle, TextWrapMode, WidgetText};
 use eventfull_time::{Rounding, Tick};
@@ -11,7 +12,7 @@ use eventfull_view::Orientation;
 use eventfull_view::arrange::{self, Input, LaneSize};
 use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
-use sw_api_types::SessionTime;
+use sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api_types::ww_si::Nanos;
 use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 
@@ -19,6 +20,8 @@ use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 pub const EMPTY_TITLE: &str = "No tracks yet";
 /// What the panel is headed while the session has no track and the demo loop plays over it.
 pub const DEMO_TITLE: &str = "Demo playing";
+/// Id of the empty timeline's action that opens the Record panel.
+const RECORD_INPUT: &str = "timeline.record_input";
 /// Id of the empty timeline's action that connects a device.
 const CONNECT: &str = "timeline.connect";
 /// Id of the empty timeline's action that opens a project.
@@ -31,6 +34,8 @@ const DEMO: &str = "timeline.demo";
 /// What a click on the empty timeline asks of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
+    /// Open the Record panel, where an input is picked and recorded; nothing records yet (REC-20).
+    Record,
     /// Show the Devices page, where a device is connected.
     Connect,
     /// Ask for a project to open.
@@ -54,6 +59,27 @@ fn time_id() -> egui::Id {
 /// What a click on an empty timeline asked since the last call; the app follows it.
 pub fn take_start(ctx: &egui::Context) -> Option<Start> {
     ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
+}
+
+/// Where the input a lane's menu asked for waits for the window `ctx` draws, in egui's memory.
+fn record_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::new("sw_timeline_ui::record").with(ctx.viewport_id())
+}
+
+/// Asks the window `ctx` draws to open the Record panel at `input`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn ask_to_record(ctx: &egui::Context, input: SourceRefOwned) {
+    let id = record_id(ctx);
+    ctx.data_mut(|data| data.insert_temp(id, input));
+    // the window drew the panel's place before the lanes
+    ctx.request_repaint();
+}
+
+/// The input whose Record panel a lane's menu asked the window `ctx` draws for since the last call (REC-20); the app
+/// opens the panel at it and records nothing.
+pub fn take_record(ctx: &egui::Context) -> Option<SourceRefOwned> {
+    let id = record_id(ctx);
+    ctx.data_mut(|data| data.remove_temp(id))
 }
 
 /// A timeline's lane area as last drawn, and the time along it.
@@ -192,9 +218,9 @@ fn elsewhere(ui: &mut egui::Ui, area: egui::Rect) {
 }
 
 /// What will show in the empty timeline, and how it gets there.
-const TEXT: &str = "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while they are \
-                    recorded, and so does each act on hardware. Or open a project, import a file, or drop one here: its track \
-                    starts where you drop it.";
+const TEXT: &str = "Record an input, such as a microphone or a power channel: its track shows here while it records, and so does \
+                    each act on hardware. Or open a project, import a file, or drop one here: its track starts where you drop \
+                    it.";
 
 /// What Try the demo does.
 const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
@@ -206,7 +232,12 @@ const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
 };
 
 /// The ways to start: each action's id, its label and what a click does.
-const ACTIONS: [(&str, &str, &str); 4] = [
+const ACTIONS: [(&str, &str, &str); 5] = [
+    (
+        RECORD_INPUT,
+        "Record an input",
+        "Opens the Record panel: every input with its level. Nothing records until you press Record there",
+    ),
     (CONNECT, "Connect a device", "Shows the Devices page: pick a device the WireWeaver hub finds"),
     (OPEN_PROJECT, "Open a project", "Pick a project (.wwt) to open; Ctrl+O does the same"),
     (
@@ -327,6 +358,7 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
         })
         .inner;
     let start = match clicked.as_deref() {
+        Some(RECORD_INPUT) => Some(Start::Record),
         Some(CONNECT) => Some(Start::Connect),
         Some(OPEN_PROJECT) => Some(Start::OpenProject),
         Some(IMPORT_FILE) => Some(Start::ImportAudio),
@@ -359,4 +391,29 @@ fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), parts: 
         at.x += size.x + parts.gap.x;
     }
     clicked
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::{ACTIONS, RECORD_INPUT, ask_to_record, take_record};
+    use sw_api_types::{RoleOwned, SourceRefOwned};
+    use ww_api::prelude::MaxLen;
+
+    #[test]
+    fn recording_an_input_is_the_first_way_to_start() {
+        assert_eq!(ACTIONS.first().map(|(id, label, _)| (*id, *label)), Some((RECORD_INPUT, "Record an input")));
+    }
+
+    #[test]
+    fn an_input_asked_for_is_taken_once() {
+        let input = SourceRefOwned {
+            role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
+            path: MaxLen::new("plug.current".to_owned()).expect("short"),
+        };
+        let ctx = egui::Context::default();
+        assert_eq!(take_record(&ctx), None);
+        ask_to_record(&ctx, input.clone());
+        assert_eq!(take_record(&ctx), Some(input));
+        assert_eq!(take_record(&ctx), None);
+    }
 }

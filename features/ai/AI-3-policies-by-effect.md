@@ -5,6 +5,7 @@ status: done
 summary: Per actor, device and effect, a command runs, asks or is refused.
 code:
   - crates/domain/sw_commands/src/gate.rs
+  - crates/domain/sw_commands/src/reaching.rs
   - crates/ui/sw_actors_ui/src/waiting.rs
 tests:
   - crates/domain/sw_commands/tests/it
@@ -24,6 +25,8 @@ A person may approve one action, grant a device for the session, or let an agent
     other name. A rule for any device names none, so it stays as it is.
 - An approval names its project and carries the call's whole arguments, up to 1 MiB. One that shows less can only be
   refused. It is for the session the caller was on: a caller that moves withdraws its waiting calls.
+- Whatever the policy allows, an agent or a script asks before it cuts a recording (`sw_commands/src/reaching.rs`): when
+  it closes a project that records, or takes, moves or opens anew a device that another project records.
 - The Agents panel answers waiting calls, lists actors and grants, edits the policy and holds the one stop button
   (`sw_actors_ui`). Its Save policy is a plain button. It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new
