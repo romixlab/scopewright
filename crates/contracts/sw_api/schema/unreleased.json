@@ -19334,6 +19334,14 @@
           "description": "At the session's start."
         },
         {
+          "const": "PreviousOnAnyLane",
+          "description": "At the nearest start or end of any one lane's recording before it, the others recording on or not; before the first one, at the session's start."
+        },
+        {
+          "const": "NextOnAnyLane",
+          "description": "At the nearest start or end of any one lane's recording after it."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."

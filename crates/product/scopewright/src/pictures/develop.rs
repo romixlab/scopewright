@@ -43,7 +43,7 @@ pub(super) fn develop(
     let what = match cut {
         Cut::Window => What::Window,
         Cut::Place(place) => What::Place(place),
-        Cut::Lasso(outline) => What::Lasso(outline),
+        Cut::Lasso(outline) => What::Outline(outline),
     };
     let picture = shot.picture(what, f32::from(scale.get()) / 100.0, PICTURE_PIXELS_MAX);
     let (picture, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
@@ -67,7 +67,7 @@ fn about(picture: Picture, looked: Vec<Looked>, title: &str) -> PictureAboutOwne
     let blanked = picture.blanked.iter().map(|blanked| Blanked {
         rect: on_picture(blanked.rect),
         why: match blanked.why {
-            Why::Secret => BlankedWhy::Secret,
+            Why::Secret | Why::Holds(_) => BlankedWhy::Secret,
             Why::Over => BlankedWhy::Over,
         },
     });

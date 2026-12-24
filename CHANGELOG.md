@@ -54,6 +54,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
 - A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
+- Shift+click on a jump, or Ctrl+Shift+[ or ], goes to any lane's nearest start or end (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
@@ -85,7 +86,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
 - Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
-- Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
+- A focused terminal gets all keys but Ctrl+Shift ones; on macOS all but those with ⌘ (AI-25, UART-1).
+- Rewind is the jump back: repeat it, or click with Ctrl, to reach the session's start (TL-356, TL-286).
 - In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
 - What a person allows a role is for its one device; another device in the role asks again (AI-3).
 - An approval names its project; the call runs there or not at all (AI-3).
@@ -98,6 +100,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An XY view, table or histogram in its own window follows a recording smoothly, without mouse movement (PLAT-8, TL-262).
 - A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
 - The Record page and the API view name such a part and what helps (DEV-5).
 - A page's device that does not open is explained in full on the Devices page (PLAT-6).

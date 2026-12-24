@@ -80,6 +80,10 @@ pub enum PlayAsk {
     Next,
     /// Put the playhead at the session's start.
     Start,
+    /// Put the playhead at the nearest start or end of any one lane's recording before it.
+    PreviousOnAnyLane,
+    /// Put the playhead at the nearest start or end of any one lane's recording after it.
+    NextOnAnyLane,
 }
 
 /// How long an ask waits for a timeline to take it: one opened later does not start to play on its own.

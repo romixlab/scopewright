@@ -165,7 +165,8 @@ time or by a marker (`sw_session`).
 - Done: on Wayland each OS window, a project's or a popped-out tile's, runs on a thread of its own with an egui context
   of its own (vhrd_egui PLT-25, WID-24), so a slow or hidden one holds no other up. X11, Windows, macOS and the web draw
   all windows on one thread. What the windows show alike is one object (`sw_across`): the linked view,
-  toasts, transport, puck and lane folds; a change wakes only the windows that show it. A project's window is an app of
+  toasts, transport, puck and lane folds; a change wakes only the windows that show an older version of it. A tile of
+  live data has the store wake its window (`sw_timeline_ui/src/live.rs`), so none waits for another window's frames. A project's window is an app of
   its own (`scopewright/src/project_app.rs`); the main app orders things of it and hears from it over channels
   (`project_window.rs`, `app/windows.rs`). Test: `scopewright/tests/it/apart.rs`, in a headless sway, skipped where sway
   or a GPU is missing. Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
