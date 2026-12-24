@@ -89,7 +89,8 @@ fn heading(ui: &mut Ui, drawn: &mut Drawn<'_>, role: &str, count: usize) {
         let response = ui.add(Button::new(text).frame(false));
         response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, !is_folded, name));
         if is_folded {
-            ui.muted_label(format!("{count} folded"));
+            let folded = ui.muted_label(format!("{count} folded"));
+            Tip::new("Folded").text("How many inputs of the device the fold hides.").show(folded);
         }
         let does = if is_folded {
             "Click to show its inputs."

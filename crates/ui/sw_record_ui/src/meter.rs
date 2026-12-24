@@ -352,7 +352,8 @@ impl Row<'_> {
             ui.painter().text(cell.right_center(), Align2::RIGHT_CENTER, &look.number, font, ink);
             self.describe_number(look, response);
 
-            let (cell, _) = ui.allocate_exact_size(vec2(unit, height), Sense::hover());
+            let (cell, response) = ui.allocate_exact_size(vec2(unit, height), Sense::hover());
+            Tip::new(self.name()).text(self.scale.number_tip()).show(response);
             ui.painter()
                 .text(cell.left_center(), Align2::LEFT_CENTER, self.scale.unit(), small, t.colors.text_muted);
             (ask, bar)

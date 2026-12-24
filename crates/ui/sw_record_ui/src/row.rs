@@ -2,7 +2,7 @@
 //! length and size of its recording, and what is open under it.
 
 use crate::drawn::Drawn;
-use crate::header::BUSY;
+use crate::header::{BUSY, STOPS};
 use crate::model::{Ask, Key};
 use crate::{list, meter, setup, trouble, verdict};
 use egui::{Label, RichText, Sides, Ui, WidgetInfo, WidgetType};
@@ -81,7 +81,7 @@ impl Standing {
         }
     }
 
-    /// Whether its level can be shown.
+    /// Whether its level can be heard. The scale of one that cannot stays empty.
     fn has_level(self) -> bool {
         matches!(self, Self::Live | Self::Recording | Self::Quiet)
     }
@@ -94,8 +94,8 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     let mut ask = first_line(ui, drawn, source);
     if !is_setting {
         second_line(ui, drawn, source);
+        ask = ask.or(meter::meter(ui, drawn, source, meter::Size::Row));
         if has_level(drawn, source) {
-            ask = ask.or(meter::meter(ui, drawn, source, meter::Size::Row));
             verdict::verdict(ui, drawn, source);
         }
     }
@@ -108,7 +108,7 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     ask
 }
 
-/// Whether the row of `source` has a meter: a setting has none, nor has an input whose level cannot be shown now.
+/// Whether the level of `source` can be judged: a setting has none, nor has an input whose level cannot be heard now.
 pub(crate) fn has_level(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
     list::is_input(drawn.shown, source) && standing(drawn, source).has_level()
 }
@@ -200,7 +200,7 @@ fn first_line(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> O
     let has_word = has_word(drawn, source, stands);
     let why = why_not(drawn, source);
     let is_recorded = drawn.shown.records(&source.source);
-    let is_busy = drawn.busy;
+    let (is_busy, is_stopping) = (drawn.busy, drawn.stopping);
     let ((), ask) = Sides::new().shrink_left().show(
         ui,
         |ui| {
@@ -213,7 +213,7 @@ fn first_line(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> O
             let ask = if is_alone {
                 None
             } else if is_recorded {
-                round_stop(ui, source, is_busy)
+                round_stop(ui, source, is_stopping)
             } else {
                 round_record(ui, source, if is_busy { Some(BUSY) } else { why.as_deref() })
             };
@@ -285,10 +285,10 @@ fn round_record(ui: &mut Ui, source: &SourceInfoOwned, why: Option<&str>) -> Opt
 }
 
 /// The round button that stops `source` alone.
-fn round_stop(ui: &mut Ui, source: &SourceInfoOwned, is_busy: bool) -> Option<Ask> {
+fn round_stop(ui: &mut Ui, source: &SourceInfoOwned, is_stopping: bool) -> Option<Ask> {
     let name = source.name.as_str();
     let tip = format!("Stops {name}. Others go on.");
-    let button = ActionButton::icon(ph::STOP, format!("Stop {name}"), tip).disabled_because(is_busy.then_some(BUSY));
+    let button = ActionButton::icon(ph::STOP, format!("Stop {name}"), tip).disabled_because(is_stopping.then_some(STOPS));
     ui.add(button).clicked().then(|| Ask::Stop(Some(vec![source.source.clone()])))
 }
 
@@ -351,12 +351,18 @@ fn format_text(format: &InputFormat) -> Option<String> {
 /// How long the disk lasts for the input of `info` alone; `None` where its size or the space is not known.
 fn fits(drawn: &Drawn<'_>, info: &InputInfoOwned) -> Option<String> {
     let seconds = drawn.shown.disk_left?.get().checked_div(info.second?.get())?;
-    let time = Duration::from_secs(seconds);
-    Some(if time >= HOUR {
+    Some(rough(Duration::from_secs(seconds)))
+}
+
+/// `time` as a person plans with it: "86 h", "12 min", "under 1 min".
+fn rough(time: Duration) -> String {
+    if time >= HOUR {
         format!("{} h", time.as_secs() / HOUR.as_secs())
+    } else if time < MINUTE {
+        "under 1 min".to_owned()
     } else {
         format!("{} min", time.as_secs() / MINUTE.as_secs())
-    })
+    }
 }
 
 /// The length and size of the recording that runs, or of the last one; nothing before the first.
@@ -434,6 +440,13 @@ mod tests {
             block: InputBlock::Default,
         };
         assert_eq!(samples(&recording, &format), Some(Count::new(120_000)), "2.5 s at 48 kHz");
+    }
+
+    #[test]
+    fn a_nearly_full_disk_never_reads_zero_minutes() {
+        assert_eq!(rough(Duration::from_secs(59)), "under 1 min");
+        assert_eq!(rough(Duration::from_secs(60)), "1 min");
+        assert_eq!(rough(Duration::from_secs(7_199)), "1 h");
     }
 
     #[test]

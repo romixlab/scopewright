@@ -7,20 +7,25 @@ use crate::laid::{Laid, Slot};
 use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
 use crate::ticks::{Kept, Ticks};
+use crate::verdict::Heard;
 use crate::{empty, header, list, model, wide};
 use egui::{ScrollArea, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
+use sw_api::sw_session_api::InputState;
 use sw_panels::{Api, Changes, Failed};
 use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
-use ve_basics::calls::im_promise::{Failure, Spec};
-use ve_theme::Tone;
+use ve_basics::calls::im_promise::{self, Spec};
 use ve_theme::loading::SkeletonRows;
+use ve_theme::{ActionButton, Tone};
 use ww_si::Millis;
 
 /// The panel's title.
 pub const RECORD_TITLE: &str = "Record";
+
+/// Most failures the panel keeps at once; the oldest makes room.
+const FAILURES_MAX: usize = 4;
 
 /// Placeholder rows while the first read of the inputs runs.
 const READING_ROWS: usize = 3;
@@ -30,6 +35,11 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 
 /// How often the panel reads the free space again while something records, which no change tells.
 const DISK_EVERY: Millis<u32> = Millis::new(10_000);
+
+/// The button that puts a failure away.
+const DISMISS: &str = "Dismiss";
+/// What it does.
+const DISMISS_TIP: &str = "Puts this line away";
 
 /// The Record panel.
 pub struct RecordPanel {
@@ -44,10 +54,27 @@ pub struct RecordPanel {
     view: View,
     ticks: Kept,
     read_error: Option<String>,
-    /// What the last command that failed came to, shown until the next one succeeds.
-    failed: Option<String>,
+    /// The commands that failed, each shown until the same one succeeds or the person puts it away.
+    failures: Vec<Failure>,
+    /// The commands on their way, in the order they were sent.
+    under_way: Vec<UnderWay>,
     /// Where the last click in the empty panel leads, until the host takes it.
     way: Option<Way>,
+}
+
+/// A command that failed.
+struct Failure {
+    /// The command in words.
+    what: String,
+    /// The line that tells it.
+    text: String,
+}
+
+/// A command whose answer has not come.
+struct UnderWay {
+    /// The command in words.
+    what: String,
+    is_stop: bool,
 }
 
 impl RecordPanel {
@@ -64,7 +91,8 @@ impl RecordPanel {
             view: View::default(),
             ticks: Kept::default(),
             read_error: None,
-            failed: None,
+            failures: Vec::new(),
+            under_way: Vec::new(),
             way: None,
         }
     }
@@ -105,6 +133,9 @@ impl RecordPanel {
         for done in self.feed.poll(ctx, read) {
             self.finish(done);
         }
+        if self.feed.commands_waiting() == 0 {
+            self.under_way.clear();
+        }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.read_error = Some(error);
         }
@@ -119,6 +150,7 @@ impl RecordPanel {
         self.hear(ui.ctx());
         self.notices(ui);
         let busy = self.feed.commands_waiting() > 0;
+        let stopping = self.under_way.iter().any(|command| command.is_stop);
         let Some(shown) = &self.shown else {
             ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The inputs of the session"));
             return;
@@ -129,6 +161,7 @@ impl RecordPanel {
             parts: &mut self.parts,
             settings: self.settings,
             busy,
+            stopping,
         };
         let ask = if shown.sources.is_empty() {
             self.way = empty::empty(ui, &shown.nothing).or(self.way);
@@ -158,10 +191,11 @@ impl RecordPanel {
     }
 
     /// What went wrong with the panel's own calls.
-    fn notices(&self, ui: &mut Ui) {
-        if let Some(failed) = &self.failed {
-            ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
-        }
+    fn notices(&mut self, ui: &mut Ui) {
+        self.failures.retain(|failure| {
+            ve_theme::props::notice(ui, Tone::Crit, failure.text.as_str());
+            !ui.push_id(&failure.what, |ui| ui.add(ActionButton::new(DISMISS, DISMISS_TIP)).clicked()).inner
+        });
         if let Some(error) = &self.read_error {
             ve_theme::props::notice(ui, Tone::Crit, format!("The inputs could not be read: {error}"));
         }
@@ -183,18 +217,20 @@ impl RecordPanel {
     }
 
     fn send(&mut self, ask: Ask) {
-        let (laid, what) = (Slot::of(&ask), ask.words(self.shown.as_ref()));
+        let (laid, what, is_stop) = (Slot::of(&ask), ask.words(self.shown.as_ref()), matches!(ask, Ask::Stop(_)));
         let (api, told) = (&self.api, what.clone());
         let make = || sw_panels::run(api, Spec::command("record.send"), move |api| model::send(api, told.clone(), ask.clone()));
-        if self.feed.send(make).is_err() {
-            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+        if self.feed.send(make).is_ok() {
+            self.under_way.push(UnderWay { what, is_stop });
+        } else {
+            self.fail(&what, format!("{what} was not sent: too many commands wait"));
             if let Some(slot) = laid {
                 self.laid.forget(&slot);
             }
         }
     }
 
-    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
+    fn finish(&mut self, done: Result<Done, im_promise::Failure<Failed>>) {
         match done {
             Ok(Done::Read(mut shown)) => {
                 self.read_error = None;
@@ -205,17 +241,53 @@ impl RecordPanel {
                 self.ticks.read(&shown, &mut self.view.ticked);
                 self.shown = Some(shown);
             }
-            Ok(Done::Sent { what, laid, result }) => {
+            Ok(Done::Sent { what, laid, records, result }) => {
                 let next = laid.and_then(|slot| self.laid.answered(&slot, result.is_ok()));
-                self.failed = result.err().map(|error| format!("{what} failed: {error}"));
+                if let Some(at) = self.under_way.iter().position(|command| command.what == what) {
+                    self.under_way.remove(at);
+                }
+                match result {
+                    Ok(()) => self.failures.retain(|failure| failure.what != what),
+                    Err(error) => {
+                        self.take_refusal(records);
+                        self.fail(&what, format!("{what} failed: {error}"));
+                    }
+                }
                 if let Some(ask) = next {
                     self.send(ask);
                 }
             }
             Err(failure) => {
                 self.laid.clear();
-                self.failed = Some(format!("A command failed: {failure}"));
+                // the answer does not say whose it is
+                let sent: Vec<&str> = self.under_way.iter().map(|command| command.what.as_str()).collect();
+                let what = if sent.is_empty() {
+                    "A command".to_owned()
+                } else {
+                    sent.join(" or ")
+                };
+                self.fail(&what, format!("{what} failed: {failure}"));
             }
+        }
+    }
+
+    /// Shows `text` for the command `what`, in place of what it failed with before.
+    fn fail(&mut self, what: &str, text: String) {
+        self.failures.retain(|failure| failure.what != what);
+        if self.failures.len() == FAILURES_MAX {
+            self.failures.remove(0);
+        }
+        self.failures.push(Failure { what: what.to_owned(), text });
+    }
+
+    /// Notes that a recording of `input` alone was refused. While another program has it, that program was asked and did
+    /// not give it up, as after Show level.
+    fn take_refusal(&mut self, input: Option<Key>) {
+        let Some(key) = input else { return };
+        let told = self.shown.as_ref().and_then(|shown| shown.inputs.get(&key)).map(|info| info.state);
+        let heard = self.view.heard.get(&key).and_then(Heard::last).map(|reading| reading.state);
+        if heard.or(told) == Some(InputState::Held) {
+            self.view.take_over.insert(key);
         }
     }
 }

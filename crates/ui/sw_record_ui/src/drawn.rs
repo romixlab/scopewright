@@ -44,8 +44,10 @@ pub(crate) struct Drawn<'a> {
     pub(crate) parts: &'a mut Parts,
     /// The settings of the loudness zone and of the peak's hold.
     pub(crate) settings: RecordSettings,
-    /// Whether a command of the panel is on its way: Record and Stop wait for it.
+    /// Whether a command of the panel is on its way: Record waits for it.
     pub(crate) busy: bool,
+    /// Whether a Stop is on its way: the next one waits for it. No other command holds a Stop up.
+    pub(crate) stopping: bool,
 }
 
 impl Drawn<'_> {

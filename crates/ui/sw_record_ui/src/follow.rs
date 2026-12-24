@@ -95,12 +95,11 @@ impl Follow {
 
     /// Keeps the streams of `asked` that run and adds those that do not.
     fn ask(&mut self, asked: Vec<Asked>) {
-        let running = std::mem::take(&mut self.streams);
-        let (kept, left) = running.into_iter().partition::<Vec<_>, _>(|stream| asked.contains(&stream.whole));
+        // one that was asked for before and is again goes on
+        let running = std::mem::take(&mut self.streams).into_iter().chain(std::mem::take(&mut self.before));
+        let (kept, left) = running.partition::<Vec<_>, _>(|stream| asked.contains(&stream.whole));
         self.streams = kept;
-        if !left.is_empty() {
-            self.before = left;
-        }
+        self.before = left;
         for asked in asked {
             if !self.streams.iter().any(|stream| stream.whole == asked) {
                 let link = Link::Closed(Millis::new(0));
@@ -388,6 +387,20 @@ mod tests {
         assert!(asked.contains(&&Asked { inputs: vec![key(2)], take_over: true }));
         assert!(asked.contains(&&Asked { inputs: vec![key(0), key(1)], take_over: false }));
         assert_eq!(follow.before.len(), 1, "the stream before runs until the new one is open");
+    }
+
+    #[test]
+    fn a_second_change_keeps_what_waits_for_the_first() {
+        let mut follow = Follow::default();
+        let nobody = BTreeSet::new();
+        for inputs in [vec![key(0)], vec![key(0), key(1)], vec![key(0), key(1), key(2)]] {
+            follow.ask(streams_of(inputs.into_iter().collect(), &nobody));
+        }
+        assert_eq!(follow.before.len(), 2, "none of those before is closed until the last one is open");
+
+        follow.ask(streams_of(BTreeSet::from([key(0)]), &nobody));
+        assert_eq!(follow.streams.len(), 1);
+        assert_eq!(follow.before.len(), 2, "the first one is taken back, not opened a second time");
     }
 
     #[test]

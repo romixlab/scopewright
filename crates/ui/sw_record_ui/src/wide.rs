@@ -122,8 +122,8 @@ fn bring(drawn: &mut Drawn<'_>, source: &SourceInfoOwned, row: &Response) {
     }
 }
 
-/// The large level of `source`, what is wrong with it, and its set-up, always open. As in its row, an input without a
-/// level now has no meter, and a setting has no set-up.
+/// The large level of `source`, what is wrong with it, and its set-up, always open. As in its row, an input that
+/// is not heard has an empty scale, and a setting has neither scale nor set-up.
 fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let (role, path) = (source.source.role.0.as_str(), source.source.path.as_str());
     let drawn_large = ui.push_id((role, path), |ui| {
@@ -134,8 +134,10 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
         Tip::new(source.name.as_str()).value(drawn.shown.called(role)).text(SELECTED).show(ui.label(name));
         row::summary(ui, drawn, source);
         let mut ask = None;
-        if row::has_level(drawn, source) {
+        if list::is_input(drawn.shown, source) {
             ask = meter::meter(ui, drawn, source, meter::Size::Large);
+        }
+        if row::has_level(drawn, source) {
             verdict::verdict(ui, drawn, source);
         }
         ask = ask.or(trouble::trouble(ui, drawn, source));

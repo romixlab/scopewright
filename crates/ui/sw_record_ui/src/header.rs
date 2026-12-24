@@ -23,8 +23,10 @@ const RECORD_ONE_TIP: &str = "Records the input until Stop.";
 /// What Stop does.
 const STOP_TIP: &str = "Stops every recording and saves it.";
 
-/// Why Record and Stop wait for the answer of the last command.
+/// Why Record waits for the answer of the last command.
 pub(crate) const BUSY: &str = "A command of this panel is on its way";
+/// Why Stop waits for the answer of the last one.
+pub(crate) const STOPS: &str = "A stop is on its way";
 /// Why Stop is off.
 const NOTHING_RECORDS: &str = "nothing records";
 /// Why Record is off without any connected input.
@@ -88,8 +90,8 @@ fn record(ui: &mut Ui, drawn: &Drawn<'_>, (wanted, runs): (&Wanted, bool)) -> Op
 /// The Stop button; `runs` says whether something records.
 fn stop(ui: &mut Ui, drawn: &Drawn<'_>, runs: bool) -> Option<Ask> {
     let label = if drawn.shown.recorded.len() > 1 { STOP_ALL } else { STOP };
-    let why = if drawn.busy {
-        Some(BUSY)
+    let why = if drawn.stopping {
+        Some(STOPS)
     } else {
         (!runs).then_some(NOTHING_RECORDS)
     };

@@ -4,15 +4,18 @@
 //! The fake card's samples are noise up to full scale: at 0 dB nearly too loud, at 16 bits clipped now and then. Turned
 //! down by [QUIETER] they are at a level that is fine.
 
+use egui::accesskit::Role;
 use egui::{Context, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::{Container, FakeEndpoint, FakeStep, Format, Gain, UMC202HD_ID};
+use futures_lite::future::block_on;
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::{SourceInfoOwned, TakeLayoutOwned, TakeSpread};
+use sw_api::sw_view_api::View as _;
 use sw_record_testkit::{AT_48K, BUS, Bench, POWER, SOUND, source};
 use sw_record_ui::{Ask, Help, Input, InputParts, LevelControl, RECORD, RecordPanel, STOP, Trouble};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
@@ -77,6 +80,11 @@ fn until(bench: &Bench, h: &mut Harness<'_, RecordPanel>, what: &str, done: impl
 /// Whether a label holds `text`.
 fn shows(h: &Harness<'_, RecordPanel>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Whether the row has its meter, also with no level on it.
+fn has_meter(h: &Harness<'_, RecordPanel>) -> bool {
+    h.query_all_by_role(Role::ProgressIndicator).next().is_some()
 }
 
 /// Runs frames until a label holds `text`.
@@ -270,8 +278,11 @@ fn a_gap_says_what_was_lost_and_shows_it_on_the_timeline() {
     hear_recording(&bench, &mut h);
     picture(&mut h, "state_gap");
 
+    let visible = || block_on(bench.api.view().get(&bench.api.cx())).expect("the view reads").visible;
+    let before = visible();
     h.get_by_label("Show").click_accesskit();
     h.run_steps(6);
+    assert_ne!(visible(), before, "the timeline moved to the gap");
     assert!(!shows(&h, "failed"), "the timeline is asked for a span it takes");
 }
 
@@ -286,6 +297,7 @@ fn an_unplugged_recording_waits_until_stop_waiting() {
     until_shown(&bench, &mut h, "Recording goes on by itself when it is back.");
     assert!(!shows(&h, "no gaps"), "it says what is wrong, not that all is well");
     assert!(shows(&h, "UMC202HD 192k"), "the row keeps the card's name while it is away");
+    assert!(has_meter(&h), "the scale stays, without a level");
     picture(&mut h, "state_unplugged");
 
     h.get_by_label("Stop waiting").click_accesskit();
@@ -301,6 +313,7 @@ fn a_program_that_uses_the_input_gives_it_up_on_show_level() {
     until_shown(&bench, &mut h, "Discord uses this input.");
     assert!(shows(&h, "not listening"), "it can be taken over, so it is not held");
     assert!(!bench.sound.streaming(UMC202HD_ID), "an input another program uses is left alone");
+    assert!(has_meter(&h), "the scale stays, without a level");
     picture(&mut h, "state_in_use");
 
     h.get_by_label("Show level").click_accesskit();
@@ -319,6 +332,7 @@ fn a_program_that_does_not_share_the_input_is_named() {
     h.get_by_label("Show level").click_accesskit();
     until_shown(&bench, &mut h, "Held by Reaper, which does not share it.");
     assert!(!shows(&h, "not listening"), "one that cannot be taken over has a word of its own");
+    assert!(has_meter(&h), "the scale stays, without a level");
     picture(&mut h, "state_held");
 }
 

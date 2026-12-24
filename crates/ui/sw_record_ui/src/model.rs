@@ -202,6 +202,8 @@ pub(crate) enum Done {
         what: String,
         /// What it set that the panel shows before the session's list has it.
         laid: Option<Slot>,
+        /// The input it was to record, where it was one alone.
+        records: Option<Key>,
         /// Why it failed.
         result: Result<(), String>,
     },
@@ -276,6 +278,10 @@ async fn nothing(api: &Caller) -> Result<Nothing, Failed> {
 pub(crate) fn send(api: Caller, what: String, ask: Ask) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let laid = Slot::of(&ask);
+        let records = match &ask {
+            Ask::Record(inputs) => <&[SourceRefOwned; 1]>::try_from(inputs.as_slice()).ok().map(|[input]| Key::of(input)),
+            _ => None,
+        };
         let result = match ask {
             Ask::Record(inputs) => record(&api, inputs).await,
             Ask::Stop(inputs) => stop(&api, inputs).await,
@@ -284,7 +290,7 @@ pub(crate) fn send(api: Caller, what: String, ask: Ask) -> impl Future<Output = 
             Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()),
             ask => set(&api, ask).await,
         };
-        Ok(Done::Sent { what, laid, result })
+        Ok(Done::Sent { what, laid, records, result })
     }
 }
 

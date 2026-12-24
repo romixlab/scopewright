@@ -5,7 +5,7 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::FakeEndpoint;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use sw_api::sw_api_types::SourceRefOwned;
@@ -13,6 +13,7 @@ use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::SourceKind;
 use sw_record_testkit::{BUS, Bench, POWER, SOUND, source};
 use sw_record_ui::{RECORD, RecordPanel, STOP, Ticks};
+use sw_ui_testkit::Calls;
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
 /// The sound card's input.
@@ -215,6 +216,81 @@ fn a_ticked_input_that_cannot_start_says_why_while_another_records() {
         h.query_by_label_contains("Cannot record: Another program holds").is_some(),
         "the reason stands beside it"
     );
+}
+
+/// A refusal is news to the person, whatever else goes on: its line stays until they put it away.
+#[test]
+fn a_command_that_failed_stays_told_until_it_is_put_away() {
+    let mut endpoint = FakeEndpoint::umc202hd().used_by(4_711, "Reaper");
+    endpoint.held = true;
+    let bench = Bench::with_card(endpoint);
+    let mut h = panel(&bench);
+    let (current, card) = (name(&bench, &power()), name(&bench, &sound()));
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
+
+    click(&mut h, &format!("Record {card}"));
+    until_heard(&bench, &mut h, "the card's recording failed", |h| h.query_by_label_contains(" failed: ").is_some());
+    click(&mut h, &format!("Record {current}"));
+    until(&mut h, "the other records", |h| h.query_by_label(&format!("Stop {current}")).is_some());
+    assert!(h.query_by_label_contains(" failed: ").is_some(), "what succeeded says nothing on the card");
+
+    click(&mut h, "Dismiss");
+    assert!(h.query_by_label_contains(" failed: ").is_none(), "put away");
+}
+
+/// Record itself finds out that the program keeps the input, without Show level before.
+#[test]
+fn a_refused_recording_shows_the_input_as_held() {
+    let bench = used_by_reaper(true);
+    let mut h = panel(&bench);
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
+    assert!(!is_off(&h, RECORD), "nobody asked the program yet");
+
+    click(&mut h, RECORD);
+
+    until_heard(&bench, &mut h, "it is held", |h| h.query_by_label("held").is_some());
+    h.run_steps(2);
+    assert!(is_off(&h, RECORD), "the program did not give it up");
+}
+
+/// The panel on `bench`, whose calls are answered only while the flag it gives is set.
+fn panel_answered(bench: &Bench) -> (Harness<'static, RecordPanel>, Rc<Cell<bool>>) {
+    let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+    let panel = RecordPanel::new(bench.api.clone().promises(runtime), Vec::new());
+    let (mut calls, tasks) = (Calls::new(manual), bench.tasks.clone());
+    let answers = Rc::new(Cell::new(true));
+    let answered = Rc::clone(&answers);
+    let frame = move |ui: &mut egui::Ui, panel: &mut RecordPanel| {
+        if answered.get() {
+            calls.frame(ui.ctx());
+        }
+        panel.ui(ui);
+        if answered.get() {
+            calls.settle_with(&tasks);
+        }
+    };
+    let mut h = Harness::builder().with_size(crate::TALL).build_ui_state(frame, panel);
+    ve_theme::setup(&h.ctx);
+    h.run_steps(2);
+    until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());
+    (h, answers)
+}
+
+#[test]
+fn stop_is_on_while_another_recording_starts() {
+    let bench = Bench::new();
+    let (mut h, answers) = panel_answered(&bench);
+    click(&mut h, &format!("Record {}", name(&bench, &power())));
+    until(&mut h, "Stop is on", |h| !is_off(h, STOP));
+
+    answers.set(false);
+    click(&mut h, &format!("Record {}", name(&bench, &sound())));
+    assert!(!is_off(&h, STOP), "a start on its way holds no stop up");
+    click(&mut h, STOP);
+    assert!(is_off(&h, STOP), "it is asked for once");
+
+    answers.set(true);
+    until(&mut h, "everything stopped", |_| bench.state() == CaptureState::Idle);
 }
 
 /// The ticks of each device as an app's store keeps them.

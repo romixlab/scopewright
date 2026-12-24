@@ -12,6 +12,6 @@ tests:
 related: [REC-4, REC-18, TL-296]
 ---
 
-- Every input with several channels offers it, not sound alone.
+- Sound cards offer it. Other inputs with several channels follow with REC-18.
 - A choice is a call of `session.sources.lay_out`.
 - An input with one channel offers only the same tracks or new ones.
