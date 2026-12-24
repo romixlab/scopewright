@@ -3,13 +3,42 @@
 use crate::model::{Ask, Key, Shown};
 use crate::parts::Parts;
 use crate::verdict::Heard;
-use crate::wide::Wide;
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_settings::RecordSettings;
 
 /// Why Set up is off while its input records.
 const RECORDS: &str = "The input records now: stop it first. A change counts from the next recording on";
+
+/// Why Record waits for the answer of the last command.
+pub(crate) const BUSY: &str = "A command of this panel is on its way";
+/// Why Stop waits for the answer of the last one.
+pub(crate) const STOPS: &str = "A stop is on its way";
+
+/// What the wide view remembers between two frames, beside the selection.
+#[derive(Debug, Default)]
+pub(crate) struct Wide {
+    /// The inputs in the order the wide view listed them last: where the selection goes when its input is gone.
+    pub(crate) order: Vec<Key>,
+    /// Whether the list is drawn beside the large level now.
+    pub(crate) beside: bool,
+    /// The input a way in opened, until its row is drawn and scrolled into view.
+    pub(crate) bring: Option<Key>,
+}
+
+impl Wide {
+    /// Whether the list is drawn beside the large level now: a row then leaves its set-up out, which stands there.
+    pub(crate) const fn beside(&self) -> bool {
+        self.beside
+    }
+
+    /// Notes that a way in selected `input`: its row scrolls into view, and it keeps the selection until it is listed,
+    /// also when the list held it before.
+    pub(crate) fn opened(&mut self, input: Key) {
+        self.order.clear();
+        self.bring = Some(input);
+    }
+}
 
 /// What the panel remembers between two frames, beside what it read.
 #[derive(Debug, Default)]

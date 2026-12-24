@@ -1,7 +1,7 @@
 //! The rate and bits each sound card was used at last (REC-22): given to the port as it starts, and told as they change,
 //! so that whoever holds them keeps them over a restart.
 
-use crate::locked;
+use crate::lock::locked;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use sw_api::sw_session_api::InputFormat;

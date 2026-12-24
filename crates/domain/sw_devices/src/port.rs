@@ -1,7 +1,8 @@
 //! The port to the devices: those the WireWeaver hub finds and those this PC reaches directly, opening and closing
 //! one, blinking one.
 
-use crate::{DemoPlug, SoundInput};
+use crate::demo::DemoPlug;
+use crate::sound::SoundInput;
 use core::fmt;
 use std::sync::Arc;
 pub use sw_api::sw_devices_api::{DeviceRoute as Route, FirmwareMismatch};

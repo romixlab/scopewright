@@ -10,7 +10,7 @@ mod sums;
 pub use self::items::{StreamItem, Told};
 use self::sums::{Numbers, Sums, Tally};
 use super::{InputReadings, ReadingsError};
-use crate::locked;
+use crate::lock::locked;
 use crate::streams::{DeviceStream, Feed};
 use core::future::poll_fn;
 use core::mem;
@@ -30,6 +30,7 @@ use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use wire_weaver::stream::Positioned;
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
+use ww_si::exact_units::Rounding;
 use ww_si::{Micros, Millis, Nanos};
 
 /// How long a reading holds the highest value.
@@ -509,8 +510,7 @@ struct Readings {
 
 impl Readings {
     fn new(follower: Follower, every: Millis<u32>) -> Self {
-        let millis = every.get().clamp(READING_MIN.get(), READING_MAX.get());
-        let every = SessionSpan::new(i64::from(millis) * 1_000_000);
+        let every: SessionSpan = every.clamp(READING_MIN, READING_MAX).to_saturating(Rounding::NearestEven);
         let clock = &follower.shared.clock;
         let due = after(clock.now(), every);
         let sleep = clock.sleep_until(due);

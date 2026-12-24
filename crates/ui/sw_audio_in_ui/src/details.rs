@@ -10,7 +10,7 @@ use crate::numbers;
 use crate::view::View;
 use egui::{Align, Button, CollapsingHeader, Grid, Layout, Popup, Response, RichText, Ui, WidgetType, vec2};
 use eventfull_audio_in::{ClockFitted, ClockOwned, ClockReadingOwned, CountersOwned, EndpointOwned, Period, TRUSTED_PPM};
-use exact_units::Nanos;
+use exact_units::{Millis, Nanos, Rounding};
 use sw_audio_in::place::{Listed, Place};
 use sw_audio_in::{Act, Card, words};
 use sw_record_ui::Input;
@@ -160,9 +160,7 @@ fn data_lost(ui: &mut Ui, counters: Option<&CountersOwned>) {
         ui.muted_label(WHILE_RECORDING);
         return;
     };
-    // spirit-level: allow(exact-units-in-bodies) gaps and overruns are both places where samples are missing
     let gaps = counters.gaps.get().saturating_add(counters.overruns.get());
-    // spirit-level: allow(exact-units-in-bodies) samples lost on the device and on the computer, for the words
     let lost = counters.frames_lost.get().saturating_add(counters.overrun_frames.get());
     if gaps == 0 && lost == 0 {
         ui.label("none");
@@ -237,7 +235,6 @@ fn buffer(ui: &mut Ui, counters: Option<&CountersOwned>) {
     };
     let info = &counters.info;
     let samples = u64::from(info.buffer.get());
-    // spirit-level: allow(exact-units-in-bodies) the buffer's length in time at the recording's rate, for the words
     let span = Nanos::new(samples * SECOND / u64::from(info.format.rate.get()).max(1));
     ui.label(format!("{} samples, {}", words::grouped(samples), words::millis(span)));
     if let Some(queued) = counters.queued {
@@ -352,7 +349,6 @@ fn block(ui: &mut Ui, view: &View, card: &Card, off: Option<&str>) -> Option<Act
 
 /// The field of an own block length, from the shortest the device takes; `own` is the one kept.
 fn own_block(ui: &mut Ui, view: &View, (shortest, own): (Nanos<u64>, Option<Nanos<u64>>), off: Option<&str>) -> Option<Act> {
-    // spirit-level: allow(exact-units-in-bodies) milliseconds as the person types them
     let text = own.map_or_else(String::new, |own| (own.get() as f64 / 1e6).to_string());
     let range = format!("{} to {OWN_BLOCK_MAX} ms", words::millis(shortest));
     let field = TextField::new(&text)
@@ -376,9 +372,8 @@ fn own_block(ui: &mut Ui, view: &View, (shortest, own): (Nanos<u64>, Option<Nano
 /// The block length `typed` in milliseconds; `None` where it is no number between `shortest` and the longest.
 fn own_length(typed: &str, shortest: Nanos<u64>) -> Option<Nanos<u64>> {
     let typed = typed.trim_end_matches("ms").trim().replace(',', ".");
-    // spirit-level: allow(exact-units-in-bodies) milliseconds as typed, checked before they become a length
     let ms = typed.parse::<f64>().ok().filter(|ms| (0.0..=OWN_BLOCK_MAX).contains(ms))?;
-    let length = Nanos::new((ms * 1e6).round() as u64);
+    let length: Nanos<u64> = Millis::try_new(ms).ok()?.to_rounded(Rounding::NearestEven)?;
     (length.get() >= shortest.get()).then_some(length)
 }
 

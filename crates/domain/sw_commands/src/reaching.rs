@@ -58,9 +58,15 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
         }
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
-        _ if INPUTS.contains(&path) => process.seated_in(connection(cx)).is_some() || (path == WAITING && cuts(process, cx, args)),
+        _ if INPUTS.contains(&path) => sets_for_all(process, cx, (path, args)),
         _ => false,
     }
+}
+
+/// Whether the call at `path`, one of [INPUTS], with the arguments `args` reaches past the caller's own project: an agent
+/// in a tile sets an input for every project, and an end of a wait ends the recording that waits.
+fn sets_for_all(process: &Process, cx: &CallContext, (path, args): (&str, Option<&str>)) -> bool {
+    process.seated_in(connection(cx)).is_some() || (path == WAITING && cuts(process, cx, args))
 }
 
 /// Whether [asks] decides on the call at `path` by the project its caller is on: it then runs there alone.

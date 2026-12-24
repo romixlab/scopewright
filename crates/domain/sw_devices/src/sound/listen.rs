@@ -6,7 +6,7 @@
 
 use super::format;
 use super::{Card, SessionNow, clipped};
-use crate::{InputReadings, ReadingsError};
+use crate::readings::{InputReadings, ReadingsError};
 use eventfull_audio_in::{
     Activity, AudioInput, Format, HolderOwned, Presence, RefusalOwned, SameDeviceOwned, SessionOwned, StateOwned, UserOwned, users,
 };
@@ -226,26 +226,24 @@ fn off_thread<T>(work: impl FnOnce() -> T) -> core::future::Ready<Result<T, Read
 #[cfg(not(target_arch = "wasm32"))]
 mod follower {
     use super::{Input, away, refused};
-    use crate::ReadingsError;
+    use crate::readings::ReadingsError;
     use core::future::{Future, poll_fn};
     use eventfull_audio_in::{AudioInput, ChannelLevel, LevelsOwned, Listener, Presence, RefusalOwned, SILENCE_DBFS};
     use futures_lite::future::or;
     use std::sync::Arc;
-    use std::time::Duration;
-    use sw_api::sw_api_types::SessionSpan;
     use sw_api::sw_session_api::{ChannelReadingOwned, Db, InputState, READING_CHANNELS_MAX, READING_MIN, SourceReadingOwned};
     use tokio::sync::{mpsc, oneshot};
     use tokio::time::{Instant, sleep};
     use wire_weaver::call::{Error, ItemStream, item_stream};
     use wire_weaver::shrink_wrap::MaxLen;
+    use ww_si::exact_units::Rounding;
     use ww_si::units::Sample;
-    use ww_si::{Count, Millis};
+    use ww_si::{Count, Millis, Nanos};
 
     /// The most readings that wait for a slow reader; past it the thread waits, and the card's meter keeps the newest.
-    // spirit-level: allow(exact-units-plain-number) a channel's bound, which tokio takes as a plain usize
     const READINGS_QUEUE_MAX: usize = 4;
     /// How often a follower looks whether a card that is held or unplugged can be listened to again.
-    const LOOK_AGAIN: Duration = Duration::from_millis(500);
+    const LOOK_AGAIN: Nanos<u64> = Nanos::new(500_000_000);
 
     /// Where a follower stands with the card.
     enum Stand {
@@ -260,7 +258,7 @@ mod follower {
 
     struct Follower<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
         input: Arc<Input<I>>,
-        every: Duration,
+        every: Nanos<u64>,
         /// Whether the card is taken from another program: only the first time it is asked. A program that keeps it then
         /// is not asked again and again, and one that has it when it is plugged in later is left alone.
         take_over: bool,
@@ -280,7 +278,7 @@ mod follower {
         let internal = |e: std::io::Error| ReadingsError::Device(Error::internal(e));
         let (out, mut readings) = mpsc::channel(READINGS_QUEUE_MAX);
         let (begun, begins) = oneshot::channel();
-        let every = Duration::from_millis(u64::from(every.max(READING_MIN).get()));
+        let every = every.max(READING_MIN).to_saturating(Rounding::NearestEven);
         let follower = Follower { input, every, take_over, out };
         let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().map_err(internal)?;
         let thread = std::thread::Builder::new().name("sound-listen".to_owned());
@@ -345,17 +343,17 @@ mod follower {
         async fn read(&mut self, mut listener: Listener) -> Next {
             let mut gathered = Gathered::default();
             // how far the readings given run ahead of their times
-            let mut ahead = Duration::ZERO;
+            let mut ahead = Nanos::<u64>::default();
             let mut heard = false;
             while let Some(live) = self.while_read(poll_fn(|cx| listener.poll_live(cx))).await? {
                 if !live.levels.is_some_and(|levels| gathered.add(&levels)) {
                     continue;
                 }
                 heard = true;
-                if ahead + gathered.length < self.every {
+                if ahead.saturating_add(gathered.length) < self.every {
                     continue;
                 }
-                ahead += gathered.length;
+                ahead = ahead.saturating_add(gathered.length);
                 while ahead >= self.every {
                     ahead = ahead.saturating_sub(self.every);
                 }
@@ -365,7 +363,7 @@ mod follower {
             drop(listener);
             if !heard {
                 // a card whose streams end at once is not opened again and again
-                self.while_read(sleep(LOOK_AGAIN)).await?;
+                self.while_read(sleep(LOOK_AGAIN.into())).await?;
             }
             Some(self.begin())
         }
@@ -373,15 +371,15 @@ mod follower {
         /// Says that the card is `state`, now and at each reading's time, until that changes.
         async fn wait(&mut self, state: InputState) -> Next {
             let mut told = Instant::now();
-            self.tell(state, Vec::new(), Duration::ZERO).await?;
+            self.tell(state, Vec::new(), Nanos::default()).await?;
             loop {
-                let due = self.every.saturating_sub(told.elapsed());
-                self.while_read(sleep(due.min(LOOK_AGAIN))).await?;
+                let due = self.every.saturating_sub(since(told));
+                self.while_read(sleep(due.min(LOOK_AGAIN).into())).await?;
                 match self.begin() {
                     Ok(Stand::Away(still)) if still == state => {}
                     next => return Some(next),
                 }
-                let over = told.elapsed();
+                let over = since(told);
                 if over >= self.every {
                     told = Instant::now();
                     self.tell(state, Vec::new(), over).await?;
@@ -390,12 +388,12 @@ mod follower {
         }
 
         /// Gives a reading taken over the last `over`; `None` once nobody reads them.
-        async fn tell(&self, state: InputState, channels: Vec<ChannelReadingOwned>, over: Duration) -> Option<()> {
+        async fn tell(&self, state: InputState, channels: Vec<ChannelReadingOwned>, over: Nanos<u64>) -> Option<()> {
             let reading = SourceReadingOwned {
                 source: self.input.source.clone(),
                 state,
                 at: (self.input.now)(),
-                over: SessionSpan::new(i64::try_from(over.as_nanos()).unwrap_or(i64::MAX)),
+                over: over.to_saturating(Rounding::NearestEven),
                 channels: MaxLen::new(channels).expect("cut to what a reading holds"),
                 recording: None,
             };
@@ -412,12 +410,17 @@ mod follower {
         }
     }
 
+    /// How long ago `told` was.
+    fn since(told: Instant) -> Nanos<u64> {
+        told.elapsed().try_into().unwrap_or(Nanos::new(u64::MAX))
+    }
+
     /// The windows of one reading so far.
     #[derive(Default)]
     struct Gathered {
         /// The device position of the last window: the meter wakes its listeners for more than a new window.
         at: Option<u64>,
-        length: Duration,
+        length: Nanos<u64>,
         /// How many windows it holds, as the mean of their powers is taken over them.
         windows: f64,
         channels: Vec<Channel>,
@@ -486,7 +489,7 @@ mod follower {
                 let channels = vec![Channel::SILENT; levels.channels.len().min(READING_CHANNELS_MAX)];
                 *self = Self { at: self.at, channels, ..Self::default() };
             }
-            self.length += Duration::from_nanos(levels.window.get());
+            self.length = self.length.saturating_add(levels.window);
             self.windows += 1.0;
             for (channel, level) in self.channels.iter_mut().zip(&levels.channels) {
                 channel.add(level);
@@ -495,7 +498,7 @@ mod follower {
         }
 
         /// The channels and the length of the reading, and starts the next one.
-        fn take(&mut self) -> (Vec<ChannelReadingOwned>, Duration) {
+        fn take(&mut self) -> (Vec<ChannelReadingOwned>, Nanos<u64>) {
             let channels = self.channels.iter().map(|channel| channel.reading(self.windows)).collect();
             for channel in &mut self.channels {
                 *channel = Channel { counted: channel.counted, ..Channel::SILENT };
@@ -548,7 +551,7 @@ mod follower {
             let mut gathered = Gathered::default();
             assert!(gathered.add(&window(960, -6.0, -10.0, 0)), "a first window");
             assert!(gathered.add(&window(1_920, -3.0, SILENCE_DBFS, 0)), "a second window");
-            assert_eq!(gathered.length, Duration::from_millis(40), "two windows of 20 ms");
+            assert_eq!(gathered.length, Nanos::new(40_000_000), "two windows of 20 ms");
             // half the power of -10 dB is -13 dB
             assert_eq!(told(&mut gathered), (Some(Db::new(-30)), Some(Db::new(-130)), 0), "the two together");
         }
@@ -558,7 +561,7 @@ mod follower {
             let mut gathered = Gathered::default();
             assert!(gathered.add(&window(960, -6.0, -10.0, 3)), "new");
             assert!(!gathered.add(&window(960, -6.0, -10.0, 3)), "the same again");
-            assert_eq!(gathered.length, Duration::from_millis(20), "one window");
+            assert_eq!(gathered.length, Nanos::new(20_000_000), "one window");
         }
 
         #[test]

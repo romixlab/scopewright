@@ -58,14 +58,31 @@ fn start_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::start")
 }
 
-/// What was clicked on an empty timeline of a session, for the app, which may draw another window.
-#[derive(Default)]
-struct Started(Option<(SessionId, Start)>);
+/// What a click on a timeline of a session asked, for the app, which may draw another window.
+struct Clicked<T>(Option<(SessionId, T)>);
+
+impl<T> Default for Clicked<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T: Send + 'static> Clicked<T> {
+    /// Keeps `what` for the app, over what an earlier click asked.
+    fn tell(ctx: &egui::Context, session: SessionId, what: T) {
+        Across::of(ctx).change(|Self(clicked)| *clicked = Some((session, what)));
+    }
+
+    /// Takes what was asked in a session that `is_own`.
+    fn take(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<T> {
+        Across::of(ctx).show(ctx, |Self(clicked)| clicked.take_if(|(session, _)| is_own(*session)).map(|(_, what)| what))
+    }
+}
 
 /// Gives the app the click on the start card of this frame, over the empty session `session`.
 pub(crate) fn tell_start(ctx: &egui::Context, session: SessionId) {
     if let Some(start) = ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten()) {
-        Across::of(ctx).change(|Started(started)| *started = Some((session, start)));
+        Clicked::tell(ctx, session, start);
     }
 }
 
@@ -78,23 +95,19 @@ fn time_id() -> egui::Id {
 /// What a click on an empty timeline asked since the last call, in any window, over a session that `is_own`; the app
 /// follows it.
 pub fn take_start(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<Start> {
-    Across::of(ctx).show(ctx, |Started(started)| started.take_if(|(session, _)| is_own(*session)).map(|(_, start)| start))
+    Clicked::take(ctx, is_own)
 }
-
-/// The input a lane's menu asked the Record panel for in a session, for the app, which may draw another window.
-#[derive(Default)]
-struct Asked(Option<(SessionId, SourceRefOwned)>);
 
 /// Asks the window of `session` to open the Record panel at `input`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn ask_to_record(ctx: &egui::Context, session: SessionId, input: SourceRefOwned) {
-    Across::of(ctx).change(|Asked(asked)| *asked = Some((session, input)));
+    Clicked::tell(ctx, session, input);
 }
 
 /// The input whose Record panel a lane's menu asked for since the last call, in any window, in a session that `is_own`
 /// (REC-20); the app opens the panel at it and records nothing.
 pub fn take_record(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<SourceRefOwned> {
-    Across::of(ctx).show(ctx, |Asked(asked)| asked.take_if(|(session, _)| is_own(*session)).map(|(_, input)| input))
+    Clicked::take(ctx, is_own)
 }
 
 /// A timeline's lane area as last drawn, and the time along it.

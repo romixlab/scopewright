@@ -5,7 +5,6 @@ use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned};
 use ve_theme::UiExt as _;
 
 /// The lowest level the scale of a sound shows, in decibels below full scale.
-// spirit-level: allow(exact-units-plain-number) a place on a drawn scale
 const FLOOR_DB: f64 = -90.0;
 
 /// The unit of a sound's level.
@@ -24,17 +23,14 @@ pub(super) enum Scale {
     /// Decibels below full scale.
     Sound,
     /// A quantity from `low` to `high`, in `unit`.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     Value { low: f64, high: f64, unit: String },
     /// Items a second, up to `high`.
-    // spirit-level: allow(exact-units-plain-number) a rate that is drawn, items a second
     Items { high: f64 },
 }
 
 impl Scale {
     /// The scale the input tells, else the one of what its channel gave; a scale without ends reaches over `seen`, the
     /// lowest and the highest value so far with zero between them, and never shrinks, so a bar does not jump.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     pub(super) fn of(told: Option<&InputScaleOwned>, given: Option<&ChannelReadingOwned>, seen: (f64, f64)) -> Self {
         match (told, given) {
             (Some(InputScaleOwned::Range { low, high }), _) => Self::Value {
@@ -61,7 +57,6 @@ impl Scale {
     }
 
     /// Where `value` stands: 0 at the low end, 1 at the high one.
-    // spirit-level: allow(exact-units-plain-number) a share of the drawn scale
     pub(super) fn share(&self, value: f64) -> f32 {
         let (low, high) = match self {
             Self::Sound => (FLOOR_DB, 0.0),
@@ -73,7 +68,6 @@ impl Scale {
     }
 
     /// Where a bar starts: at zero, or at the end nearest to it.
-    // spirit-level: allow(exact-units-plain-number) a share of the drawn scale
     pub(super) fn start(&self) -> f32 {
         match self {
             Self::Value { .. } => self.share(0.0),
@@ -90,7 +84,6 @@ impl Scale {
     }
 
     /// The digits after the point: as many whatever the value, so the number keeps its width.
-    // spirit-level: allow(exact-units-plain-number) a count of digits for `format!`
     fn decimals(&self) -> usize {
         match self {
             Self::Sound => 1,
@@ -100,7 +93,6 @@ impl Scale {
     }
 
     /// `value` as it is written on this scale.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     pub(super) fn number(&self, value: f64) -> String {
         let written = format!("{value:.digits$}", digits = self.decimals());
         // no minus before a zero
@@ -178,7 +170,6 @@ fn text_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
 }
 
 /// The digits after the point for a scale `span` long: a thousandth of an ampere of 3 A, and as fine for less.
-// spirit-level: allow(exact-units-plain-number) a count of digits for `format!`
 fn decimals(span: f64) -> usize {
     let magnitude = span.abs().log10().floor();
     if !magnitude.is_finite() {
@@ -192,7 +183,6 @@ fn decimals(span: f64) -> usize {
 }
 
 /// The round ends of a scale that holds the values from `lowest` to `highest`, and zero.
-// spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
 fn around((lowest, highest): (f64, f64)) -> (f64, f64) {
     if lowest < 0.0 {
         let high = if highest > 0.0 { round_up(highest) } else { 0.0 };
@@ -203,7 +193,6 @@ fn around((lowest, highest): (f64, f64)) -> (f64, f64) {
 }
 
 /// The next 1, 2 or 5 with zeros that is not below `value`; 1 for nothing.
-// spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
 fn round_up(value: f64) -> f64 {
     if !(value.is_finite() && value > 0.0) {
         return 1.0;

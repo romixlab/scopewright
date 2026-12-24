@@ -98,7 +98,7 @@ impl Knobs for KeptKnobs {
 /// Closes the audio input tiles a layout of an earlier version holds in `shell`; the input of one of them, which the
 /// Record panel shows in their place.
 pub(crate) fn take_old_tiles(shell: &mut Shell) -> Option<SourceRefOwned> {
-    let role = shell.widgets().find_map(|widget| sw_audio_in_ui::old_tile_role(widget))?;
+    let role = shell.widgets().find_map(sw_audio_in_ui::old_tile_role)?;
     shell.retain(|widget, _| sw_audio_in_ui::old_tile_role(widget).is_none());
     crate::inputs::sound_input(&role)
 }

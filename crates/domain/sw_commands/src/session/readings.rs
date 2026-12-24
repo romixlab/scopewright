@@ -9,7 +9,7 @@ mod recording;
 
 use self::recording::{Kept, Running, recording_of, running_in};
 use super::Reply;
-use crate::calls::invalid;
+use crate::calls::{invalid, too_many};
 use crate::host::blocking;
 use crate::hub::HubArea;
 use crate::process::Process;
@@ -21,7 +21,7 @@ use crate::state::Session;
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Weak};
-use sw_api_types::{LimitError, LookupError, SessionSpan, SessionTime, SourceRefOwned};
+use sw_api_types::{LookupError, SessionSpan, SessionTime, SourceRefOwned};
 use sw_devices::{InputReadings, ReadingsError};
 use sw_devices_api::Hub as _;
 use sw_session_api::{
@@ -163,12 +163,6 @@ fn refused(error: ReadingsError) -> CallError<SessionError> {
     }
 }
 
-/// More than `max` of what the command keeps or answers.
-fn too_many(max: usize) -> CallError<SessionError> {
-    let max = u32::try_from(max).unwrap_or(u32::MAX);
-    CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
-}
-
 /// The session that records `source` now.
 fn recording_session(process: &Process, source: &SourceRefOwned) -> Option<Arc<Session>> {
     process.sessions().into_iter().find(|session| crate::record::recorded(session).contains(source))
@@ -276,6 +270,7 @@ async fn open_inputs(process: &Arc<Process>, cx: &CallContext) -> Vec<(InputInfo
 }
 
 /// The input under `role` is not told or read because of `error`.
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 fn not_told(role: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "input.not_told",

@@ -3,7 +3,7 @@
 
 use super::card::{Card, Next, not_set, write};
 use super::listen::away;
-use super::{FORMAT_ITEM, PERIOD_ITEM, SoundError, SoundOpened, endpoint};
+use super::{BLOCK_ITEM, FORMAT_ITEM, SoundError, SoundOpened, endpoint};
 use eventfull_audio_in::{AudioInput, CaptureStream as _, Format, NoticeOwned, Period, RefusalOwned, SourceOwned};
 use sw_api::sw_session_api::InputState;
 
@@ -30,7 +30,7 @@ where
         if self.server.format() == Some(next.format) {
             // a setting the server does not take back stays as the recording asked it, which was a format of the card
             write(&self.server, FORMAT_ITEM, &None::<Format>)
-                .and_then(|()| write(&self.server, PERIOD_ITEM, &period))
+                .and_then(|()| write(&self.server, BLOCK_ITEM, &period))
                 .ok();
         }
     }

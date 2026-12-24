@@ -2,7 +2,7 @@
 
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
-use crate::{list, meter, row, setup, trouble, verdict};
+use crate::{inputs, list, meter, row, setup, trouble, verdict};
 use egui::{
     Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
     WidgetInfo, WidgetType, pos2,
@@ -20,31 +20,6 @@ const LIST_WIDTH: f32 = 344.0;
 
 /// What the name above the large level says in its tooltip.
 const SELECTED: &str = "The input selected in the list. Click another one there to show it here";
-
-/// What the wide view remembers between two frames, beside the selection.
-#[derive(Debug, Default)]
-pub(crate) struct Wide {
-    /// The inputs in the order the wide view listed them last: where the selection goes when its input is gone.
-    order: Vec<Key>,
-    /// Whether the list is drawn beside the large level now.
-    beside: bool,
-    /// The input a way in opened, until its row is drawn and scrolled into view.
-    bring: Option<Key>,
-}
-
-impl Wide {
-    /// Whether the list is drawn beside the large level now: a row then leaves its set-up out, which stands there.
-    pub(crate) const fn beside(&self) -> bool {
-        self.beside
-    }
-
-    /// Notes that a way in selected `input`: its row scrolls into view, and it keeps the selection until it is listed,
-    /// also when the list held it before.
-    pub(crate) fn opened(&mut self, input: Key) {
-        self.order.clear();
-        self.bring = Some(input);
-    }
-}
 
 /// Draws the list and, beside it, the large level and the set-up of the selected input; what the person asked for.
 pub(crate) fn wide(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
@@ -134,14 +109,14 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
         Tip::new(source.name.as_str()).value(drawn.shown.called(role)).text(SELECTED).show(ui.label(name));
         row::summary(ui, drawn, source);
         let mut ask = None;
-        if list::is_input(drawn.shown, source) {
+        if inputs::is_input(drawn.shown, source) {
             ask = meter::meter(ui, drawn, source, meter::Size::Large);
         }
         if row::has_level(drawn, source) {
             verdict::verdict(ui, drawn, source);
         }
         ask = ask.or(trouble::trouble(ui, drawn, source));
-        if list::is_input(drawn.shown, source) {
+        if inputs::is_input(drawn.shown, source) {
             ui.add_space(tokens.space.m);
             ask = ask.or(setup::set_up(ui, drawn, source));
         }

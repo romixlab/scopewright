@@ -67,10 +67,13 @@ pub(crate) enum Command {
     Pin(RoleOwned, bool),
     /// Set or remove a device's label.
     Label(DeviceKeyOwned, Option<Label>),
-    /// Open a role's device, and the dedicated view of its API's root trait unless the layout has one on the role.
-    Connect(RoleOwned),
-    /// Open the sound card of a role and no view of it: the Record panel shows its input (REC-20).
-    ConnectCard(RoleOwned),
+    /// Open a role's device.
+    Connect {
+        role: RoleOwned,
+        /// Whether to open the dedicated view of its API's root trait too, unless the layout has one on the role. Not for
+        /// a sound card: the Record panel shows its input (REC-20).
+        opens_view: bool,
+    },
     /// Close a role's device.
     Disconnect(RoleOwned),
     /// Blink a role's device.
@@ -143,8 +146,9 @@ pub(crate) fn send(
             Command::Bind(role, device) => area.bind(&cx, role, device).await,
             Command::Pin(role, pinned) => area.pin(&cx, role, pinned).await,
             Command::Label(device, text) => area.label(&cx, device, text).await,
-            Command::Connect(role) => return Ok(Done::Sent { what, key, result: connect(&api, &cx, role).await }),
-            Command::ConnectCard(role) => area.connect(&cx, role).await,
+            Command::Connect { role, opens_view } => {
+                return Ok(Done::Sent { what, key, result: connect(&api, &cx, role, opens_view).await });
+            }
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
@@ -211,8 +215,11 @@ pub(crate) async fn listed(api: &Caller, cx: &CallContext) -> Result<Vec<DeviceI
     Ok(api.hub().devices(cx).await.map_err(|e| e.to_string())?.into_inner())
 }
 
-/// Connects the device of `role` and opens its dedicated view once (DEV-20).
-async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+/// Connects the device of `role` and, where the click `opens_view`, opens its dedicated view once (DEV-20).
+async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned, opens_view: bool) -> Result<(), String> {
+    if !opens_view {
+        return api.hub().connect(cx, role).await.map_err(|e| e.to_string());
+    }
     let role = connected(api, cx, role).await?;
     open_view_once(api, cx, role).await
 }

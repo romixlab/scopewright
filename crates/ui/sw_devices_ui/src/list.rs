@@ -233,7 +233,7 @@ fn connection(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks
     if sound::is_card(device) {
         record(ui, device, why_not, asks);
     } else if !is_open && button(ui, "Connect", "Opens it, so its commands and tracks work under its role", why_not).clicked() {
-        send(device, asks, Command::Connect, "Connecting");
+        send(device, asks, |role| Command::Connect { role, opens_view: true }, "Connecting");
     }
     let help = "Closes it: its commands and tracks stop, and other programs may take it";
     if is_open && button(ui, "Disconnect", help, why_not).clicked() {
@@ -249,7 +249,7 @@ fn record(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks: &m
         return;
     }
     if device.state != DeviceState::Open {
-        send(device, asks, Command::ConnectCard, "Connecting");
+        send(device, asks, |role| Command::Connect { role, opens_view: false }, "Connecting");
     }
     if let Some(role) = &device.role {
         sound::ask_to_record(ui.ctx(), role.clone());

@@ -10,9 +10,9 @@ mod recording;
 mod remembered;
 mod set_ups;
 
-use crate::InputReadings;
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
+use crate::readings::InputReadings;
 use card::{Card, write};
 use eventfull_audio_in::{
     AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
@@ -40,7 +40,7 @@ pub const SOUND_ENDPOINTS_MAX: usize = 64;
 
 /// Item ids of `AudioInputApi`'s settings, in its order.
 const FORMAT_ITEM: u32 = 4;
-const PERIOD_ITEM: u32 = 5;
+const BLOCK_ITEM: u32 = 5;
 const SETUP_ITEM: u32 = 6;
 
 /// The session's clock, as an input reads the time of its readings.
@@ -249,7 +249,7 @@ where
 
 impl<I: AudioInput<Stream: Send> + Send + Sync + 'static> Shared<I> {
     fn held(&self) -> MutexGuard<'_, Held<I>> {
-        crate::locked(&self.held)
+        crate::lock::locked(&self.held)
     }
 
     /// The backend's endpoints, sorted by id, at most [SOUND_ENDPOINTS_MAX], and whether they are listed; none, and
@@ -454,6 +454,7 @@ fn not_followed(refusal: &RefusalOwned) {
 
 /// A sound card starts without its set-up because of `error`.
 #[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 fn not_set_up(error: &Error) {
     logweaver_marks::warn!(
         name: "sound.not_set_up",

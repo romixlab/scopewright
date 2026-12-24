@@ -2,7 +2,7 @@
 //! what was kept of it, and every change a client writes is told.
 
 use super::SETUP_ITEM;
-use crate::locked;
+use crate::lock::locked;
 use eventfull_audio_in::{AudioInput, AudioInputServer, SetupOwned};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

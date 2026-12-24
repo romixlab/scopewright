@@ -13,7 +13,6 @@ use ve_theme::segments::{Segment, Segments};
 use ve_theme::{Tip, UiExt as _};
 
 /// Most channels drawn at once; the rest are under a fold.
-// spirit-level: allow(exact-units-plain-number) a bound on the rows drawn
 const CHANNELS_SHOWN_MAX: usize = 4;
 /// Narrowest the note field gets, in points; it fills the rest of its row.
 const NOTE_WIDTH: f32 = 140.0;
@@ -85,8 +84,24 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
         return None;
     }
     form.setup = padded(&form.setup, names.len());
+    let made = channels(ui, form, &names, knob);
+    (edit.commit, edit.typing) = (edit.commit | made.commit, made.typing);
+    if knob.off.is_some() {
+        // A field that goes off loses the focus, which is no word of the person.
+        form.editing |= edit.typing;
+        return None;
+    }
+    let left = form.editing && !edit.typing;
+    form.editing = edit.typing;
+    let kept = padded(&card.setup, names.len());
+    ((edit.commit || left) && form.setup != kept).then(|| Act::Setup(form.setup.clone()))
+}
+
+/// Draws how the input of each channel of `names` stands, past [CHANNELS_SHOWN_MAX] under a fold; what was edited.
+fn channels(ui: &mut Ui, form: &mut Form, names: &[String], knob: Knob<'_>) -> Edit {
+    let mut edit = Edit::default();
     let alone = names.len() == 1;
-    let mut rows = form.setup.channels.iter_mut().zip(&names).enumerate();
+    let mut rows = form.setup.channels.iter_mut().zip(names).enumerate();
     let mut draw = |ui: &mut Ui, (index, (setup, driver)): (usize, (&mut ChannelSetupOwned, &String))| {
         let title = if alone {
             "Input".to_owned()
@@ -101,19 +116,11 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
         draw(ui, each);
     }
     if names.len() > CHANNELS_SHOWN_MAX {
-        let more = format!("{} more channels", names.len() - CHANNELS_SHOWN_MAX);
+        let more = format!("Channels {} to {}", CHANNELS_SHOWN_MAX + 1, names.len());
         let (header, _) = ve_basics::fold_rest(ui, "sound-channels", more, |ui| rows.for_each(|each| draw(ui, each)));
         Tip::new("More channels").text("Click to show how their inputs are set").show(header);
     }
-    if knob.off.is_some() {
-        // A field that goes off loses the focus, which is no word of the person.
-        form.editing |= edit.typing;
-        return None;
-    }
-    let left = form.editing && !edit.typing;
-    form.editing = edit.typing;
-    let kept = padded(&card.setup, names.len());
-    ((edit.commit || left) && form.setup != kept).then(|| Act::Setup(form.setup.clone()))
+    edit
 }
 
 /// Forgets in `form` where the knobs of a device without one stand; whether it held any.

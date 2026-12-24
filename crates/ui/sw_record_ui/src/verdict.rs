@@ -9,8 +9,9 @@ use sw_api::sw_api_types::{SessionSpan, SessionTime};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, InputState, SourceInfoOwned, SourceReadingOwned, TakeLayoutOwned};
 use sw_settings::{Db, RecordSettings};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+use ww_si::exact_units::Rounding;
 use ww_si::units::{Item, Sample};
-use ww_si::{Count, Nanos};
+use ww_si::{Count, Nanos, Secs};
 
 /// Most peaks one channel keeps. Only a peak above all that came after it is kept, so a window takes far fewer.
 const PEAKS_MAX: usize = 4_096;
@@ -58,7 +59,6 @@ pub(crate) struct Heard {
 pub(crate) struct Channel {
     peaks: Peaks,
     /// The lowest and the highest value since Clear, in the unit of the scale.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     ends: Option<(f64, f64)>,
     /// The samples at an end of the scale since Clear.
     over: Count<Sample, u64>,
@@ -113,7 +113,6 @@ impl Heard {
     }
 
     /// The highest value `channel` gave in the last `window`; `None` when it gave none, or only silence.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     pub(crate) fn highest(&self, channel: &Channel, window: SessionSpan) -> Option<f64> {
         channel.peaks.highest(self.last.as_ref()?.at, window)
     }
@@ -175,11 +174,11 @@ impl Channel {
     }
 
     /// The items a second over the last second; `None` before a reading took any time.
-    // spirit-level: allow(exact-units-plain-number) a rate that is drawn, items a second
     pub(crate) fn rate(&self) -> Option<f64> {
-        let nanos: i64 = self.counted.iter().map(|(over, _)| over.get()).fold(0, i64::saturating_add);
+        let over = self.counted.iter().map(|(over, _)| over.get()).fold(0, i64::saturating_add);
+        let over: Secs<f64> = SessionSpan::new(over).to_rounded(Rounding::NearestEven)?;
         let items: u64 = self.counted.iter().map(|(_, items)| items.get()).fold(0, u64::saturating_add);
-        (nanos > 0).then(|| items as f64 * 1e9 / nanos as f64)
+        (over.get() > 0.0).then(|| items as f64 / over.get())
     }
 
     /// The samples beyond `scale` since Clear: at full scale for a sound, at an end of its range for a value. A value
@@ -201,7 +200,6 @@ impl Channel {
 struct Peaks(VecDeque<(SessionTime, f64)>);
 
 impl Peaks {
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     fn add(&mut self, at: SessionTime, peak: f64) {
         while self.0.back().is_some_and(|(_, before)| *before <= peak) {
             self.0.pop_back();
@@ -213,7 +211,6 @@ impl Peaks {
     }
 
     /// The highest peak of the `window` that ends at `now`; `None` without one, or when it was silence.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     fn highest(&self, now: SessionTime, window: SessionSpan) -> Option<f64> {
         let from = now.raw().saturating_sub(window.get());
         let first = self.0.partition_point(|(at, _)| at.raw() < from);
@@ -227,7 +224,6 @@ impl Peaks {
 }
 
 /// `level` in decibels below full scale, as it is drawn.
-// spirit-level: allow(exact-units-plain-number) a level that is drawn, in decibels
 pub(crate) fn db(level: Db) -> f64 {
     f64::from(level.get()) / 10.0
 }
@@ -243,7 +239,6 @@ fn window(settings: &RecordSettings) -> SessionSpan {
 }
 
 /// Whether `layout` leaves out `channel`, counted from 0.
-// spirit-level: allow(exact-units-plain-number) the place of a channel in a list
 pub(crate) fn is_off(layout: &TakeLayoutOwned, channel: usize) -> bool {
     layout.off.iter().any(|off| usize::from(off.get()) == channel)
 }
@@ -263,7 +258,6 @@ enum Word {
 
 impl Word {
     /// The word for a sound whose highest peak is `top`, `None` for silence, with the loudest sounds wanted in `zone`.
-    // spirit-level: allow(exact-units-plain-number) a level that is drawn, in decibels
     fn of_sound(top: Option<f64>, clipped: Count<Sample, u64>, zone: (Db, Db)) -> Self {
         let top = top.unwrap_or(f64::NEG_INFINITY);
         if clipped.get() > 0 {

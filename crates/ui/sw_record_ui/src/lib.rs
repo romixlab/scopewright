@@ -11,6 +11,7 @@ mod drawn;
 mod empty;
 mod follow;
 mod header;
+mod inputs;
 mod laid;
 mod list;
 mod meter;

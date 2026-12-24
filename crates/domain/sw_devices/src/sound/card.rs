@@ -2,8 +2,8 @@
 
 use super::format::{self, DefaultRate};
 use super::remembered::Remembered;
-use super::{FORMAT_ITEM, PERIOD_ITEM, SessionNow, SoundError, SoundInput, SoundOpened, listen};
-use crate::InputReadings;
+use super::{BLOCK_ITEM, FORMAT_ITEM, SessionNow, SoundError, SoundInput, SoundOpened, listen};
+use crate::readings::InputReadings;
 use eventfull_audio_in::{AudioInput, AudioInputServer, Format, NoticeOwned, Period, ProbeOwned, RefusalOwned, SetupOwned, TakeOwned};
 use std::pin::pin;
 use std::sync::Arc;
@@ -59,7 +59,7 @@ where
     /// Has the next recordings take `format` in blocks of `period`.
     pub(super) fn choose(&self, format: Format, period: Period) -> Result<(), Error> {
         write(&self.server, FORMAT_ITEM, &Some(format))?;
-        write(&self.server, PERIOD_ITEM, &period)
+        write(&self.server, BLOCK_ITEM, &period)
     }
 
     /// Remembers that the card is used at `next`.

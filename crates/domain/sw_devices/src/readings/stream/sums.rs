@@ -73,13 +73,18 @@ impl Numbers {
     }
 }
 
+/// Whether a value of `ty` is one number with a unit, or a code that says why there is none.
+fn is_one_number(ty: &TypeOwned, api: &ApiBundleOwned) -> bool {
+    is_quantity(ty, api) || coded_of(ty, api).is_some()
+}
+
 /// How many numbers [leaves] finds in a value of `ty`, which lies `depth` levels deep; `None` where it holds anything
 /// else. A coded number counts too: it is a number, or a code that says why there is none, so it is no plain series.
 fn channels(api: &ApiBundleOwned, ty: &TypeOwned, depth: usize) -> Option<Count<Item, u32>> {
     if depth > SERIES_DEPTH_MAX {
         return None;
     }
-    if is_quantity(ty, api) || coded_of(ty, api).is_some() {
+    if is_one_number(ty, api) {
         return Some(Count::new(1));
     }
     if let Ok(SeriesShape::Channels(channels)) = api.series_shape(ty) {
@@ -90,18 +95,18 @@ fn channels(api: &ApiBundleOwned, ty: &TypeOwned, depth: usize) -> Option<Count<
             let each = channels(api, ty, depth + 1)?.get();
             Some(Count::new(each.checked_mul(len.0)?))
         }
-        TypeOwned::Struct(item) => match &item.fields {
-            FieldsOwned::Named(fields) | FieldsOwned::Unnamed(fields) => {
-                let mut all = 0_u32;
-                for field in fields {
-                    all = all.checked_add(channels(api, &field.ty, depth + 1)?.get())?;
-                }
-                Some(Count::new(all))
-            }
-            FieldsOwned::Unit => None,
-        },
+        TypeOwned::Struct(item) => channels_of_fields(api, &item.fields, depth + 1),
         _ => None,
     }
+}
+
+/// How many numbers the `fields` of a struct hold together, as [channels] counts them.
+fn channels_of_fields(api: &ApiBundleOwned, fields: &FieldsOwned, depth: usize) -> Option<Count<Item, u32>> {
+    let (FieldsOwned::Named(fields) | FieldsOwned::Unnamed(fields)) = fields else {
+        return None;
+    };
+    let add = |all: u32, each: Count<Item, u32>| all.checked_add(each.get());
+    fields.iter().try_fold(0, |all, field| add(all, channels(api, &field.ty, depth)?)).map(Count::new)
 }
 
 /// Puts the numbers of `value` of type `ty` into `numbers`, in the order of its fields. The type's shape was checked,
@@ -111,7 +116,7 @@ fn leaves(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, numbers: &mu
         numbers.push(of_quantity(quantity));
         return;
     }
-    if is_quantity(ty, api) || coded_of(ty, api).is_some() {
+    if is_one_number(ty, api) {
         numbers.push(None);
         return;
     }
@@ -123,19 +128,24 @@ fn leaves(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, numbers: &mu
                 leaves(api, ty, item, numbers);
             }
         }
-        (Ok(TypeOwned::Struct(item)), ValueOwned::Struct { fields }) => match (&item.fields, fields) {
-            (FieldsOwned::Named(types), FieldsValueOwned::Named(values)) => {
-                for (field, (_, value)) in types.iter().zip(values) {
-                    leaves(api, &field.ty, value, numbers);
-                }
+        (Ok(TypeOwned::Struct(item)), ValueOwned::Struct { fields }) => leaves_of_fields(api, (&item.fields, fields), numbers),
+        _ => {}
+    }
+}
+
+/// Puts the numbers of a struct's fields into `numbers`, as [leaves] does.
+fn leaves_of_fields(api: &ApiBundleOwned, fields: (&FieldsOwned, &FieldsValueOwned), numbers: &mut Vec<Option<Number>>) {
+    match fields {
+        (FieldsOwned::Named(types), FieldsValueOwned::Named(values)) => {
+            for (field, (_, value)) in types.iter().zip(values) {
+                leaves(api, &field.ty, value, numbers);
             }
-            (FieldsOwned::Unnamed(types), FieldsValueOwned::Unnamed(values)) => {
-                for (field, value) in types.iter().zip(values) {
-                    leaves(api, &field.ty, value, numbers);
-                }
+        }
+        (FieldsOwned::Unnamed(types), FieldsValueOwned::Unnamed(values)) => {
+            for (field, value) in types.iter().zip(values) {
+                leaves(api, &field.ty, value, numbers);
             }
-            _ => {}
-        },
+        }
         _ => {}
     }
 }
@@ -251,7 +261,7 @@ pub(super) struct Sums {
     pub(super) ended: bool,
     /// Something came since that reading.
     pub(super) came: bool,
-    items: u64,
+    items: Count<Item, u64>,
     /// Its channels; `None` for one that had no value yet.
     channels: Vec<Option<ChannelSum>>,
 }
@@ -263,7 +273,7 @@ impl Sums {
             since: now,
             ended: false,
             came: false,
-            items: 0,
+            items: Count::new(0),
             channels: newest.into_iter().map(|number| number.map(|number| ChannelSum::new(number, now))).collect(),
         }
     }
@@ -271,7 +281,7 @@ impl Sums {
     /// Counts one item.
     pub(super) fn count(&mut self) {
         self.came = true;
-        self.items = self.items.saturating_add(1);
+        self.items = self.items.saturating_add(Count::new(1));
     }
 
     /// Takes the `numbers` of one item that came at `now`.
@@ -303,9 +313,9 @@ impl Sums {
     pub(super) fn take(&mut self, numbers: bool, sent: Sent, now: SessionTime) -> Vec<ChannelReadingOwned> {
         self.since = now;
         self.came = false;
-        let items = core::mem::take(&mut self.items);
+        let items = core::mem::replace(&mut self.items, Count::new(0));
         if !numbers {
-            return vec![ChannelReadingOwned::Items { items: Count::<Item, u64>::new(items) }];
+            return vec![ChannelReadingOwned::Items { items }];
         }
         if self.channels.iter().all(Option::is_none) {
             return Vec::new();

@@ -41,7 +41,6 @@ impl Scale {
 
     /// Where `ppm` at `after` lies.
     fn at(&self, after: Nanos<u64>, ppm: f64) -> Pos2 {
-        // spirit-level: allow(exact-units-in-bodies) a value to a pixel: plain floats are the graph's scale
         let along = (after.get() as f64 / self.span.get() as f64) as f32;
         let up = ((ppm - self.low) / (self.high - self.low)) as f32;
         pos2(self.rect.left() + self.rect.width() * along, self.rect.bottom() - self.rect.height() * up)

@@ -154,6 +154,12 @@ struct Heeded {
     refused: Option<String>,
 }
 
+/// When a stream that broke or `ended` at `now` is opened again: at once where it ended while nobody looked.
+fn reopens(ended: Option<FollowEnd>, ran_out: bool, now: Millis<u64>) -> Millis<u64> {
+    let is_unseen = ended == Some(FollowEnd::Ended) && ran_out;
+    if is_unseen { now } else { now.saturating_add(REOPEN) }
+}
+
 impl Heeded {
     /// Whether the session has not answered the open yet.
     fn is_opening(&self) -> bool {
@@ -170,12 +176,9 @@ impl Heeded {
     fn take(&mut self, ctx: &Context, api: &Api, heard: &mut Vec<SourceReadingOwned>) -> Next {
         let now = window_time(ctx);
         let (stream, watched, is_open) = match &mut self.link {
-            Link::Closed(until) if now < *until => {
-                ctx.request_repaint_after(until.saturating_sub(now).into());
-                return Next::Stays;
-            }
-            Link::Closed(_) => {
-                self.link = open(api, &self.asked);
+            Link::Closed(until) => {
+                let until = *until;
+                self.open_from(until, now, ctx, api);
                 return Next::Stays;
             }
             Link::Following { stream, watched, is_open } => (stream, watched, is_open),
@@ -192,15 +195,28 @@ impl Heeded {
         } else if is_for_one && self.asked.inputs.len() > 1 {
             return Next::Halves;
         } else if refusal.is_some() || stream.ended().is_some() {
-            // One that ended while nobody looked is opened at once.
-            self.refused = reason(refusal, stream.ended());
-            let is_unseen = stream.ended() == Some(FollowEnd::Ended) && watched.ran_out();
-            let until = if is_unseen { now } else { now.saturating_add(REOPEN) };
-            self.link = Link::Closed(until);
-            heard.extend(self.asked.inputs.iter().filter_map(source).map(nothing));
+            let until = reopens(stream.ended(), watched.ran_out(), now);
+            let why = reason(refusal, stream.ended());
+            heard.extend(self.close(why, until));
             ctx.request_repaint_after(until.saturating_sub(now).into());
         }
         Next::Stays
+    }
+
+    /// Closes the stream for `why`, to be opened again from `until` on; what its inputs read meanwhile.
+    fn close(&mut self, why: Option<String>, until: Millis<u64>) -> impl Iterator<Item = SourceReadingOwned> {
+        self.refused = why;
+        self.link = Link::Closed(until);
+        self.asked.inputs.iter().filter_map(source).map(nothing)
+    }
+
+    /// Opens the stream once it is `until`; before that, wakes `ctx` then.
+    fn open_from(&mut self, until: Millis<u64>, now: Millis<u64>, ctx: &Context, api: &Api) {
+        if now < until {
+            ctx.request_repaint_after(until.saturating_sub(now).into());
+        } else {
+            self.link = open(api, &self.asked);
+        }
     }
 
     /// The streams of each half of the inputs, opened at once.
@@ -309,7 +325,6 @@ struct Watch {
 
 impl Watched {
     /// The watch of a stream of `inputs` inputs.
-    // spirit-level: allow(exact-units-plain-number) the length of a list
     fn new(inputs: usize) -> Self {
         let inputs = u64::try_from(inputs).unwrap_or(u64::MAX).max(1);
         Self(Arc::new(Watch {

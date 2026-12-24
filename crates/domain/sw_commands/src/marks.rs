@@ -169,6 +169,7 @@ pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
 
 /// The take of the sound card's input under `role` failed because of `error`: its tape gets what came before (DEV-19).
 #[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 pub(crate) fn sound_ended_early(role: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "record.sound_ended_early",

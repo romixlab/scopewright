@@ -16,6 +16,7 @@ mod demo;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
 mod kept;
+mod lock;
 mod mismatch;
 mod none;
 mod page;
@@ -46,12 +47,6 @@ pub use streams::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, LanStart, WwHub};
-
-/// The state behind `mutex`, the crate's one lock helper; a panic while another holder had it poisoned it, and this one
-/// panics too.
-pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().expect("a panic while a port's state was held poisoned it")
-}
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;

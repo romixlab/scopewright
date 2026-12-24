@@ -1,23 +1,20 @@
 //! One input of the list: its tick and name, its state in a word, its round button, its rate and bits, its level, the
 //! length and size of its recording, and what is open under it.
 
-use crate::drawn::Drawn;
-use crate::header::{BUSY, STOPS};
+use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
-use crate::{list, meter, setup, trouble, verdict};
+use crate::{inputs, meter, setup, trouble, verdict};
 use egui::{Label, RichText, Sides, Ui, WidgetInfo, WidgetType};
-use std::time::Duration;
 use sw_api::sw_api_types::SessionSpan;
 use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputRecording, InputState, RecordBlock, SourceInfoOwned, SourceKind};
 use ve_theme::icons::ph;
 use ve_theme::props::Checkbox;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
-use ww_si::Count;
 use ww_si::exact_units::format::{Digits, Format};
 use ww_si::exact_units::units::{Byte, Hertz};
-use ww_si::exact_units::{Fraction, Unit as _};
-use ww_si::prefix::Nano;
+use ww_si::exact_units::{Fraction, Rounding, Unit as _};
 use ww_si::units::Sample;
+use ww_si::{Count, Secs};
 
 /// Why an input that another program did not give up does not record.
 const HELD: &str = "Another program holds the input and does not share it: close the input there";
@@ -33,13 +30,14 @@ const SIZE_DIGITS: u8 = 3;
 /// Bytes from which a size takes a prefix.
 const KILO: Count<Byte, u64> = Count::new(1_000);
 /// Millihertz in a hertz: a rate comes in millihertz.
+// spirit-level: allow(exact-units-in-bodies) the denominator of a fraction of integers, which keeps every digit
 const MILLIS_PER_UNIT: u128 = 1_000;
-/// Nanoseconds in a second: a length comes in nanoseconds.
-const NANOS_PER_SECOND: u128 = 1_000_000_000;
+/// Nanoseconds times millihertz in one sample: a length comes in the one, a rate in the other.
+const PER_SAMPLE: u128 = 1_000_000_000_000;
 /// A minute, and below it an hour: the steps of the time that fits.
-const MINUTE: Duration = Duration::from_secs(60);
+const MINUTE: Secs<u64> = Secs::new(60);
 /// An hour.
-const HOUR: Duration = Duration::from_secs(3_600);
+const HOUR: Secs<u64> = Secs::new(3_600);
 /// Between two facts of one line.
 const BETWEEN: &str = " · ";
 
@@ -90,7 +88,7 @@ impl Standing {
 /// Draws `source` with everything that belongs to it; what the person asked for.
 pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let key = Key::of(&source.source);
-    let is_setting = !list::is_input(drawn.shown, source);
+    let is_setting = !inputs::is_input(drawn.shown, source);
     let mut ask = first_line(ui, drawn, source);
     if !is_setting {
         second_line(ui, drawn, source);
@@ -110,13 +108,13 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
 
 /// Whether the level of `source` can be judged: a setting has none, nor has an input whose level cannot be heard now.
 pub(crate) fn has_level(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
-    list::is_input(drawn.shown, source) && standing(drawn, source).has_level()
+    inputs::is_input(drawn.shown, source) && standing(drawn, source).has_level()
 }
 
 /// Whether the row of `source`, which stands as `stands`, has the state in a word: a setting is not measured, so it has
 /// one only while it records or is away.
 fn has_word(drawn: &Drawn<'_>, source: &SourceInfoOwned, stands: Standing) -> bool {
-    list::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent)
+    inputs::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent)
 }
 
 /// Draws what the row of `source` says of it without its name, its tick and its buttons: its state in a word, its
@@ -195,7 +193,7 @@ fn state_now(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<InputState> 
 
 /// The tick and the name; at the right the state and the round button. A single input has neither tick nor button.
 fn first_line(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
-    let is_alone = list::only_input(drawn.shown).is_some_and(|only| only.source == source.source);
+    let is_alone = inputs::only_input(drawn.shown).is_some_and(|only| only.source == source.source);
     let stands = standing(drawn, source);
     let has_word = has_word(drawn, source, stands);
     let why = why_not(drawn, source);
@@ -258,7 +256,7 @@ fn name(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
         SourceKind::Property => "A property of the device: its value holds until the next",
         SourceKind::Unknown(_) => "A kind of source a newer Scopewright knows",
     };
-    let label = ui.add(Label::new(list::short_name(drawn.shown, source)).truncate().show_tooltip_when_elided(false));
+    let label = ui.add(Label::new(inputs::short_name(drawn.shown, source)).truncate().show_tooltip_when_elided(false));
     // read aloud it stands alone, without the heading
     label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, source.name.as_str()));
     Tip::new(source.name.as_str())
@@ -350,18 +348,17 @@ fn format_text(format: &InputFormat) -> Option<String> {
 
 /// How long the disk lasts for the input of `info` alone; `None` where its size or the space is not known.
 fn fits(drawn: &Drawn<'_>, info: &InputInfoOwned) -> Option<String> {
-    let seconds = drawn.shown.disk_left?.get().checked_div(info.second?.get())?;
-    Some(rough(Duration::from_secs(seconds)))
+    drawn.shown.disk_left?.get().checked_div(info.second?.get()).map(Secs::new).map(rough)
 }
 
 /// `time` as a person plans with it: "86 h", "12 min", "under 1 min".
-fn rough(time: Duration) -> String {
+fn rough(time: Secs<u64>) -> String {
     if time >= HOUR {
-        format!("{} h", time.as_secs() / HOUR.as_secs())
+        format!("{} h", time.get() / HOUR.get())
     } else if time < MINUTE {
         "under 1 min".to_owned()
     } else {
-        format!("{} min", time.as_secs() / MINUTE.as_secs())
+        format!("{} min", time.get() / MINUTE.get())
     }
 }
 
@@ -402,9 +399,8 @@ fn is_of_running(state: InputState) -> bool {
 
 /// The samples of each channel that `recording`, which runs at `format`, has; `None` past what can be counted.
 fn samples(recording: &InputRecording, format: &InputFormat) -> Option<Count<Sample, u64>> {
-    let nanos = u128::try_from(recording.length.get()).ok()?;
-    let samples = nanos.checked_mul(u128::from(format.rate.get()))? / (MILLIS_PER_UNIT * NANOS_PER_SECOND);
-    u64::try_from(samples).ok().map(Count::new)
+    let length = u128::try_from(recording.length.get()).ok()?;
+    u64::try_from(length.checked_mul(u128::from(format.rate.get()))? / PER_SAMPLE).ok().map(Count::new)
 }
 
 /// The further one of what a reading and the list tell of the same input: the higher number, then the longer.
@@ -415,8 +411,8 @@ fn later(heard: Option<InputRecording>, told: Option<InputRecording>) -> Option<
 
 /// `length` as minutes and seconds: "1:15".
 fn length(length: SessionSpan) -> String {
-    let span = length.to::<Nano, u64>().map_or(Duration::ZERO, Duration::from);
-    ve_basics::countdown(0, i64::try_from(span.as_secs()).unwrap_or(i64::MAX))
+    let whole: Secs<i64> = length.to_saturating(Rounding::Floor);
+    ve_basics::countdown(0, whole.get().max(0))
 }
 
 #[cfg(test)]
@@ -448,9 +444,9 @@ mod tests {
 
     #[test]
     fn a_nearly_full_disk_never_reads_zero_minutes() {
-        assert_eq!(rough(Duration::from_secs(59)), "under 1 min");
-        assert_eq!(rough(Duration::from_secs(60)), "1 min");
-        assert_eq!(rough(Duration::from_secs(7_199)), "1 h");
+        assert_eq!(rough(Secs::new(59)), "under 1 min");
+        assert_eq!(rough(Secs::new(60)), "1 min");
+        assert_eq!(rough(Secs::new(7_199)), "1 h");
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //!
 //! A person chooses a rate and bits; the container, the channels and the sample kind follow from what the card takes.
 
-use crate::locked;
+use crate::lock::locked;
 use eventfull_audio_in::{Format, Period, Periods, Rate, SampleKind};
 use std::sync::{Arc, Mutex};
 use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate};
@@ -116,6 +116,7 @@ pub(super) fn period(block: InputBlock, periods: Periods) -> Option<Period> {
 
 /// The bytes a second of `format` takes.
 pub(super) fn second(format: &Format) -> Count<Byte, u64> {
+    // spirit-level: allow(exact-units-in-bodies) a container is whole bytes: bits, channels and a rate make bytes a second
     let frame = u64::from(format.container.get() / 8).saturating_mul(u64::from(format.channels.get()));
     Count::new(u64::from(format.rate.get()).saturating_mul(frame))
 }

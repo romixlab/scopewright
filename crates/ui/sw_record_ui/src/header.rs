@@ -1,8 +1,8 @@
 //! The panel's first line: Record for the ticked inputs, Stop of every one, why Record is off, and the disk space left.
 
-use crate::drawn::Drawn;
+use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
-use crate::{list, row};
+use crate::{inputs, row};
 use egui::Ui;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
@@ -23,10 +23,6 @@ const RECORD_ONE_TIP: &str = "Records the input until Stop.";
 /// What Stop does.
 const STOP_TIP: &str = "Stops every recording and saves it.";
 
-/// Why Record waits for the answer of the last command.
-pub(crate) const BUSY: &str = "A command of this panel is on its way";
-/// Why Stop waits for the answer of the last one.
-pub(crate) const STOPS: &str = "A stop is on its way";
 /// Why Stop is off.
 const NOTHING_RECORDS: &str = "nothing records";
 /// Why Record is off without any connected input.
@@ -73,11 +69,12 @@ pub(crate) fn header(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
 fn record(ui: &mut Ui, drawn: &Drawn<'_>, (wanted, runs): (&Wanted, bool)) -> Option<Ask> {
     let label = match wanted.ready.len() {
         0 => RECORD.to_owned(),
+        // spirit-level: allow(ui-more-count) what a click does, beside what records already: nothing is cut here
         count if runs => format!("{RECORD} {count} more"),
         1 => RECORD.to_owned(),
         count => format!("{RECORD} {count} ticked"),
     };
-    let tip = if list::only_input(drawn.shown).is_some() {
+    let tip = if inputs::only_input(drawn.shown).is_some() {
         RECORD_ONE_TIP
     } else {
         RECORD_TIP
@@ -115,7 +112,7 @@ fn space(ui: &mut Ui, drawn: &Drawn<'_>) {
 /// What Record is meant for: the ticked inputs, and the only input without a tick.
 fn wanted(drawn: &Drawn<'_>) -> Wanted {
     let shown = drawn.shown;
-    let only = list::only_input(shown).map(|source| Key::of(&source.source));
+    let only = inputs::only_input(shown).map(|source| Key::of(&source.source));
     let is_meant = |source: &&SourceInfoOwned| {
         let key = Key::of(&source.source);
         Some(&key) == only.as_ref() || drawn.view.ticked.contains(&key)
@@ -138,7 +135,7 @@ fn wanted(drawn: &Drawn<'_>) -> Wanted {
     } else if shown.sources.iter().any(|source| row::why_not(drawn, source).is_none()) {
         Some(NONE_TICKED.to_owned())
     } else {
-        let mut inputs = shown.sources.iter().filter(|source| list::is_input(shown, source));
+        let mut inputs = shown.sources.iter().filter(|source| inputs::is_input(shown, source));
         Some(inputs.find_map(|source| row::why_not(drawn, source)).unwrap_or_else(|| NONE_CONNECTED.to_owned()))
     };
     Wanted { ready, left_out, why }

@@ -204,11 +204,11 @@ impl KeptChannel {
     }
 }
 
-/// What `file` holds; nothing while there is no file. An entry that does not read keeps no other from being read.
-pub(super) fn read(file: &Path) -> Result<Held, Error> {
+/// The bytes of `file`, shorter than [FILE_MAX]; `None` while there is no file.
+fn text(file: &Path) -> Result<Option<Vec<u8>>, Error> {
     let opened = match std::fs::File::open(file) {
         Ok(opened) => opened,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Held::default()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::Io(e)),
     };
     let mut text = Vec::new();
@@ -216,6 +216,14 @@ pub(super) fn read(file: &Path) -> Result<Held, Error> {
     if text.len() as u64 >= FILE_MAX.get() {
         return Err(Error::NotKept(format!("{} bytes or longer", FILE_MAX.get())));
     }
+    Ok(Some(text))
+}
+
+/// What `file` holds; nothing while there is no file. An entry that does not read keeps no other from being read.
+pub(super) fn read(file: &Path) -> Result<Held, Error> {
+    let Some(text) = text(file)? else {
+        return Ok(Held::default());
+    };
     let file: File = serde_json::from_slice(&text).map_err(|e| Error::NotKept(e.to_string()))?;
     if file.format != FORMAT || file.version != FORMAT_VERSION {
         return Err(Error::NotKept(format!("{} version {}", file.format, file.version)));

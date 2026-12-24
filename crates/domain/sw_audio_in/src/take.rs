@@ -42,33 +42,44 @@ pub struct Told {
     pub ended: bool,
 }
 
+/// Who told a gap: a device that `flagged` it, else its positions, which do not add up.
+fn teller(flagged: bool) -> &'static str {
+    if flagged {
+        "flagged by the device"
+    } else {
+        "told by the device's positions"
+    }
+}
+
 /// What a toast says of `mark` in a take at `rate`.
 pub fn told(mark: &TakeMarkOwned, rate: Rate) -> Told {
     let at = words::length(mark.at, rate);
     let (what, place) = match &mark.event {
         EventOwned::Discontinuity { lost, flagged, .. } => {
             let what = lost.map_or_else(|| "a gap, its length not told".to_owned(), |lost| many(lost, "frame", "lost"));
-            let by = if *flagged {
-                "flagged by the device"
-            } else {
-                "told by the device's positions"
-            };
-            (what, format!("at {at}, {by}"))
+            (what, format!("at {at}, {}", teller(*flagged)))
         }
         EventOwned::Overrun { frames: dropped, .. } => (many(*dropped, "frame", "dropped"), format!("at {at}, this PC did not keep up")),
         EventOwned::Stalled { waited } => (format!("no data for {}", words::millis(*waited)), format!("at {at}, the recording goes on")),
         EventOwned::StateChanged { mute: true, .. } => ("the device is muted".to_owned(), format!("from {at}, the take is silent there")),
-        EventOwned::StateChanged { volume, mute: false } => {
+        EventOwned::StateChanged { volume, .. } => {
             (format!("gain now {}", words::gain(volume.master)), format!("from {at}, changed on the device"))
         }
         EventOwned::EventsLost { count } => (many(*count, "event", "lost"), format!("at {at}, the queue was full")),
         EventOwned::Padding { samples, .. } => (many(*samples, "sample", "with padding bits"), format!("at {at}, the bits are left out")),
         EventOwned::Stopped { cause } => return stopped(cause, &at),
-        EventOwned::Started { .. } => ("started".to_owned(), format!("at {at}")),
-        EventOwned::StartOffset { .. } => ("start offset".to_owned(), format!("at {at}")),
-        EventOwned::Unknown(_) => ("a mark this app does not know".to_owned(), format!("at {at}")),
+        event => (plain(event).to_owned(), format!("at {at}")),
     };
     Told { what, place, ended: false }
+}
+
+/// The words of an `event` that tells no number.
+const fn plain(event: &EventOwned) -> &'static str {
+    match event {
+        EventOwned::Started { .. } => "started",
+        EventOwned::StartOffset { .. } => "start offset",
+        _ => "a mark this app does not know",
+    }
 }
 
 /// What a toast says of a take that `cause` ended at `at`.

@@ -12,36 +12,29 @@ use sw_settings::RecordSettings;
 use ve_theme::props::Checkbox;
 use ve_theme::{Tip, Tokens, Tone, UiExt as _, number_font};
 use ww_api::prelude::MaxLen;
-use ww_si::Index;
+use ww_si::{Index, Millis};
 
 /// The numbers under a large level, in decibels.
-// spirit-level: allow(exact-units-plain-number) places on a drawn scale
 const AXIS_DB: [f64; 6] = [-90.0, -60.0, -40.0, -24.0, -6.0, 0.0];
 
 /// Above this level a clipped sound shows as clipped; under it the clipping is over.
-// spirit-level: allow(exact-units-plain-number) a place on a drawn scale
 const CLIPS_DB: f64 = -1.0;
 
 /// The highest number of a sound that is not clipped: 0.0 is kept for one that is, else rounding would tell a sound
 /// just below full scale as clipped.
-// spirit-level: allow(exact-units-plain-number) a level that is drawn, in decibels
 const BELOW_FULL_DB: f64 = -0.1;
 
 /// How much of the scale a peak falls in a second: 24 dB of a sound's.
-// spirit-level: allow(exact-units-plain-number) a share of the drawn scale
 const FALL: f32 = 24.0 / 90.0;
 
-/// How long an average takes for 63 % of the way to the next one, in seconds.
-// spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
-const GLIDE_S: f32 = 0.08;
+/// How long an average takes for 63 % of the way to the next one.
+const GLIDE: Millis<u16> = Millis::new(80);
 
 /// A bar this near its level stands still.
-// spirit-level: allow(exact-units-plain-number) a share of the drawn scale
 const REST: f32 = 0.000_5;
 
-/// How long a number stands before it is drawn again, in seconds: 4 times a second.
-// spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
-const NUMBER_S: f64 = 0.25;
+/// How long a number stands before it is drawn again: 4 times a second.
+const NUMBER: Millis<u16> = Millis::new(250);
 
 /// What stands in place of a number while nothing is heard: no level is no zero.
 const NOTHING: &str = "–";
@@ -88,7 +81,6 @@ impl Size {
 pub(crate) struct Bars {
     bars: Vec<Bar>,
     /// The egui time they moved last.
-    // spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
     moved: Option<f64>,
 }
 
@@ -98,10 +90,8 @@ struct Bar {
     /// `None` while nothing is heard.
     level: Option<Level>,
     /// The number, and the egui time it was written.
-    // spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
     number: Option<(f64, String)>,
     /// The lowest and the highest value so far, and zero: the reach of a scale without ends.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     seen: (f64, f64),
 }
 
@@ -116,9 +106,8 @@ struct Level {
 impl Level {
     /// The level `passed` seconds after `self`, on its way to `to`: a peak shows at once and falls slowly, an average
     /// glides.
-    // spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
     fn toward(self, to: Self, passed: f32) -> Self {
-        let left = (to.average - self.average) * (-passed / GLIDE_S).exp();
+        let left = (to.average - self.average) * (-passed * 1e3 / f32::from(GLIDE.get())).exp();
         Self {
             peak: to.peak.max(self.peak - FALL * passed),
             average: if left.abs() < REST { to.average } else { to.average - left },
@@ -207,14 +196,12 @@ impl Bars {
     }
 
     /// Makes room for `channels` bars.
-    // spirit-level: allow(exact-units-plain-number) the length of a list
     fn grow(&mut self, channels: usize) {
         self.bars.resize_with(self.bars.len().max(channels), Bar::default);
     }
 
     /// Moves the bars toward `looks` at the egui time `now`, and writes the numbers that are due; whether a bar still
     /// moves.
-    // spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
     fn advance(&mut self, looks: &mut [Look], now: f64) -> bool {
         let passed = (now - self.moved.unwrap_or(now)).max(0.0) as f32;
         self.moved = Some(now);
@@ -229,7 +216,9 @@ impl Bars {
             bar.level = level;
             look.level = level;
             match &bar.number {
-                Some((at, text)) if was_heard == level.is_some() && now - at < NUMBER_S => look.number.clone_from(text),
+                Some((at, text)) if was_heard == level.is_some() && (now - at) * 1e3 < f64::from(NUMBER.get()) => {
+                    look.number.clone_from(text);
+                }
                 _ => bar.number = Some((now, look.number.clone())),
             }
         }
@@ -266,21 +255,18 @@ pub(crate) fn meter(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned
 }
 
 /// The channels `source` tells it has; 1 for one that tells none.
-// spirit-level: allow(exact-units-plain-number) the length of a list
 fn channels(source: &SourceInfoOwned) -> usize {
     let told = source.takes.as_ref().and_then(|takes| takes.channels);
     told.map_or(1, |channels| usize::from(channels.get()).max(1))
 }
 
 /// `channels` channels nothing is heard of, on the scale the input tells.
-// spirit-level: allow(exact-units-plain-number) the length of a list
 fn silent(told: Option<&InputScaleOwned>, channels: usize) -> (Vec<Scale>, Vec<Look>) {
     let look = Look { level: None, number: NOTHING.to_owned(), tone: Tone::Good };
     (vec![Scale::of(told, None, (0.0, 0.0)); channels], vec![look; channels])
 }
 
 /// The channels of `heard` as this frame shows them, each on its scale; asks for the next frame while a bar moves.
-// spirit-level: allow(exact-units-plain-number) the length of a list
 fn looks(ui: &Ui, heard: &mut Heard, told: Told<'_>, channels: usize) -> (Vec<Scale>, Vec<Look>) {
     let mut bars = std::mem::take(&mut heard.bars);
     let mut scales = bars.scales(heard, told.scale);
@@ -303,10 +289,8 @@ fn looks(ui: &Ui, heard: &mut Heard, told: Told<'_>, channels: usize) -> (Vec<Sc
 struct Row<'a> {
     source: &'a SourceInfoOwned,
     /// The channel, counted from 0.
-    // spirit-level: allow(exact-units-plain-number) the place of a channel in a list
     at: usize,
     /// How many channels are shown.
-    // spirit-level: allow(exact-units-plain-number) the length of a list
     channels: usize,
     scale: &'a Scale,
     size: Size,
@@ -455,7 +439,7 @@ fn paint(ui: &Ui, t: &Tokens, bar: Rect, look: &Look, scale: &Scale, told: Told<
     }
     if let Some(held) = look.level.and_then(|level| level.held) {
         let x = x(held).clamp(bar.left() + 1.0, bar.right() - 1.0);
-        painter.vline(x, bar.y_range(), Stroke::new(2.0, t.colors.text));
+        painter.vline(x, bar.y_range(), Stroke::new(t.stroke.thick, t.colors.text));
     }
 }
 
@@ -478,7 +462,6 @@ fn axis(ui: &mut Ui, scale: &Scale, bar: Rect) {
 }
 
 /// Why the tick of `channel`, one of `shown`, does not turn; `None` when it does.
-// spirit-level: allow(exact-units-plain-number) the place of a channel in a list and its length
 fn stuck(takes: &SourceTakesOwned, channel: usize, shown: usize) -> Option<&'static str> {
     if is_off(&takes.layout, channel) {
         return None;
@@ -496,7 +479,6 @@ fn stuck(takes: &SourceTakesOwned, channel: usize, shown: usize) -> Option<&'sta
 }
 
 /// The layout of `takes` with `channel` turned `on` or off; `None` for more channels off than a layout holds.
-// spirit-level: allow(exact-units-plain-number) the place of a channel in a list
 fn turned(takes: &SourceTakesOwned, channel: usize, on: bool) -> Option<sw_api::sw_session_api::TakeLayoutOwned> {
     let channel = u16::try_from(channel).ok()?;
     let mut layout = takes.layout.clone();

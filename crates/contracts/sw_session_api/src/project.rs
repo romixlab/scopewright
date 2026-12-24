@@ -56,7 +56,6 @@ pub trait ProjectApi {
 }
 
 /// Longest reason the space left on a disk is not known, in bytes.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const DISK_WHY_MAX: usize = 256;
 
 /// What the file system of a session's data told of its space.

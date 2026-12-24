@@ -137,8 +137,8 @@ mod takes {
 
     /// How long `frames` take at `rate`.
     fn length(frames: Count<Frame, u64>, rate: Rate) -> SessionSpan {
-        let nanos = u128::from(frames.get()) * 1_000_000_000 / u128::from(rate.get()).max(1);
-        SessionSpan::new(i64::try_from(nanos).unwrap_or(i64::MAX))
+        let span = u128::from(frames.get()) * 1_000_000_000 / u128::from(rate.get()).max(1);
+        SessionSpan::new(i64::try_from(span).unwrap_or(i64::MAX))
     }
 
     /// `span` after `since`.

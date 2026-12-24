@@ -4,7 +4,7 @@
 //!
 //! A change counts at once ([KeptInputs::change]) and is written by [KeptInputs::save], which may block.
 
-use crate::locked;
+use crate::lock::locked;
 use eventfull_audio_in::SetupOwned;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -136,6 +136,7 @@ impl KeptInputs {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn save(&self) -> Result<(), KeptInputsError> {
         let _saving = locked(&self.saving);
+        // spirit-level: allow(nested-locks) `saving` is held over the whole save, taken here alone and before every other
         let file = locked(&self.file).clone();
         let Some(file) = file.filter(|_| !locked(&self.unsaved).is_empty()) else {
             return Ok(());

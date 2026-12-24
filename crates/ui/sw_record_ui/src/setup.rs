@@ -5,15 +5,14 @@ use crate::model::{Ask, Key, Shown};
 use crate::parts::Input;
 use crate::tracks;
 use egui::{CollapsingHeader, Ui};
-use std::time::Duration;
 use sw_api::sw_devices_api::LABEL_MAX;
 use sw_api::sw_session_api::{
     InputBlock, InputChoiceOwned, InputFormat, InputInfoOwned, InputRate, InputScaleOwned, InputState, SourceInfoOwned, SourceKind,
 };
 use ve_theme::props::{Facts, PropertyRow, Segmented, TextField};
 use ve_theme::{Tip, UiExt as _};
-use ww_si::Count;
 use ww_si::units::{Bit, Byte};
+use ww_si::{Count, Secs};
 
 /// The row of the person's name of a device.
 const NAME: &str = "Name";
@@ -40,9 +39,13 @@ const NOT_AT_RATE: &str = "The input does not offer these bits at the chosen rat
 
 /// From here on a length is told in hours, and from [DAYS_FROM] on in days: below two of a unit the smaller one says
 /// more.
-const HOURS_FROM: Duration = Duration::from_secs(2 * 3_600);
+const HOURS_FROM: Secs<u64> = Secs::new(2 * 3_600);
 /// From here on a length is told in days.
-const DAYS_FROM: Duration = Duration::from_secs(2 * 86_400);
+const DAYS_FROM: Secs<u64> = Secs::new(2 * 86_400);
+/// The units a length is told in.
+const MINUTE: Secs<u64> = Secs::new(60);
+const HOUR: Secs<u64> = Secs::new(3_600);
+const DAY: Secs<u64> = Secs::new(86_400);
 
 /// Draws the set-up of `source`; what the person asked for. A name goes to [View::renamed][crate::drawn::View::renamed].
 pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
@@ -199,7 +202,7 @@ fn bits(ui: &mut Ui, info: &InputInfoOwned, off: Option<&str>) -> Option<InputFo
 /// What a recording at `second` bytes a second takes, and the time that fits on the disk once its space is known.
 fn room(ui: &mut Ui, shown: &Shown, second: Count<Byte, u64>) {
     let takes = format!("{} a minute.", size(Count::new(second.get().saturating_mul(60))));
-    let fits = shown.disk_left.and_then(|left| left.get().checked_div(second.get())).map(Duration::from_secs);
+    let fits = shown.disk_left.and_then(|left| left.get().checked_div(second.get())).map(Secs::new);
     let (text, about) = match (fits, &shown.disk_unread) {
         (Some(fits), _) => (
             format!("{takes} Room for {}.", length(fits)),
@@ -312,14 +315,14 @@ fn size(bytes: Count<Byte, u64>) -> String {
 }
 
 /// `time` for people, whole and never more than there is: `45 minutes`, `12 hours`, `3 days`.
-fn length(time: Duration) -> String {
-    let seconds = time.as_secs();
+fn length(time: Secs<u64>) -> String {
+    let whole = |unit: Secs<u64>| time.get() / unit.get();
     if time >= DAYS_FROM {
-        format!("{} days", seconds / 86_400)
+        format!("{} days", whole(DAY))
     } else if time >= HOURS_FROM {
-        format!("{} hours", seconds / 3_600)
+        format!("{} hours", whole(HOUR))
     } else {
-        match seconds / 60 {
+        match whole(MINUTE) {
             0 => "less than a minute".to_owned(),
             1 => "1 minute".to_owned(),
             minutes => format!("{minutes} minutes"),
@@ -455,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_length_is_told_in_the_largest_unit_it_has_two_of() {
-        let said = |seconds| length(Duration::from_secs(seconds));
+        let said = |seconds| length(Secs::new(seconds));
         assert_eq!(said(59), "less than a minute", "nearly full");
         assert_eq!(said(7_199), "119 minutes", "below two hours");
         assert_eq!(said(7_200), "2 hours", "two hours");
