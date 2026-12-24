@@ -1,20 +1,17 @@
 //! The export window itself: the choices, the start, and the job followed to its end.
 
-use crate::model::{self, Loaded, Order, Started, TASK, taken};
+use crate::layers::{self, Below, Groups};
+use crate::model::{self, Loaded, Order, Replace, Started, TASK, taken};
+use crate::running::{Ended, Running};
 use crate::saving::{Last, file_name, picker, with_extension};
-use crate::{preview, settings};
+use crate::{kinds, preview, settings};
 use egui::{Context, ScrollArea, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
-use sw_api::sw_session_api::{
-    EXPORT_CHANNELS_MAX, ExportFormatOwned, ExportPreviewOwned, ExportWhatOwned, JobId, JobInfoOwned, JobStateOwned,
-};
-use sw_api_types::ww_si::Millis;
-use sw_api_types::ww_si::exact_units::Index;
-use sw_items::export::ExportSettings;
+use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportPreviewOwned, ExportWhatOwned};
+use sw_api_types::ww_si::{exact_units::Index, units::Channel};
 use sw_panels::{Api, Failed, notice as notices};
 use ve_basics::calls::im_promise::Promise;
-use ve_theme::loading::ProgressRing;
 use ve_theme::props::{PathField, PropertyRow, Segmented, hint, notice};
 use ve_theme::{ActionButton, Answers, Dialog, DialogOutcome, Tip, Tokens, Tone};
 use ww_api::prelude::MaxLen;
@@ -23,10 +20,6 @@ use ww_api::prelude::MaxLen;
 const WIDTH: f32 = 640.0;
 /// The share of the app's window the choices take at most; past it they scroll.
 const HEIGHT_SHARE: f32 = 0.7;
-/// Most formats shown side by side; more are a list that opens.
-const SEGMENTS_MAX: usize = 6;
-/// Time between two looks at a running job.
-const LOOK_EVERY: Millis<u64> = Millis::new(100);
 /// Why the web build writes no file.
 #[cfg(target_arch = "wasm32")]
 const NO_FILES: Option<&str> = Some("A web page writes no files: Copy puts the table on the clipboard");
@@ -47,8 +40,9 @@ pub struct SpanChoice {
 /// What a view offers to export.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExportRequest {
-    /// What is exported; its span and its channels are the window's choice.
-    pub what: ExportWhatOwned,
+    /// What can be exported, a kind each, all of the same tracks; the first with a format that takes it is chosen at
+    /// first. The span and the channels are the window's choice.
+    pub whats: Vec<ExportWhatOwned>,
     /// The spans to choose from; the first that can be taken is chosen at first.
     pub spans: Vec<SpanChoice>,
     /// The names of the channels, in order; a choice where there are several.
@@ -57,7 +51,7 @@ pub struct ExportRequest {
 
 /// What a button of the window answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Button {
+pub(crate) enum Button {
     Copy,
     Keep,
     Export,
@@ -76,29 +70,18 @@ enum Stage {
     Choosing,
     /// The start was sent.
     Starting(Option<Promise<Started, Failed>>),
-    /// A file is there already: the person says whether to write over it.
-    Exists,
+    /// These files are there already: the person says whether to write over them.
+    Exists(Vec<String>),
     /// The job writes the file.
     Running(Box<Running>),
-}
-
-/// A job followed to its end.
-struct Running {
-    job: JobId,
-    /// The read of the job in flight.
-    look: Option<Promise<JobInfoOwned, Failed>>,
-    /// The egui time of the next read.
-    next: f64,
-    /// How much is written, 0 to 1.
-    done: f32,
-    /// The cancel sent.
-    stopping: Option<Promise<(), Failed>>,
 }
 
 /// The export window of a view. It lives as long as the view keeps it; nothing of it is saved but the folder and the
 /// format of the last export.
 pub struct ExportWindow {
     request: ExportRequest,
+    /// Which of the request's kinds is exported.
+    kind: usize,
     /// The span chosen, of the request's.
     span: usize,
     /// Which channels are written.
@@ -109,14 +92,16 @@ pub struct ExportWindow {
     /// The id of the format chosen.
     format: String,
     /// The settings of this export.
-    own: ExportSettings,
-    keeping: Option<Promise<sw_api::sw_session_api::ExportDefaults, Failed>>,
+    own: Groups,
+    keeping: Option<Promise<Below, Failed>>,
     /// The order the preview shows or reads.
     asked: Option<Order>,
     previewing: Option<Promise<ExportPreviewOwned, Failed>>,
     preview: Option<Result<ExportPreviewOwned, Failed>>,
     /// Where the file goes; empty until the title is known or a person says.
     path: String,
+    /// The path the window filled in itself: another kind gets another name.
+    suggested: String,
     /// The path the system's dialog answered: it asked about a file already there itself.
     confirmed: Option<String>,
     browsing: Option<Promise<Option<PathBuf>, Failed>>,
@@ -135,15 +120,17 @@ impl ExportWindow {
             span: request.spans.iter().position(|choice| choice.span.is_ok()).unwrap_or(0),
             channels: request.channels.iter().enumerate().map(|(at, _)| at < EXPORT_CHANNELS_MAX).collect(),
             request,
+            kind: 0,
             loaded: None,
             loading: None,
             format: String::new(),
-            own: ExportSettings::default(),
+            own: Groups::new(),
             keeping: None,
             asked: None,
             previewing: None,
             preview: None,
             path: String::new(),
+            suggested: String::new(),
             confirmed: None,
             browsing: None,
             copying: None,
@@ -194,22 +181,17 @@ impl ExportWindow {
         match button {
             Button::Copy => {
                 self.failed = None;
-                self.copying = self.what().ok().map(|what| model::copy_with(api, what, self.own));
+                self.copying = self.what().ok().map(|what| model::copy_with(api, what, layers::text(&self.own)));
             }
-            Button::Keep => {
-                if let Some(loaded) = &self.loaded {
-                    self.keep(api, self.own.over(loaded.defaults.project));
-                    self.own = ExportSettings::default();
-                }
-            }
-            Button::Export => self.start(ctx, api, self.confirmed.as_ref() == Some(&self.path)),
-            Button::Replace => self.start(ctx, api, true),
+            Button::Keep => self.keep_own(api),
+            Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, api, Replace::Chosen),
+            Button::Export => self.start(ctx, api, Replace::Ask),
+            Button::Replace => self.start(ctx, api, Replace::All),
             Button::OtherFile => self.stage = Stage::Choosing,
             Button::Background => self.background = true,
             Button::Stop => {
                 if let Stage::Running(running) = &mut self.stage {
-                    let job = running.job;
-                    running.stopping = Some(sw_panels::spawn(api, TASK, move |caller| model::cancel(caller, job)));
+                    running.stop(api);
                 }
             }
             Button::Close => return false,
@@ -245,22 +227,24 @@ impl ExportWindow {
     /// Reads the formats and the settings once, and the settings again after the project's changed.
     fn load(&mut self, ctx: &Context, api: &Api) {
         if self.loaded.is_none() && self.loading.is_none() && self.failed.is_none() {
-            self.loading = Some(sw_panels::spawn(api, TASK, model::load));
+            let track = self.request.whats.first().and_then(|what| what.tracks().first()).map(|track| track.track);
+            self.loading = Some(sw_panels::spawn(api, TASK, move |caller| model::load(caller, track)));
         }
         match taken(&mut self.loading) {
             Some(Ok(loaded)) => {
-                let last = Last::Format.read(ctx);
-                let known = loaded.formats.iter().find(|format| last.as_deref() == Some(format.id.as_str()));
-                self.format = known.or(loaded.formats.first()).map(|format| format.id.as_str().to_owned()).unwrap_or_default();
+                let can = |what: &ExportWhatOwned| kinds::off(&loaded.offers, what.kind()).is_none();
+                self.kind = self.request.whats.iter().position(can).unwrap_or(0);
+                self.format = Last::Format.read(ctx).unwrap_or_default();
                 self.loaded = Some(loaded);
+                self.fit_format();
             }
             Some(Err(error)) => self.failed = Some(format!("The formats could not be read: {error}")),
             None => {}
         }
         match taken(&mut self.keeping) {
-            Some(Ok(defaults)) => {
+            Some(Ok(below)) => {
                 if let Some(loaded) = &mut self.loaded {
-                    loaded.defaults = defaults;
+                    loaded.below = below;
                 }
                 // The settings under the export's changed: the same order reads otherwise.
                 self.asked = None;
@@ -277,7 +261,11 @@ impl ExportWindow {
         }
         let Some(loaded) = &self.loaded else { return };
         let Ok(what) = self.what() else { return };
-        let order = Order { what, format: self.format.clone(), settings: self.own };
+        let order = Order {
+            what,
+            format: self.format.clone(),
+            settings: layers::text(&self.own),
+        };
         if self.keeping.is_none() && self.asked.as_ref() != Some(&order) {
             self.asked = Some(order.clone());
             self.previewing = Some(sw_panels::spawn(api, TASK, move |caller| model::preview(caller, order)));
@@ -287,6 +275,7 @@ impl ExportWindow {
             && let Some(format) = loaded.formats.iter().find(|format| format.id.as_str() == self.format)
         {
             self.path = format!("{}.{}", file_name(preview.title.as_str()), format.extension.as_str());
+            self.suggested.clone_from(&self.path);
         }
     }
 
@@ -295,10 +284,9 @@ impl ExportWindow {
         match &mut self.stage {
             Stage::Starting(start) => match taken(start) {
                 Some(Ok(Started::Job(job))) => {
-                    let running = Running { job, look: None, next: 0.0, done: 0.0, stopping: None };
-                    self.stage = Stage::Running(Box::new(running));
+                    self.stage = Stage::Running(Box::new(Running::new(job)));
                 }
-                Some(Ok(Started::Exists)) => (self.stage, self.background) = (Stage::Exists, false),
+                Some(Ok(Started::Exists(files))) => (self.stage, self.background) = (Stage::Exists(files), false),
                 Some(Err(error)) => self.back(format!("Nothing was exported: {error}")),
                 None => {}
             },
@@ -319,7 +307,7 @@ impl ExportWindow {
                 Some(Ended::Failed(why)) => self.back(format!("The file was not written: {why}")),
                 None => {}
             },
-            Stage::Choosing | Stage::Exists => {}
+            Stage::Choosing | Stage::Exists(_) => {}
         }
         true
     }
@@ -330,38 +318,82 @@ impl ExportWindow {
         self.failed = Some(why);
     }
 
-    /// Starts the export, over a file already there when `replace` says so.
-    fn start(&mut self, ctx: &Context, api: &Api, replace: bool) {
+    /// Starts the export; `replace` says what becomes of files already there.
+    fn start(&mut self, ctx: &Context, api: &Api, replace: Replace) {
         let Ok(what) = self.what() else { return };
         self.failed = None;
         Last::Format.keep(ctx, self.format.clone());
         if let Some(folder) = self.confirmed.as_ref().and_then(|path| std::path::Path::new(path).parent()?.to_str()) {
             Last::Folder.keep(ctx, folder.to_owned());
         }
-        let order = Order { what, format: self.format.clone(), settings: self.own };
+        let order = Order {
+            what,
+            format: self.format.clone(),
+            settings: layers::text(&self.own),
+        };
         let to = (self.path.clone(), replace);
         self.stage = Stage::Starting(Some(sw_panels::spawn(api, TASK, move |caller| model::start(caller, order, to))));
     }
 
+    /// Keeps the settings of this export as the project's.
+    fn keep_own(&mut self, api: &Api) {
+        if let Some(loaded) = &self.loaded {
+            let settings = layers::over(&self.own, &loaded.below.project);
+            self.keep(api, &settings);
+            self.own = Groups::new();
+        }
+    }
+
     /// Keeps `settings` as the project's.
-    fn keep(&mut self, api: &Api, settings: ExportSettings) {
+    fn keep(&mut self, api: &Api, settings: &Groups) {
         self.failed = None;
+        let settings = layers::text(settings);
         self.keeping = Some(sw_panels::spawn(api, TASK, move |caller| model::keep(caller, settings)));
     }
 
-    /// What is exported, with the span and the channels chosen; why not, where a choice is missing.
-    fn what(&self) -> Result<ExportWhatOwned, String> {
-        let span = self.request.spans.get(self.span).map_or(Ok(None), |choice| choice.span.clone())?;
+    /// Chooses a format that takes the kind chosen, where the one chosen does not.
+    fn fit_format(&mut self) {
+        let Some(loaded) = &self.loaded else { return };
+        let kind = self.request.whats.get(self.kind).and_then(ExportWhatOwned::kind);
+        self.format = kinds::fitting(&loaded.offers, kind, &self.format);
+    }
+
+    /// Turns to the kind just chosen: its own format, preview and file name.
+    fn kind_changed(&mut self) {
+        self.fit_format();
+        (self.asked, self.previewing, self.preview) = (None, None, None);
+        if self.path == self.suggested {
+            self.path.clear();
+        }
+    }
+
+    /// The channels chosen; why not, where none is or too many are.
+    fn picked(&self) -> Result<MaxLen<Vec<Index<Channel, u16>>, EXPORT_CHANNELS_MAX>, String> {
         let picked: Vec<_> = (0u16..).zip(&self.channels).filter(|(_, on)| **on).map(|(at, _)| Index::new(at)).collect();
         if picked.is_empty() && !self.channels.is_empty() {
             return Err("No channel is chosen".to_owned());
         }
         // Every channel is an empty list: a series past the limit of the list is written whole too.
         let picked = if picked.len() == self.channels.len() { Vec::new() } else { picked };
-        let channels = MaxLen::new(picked).map_err(|_e| format!("One export takes {EXPORT_CHANNELS_MAX} channels at most, or all"))?;
-        let mut what = self.request.what.clone();
-        if let ExportWhatOwned::Spectrum(spectrum) = &mut what {
-            (spectrum.span, spectrum.channels) = (span, channels);
+        MaxLen::new(picked).map_err(|_e| format!("One export takes {EXPORT_CHANNELS_MAX} channels at most, or all"))
+    }
+
+    /// What is exported, with the span and the channels chosen; why not, where a choice is missing.
+    fn what(&self) -> Result<ExportWhatOwned, String> {
+        let mut what = self.request.whats.get(self.kind).cloned().ok_or_else(|| "Nothing is exported".to_owned())?;
+        if let Some(loaded) = &self.loaded
+            && let Some(why) = kinds::format_off(&loaded.offers, what.kind(), &self.format)
+        {
+            return Err(why);
+        }
+        let span = self.request.spans.get(self.span).map_or(Ok(None), |choice| choice.span.clone())?;
+        match &mut what {
+            ExportWhatOwned::Spectrum(of) => (of.span, of.channels) = (span, self.picked()?),
+            ExportWhatOwned::Series(of) => (of.span, of.channels) = (span, self.picked()?),
+            ExportWhatOwned::Items(of) => of.span = span,
+            ExportWhatOwned::Frames(of) => of.span = span,
+            ExportWhatOwned::Levels(of) => of.span = span,
+            ExportWhatOwned::Unknown(_) => {}
         }
         Ok(what)
     }
@@ -369,24 +401,29 @@ impl ExportWindow {
     /// The choices, from what to where, with the preview between.
     fn choices(&mut self, ui: &mut Ui, api: &Api) {
         let space = Tokens::of_ui(ui).space;
+        self.kind_ui(ui);
         self.source_ui(ui);
         let Some(loaded) = &self.loaded else {
             hint(ui, "Reading the formats");
             return;
         };
         let before = self.format.clone();
+        let kind = self.request.whats.get(self.kind).and_then(ExportWhatOwned::kind);
         PropertyRow::new("Format")
             .tooltip("The kind of the file")
             .inline()
-            .show(ui, |ui| format_ui(ui, &loaded.formats, &mut self.format));
+            .show(ui, |ui| kinds::format_ui(ui, &kinds::formats(loaded, kind), &mut self.format));
         let find = |id: &str| loaded.formats.iter().find(|format| format.id.as_str() == id);
         let Some(format) = find(&self.format) else { return };
         if let Some(old) = find(&before).filter(|old| old.id != format.id) {
-            self.path = with_extension(&self.path, (old.extension.as_str(), format.extension.as_str()));
+            let extensions = (old.extension.as_str(), format.extension.as_str());
+            self.path = with_extension(&self.path, extensions);
+            self.suggested = with_extension(&self.suggested, extensions);
             self.confirmed = None;
         }
         ui.add_space(space.s);
-        let project = settings::rows(ui, &mut self.own, (&loaded.defaults, format));
+        let told = self.preview.as_ref().and_then(|preview| preview.as_ref().ok());
+        let project = settings::rows(ui, &mut self.own, (&loaded.below, format, told));
         let (label, extension) = (format.label.as_str().to_owned(), format.extension.as_str().to_owned());
         ui.add_space(space.s);
         self.path_ui(ui, api, (label, extension));
@@ -401,7 +438,21 @@ impl ExportWindow {
             }
         }
         if let Some(settings) = project {
-            self.keep(api, settings);
+            self.keep(api, &settings);
+        }
+    }
+
+    /// The kind, where there are several.
+    fn kind_ui(&mut self, ui: &mut Ui) {
+        let Some(loaded) = self.loaded.as_ref().filter(|_| self.request.whats.len() > 1) else {
+            return;
+        };
+        let before = self.kind;
+        PropertyRow::new("Export").tooltip("What of the track is exported").inline().show(ui, |ui| {
+            kinds::kind_ui(ui, (&self.request.whats, &loaded.offers), &mut self.kind);
+        });
+        if self.kind != before {
+            self.kind_changed();
         }
     }
 
@@ -417,7 +468,8 @@ impl ExportWindow {
                 spans.show(ui);
             });
         }
-        if self.channels.len() > 1 {
+        let by_channel = matches!(self.request.whats.get(self.kind), Some(ExportWhatOwned::Spectrum(_) | ExportWhatOwned::Series(_)));
+        if by_channel && self.channels.len() > 1 {
             PropertyRow::new("Channels").tooltip("The channels written, a column each").inline().show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (on, name) in self.channels.iter_mut().zip(&self.request.channels) {
@@ -453,14 +505,23 @@ impl ExportWindow {
         if let Some(failed) = &self.failed {
             notice(ui, Tone::Crit, failed.as_str());
         }
-        if matches!(self.stage, Stage::Exists) {
-            notice(ui, Tone::Warn, format!("{} is there already.", self.path));
-            answers.button(ActionButton::new("Another name", "Leaves that file as it is"), Button::OtherFile);
-            answers.button(ActionButton::new("Replace file", "Writes over that file").danger(), Button::Replace);
+        if let Stage::Exists(files) = &self.stage {
+            let (told, other, label, over) = match files.as_slice() {
+                [] | [_] => ("is there already.", "Leaves that file as it is", "Replace file".to_owned(), "Writes over that file"),
+                several => (
+                    "are there already.",
+                    "Leaves those files as they are",
+                    format!("Replace {} files", several.len()),
+                    "Writes over all of them",
+                ),
+            };
+            notice(ui, Tone::Warn, format!("{} {told}", files.join("\n")));
+            answers.button(ActionButton::new("Another name", other), Button::OtherFile);
+            answers.button(ActionButton::new(label, over).danger(), Button::Replace);
             return;
         }
         let blocked = self.blocked();
-        let same = (self.own == ExportSettings::default()).then_some("No setting of this export differs");
+        let same = self.own.is_empty().then_some("No setting of this export differs");
         answers.button(ActionButton::new("Close", "Exports nothing"), Button::Close);
         let keep = ActionButton::new("Keep for project", "Every export of this project takes these settings from now on");
         answers.button(keep.disabled_because(same), Button::Keep);
@@ -483,87 +544,10 @@ impl ExportWindow {
         match (self.what(), &self.preview) {
             (Err(why), _) => Some(why),
             (Ok(_), Some(Err(error))) if self.previewing.is_none() => Some(error.to_string()),
+            (Ok(_), Some(Ok(preview))) if self.previewing.is_none() => {
+                preview.refused.as_ref().map(|unfit| unfit.reason.as_str().to_owned())
+            }
             _ => None,
         }
-    }
-}
-
-/// The formats, `picked` the id of the one chosen: side by side, or a list once they are many.
-fn format_ui(ui: &mut Ui, formats: &[ExportFormatOwned], picked: &mut String) {
-    if formats.len() <= SEGMENTS_MAX {
-        let choice = Segmented::new(picked).id_salt("sw_export_ui.format");
-        let choice = formats.iter().fold(choice, |choice, format| {
-            choice.item(format.id.as_str().to_owned(), format.label.as_str(), format.about.as_str())
-        });
-        choice.show(ui);
-        return;
-    }
-    let label = formats
-        .iter()
-        .find(|format| format.id.as_str() == picked)
-        .map_or("", |format| format.label.as_str());
-    egui::ComboBox::from_id_salt("sw_export_ui.format")
-        .selected_text(label.to_owned())
-        .show_ui(ui, |ui| {
-            for format in formats {
-                let option = ui.selectable_value(picked, format.id.as_str().to_owned(), format.label.as_str());
-                Tip::new(format.label.as_str()).text(format.about.as_str()).show(option);
-            }
-        });
-}
-
-/// How a job ended.
-enum Ended {
-    Written,
-    Stopped,
-    Failed(String),
-    /// The job could not be read, as when the window turned to another project: it goes on unseen.
-    Lost(String),
-}
-
-impl Running {
-    /// Reads the job when that is due; how it ended, once it did.
-    fn follow(&mut self, ctx: &Context, api: &Api) -> Option<Ended> {
-        let now = ctx.input(|input| input.time);
-        let every = std::time::Duration::from(LOOK_EVERY);
-        ctx.request_repaint_after(every);
-        // A refused cancel: the job goes on, and its button is on again.
-        drop(taken(&mut self.stopping));
-        let read = taken(&mut self.look);
-        if read.is_none() && self.look.is_none() && now >= self.next {
-            let job = self.job;
-            self.next = now + every.as_secs_f64();
-            self.look = Some(sw_panels::spawn(api, TASK, move |caller| model::job(caller, job)));
-        }
-        match read? {
-            Ok(info) => {
-                self.done = f32::from(info.done.get()) / 1000.0;
-                match info.state {
-                    JobStateOwned::Running => None,
-                    JobStateOwned::Done => Some(Ended::Written),
-                    JobStateOwned::Cancelled => Some(Ended::Stopped),
-                    JobStateOwned::Failed { error } => Some(Ended::Failed(error.as_str().to_owned())),
-                    JobStateOwned::Unknown(_) => Some(Ended::Failed("the job ended in a state this app does not know".to_owned())),
-                }
-            }
-            Err(error) => Some(Ended::Lost(error.to_string())),
-        }
-    }
-
-    /// Its progress, and what can be done while it runs.
-    fn ui(&self, ui: &mut Ui, answers: &mut Answers<Button>) {
-        ui.horizontal(|ui| {
-            ui.add(ProgressRing::new(self.done).waiting_for("The file being written"));
-            ui.label("Writing the file; it appears once it is whole.");
-        });
-        let sent = self.stopping.is_some().then_some("The cancel is sent");
-        answers.button(
-            ActionButton::new("Cancel export", "Stops it and leaves no file").disabled_because(sent),
-            Button::Stop,
-        );
-        answers.button(
-            ActionButton::new("In background", "Closes this window; a notice tells when it is done"),
-            Button::Background,
-        );
     }
 }

@@ -1,21 +1,31 @@
-//! The session's data as tables that files of other programs are written from (FILE-15).
+//! The session's data as files of other programs (FILE-15).
 //!
-//! [open] gives the source of what a command names, [formats] what it can be written as, [options] the settings in
-//! force, [preview()] a look at it and [text] its cells for the clipboard. `eventfull_export_base` writes it to a file.
+//! [open] gives the data a command names, [Modules] what it can be written as, [offers()] what of a track goes with
+//! which. [Modules::choose] is a format with the settings in force, [preview()] a look at the export and [text] its cells
+//! for the clipboard. [ready] names the files a format writes, and [Ready::write] writes them.
 
+mod about;
 mod error;
-mod formats;
+mod first;
+mod frames;
+mod items;
+mod levels;
+mod modules;
 mod offers;
+mod opened;
 mod preview;
+mod series;
 mod settings;
 mod spectrum;
+mod table;
 
-pub use error::OpenError;
-pub use eventfull_export_base::{ExportError, Format, Head, Options, Progress, Source, Value, export};
-pub use formats::{format, formats};
+pub use error::{OpenError, WriteError};
+pub use eventfull_export_host::{Cell, ExportError, Progress, Rows, Source, SourceError, api};
+pub use modules::{BUILT_IN, Chosen, ModuleError, Modules, Pace};
 pub use offers::offers;
-pub use preview::{TEXT_FORMAT, TextError, preview, text};
-pub use settings::{known, options, program};
+pub use opened::{Opened, Ready, ready};
+pub use preview::{preview, text, text_format};
+pub use settings::{Layers, checked, defaults};
 
 use sw_capture::Captures;
 use sw_session_api::{ExportRefused, ExportWhatOwned};
@@ -31,8 +41,8 @@ pub struct Origin {
     pub app: String,
 }
 
-/// Whether `what` can be exported from `captures`, as far as that is known without reading the samples: a quick check
-/// before a job starts.
+/// Whether `what` can be exported from `captures`, as far as that is known without reading the data: a quick check before
+/// a job starts.
 ///
 /// # Errors
 ///
@@ -40,19 +50,27 @@ pub struct Origin {
 pub fn check(captures: &Captures, what: &ExportWhatOwned) -> Result<(), OpenError> {
     match what {
         ExportWhatOwned::Spectrum(asked) => spectrum::check(captures.store(), asked).map(|_| ()),
+        ExportWhatOwned::Series(asked) => series::check(captures, asked),
+        ExportWhatOwned::Items(asked) => items::check(captures, asked),
+        ExportWhatOwned::Frames(asked) => frames::check(captures, asked),
+        ExportWhatOwned::Levels(asked) => levels::check(captures, asked),
         ExportWhatOwned::Unknown(_) => Err(OpenError::Refused(ExportRefused::UnknownKind)),
     }
 }
 
-/// The source of `what` in `captures`, which says it comes from `origin`. It computes what it needs, so it is called
-/// off the UI thread.
+/// The data of `what` in `captures`, which says it comes from `origin`. It computes what it needs, so it is called off
+/// the UI thread.
 ///
 /// # Errors
 ///
 /// [OpenError] when `what` asks for something the session does not hold, or the store refuses a read.
-pub fn open(captures: &Captures, what: &ExportWhatOwned, origin: &Origin) -> Result<Box<dyn Source>, OpenError> {
+pub fn open(captures: &Captures, what: &ExportWhatOwned, origin: &Origin) -> Result<Opened, OpenError> {
     match what {
-        ExportWhatOwned::Spectrum(asked) => Ok(Box::new(spectrum::SpectrumTable::open(captures, asked, origin)?)),
+        ExportWhatOwned::Spectrum(asked) => spectrum::open(captures, asked, origin),
+        ExportWhatOwned::Series(asked) => series::open(captures, asked, origin),
+        ExportWhatOwned::Items(asked) => items::open(captures, asked, origin),
+        ExportWhatOwned::Frames(asked) => frames::open(captures, asked, origin),
+        ExportWhatOwned::Levels(asked) => levels::open(captures, asked, origin),
         ExportWhatOwned::Unknown(_) => Err(OpenError::Refused(ExportRefused::UnknownKind)),
     }
 }

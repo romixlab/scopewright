@@ -11,10 +11,11 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# the settings of an export, a JSON object by group, as the commands take them
+serde_json = { workspace = true }
 # the command API's local traits: the window calls `session.exports` through the gate, as an agent would
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
-sw_items = { workspace = true }
 sw_panels = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }

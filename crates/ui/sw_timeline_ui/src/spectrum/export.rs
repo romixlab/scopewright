@@ -3,14 +3,12 @@
 //! span is a choice of the window.
 
 use super::Shown;
-use crate::linked;
+use crate::exporting::{Windows, range, spans};
 use std::sync::Arc;
 use sw_api::sw_session_api::{ExportWhatOwned, SpectrumExportOwned, SpectrumWindow};
-use sw_api_types::ww_si::Nanos;
-use sw_api_types::{SessionTime, TimeRange};
-use sw_capture::{Captures, TickSpan};
+use sw_capture::Captures;
 use sw_commands::Commands;
-use sw_export_ui::{ExportRequest, ExportWindow, SpanChoice};
+use sw_export_ui::ExportRequest;
 use sw_panels::{Api, Failed, notice};
 use sw_sound::{WindowKind, channel_name};
 use ve_basics::calls::im_promise::Promise;
@@ -47,13 +45,10 @@ impl Take {
     }
 }
 
-/// Most exports followed at once: past it the oldest goes on without a notice at its end.
-const FOLLOWED_MAX: usize = 8;
-
 /// Transient: the view's export windows, the one open last and those whose jobs go on unseen, and the copy under way.
 #[derive(Default)]
 pub(super) struct Export {
-    windows: Vec<ExportWindow>,
+    windows: Windows,
     copying: Option<Promise<String, Failed>>,
 }
 
@@ -61,16 +56,13 @@ impl Export {
     /// Starts what was `taken`, and shows the window and tells of the copy as they go on.
     pub(super) fn ui(&mut self, ctx: &egui::Context, api: &Api, taken: Option<(Take, ExportRequest)>) {
         match taken {
-            Some((Take::Copy, request)) => self.copying = Some(sw_export_ui::copy(api, request.what)),
-            Some((Take::Export, request)) => {
-                if self.windows.len() == FOLLOWED_MAX {
-                    self.windows.remove(0);
-                }
-                self.windows.push(ExportWindow::new(request));
+            Some((Take::Copy, request)) => {
+                self.copying = request.whats.into_iter().next().map(|what| sw_export_ui::copy(api, what));
             }
+            Some((Take::Export, request)) => self.windows.open(request),
             None => {}
         }
-        self.windows.retain_mut(|window| window.show(ctx, api));
+        self.windows.show(ctx, api);
         let Some(copying) = &mut self.copying else { return };
         if copying.is_waiting() {
             ctx.request_repaint();
@@ -116,27 +108,11 @@ pub(super) fn menu(plot: &egui::Response, off: Option<&str>) -> Option<Take> {
 /// What the view offers to export of what it has `shown`: as computed, over the span shown at first.
 pub(super) fn request(ctx: &egui::Context, captures: &Captures, shown: &Shown) -> ExportRequest {
     let target = shown.ask.target;
-    let window = linked::view_context(ctx, captures.clock().key()).get().1.window;
-    let visible = window
-        .ok_or_else(|| "No timeline shows a span yet".to_owned())
-        .and_then(|window| window.visible(captures.clock()).map_err(|error| error.to_string()));
-    let spans = vec![
-        SpanChoice {
-            label: "Selection",
-            about: "The span this view shows the spectrum of".to_owned(),
-            span: Ok(Some(range(target.span))),
-        },
-        SpanChoice {
-            label: "Visible",
-            about: "What the timeline shows now".to_owned(),
-            span: visible.map(|span| Some(range(span))),
-        },
-        SpanChoice {
-            label: "All",
-            about: "The whole series; of a long one, pieces spread evenly over it".to_owned(),
-            span: Ok(None),
-        },
+    let covered = [
+        "The span this view shows the spectrum of",
+        "The whole series; of a long one, pieces spread evenly over it",
     ];
+    let spans = spans(ctx, captures, (Some(target.span), covered));
     let count = shown.spectrum.as_ref().map_or(0, |spectrum| spectrum.channels.len());
     let what = SpectrumExportOwned {
         track: target.track,
@@ -146,16 +122,10 @@ pub(super) fn request(ctx: &egui::Context, captures: &Captures, shown: &Shown) -
         channels: MaxLen::default(),
     };
     ExportRequest {
-        what: ExportWhatOwned::Spectrum(what),
+        whats: vec![ExportWhatOwned::Spectrum(what)],
         spans,
         channels: (0..count).map(|channel| channel_name(channel, (count, shown.sound))).collect(),
     }
-}
-
-/// `span` in session time: a tick of the session's clock is a nanosecond.
-fn range(span: TickSpan) -> TimeRange {
-    let time = |ticks: i64| SessionTime::new(Nanos::new(ticks));
-    TimeRange { start: time(span.start().0), end: time(span.end().0) }
 }
 
 /// The commands' name of `window`.

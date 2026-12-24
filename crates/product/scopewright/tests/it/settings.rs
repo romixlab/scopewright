@@ -131,13 +131,7 @@ fn config_show_names_the_origin_of_each_value() {
         r#"timeline.spectrogram_levels = "all"  # default"#.to_owned(),
         "timeline.fold_lanes = true  # default".to_owned(),
         "timeline.folded_height = 22  # default".to_owned(),
-        r#"exports.separator = "comma"  # default"#.to_owned(),
-        r#"exports.decimal = "point"  # default"#.to_owned(),
-        r#"exports.line_end = "lf"  # default"#.to_owned(),
-        r#"exports.units = "header"  # default"#.to_owned(),
-        r#"exports.time = "relative"  # default"#.to_owned(),
-        r#"exports.digits = "all"  # default"#.to_owned(),
-        "exports.provenance = true  # default".to_owned(),
+        "exports.groups = {}  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

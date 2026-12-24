@@ -14,6 +14,7 @@ mod folds;
 mod heat_map;
 mod i2c;
 mod idle;
+mod lane_export;
 mod lane_order;
 mod linked;
 mod not_recording;

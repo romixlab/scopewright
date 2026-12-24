@@ -8,27 +8,35 @@ code:
   - crates/contracts/sw_items/src/export.rs
   - crates/domain/sw_export/src
   - crates/domain/sw_commands/src/session/exports.rs
+  - crates/foundation/sw_settings/src/exports.rs
   - crates/ui/sw_export_ui/src
+  - crates/ui/sw_timeline_ui/src/exporting.rs
   - crates/ui/sw_timeline_ui/src/spectrum/export.rs
 tests:
   - crates/domain/sw_export/tests/it/main.rs
   - crates/domain/sw_commands/tests/it/exports.rs
+  - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
-related: [TL-291, AI-1, AI-9, FILE-8]
+related: [TL-291, AI-1, AI-9, FILE-8, FILE-16, FILE-17, CAN-3, GPIO-3]
 ---
 
-One base for every export. Eventfull's `eventfull_export_base` (CORE-222 there) writes the file; `sw_export` gives the
-session's data as typed columns.
+One contract for every export. A format belongs to an export module, which speaks `eventfull_export_api` (CORE-222
+there); `sw_export` gives the session's data as tracks of a table, samples, frames or levels. The app has one module of
+its own, and commands call a format `module/format`.
 
 - Done: CSV, Excel and tab-separated text. Values stay exact; what a format cannot hold exactly is said before the
   export. A value not recorded is `n/a`, not zero and not an empty cell (`sw_export/src`).
-- Done: `session.exports` lists the formats and what of a track goes into which, shows the first rows, gives the table
-  as text. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
+- Done: `session.exports` lists the modules, their formats and what of a track goes into which, shows the first rows,
+  gives the table as text and names the files an export would write. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
   starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it (`sw_commands/src/session/exports.rs`).
-- Done: separator, decimal sign, line ends, units, times, digits and provenance have a default in the program's
-  settings (`exports.*`). A project keeps its own beside it, which goes first, and one export can differ from both.
-- Done: the export window: span, format, settings with the layer in force, the first rows, the file, progress
-  (`sw_export_ui`).
+- Done: separator, decimal sign, line ends, units, times, digits and provenance are settings groups of the modules. The
+  program's settings (`exports.groups`), the project and one export each set fields of them, the later one first.
+  Settings of a module that is not here are kept (`sw_export/src/settings.rs`).
+- Done: a setting the module refuses is told at its field; one this version does not know is skipped and named.
+- Done: the export window: span, format, settings with the layer in force, the first rows, the file, progress. It names
+  every file that is there already before one is written over (`sw_export_ui`).
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
   source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard
   (`sw_timeline_ui/src/spectrum/export.rs`).
+- Done: "Export…" in a lane's menu opens the window with the kinds of export: samples, items, frames, levels. A kind
+  that is off says why (`sw_timeline_ui/src/exporting.rs`).

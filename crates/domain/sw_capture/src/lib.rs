@@ -19,6 +19,7 @@ mod device;
 mod events;
 mod files;
 mod head;
+mod lane;
 mod origin;
 pub mod project_file;
 mod record;
@@ -48,6 +49,7 @@ pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, Fa
 pub use eventfull_store;
 pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
+pub use lane::{LaneEntry, LaneItem, LaneReader, LanesReader, item_type};
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;

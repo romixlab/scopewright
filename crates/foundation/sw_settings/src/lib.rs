@@ -22,9 +22,7 @@ pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
-pub use exports::{
-    Decimals, ExportDecimal, ExportDigits, ExportLineEnd, ExportSeparator, ExportTime, ExportUnits, ExportsSettings, Provenance,
-};
+pub use exports::ExportsSettings;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
@@ -165,13 +163,7 @@ mod tests {
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",
-            "exports.separator",
-            "exports.decimal",
-            "exports.line_end",
-            "exports.units",
-            "exports.time",
-            "exports.digits",
-            "exports.provenance",
+            "exports.groups",
         ];
         assert_eq!(names, expected);
         for key in &keys {

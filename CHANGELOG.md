@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).
@@ -61,8 +62,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
-- `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
-- `session.exports` lists formats, previews, copies and writes an export as a job, for agents too (FILE-15, AI-1).
+- `exports.groups` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
+- The export window names every file that is there already before it writes over them (FILE-15).
+- `session.exports` lists modules and formats, previews, copies and writes an export as a job, for agents too (FILE-15, AI-1).
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).

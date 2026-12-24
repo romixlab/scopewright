@@ -3579,7 +3579,7 @@
       }
     },
     "session.exports.formats": {
-      "description": "The formats files are written in, with the settings each uses.",
+      "description": "The formats files are written in, with the settings groups each uses.",
       "effects": [
         "read"
       ],
@@ -3622,8 +3622,52 @@
         ]
       }
     },
+    "session.exports.modules": {
+      "description": "The modules that write them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ExportModuleInfo"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.exports.offers": {
-      "description": "What of `track` can be exported to which format, with the reason where it cannot.",
+      "description": "What of `track` can be exported to which format, with the reason where the track does not allow it. A kind and a format that never go together are not listed.",
       "effects": [
         "read"
       ],
@@ -3673,7 +3717,7 @@
       }
     },
     "session.exports.defaults": {
-      "description": "The settings an export takes where a call gives none: the program's and the project's own.",
+      "description": "The settings an export takes where a call gives none: the modules', the program's and the project's own.",
       "effects": [
         "read"
       ],
@@ -3713,7 +3757,7 @@
       }
     },
     "session.exports.set_project_settings": {
-      "description": "Keeps `settings` as the project's own, for every export of it from now on; one at `None` is the program's again. Refused where one that goes with the program's cannot be written, as a comma for both signs.",
+      "description": "Keeps `settings` as the project's own in place of those it had, for every export of it from now on; a field left out is the program's again. Those of a module that is not here are kept as they are.",
       "effects": [
         "edit"
       ],
@@ -3722,12 +3766,12 @@
         "type": "object",
         "properties": {
           "settings": {
-            "$ref": "#/$defs/ExportSettings"
+            "type": "string",
+            "maxLength": 65536,
+            "description": "At most 65536 bytes of UTF-8."
           }
         },
-        "required": [
-          "settings"
-        ]
+        "required": []
       },
       "result": {
         "oneOf": [
@@ -3773,17 +3817,17 @@
           },
           "format": {
             "type": "string",
-            "maxLength": 32,
-            "description": "At most 32 bytes of UTF-8."
+            "maxLength": 200,
+            "description": "At most 200 bytes of UTF-8."
           },
           "settings": {
-            "$ref": "#/$defs/ExportSettings"
+            "type": "string",
+            "maxLength": 65536,
+            "description": "At most 65536 bytes of UTF-8."
           }
         },
         "required": [
-          "what",
-          "format",
-          "settings"
+          "what"
         ]
       },
       "result": {
@@ -3828,12 +3872,13 @@
             "$ref": "#/$defs/ExportWhat"
           },
           "settings": {
-            "$ref": "#/$defs/ExportSettings"
+            "type": "string",
+            "maxLength": 65536,
+            "description": "At most 65536 bytes of UTF-8."
           }
         },
         "required": [
-          "what",
-          "settings"
+          "what"
         ]
       },
       "result": {
@@ -3867,8 +3912,74 @@
         ]
       }
     },
+    "session.exports.targets": {
+      "description": "The files `start` would write for `path`, that one first: a format can write some beside it, named after it. Unavailable without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/ExportWhat"
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "At most 200 bytes of UTF-8."
+          },
+          "settings": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "At most 65536 bytes of UTF-8."
+          },
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          }
+        },
+        "required": [
+          "what",
+          "format",
+          "settings",
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ExportTarget"
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.exports.start": {
-      "description": "Writes `what` to the file at `path` as `format`, as a job. The file appears whole at the end: a job cancelled or failed leaves none. A relative path is in the projects folder, one without an extension takes the format's. A file already there is refused with [SessionError::Exists] unless `replace` says to write over it. Unavailable without a disk.",
+      "description": "Writes `what` to the file at `path` as `format`, as a job. The files appear whole at the end: a job cancelled or failed leaves none. A relative path is in the projects folder, one without an extension takes the format's. A file already there, at `path` or beside it, is refused with [SessionError::Exists] unless `replace` says to write over all of them: `targets` names them. Unavailable without a disk.",
       "effects": [
         "persist",
         "job"
@@ -3882,11 +3993,13 @@
           },
           "format": {
             "type": "string",
-            "maxLength": 32,
-            "description": "At most 32 bytes of UTF-8."
+            "maxLength": 200,
+            "description": "At most 200 bytes of UTF-8."
           },
           "settings": {
-            "$ref": "#/$defs/ExportSettings"
+            "type": "string",
+            "maxLength": 65536,
+            "description": "At most 65536 bytes of UTF-8."
           },
           "path": {
             "$ref": "#/$defs/FilePath"
@@ -11954,74 +12067,33 @@
       "description": "A column of a preview.",
       "title": "ExportColumn"
     },
-    "ExportDecimal": {
-      "oneOf": [
-        {
-          "const": "Point",
-          "description": "1.5"
-        },
-        {
-          "const": "Comma",
-          "description": "1,5"
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "The sign before a number's decimals.",
-      "title": "ExportDecimal"
-    },
     "ExportDefaults": {
       "type": "object",
       "properties": {
+        "module": {
+          "type": "string",
+          "maxLength": 1048576,
+          "description": "The modules' own, with every field of every group. At most 1048576 bytes of UTF-8."
+        },
         "program": {
-          "$ref": "#/$defs/ExportSettings",
-          "description": "The program's, from the app's settings."
+          "type": "string",
+          "maxLength": 1048576,
+          "description": "The fields the program's settings change. At most 1048576 bytes of UTF-8."
         },
         "project": {
-          "$ref": "#/$defs/ExportSettings",
-          "description": "The project's own; `None` in each it leaves to the program."
+          "type": "string",
+          "maxLength": 65536,
+          "description": "The project's own; it can name groups of modules that are not here. At most 65536 bytes of UTF-8."
         }
       },
       "required": [
+        "module",
         "program",
         "project"
       ],
       "additionalProperties": false,
-      "description": "The settings below those a call gives: each of `program` is set, and one of `project` goes before it.",
+      "description": "The layers of settings below the one a call gives, weakest first: each a JSON object by group.",
       "title": "ExportDefaults"
-    },
-    "ExportDigits": {
-      "oneOf": [
-        {
-          "const": "All",
-          "description": "As many as the value has: it reads back the same."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "Fixed": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 255
-            }
-          },
-          "required": [
-            "Fixed"
-          ],
-          "additionalProperties": false,
-          "description": "So many, rounded."
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "Decimals of a number that is not whole.",
-      "title": "ExportDigits"
     },
     "ExportFact": {
       "type": "object",
@@ -12056,8 +12128,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 32,
-          "description": "What the commands call it: \"csv\". At most 32 bytes of UTF-8."
+          "maxLength": 200,
+          "description": "What the commands call it: \"tech.vhrd.scopewright/csv\". At most 200 bytes of UTF-8."
         },
         "label": {
           "type": "string",
@@ -12074,9 +12146,15 @@
           "maxLength": 32,
           "description": "The extension of its files, without the dot. At most 32 bytes of UTF-8."
         },
-        "uses": {
-          "$ref": "#/$defs/ExportUses",
-          "description": "The settings it uses."
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          },
+          "maxItems": 64,
+          "description": "The ids of the settings groups it uses; the others change nothing in its files."
         }
       },
       "required": [
@@ -12084,17 +12162,55 @@
         "label",
         "about",
         "extension",
-        "uses"
+        "groups"
       ],
       "additionalProperties": false,
       "description": "A format files are written in.",
       "title": "ExportFormat"
+    },
+    "ExportGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its id: \"eventfull.csv\". At most 128 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What a person calls it. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "A group of settings.",
+      "title": "ExportGroup"
     },
     "ExportKind": {
       "oneOf": [
         {
           "const": "Spectrum",
           "description": "The spectrum of a span of a series: a row per frequency, a column per channel."
+        },
+        {
+          "const": "Series",
+          "description": "The samples of a series: as a table a row per frame, a column per channel."
+        },
+        {
+          "const": "Items",
+          "description": "The items of a track: a row each, with a column per field."
+        },
+        {
+          "const": "Frames",
+          "description": "The frames of CAN buses, as a log other programs replay."
+        },
+        {
+          "const": "Levels",
+          "description": "The levels of pins over time."
         },
         {
           "type": "string",
@@ -12105,24 +12221,48 @@
       "description": "What of a track is exported, without its parameters.",
       "title": "ExportKind"
     },
-    "ExportLineEnd": {
-      "oneOf": [
-        {
-          "const": "Lf",
-          "description": "Line feed: Linux, macOS and most programs."
-        },
-        {
-          "const": "CrLf",
-          "description": "Carriage return and line feed: Windows."
-        },
-        {
+    "ExportModuleInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
           "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
+          "maxLength": 128,
+          "description": "Its id, a reverse domain: \"tech.vhrd.scopewright\". At most 128 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What a person calls it. At most 128 bytes of UTF-8."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its version. At most 128 bytes of UTF-8."
+        },
+        "licence": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Its licence, an SPDX expression. At most 320 bytes of UTF-8."
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportGroup"
+          },
+          "maxItems": 64,
+          "description": "The settings groups its formats use."
         }
+      },
+      "required": [
+        "id",
+        "label",
+        "version",
+        "licence",
+        "groups"
       ],
-      "description": "How a line of a text file ends.",
-      "title": "ExportLineEnd"
+      "additionalProperties": false,
+      "description": "A module that writes files.",
+      "title": "ExportModuleInfo"
     },
     "ExportOffer": {
       "type": "object",
@@ -12133,8 +12273,8 @@
         },
         "format": {
           "type": "string",
-          "maxLength": 32,
-          "description": "The id of the format. At most 32 bytes of UTF-8."
+          "maxLength": 200,
+          "description": "The format, as the commands call it. At most 200 bytes of UTF-8."
         },
         "off": {
           "anyOf": [
@@ -12221,6 +12361,25 @@
           },
           "maxItems": 32,
           "description": "What the format does not hold exactly with these settings, a sentence each; empty: the file reads back the same."
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportUnfit"
+            }
+          ],
+          "description": "Why the format does not write it with these settings; `None`: it does."
+        },
+        "dropped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportUnfit"
+          },
+          "maxItems": 64,
+          "description": "The settings of a layer that are not taken, as this version does not know them: the layer below counts."
         }
       },
       "required": [
@@ -12229,7 +12388,8 @@
         "columns",
         "rows",
         "facts",
-        "losses"
+        "losses",
+        "dropped"
       ],
       "additionalProperties": false,
       "description": "An export before it is written.",
@@ -12246,33 +12406,12 @@
           "description": "This version does not know what is to be exported."
         },
         {
-          "const": "SameMark",
-          "description": "The separator and the decimal sign are the same."
+          "const": "Settings",
+          "description": "The settings are no JSON object of settings groups, or one is too long."
         },
         {
-          "type": "object",
-          "properties": {
-            "Decimals": {
-              "type": "object",
-              "properties": {
-                "max": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 255,
-                  "description": "The most."
-                }
-              },
-              "required": [
-                "max"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "Decimals"
-          ],
-          "additionalProperties": false,
-          "description": "A number is written with at most {max} decimals."
+          "const": "Unfit",
+          "description": "The format does not write this with these settings: `session.exports.preview` says why."
         },
         {
           "type": "object",
@@ -12390,6 +12529,14 @@
           "description": "The text takes more than {max}: export it to a file."
         },
         {
+          "const": "WrongFormat",
+          "description": "The format does not hold what is exported: `session.exports.offers` lists what goes with what."
+        },
+        {
+          "const": "WrongTrack",
+          "description": "No track is named, or one is not of the kind this export takes."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -12426,205 +12573,53 @@
       "description": "A row of a preview: a cell per column shown, `None` for an empty one.",
       "title": "ExportRow"
     },
-    "ExportSeparator": {
-      "oneOf": [
-        {
-          "const": "Comma",
-          "description": "A comma."
-        },
-        {
-          "const": "Semicolon",
-          "description": "A semicolon, which spreadsheets of countries with a decimal comma read."
-        },
-        {
-          "const": "Tab",
-          "description": "A tab."
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "What stands between two values of a text table.",
-      "title": "ExportSeparator"
-    },
-    "ExportSettings": {
+    "ExportTarget": {
       "type": "object",
       "properties": {
-        "separator": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ExportSeparator"
-            }
-          ],
-          "description": "What stands between two values."
+        "path": {
+          "$ref": "#/$defs/FilePath",
+          "description": "Its path, whole."
         },
-        "decimal": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ExportDecimal"
-            }
-          ],
-          "description": "The sign before a number's decimals."
-        },
-        "line_end": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ExportLineEnd"
-            }
-          ],
-          "description": "How a line ends."
-        },
-        "units": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ExportUnits"
-            }
-          ],
-          "description": "Where a column's unit is written."
-        },
-        "time": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ExportTime"
-            }
-          ],
-          "description": "How a time is written."
-        },
-        "digits": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ExportDigits"
-            }
-          ],
-          "description": "Decimals of a number."
-        },
-        "provenance": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "boolean"
-            }
-          ],
-          "description": "Whether the file says where its data comes from: project, track, parameters, version of the app."
-        }
-      },
-      "required": [],
-      "additionalProperties": false,
-      "description": "How a project's data is exported; `None`: as the program's settings say.",
-      "title": "ExportSettings"
-    },
-    "ExportTime": {
-      "oneOf": [
-        {
-          "const": "Relative",
-          "description": "Seconds from the start of what is exported."
-        },
-        {
-          "const": "Absolute",
-          "description": "Date and time in UTC."
-        },
-        {
-          "const": "Ticks",
-          "description": "Ticks of the clock, as recorded."
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "How a time is written.",
-      "title": "ExportTime"
-    },
-    "ExportUnits": {
-      "oneOf": [
-        {
-          "const": "Header",
-          "description": "With the name, in brackets: \"Frequency (Hz)\"."
-        },
-        {
-          "const": "Row",
-          "description": "In a row of its own under the names."
-        },
-        {
-          "const": "None",
-          "description": "Nowhere."
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "Where a column's unit is written.",
-      "title": "ExportUnits"
-    },
-    "ExportUses": {
-      "type": "object",
-      "properties": {
-        "separator": {
+        "exists": {
           "type": "boolean",
-          "description": "`separator`."
-        },
-        "decimal": {
-          "type": "boolean",
-          "description": "`decimal`."
-        },
-        "line_end": {
-          "type": "boolean",
-          "description": "`line_end`."
-        },
-        "units": {
-          "type": "boolean",
-          "description": "`units`."
-        },
-        "time": {
-          "type": "boolean",
-          "description": "`time`."
-        },
-        "digits": {
-          "type": "boolean",
-          "description": "`digits`."
-        },
-        "provenance": {
-          "type": "boolean",
-          "description": "`provenance`."
+          "description": "Whether a file is there already."
         }
       },
       "required": [
-        "separator",
-        "decimal",
-        "line_end",
-        "units",
-        "time",
-        "digits",
-        "provenance"
+        "path",
+        "exists"
       ],
       "additionalProperties": false,
-      "description": "Which of the settings of an export a format uses; the others change nothing in its files.",
-      "title": "ExportUses"
+      "description": "A file an export would write.",
+      "title": "ExportTarget"
+    },
+    "ExportUnfit": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The settings group; empty for the data. At most 128 bytes of UTF-8."
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The field in it; empty for the group as a whole. At most 256 bytes of UTF-8."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Why, as a sentence. At most 320 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "group",
+        "field",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "A setting an export cannot take, or nothing of the settings where the data itself does not go with the format.",
+      "title": "ExportUnfit"
     },
     "ExportWhat": {
       "oneOf": [
@@ -12640,6 +12635,58 @@
           ],
           "additionalProperties": false,
           "description": "The spectrum of a span of a series."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Series": {
+              "$ref": "#/$defs/SeriesExport"
+            }
+          },
+          "required": [
+            "Series"
+          ],
+          "additionalProperties": false,
+          "description": "The samples of a span of a series."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Items": {
+              "$ref": "#/$defs/ItemsExport"
+            }
+          },
+          "required": [
+            "Items"
+          ],
+          "additionalProperties": false,
+          "description": "The items of a span of a track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Frames": {
+              "$ref": "#/$defs/FramesExport"
+            }
+          },
+          "required": [
+            "Frames"
+          ],
+          "additionalProperties": false,
+          "description": "The frames of some CAN buses."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Levels": {
+              "$ref": "#/$defs/LevelsExport"
+            }
+          },
+          "required": [
+            "Levels"
+          ],
+          "additionalProperties": false,
+          "description": "The levels of some pins."
         },
         {
           "type": "string",
@@ -13152,6 +13199,36 @@
       "additionalProperties": false,
       "description": "What was found. Nothing selected and no such name are no error: all of it is empty.",
       "title": "Found"
+    },
+    "FramesExport": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The frame track of each bus, at least one."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written, the frames that reach into it included; `None`: all of the tracks."
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "The frames of some CAN buses in one log, in order of time.",
+      "title": "FramesExport"
     },
     "Grant": {
       "type": "object",
@@ -14509,6 +14586,32 @@
       "description": "One item as a page shows it.",
       "title": "ItemView"
     },
+    "ItemsExport": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track, of anything but a series."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written, the items that reach into it included; `None`: all of the track."
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "additionalProperties": false,
+      "description": "The items of a span of a track.",
+      "title": "ItemsExport"
+    },
     "JobId": {
       "type": "integer",
       "minimum": 0,
@@ -15019,6 +15122,36 @@
       "additionalProperties": false,
       "description": "A command whose effect is still on after a run.",
       "title": "LeftOn"
+    },
+    "LevelsExport": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The track of each pin's edges, at least one."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written; `None`: all of the tracks."
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "The levels of some pins in one file.",
+      "title": "LevelsExport"
     },
     "LibraryError": {
       "oneOf": [
@@ -17938,6 +18071,44 @@
       "additionalProperties": false,
       "description": "One channel of a series track: the left of a stereo sound, the only one of a mono track.",
       "title": "SeriesChannel"
+    },
+    "SeriesExport": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The series."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written; `None`: all of the series."
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "maxItems": 8,
+          "description": "The channels written, counted from 0; empty: every one."
+        }
+      },
+      "required": [
+        "track",
+        "channels"
+      ],
+      "additionalProperties": false,
+      "description": "The samples of a span of a series track, in the type they were recorded in.",
+      "title": "SeriesExport"
     },
     "SessionError": {
       "oneOf": [

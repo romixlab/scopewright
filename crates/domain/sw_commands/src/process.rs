@@ -41,6 +41,8 @@ pub(crate) struct Process {
     pub(crate) analysis: Arc<Mutex<sw_settings::AnalysisSettings>>,
     /// The program's settings of an export, below a project's own (FILE-15).
     pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
+    /// The modules that write files.
+    pub(crate) export_modules: sw_export::Modules,
     sessions: Mutex<Sessions<Session>>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
@@ -114,6 +116,7 @@ impl Process {
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
             exports: Mutex::default(),
+            export_modules: sw_export::Modules::built_in().expect("the app's own export module reads, as sw_export's tests hold"),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),

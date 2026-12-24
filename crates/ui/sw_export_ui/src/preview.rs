@@ -1,6 +1,7 @@
 //! The preview of an export: what the format does not hold exactly, the first rows as the file will hold them, and
 //! what the file says of its origin.
 
+use crate::settings::has_row;
 use egui::{Grid, RichText, ScrollArea, Ui};
 use sw_api::sw_session_api::ExportPreviewOwned;
 use ve_theme::props::{Facts, hint, notice};
@@ -8,8 +9,19 @@ use ve_theme::{Tip, Tokens, Tone};
 
 /// Draws `preview`.
 pub(crate) fn show(ui: &mut Ui, preview: &ExportPreviewOwned) {
+    // What is said of a setting with a row stands there.
+    if let Some(refused) = preview.refused.as_ref().filter(|unfit| !has_row(unfit)) {
+        notice(ui, Tone::Crit, refused.reason.as_str());
+    }
+    for unfit in preview.dropped.iter().filter(|unfit| !has_row(unfit)) {
+        let (group, field) = (unfit.group.as_str(), unfit.field.as_str());
+        notice(ui, Tone::Warn, format!("{group}, {field}: {}", unfit.reason.as_str()));
+    }
     for loss in preview.losses.iter() {
         notice(ui, Tone::Warn, loss.as_str());
+    }
+    if preview.columns.is_empty() {
+        return;
     }
     hint(ui, extent(preview));
     ScrollArea::horizontal().id_salt("sw_export_ui.preview").show(ui, |ui| table(ui, preview));
