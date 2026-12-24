@@ -8,7 +8,7 @@ use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::TrackId;
-use sw_export::{ExportError, Format, OpenError, Options, Origin, TextError};
+use sw_export::{OpenError, Options, Origin, TextError, WriteError, Writer};
 use sw_items::export::ExportSettings;
 use sw_session_api::{
     ChangeKind, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_OFFERS_MAX, EXPORT_TEXT_MAX, ExportDefaults, ExportFormatOwned,
@@ -35,7 +35,7 @@ impl<'a> ExportsLevel<'a> {
     }
 
     /// The format called `id`, and how it writes with `settings` over those of `session`'s project and the program.
-    fn how(&self, session: &Session, id: &str, settings: ExportSettings) -> Reply<(&'static dyn Format, Options)> {
+    fn how(&self, session: &Session, id: &str, settings: ExportSettings) -> Reply<(Writer, Options)> {
         let format = sw_export::format(id).ok_or_else(|| refused(ExportRefused::UnknownFormat))?;
         let project = session.tapes().export_settings();
         let under = sw_export::known(project).over(self.program());
@@ -55,8 +55,8 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>> {
-        let store = self.area.session(cx).tapes().captures().store().clone();
-        Ok(MaxLen::new(sw_export::offers(&store, track)).expect("a kind in each format is at most EXPORT_OFFERS_MAX"))
+        let captures = self.area.session(cx).tapes().captures().clone();
+        Ok(MaxLen::new(sw_export::offers(&captures, track)).expect("a kind in each format is at most EXPORT_OFFERS_MAX"))
     }
 
     async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaults> {
@@ -86,8 +86,8 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
         let work = move || {
-            let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::preview(&mut *source, format, options).map_err(not_written)
+            let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
+            sw_export::preview(opened, format, options).map_err(not_written)
         };
         crate::host::blocking(&*session.tasks, TASK, work).await?
     }
@@ -98,8 +98,8 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
         let work = move || {
-            let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::text(&mut *source, options).map_err(|error| match error {
+            let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
+            sw_export::text(opened, options).map_err(|error| match error {
                 TextError::TooLong(why) => refused(why),
                 TextError::Export(error) => not_written(error),
             })
@@ -121,7 +121,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         {
             let session = self.area.session(cx);
             let (format, options) = self.how(&session, &format, settings)?;
-            sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
+            sw_export::check(session.tapes().captures(), &what, format).map_err(not_opened)?;
             let path = job::file(self.area.process, cx, (&path.0, format.info().extension), replace)?;
             let origin = origin(&session, &what);
             job::start(&session, self.area.me(cx)?, job::Plan { what, format, options, path, replace, origin })
@@ -134,10 +134,14 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
 /// Where `what` of `session` comes from, as its file says.
 fn origin(session: &Session, what: &ExportWhatOwned) -> Origin {
     let project = session.info().name.to_string();
-    let file = match what {
-        ExportWhatOwned::Spectrum(asked) => session.tapes().run(asked.track.run).and_then(|(_, run)| run.file().map(str::to_owned)),
-        ExportWhatOwned::Unknown(_) => None,
-    };
+    let tapes = session.tapes();
+    // Each file once: several tracks are often of one.
+    let mut files: Vec<String> = Vec::new();
+    for track in what.tracks() {
+        let file = tapes.run(track.run).and_then(|(_, run)| run.file().map(str::to_owned));
+        files.extend(file.filter(|file| !files.contains(file)));
+    }
+    let file = (!files.is_empty()).then(|| files.join(", "));
     Origin { project, file, app: env!("CARGO_PKG_VERSION").to_owned() }
 }
 
@@ -156,8 +160,11 @@ fn not_opened(error: OpenError) -> CallError<SessionError> {
 }
 
 /// The answer to an export whose rows were not worded.
-fn not_written(error: ExportError) -> CallError<SessionError> {
-    Error::internal(error.to_string()).into()
+fn not_written(error: WriteError) -> CallError<SessionError> {
+    match error {
+        WriteError::Open(error) => not_opened(error),
+        error @ WriteError::Export(_) => Error::internal(error.to_string()).into(),
+    }
 }
 
 /// The export to a file, as a job of the session.
@@ -175,7 +182,7 @@ mod job {
     use std::sync::atomic::{AtomicU16, Ordering};
     use sw_api_types::{ActorId, LimitError};
     use sw_capture::Captures;
-    use sw_export::{ExportError, Format, OpenError, Options, Origin, Progress};
+    use sw_export::{ExportError, Options, Origin, Progress, WriteError, Writer};
     use sw_jobs::{Ended, Stop};
     use sw_session_api::{ChangeKind, ExportWhatOwned, JOBS_MAX, JobId, SessionError};
     use wire_weaver::CallContext;
@@ -194,7 +201,7 @@ mod job {
     /// An export to write.
     pub(super) struct Plan {
         pub(super) what: ExportWhatOwned,
-        pub(super) format: &'static dyn Format,
+        pub(super) format: Writer,
         pub(super) options: Options,
         /// The file, resolved for the caller.
         pub(super) path: PathBuf,
@@ -205,8 +212,7 @@ mod job {
 
     /// Why an export left no file.
     enum Failed {
-        Open(OpenError),
-        Write(ExportError),
+        Write(WriteError),
         /// A file appeared at the path while the export ran.
         Exists,
     }
@@ -253,7 +259,7 @@ mod job {
 
     /// Writes `plan` from `captures`, telling job `job` how far it got, until it is done or `stop` is asked.
     fn write(session: &Session, captures: &Captures, plan: &Plan, (job, stop): (JobId, &Stop)) -> Result<(), Failed> {
-        let mut source = sw_export::open(captures, &plan.what, &plan.origin).map_err(Failed::Open)?;
+        let opened = sw_export::open(captures, &plan.what, &plan.origin).map_err(|error| Failed::Write(WriteError::Open(error)))?;
         if !plan.replace && plan.path.exists() {
             return Err(Failed::Exists);
         }
@@ -269,9 +275,7 @@ mod job {
             }
             ControlFlow::Continue(())
         };
-        sw_export::export(&mut *source, plan.format, plan.options, &plan.path, &pace)
-            .map(|_| ())
-            .map_err(Failed::Write)
+        sw_export::write(opened, plan.format, plan.options, &plan.path, &pace).map_err(Failed::Write)
     }
 
     /// How much of the rows `progress` wrote, in thousandths; none while their number is not known.
@@ -287,12 +291,11 @@ mod job {
     fn end(session: &Session, job: JobId, written: Result<(), Failed>) {
         let why = match written {
             Ok(()) => None,
-            Err(Failed::Write(ExportError::Stopped)) => {
+            Err(Failed::Write(WriteError::Export(ExportError::Stopped))) => {
                 session.work.jobs().end(job, Ended::Cancelled);
                 session.note(ChangeKind::Jobs);
                 return;
             }
-            Err(Failed::Open(error)) => Some(error.to_string()),
             Err(Failed::Write(error)) => Some(error.to_string()),
             Err(Failed::Exists) => Some(SessionError::Exists.to_string()),
         };

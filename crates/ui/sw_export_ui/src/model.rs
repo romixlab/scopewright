@@ -2,9 +2,10 @@
 
 use sw_api::Caller;
 use sw_api::sw_session_api::{
-    EXPORT_FORMAT_ID_MAX, ExportDefaults, ExportFormatOwned, ExportPreviewOwned, ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned,
-    PROJECT_PATH_MAX, SessionError,
+    EXPORT_FORMAT_ID_MAX, ExportDefaults, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned, ExportWhatOwned, FilePathOwned, JobId,
+    JobInfoOwned, PROJECT_PATH_MAX, SessionError,
 };
+use sw_api_types::TrackId;
 use sw_items::export::ExportSettings;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Failure, Promise};
@@ -25,10 +26,12 @@ pub(crate) struct Order {
     pub(crate) settings: ExportSettings,
 }
 
-/// What the window reads once: the formats, and the settings under those of the export.
+/// What the window reads once: the formats, what of the track goes to which, and the settings under those of the export.
 pub(crate) struct Loaded {
     /// The formats.
     pub(crate) formats: Vec<ExportFormatOwned>,
+    /// What of the track goes to which format.
+    pub(crate) offers: Vec<ExportOfferOwned>,
     /// The program's settings and the project's.
     pub(crate) defaults: ExportDefaults,
 }
@@ -41,12 +44,16 @@ pub(crate) enum Started {
     Exists,
 }
 
-/// Reads the formats and the settings.
-pub(crate) async fn load(api: Caller) -> Result<Loaded, Failed> {
+/// Reads the formats, what of `track` they take, and the settings.
+pub(crate) async fn load(api: Caller, track: Option<TrackId>) -> Result<Loaded, Failed> {
     let cx = api.cx();
     let formats = api.session().exports().formats(&cx).await?.into_inner();
+    let offers = match track {
+        Some(track) => api.session().exports().offers(&cx, track).await?.into_inner(),
+        None => Vec::new(),
+    };
     let defaults = api.session().exports().defaults(&cx).await?;
-    Ok(Loaded { formats, defaults })
+    Ok(Loaded { formats, offers, defaults })
 }
 
 /// Keeps `settings` as the project's own, then reads the settings again.

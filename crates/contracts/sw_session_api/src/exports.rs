@@ -36,6 +36,8 @@ pub const EXPORT_FACTS_MAX: usize = 64;
 pub const EXPORT_LOSSES_MAX: usize = 32;
 /// Most channels one export names.
 pub const EXPORT_CHANNELS_MAX: usize = 8;
+/// Most tracks one export names.
+pub const EXPORT_TRACKS_MAX: usize = 64;
 /// Most text `text` answers, 4 MiB: what a clipboard and a reply take without a halt.
 pub const EXPORT_TEXT_MAX: usize = 4_194_304;
 
@@ -44,6 +46,14 @@ pub const EXPORT_TEXT_MAX: usize = 4_194_304;
 pub enum ExportKind {
     /// The spectrum of a span of a series: a row per frequency, a column per channel.
     Spectrum,
+    /// The samples of a series: as a table a row per frame, a column per channel.
+    Series,
+    /// The items of a track: a row each, with a column per field.
+    Items,
+    /// The frames of CAN buses, as a log other programs replay.
+    Frames,
+    /// The levels of pins over time.
+    Levels,
 }
 
 /// The spectrum of a span of a series track, as the Spectrum view shows it.
@@ -62,11 +72,84 @@ pub struct SpectrumExport<'i> {
     pub channels: MaxLen<RefVec<'i, Index<Channel, u16>>, EXPORT_CHANNELS_MAX>,
 }
 
+/// The samples of a span of a series track, in the type they were recorded in.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct SeriesExport<'i> {
+    /// The series.
+    pub track: TrackRef,
+    /// The span written; `None`: all of the series.
+    pub span: Option<TimeRange>,
+    /// The channels written, counted from 0; empty: every one.
+    pub channels: MaxLen<RefVec<'i, Index<Channel, u16>>, EXPORT_CHANNELS_MAX>,
+}
+
+/// The items of a span of a track.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct ItemsExport {
+    /// The track, of anything but a series.
+    pub track: TrackRef,
+    /// The span written, the items that reach into it included; `None`: all of the track.
+    pub span: Option<TimeRange>,
+}
+
+/// The frames of some CAN buses in one log, in order of time.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct FramesExport<'i> {
+    /// The frame track of each bus, at least one.
+    pub tracks: MaxLen<RefVec<'i, TrackRef>, EXPORT_TRACKS_MAX>,
+    /// The span written, the frames that reach into it included; `None`: all of the tracks.
+    pub span: Option<TimeRange>,
+}
+
+/// The levels of some pins in one file.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LevelsExport<'i> {
+    /// The track of each pin's edges, at least one.
+    pub tracks: MaxLen<RefVec<'i, TrackRef>, EXPORT_TRACKS_MAX>,
+    /// The span written; `None`: all of the tracks.
+    pub span: Option<TimeRange>,
+}
+
 /// What is exported.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
 pub enum ExportWhat<'i> {
     /// The spectrum of a span of a series.
     Spectrum(SpectrumExport<'i>),
+    /// The samples of a span of a series.
+    Series(SeriesExport<'i>),
+    /// The items of a span of a track.
+    Items(ItemsExport),
+    /// The frames of some CAN buses.
+    Frames(FramesExport<'i>),
+    /// The levels of some pins.
+    Levels(LevelsExport<'i>),
+}
+
+#[cfg(feature = "std")]
+impl ExportWhatOwned {
+    /// What it is without its parameters; `None` for one this version does not know.
+    pub fn kind(&self) -> Option<ExportKind> {
+        match self {
+            Self::Spectrum(_) => Some(ExportKind::Spectrum),
+            Self::Series(_) => Some(ExportKind::Series),
+            Self::Items(_) => Some(ExportKind::Items),
+            Self::Frames(_) => Some(ExportKind::Frames),
+            Self::Levels(_) => Some(ExportKind::Levels),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The tracks it is made from.
+    pub fn tracks(&self) -> &[TrackRef] {
+        match self {
+            Self::Spectrum(asked) => core::slice::from_ref(&asked.track),
+            Self::Series(asked) => core::slice::from_ref(&asked.track),
+            Self::Items(asked) => core::slice::from_ref(&asked.track),
+            Self::Frames(asked) => &asked.tracks,
+            Self::Levels(asked) => &asked.tracks,
+            Self::Unknown(_) => &[],
+        }
+    }
 }
 
 /// Which of the settings of an export a format uses; the others change nothing in its files.
@@ -209,6 +292,10 @@ pub enum ExportRefused {
         /// The most.
         max: Bytes<u32>,
     },
+    /// The format does not hold what is exported: `session.exports.offers` lists what goes with what.
+    WrongFormat,
+    /// No track is named, or one is not of the kind this export takes.
+    WrongTrack,
 }
 ww_api::api_error!(ExportRefused);
 
@@ -219,7 +306,8 @@ pub trait ExportsApi {
     #[effect(read)]
     fn formats() -> Result<MaxLen<RefVec<'i, ExportFormat<'i>>, EXPORT_FORMATS_MAX>, SessionError>;
 
-    /// What of `track` can be exported to which format, with the reason where it cannot.
+    /// What of `track` can be exported to which format, with the reason where the track does not allow it. A kind and a
+    /// format that never go together are not listed.
     #[effect(read)]
     fn offers(track: TrackId) -> Result<MaxLen<RefVec<'i, ExportOffer<'i>>, EXPORT_OFFERS_MAX>, SessionError>;
 

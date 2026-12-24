@@ -2,6 +2,7 @@
 
 use eventfull_export_base::HeadError;
 use eventfull_store::StoreError;
+use sw_capture::CaptureError;
 use sw_session_api::ExportRefused;
 use sw_sound::SoundError;
 
@@ -14,6 +15,8 @@ pub enum OpenError {
     NotSeries,
     /// The store refused a read.
     Store(StoreError),
+    /// A lane did not open.
+    Lane(CaptureError),
     /// The spectrum was not computed.
     Spectrum(SoundError),
     /// The table does not fit the limits of an export.
@@ -26,6 +29,7 @@ impl core::fmt::Display for OpenError {
             Self::Refused(why) => write!(f, "{why}"),
             Self::NotSeries => f.write_str("the track is no series of numbers"),
             Self::Store(e) => write!(f, "the track was not read: {e}"),
+            Self::Lane(e) => write!(f, "the track was not read: {e}"),
             Self::Spectrum(e) => write!(f, "the spectrum was not computed: {e}"),
             Self::Table(e) => write!(f, "the table was refused: {e}"),
         }
@@ -36,6 +40,7 @@ impl core::error::Error for OpenError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Store(e) => Some(e),
+            Self::Lane(e) => Some(e),
             Self::Spectrum(e) => Some(e),
             Self::Table(e) => Some(e),
             Self::Refused(_) | Self::NotSeries => None,

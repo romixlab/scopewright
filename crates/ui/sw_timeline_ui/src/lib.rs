@@ -41,6 +41,8 @@ mod cursor;
 mod demo;
 mod demo_xy;
 mod drawn;
+#[cfg(not(target_arch = "wasm32"))]
+mod exporting;
 mod facts;
 mod folds;
 mod glide;
@@ -178,6 +180,10 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     analyses: Option<analyse::Analyses>,
+    /// Transient: the export windows its lanes' menus opened (FILE-15).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    exports: exporting::Windows,
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
@@ -399,7 +405,7 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        let lanes = ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone()));
+        let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         (Some(lanes), Some(spans))
     }
 
@@ -556,7 +562,11 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        menus::run(self.analyses.as_mut(), (ui.ctx(), &commands), &chosen, drawn);
+        menus::run((self.analyses.as_mut(), &mut self.exports), (ui.ctx(), &commands), &chosen, drawn);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(api) = &self.api {
+            self.exports.show(ui.ctx(), api);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(
             ui,

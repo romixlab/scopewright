@@ -1,18 +1,14 @@
 //! The spectrum of a span of a series as a table: a row per frequency, a column per channel.
 
-use crate::{OpenError, Origin};
-use eventfull_export_base::{Column, Fact, Head, Kind, Rows, Source, SourceError, TimeBase, Value};
-use eventfull_store::{Store, describe};
+use crate::{OpenError, Origin, about};
+use eventfull_export_base::{Column, Fact, Head, Kind, Rows, Source, SourceError, Value};
+use eventfull_store::Store;
 use eventfull_time::{Tick, TickSpan};
-use exact_units::Ratio64;
-use sw_api_types::{RunId, TrackId};
+use sw_api_types::RunId;
 use sw_capture::Captures;
 use sw_session_api::{ExportRefused, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
-use ww_si::Nanos;
 
-/// Ticks a second of the session's clock.
-const TICK_HZ: u64 = 1_000_000_000;
 /// All of the session's time. Half of the clock's range each way, so a shift between two clocks stays in it.
 const EVERYTHING: (Tick, Tick) = (Tick(i64::MIN / 2), Tick(i64::MAX / 2));
 /// The unit of a level.
@@ -49,8 +45,8 @@ impl SpectrumTable {
         let store = captures.store();
         let track = asked.track.track;
         let run = check(store, asked)?;
-        let span = asked.span.map_or(EVERYTHING, |span| (Tick(span.start.raw()), Tick(span.end.raw())));
-        let span = TickSpan::new(span.0, span.1).ok_or(OpenError::Spectrum(SoundError::Span))?;
+        let everything = TickSpan::new(EVERYTHING.0, EVERYTHING.1).expect("in order");
+        let span = about::span(asked.span)?.unwrap_or(everything);
         let parts = sw_jobs::series::shown_over(captures, track, span).map_err(OpenError::Store)?;
         let settings = SpectrumSettings {
             fft: asked.fft,
@@ -58,14 +54,14 @@ impl SpectrumTable {
             ..SpectrumSettings::default()
         };
         let spectrum = sw_sound::spectrum(captures, track, &parts, settings).map_err(refused)?;
-        let channels = chosen(asked, spectrum.channels.len())?;
-        let (label, sound) = named(store, run, track);
+        let channels = about::channels(&asked.channels, spectrum.channels.len())?;
+        let (label, sound) = about::named(store, run, track);
         let columns = columns(&spectrum, &channels, sound);
         let rows = spectrum.channels.first().map_or(0, Vec::len) as u64;
         let head = Head::new(format!("{label} spectrum"), columns)
             .and_then(|head| head.with_facts(facts(&spectrum, asked.window, (&label, origin))))
             .map_err(OpenError::Table)?;
-        let head = head.with_time(clock(captures)).with_rows(rows);
+        let head = head.with_time(about::clock(captures)).with_rows(rows);
         Ok(Self { head, spectrum, channels, next: 0 })
     }
 
@@ -119,29 +115,6 @@ fn refused(error: SoundError) -> OpenError {
         SoundError::Series(_) => OpenError::NotSeries,
         other => OpenError::Spectrum(other),
     }
-}
-
-/// The channels `asked` names of the `held` ones, each once and rising; all of them where it names none.
-fn chosen(asked: &SpectrumExportOwned, held: usize) -> Result<Vec<usize>, OpenError> {
-    if asked.channels.is_empty() {
-        return Ok((0..held).collect());
-    }
-    if let Some(channel) = asked.channels.iter().find(|channel| usize::from(channel.get()) >= held) {
-        return Err(OpenError::Refused(ExportRefused::NoChannel { channel: *channel }));
-    }
-    let mut chosen: Vec<usize> = asked.channels.iter().map(|channel| usize::from(channel.get())).collect();
-    chosen.sort_unstable();
-    chosen.dedup();
-    Ok(chosen)
-}
-
-/// What run `run` calls `track`, and whether it holds a sound.
-fn named(store: &Store, run: RunId, track: TrackId) -> (String, bool) {
-    let described = store.described(run).ok();
-    let def = described
-        .as_ref()
-        .and_then(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track));
-    def.map_or_else(|| (format!("track {:#x}", track.0), false), |def| (def.label.clone(), sw_sound::is_sound(def)))
 }
 
 /// The hertz from a bin to the next as a ratio; `None` for a rate whose parts are too large for one.
@@ -200,15 +173,4 @@ fn facts(spectrum: &Spectrum, window: SpectrumWindow, (label, origin): (&str, &O
         text("Scopewright", &origin.app),
     ]);
     facts
-}
-
-/// The session's clock: times are told from its zero, and as dates where that stands at one.
-fn clock(captures: &Captures) -> TimeBase {
-    let zero = captures.session().wall_zero().0;
-    let rate = Ratio64::int(TICK_HZ).expect("1 GHz is a rate");
-    TimeBase {
-        rate,
-        start: Tick(0),
-        wall_zero: sw_items::tape::is_date(&Nanos::new(zero)).then_some(zero),
-    }
 }

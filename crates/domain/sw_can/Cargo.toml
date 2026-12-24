@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# a log is written like every export: whole or not at all, its losses told
+eventfull_export_base = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_devices = { workspace = true }
@@ -19,10 +21,13 @@ ww_can_bus = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 # counts and times with their units
 ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 # a frame track's items as its run describes them
 eventfull_core = { workspace = true }
+exact_units = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

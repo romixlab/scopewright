@@ -3623,7 +3623,7 @@
       }
     },
     "session.exports.offers": {
-      "description": "What of `track` can be exported to which format, with the reason where it cannot.",
+      "description": "What of `track` can be exported to which format, with the reason where the track does not allow it. A kind and a format that never go together are not listed.",
       "effects": [
         "read"
       ],
@@ -12019,6 +12019,22 @@
           "description": "The spectrum of a span of a series: a row per frequency, a column per channel."
         },
         {
+          "const": "Series",
+          "description": "The samples of a series: as a table a row per frame, a column per channel."
+        },
+        {
+          "const": "Items",
+          "description": "The items of a track: a row each, with a column per field."
+        },
+        {
+          "const": "Frames",
+          "description": "The frames of CAN buses, as a log other programs replay."
+        },
+        {
+          "const": "Levels",
+          "description": "The levels of pins over time."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -12312,6 +12328,14 @@
           "description": "The text takes more than {max}: export it to a file."
         },
         {
+          "const": "WrongFormat",
+          "description": "The format does not hold what is exported: `session.exports.offers` lists what goes with what."
+        },
+        {
+          "const": "WrongTrack",
+          "description": "No track is named, or one is not of the kind this export takes."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -12562,6 +12586,58 @@
           ],
           "additionalProperties": false,
           "description": "The spectrum of a span of a series."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Series": {
+              "$ref": "#/$defs/SeriesExport"
+            }
+          },
+          "required": [
+            "Series"
+          ],
+          "additionalProperties": false,
+          "description": "The samples of a span of a series."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Items": {
+              "$ref": "#/$defs/ItemsExport"
+            }
+          },
+          "required": [
+            "Items"
+          ],
+          "additionalProperties": false,
+          "description": "The items of a span of a track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Frames": {
+              "$ref": "#/$defs/FramesExport"
+            }
+          },
+          "required": [
+            "Frames"
+          ],
+          "additionalProperties": false,
+          "description": "The frames of some CAN buses."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Levels": {
+              "$ref": "#/$defs/LevelsExport"
+            }
+          },
+          "required": [
+            "Levels"
+          ],
+          "additionalProperties": false,
+          "description": "The levels of some pins."
         },
         {
           "type": "string",
@@ -13044,6 +13120,36 @@
       "additionalProperties": false,
       "description": "What was found. Nothing selected and no such name are no error: all of it is empty.",
       "title": "Found"
+    },
+    "FramesExport": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The frame track of each bus, at least one."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written, the frames that reach into it included; `None`: all of the tracks."
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "The frames of some CAN buses in one log, in order of time.",
+      "title": "FramesExport"
     },
     "Grant": {
       "type": "object",
@@ -14378,6 +14484,32 @@
       "description": "One item as a page shows it.",
       "title": "ItemView"
     },
+    "ItemsExport": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track, of anything but a series."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written, the items that reach into it included; `None`: all of the track."
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "additionalProperties": false,
+      "description": "The items of a span of a track.",
+      "title": "ItemsExport"
+    },
     "JobId": {
       "type": "integer",
       "minimum": 0,
@@ -14888,6 +15020,36 @@
       "additionalProperties": false,
       "description": "A command whose effect is still on after a run.",
       "title": "LeftOn"
+    },
+    "LevelsExport": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The track of each pin's edges, at least one."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written; `None`: all of the tracks."
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "The levels of some pins in one file.",
+      "title": "LevelsExport"
     },
     "LibraryError": {
       "oneOf": [
@@ -17784,6 +17946,44 @@
       "additionalProperties": false,
       "description": "One channel of a series track: the left of a stereo sound, the only one of a mono track.",
       "title": "SeriesChannel"
+    },
+    "SeriesExport": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The series."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written; `None`: all of the series."
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "maxItems": 8,
+          "description": "The channels written, counted from 0; empty: every one."
+        }
+      },
+      "required": [
+        "track",
+        "channels"
+      ],
+      "additionalProperties": false,
+      "description": "The samples of a span of a series track, in the type they were recorded in.",
+      "title": "SeriesExport"
     },
     "SessionError": {
       "oneOf": [

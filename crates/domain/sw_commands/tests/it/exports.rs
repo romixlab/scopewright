@@ -9,7 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
 use sw_items::export::{ExportDecimal, ExportSeparator, ExportSettings};
 use sw_session_api::{
-    EXPORT_FORMAT_ID_MAX, ExportRefused, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Session as _, SessionError,
+    EXPORT_FORMAT_ID_MAX, ExportKind, ExportRefused, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Session as _, SessionError,
     SpectrumExportOwned, SpectrumWindow,
 };
 use wire_weaver::CallContext;
@@ -161,7 +161,7 @@ async fn the_projects_settings_go_before_the_programs_and_a_calls_before_both() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_sound_is_offered_in_every_format() {
+async fn a_sounds_spectrum_is_offered_in_every_format_of_tables() {
     let bench = Bench::new();
     let ExportWhatOwned::Spectrum(asked) = spectrum(&bench).await else {
         panic!("a spectrum")
@@ -169,6 +169,10 @@ async fn a_sound_is_offered_in_every_format() {
     let session = bench.served.session();
     let formats = session.exports().formats(&Bench::person()).await.expect("the formats");
     let offers = session.exports().offers(&Bench::person(), asked.track.track).await.expect("the offers");
-    assert_eq!(offers.len(), formats.len());
-    assert!(offers.iter().all(|offer| offer.off.is_none()), "{offers:?}");
+    let spectra: Vec<_> = offers.iter().filter(|offer| offer.kind == ExportKind::Spectrum).collect();
+    let tables = ["csv", "xlsx", "tsv"];
+    assert_eq!(spectra.iter().map(|offer| offer.format.as_str()).collect::<Vec<_>>(), tables);
+    assert!(spectra.iter().all(|offer| offer.off.is_none()), "{offers:?}");
+    let known = |id: &str| formats.iter().any(|format| format.id.as_str() == id);
+    assert!(offers.iter().all(|offer| known(&offer.format)), "{offers:?}");
 }

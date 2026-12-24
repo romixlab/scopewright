@@ -9,12 +9,14 @@ code:
   - crates/domain/sw_export/src
   - crates/domain/sw_commands/src/session/exports.rs
   - crates/ui/sw_export_ui/src
+  - crates/ui/sw_timeline_ui/src/exporting.rs
   - crates/ui/sw_timeline_ui/src/spectrum/export.rs
 tests:
   - crates/domain/sw_export/tests/it/main.rs
   - crates/domain/sw_commands/tests/it/exports.rs
+  - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
-related: [TL-291, AI-1, AI-9, FILE-8]
+related: [TL-291, AI-1, AI-9, FILE-8, FILE-16, FILE-17, CAN-3, GPIO-3]
 ---
 
 One base for every export. Eventfull's `eventfull_export_base` (CORE-222 there) writes the file; `sw_export` gives the
@@ -32,3 +34,5 @@ session's data as typed columns.
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
   source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard
   (`sw_timeline_ui/src/spectrum/export.rs`).
+- Done: "Export…" in a lane's menu opens the window with the kinds of export: samples, items, frames, levels. A kind
+  that is off says why (`sw_timeline_ui/src/exporting.rs`).

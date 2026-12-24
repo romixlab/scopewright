@@ -1,7 +1,9 @@
 //! A look at an export before it is written, and its text for the clipboard.
 
+use crate::opened::Boxed;
+use crate::{Opened, WriteError, Writer, lanes};
 use core::ops::ControlFlow;
-use eventfull_export_base::{ExportError, Format, Options, Rows, Source, Tsv, Wording, export_to};
+use eventfull_export_base::{ExportError, Loss, Options, Rows, SamplesTable, Source, Tsv, Wording, export_to};
 use std::io::{Cursor, Error, ErrorKind, Seek, SeekFrom, Write};
 use sw_session_api::{
     EXPORT_FACTS_MAX, EXPORT_LOSSES_MAX, EXPORT_PREVIEW_COLUMNS_MAX, EXPORT_PREVIEW_ROWS_MAX, EXPORT_TEXT_MAX, ExportColumnOwned,
@@ -27,12 +29,46 @@ fn first<T, const MAX: usize>(list: impl IntoIterator<Item = T>) -> MaxLen<Vec<T
     MaxLen::new(list.into_iter().take(MAX).collect()).expect("taken up to MAX")
 }
 
-/// The first rows of `source` as `format` writes them with `options`, and what it does not hold exactly.
+/// `opened` as a table, whatever it is: what a preview shows of it and the clipboard takes.
+fn table(opened: Opened) -> Result<Box<dyn Source>, WriteError> {
+    Ok(match opened {
+        Opened::Table(table) => table,
+        Opened::Samples(samples) => Box::new(SamplesTable::new(Boxed(samples))?),
+        Opened::Frames(frames) => lanes::frames_table(frames).map_err(WriteError::Open)?,
+        Opened::Levels(levels) => lanes::levels_table(levels).map_err(WriteError::Open)?,
+    })
+}
+
+/// The first rows of `opened` as `writer` writes them with `options`, and what it does not hold exactly. A log or
+/// levels are shown as a table of what the file holds.
 ///
 /// # Errors
 ///
-/// [ExportError] when the source does not read.
-pub fn preview(source: &mut dyn Source, format: &dyn Format, options: Options) -> Result<ExportPreviewOwned, ExportError> {
+/// [WriteError] when the data does not read, or the writer does not take it.
+pub fn preview(opened: Opened, writer: Writer, options: Options) -> Result<ExportPreviewOwned, WriteError> {
+    let losses = match (&opened, writer) {
+        // A table's losses depend on its columns, which `look` has.
+        (Opened::Table(_) | Opened::Samples(_), Writer::Table(format)) => {
+            let mut table = table(opened)?;
+            let losses = format.losses(table.head(), &options);
+            return Ok(look(&mut *table, options, losses)?);
+        }
+        (Opened::Samples(samples), Writer::Samples(format)) => {
+            format.fits(samples.head()).map_err(ExportError::from)?;
+            // The table has the time in front of the channels.
+            let shifted = |loss: Loss| Loss { column: loss.column.map(|channel| channel + 1), ..loss };
+            format.losses(samples.head()).into_iter().map(shifted).collect()
+        }
+        // What a log loses is of the whole file, not of a column shown.
+        (Opened::Frames(frames), Writer::Frames(format)) => format.losses(frames.head()),
+        (Opened::Levels(levels), Writer::Levels(format)) => format.losses(levels.head()),
+        _ => return Err(WriteError::FORMAT),
+    };
+    Ok(look(&mut *table(opened)?, options, losses)?)
+}
+
+/// The first rows of `source` as `options` word them, with `losses` told.
+fn look(source: &mut dyn Source, options: Options, losses: Vec<Loss>) -> Result<ExportPreviewOwned, ExportError> {
     let head = source.head().clone();
     let mut rows = Rows::of(&head);
     source.next(&mut rows).map_err(ExportError::Source)?;
@@ -59,7 +95,7 @@ pub fn preview(source: &mut dyn Source, format: &dyn Format, options: Options) -
         value: bounded(&exact.text(&fact.value).unwrap_or_else(|| NOT_RECORDED.to_owned())),
         unit: bounded(exact.fact_unit(fact)),
     });
-    let losses = format.losses(&head, &options).into_iter().take(EXPORT_LOSSES_MAX).map(|loss| {
+    let losses = losses.into_iter().take(EXPORT_LOSSES_MAX).map(|loss| {
         let column = loss.column.and_then(|at| head.columns().get(at));
         bounded(&column.map_or_else(|| loss.kind.to_string(), |column| format!("{}: {}", column.name, loss.kind)))
     });
@@ -74,22 +110,27 @@ pub fn preview(source: &mut dyn Source, format: &dyn Format, options: Options) -
     })
 }
 
-/// Every row of `source` as tab-separated text under its columns' names, as `options` word it, without the facts of
+/// Every row of `opened` as tab-separated text under its columns' names, as `options` word it, without the facts of
 /// where it comes from.
 ///
 /// # Errors
 ///
 /// [ExportRefused::TextTooLong] past [EXPORT_TEXT_MAX]; else whatever the source fails with.
-pub fn text(source: &mut dyn Source, options: Options) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, TextError> {
+pub fn text(opened: Opened, options: Options) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, TextError> {
+    text_of(&mut *table(opened).map_err(TextError::Export)?, options)
+}
+
+/// [text] of a table.
+pub(crate) fn text_of(source: &mut dyn Source, options: Options) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, TextError> {
     let options = Options { provenance: false, ..options };
     let mut out = Capped(Cursor::new(Vec::new()));
     let too_long = || TextError::TooLong(ExportRefused::TextTooLong { max: Bytes::new(EXPORT_TEXT_MAX as u32) });
     match export_to(source, &Tsv, options, &mut out, &|_| ControlFlow::Continue(())) {
         Ok(_) => {}
         Err(ExportError::Write(error)) if error.kind() == ErrorKind::FileTooLarge => return Err(too_long()),
-        Err(error) => return Err(TextError::Export(error)),
+        Err(error) => return Err(TextError::Export(error.into())),
     }
-    let text = String::from_utf8(out.0.into_inner()).map_err(|e| TextError::Export(ExportError::Encode(Box::new(e))))?;
+    let text = String::from_utf8(out.0.into_inner()).map_err(|e| TextError::Export(ExportError::Encode(Box::new(e)).into()))?;
     MaxLen::new(text).ok().ok_or_else(too_long)
 }
 
@@ -99,7 +140,7 @@ pub enum TextError {
     /// It takes more than [EXPORT_TEXT_MAX] bytes.
     TooLong(ExportRefused),
     /// The export failed.
-    Export(ExportError),
+    Export(WriteError),
 }
 
 impl core::fmt::Display for TextError {
