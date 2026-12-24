@@ -1,0 +1,35 @@
+[package]
+name = "sw_record_ui"
+description = "The Record panel: every input with its live level, its own record button, its set-up and its trouble"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the command API's local traits: the panel calls the session, capture, view and hub areas through the gate
+sw_api = { workspace = true, features = ["local"] }
+# the session's change feed, the runner of the panel's calls, how a recording is laid out on tracks
+sw_panels = { workspace = true }
+# the settings of the loudness zone and of the peak's hold
+sw_settings = { workspace = true }
+# the feed of the panel's reads and commands
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_record_testkit = { workspace = true }
+sw_ui_testkit = { workspace = true }
+# the brand faces in the snapshots, which the app installs itself
+ve_theme = { workspace = true, features = ["fonts"] }
+
+[lints]
+workspace = true

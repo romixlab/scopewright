@@ -337,6 +337,8 @@ sw_web_testkit = { path = "crates/tests/sw_web_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }
+sw_record_ui = { path = "crates/ui/sw_record_ui" }
+sw_record_testkit = { path = "crates/tests/sw_record_testkit" }
 sw_spi = { path = "crates/domain/sw_spi" }
 sw_view_api = { path = "crates/contracts/sw_view_api", default-features = false }
 

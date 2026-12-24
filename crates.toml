@@ -144,6 +144,7 @@ sw_decode_dbc = { layer = "decoders", no_std = true, wasm = true, desc = "CAN si
 # --- ui
 sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context", deps = ["sw_api", "sw_commands", "sw_tree"] }
 sw_session_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Sources tree, the record controls and the session tabs", deps = ["sw_session", "sw_api", "sw_panels", "sw_settings"] }
+sw_record_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Record panel: every input with its live level, its own record button, its set-up and its trouble", deps = ["sw_api", "sw_panels", "sw_settings"] }
 sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The inspector of the selection and the item table, driven by the shared view", deps = ["sw_capture", "sw_api"] }
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_actors", "sw_api", "sw_panels"] }
 sw_agent_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for", deps = ["sw_agent", "sw_actors_ui", "sw_api", "sw_commands", "sw_panels", "sw_timeline_ui"] }
@@ -159,7 +160,7 @@ sw_i2c_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The I2C
 sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_panels", "sw_tree", "sw_api"] }
 sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_panels", "sw_tree", "sw_api"] }
 sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles", deps = ["sw_portwright", "sw_panels", "sw_tree", "sw_api", "sw_dfu"] }
-sw_audio_in_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices", deps = ["sw_api", "sw_panels", "sw_audio_in"] }
+sw_audio_in_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices", deps = ["sw_api", "sw_panels", "sw_audio_in", "sw_record_ui"] }
 
 # --- ui: later areas
 sw_can_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "CAN panels: the frame table, send and periodic messages", deps = ["sw_can", "sw_api"] }
@@ -187,6 +188,7 @@ sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV f
 sw_web_testkit = { layer = "tests", desc = "The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas", deps = [] }
 sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_commands"] }
 sw_panel_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels", deps = ["sw_ui_testkit", "sw_mock_portwright", "sw_commands", "sw_actors", "sw_api", "sw_panels"] }
+sw_record_testkit = { layer = "tests", desc = "A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel", deps = ["sw_actors", "sw_api", "sw_audio_in", "sw_commands", "sw_devices", "sw_fake_device", "sw_paths", "sw_tree"] }
 
 # Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
 [external]

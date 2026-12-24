@@ -20,6 +20,10 @@ id = "DEV"
 title = "Devices"
 
 [[area]]
+id = "REC"
+title = "Recording inputs"
+
+[[area]]
 id = "PWR"
 title = "Power"
 

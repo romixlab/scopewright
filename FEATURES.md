@@ -143,6 +143,31 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-34 Every panel asks before dangerous calls](features/dev/DEV-34-every-panel-asks.md): A person's destructive, permanent or reset call asks first in every device panel; a setting acts at once.
 - ✅ [DEV-35 Farm of many dongles](features/dev/DEV-35-farm.md): Every dongle as a tile by the computer it sits on, with cut, cycle and update for all or the picked ones.
 
+## Recording inputs (`REC`)
+
+- 📋 [REC-1 Record panel](features/rec/REC-1-record-panel.md): One panel lists every input, sound cards, ADCs, power channels and buses alike, each with its live level and its own record button.
+- 📋 [REC-2 Level before and during a recording](features/rec/REC-2-live-level.md): Each channel of an input shows its peak, average and held level, before and during a recording, on a scale with its unit.
+- 📋 [REC-3 Verdict on the level](features/rec/REC-3-level-verdict.md): A line under the level says whether it is fine, too loud or too quiet, and what to do about it.
+- 📋 [REC-4 Set up of an input](features/rec/REC-4-input-set-up.md): Set up holds what an input can be told before a recording: its name, its channels, its note and what its kind adds.
+- 📋 [REC-5 Tracks of an input in Set up](features/rec/REC-5-input-tracks.md): Set up chooses one track for all channels or a track each, and the tracks of the last recording or new ones.
+- 📋 [REC-6 Trouble comes up by itself](features/rec/REC-6-input-trouble.md): An input shows a line for each trouble with what was lost and the button that helps, and nothing while all is well.
+- 📋 [REC-7 Panel without an input](features/rec/REC-7-no-input.md): With no input the panel says what to plug in, what works on this system, or which privacy setting is in the way.
+- 📋 [REC-8 Wide Record panel](features/rec/REC-8-wide-record-panel.md): From 720 points of width the panel shows the list beside a large meter of the input selected in it.
+- 📋 [REC-9 Set up of a sound card](features/rec/REC-9-sound-card-set-up.md): A sound card adds its rate and bits and how its inputs are set on the device itself.
+- 📋 [REC-10 Gain and mute of a sound card](features/rec/REC-10-sound-card-gain.md): The gain in the computer and the mute of a sound card are set in the panel, before a recording and while listening.
+- 📋 [REC-11 Technical details of a sound card](features/rec/REC-11-sound-card-details.md): A fold holds what an engineer asks of a sound card: block, clock, counters, formats tried, driver and ids.
+- 📋 [REC-12 Trouble of a sound card](features/rec/REC-12-sound-card-trouble.md): A sound card adds lines for a thread that is not realtime, system effects, a shared clock and a quirk that applies.
+- 📋 [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card while it is visible and no other program uses the card, and lets it go after.
+- 📋 [REC-14 Rate and bits chosen by the app](features/rec/REC-14-default-format.md): A sound card nobody has set yet records at 48 kHz and the most bits it takes, afterwards at what was used last.
+- 📋 [REC-15 Level of ADCs, power channels and buses](features/rec/REC-15-stream-readings.md): The streams of a device give a level without a recording: a value with its unit, or items a second for a bus.
+- 📋 [REC-16 Levels over the command API](features/rec/REC-16-readings-commands.md): An agent reads the level of any input, as a stream or once over a time, without recording it.
+- 📋 [REC-17 Inputs described over the command API](features/rec/REC-17-input-format-command.md): A list tells each input's scale, state, users, rate choices and size a second, and a command sets the rate.
+- 📋 [REC-18 Channels to tracks for every source](features/rec/REC-18-tracks-of-every-source.md): An ADC with several channels records onto one track or a track each, on the same tracks or new ones, as a sound card does.
+- 📋 [REC-19 Recording goes on after an unplug](features/rec/REC-19-resume-after-unplug.md): An input unplugged while it records goes on by itself on the same tracks when it comes back, with the missing time marked.
+- 📋 [REC-20 Ways into the Record panel](features/rec/REC-20-ways-into-record.md): The start page, the bottom bar, a track's menu, the palette and the card on Devices open the panel at the right input.
+- 📋 [REC-21 One panel in place of two](features/rec/REC-21-one-record-panel.md): The Record panel replaces the Sources panel and the audio panel on the Devices page.
+- 📋 [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
+
 ## Power (`PWR`)
 
 - 🚧 [PWR-1 Power switches](features/pwr/PWR-1-power-switches.md): Plug VBUS, header VBUS and the relay; power cycle with an off time, a pulse, why a guard switched off.

@@ -24,6 +24,8 @@ ve_widget = { workspace = true }
 sw_audio_in = { workspace = true }
 # the session's commands, the runner of the panel's requests, the dedicated view of AudioInputApi
 sw_panels = { workspace = true }
+# what a sound card adds to the Record panel
+sw_record_ui = { workspace = true }
 # the command API's local traits: the devices through the gate
 sw_api = { workspace = true, features = ["local"] }
 # a panel's requests, run from its frames

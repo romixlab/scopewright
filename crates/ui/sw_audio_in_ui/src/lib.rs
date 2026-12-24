@@ -7,6 +7,9 @@
 //! picture of each state. The [`AudioInWidget`] puts the panel in a tab, opened from the device view as the dedicated
 //! view of `AudioInputApi`. The [`TakeToasts`] are a window's: they tell of every input's take, its panel open or not.
 
+mod details;
+mod gain;
+mod hardware;
 mod header;
 mod input;
 mod look;
@@ -14,6 +17,7 @@ mod meters;
 mod notices;
 mod numbers;
 mod panel;
+mod parts;
 mod place;
 mod probe;
 mod recording;
@@ -21,10 +25,12 @@ mod settings;
 mod system;
 mod take;
 mod toasts;
+mod trouble;
 mod view;
 mod widget;
 
 pub use panel::AudioInPanel;
+pub use parts::SoundParts;
 pub use system::Page;
 pub use toasts::TakeToasts;
 pub use view::{Asked, Form, View, draw};

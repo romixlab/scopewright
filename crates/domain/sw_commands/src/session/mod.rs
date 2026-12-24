@@ -11,6 +11,7 @@ mod exports;
 mod history;
 mod jobs;
 mod project;
+mod readings;
 mod sources;
 mod tapes;
 mod threads;
@@ -183,6 +184,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn sources(&self) -> sources::SourcesLevel<'_> {
         sources::SourcesLevel::new(self.process)
+    }
+
+    type Inputs<'a>
+        = readings::InputsLevel<'a>
+    where
+        Self: 'a;
+
+    fn inputs(&self) -> readings::InputsLevel<'_> {
+        readings::InputsLevel::new(self.process)
     }
 
     type Threads<'a>
