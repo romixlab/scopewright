@@ -35,8 +35,9 @@ const PROBING_TICK: Millis<u32> = Millis::new(1_000);
 /// [Help::action] of the button that puts away what failed.
 const DISMISS_ACTION: &str = "sound.dismiss";
 
-/// Told when the person says whether a device has a gain knob: the endpoint's id and the answer.
-type KnobTold = Box<dyn FnMut(&str, bool)>;
+/// Told when the person says whether a device has a gain knob: the endpoint's id and the answer, `None` once it is
+/// taken back.
+type KnobTold = Box<dyn FnMut(&str, Option<bool>)>;
 
 /// The sound cards' part of the Record panel. The product crate hands it to the panel.
 pub struct SoundParts {
@@ -59,7 +60,7 @@ impl SoundParts {
     /// Starts from `knobs`, whether each device has a gain knob by its endpoint's id, as the person said it before,
     /// and tells `told` of each new answer. An answer goes before what is known of the card.
     #[must_use]
-    pub fn with_knobs(mut self, knobs: BTreeMap<String, bool>, told: impl FnMut(&str, bool) + 'static) -> Self {
+    pub fn with_knobs(mut self, knobs: BTreeMap<String, bool>, told: impl FnMut(&str, Option<bool>) + 'static) -> Self {
         self.knobs = knobs;
         self.knob_told = Box::new(told);
         self
@@ -103,9 +104,12 @@ impl InputParts for SoundParts {
         if let Some(act) = asked {
             part.send(&self.api, act);
         }
-        if let Some(has) = told.filter(|_| told != before) {
-            (self.knob_told)(&id, has);
-            self.knobs.insert(id, has);
+        if told != before {
+            (self.knob_told)(&id, told);
+            match told {
+                Some(has) => self.knobs.insert(id, has),
+                None => self.knobs.remove(&id),
+            };
         }
         None
     }

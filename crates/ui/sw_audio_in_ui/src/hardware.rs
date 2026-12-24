@@ -72,7 +72,7 @@ pub(crate) fn hardware(
         ui.small("kept with the recording");
     });
     if let Some(picked) = has_knob(ui, knob) {
-        *told = Some(picked);
+        *told = if *told == Some(picked) { None } else { Some(picked) };
     }
     let names = channel_names(card);
     if names.is_empty() {
@@ -105,7 +105,8 @@ pub(crate) fn hardware(
 /// Whether the device has a gain knob; the answer clicked.
 fn has_knob(ui: &mut Ui, knob: Knob<'_>) -> Option<bool> {
     row(ui, "Knob", |ui| {
-        let tip = "Whether a gain knob on the device sets the level. The app cannot detect one.";
+        let tip = "Whether a gain knob on the device sets the level. The app cannot detect one. \
+                   Click your answer again to take it back.";
         let items = [(true, "Has a knob"), (false, "No knob")];
         let segments = items.map(|(has, label)| (Some(has), Segment::text(label, tip).off_because(knob.off)));
         let picked = Segments::new("sound-has-knob").choice(&knob.has, segments).show(ui).picked;
