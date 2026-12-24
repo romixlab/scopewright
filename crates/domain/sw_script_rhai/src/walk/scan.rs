@@ -11,13 +11,14 @@ use crate::node::root;
 use rhai::{ASTFlags, Expr, Position, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::Effects;
+use sw_script::check::no_such;
 use sw_script::table::ANY_INDEX;
 use sw_script::{Checked, CommandKind, Named, Noted, Table};
 use sw_script_api::{Severity, TextPlace};
 
 /// Most looks at a text. One that still gives something new then has unknown variables.
 const LOOKS_MAX: usize = 24;
-/// Most calls and most findings kept of one text: more than a report shows.
+/// Most reads, most other calls and most findings kept of one text: more than a report shows.
 const NOTES_MAX: usize = 4_096;
 /// The name of the value a method is called on.
 pub const THIS: &str = "this";
@@ -27,8 +28,6 @@ pub const THIS: &str = "this";
 pub struct Known {
     /// What it may give back.
     pub returned: Held,
-    /// Whether the text calls it by its name.
-    pub is_called: bool,
     /// Whether a value of the text may be this function, so anything may call it.
     pub is_pointed: bool,
     /// How many of its first parameters are variables it captured.
@@ -47,6 +46,8 @@ struct Variable {
 /// The list, while it is written.
 #[derive(Debug, Default)]
 struct Notes {
+    /// The calls that only read, apart from the others: however many there are, they take no place of one that does more.
+    reads: BTreeMap<(TextPlace, Option<String>), Effects>,
     calls: BTreeMap<(TextPlace, Option<String>), Effects>,
     findings: Vec<Noted>,
     has_on_end: bool,
@@ -68,6 +69,8 @@ pub struct Scan<'a> {
     pub from_pointers: Held,
     /// The variables whose value the text changes in its place, by scope.
     pub changed: BTreeSet<(usize, String)>,
+    /// Each scope with the functions it calls by their name.
+    pub called: BTreeSet<(usize, usize)>,
     /// Whether the text may give a map a function called `next`.
     pub makes_next: bool,
     /// The scope that is looked at: 0 for the text outside functions, then one for each function.
@@ -79,6 +82,8 @@ pub struct Scan<'a> {
     thrown: Held,
     broken: Held,
     is_lost: bool,
+    /// Whether all variables are known, so a name without one is nobody's.
+    is_settled: bool,
     has_news: bool,
     notes: Option<Notes>,
 }
@@ -104,6 +109,7 @@ impl<'a> Scan<'a> {
             escaped: Held::default(),
             from_pointers: Held::default(),
             changed: BTreeSet::new(),
+            called: BTreeSet::new(),
             makes_next: false,
             scope: 0,
             own,
@@ -113,6 +119,7 @@ impl<'a> Scan<'a> {
             thrown: Held::default(),
             broken: Held::default(),
             is_lost: false,
+            is_settled: false,
             has_news: false,
             notes: None,
         }
@@ -122,13 +129,15 @@ impl<'a> Scan<'a> {
     pub fn run(mut self, body: &[Stmt], checked: &mut Checked) {
         self.settle(body);
         if self.is_program {
+            self.is_settled = true;
             self.free_functions();
             self.settle(body);
         }
         self.notes = Some(Notes::default());
         self.look(body);
         self.closures_with_taken_names();
-        let notes = self.notes.unwrap_or_default();
+        let mut notes = self.notes.unwrap_or_default();
+        notes.calls.append(&mut notes.reads);
         checked.has_on_end |= notes.has_on_end;
         checked.findings.extend(notes.findings);
         checked
@@ -151,11 +160,8 @@ impl<'a> Scan<'a> {
     /// A function nothing calls may be called with anything one day: what it does with its parameters is not named.
     fn free_functions(&mut self) {
         let functions = self.functions;
-        for (index, function) in functions.iter().enumerate() {
-            if self.known[index].is_called || self.known[index].is_pointed {
-                continue;
-            }
-            for name in function.params.iter().map(String::as_str).chain([THIS]) {
+        for index in self.uncalled() {
+            for name in functions[index].params.iter().map(String::as_str).chain([THIS]) {
                 self.bind(index + 1, name, &Held::unknown());
             }
         }
@@ -199,9 +205,53 @@ impl<'a> Scan<'a> {
         self.has_news |= is_new;
     }
 
-    /// Adds `held` to what the variable `name` of `scope` may hold. A name of the app is no variable.
+    /// Whether the variable `name` is one of the text here; `is_found` says whether the parser found where it is made.
+    pub fn is_made(&self, name: &str, is_found: bool) -> bool {
+        let function = self.scope.checked_sub(1).map(|index| &self.functions[index]);
+        // a closure has the variables it captured as parameters, which the parser adds later
+        let is_param = || function.is_some_and(|function| function.params.iter().any(|param| param == name));
+        is_found || is_param() || (self.is_open && self.variables.contains_key(name))
+    }
+
+    /// The path that `name` stands for here. The app's name wins over a variable, but only a program has the app's names.
+    pub fn app(&self, name: &str, is_found: bool) -> Option<String> {
+        root(name, self.table).filter(|_| self.is_program || !self.is_made(name, is_found))
+    }
+
+    /// What `name` at `at` may be. When nothing has that name, a device that connects before the run may: it is noted as
+    /// a read when it `is_read` at most.
+    pub fn variable(&mut self, name: &str, is_found: bool, at: Position, is_read: bool) -> Held {
+        if let Some(path) = self.app(name, is_found) {
+            return Held::node(path);
+        }
+        if self.is_made(name, is_found) {
+            return self.variable_of(self.scope, name);
+        }
+        if self.functions.iter().any(|function| function.name == name) {
+            self.point(name);
+            return Held::function();
+        }
+        if !self.is_settled {
+            return Held::default();
+        }
+        if is_read {
+            self.unnamed_read(at);
+        } else {
+            self.unnamed(at);
+        }
+        self.warning(at, format!("`{name}` is no variable here, and no device with that name is connected"));
+        Held::unknown()
+    }
+
+    /// Notes that the text changes the value of the variable `name` in its place.
+    pub fn change(&mut self, name: &str) {
+        let is_new = self.changed.insert((self.scope, name.to_owned()));
+        self.news(is_new);
+    }
+
+    /// Adds `held` to what the variable `name` of `scope` may hold. A name of the app is no variable of a program.
     pub fn bind(&mut self, scope: usize, name: &str, held: &Held) {
-        if root(name, self.table).is_some() {
+        if self.is_program && root(name, self.table).is_some() {
             return;
         }
         // a function called with `f!()` sees the variables of its caller, so a name is one variable then
@@ -351,12 +401,17 @@ impl<'a> Scan<'a> {
         match target {
             Expr::Variable(name, _, at) => {
                 self.taken(&name.1, *at);
-                self.assign(&name.1, &held);
+                if self.is_made(&name.1, name.0.is_some()) {
+                    self.assign(&name.1, &held);
+                }
                 if is_op {
-                    self.changed.insert((self.scope, name.1.to_string()));
+                    self.change(&name.1);
                 }
             }
-            Expr::ThisPtr(_) => self.assign(THIS, &held),
+            Expr::ThisPtr(_) => {
+                self.assign(THIS, &held);
+                self.change(THIS);
+            }
             Expr::Dot(..) | Expr::Index(..) => {
                 let value = Some(value).filter(|_| !is_op);
                 self.chain(target, Some(Write { held: &held, value }));
@@ -371,9 +426,10 @@ impl<'a> Scan<'a> {
     pub fn expr(&mut self, expr: &Expr) -> Held {
         match expr {
             Expr::DynamicConstant(value, _) => {
-                self.constant(value, 0);
+                let is_function = self.constant(value, 0);
                 // a function is no text, so a list that gets one gets no name
-                if value.is_fnptr() { Held::default() } else { super::chain::data() }
+                let held = if value.is_fnptr() { Held::default() } else { super::chain::data() };
+                Held { is_function, ..held }
             }
             Expr::StringConstant(text, _) => {
                 self.may_make(text);
@@ -388,10 +444,7 @@ impl<'a> Scan<'a> {
                 parts.0.iter().for_each(|(key, _)| self.may_make(&key.name));
                 self.all(parts.0.iter().map(|(_, value)| value)).contained()
             }
-            Expr::Variable(name, ..) => match root(&name.1, self.table) {
-                Some(path) => Held::node(path),
-                None => self.variable_of(self.scope, &name.1),
-            },
+            Expr::Variable(name, _, at) => self.variable(&name.1, name.0.is_some(), *at, false),
             Expr::ThisPtr(_) => self.variable_of(self.scope, THIS),
             Expr::Stmt(block) => self.statements(block.statements()),
             Expr::FnCall(call, at) => self.call(call, *at, false),
@@ -454,14 +507,18 @@ impl<'a> Scan<'a> {
     fn note(&mut self, at: Position, path: Option<String>, effects: Effects) {
         let Some(notes) = &mut self.notes else { return };
         let at = place(at).unwrap_or(TextPlace { line: 1, column: 1 });
-        let is_kept = notes.calls.len() < NOTES_MAX;
-        match notes.calls.get_mut(&(at, path.clone())) {
-            Some(kept) if kept.is_read() => *kept = effects,
-            Some(_) => {}
-            None if is_kept => {
-                notes.calls.insert((at, path), effects);
-            }
-            None => {}
+        let key = (at, path);
+        if notes.calls.contains_key(&key) {
+            return;
+        }
+        let kept = if effects.is_read() {
+            &mut notes.reads
+        } else {
+            notes.reads.remove(&key);
+            &mut notes.calls
+        };
+        if kept.len() < NOTES_MAX {
+            kept.insert(key, effects);
         }
     }
 
@@ -477,6 +534,13 @@ impl<'a> Scan<'a> {
         self.finding(Severity::Error, at, message);
     }
 
+    /// Notes that `path` names no command. The nearest name takes time to find, so only when the error is kept.
+    pub fn no_command(&mut self, at: Position, path: &str) {
+        if self.notes.as_ref().is_some_and(|notes| notes.findings.len() < NOTES_MAX) {
+            self.error(at, no_such(path, self.table));
+        }
+    }
+
     /// Notes the warning `message`.
     pub fn warning(&mut self, at: Position, message: String) {
         self.finding(Severity::Warning, at, message);
@@ -489,7 +553,7 @@ impl<'a> Scan<'a> {
     }
 
     fn taken(&mut self, name: &str, at: Position) {
-        if self.is_noting() && root(name, self.table).is_some() {
+        if self.is_program && self.is_noting() && root(name, self.table).is_some() {
             self.error(at, super::taken(name));
         }
     }

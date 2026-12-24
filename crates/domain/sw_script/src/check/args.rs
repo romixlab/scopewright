@@ -148,7 +148,7 @@ pub fn wrong_count(name: &str, names: &[&str], given: usize) -> Option<String> {
 #[must_use]
 pub fn wrong_time(name: &str, value: &Written) -> Option<String> {
     let time = QUANTITIES.iter().find(|quantity| quantity.symbol == "s")?;
-    wrong_quantity(name, value, &time.unit)
+    wrong_quantity(name, value, &time.unit, time.symbol)
 }
 
 /// Whether a map can be a value of `ty`; also for a type the model does not hold.
@@ -165,14 +165,22 @@ fn can_be_map(ty: &TypeOwned, model: &ApiBundleOwned, depth: usize) -> bool {
     }
 }
 
-/// The unit of the values of `ty`, when it is a quantity and not a point of a scale, as a time of day.
-fn quantity(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<DynUnit> {
+/// The unit of the values of `ty` and how one is written, `mA` for a number of milliamperes, when it is a quantity and
+/// not a point of a scale, as a time of day.
+fn quantity(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<(DynUnit, String)> {
     if point_of(ty, model).is_some() {
         return None;
     }
-    unit_of(ty, model)
-        .or_else(|| fixed_of(ty, model).map(|fixed| fixed.unit))
-        .or_else(|| coded_of(ty, model).map(|coded| coded.linear.unit))
+    if let Some(unit) = unit_of(ty, model) {
+        let symbol = unit.symbol();
+        return Some((unit, symbol));
+    }
+    let fixed = fixed_of(ty, model).or_else(|| coded_of(ty, model).map(|coded| coded.linear))?;
+    // a scale without a prefix of its own is told as a factor, which nobody writes
+    let symbol = Some(fixed.symbol())
+        .filter(|symbol| !symbol.starts_with('·'))
+        .unwrap_or_else(|| fixed.unit.symbol());
+    Some((fixed.unit, symbol))
 }
 
 /// What is wrong with `value` as `name`, which has the type `ty`.
@@ -184,8 +192,8 @@ fn wrong_value(name: &str, value: &Written, ty: &TypeOwned, model: &ApiBundleOwn
     if let TypeOwned::Option { some_ty } = ty {
         return wrong_value(name, value, some_ty, model, depth + 1);
     }
-    if let Some(unit) = quantity(ty, model) {
-        return wrong_quantity(name, value, &unit);
+    if let Some((unit, symbol)) = quantity(ty, model) {
+        return wrong_quantity(name, value, &unit, &symbol);
     }
     match (value, ty) {
         (Written::Map(entries), TypeOwned::Struct(item)) => wrong_fields(name, entries, &item.fields, model, depth),
@@ -218,14 +226,14 @@ fn wrong_fields(name: &str, entries: &[(String, Written)], fields: &FieldsOwned,
     })
 }
 
-/// What is wrong with `value` as `name`, a quantity in `unit`.
-fn wrong_quantity(name: &str, value: &Written, unit: &DynUnit) -> Option<String> {
+/// What is wrong with `value` as `name`, a quantity in `unit` that is written with `symbol`.
+fn wrong_quantity(name: &str, value: &Written, unit: &DynUnit, symbol: &str) -> Option<String> {
     let word = |unit: &DynUnit| QUANTITIES.iter().find(|quantity| same_quantity(&quantity.unit, unit));
     match value {
         Written::Number(number) => {
             // a count or a ratio is written without a unit
             let quantity = word(unit)?;
-            Some(format!("`{name}` takes {}: write `q(\"{number} {}\")`", quantity.word, quantity.symbol))
+            Some(format!("`{name}` takes {}: write `q(\"{number} {symbol}\")`", quantity.word))
         }
         Written::Quantity(text) => {
             let given = parse_quantity(text, None).ok()?.unit;
@@ -264,17 +272,27 @@ mod tests {
 
     #[test]
     fn a_number_for_a_voltage_is_told_with_the_text_to_write() {
-        let said = wrong_quantity("level", &number("3.3"), &unit("V"));
+        let said = wrong_quantity("level", &number("3.3"), &unit("V"), "V");
         assert_eq!(said.as_deref(), Some("`level` takes a voltage: write `q(\"3.3 V\")`"));
+    }
+
+    #[test]
+    fn a_number_is_told_with_the_prefix_of_its_type() {
+        let table = crate::fake_table();
+        let has_over = |command: &&Command| command.args().contains(&"over");
+        let reading = table.iter().find(has_over).expect("`session.inputs.reading` has a time in ms");
+        let given: Vec<_> = reading.args().into_iter().map(|arg| if arg == "over" { number("500") } else { Written::Other }).collect();
+        let said = wrong_args(reading, &given);
+        assert!(said.len() == 1 && said[0].contains("`q(\"500 ms\")`"), "500 s is 1000 times too much: {said:?}");
     }
 
     #[test]
     fn a_current_for_a_voltage_is_told_with_both() {
         let quantity = |text: &str| Written::Quantity(text.to_owned());
-        let said = wrong_quantity("level", &quantity("5 mA"), &unit("V"));
+        let said = wrong_quantity("level", &quantity("5 mA"), &unit("V"), "V");
         assert_eq!(said.as_deref(), Some("`level` takes a voltage, this is a current"));
-        assert_eq!(wrong_quantity("level", &quantity("3300 mV"), &unit("V")), None, "another prefix is right");
-        assert_eq!(wrong_quantity("level", &quantity("no quantity"), &unit("V")), None, "the run says what it is");
+        assert_eq!(wrong_quantity("level", &quantity("3300 mV"), &unit("V"), "V"), None, "another prefix is right");
+        assert_eq!(wrong_quantity("level", &quantity("no quantity"), &unit("V"), "V"), None, "the run says what it is");
     }
 
     #[test]
