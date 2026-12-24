@@ -8,9 +8,10 @@ use core::ops::Range;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{Capture, CopyWriter, Tick};
+use sw_capture::{Capture, Tick};
 use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem};
+use sw_session::CopyWriter;
 use wire_weaver::call::CallError;
 use ww_si::Magnitude;
 
@@ -27,7 +28,7 @@ pub(super) fn write(capture: &mut Capture, sources: &[Source], range: &Range<Tic
     } else {
         Gaps::default()
     };
-    let writer = capture.add_copy(&first.taken.copy).map_err(|error| not_written(&error))?;
+    let writer = CopyWriter::new(capture, &first.taken.copy).map_err(|error| not_written(&error))?;
     let mut lane = Lane { writer, gaps, start: range.start, latest: range.start };
     let opened = sources.iter().map(|source| Opened::new(&source.taken.placed)).collect::<Reply<Vec<_>>>()?;
     let mut merged = Merged::of(sources, &opened, range)?;

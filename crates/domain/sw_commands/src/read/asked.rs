@@ -89,7 +89,7 @@ pub(crate) async fn ask(process: &Process, session: &Session, question: &JsonTex
 fn source(process: &Process, session: &Session) -> Result<Source, CallError<AskErrorOwned>> {
     let tapes = session.tapes();
     let captures = tapes.captures();
-    let clock = captures.session_clock();
+    let clock = captures.session();
     let named = clock.named().map_err(|error| Error::internal(format!("the session's clock: {error}")))?;
     let source = Source::of(Arc::clone(captures.store())).decoding(process.item_decoders());
     Ok(source.on_clock(named, captures.placement().maps(clock.key())))

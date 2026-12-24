@@ -65,7 +65,10 @@ impl Since {
         let mut marked = text.lines().zip(&self.lines).filter(|(_, agent)| agent.is_some());
         let mut came = marked.by_ref().map(|(line, _)| line.trim()).filter(|line| !line.is_empty());
         let first: Vec<_> = came.by_ref().take(LINES_MAX).map(|line| clipped(line, LINE_MAX)).collect();
-        let went = said("an agent changed or took away lines since the person last ran the script", (&self.gone, self.is_cut));
+        let went = said(
+            "an agent changed or took away lines since the person last ran the script",
+            (&self.gone, self.is_cut),
+        );
         let is_cut = came.next().is_some();
         let came = said("an agent wrote these lines since then, or took away what stood before them", (&first, is_cut));
         went.into_iter().chain(came).collect()
@@ -144,7 +147,10 @@ mod tests {
         let (was, now) = ("on_end(off);\n\nsupply.on();", "supply.on();");
         let mut since = ran(was).changed((was, now), AGENT);
         let said = since.by_agents(now);
-        assert!(said[0].contains("`on_end(off);`") && !said[0].contains("``"), "the line, and no blank one: {said:?}");
+        assert!(
+            said[0].contains("`on_end(off);`") && !said[0].contains("``"),
+            "the line, and no blank one: {said:?}"
+        );
         assert_eq!(since.lines(), [AGENT], "the line after it is marked");
         since.runs();
         assert_eq!((since.by_agents(now), since.lines()), (Vec::new(), &[None][..]), "the person ran it");
@@ -156,7 +162,9 @@ mod tests {
         let went = ran(&was).changed((&was, ""), AGENT).by_agents("");
         let came = ran("").changed(("", &was), AGENT).by_agents(&was);
         for said in [went, came] {
-            let [said] = said.as_slice() else { panic!("one sentence: {said:?}") };
+            let [said] = said.as_slice() else {
+                panic!("one sentence: {said:?}")
+            };
             assert!(said.len() <= sw_script_api::MESSAGE_MAX, "{} bytes fit a finding", said.len());
             assert!(said.ends_with("and more"), "{said}");
         }
@@ -167,7 +175,10 @@ mod tests {
         let (was, now) = ("supply.on();", "let limit = 20;\n\nsupply.on();");
         let mut since = ran(was).changed((was, now), AGENT);
         let said = since.by_agents(now);
-        assert!(matches!(said.as_slice(), [came] if came.ends_with(": `let limit = 20;`")), "that line alone: {said:?}");
+        assert!(
+            matches!(said.as_slice(), [came] if came.ends_with(": `let limit = 20;`")),
+            "that line alone: {said:?}"
+        );
         since.runs();
         assert!(since.by_agents(now).is_empty(), "the person ran it with that line");
     }

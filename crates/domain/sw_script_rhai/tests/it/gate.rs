@@ -316,3 +316,32 @@ fn who_follows_an_ended_run_hears_of_it_before_its_lines() {
         .collect();
     assert_eq!(told, ["2 lines", "one", "two"]);
 }
+
+/// What the agent's `call` did, once it is answered or a question of the agent waits: whether it went through unasked.
+#[track_caller]
+fn asks_first(bench: &Bench, call: impl Future<Output = bool>) {
+    let mut call = std::pin::pin!(call);
+    let answered = block_on(futures_lite::future::poll_once(&mut call));
+    assert_eq!(answered, None, "it waits for the person");
+    let filter = ApprovalFilter { actor: None, pending: true };
+    let pending = block_on(bench.served.actors().approvals(&person(), filter)).expect("readable");
+    let asked = pending.iter().next().expect("a question of the agent");
+    let refuse = AnswerOwned::Refuse { why: MaxLen::new("not now".to_owned()).expect("a reason") };
+    block_on(bench.served.actors().answer(&person(), asked.id, refuse)).expect("the person answers");
+    assert!(!block_on(call), "it is refused");
+}
+
+#[test]
+fn an_agent_that_stops_an_actor_asks_first_when_a_person_started_its_run() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), &on_and_wait(""), true).expect("it starts");
+    bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+    let status = || block_on(bench.served.scripts().status(&person(), run)).expect("the run is kept");
+    for whom in [Some(status().actor), None] {
+        asks_first(&bench, async { bench.served.actors().stop(&agent(), whom).await.is_ok() });
+        assert!(status().ended.is_none(), "it still runs");
+    }
+    block_on(bench.served.actors().stop(&person(), Some(status().actor))).expect("a person stops it unasked");
+    bench.ended(run);
+    block_on(bench.served.actors().stop(&agent(), None)).expect("no run of a person is left: a stop is free");
+}

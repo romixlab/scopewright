@@ -48,7 +48,8 @@ Rhai, reads like JavaScript, and calls commands by the paths you know. The perso
 {"tool":"query","arguments":{"path":"scripts.output","args":{"run":"RUN","from":0,"limit":50}}}
 ```
 
-7. Stop it. Its `on_end` still runs, for at most 5 s. A run that ended stays as it is.
+7. Stop it. Its `on_end` still runs, for at most 5 s. A run that ended stays as it is. The end of a run that a person
+   started asks the person first.
 
 ```json
 {"tool":"execute","arguments":{"path":"scripts.stop","args":{"run":"RUN"}}}

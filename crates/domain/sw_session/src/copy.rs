@@ -1,18 +1,17 @@
 //! A track of one run copied onto another (SCR-1): its definition, its hints and where its items come from as they
 //! are, its items as a reader gives them. The copy keeps the track's id, so it shows on the same lane.
 
-use crate::{Capture, CaptureError};
-use eventfull_core::{ItemsOwned, RunId, TrackHints, TrackId, TrackKindOwned};
-use eventfull_store::describe::is_grid;
-use eventfull_store::{EventsWriter, Refused, SeriesChain, SeriesWriter, Store, StoreError, describe};
-use eventfull_time::{Tick, TickSpan};
 use std::sync::Arc;
+use sw_api_types::eventfull_core::{ItemsOwned, TrackKindOwned};
+use sw_capture::eventfull_store::describe::is_grid;
+use sw_capture::eventfull_store::{EventsWriter, Refused, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter, describe};
+use sw_capture::{Capture, CaptureError, RunId, Tick, TickSpan, TrackHints, TrackId};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
 use ww_tape::series::is_gap;
-use ww_tape::{ClockNum, Sample, TrackDefOwned, TrackNum, TrackRepeat};
+use ww_tape::{Sample, TrackDefOwned, TrackNum, TrackRepeat};
 
 /// Most bytes of samples a copy holds before it writes them.
 const PENDING_MAX: usize = 1 << 16;
@@ -61,7 +60,7 @@ impl TrackCopy {
         describe::track_def_id(&self.def)
     }
 
-    /// Whether [Capture::add_copy] takes it: not a grid, such as a spectrogram, nor a state of many keys, nor bytes.
+    /// Whether [CopyWriter::new] takes it: not a grid, such as a spectrogram, nor a state of many keys, nor bytes.
     pub fn is_copied(&self) -> bool {
         let numbers = matches!(self.def.items, ItemsOwned::Numbers { .. });
         match &self.def.kind {
@@ -104,67 +103,7 @@ fn bundle_of(items: &ItemsOwned) -> Option<&[u8]> {
     }
 }
 
-impl Capture {
-    /// Adds a track like the one `copy` is of, without items yet. A relation to another track is not kept: that track
-    /// may not be in this run.
-    ///
-    /// # Errors
-    ///
-    /// [CaptureError::Store] when the store refuses the track: one the run has already, or of a kind
-    /// [TrackCopy::is_copied] tells is not copied.
-    pub fn add_copy(&mut self, copy: &TrackCopy) -> Result<CopyWriter, CaptureError> {
-        let number = self.writer.next_track_number()?;
-        if !copy.is_copied() {
-            return Err(StoreError::Refused(Refused::WrongKind { number }).into());
-        }
-        let def = TrackDefOwned {
-            number: TrackNum::new(number),
-            clock: ClockNum::new(self.clock),
-            owner: [0; 32],
-            relations: Vec::new(),
-            defined_twice: false,
-            ..copy.def.clone()
-        };
-        self.add_described(copy)?;
-        let kind = self.add_kind(&def)?;
-        if !copy.origins.is_empty() {
-            self.writer.origin(copy.id(), &copy.origins)?;
-        }
-        Ok(CopyWriter { kind })
-    }
-
-    /// Adds what goes before the track `copy` is of: the bundle of its item type and its hints.
-    fn add_described(&mut self, copy: &TrackCopy) -> Result<(), CaptureError> {
-        if let Some((hash, bundle)) = &copy.bundle {
-            self.writer.add_bundle(hash, bundle)?;
-        }
-        if let Some(hints) = copy.hints {
-            self.writer.hint(copy.id(), hints)?;
-        }
-        Ok(())
-    }
-
-    /// Adds the track `def`, with the writer its kind takes.
-    fn add_kind(&mut self, def: &TrackDefOwned) -> Result<Kind, CaptureError> {
-        Ok(match (&def.kind, &def.items) {
-            (TrackKindOwned::Series(series), ItemsOwned::Numbers { element, .. }) => Kind::Series(SeriesCopy {
-                // the first sample says where it starts
-                writer: self.writer.add_series_track(def, Tick(0), None, SeriesChain::Own)?,
-                scalar: element.scalar(),
-                period: series.period,
-                scale: series.scale,
-                last: None,
-                pending: Vec::new(),
-            }),
-            _ => Kind::Events(EventsCopy {
-                writer: self.writer.add_events_track(def)?,
-                reached: Tick(i64::MIN),
-            }),
-        })
-    }
-}
-
-/// Writes the items of a track [Capture::add_copy] added, in order of start.
+/// Writes the items of a track [Self::new] added, in order of start.
 pub struct CopyWriter {
     kind: Kind,
 }
@@ -192,6 +131,33 @@ struct SeriesCopy {
     pending: Vec<u8>,
 }
 
+/// Adds what goes before the track `copy` is of: the bundle of its item type and its hints.
+fn add_described(writer: &mut StoreWriter, copy: &TrackCopy) -> Result<(), CaptureError> {
+    if let Some((hash, bundle)) = &copy.bundle {
+        writer.add_bundle(hash, bundle)?;
+    }
+    if let Some(hints) = copy.hints {
+        writer.hint(copy.id(), hints)?;
+    }
+    Ok(())
+}
+
+/// Adds the track `def`, with the writer its kind takes.
+fn add_kind(writer: &mut StoreWriter, def: &TrackDefOwned) -> Result<Kind, CaptureError> {
+    Ok(match (&def.kind, &def.items) {
+        (TrackKindOwned::Series(series), ItemsOwned::Numbers { element, .. }) => Kind::Series(SeriesCopy {
+            // the first sample says where it starts
+            writer: writer.add_series_track(def, Tick(0), None, SeriesChain::Own)?,
+            scalar: element.scalar(),
+            period: series.period,
+            scale: series.scale,
+            last: None,
+            pending: Vec::new(),
+        }),
+        _ => Kind::Events(EventsCopy { writer: writer.add_events_track(def)?, reached: Tick(i64::MIN) }),
+    })
+}
+
 impl core::fmt::Debug for CopyWriter {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let kind = match self.kind {
@@ -203,6 +169,35 @@ impl core::fmt::Debug for CopyWriter {
 }
 
 impl CopyWriter {
+    /// Adds to `capture` a track like the one `copy` is of, without items yet. A relation to another track is not kept: that track
+    /// may not be in this run.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the track: one the run has already, or of a kind
+    /// [TrackCopy::is_copied] tells is not copied.
+    pub fn new(capture: &mut Capture, copy: &TrackCopy) -> Result<Self, CaptureError> {
+        let (writer, clock) = capture.writer();
+        let number = writer.next_track_number()?;
+        if !copy.is_copied() {
+            return Err(StoreError::Refused(Refused::WrongKind { number }).into());
+        }
+        let def = TrackDefOwned {
+            number: TrackNum::new(number),
+            clock,
+            owner: [0; 32],
+            relations: Vec::new(),
+            defined_twice: false,
+            ..copy.def.clone()
+        };
+        add_described(writer, copy)?;
+        let kind = add_kind(writer, &def)?;
+        if !copy.origins.is_empty() {
+            writer.origin(copy.id(), &copy.origins)?;
+        }
+        Ok(Self { kind })
+    }
+
     /// Writes an item over `(start, end)` as a reader gives it: of a series its values little-endian, each stored
     /// number worth `scale`. A sample less than a period after the last is left out: two runs held the same stretch.
     ///
@@ -325,8 +320,8 @@ impl SeriesCopy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Captures, EventsTrack, SeriesTrack, SessionClock};
     use std::num::{NonZeroU16, NonZeroU32};
+    use sw_capture::{Captures, EventsTrack, SeriesTrack, SessionClock};
     use ww_tape::Element;
 
     fn captures() -> Captures {
@@ -359,7 +354,7 @@ mod tests {
         assert_eq!(copy.gaps(), [(Tick(5), Some(Tick(9)))], "the gap of the source");
 
         let mut to = captures.begin(2).expect("a run");
-        let mut writer = to.add_copy(&copy).expect("a track");
+        let mut writer = CopyWriter::new(&mut to, &copy).expect("a track");
         writer.push((Tick(1), Tick(1)), 0, b"a", None).expect("written");
         writer.gap(Tick(5), Some(Tick(9))).expect("said");
         writer.finish().expect("final");
@@ -384,7 +379,7 @@ mod tests {
         drop(series);
         let copy = copy_of(&captures, from.id(), id);
         let mut to = captures.begin(2).expect("a run");
-        let mut writer = to.add_copy(&copy).expect("a track");
+        let mut writer = CopyWriter::new(&mut to, &copy).expect("a track");
         for at in [0, 1_000_000, 1_000_000, 2_000_000, 9_000_000] {
             writer.push((Tick(at), Tick(at)), 0, &7_i16.to_le_bytes(), None).expect("written");
         }

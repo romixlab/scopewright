@@ -7378,6 +7378,7 @@ dependencies = [
  "tempfile",
  "ww_api",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

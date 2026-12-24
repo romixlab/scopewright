@@ -11,8 +11,8 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
 use sw_api_types::{
-    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorInfoOwned, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX,
-    RoleOwned, SessionId, SessionTime, TimeRange,
+    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId,
+    SessionTime, TimeRange,
 };
 use sw_script_api::ScriptRunId;
 use wire_weaver::CallContext;
@@ -36,12 +36,16 @@ const ACTING: Effects = Effects::ACTUATE
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
 const GIVES: [&str; 4] = ["set_policy", "grant", "answer", "resume"];
 
-/// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says.
+/// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that
+/// ends the run of a script a person started ([ON_A_RUN]).
 const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];
 
 /// The commands that end or hold a run of a script. For anyone but a person they count as acting on a device when a
 /// person started the run: what it holds on or does to a device changes with it.
 const ON_A_RUN: [&str; 2] = ["scripts.stop", "scripts.pause"];
+
+/// The command that stops an actor, or all: it ends the runs of the scripts among them, so it counts as [ON_A_RUN] does.
+const STOPS: &str = "actors.stop";
 
 /// Decides each call of the command API with the actors.
 pub struct Gate {
@@ -128,9 +132,9 @@ impl Asked {
         let session = process.session(cx);
         let path = path_of(resource, role.as_deref());
         let args = Args::of(resource);
-        let is_on_a_run = role.is_none() && ON_A_RUN.contains(&path.as_str());
+        let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, &args));
         let mut declared = declared(resource);
-        if is_on_a_run && is_of_a_person(process, cx, &args) {
+        if is_on_a_persons_run {
             declared = declared.union(Effects::ACTUATE);
         }
         let effects = counted(declared);
@@ -142,7 +146,11 @@ impl Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
-            rights: if asks { Rights::Asks } else { rights(resource) },
+            rights: match rights(resource) {
+                _ if asks => Rights::Asks,
+                Rights::TakesAway if is_on_a_persons_run => Rights::Policy,
+                rights => rights,
+            },
             args,
             acting,
             key: BindingKey::of(cx, resource.access, &path),
@@ -390,19 +398,45 @@ fn path_of(resource: &Resource<'_>, role: Option<&str>) -> String {
     device_path(role, mount.api, below)
 }
 
-/// Whether the caller of `cx`, who is no person, names a run in `args` that a person started. A run that cannot be read
-/// counts as one; one that is not known has nothing to stop.
-fn is_of_a_person(process: &Process, cx: &CallContext, args: &Args) -> bool {
-    let is_person = |info: &ActorInfoOwned| info.kind == ActorKind::Person;
-    if process.actors.me(Connection(cx.connection.0)).is_ok_and(|caller| is_person(&caller)) {
+/// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`.
+/// Arguments that cannot be read count as naming one.
+fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str, &Args)) -> bool {
+    let is_stop = path == STOPS;
+    if !is_stop && !ON_A_RUN.contains(&path) {
         return false;
     }
-    let named: Option<Value> = serde_json::from_str(&args.text).ok();
-    let run = named.and_then(|args| args.get("run")?.as_u64()).and_then(|run| u32::try_from(run).ok());
+    if process.actors.me(Connection(cx.connection.0)).is_ok_and(|caller| caller.kind == ActorKind::Person) {
+        return false;
+    }
+    let Ok(args) = serde_json::from_str::<Value>(&args.text) else {
+        return true;
+    };
+    if is_stop {
+        stops_a_persons_run(process, args.get("actor"))
+    } else {
+        is_of_a_person(process, args.get("run"))
+    }
+}
+
+/// Whether `run`, as a call names it, is one a person started. One that is not known has nothing to stop.
+fn is_of_a_person(process: &Process, run: Option<&Value>) -> bool {
+    let run = run.and_then(Value::as_u64).and_then(|run| u32::try_from(run).ok());
     let Some(run) = run else { return true };
-    let of = process.scripts.runs.of(ScriptRunId(run));
-    // who started it and is not known any more counts as a person
-    of.is_some_and(|of| process.actors.get(of.started_by).is_none_or(|starter| is_person(&starter)))
+    process.scripts.runs.of(ScriptRunId(run)).is_some_and(|of| is_a_person(process, of.started_by))
+}
+
+/// Whether a stop of `actor`, as a call names it, ends a run that a person started; none named stops all.
+fn stops_a_persons_run(process: &Process, actor: Option<&Value>) -> bool {
+    let runs_for_one = |script: ActorId| process.actors.acts_for(script).is_some_and(|starter| is_a_person(process, starter));
+    match actor {
+        None | Some(Value::Null) => process.actors.list().iter().any(|actor| runs_for_one(actor.id)),
+        Some(actor) => actor.as_u64().is_none_or(|actor| runs_for_one(ActorId(actor))),
+    }
+}
+
+/// Whether `actor` is a person; one that is not known any more counts as one.
+fn is_a_person(process: &Process, actor: ActorId) -> bool {
+    process.actors.get(actor).is_none_or(|info| info.kind == ActorKind::Person)
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
