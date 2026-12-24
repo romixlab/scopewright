@@ -5,6 +5,7 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;
+use sw_process::OpenPart;
 use sw_script::{Checked, Fault, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
 use sw_script_api::ScriptUse;
 
@@ -13,6 +14,8 @@ use sw_script_api::ScriptUse;
 pub struct Processes {
     language: Arc<dyn Language>,
     program: Option<PathBuf>,
+    /// What this system leaves open to a script, for the person.
+    open: Option<String>,
 }
 
 impl fmt::Debug for Processes {
@@ -26,7 +29,7 @@ impl Processes {
     /// is, which each run then says. A bare name would be looked up on the system's path, so give a whole path.
     #[must_use]
     pub fn new(language: Arc<dyn Language>, program: Option<PathBuf>) -> Self {
-        Self { language, program }
+        Self { language, program, open: said(&sw_process::stays_open()) }
     }
 
     /// As [Self::new], with the worker beside the app's own program.
@@ -41,12 +44,33 @@ impl Processes {
     }
 }
 
+/// `open` as a sentence; `None` when nothing is.
+fn said(open: &[OpenPart]) -> Option<String> {
+    let parts: Vec<_> = open.iter().map(ToString::to_string).collect();
+    let (last, first) = parts.split_last()?;
+    let parts = if first.is_empty() {
+        last.clone()
+    } else {
+        format!("{} and {last}", first.join(", "))
+    };
+    Some(format!(
+        "On this system only the script language keeps a script from {parts}: the system does not close them to its process."
+    ))
+}
+
 impl Language for Processes {
+    fn stays_open(&self) -> Option<String> {
+        self.open.clone()
+    }
+
     fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked {
         self.language.check(text, used_as, table)
     }
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
+        if let Some(open) = &self.open {
+            host.print(open);
+        }
         program::run(self.program(), text, host, limits)
     }
 
@@ -67,5 +91,65 @@ impl Language for Processes {
 
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         decoder::kind(self.program.clone(), name, text, limits, go)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_script::FakeHost;
+
+    /// No text is ever run or checked in these tests.
+    struct Nothing;
+
+    impl Language for Nothing {
+        fn check(&self, _text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
+            Checked::default()
+        }
+
+        fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+            unreachable!("it runs in a process")
+        }
+
+        fn analyse(
+            &self,
+            _text: &str,
+            _input: &Arc<dyn Samples>,
+            _settings: &Value,
+            _limits: &Limits,
+            _go: Arc<dyn Fn() -> Go + Send + Sync>,
+        ) -> Result<Vec<MadeTrack>, Fault> {
+            unreachable!("it runs in a process")
+        }
+
+        fn decoder(
+            &self,
+            _name: &str,
+            _text: &str,
+            _limits: &Limits,
+            _go: Arc<dyn Fn() -> Go + Send + Sync>,
+        ) -> Result<DecoderKind, Fault> {
+            unreachable!("it runs in a process")
+        }
+    }
+
+    /// What a run prints on a system that leaves `open` open; its process does not start.
+    fn printed(open: &[OpenPart]) -> Vec<String> {
+        let processes = Processes { open: said(open), ..Processes::new(Arc::new(Nothing), None) };
+        assert_eq!(processes.stays_open(), said(open));
+        let fake = Arc::new(FakeHost::default());
+        let host: Arc<dyn Host> = fake.clone();
+        processes.run("", &host, &Limits::default()).expect_err("there is no program");
+        fake.lines()
+    }
+
+    /// P2482#24dec-1041c
+    #[test]
+    fn a_run_says_first_what_the_system_leaves_open() {
+        let [line] = &*printed(&[OpenPart::Files, OpenPart::Network, OpenPart::Programs]) else {
+            panic!("one line")
+        };
+        assert!(line.contains("from files, the network and other programs:"), "{line}");
+        assert_eq!(printed(&[]), Vec::<String>::new(), "nothing to say where all is closed");
     }
 }

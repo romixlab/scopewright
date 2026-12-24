@@ -435,12 +435,12 @@ fn runs_on_tracks(used_as: ScriptUse) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use sw_script_api::{FindingOwned, ScriptErrorOwned};
     use ww_api::prelude::MaxLen;
 
-    fn kept(revision: u32, text: &str) -> ScriptTextOwned {
+    pub(crate) fn kept(revision: u32, text: &str) -> ScriptTextOwned {
         ScriptTextOwned {
             info: ScriptInfoOwned {
                 script: ScriptId(1),

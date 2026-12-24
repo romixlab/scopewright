@@ -48,8 +48,14 @@ to it as to an agent. Its actor is a tool.
 Each run, analysis and script decoder has a process of its own: the worker's program beside the app. The app checks
 the rights of each call as before and trusts nothing the process says: frames, queues and made tracks have limits.
 
-- The system holds the process to the script's memory limit on Linux and Windows. macOS documents no such limit, so
-  there only the limits of steps and of each value hold.
+- The language is the first wall: it has no word for a file, the network or another program. The process is the second.
+- Linux closes files, network, other programs and more memory to the process. An older kernel closes less.
+- Windows and macOS do not close files, network and other programs to it, so there the first wall holds alone.
+- What stays open is written beside Run in the script's tile, and is the first line a run prints.
+- The system holds the process to the script's memory limit on Linux and Windows. On macOS the app looks at the
+  process's size five times a second and ends it past the limit.
+- A call with more than 32 MiB is an error of that call, and the script goes on.
+- Whatever ends the process also ends what it started.
 - A process that dies, whatever the reason, is a failed run with that reason. The app then puts written properties back
   and lists what is still on. The script's `on_end` does not run.
 - A process that does not start fails the run. Nothing runs in the app instead.

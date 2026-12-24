@@ -457,7 +457,7 @@ impl Tile {
     fn draw(&mut self, ui: &mut Ui, kept: &mut Kept) -> Vec<ScriptAsk> {
         let Some(view) = &mut self.view else { return Vec::new() };
         let is_waiting = self.calls.commands_waiting() > 0;
-        let mut asks = tile::strip(ui, view, is_waiting);
+        let mut asks = tile::strip(ui, view, is_waiting, self.commands.scripts_stay_open().as_deref());
         tile::changed(ui, view, &self.commands);
         // another text, of the person or of another writer, has other commands than the list the person asked for
         self.card = self.card.filter(|(_, revision)| !view.is_edited() && view.info().revision == *revision);

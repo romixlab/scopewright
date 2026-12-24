@@ -68,12 +68,16 @@ pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], is_gone: bool) ->
     choice
 }
 
-/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet.
-pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool) -> Vec<ScriptAsk> {
+/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet. `open`: what
+/// the system does not close to a script.
+pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool, open: Option<&str>) -> Vec<ScriptAsk> {
     let mut asks = Vec::new();
     let waiting = is_waiting.then_some("the last request has no answer yet");
     ui.horizontal_wrapped(|ui| {
         run(ui, view, waiting, &mut asks);
+        if let Some(open) = open {
+            ui.badge("not closed off", Tone::Warn, open);
+        }
         let running = view.running();
         let why = waiting.or_else(|| running.is_none().then_some("nothing runs"));
         let is_paused = view.is_held() || running.is_some_and(|run| matches!(run.state, ScriptRunStateOwned::Paused));
@@ -206,4 +210,23 @@ pub(crate) fn texts<R>(
         },
     );
     answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    /// P2482#24dec-1041c
+    #[test]
+    fn beside_run_stands_what_the_system_leaves_open() {
+        for (open, is_shown) in [(None, false), (Some("the system does not close files to it"), true)] {
+            let view = ScriptView::new(crate::view::tests::kept(1, "a"));
+            let harness = Harness::new_ui(move |ui| {
+                strip(ui, &view, false, open);
+            });
+            assert_eq!(harness.query_by_label("not closed off").is_some(), is_shown);
+        }
+    }
 }
