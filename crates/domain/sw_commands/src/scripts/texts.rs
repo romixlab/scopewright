@@ -153,8 +153,8 @@ impl Scripting {
 
 /// Reads the scripts of the project `session` opened, and what is known on this PC. It blocks on the disk. Call it
 /// before the session's results are resumed: they ask for their scripts.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn opened(process: &Process, session: &Session) {
-    #[cfg(not(target_arch = "wasm32"))]
     if !locked(&process.scripts.texts).is_read
         && let Some(library) = disk::library(process)
     {

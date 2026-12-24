@@ -383,7 +383,6 @@ pub(crate) fn can_spill(session: &Session) -> bool {
 }
 
 /// Whether `bytes` more fit `session`'s store.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Room {
     /// They fit: in RAM below its limit, or on disk; in a store that drops, they fit its limit alone.
@@ -396,7 +395,6 @@ pub(crate) enum Room {
 
 /// Whether `bytes` more fit `session`'s store, with what it holds in RAM now, chunks not sealed yet included; a store
 /// that drops makes room by dropping its oldest pieces, so only `bytes` count there.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
     let (captures, open) = {
         let tapes = session.tapes();
@@ -406,7 +404,7 @@ pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
     let (Some(held), Some(max)) = (captures.held(), captures.memory_max()) else {
         return Room::Fits;
     };
-    if captures.spilled_to().is_some() {
+    if on_disk(&captures) {
         return Room::Fits;
     }
     let held = match held {

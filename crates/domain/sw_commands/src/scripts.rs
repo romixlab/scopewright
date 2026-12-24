@@ -14,7 +14,9 @@
 
 mod texts;
 
-pub(crate) use texts::{opened, project_changed};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use texts::opened;
+pub(crate) use texts::project_changed;
 
 use crate::calls::{connection, invalid};
 use crate::lock::locked;
