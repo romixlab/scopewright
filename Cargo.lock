@@ -6146,6 +6146,7 @@ dependencies = [
  "sw_devices",
  "sw_panels",
  "sw_paths",
+ "sw_record_ui",
  "sw_ui_testkit",
  "tempfile",
  "typetag",
@@ -7081,6 +7082,45 @@ dependencies = [
  "ww_si",
  "ww_snapshots",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_record_testkit"
+version = "0.35.0"
+dependencies = [
+ "eventfull_audio_in",
+ "futures-lite",
+ "sw_actors",
+ "sw_api",
+ "sw_audio_in",
+ "sw_commands",
+ "sw_devices",
+ "sw_fake_device",
+ "sw_paths",
+ "sw_tree",
+ "tempfile",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
+]
+
+[[package]]
+name = "sw_record_ui"
+version = "0.35.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "sw_api",
+ "sw_panels",
+ "sw_record_testkit",
+ "sw_settings",
+ "sw_ui_testkit",
+ "ve_basics",
+ "ve_theme",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

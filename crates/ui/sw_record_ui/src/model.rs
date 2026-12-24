@@ -1,0 +1,204 @@
+//! What the panel shows, read through the command API, and the commands it sends: every one through the gate on the
+//! window's connection, as the person at it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
+use std::sync::Arc;
+use sw_api::Caller;
+use sw_api::sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
+use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
+use sw_api::sw_session_api::{ChangeKind, InputFormat, InputInfoOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack};
+use sw_panels::Failed;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+
+/// The session clock: what the panel counts a recording's length from.
+pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
+
+/// An input as the panel keeps it: its role and its path on the device.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Key {
+    /// The role of its device.
+    pub role: String,
+    /// Its path on the device.
+    pub path: String,
+}
+
+impl Key {
+    /// The key of `source`.
+    pub fn of(source: &SourceRefOwned) -> Self {
+        Self {
+            role: source.role.0.as_str().to_owned(),
+            path: source.path.as_str().to_owned(),
+        }
+    }
+}
+
+/// One read of the inputs and the capture state.
+#[derive(Debug, Clone)]
+pub(crate) struct Shown {
+    /// The session's sources, as `session.sources.list` lists them.
+    pub(crate) sources: Vec<SourceInfoOwned>,
+    /// What each input told; a source without an entry has no level.
+    pub(crate) inputs: BTreeMap<Key, InputInfoOwned>,
+    /// Whether a tape records.
+    pub(crate) state: CaptureState,
+    /// The sources the session records now; empty while nothing records.
+    pub(crate) recorded: BTreeSet<Key>,
+}
+
+impl Shown {
+    /// What `source` told as an input.
+    pub(crate) fn input(&self, source: &SourceRefOwned) -> Option<&InputInfoOwned> {
+        self.inputs.get(&Key::of(source))
+    }
+
+    /// Whether the session records `source` now.
+    pub(crate) fn records(&self, source: &SourceRefOwned) -> bool {
+        self.recorded.contains(&Key::of(source))
+    }
+}
+
+/// Whether `what` changed something the panel shows.
+pub(crate) fn shows(what: &ChangeKind) -> bool {
+    matches!(what, ChangeKind::Sources | ChangeKind::Capture)
+}
+
+/// What the person asked of the panel: a command of the session.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ask {
+    /// Record these inputs: onto a new run, or joining the one that records.
+    Record(Vec<SourceRefOwned>),
+    /// Stop recording these inputs, or every one with `None`.
+    Stop(Option<Vec<SourceRefOwned>>),
+    /// Lay out the next recordings of this input on tracks.
+    LayOut(SourceRefOwned, TakeLayoutOwned),
+    /// Record this input at another rate and bits from the next recording on.
+    SetFormat(SourceRefOwned, InputFormat),
+    /// What happens when the device of this input comes back.
+    WhenBack(SourceRefOwned, WhenBack),
+    /// Name the device of `role`; `None` removes the name.
+    Name {
+        /// The role of the device.
+        role: String,
+        /// The name.
+        name: Option<String>,
+    },
+    /// Show this span on the timeline.
+    Show(TimeRange),
+}
+
+impl Ask {
+    /// The command in words, for the notice of a failure: "Record 3 inputs".
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Self::Record(inputs) => counted("Record", inputs),
+            Self::Stop(Some(inputs)) => counted("Stop", inputs),
+            Self::Stop(None) => "Stop every input".to_owned(),
+            Self::LayOut(input, _) => format!("Lay out the tracks of {}", input.role.0.as_str()),
+            Self::SetFormat(input, _) => format!("Set the rate and bits of {}", input.role.0.as_str()),
+            Self::WhenBack(input, _) => format!("Set what happens when {} comes back", input.role.0.as_str()),
+            Self::Name { role, .. } => format!("Name {role}"),
+            Self::Show(_) => "Show it on the timeline".to_owned(),
+        }
+    }
+}
+
+/// `verb` and how many `inputs`.
+fn counted(verb: &str, inputs: &[SourceRefOwned]) -> String {
+    match inputs {
+        [one] => format!("{verb} {}", one.role.0.as_str()),
+        many => format!("{verb} {} inputs", many.len()),
+    }
+}
+
+/// What a finished call gives the panel.
+#[derive(Debug)]
+pub(crate) enum Done {
+    /// A read of the inputs and the capture state.
+    Read(Shown),
+    /// A command ended; `what` says it in words for the notice.
+    Sent {
+        /// The command in words.
+        what: String,
+        /// Why it failed.
+        result: Result<(), String>,
+    },
+}
+
+/// Reads the sources, the capture state and the sources the session records.
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+    async move {
+        let cx = api.cx();
+        let sources = api.session().sources().list(&cx).await?.into_inner();
+        let inputs = inputs(&api).await?;
+        let state = api.capture().state(&cx).await?;
+        let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
+        Ok(Done::Read(Shown { sources, inputs, state, recorded }))
+    }
+}
+
+/// What each input tells; empty from a session that describes none.
+async fn inputs(api: &Caller) -> Result<BTreeMap<Key, InputInfoOwned>, Failed> {
+    match api.session().inputs().list(&api.cx()).await {
+        Ok(inputs) => Ok(inputs.into_inner().into_iter().map(|input| (Key::of(&input.source), input)).collect()),
+        Err(CallError::Unavailable(_)) => Ok(BTreeMap::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Sends `ask`.
+pub(crate) fn send(api: Caller, ask: Ask) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+    async move {
+        let what = ask.words();
+        let result = match ask {
+            Ask::Record(inputs) => record(&api, inputs).await,
+            Ask::Stop(inputs) => stop(&api, inputs).await,
+            Ask::Name { role, name } => self::name(&api, &role, name).await,
+            Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()),
+            ask => set(&api, ask).await,
+        };
+        Ok(Done::Sent { what, result })
+    }
+}
+
+/// Sends `ask`, one that sets something of an input.
+async fn set(api: &Caller, ask: Ask) -> Result<(), String> {
+    let (cx, session) = (api.cx(), api.session());
+    let inputs = session.inputs();
+    let set = match ask {
+        Ask::LayOut(input, layout) => session.sources().lay_out(&cx, input, layout).await,
+        Ask::SetFormat(input, format) => inputs.set_format(&cx, input, format).await,
+        Ask::WhenBack(input, then) => inputs.when_back(&cx, input, then).await,
+        Ask::Record(_) | Ask::Stop(_) | Ask::Name { .. } | Ask::Show(_) => return Err("it sets nothing of an input".to_owned()),
+    };
+    set.map_err(|e| e.to_string())
+}
+
+async fn record(api: &Caller, inputs: Vec<SourceRefOwned>) -> Result<(), String> {
+    let sources = Some(bounded(inputs)?);
+    let spec = RecordSpecOwned { sources, onto: RecordOntoOwned::Gathering };
+    api.capture().record(&api.cx(), spec).await.map(|_tape| ()).map_err(|e| e.to_string())
+}
+
+async fn stop(api: &Caller, inputs: Option<Vec<SourceRefOwned>>) -> Result<(), String> {
+    let sources = inputs.map(bounded).transpose()?;
+    api.capture().stop(&api.cx(), sources).await.map(|_stopped| ()).map_err(|e| e.to_string())
+}
+
+/// Names the device bound to `role`, in the hub, where the Devices tool names it too.
+async fn name(api: &Caller, role: &str, name: Option<String>) -> Result<(), String> {
+    let cx = api.cx();
+    let devices = api.hub().devices(&cx).await.map_err(|e| e.to_string())?.into_inner();
+    let bound = devices
+        .into_iter()
+        .find(|device| device.role.as_ref().is_some_and(|bound| bound.0.as_str() == role));
+    let device = bound.ok_or_else(|| format!("no device is bound to {role}"))?;
+    let text = name.map(MaxLen::new).transpose().map_err(|e| format!("the name is too long: {e}"))?;
+    api.hub().label(&cx, device.key, text).await.map_err(|e| e.to_string())
+}
+
+/// `inputs` as one command takes them.
+fn bounded(inputs: Vec<SourceRefOwned>) -> Result<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>, String> {
+    MaxLen::new(inputs).map_err(|error| format!("at most {RECORD_SOURCES_MAX} inputs record at once: {error}"))
+}

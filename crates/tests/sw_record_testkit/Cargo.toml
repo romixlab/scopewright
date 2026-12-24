@@ -1,0 +1,39 @@
+[package]
+name = "sw_record_testkit"
+description = "A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the fake UMC202HD, whose blocks a test lets out
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+# the card's format and its take, through the gate
+sw_audio_in = { workspace = true }
+# SettledTasks: the session's background work a harness waits for each frame
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+sw_commands = { workspace = true, features = ["test-support"] }
+# FakeHub: the hub the sound card is listed beside
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_fake_device = { workspace = true }
+sw_paths = { workspace = true }
+sw_tree = { workspace = true }
+tempfile = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+ww_uart = { workspace = true }
+
+[lints]
+workspace = true

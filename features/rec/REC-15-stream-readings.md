@@ -1,0 +1,11 @@
+---
+id: REC-15
+title: Level of ADCs, power channels and buses
+status: planned
+summary: "The streams of a device give a level without a recording: a value with its unit, or items a second for a bus."
+related: [REC-2, REC-16, ADC-1]
+---
+
+- A stream is opened once for all who read it, and closed after the last one leaves.
+- A recording that runs feeds the readings, so the device streams once.
+- A reading tells the lowest, highest and average value since the one before it.

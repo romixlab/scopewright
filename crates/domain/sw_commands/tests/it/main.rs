@@ -42,6 +42,7 @@ mod project;
 mod quitting;
 mod rate;
 mod read_only;
+mod readings;
 mod reads;
 mod recompute;
 mod reconnect;

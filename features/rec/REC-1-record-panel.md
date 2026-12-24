@@ -1,0 +1,19 @@
+---
+id: REC-1
+title: Record panel
+status: planned
+summary: One panel lists every input, sound cards, ADCs, power channels and buses alike, each with its live level and its own record button.
+related: [REC-2, REC-13, DEV-19, DEV-20]
+---
+
+- Record and Stop come first in the panel and never leave its visible area. When Record is off, the reason stands beside it.
+- Several inputs have a tick each and one Record button that starts the ticked ones together. A round button on each input starts or stops that input at any time.
+- One input has no ticks and one Record button. Ticks and round buttons come with the second input.
+- A row shows the input's name, its state in a word, its rate and bits, its level per channel with a tick beside each, and the length and size during and after a recording.
+- The states are: live, recording, not listening, held, waiting for it, not connected.
+- Inputs are grouped by device, with the device's name as the heading. With one input it is the name's tooltip.
+- Devices fold and stay folded. A ticked input stays visible under a folded device.
+- A fold "Settings and states" at the end of each device holds its settings and states as sources.
+- The tooltip of the length tells the recording's number and its samples.
+- The title shows the disk space left. The time that fits stands beside the rate and bits.
+- Listening or recording connects the device, so Connect is no step of its own.

@@ -18,7 +18,7 @@ use ww_api::prelude::{DeserializeShrinkWrapOwned, MaxLen};
 use ww_self::ApiBundleOwned;
 
 /// The path of the card's samples in its API: the source a recording of it takes.
-pub(crate) const SAMPLES: &str = "samples";
+pub const SAMPLES: &str = "samples";
 
 /// What the card says of itself.
 #[derive(Debug, Clone, PartialEq)]
