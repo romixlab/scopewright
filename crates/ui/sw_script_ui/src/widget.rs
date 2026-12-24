@@ -19,7 +19,7 @@ use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed, WidgetKind};
 use sw_script::Table;
 use sw_script_api::{
-    OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptUse, ScriptsError,
+    OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOwned, ScriptUse, ScriptsError,
 };
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Spec};
@@ -445,7 +445,7 @@ impl Tile {
             }
             Did::Allowed => "Allowed: it runs on the tracks it is given".to_owned(),
             Did::Unseen { on, revision, had } => {
-                self.card = Some(Card { on, revision, list: None });
+                self.card = Some(Card::refused(view, on, revision));
                 return had.map(|_| "Not started: what the script does changed meanwhile, look at the list again".to_owned());
             }
             Did::Paused { run, paused } => {

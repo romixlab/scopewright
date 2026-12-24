@@ -287,7 +287,7 @@ fn pressed(ui: &Ui, run: &Response) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable as _;
@@ -310,7 +310,7 @@ mod tests {
         call(line, Some(path), Effects::ACTUATE)
     }
 
-    fn report(calls: Vec<CommandCallOwned>) -> CheckReportOwned {
+    pub(crate) fn report(calls: Vec<CommandCallOwned>) -> CheckReportOwned {
         CheckReportOwned {
             revision: ScriptRevision(1),
             findings: MaxLen::new(Vec::new()).expect("none"),

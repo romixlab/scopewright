@@ -283,6 +283,11 @@ impl ScriptView {
         self.report = Some(report);
     }
 
+    /// The report is not that of now: there is none until the next one comes.
+    pub(crate) fn unchecked(&mut self) {
+        self.report = None;
+    }
+
     /// Takes what `scripts.follow` tells: lines may come before the first state of their run. A run other than the one
     /// shown starts with no lines.
     pub(crate) fn follow(&mut self, event: ScriptRunEventOwned) {
