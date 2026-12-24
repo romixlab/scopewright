@@ -1,6 +1,7 @@
 //! `capture.save_span`: a span of time as a tape of its own (SCR-1).
 
 use crate::memory::{MIB, feed, limits, storage, uarts};
+use crate::project::at as project_at;
 use crate::reads::{everything, listed, of_text, page, query, span, track};
 use crate::record::{of_pw0, record, recorded};
 use crate::session::{name, refused};
@@ -343,5 +344,28 @@ async fn an_undo_takes_the_clip_away_and_a_redo_brings_it_back() {
     assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "neither the tape nor its tracks");
     bench.served.session().history().redo(&cx).await.expect("redone");
     assert_eq!(tapes(&bench).await, saved, "the tape is back");
+    assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
+}
+
+/// A project on disk is saved as a copy, which the session goes on in.
+#[tokio::test(start_paused = true)]
+async fn an_undo_and_a_redo_of_a_clip_go_on_in_a_saved_copy() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let cx = Bench::person();
+    let session = bench.served.session();
+    let text = of_text(&bench).await;
+    session.project().save_as(&cx, project_at(&kept.path().join("first.wwt"))).await.expect("saved");
+    let before = (tapes(&bench).await, listed(&bench, everything()).await);
+    let at = save(&bench, spec(span(0, 10), &[text])).await.expect("saved");
+    let saved = tapes(&bench).await;
+
+    session.project().save_as(&cx, project_at(&kept.path().join("second.wwt"))).await.expect("saved");
+    session.history().undo(&cx).await.expect("undone");
+    assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "added before the copy, off in it");
+
+    session.project().save_as(&cx, project_at(&kept.path().join("third.wwt"))).await.expect("saved");
+    session.history().redo(&cx).await.expect("redone");
+    assert_eq!(tapes(&bench).await, saved, "off before the copy, back in it");
     assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
 }

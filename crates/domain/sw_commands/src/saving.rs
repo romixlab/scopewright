@@ -265,7 +265,7 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     let mut copied = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
     let left = tapes.captures().clone();
     sw_jobs::adopt_unsaved(copied.captures(), left.store().take_unsaved(), memory_max);
-    copied.go_on_from(&tapes);
+    copied.go_on_from(&mut tapes);
     *tapes = copied;
     session.swapped(&tapes);
     drop(tapes);
