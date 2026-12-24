@@ -477,7 +477,8 @@ impl Chosen {
         })
     }
 
-    /// Writes `sources` to `targets`, over those of them that `replace` names.
+    /// Writes `sources` to `targets`, over those of them that `replace` names. Files of a program are marked as ones from
+    /// outside where the system has such a mark.
     pub(crate) fn export(
         &self,
         title: &str,
@@ -485,7 +486,9 @@ impl Chosen {
         (targets, replace): (&[PathBuf], &[PathBuf]),
         pace: Pace<'_>,
     ) -> Result<(), ExportError> {
+        let is_program = self.program().is_some();
         self.ask(title, async |exporter, order| {
+            let exporter = if is_program { exporter.from_outside() } else { exporter };
             exporter.replacing(replace).export(order, sources, targets, pace).await
         })
         .map(|_| ())
