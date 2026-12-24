@@ -38,6 +38,25 @@ pub fn trait_of(level: &ApiLevelOwned, model: &ApiBundleOwned) -> Result<TraitRe
     Ok(TraitRef { krate: krate.to_owned(), name: level.trait_name.clone() })
 }
 
+/// Whether the trait `named` of `model` has values of its own that change by themselves: a stream, or a property sampled in batches,
+/// as a measurement is.
+pub fn has_live_values(model: &ApiBundleOwned, named: &TraitRef) -> bool {
+    let traits = u32::try_from(model.traits.len()).unwrap_or(u32::MAX);
+    (0..traits)
+        .filter_map(|at| model.get_trait(at).ok())
+        .filter(|level| trait_of(level, model).is_ok_and(|reached| reached == *named))
+        .any(|level| level.items.iter().any(|item| is_live(&item.kind)))
+}
+
+fn is_live(item: &ApiItemKindOwned) -> bool {
+    match item {
+        ApiItemKindOwned::Stream { is_up, .. } => *is_up,
+        ApiItemKindOwned::StreamFn { .. } => true,
+        ApiItemKindOwned::Property { batched, .. } => batched.is_some(),
+        _ => false,
+    }
+}
+
 /// Walks the API of `model` for traits `known` is true for. `indices` gives the valid indices of an array where they
 /// are known.
 ///

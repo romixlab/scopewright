@@ -1,17 +1,43 @@
 ---
 id: PLAT-6
 title: Web build
-status: planned
+status: wip
 summary: A subset of the native app for wasm32, as one bundle with both wgpu backends.
 code:
-  - crates.toml
-  - crates/product/scopewright/src/session.rs
+  - crates/product/sw_web
+  - crates/product/sw_web_cli
+  - crates/tests/sw_web_testkit
+  - crates/domain/sw_commands/src/clock_web.rs
+  - crates/domain/sw_commands/src/page_files.rs
+  - crates/domain/sw_devices/src/page.rs
+  - crates/product/scopewright/src/app/paged.rs
+  - crates/product/scopewright/src/reach.rs
+  - crates/ui/sw_devices_ui/src/first.rs
 ---
 
-Native-only functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere;
-`?renderer=webgpu|webgl` and a setting force one, as rerun's web viewer does.
+[docs/web.md](../../docs/web.md) says how to build, serve and load it.
 
-- Published per device API version. Every crate but the native binary, the worker and test support compiles for
-  wasm32 (`crates.toml`).
-- Left before `scopewright` compiles for wasm32: a browser clock and task runner in place of `SystemClock` and
-  `Threads`, and `sw_devices` as a dependency there too (`crates/product/scopewright/src/session.rs`).
+- WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and a setting force one. A device's page is plain
+  http, where browsers offer WebGL2 alone.
+- The page connects to the device that served it, or to `?device=ws://...`. The device is taken from what it answers:
+  the generic view (DEV-5) opens with one dedicated panel of each kind its API has, one with live values in front.
+- A device leaves the traits of shared crates out of its API's description. The app finds them in the snapshots it
+  embeds, all of ww_stdlib: a page has no cache on disk and fetches none. A device that describes no API is a warning.
+- The bundle is built as a `cdylib` alone. Cargo turns LTO off for a crate built as a library too, and without LTO the
+  linker drops the registrations of the panels.
+- A project opens from a file the person picks and saves as a download. The session lives in the page's memory.
+- The stores have no writer thread there: the app writes what is queued once per frame, within `STORE_WRITES_MAX`.
+- Functions that need the OS show as disabled with the reason: sound cards, local programs, agents, scripts, USB.
+- `just web` makes `target/web` with a manifest; `sw_web_cli` holds the app to `BROTLI_MAX`. `just test-web` opens it
+  in headless Chromium and Firefox, once from a stand-in of a dongle's page with that page's exact policy.
+- Size on 24 Dec 2026: 61.2 MB raw, 19.1 MB gzip, 9.5 MB brotli; the limit is 10 MiB of brotli. On 23 Dec it was 8.1 MB,
+  of which the code was about 5.7 MB, spread over many crates, and fonts and tables 1.9 MB.
+- wire_weaver's API bundles are 25 MB raw and 0.5 MB brotli: each repeats the documentation of the types it shares with
+  others.
+- Two builds of one commit in different folders of one PC give the same files, by SHA-256.
+- Frame time of the demo on 24 Dec 2026, drawn on the CPU of build-1 without a graphics card, median and 95 %: WebGL2 in
+  Chromium 18.1 and 34.2 ms, in Firefox 7.0 and 11.0 ms; WebGPU in Chromium 7.2 and 12.2 ms. A graphics card is not measured.
+- `wasm-opt -Oz` is not used: it makes the raw file 10 % smaller and the brotli file 8 % larger.
+- An `https` page reaches a device at `ws://` on the local network in Chromium 159 once the person allows local network
+  access. Without that permission the connection closes, and the app says what to allow.
+- Left: the demo's pretend dongle, project files dropped on the page.

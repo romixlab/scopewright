@@ -11,7 +11,6 @@ publish = false
 
 [dependencies]
 # the fake UMC202HD, whose blocks a test lets out
-# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
@@ -30,9 +29,9 @@ sw_tree = { workspace = true }
 tempfile = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 
 [dev-dependencies]
-ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 ww_uart = { workspace = true }
 
 [lints]

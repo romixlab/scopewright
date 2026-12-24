@@ -3,7 +3,7 @@
 use eventfull_audio_in::{FakeEndpoint, FakeInput, FakePace, UMC202HD_ID};
 use futures_lite::future::block_on;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use sw_actors::{Actors, Settings};
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TapeRun};
@@ -13,6 +13,7 @@ use sw_commands::{Clock as _, Commands, SettledTasks, SystemClock};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
 use sw_fake_device::FakePortwright;
 use ww_api::prelude::MaxLen;
+use ww_si::Millis;
 
 /// The role of the sound card, a fake UMC202HD. Its input is the source `samples`.
 pub const SOUND: &str = "audio0";
@@ -22,10 +23,10 @@ pub const POWER: &str = "power0";
 pub const BUS: &str = "bus0";
 
 /// Longest [Bench::until] waits for work of the session's own threads.
-pub const WAIT_MAX: Duration = Duration::from_secs(60);
+pub const WAIT_MAX: Millis<u32> = Millis::new(60_000);
 
 /// How often [Bench::until] looks again.
-const LOOK_EVERY: Duration = Duration::from_millis(2);
+const LOOK_EVERY: Millis<u32> = Millis::new(2);
 
 /// The source at `path` of the device of `role`.
 ///
@@ -150,8 +151,8 @@ impl Bench {
     pub fn until(&self, what: &str, mut done: impl FnMut(&Self) -> bool) {
         let start = Instant::now();
         while !done(self) {
-            assert!(start.elapsed() < WAIT_MAX, "{what}: not within {WAIT_MAX:?}");
-            std::thread::sleep(LOOK_EVERY);
+            assert!(start.elapsed() < WAIT_MAX.into(), "{what}: not within {WAIT_MAX}");
+            std::thread::sleep(LOOK_EVERY.into());
         }
     }
 }

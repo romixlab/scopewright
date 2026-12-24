@@ -25,11 +25,14 @@ ww_indication = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # Sound cards' capture endpoints listed and mounted as devices (DEV-19)
 eventfull_audio_in = { workspace = true, features = ["serve"] }
+logweaver_marks = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+# A device by its WebSocket address, the one way a browser page reaches one (PLAT-6)
+wire_weaver_client = { workspace = true, features = ["ws"] }
 
 # The running WireWeaver hub and the devices behind it, which a browser page cannot reach
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 futures-lite = { workspace = true }
-logweaver_marks = { workspace = true }
 # how each source is recorded, kept in a file (TL-296)
 serde = { workspace = true }
 serde_json = { workspace = true }

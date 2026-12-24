@@ -58,6 +58,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
 - An analysis script ends when its variables and the tracks it makes hold more than 256 MB together (SCR-4).
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
+- Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
+- In a browser, a project opens from a picked file and saves as a download (PLAT-6).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
 - `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).

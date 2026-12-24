@@ -21,6 +21,7 @@ use crate::lock::locked;
 use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
 use crate::state::Session;
+use crate::storing::{keep_layout, stored};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_actors::Access;
@@ -161,16 +162,6 @@ async fn run(session: &Arc<Session>, (to, layout): (To, Option<&Layout>), (job, 
     }
 }
 
-/// Gives the project of `session` `layout`, the arrangement of the window that shows it, to keep with the save. A
-/// layout the project cannot keep leaves the one it had: the save goes on.
-fn keep_layout(session: &Session, layout: Option<&Layout>) {
-    let Some(layout) = layout else { return };
-    if let Err(error) = session.tapes().set_project_layout(layout) {
-        let why = error.to_string();
-        logweaver_marks::warn!(name: "save.layout_unkept", "the project's layout is not kept: {why}", why: str = &why);
-    }
-}
-
 /// Saves the project to its file: the tapes stored, what their runs and their store hold sealed. The runs go on.
 /// A project kept as a folder of pieces is joined into one file once no recording runs; its finished unsaved results go
 /// along, and those still computed are computed again there, as jobs of `actor`.
@@ -297,17 +288,4 @@ async fn joined(session: &Session, job: JobId, captures: Captures) -> Reply<Capt
 fn closed(tapes: &mut Tapes, now: SessionTime, recipes: &Recipes) -> Reply<Captures> {
     tapes.close_runs(now).map_err(project::tape_error)?;
     stored(tapes, now, recipes)
-}
-
-/// Stores `tapes` and the `recipes` of the session's derived tracks, seals what the runs hold, and gives their store to
-/// seal. Without a recording their runs close at `now`, so the next act opens a new bench run; a recording goes on.
-fn stored(tapes: &mut Tapes, now: SessionTime, recipes: &Recipes) -> Reply<Captures> {
-    if tapes.recording().is_none() {
-        // a script goes on filling its tracks over a save (SCR-1)
-        tapes.close_unfilled_runs(now).map_err(project::tape_error)?;
-    }
-    tapes.store().map_err(project::tape_error)?;
-    recipes.store(tapes.captures()).map_err(project::tape_error)?;
-    tapes.seal_runs().map_err(project::tape_error)?;
-    Ok(tapes.captures().clone())
 }

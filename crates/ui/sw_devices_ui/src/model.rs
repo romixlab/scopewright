@@ -3,6 +3,7 @@
 
 use core::fmt;
 use std::future::Future;
+use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
@@ -13,6 +14,7 @@ use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_self::ApiBundleOwned;
 
 /// A device label as the command takes it.
 pub(crate) type Label = MaxLen<String, LABEL_MAX>;
@@ -162,11 +164,11 @@ pub(crate) fn send(
 async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> {
     match view {
         Open::Api(role) => {
-            api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+            let role = connected(api, cx, role).await?;
             open_widget(api, DEVICE_API, role, "").await
         }
         Open::View(role) => {
-            api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+            let role = connected(api, cx, role).await?;
             match root_view(api, &role).await? {
                 Some(view) => open_widget(api, view.kind, role, "").await,
                 None => Err(format!("the API of {} has no dedicated view", role.0.as_str())),
@@ -179,17 +181,40 @@ async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> 
 /// The dedicated view of the root trait of the API of the device connected as `role`, as the generic view's "open
 /// all" finds it (`sw_tree::walk`); `None` for an API without one or a device that answers no introspection.
 async fn root_view(api: &Caller, role: &RoleOwned) -> Result<Option<&'static WidgetKind>, String> {
-    let reached = sw_tree::device::reach(api.clone(), role.0.as_str().to_owned()).await;
-    let Reached::Up { model: Some(model), .. } = reached.map_err(|e| e.to_string())? else {
+    let Some(model) = api_model(api, role).await? else {
         return Ok(None);
     };
     let root = trait_of(&model.root, &model).map_err(|e| e.to_string())?;
     Ok(views_of(&root.krate, &root.name).next())
 }
 
+/// The model of the API of the device connected as `role`; `None` for a device that answers no introspection.
+pub(crate) async fn api_model(api: &Caller, role: &RoleOwned) -> Result<Option<Arc<ApiBundleOwned>>, String> {
+    let reached = sw_tree::device::reach(api.clone(), role.0.as_str().to_owned()).await;
+    match reached.map_err(|e| e.to_string())? {
+        Reached::Up { model, .. } => Ok(model),
+        Reached::Absent => Ok(None),
+    }
+}
+
+/// Connects the device of `role`; the role it has then. A device whose product shows only once it is connected, such as
+/// that of a browser page, is named anew after it.
+pub(crate) async fn connected(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<RoleOwned, String> {
+    let of_role = |device: &DeviceInfoOwned| device.role.as_ref() == Some(&role);
+    let before = listed(api, cx).await?.into_iter().find(of_role);
+    api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+    let Some(before) = before else { return Ok(role) };
+    let now = listed(api, cx).await?.into_iter().find(|device| device.key == before.key);
+    Ok(now.and_then(|device| device.role).unwrap_or(role))
+}
+
+pub(crate) async fn listed(api: &Caller, cx: &CallContext) -> Result<Vec<DeviceInfoOwned>, String> {
+    Ok(api.hub().devices(cx).await.map_err(|e| e.to_string())?.into_inner())
+}
+
 /// Connects the device of `role` and opens its dedicated view once (DEV-20).
 async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
-    api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+    let role = connected(api, cx, role).await?;
     open_view_once(api, cx, role).await
 }
 

@@ -1,7 +1,8 @@
 //! The devices this app opens: how each is reached, and what it tells of itself.
 
 use super::list::Ours;
-use super::{HubAt, marks, route};
+use super::{HubAt, route};
+use crate::client::{connect_with, identify};
 use crate::port::{MoveRefusal, PortError, Route, unknown_route};
 use core::time::Duration;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,21 +10,12 @@ use std::sync::Arc;
 use wire_weaver::call::Error;
 use wire_weaver_client::device_list::{ListedDevice, Reach, Transport};
 use wire_weaver_client::hub::{HubMode, OpenCounter};
-use wire_weaver_client::ww_si::{self, Secs};
-use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, Commander, ConnectionState, DynClient, MoveError, UsbDevice, UsbIdentity};
-use ww_firmware_info::{FirmwareSummaryOwned, VersionOwned};
-use ww_indication::Second;
+use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, ConnectionState, DynClient, MoveError, UsbDevice, UsbIdentity};
 
 /// Most devices open at once, as many as the hub's list holds.
 pub(super) const OPENED_MAX: usize = sw_api::sw_devices_api::DEVICES_MAX;
 /// Most devices whose firmware is kept, in bytes of one line each.
 const FIRMWARES_MAX: usize = 256;
-/// How long a device blinks to be found.
-const IDENTIFY: Secs<u32> = Secs::new(3);
-/// The status a hub refuses a device with that it does not know (`ww_byte_stream::Status::UnknownDevice`).
-const HUB_UNKNOWN_DEVICE: u8 = 1;
-/// How many characters of a commit a firmware line shows, as git's short form.
-const COMMIT_CHARS: usize = 7;
 /// Opens of a device that never move it into the hub: only a move does (DEV-9).
 const NEVER_INTO_HUB: OpenCounter = OpenCounter { opens: f32::MAX, window: Duration::from_secs(1) };
 
@@ -162,20 +154,6 @@ pub(super) async fn connect(at: &HubAt, key: &str, listed: Option<&ListedDevice>
     connect_with(config(at, key, listed).allow_handover(true)).await
 }
 
-async fn connect_with(config: ClientConfig) -> Result<DynClient, PortError> {
-    let connected = DynClient::from_config(config).connect().await;
-    connected.map_err(|e| match e.downcast_ref::<wire_weaver_client::Error>() {
-        Some(wire_weaver_client::Error::DeviceNotFound { .. }) => PortError::UnknownDevice,
-        Some(wire_weaver_client::Error::HubRefused { status: HUB_UNKNOWN_DEVICE, .. }) => PortError::UnknownDevice,
-        _ => PortError::Hub(Error::unavailable(e)),
-    })
-}
-
-/// Closes `client`, once the device let go.
-pub(super) async fn close(client: Arc<DynClient>) -> Result<(), PortError> {
-    client.disconnect().asynch().await.map_err(|e| PortError::Hub(Error::unavailable(e)))
-}
-
 /// Moves the open `device` to `to`.
 pub(super) async fn move_to(device: &DynClient, to: Route) -> Result<(), PortError> {
     let moved = match to {
@@ -199,80 +177,6 @@ fn move_error(error: MoveError) -> PortError {
     PortError::Move { refusal, reason }
 }
 
-/// Clients of the standard traits a device may serve anywhere in its API.
-macro_rules! trait_client {
-    ($client:ident, $module:ident, $krate:ident :: $tr:ident, $gid:path) => {
-        struct $client {
-            cmd: Commander,
-        }
-
-        impl $client {
-            fn new(device: &DynClient) -> Self {
-                Self { cmd: device.global_attachment($gid, stringify!($tr)).cmd_tx_take() }
-            }
-        }
-
-        #[cfg_attr(
-            not(test),
-            expect(clippy::wildcard_imports, reason = "the generated client names what it needs from the parent module")
-        )]
-        mod $module {
-            use super::*;
-            wire_weaver::ww_codegen!(
-                $krate :: $tr for $client,
-                client = "trait_client",
-                no_alloc = false,
-                use_async = true,
-            );
-        }
-    };
-}
-
-trait_client!(
-    FirmwareInfoClient,
-    firmware_info_client,
-    ww_firmware_info::FirmwareInfo,
-    ww_firmware_info::FIRMWARE_INFO_FULL_GID
-);
-trait_client!(IndicationClient, indication_client, ww_indication::Indication, ww_indication::INDICATION_FULL_GID);
-
-/// The firmware `device` runs, in one line; `None` when it does not tell.
-pub(super) async fn firmware(device: &DynClient) -> Option<String> {
-    match FirmwareInfoClient::new(device).read_FIRMWARE().read().await {
-        Ok(summary) => Some(firmware_line(&summary)),
-        Err(e) => {
-            marks::no_firmware(&e);
-            None
-        }
-    }
-}
-
-/// "portwright 0.5.0 (a1b2c3d-dirty)".
-fn firmware_line(summary: &FirmwareSummaryOwned) -> String {
-    let built = format!("{} {}", summary.name.as_str(), version(&summary.version));
-    match &summary.git {
-        Some(git) => {
-            let commit: String = git.commit.iter().map(|byte| format!("{byte:02x}")).collect();
-            let dirty = if git.dirty { "-dirty" } else { "" };
-            format!("{built} ({}{dirty})", commit.get(..COMMIT_CHARS).unwrap_or(&commit))
-        }
-        None => built,
-    }
-}
-
-/// "0.5.0-rc.1+b2".
-fn version(version: &VersionOwned) -> String {
-    let pre = version.pre.as_ref().map(|pre| format!("-{}", pre.as_str())).unwrap_or_default();
-    let build = version.build.as_ref().map(|build| format!("+{}", build.as_str())).unwrap_or_default();
-    format!("{}.{}.{}{pre}{build}", version.major.0, version.minor.0, version.patch.0)
-}
-
-/// Blinks `device` for [IDENTIFY].
-pub(super) async fn identify(device: &DynClient) -> Result<(), PortError> {
-    let blinked = IndicationClient::new(device).identify(Second::from(IDENTIFY)).call().await;
-    blinked.map_err(|e| PortError::Hub(Error::unavailable(e)))
-}
-
 /// Blinks the device of `key`, as last `listed`, over a connection of its own, closed right after.
 pub(super) async fn identify_closed(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> Result<(), PortError> {
     let device = connect_with(config(at, key, listed).traits_only()).await?;
@@ -284,6 +188,7 @@ pub(super) async fn identify_closed(at: &HubAt, key: &str, listed: Option<&Liste
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wire_weaver_client::ww_si::Secs;
 
     #[test]
     fn a_call_waits_as_long_as_the_port_was_told() {

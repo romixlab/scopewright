@@ -17,19 +17,14 @@ use ww_si::{AnyQuantity, Count, Fixed, Millis, Nanos};
 use crate::{Db, SOURCE_NAME_MAX};
 
 /// Most sources one stream of readings follows.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const READINGS_SOURCES_MAX: usize = 64;
 /// Most channels one reading tells.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const READING_CHANNELS_MAX: usize = 256;
 /// Most rates and bits an input lists.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const INPUT_CHOICES_MAX: usize = 64;
 /// Most programs an input lists as its users.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const INPUT_USERS_MAX: usize = 8;
 /// Longest reason an input tells, in bytes.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const INPUT_WHY_MAX: usize = 256;
 /// Shortest time between two readings of a stream, and the shortest time one reading is taken over.
 pub const READING_MIN: Millis<u32> = Millis::new(10);

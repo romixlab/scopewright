@@ -41,6 +41,18 @@ lint:
 run:
     cargo run
 
+# Build the app for browsers into target/web, with a manifest of its files, sizes and hashes (PLAT-6)
+web:
+    cargo run --locked --package sw_web_cli -- build
+
+# Serve target/web to browsers on one address of this PC, such as 10.156.97.2:8000, until Ctrl+C
+web-serve address:
+    cargo run --locked --package sw_web_cli -- serve {{ address }}
+
+# Test the web build in headless Chromium and Firefox, after `just web`; the pictures go to target/web-tests
+test-web:
+    cargo nextest run --locked --package sw_web_cli --run-ignored only --no-capture
+
 # Refresh the kittest image snapshots after an intended visual change (then commit tests/snapshots/*.png)
 snapshots:
     UPDATE_SNAPSHOTS=1 cargo nextest run --workspace --all-targets

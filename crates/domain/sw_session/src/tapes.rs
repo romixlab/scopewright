@@ -218,6 +218,17 @@ impl Tapes {
         Ok(())
     }
 
+    /// Seals what the running recording's tracks hold, for a copy of the store made now: a page's download gets
+    /// nothing later, unlike a file the recording goes on in.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Capture] when a chunk cannot be written; the tracks before it are sealed.
+    pub fn seal_recording(&self) -> Result<(), TapeError> {
+        let mut runs = self.tapes.iter().flat_map(|tape| &tape.runs);
+        runs.try_for_each(crate::Run::seal_recorders).map_err(TapeError::Capture)
+    }
+
     /// The store the tapes are written to.
     pub fn captures(&self) -> &Captures {
         &self.captures
