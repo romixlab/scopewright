@@ -45,7 +45,8 @@ impl Work {
 struct Cost(Arc<Meter>);
 
 impl Cost {
-    /// Counts work over `length` bytes, before it is done; an error ends the script, and it cannot catch that.
+    /// Counts work over `length` bytes; an error ends the script, and it cannot catch that. Work that looks at each byte
+    /// once may be counted after it: a run of bytes has a limit.
     fn pay(&self, work: Work, length: usize, at: Position) -> Result<(), Failed> {
         let steps = u64::try_from(length.div_ceil(work.share())).unwrap_or(u64::MAX);
         if self.0.spend(Steps::new(steps)) {
@@ -127,7 +128,8 @@ fn cut(name: &str, args: &mut [&mut Dynamic], engine: &Engine, cost: &Cost, at: 
     let Some(mut rest) = buffer.write_lock::<Blob>() else {
         return Ok(None);
     };
-    cost.pay(if name == "take" { Work::Move } else { Work::Read }, rest.len(), at)?;
+    let length = rest.len();
+    cost.pay(if name == "take_lines" { Work::Read } else { Work::Move }, length, at)?;
     let given = |data: Option<Blob>| data.map_or(Dynamic::UNIT, Dynamic::from_blob);
     let taken = match name {
         "take_lines" => {
@@ -136,7 +138,15 @@ fn cut(name: &str, args: &mut [&mut Dynamic], engine: &Engine, cost: &Cost, at: 
             lines.map(|lines| Dynamic::from_array(lines.into_iter().map(Into::into).collect()))
         }
         "take" => bytes::take(&mut rest, argument).map(given),
-        _ => bytes::byte(argument).map(|last| given(bytes::take_until(&mut rest, last))),
+        _ => match bytes::byte(argument) {
+            Ok(last) => {
+                let front = bytes::take_until(&mut rest, last);
+                // it looked no further than the byte it found
+                cost.pay(Work::Read, front.as_ref().map_or(length, Vec::len), at)?;
+                Ok(given(front))
+            }
+            Err(error) => Err(error),
+        },
     };
     taken.map(Some).map_err(|error| failed(&error, at))
 }
@@ -150,9 +160,13 @@ fn limit(of_engine: usize) -> usize {
 fn finds(engine: &mut Engine, cost: &Cost) {
     let paying = cost.clone();
     let find = move |data: &[u8], wanted: &[u8], from: INT, at: Position| -> Result<INT, Failed> {
-        let looked_at = data.len().saturating_sub(usize::try_from(from).unwrap_or(0));
-        paying.pay(Work::Read, looked_at.saturating_mul(wanted.len().max(1)), at)?;
         let found = bytes::find(data, wanted, from).map_err(|error| failed(&error, at))?;
+        let start = usize::try_from(from).unwrap_or(usize::MAX);
+        let looked_at = match found {
+            Some(place) => place.saturating_sub(start).saturating_add(wanted.len()),
+            None => data.len().saturating_sub(start),
+        };
+        paying.pay(Work::Read, looked_at.saturating_add(wanted.len()), at)?;
         Ok(found.and_then(|place| INT::try_from(place).ok()).unwrap_or(-1))
     };
     let one = |byte: INT, at: Position| bytes::byte(byte).map(|byte| [byte]).map_err(|error| failed(&error, at));

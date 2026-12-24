@@ -147,6 +147,8 @@ pub fn take_until(rest: &mut Vec<u8>, last: u8) -> Option<Vec<u8>> {
 }
 
 /// The place of the first `wanted` in `data` at `from` or after it. An empty `wanted` is at `from`.
+///
+/// It looks at each byte of both once, up to the end of the place found, whatever they hold.
 pub fn find(data: &[u8], wanted: &[u8], from: i64) -> Result<Option<usize>, BytesError> {
     let outside = BytesError::Outside { at: from, len: wanted.len(), of: data.len() };
     if from < 0 {
@@ -158,8 +160,35 @@ pub fn find(data: &[u8], wanted: &[u8], from: i64) -> Result<Option<usize>, Byte
     if wanted.is_empty() {
         return Ok(Some(start));
     }
-    let found = tail.windows(wanted.len()).position(|window| window == wanted);
-    Ok(found.map(|at| start + at))
+    if wanted.len() > tail.len() {
+        return Ok(None);
+    }
+    // for each front of `wanted`, the longest shorter front that it ends with (Knuth, Morris and Pratt)
+    let mut fronts = vec![0];
+    let mut held = 0;
+    for byte in wanted.iter().skip(1) {
+        held = held_with(wanted, &fronts, held, *byte);
+        fronts.push(held);
+    }
+    held = 0;
+    for (at, byte) in tail.iter().enumerate() {
+        held = held_with(wanted, &fronts, held, *byte);
+        if held == wanted.len() {
+            return Ok(Some(start + at + 1 - held));
+        }
+    }
+    Ok(None)
+}
+
+/// How many bytes of the front of `wanted` the data ends with after `byte`, when it ended with `held` of them before.
+fn held_with(wanted: &[u8], fronts: &[usize], mut held: usize, byte: u8) -> usize {
+    while wanted.get(held) != Some(&byte) {
+        let Some(shorter) = held.checked_sub(1).and_then(|last| fronts.get(last)) else {
+            return 0;
+        };
+        held = *shorter;
+    }
+    held + 1
 }
 
 /// The `N` bytes of `data` at `at`, for a number made of them.
