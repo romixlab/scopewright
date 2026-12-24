@@ -113,7 +113,7 @@ impl Running {
         let mount = Mount::start(state(), Millis::new(0), Backlog::Live).await?;
         mount.serve(H3_EVENT)?;
         mount.serve(FRAMES)?;
-        let build_id = MaxLen::new(BUILD.to_vec()).map_err(|_long| MountError::Path(FRAMES.to_owned()))?;
+        let build_id = MaxLen::new(BUILD.to_vec()).map_err(|_long| MountError::BuildId)?;
         mount.answer("device.log.DEFMT", &DefmtInfoOwned { encoding: DefmtEncoding::Raw, build_id })?;
         let refused = Err::<(), _>(ww_dfu::Error::Unsupported);
         mount.answer_call("device.boot.reboot", &BootTarget::Updater, &refused)?;
