@@ -7317,6 +7317,7 @@ dependencies = [
  "sw_agent",
  "sw_api",
  "sw_commands",
+ "sw_devices",
  "sw_fake_device",
  "sw_link",
  "sw_mcp",
