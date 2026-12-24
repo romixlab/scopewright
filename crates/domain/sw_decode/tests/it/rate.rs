@@ -4,7 +4,7 @@ use crate::{TEXT, Written, push, read_all};
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
-use sw_decode::{ANSWER_MAX, Arrived, Counts, DecoderKind, Host, MakeDecoder, Pass, Place, Recipe};
+use sw_decode::{ANSWER_MAX, Arrived, Counts, DecoderKind, Host, MakeDecoder, Pass, Place, Recipe, arrived};
 use sw_decode_api::{About, BadParams, Decoder, Input, NotAnItem, Output, Params, Port, no_params};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -79,4 +79,42 @@ fn the_time_that_writes_what_it_made_is_not_in_the_decoder() {
     clock.fetch_add(100 * MILLI, Ordering::Relaxed);
     let rate = counts.rate(&Arrived::default());
     assert_eq!(rate.in_decoder.get(), 750, "30 ms of 40 ms");
+}
+
+#[test]
+fn it_is_behind_by_how_long_the_oldest_item_waits() {
+    let mut written = Written::new();
+    push(&mut written.a, 0, "a1");
+    let (_, counts, mut pass) = counted(&written, 2 * SECOND);
+    let behind = |written: &Written, now: i64| {
+        let inputs = (written.run(), &written.tracks[..1]);
+        let arrived = arrived(&written.captures, inputs, (Nanos::new(now), counts.decoded_to())).expect("it reads");
+        counts.rate(&arrived).behind.get()
+    };
+    assert_eq!(behind(&written, 2 * SECOND), 2_000_000_000, "nothing is decoded: the item waits since it came");
+    read_all(&mut pass, Some(Nanos::new(2 * SECOND)));
+    assert_eq!(behind(&written, 9 * SECOND), 0, "it decoded all there is, however long nothing came");
+
+    push(&mut written.a, 10 * SECOND, "a2");
+    assert_eq!(behind(&written, 10 * SECOND), 0, "the next one came just now");
+    push(&mut written.a, 12 * SECOND, "a3");
+    assert_eq!(behind(&written, 13 * SECOND), 3_000_000_000, "the oldest of the two waits longest");
+    read_all(&mut pass, Some(Nanos::new(14 * SECOND)));
+    assert_eq!(behind(&written, 14 * SECOND), 0, "it caught up");
+}
+
+#[test]
+fn over_a_run_that_closed_it_is_behind_by_what_is_left() {
+    let mut written = Written::new();
+    push(&mut written.a, SECOND, "a1");
+    push(&mut written.a, 4 * SECOND, "a2");
+    push(&mut written.a, 13 * SECOND, "a3");
+    let (captures, run, tracks) = written.close();
+    let behind = |decoded_to: Option<i64>| {
+        let reach = (Nanos::new(99 * SECOND), decoded_to.map(Nanos::new));
+        arrived(&captures, (run, &tracks[..1]), reach).expect("it reads").behind.get()
+    };
+    assert_eq!(behind(None), 12_000_000_000, "nothing is decoded: all of it");
+    assert_eq!(behind(Some(SECOND)), 9_000_000_000, "two items are left");
+    assert_eq!(behind(Some(13 * SECOND)), 0, "all is decoded");
 }

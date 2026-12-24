@@ -511,3 +511,21 @@ async fn the_rate_tells_what_was_decoded_in_the_last_second() {
     let unknown = sources.decoder_rate(&Bench::person(), AttachmentId(999)).await;
     assert!(matches!(unknown, Err(CallError::Api(SessionError::UnknownJob))), "{unknown:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_line_after_a_long_silence_is_not_behind() {
+    let bench = speaking();
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    let script = script(&bench, "Tags", "tag A").await;
+    let attached = attach(&bench, script).await.expect("it attaches");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    until(&bench, "an item", |bench| !tags(bench, "Tags").is_empty()).await;
+
+    tokio::time::advance(Duration::from_secs(30)).await;
+    bench.device.consoles()[0].receive("more");
+    recorded(&bench, tape, 2).await;
+    let session = bench.served.session();
+    let rate = session.sources().decoder_rate(&Bench::person(), attached.attachment).await.expect("it is attached");
+    assert!(rate.behind.get() < 2_000_000_000, "the line came just now: {rate:?}");
+}

@@ -243,7 +243,8 @@ pub(super) async fn rate(decoders: &Decoders, session: &Arc<Session>, id: Attach
     let held = Arc::clone(session);
     let now = Nanos::new(session.clock.now().raw());
     let kind = shared.kind();
-    let arrived = blocking(&*session.tasks, TASK, move || arrived_at(&held, (&kind, &sources), now)).await?;
+    let reach = (now, shared.counts.decoded_to());
+    let arrived = blocking(&*session.tasks, TASK, move || arrived_at(&held, (&kind, &sources), reach)).await?;
     let rate = shared.counts.rate(&arrived.map_err(|error| Error::internal(error.to_string()))?);
     Ok(DecodeRate {
         decoded: rate.decoded,
@@ -253,8 +254,13 @@ pub(super) async fn rate(decoders: &Decoders, session: &Arc<Session>, id: Attach
     })
 }
 
-/// What arrived until `now` at the inputs of `kind`, in the newest run of `session` that holds them all.
-fn arrived_at(session: &Session, (kind, sources): (&DecoderKind, &[Source]), now: Nanos<i64>) -> Result<Arrived, DecodeError> {
+/// What arrived at the inputs of `kind`, in the newest run of `session` that holds them all, and what of it waits:
+/// `reach` is the session time now and how far it is decoded.
+fn arrived_at(
+    session: &Session,
+    (kind, sources): (&DecoderKind, &[Source]),
+    reach: (Nanos<i64>, Option<Nanos<i64>>),
+) -> Result<Arrived, DecodeError> {
     let (captures, runs) = decoding::runs(session);
     let inputs = (&*kind.about.inputs, sources);
     let newest = runs
@@ -262,7 +268,7 @@ fn arrived_at(session: &Session, (kind, sources): (&DecoderKind, &[Source]), now
         .rev()
         // a run that does not read, or holds other items, is not one it decodes
         .find_map(|run| find_inputs(&captures, *run, inputs).ok().flatten().map(|tracks| (*run, tracks)));
-    newest.map_or(Ok(Arrived::default()), |(run, tracks)| arrived(&captures, (run, &tracks), now))
+    newest.map_or(Ok(Arrived::default()), |(run, tracks)| arrived(&captures, (run, &tracks), reach))
 }
 
 /// The outputs of the decoders attached in `session`, then what its tapes hold of devices, but for the sources `listed`

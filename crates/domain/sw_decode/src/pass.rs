@@ -237,7 +237,7 @@ impl Pass {
                 batch = part.rest;
             }
             if let (Some(counting), Some(feeds)) = (&counting, &feeds) {
-                counting.decoded(feeds);
+                counting.decoded(feeds, self.inputs.taken());
             }
             self.running = Some(running);
         }

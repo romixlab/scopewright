@@ -257,6 +257,11 @@ impl Inputs {
         Some(queued.work)
     }
 
+    /// The start of the last item taken, in session time; `i64::MIN` before the first.
+    pub(crate) const fn taken(&self) -> Nanos<i64> {
+        self.taken
+    }
+
     /// Whether everything its tracks held at the last look was taken.
     pub(crate) fn is_empty(&self) -> bool {
         self.lanes.iter().all(|lane| lane.queue.is_empty() && lane.is_read())

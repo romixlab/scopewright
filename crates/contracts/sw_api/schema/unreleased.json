@@ -11461,7 +11461,7 @@
         },
         "behind": {
           "type": "string",
-          "description": "How much later than the newest input the last item it decoded is, in session time. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "description": "How long the oldest input it has not decoded has waited, in session time; 0 when it decoded all there is. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
           "x-quantity": "fixed",
           "x-unit": "ns",
           "x-storage": "u64"
