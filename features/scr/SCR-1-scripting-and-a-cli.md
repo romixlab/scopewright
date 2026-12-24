@@ -6,12 +6,18 @@ summary: Rhai scripts in the app and a command line drive Scopewright through th
 code:
   - crates/contracts/sw_script_api/src/lib.rs
   - crates/domain/sw_script/src/run.rs
+  - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
   - crates/domain/sw_commands/src/scripts.rs
-  - crates/ui/sw_script_ui/src/view.rs
+  - crates/ui/sw_script_ui/src/tile.rs
+  - crates/product/scopewright/src/script_cli.rs
 tests:
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
+  - crates/domain/sw_commands/tests/it/made.rs
+  - crates/domain/sw_commands/tests/it/save_span.rs
+  - crates/ui/sw_script_ui/tests/it/tile.rs
+  - crates/product/scopewright/tests/it/script_cli.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
 ---
 
@@ -35,7 +41,15 @@ A script is untrusted input. Its steps, the memory of a text, a list and a map, 
 and the time of its `on_end` each have a limit, and reaching one is an error with its line. It has no files, no
 network, no import and no `eval`.
 
-Works: the commands of `scripts`, the check, a run through the gate, its output and its end. Missing: the tile, the
-scripts saved with the project (their item `ProjectScript` exists), the stored list a person saw, a run on the demo, the
-values from before a run put back, the commands `capture.create_tracks`, `save_span`, `wait_item` and `samples`, and the
-command line.
+- A script writes the unit of a quantity; a plain number is refused. A wrong argument says what it takes and what came.
+- The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
+  shows that list, marked where the list grew.
+- Completion and help come from the command table of the open project, so a device's commands are in them.
+- A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
+  tracks save with the project.
+- After a run, properties go back to their value from before by the setting, and the tile lists what is still on.
+- A long output continues in a file under the session's folder.
+- `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.
+
+Missing: `script run` against an open window (SCR-3), an undo of made tracks after a save (SCR-8), and spectrograms,
+keyed states and byte tracks in a saved span.

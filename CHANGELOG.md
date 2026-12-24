@@ -62,6 +62,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- Scripts cut, search and read bytes, and compute checksums, any CRC, COBS, SLIP and hex (SCR-1, DEC-6).
+- Script completion offers commands, argument names, units and variants; help shows effects and an example line (SCR-1).
+- Agents and scripts create tracks and append values; the tracks save with the project and undo (SCR-1).
+- Scripts multiply and divide quantities, and a wrong argument says what it takes and what came (SCR-1).
+- A script check tells wrong units, arguments and names, and lists every command a script can reach (SCR-1).
+- Scripts have a memory limit, put properties back, find new devices, wait for items and errors, keep long output (SCR-1).
+- A script tile: write, check, run, pause and stop scripts, see their output and what they left on (SCR-1).
+- `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window (SCR-1).
+- Scripts are saved with the project; before a first run a card lists what a script will do (SCR-1).
+- A script can decode a UART or an I2C bus, and the Decoders panel shows how fast each decoder decodes (DEC-6).
+- Scripts and agents save a span of time as its own tape and wait for the next matching item (SCR-1).
+- Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
+- A script can be an analysis: its tracks follow the lane, its settings and its text (SCR-4).
 
 ### Changed
 
@@ -84,6 +97,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Devices show all their items on a PC without the shared API files or a network (PLAT-77).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).
 - Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).

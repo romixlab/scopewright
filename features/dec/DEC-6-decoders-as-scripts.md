@@ -5,8 +5,14 @@ status: wip
 summary: A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate.
 code:
   - crates/domain/sw_script_rhai/src/decode.rs
+  - crates/domain/sw_decode/src/rate.rs
+  - crates/domain/sw_decode/src/scripted.rs
+  - crates/domain/sw_commands/src/session/sources/scripted.rs
+  - crates/domain/sw_commands/src/session/sources/decoding/changed.rs
+  - crates/ui/sw_decode_ui/src/rate.rs
 tests:
   - crates/domain/sw_script_rhai/tests/it/decoders.rs
+  - crates/domain/sw_commands/tests/it/script_decoders.rs
 related: [DEC-1, DEC-4, SCR-1, SCR-4]
 ---
 
@@ -18,5 +24,7 @@ It keeps the contract of the Rust decoders (`sw_decode_api`): items in, items ou
   first Run.
 - For speed a decoder is written in Rust or as a wasm module (DEC-4).
 
-Works: a decoder kind made at run time, over a recording, in the decoder host. Missing: attaching one by name, its rate,
-and the wait for a first Run.
+- The Decoders panel shows the rate of every decoder, a Rust one too.
+- When its text changes it decodes again from the start; a text that does not compile leaves the old items.
+
+Missing: a project does not keep its attached decoders, and a lane does not show a decoder's rate or error.
