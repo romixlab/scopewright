@@ -2,7 +2,8 @@
 
 use crate::{printed, run};
 use std::sync::Arc;
-use sw_script::{Args, FakeHost, FaultKind, HostError, Op, Value};
+use sw_script::{Args, FakeHost, FaultKind, HostError, Op, Table, Value, fake_table};
+use wire_weaver::ww_self::{ApiItemKindOwned, Multiplicity, PropertyAccess, TypeOwned};
 
 #[test]
 fn commands_are_called_by_path_also_inside_a_function() {
@@ -12,6 +13,38 @@ fn commands_are_called_by_path_also_inside_a_function() {
     let paths: Vec<_> = calls.iter().map(|call| call.path.as_str()).collect();
     assert_eq!(paths, ["session.history.undo", "session.new"]);
     assert_eq!(calls[1].op, Op::Call(Args::Positional(vec![Value::Text("bench".to_owned())])));
+}
+
+/// The app's own table with the device `pw0`, which has an array of the property `leds`.
+fn with_leds() -> Table {
+    let mut table = fake_table();
+    let list = table.command("session.list").expect("a method");
+    let mut leds = (*list.item).clone();
+    leds.ident = "leds".to_owned();
+    leds.multiplicity = Multiplicity::Array { index_type_idx: None };
+    leds.kind = ApiItemKindOwned::Property {
+        ty: TypeOwned::Bool,
+        access: PropertyAccess::ReadWrite { observe: false },
+        write_err_ty: None,
+        errors: None,
+        batched: None,
+    };
+    let mut model = (*list.model).clone();
+    model.root.items = vec![leds];
+    table.add("devices.pw0.", &[7], &Arc::new(model));
+    table
+}
+
+#[test]
+fn an_element_of_an_array_of_a_property_is_read_and_written() {
+    let host = Arc::new(FakeHost::new(with_leds()));
+    host.answer("devices.pw0.leds[2]", Ok(Value::Flag(true)));
+    run("print(pw0.leds[2]); pw0.leds[1] = true; let all = pw0.leds; all[0] = false;", &host).expect("it runs");
+    assert_eq!(host.lines(), ["true"], "its value, not the command");
+    let calls: Vec<_> = host.calls().into_iter().map(|call| (call.path, call.op)).collect();
+    let write = |index: u32, on| (format!("devices.pw0.leds[{index}]"), Op::Write(Value::Flag(on)));
+    let read = ("devices.pw0.leds[2]".to_owned(), Op::Read);
+    assert_eq!(calls, [read, write(1, true), write(0, false)], "the array itself is never written");
 }
 
 #[test]
@@ -209,13 +242,44 @@ fn an_ended_track_gives_nothing() {
 
 /// Answers `capture.tracks` with one track of `pw0.uart[0]`.
 fn one_uart(host: &FakeHost) {
-    let track = map([
-        ("track", map([("run", Value::Integer(1)), ("track", Value::Integer(2))])),
-        ("source", map([("role", text("pw0")), ("path", text("uart[0]"))])),
-        ("name", text("rx")),
-        ("kind", text("Spans")),
-    ]);
-    host.answer("capture.tracks", Ok(map([("tracks", Value::List(vec![track])), ("next", Value::Unit)])));
+    uarts(host, &[2]);
+}
+
+/// Answers `capture.tracks` with the tracks `numbers` of `pw0.uart[0]`.
+fn uarts(host: &FakeHost, numbers: &[i64]) {
+    let track = |number: &i64| {
+        map([
+            ("track", map([("run", Value::Integer(1)), ("track", Value::Integer(*number))])),
+            ("source", map([("role", text("pw0")), ("path", text("uart[0]"))])),
+            ("name", text("rx")),
+            ("kind", text("Spans")),
+        ])
+    };
+    let tracks = numbers.iter().map(track).collect();
+    host.answer("capture.tracks", Ok(map([("tracks", Value::List(tracks)), ("next", Value::Unit)])));
+}
+
+/// An answer of `capture.items`: `items` as [item] makes them.
+fn page(items: Vec<Value>) -> Value {
+    let view = |item| {
+        let Value::Map(fields) = item else { panic!("an item") };
+        fields.into_iter().next().expect("its view").1
+    };
+    map([("items", Value::List(items.into_iter().map(view).collect())), ("next", Value::Unit)])
+}
+
+#[test]
+fn an_error_that_starts_with_an_item_of_another_track_is_found() {
+    let host = Arc::new(FakeHost::default());
+    uarts(&host, &[2, 3]);
+    // an item of track 2, which is named first
+    host.answer("capture.wait_item", Ok(item("1 s", "raw", "")));
+    host.answer("capture.items", Ok(page(Vec::new())));
+    host.answer("capture.items", Ok(page(vec![item("1 s", "he?lo", "framing")])));
+    run(r#"print(session.wait_error("uart", q("60 s")).text);"#, &host).expect("it runs");
+    assert_eq!(host.lines(), ["he?lo"]);
+    let asked = host.calls().into_iter().filter(|call| call.path == "capture.items").count();
+    assert_eq!(asked, 2, "after the item on its track, then on the other");
 }
 
 #[test]

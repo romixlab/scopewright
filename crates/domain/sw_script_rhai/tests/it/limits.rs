@@ -44,6 +44,30 @@ fn an_endless_loop_ends_at_its_steps() {
     assert_eq!(ends("fn f() { while true { } } f();"), FaultKind::Limit);
 }
 
+/// A million calls of a closure in one statement, each made by a native function.
+const NESTED_CALLS: &str = "let a = []; a.pad(1_000, 1); let b = a; a.map(|x| b.map(|y| 1).len());";
+
+#[test]
+fn calls_made_by_a_native_function_count_as_steps() {
+    assert_eq!(ends(NESTED_CALLS), FaultKind::Limit);
+}
+
+#[test]
+fn a_stop_reaches_the_calls_a_native_function_makes() {
+    let host = Arc::new(FakeHost::default());
+    host.stop_after(Steps::new(10_000));
+    assert_eq!(run(NESTED_CALLS, &host).expect_err("it is stopped").kind, FaultKind::Stopped);
+}
+
+#[test]
+fn a_stop_is_seen_within_a_few_steps() {
+    let host = Arc::new(FakeHost::default());
+    host.stop_after(Steps::new(100));
+    // few steps, but each could be a call over a large text
+    let fault = run("let last = 0; for i in 0..300 { last = i; }", &host).expect_err("it is stopped");
+    assert_eq!(fault.kind, FaultKind::Stopped);
+}
+
 #[test]
 fn a_loop_cannot_catch_its_end() {
     assert_eq!(ends("loop { try { loop { } } catch { } }"), FaultKind::Limit);
@@ -173,6 +197,25 @@ fn a_list_too_deep_for_a_command_is_refused() {
     let fault = run(text, &host).expect_err("no command takes it");
     assert!(fault.message.contains("nested"), "it says why: {fault:?}");
     assert!(host.calls().is_empty(), "nothing was sent");
+}
+
+#[test]
+fn a_path_longer_than_any_command_is_refused() {
+    let host = Arc::new(FakeHost::default());
+    let fault = run("let n = \"a\"; n.pad(1_000, \"a\"); session[n]", &host).expect_err("it is too long");
+    assert!(fault.message.contains("a path has at most"), "{fault:?}");
+    let fault = run("let n = session; loop { n = n[1_000_000]; }", &host).expect_err("it names nothing");
+    assert!(fault.message.contains("`session[1000000]` names no command"), "it ends at the first: {fault:?}");
+}
+
+#[test]
+fn commands_kept_in_a_list_count_with_their_paths() {
+    let host = Arc::new(FakeHost::default());
+    let text = "
+        let all = []; all.pad(99_000, session.history); for i in 0..3 { print(i); }
+    ";
+    let fault = run_within(text, &host, &small()).expect_err("the commands are too large");
+    assert!(fault.message.contains("together"), "it is the memory: {fault:?}");
 }
 
 #[test]

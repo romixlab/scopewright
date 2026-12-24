@@ -12,7 +12,7 @@ use rhai::{Array, Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext,
 use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_api_types::{SessionSpan, SessionTime};
+use sw_api_types::{PATH_MAX, SessionSpan, SessionTime};
 use sw_script::{Args, Call, Command, CommandKind, Host, HostError, Op, StreamId, Table, Value};
 use ww_quantity::DynQuantity;
 
@@ -89,6 +89,7 @@ impl Reach {
 /// A path of the API.
 #[derive(Clone)]
 pub struct Node {
+    /// At most [PATH_MAX] bytes.
     path: String,
     reach: Reach,
 }
@@ -146,18 +147,24 @@ impl Node {
         &self.path
     }
 
-    fn below(&self, name: &str) -> Self {
-        Self { path: format!("{}.{name}", self.path), reach: self.reach.clone() }
+    fn below(&self, name: &str, at: Position) -> Result<Self, Failed> {
+        self.longer(&[".", name], at)
     }
 
-    fn indexed(&self, index: INT) -> Self {
-        Self {
-            path: format!("{}[{index}]", self.path),
-            reach: self.reach.clone(),
+    fn indexed(&self, index: INT, at: Position) -> Result<Self, Failed> {
+        self.longer(&["[", &index.to_string(), "]"], at)
+    }
+
+    /// The node whose path has `parts` more; one longer than any command's is refused before it is made.
+    fn longer(&self, parts: &[&str], at: Position) -> Result<Self, Failed> {
+        let length = parts.iter().fold(self.path.len(), |sum, part| sum.saturating_add(part.len()));
+        if length > PATH_MAX {
+            return Err(fail(format!("a path has at most {PATH_MAX} bytes: `{}` with more names no command", self.path), at));
         }
+        Ok(Self { path: format!("{}{}", self.path, parts.concat()), reach: self.reach.clone() })
     }
 
-    /// What the script gets for the bare name of `self`: a property's value, or the node itself.
+    /// What the script gets for `self` where nothing follows it: a property's value, or the node itself.
     fn read(self, at: Position) -> Result<Dynamic, Failed> {
         let table = self.reach.table_with(|table| table.command(&self.path).is_some() || table.is_area(&self.path));
         match table.command(&self.path).map(|command| command.kind) {
@@ -172,23 +179,23 @@ impl Node {
         }
     }
 
-    fn write(&self, name: &str, value: &Dynamic, at: Position) -> Result<(), Failed> {
+    /// Writes `value` to the property this names.
+    fn write(self, value: &Dynamic, at: Position) -> Result<(), Failed> {
         if value.is::<Self>() {
             // the area a method was called on, given back
             return Ok(());
         }
         let value = from_script(value).map_err(|why| fail(why, at))?;
-        let path = self.below(name).path;
-        if self.reach.gives_back(&path, &value, at) {
+        if self.reach.gives_back(&self.path, &value, at) {
             return Ok(());
         }
-        let call = Call { path, op: Op::Write(value) };
+        let call = Call { path: self.path, op: Op::Write(value) };
         self.reach.act(at, |host| host.call(&call)).map(|_| ())
     }
 
     /// Calls the method `name`, or opens it when it is a stream.
     fn call(&self, name: &str, values: &[&mut Dynamic], at: Position) -> Result<Dynamic, Failed> {
-        let node = self.below(name);
+        let node = self.below(name, at)?;
         let table = self.reach.table_with(|table| table.command(&node.path).is_some());
         let Some(command) = table.command(&node.path) else {
             return Err(fail(format!("`{}` names no command", node.path), at));
@@ -299,10 +306,21 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
 /// Properties, indices and streams.
 fn register_reads(engine: &mut Engine) {
     type Cx<'a> = NativeCallContext<'a>;
-    engine.register_indexer_get(|cx: Cx<'_>, node: &mut Node, name: ImmutableString| node.below(&name).read(cx.call_position()));
-    engine.register_indexer_get(|node: &mut Node, index: INT| node.indexed(index));
+    engine.register_indexer_get(|cx: Cx<'_>, node: &mut Node, name: ImmutableString| {
+        let at = cx.call_position();
+        node.below(&name, at)?.read(at)
+    });
+    engine.register_indexer_get(|cx: Cx<'_>, node: &mut Node, index: INT| {
+        let at = cx.call_position();
+        node.indexed(index, at)?.read(at)
+    });
     engine.register_indexer_set(|cx: Cx<'_>, node: &mut Node, name: ImmutableString, value: Dynamic| {
-        node.write(&name, &value, cx.call_position())
+        let at = cx.call_position();
+        node.below(&name, at)?.write(&value, at)
+    });
+    engine.register_indexer_set(|cx: Cx<'_>, node: &mut Node, index: INT, value: Dynamic| {
+        let at = cx.call_position();
+        node.indexed(index, at)?.write(&value, at)
     });
     engine.register_fn("send", |cx: Cx<'_>, node: &mut Node, items: Array| node.send(&items, cx.call_position()));
     engine.register_fn("open", |cx: Cx<'_>, node: &mut Node| node.open(&Args::None, cx.call_position()));

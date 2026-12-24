@@ -499,5 +499,8 @@ fn work(new: NewRun, run: &Arc<Run>) {
     if at_end == AtEnd::PutBack {
         own.put_back();
     }
+    if at_end != AtEnd::Nothing {
+        own.tell_unlisted();
+    }
     ending.result = ran.ok();
 }
