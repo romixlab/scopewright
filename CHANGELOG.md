@@ -85,7 +85,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Scripts have a memory limit, put properties back, find new devices, wait for items and errors, keep long output (SCR-1).
 - A script tile: write, check, run, pause and stop scripts, see their output and what they left on (SCR-1).
 - Allowing a script counts for the list the card showed; a list that changed meanwhile is shown again (SCR-1).
-- Names of projects, scripts and agents stay on one line in questions, with hidden characters written out (SCR-1, AI-3).
+- Names of files, projects, scripts and agents stay on one line in questions, with hidden characters written out (SCR-1, AI-3).
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window (SCR-1).
 - Scripts are saved with the project; before a first run a card lists what a script will do (SCR-1).
 - A script can decode a UART or an I2C bus; the Decoders panel shows how fast each decoder decodes (DEC-6).
