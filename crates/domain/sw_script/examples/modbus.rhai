@@ -29,12 +29,12 @@ fn feed(chunk, out) {
         // an answer has at most 260 bytes: what stands before the last 260 starts none
         let before = if found == () { this.rest.len() - 260 } else { found.at };
         if before > 0 { put_bad(this.rest.take(before), this.first, chunk, out); }
+        if this.rest.len() <= chunk.data.len() { this.first = chunk; }      // nothing is left of an earlier chunk
         if found == () { break; }
         let frame = this.rest.take(found.size);
         let values = #{ device: frame[0], bytes: frame, ok: true };
         if frame[1] in [3, 4] && frame[2] >= 2 { values.first = frame.u16_be(3); }
         out.put(this.first, chunk, if frame[1] > 0x80 { "refused" } else { `function ${frame[1]}` }, values);
-        this.first = chunk;
     }
 }
 fn finish(out) { if !this.rest.is_empty() { put_bad(this.rest, this.first, this.last, out); } }
