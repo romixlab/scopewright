@@ -86,11 +86,6 @@ impl Scripting {
     pub(crate) fn language(&self) -> Option<Arc<dyn Language>> {
         locked(&self.language).as_ref().map(|(language, _)| language.clone())
     }
-
-    /// Stops the runs of the scripts `actors`.
-    pub(crate) fn end(&self, actors: &[ActorId]) {
-        self.runs.stop_those_of(actors);
-    }
 }
 
 /// The session's clock as a run waits on it.
@@ -455,8 +450,8 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         match self.process.scripts.runs.start(new) {
             Ok(Started(run)) => {
                 session.note(ChangeKind::Scripts);
-                // Its agent may have left before the run was in the list.
-                self.process.end_left_scripts();
+                // its agent may have been stopped or have left before the run was in the list
+                self.process.end_scripts();
                 Ok(run)
             }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
