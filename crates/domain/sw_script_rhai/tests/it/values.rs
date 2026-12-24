@@ -10,7 +10,7 @@ use sw_api_types::{SessionSpan, SessionTime};
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_mock_portwright::MockPortwright;
 use sw_script::{Args, FakeHost, FaultKind, Op, Value};
-use sw_script_api::{NewScriptOwned, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _};
+use sw_script_api::{CheckReportOwned, NewScriptOwned, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _};
 use sw_script_rhai::Rhai;
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
@@ -344,8 +344,8 @@ fn end_at_the_dongle(text: &str) -> ScriptRunStateOwned {
             text: MaxLen::new(text.to_owned()).expect("a text"),
         };
         let script = served.scripts().create(&person, new).await.expect("it is made");
-        let revision = served.scripts().get(&person, script).await.expect("it is there").info.revision;
-        let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+        let CheckReportOwned { revision, list, .. } = served.scripts().check(&person, script).await.expect("it is checked");
+        let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
         served.scripts().run(&person, spec).await.expect("it starts")
     });
     let from = Instant::now();

@@ -10,8 +10,8 @@ use crate::table::Table;
 use std::collections::BTreeSet;
 use sw_api_types::{ActorId, Effects, is_hidden};
 use sw_script_api::{
-    CheckReportOwned, CommandCallOwned, FINDINGS_MAX, FindingOwned, MESSAGE_MAX, ScriptErrorOwned, ScriptRevision, ScriptUse, Severity,
-    TextPlace,
+    CallListId, CheckReportOwned, CommandCallOwned, FINDINGS_MAX, FindingOwned, MESSAGE_MAX, ScriptErrorOwned, ScriptRevision, ScriptUse,
+    Severity, TextPlace,
 };
 use ww_api::prelude::MaxLen;
 
@@ -151,9 +151,15 @@ pub struct Marks {
     pub is_new: bool,
 }
 
-/// `checked`, of the revision `revision`, as the command answers it. `marks` says what is known of each call.
+/// `checked`, of the revision `revision`, as the command answers it. `marks` says what is known of each call; `list` names
+/// the list, which the person `seen`.
 #[must_use]
-pub fn report(checked: &Checked, revision: ScriptRevision, seen: bool, marks: &dyn Fn(&Named) -> Marks) -> CheckReportOwned {
+pub fn report(
+    checked: &Checked,
+    revision: ScriptRevision,
+    (list, seen): (CallListId, bool),
+    marks: &dyn Fn(&Named) -> Marks,
+) -> CheckReportOwned {
     let mut findings: Vec<_> = checked.findings.iter().collect();
     findings.sort_by_key(|noted| noted.at);
     let finding = |noted: &&Noted| FindingOwned {
@@ -181,6 +187,7 @@ pub fn report(checked: &Checked, revision: ScriptRevision, seen: bool, marks: &d
         findings: MaxLen::new(findings.iter().take(FINDINGS_MAX).map(finding).collect()).expect("at most FINDINGS_MAX were taken"),
         calls: MaxLen::new(shown.calls.iter().map(call).collect()).expect("at most CALLS_MAX are shown"),
         seen,
+        list,
     }
 }
 
@@ -199,7 +206,7 @@ mod tests {
         let mut checked = Checked { calls: vec![named], ..Checked::default() };
         common(&crate::head::first_line(), ScriptUse::Decoder, &mut checked);
         assert_eq!(first_error(&checked).and_then(|noted| noted.at), Some(at));
-        let report = report(&checked, ScriptRevision(3), false, &|_| Marks::default());
+        let report = report(&checked, ScriptRevision(3), (CallListId(7), false), &|_| Marks::default());
         assert_eq!((report.calls.len(), report.findings.len()), (0, 1), "the call is an error now");
     }
 
@@ -263,7 +270,7 @@ mod tests {
         };
         let checked = Checked { calls: vec![named(1), named(2)], ..Checked::default() };
         let agent = ActorId(7);
-        let report = report(&checked, ScriptRevision(1), true, &|call| Marks {
+        let report = report(&checked, ScriptRevision(1), (CallListId(7), true), &|call| Marks {
             changed_by: (call.at.line == 2).then_some(agent),
             is_new: false,
         });
@@ -277,7 +284,7 @@ mod tests {
         common("print(1)", ScriptUse::Program, &mut checked);
         by_agents(&mut checked, vec!["a line went".to_owned()]);
         assert!(first_error(&checked).is_none(), "a warning lets it run");
-        let report = report(&checked, ScriptRevision(1), false, &|_| Marks::default());
+        let report = report(&checked, ScriptRevision(1), (CallListId(7), false), &|_| Marks::default());
         assert_eq!(report.findings[0].error.message.as_str(), "a line went", "a long list never pushes it out");
     }
 
@@ -289,7 +296,7 @@ mod tests {
             effects: Effects::EDIT,
         };
         let checked = Checked { calls: vec![named], ..Checked::default() };
-        let report = report(&checked, ScriptRevision(1), false, &|_| Marks::default());
+        let report = report(&checked, ScriptRevision(1), (CallListId(7), false), &|_| Marks::default());
         assert!(report.more, "the report does not show all");
         assert_eq!((report.calls[0].path.is_none(), report.calls[0].effects), (true, Effects::DESTRUCTIVE));
     }

@@ -29,7 +29,7 @@ Rhai, reads like JavaScript, and calls commands by the paths you know. The perso
    answer.
 
 ```json
-{"tool":"execute","arguments":{"path":"scripts.run","args":{"spec":{"script":"SCRIPT","revision":"REVISION","on":"Session","seen":true}}}}
+{"tool":"execute","arguments":{"path":"scripts.run","args":{"spec":{"script":"SCRIPT","revision":"REVISION","on":"Session","seen":null}}}}
 ```
 
 5. Follow it: each line it prints, and each change of its state. The stream ends with the run.

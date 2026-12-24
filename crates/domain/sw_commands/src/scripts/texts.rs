@@ -17,9 +17,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{ActorId, ActorKind, EntryRef, SessionId};
-use sw_script::known::Known;
+use sw_script::known::{Known, TextHash};
 use sw_script::store::{Put, Stamp, Store, Stored};
-use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse, ScriptsError};
+use sw_script_api::{CallListId, ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session::scripts::{LeftOut, StoredScript};
 use sw_session::{Editor, ItemError, TakeBackError, Tapes};
 use sw_session_api::ChangeKind;
@@ -345,6 +345,11 @@ fn written(tapes: &mut Tapes, by: Editor<'_>, write: &Write) -> Result<EntryRef,
         Write::Text(put) | Write::Name(put) => tapes.put_script(by, put.item, &put.script).map(|placed| placed.entry),
         Write::Remove(item) => tapes.delete_script(by, *item),
     }
+}
+
+/// Names `listed`, what `text` does, for the person who sees it.
+pub(super) fn list_id(text: &str, listed: &BTreeSet<String>) -> CallListId {
+    CallListId(TextHash::of(&with_list(text, listed)).first())
 }
 
 /// `text` together with `listed`, what it does: the person saw this list for this text.

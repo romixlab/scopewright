@@ -16,7 +16,9 @@ use sw_api_types::SessionTime;
 use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
 use sw_mock_portwright::{MockPortwright, Scene};
 use sw_script::{Args, FakeHost, HostError, Op, Value, fake_table};
-use sw_script_api::{NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity};
+use sw_script_api::{
+    CheckReportOwned, NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity,
+};
 use sw_script_rhai::Rhai;
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
@@ -104,8 +106,8 @@ impl Bench {
         let scripts = self.served.scripts();
         let run: ScriptRunId = block_on(async {
             let script = scripts.create(&person(), self.script(text)).await.expect("the script is made");
-            let revision = scripts.get(&person(), script).await.expect("it is there").info.revision;
-            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+            let CheckReportOwned { revision, list, .. } = scripts.check(&person(), script).await.expect("it is checked");
+            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
             scripts.run(&person(), spec).await.expect("it starts")
         });
         let from = Instant::now();

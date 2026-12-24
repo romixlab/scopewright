@@ -64,6 +64,10 @@ pub struct CommandCall<'i> {
     pub is_new: bool,
 }
 
+/// Names one list of the commands a script calls: another text or another list has another one.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct CallListId(pub u64);
+
 /// What the check of a script found.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct CheckReport<'i> {
@@ -77,4 +81,6 @@ pub struct CheckReport<'i> {
     pub more: bool,
     /// Whether the person saw this list of commands, or a longer one, and ran the script with it.
     pub seen: bool,
+    /// Names this list, for a run by a person who saw it.
+    pub list: CallListId,
 }

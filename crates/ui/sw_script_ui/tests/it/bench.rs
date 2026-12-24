@@ -14,8 +14,8 @@ use sw_commands::{Clock as _, Commands, Limits, Served, SystemClock, Threads};
 use sw_mock_portwright::MockPortwright;
 use sw_panel_testkit::{Bench, Opened, until};
 use sw_script_api::{
-    NewScriptOwned, ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptUse, Scripts as _,
-    TextChangeOwned,
+    CheckReportOwned, NewScriptOwned, ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptUse,
+    Scripts as _, TextChangeOwned,
 };
 use sw_script_rhai::Rhai;
 use sw_script_ui::ScriptWidget;
@@ -167,8 +167,8 @@ impl Session {
     pub(crate) fn run(&self, script: ScriptId) -> ScriptRunId {
         let (cx, served) = (CallContext::local(), self.served());
         block_on(async {
-            let revision = served.scripts().get(&cx, script).await?.info.revision;
-            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+            let CheckReportOwned { revision, list, .. } = served.scripts().check(&cx, script).await?;
+            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
             served.scripts().run(&cx, spec).await
         })
         .expect("it starts")

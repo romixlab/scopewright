@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api::Scopewright as _;
 use sw_api_types::ActorId;
 use sw_commands::{Limits, ScriptDraft};
-use sw_script_api::{ScriptId, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, ScriptsError};
+use sw_script_api::{CheckReportOwned, ScriptId, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, ScriptsError};
 use sw_session_api::{Project as _, Session as _};
 use sw_settings::ScriptsSettings;
 
@@ -176,8 +176,8 @@ async fn no_script_starts_while_the_app_quits() {
     person(&bench).run(script, true).await.expect("it starts");
     let mut end = bench.commands.end_scripts();
     assert!(!end.is_over(), "one still runs");
-    let revision = person(&bench).get(script).await.info.revision;
-    let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+    let CheckReportOwned { revision, list, .. } = person(&bench).check(script).await;
+    let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
     bench.served.scripts().run(&Bench::person(), spec).await.expect_err("the app quits");
     language.is_held.store(false, Ordering::Release);
     while !end.is_over() {

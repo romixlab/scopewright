@@ -79,7 +79,8 @@ network, no import and no `eval`.
 
 - A script writes the unit of a quantity; a plain number is refused. A wrong argument says what it takes and what came.
 - The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
-  shows that list, marked where the list grew.
+  shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,
+  the card asks again.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is

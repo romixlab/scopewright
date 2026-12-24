@@ -10,8 +10,9 @@ use sw_commands::{Commands, Served};
 use sw_panels::Failed;
 use sw_script::{Args, Call, Op, Table, Value};
 use sw_script_api::{
-    CheckReportOwned, LINES_PAGE_MAX, LeftOnOwned, NewScriptOwned, OutputLineOwned, SCRIPTS_MAX, ScriptId, ScriptInfoOwned, ScriptRevision,
-    ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, Scripts as _, ScriptsError, TextChangeOwned,
+    CallListId, CheckReportOwned, LINES_PAGE_MAX, LeftOnOwned, NewScriptOwned, OutputLineOwned, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
+    ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, Scripts as _, ScriptsError,
+    TextChangeOwned,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -76,6 +77,8 @@ pub(crate) enum Did {
         on: ScriptRunOn,
         /// The revision that was to run.
         revision: ScriptRevision,
+        /// The list they saw, when it is another one by now.
+        had: Option<CallListId>,
     },
     Paused {
         run: ScriptRunId,
@@ -254,12 +257,12 @@ async fn save(api: &Caller, script: ScriptId, (base, text): (ScriptRevision, Str
 
 /// Starts the run `spec`, or gives the person's yes to a script that is no program.
 async fn run(api: &Caller, spec: ScriptRunSpec) -> Result<Did, String> {
-    let (on, revision, seen) = (spec.on, spec.revision, spec.seen);
+    let (on, revision) = (spec.on, spec.revision);
     match api.scripts().run(&api.cx(), spec).await {
         Ok(_) => Ok(Did::Told("Started".to_owned())),
-        Err(CallError::Api(ScriptsError::Unseen)) => Ok(Did::Unseen { on, revision }),
+        Err(CallError::Api(ScriptsError::Unseen)) => Ok(Did::Unseen { on, revision, had: spec.seen }),
         // the app takes the yes, then says that it starts nothing by itself
-        Err(CallError::Api(ScriptsError::NotAProgram)) if seen => Ok(Did::Allowed),
+        Err(CallError::Api(ScriptsError::NotAProgram)) => Ok(Did::Allowed),
         Err(error) => Err(format!("Not started: {error}")),
     }
 }
@@ -331,7 +334,7 @@ mod tests {
             panic!("an analysis is made")
         };
         let revision = block_on(caller().scripts().get(&caller().cx(), script)).expect("it is there").info.revision;
-        let yes = ScriptAsk::Run { revision, on: ScriptRunOn::Session, seen: true };
+        let yes = ScriptAsk::Run { revision, on: ScriptRunOn::Session, seen: None };
         let Done::Did(_, did, failed) = block_on(send(caller(), bench.commands.clone(), (script, vec![yes]))) else {
             panic!("the ask is answered")
         };

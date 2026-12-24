@@ -89,6 +89,43 @@ impl Language for Lines {
     }
 }
 
+/// [Lines] whose every script calls one command more once a device came.
+#[derive(Default)]
+struct Growing {
+    lines: Lines,
+    has_grown: AtomicBool,
+}
+
+impl Language for Growing {
+    fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked {
+        let grown = if self.has_grown.load(Ordering::Acquire) {
+            "\nact devices.new.erase"
+        } else {
+            ""
+        };
+        self.lines.check(&format!("{text}{grown}"), used_as, table)
+    }
+
+    fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
+        self.lines.run(text, host, limits)
+    }
+
+    fn analyse(
+        &self,
+        text: &str,
+        input: &Arc<dyn Samples>,
+        settings: &Value,
+        limits: &Limits,
+        go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        self.lines.analyse(text, input, settings, limits, go)
+    }
+
+    fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
+        self.lines.decoder(name, text, limits, go)
+    }
+}
+
 pub(crate) fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(text.to_owned()).expect("a short text")
 }
@@ -162,6 +199,7 @@ impl As<'_> {
     /// Runs the text `script` has now; its caller says whether they saw the list.
     pub(crate) async fn run(&self, script: ScriptId, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
         let revision = self.get(script).await.info.revision;
+        let seen = if seen { Some(self.check(script).await.list) } else { None };
         let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen };
         self.0.served.scripts().run(&self.1, spec).await
     }
@@ -368,6 +406,25 @@ async fn a_person_never_runs_a_list_they_did_not_see() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_yes_counts_only_for_the_list_that_was_shown() {
+    let bench = with_scripts(Bench::new());
+    let language = Arc::new(Growing::default());
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let person = person(&bench);
+    let script = person.program(CYCLE).await;
+    let CheckReportOwned { revision, list, .. } = person.check(script).await;
+    let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
+    language.has_grown.store(true, Ordering::Release);
+    let refused = refusal(bench.served.scripts().run(&person.1, spec).await);
+    assert_eq!(refused, ScriptsError::Unseen, "the text is the same, a device brought another command");
+    let shown = person.check(script).await;
+    assert!(!shown.seen, "the refused yes is remembered for no list");
+    let spec = ScriptRunSpec { seen: Some(shown.list), ..spec };
+    let run = bench.served.scripts().run(&person.1, spec).await.expect("the list of now was shown");
+    person.ended(run).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_agent_never_says_for_the_person_that_the_list_was_seen() {
     let bench = with_scripts(Bench::new());
     let script = person(&bench).program(CYCLE).await;
@@ -456,8 +513,11 @@ async fn an_edit_an_agent_makes_while_the_person_starts_a_script_is_still_to_be_
         };
         futures_lite::future::block_on(edit).expect("changed");
     };
+    let CheckReportOwned { revision, list, .. } = person(&bench).check(script).await;
+    let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
     *language.at_check.lock().expect("no test panicked") = Some(Box::new(edits));
-    person(&bench).runs_through(script).await;
+    let run = bench.served.scripts().run(&Bench::person(), spec).await.expect("it starts");
+    person(&bench).ended(run).await;
     assert_eq!(
         refusal(person(&bench).run(script, false).await),
         ScriptsError::Unseen,
@@ -637,14 +697,14 @@ async fn a_check_leaves_the_thread_that_serves_calls() {
     bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
     let person = person(&bench);
     let script = person.program(CYCLE).await;
-    let revision = person.check(script).await.revision;
+    let CheckReportOwned { revision, list, .. } = person.check(script).await;
     let own = std::thread::current().id();
     for starts in [false, true] {
         let (tell, told) = std::sync::mpsc::sync_channel(1);
         let at_check = move || tell.send(std::thread::current().id()).expect("the test waits");
         *language.at_check.lock().expect("no test panicked") = Some(Box::new(at_check));
         if starts {
-            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) };
             bench.served.scripts().run(&person.1, spec).await.expect("it starts");
         } else {
             person.check(script).await;

@@ -13,8 +13,8 @@ use sw_commands::{Clock as _, Commands, Limits, Served, SystemClock, Threads};
 use sw_mock_portwright::MockPortwright;
 use sw_paths::Folders;
 use sw_script_api::{
-    NewScriptOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse,
-    Scripts as _, ScriptsError,
+    CheckReportOwned, NewScriptOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned,
+    ScriptUse, Scripts as _, ScriptsError,
 };
 use sw_script_rhai::Rhai;
 use sw_settings::{ScriptEnd, ScriptsSettings};
@@ -97,7 +97,8 @@ impl Bench {
                 text: MaxLen::new(text.to_owned()).expect("a text"),
             };
             let script = self.served.scripts().create(cx, new).await?;
-            let revision = self.served.scripts().get(cx, script).await?.info.revision;
+            let CheckReportOwned { revision, list, .. } = self.served.scripts().check(cx, script).await?;
+            let seen = seen.then_some(list);
             self.served
                 .scripts()
                 .run(cx, ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen })

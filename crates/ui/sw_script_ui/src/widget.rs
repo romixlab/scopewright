@@ -18,8 +18,8 @@ use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed, WidgetKind};
 use sw_script::Table;
 use sw_script_api::{
-    OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptUse,
-    ScriptsError,
+    CallListId, OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned,
+    ScriptUse, ScriptsError,
 };
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Spec};
@@ -151,6 +151,22 @@ enum Missed {
     Asked,
 }
 
+/// The list of a script's commands, shown before a run that waits for the person's yes.
+struct Card {
+    on: ScriptRunOn,
+    /// The revision that is to run.
+    revision: ScriptRevision,
+    /// The list as it was first shown: the yes counts for this one alone.
+    list: Option<CallListId>,
+}
+
+impl Card {
+    /// The list a yes given now counts for, with `list` on the screen.
+    fn yes_for(&mut self, list: CallListId) -> CallListId {
+        *self.list.get_or_insert(list)
+    }
+}
+
 /// The tile over the session's commands.
 struct Tile {
     api: Api,
@@ -166,7 +182,7 @@ struct Tile {
     /// The commands a script can call; `None` until read.
     table: Option<Table>,
     /// The list of what this revision does is shown before it runs.
-    card: Option<(ScriptRunOn, ScriptRevision)>,
+    card: Option<Card>,
     /// What the person types, as the session keeps it.
     typed: Typed,
     manage: Manage,
@@ -444,9 +460,9 @@ impl Tile {
                 "Saved".to_owned()
             }
             Did::Allowed => "Allowed: it runs on the tracks it is given".to_owned(),
-            Did::Unseen { on, revision } => {
-                self.card = Some((on, revision));
-                return None;
+            Did::Unseen { on, revision, had } => {
+                self.card = Some(Card { on, revision, list: None });
+                return had.map(|_| "Not started: what the script does changed meanwhile, look at the list again".to_owned());
             }
             Did::Paused { run, paused } => {
                 view.held(run, paused);
@@ -501,16 +517,17 @@ impl Tile {
         let mut asks = tile::strip(ui, view, is_waiting, self.commands.scripts_stay_open().as_deref());
         tile::changed(ui, view, &self.commands);
         // another text, of the person or of another writer, has other commands than the list the person asked for
-        self.card = self.card.filter(|(_, revision)| !view.is_edited() && view.info().revision == *revision);
-        if let Some((on, _)) = self.card {
+        self.card = self.card.take().filter(|card| !view.is_edited() && view.info().revision == card.revision);
+        if let Some(card) = &mut self.card {
             let name = view.info().name.to_string();
+            let list = view.report().map(|report| card.yes_for(report.list));
             match view.report().map(|report| ask::show(ui, report, &name)) {
                 None => {
                     ve_theme::props::hint(ui, "Reading what the script does");
                 }
                 Some(Some(Answer::Run)) => {
+                    asks.extend(view.start(card.on, list));
                     self.card = None;
-                    asks.extend(view.start(on, true));
                 }
                 Some(Some(Answer::Cancel)) => self.card = None,
                 Some(None) => {}
@@ -557,5 +574,16 @@ mod tests {
         assert_eq!(saved, serde_json::json!({ "script": 3, "ratio": 0.5 }));
         let read: ScriptWidget = serde_json::from_value(saved).expect("it is read");
         assert_eq!(read.kept, widget.kept);
+    }
+
+    #[test]
+    fn a_yes_counts_for_the_list_first_shown() {
+        let mut card = Card {
+            on: ScriptRunOn::Session,
+            revision: ScriptRevision(1),
+            list: None,
+        };
+        assert_eq!(card.yes_for(CallListId(7)), CallListId(7));
+        assert_eq!(card.yes_for(CallListId(8)), CallListId(7), "the list grew under the person's hand");
     }
 }

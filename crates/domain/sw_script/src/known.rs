@@ -21,6 +21,13 @@ impl TextHash {
     pub fn of(text: &str) -> Self {
         Self(hash(text))
     }
+
+    /// Its first 64 bits, which tell one text from another.
+    #[must_use]
+    pub fn first(self) -> u64 {
+        let [a, b, c, d, e, f, g, h, ..] = self.0;
+        u64::from_be_bytes([a, b, c, d, e, f, g, h])
+    }
 }
 
 /// The texts known on this PC, each as its SHA-256. The app keeps them apart from every project.

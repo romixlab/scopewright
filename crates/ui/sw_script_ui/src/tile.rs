@@ -144,13 +144,13 @@ fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut
     };
     let why = waiting.or_else(|| view.why_no_run(ScriptRunOn::Session));
     if ui.add(ActionButton::new(label, help).primary().disabled_because(why)).clicked() {
-        asks.extend(view.start(ScriptRunOn::Session, view.waits_for_yes()));
+        asks.extend(view.start(ScriptRunOn::Session, None));
     }
     let menu = ui.menu_button(ph::CARET_DOWN, |ui| {
         let why = waiting.or_else(|| view.why_no_run(ScriptRunOn::Demo));
         let help = "Runs it on a demo dongle in a session of its own. No device of yours is touched.";
         if ui.add(ActionButton::new("Try on the demo", help).disabled_because(why)).clicked() {
-            asks.extend(view.start(ScriptRunOn::Demo, false));
+            asks.extend(view.start(ScriptRunOn::Demo, None));
             ui.close();
         }
     });

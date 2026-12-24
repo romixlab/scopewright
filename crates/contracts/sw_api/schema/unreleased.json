@@ -10590,6 +10590,25 @@
       "description": "How the bursts of a series track are found.",
       "title": "BurstsSettings"
     },
+    "CallListId": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740992
+        },
+        {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        }
+      ],
+      "description": "Names one list of the commands a script calls: another text or another list has another one. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+      "x-range": [
+        "0",
+        "18446744073709551615"
+      ],
+      "title": "CallListId"
+    },
     "CaptureError": {
       "oneOf": [
         {
@@ -11123,6 +11142,10 @@
         "seen": {
           "type": "boolean",
           "description": "Whether the person saw this list of commands, or a longer one, and ran the script with it."
+        },
+        "list": {
+          "$ref": "#/$defs/CallListId",
+          "description": "Names this list, for a run by a person who saw it."
         }
       },
       "required": [
@@ -11130,7 +11153,8 @@
         "findings",
         "calls",
         "more",
-        "seen"
+        "seen",
+        "list"
       ],
       "additionalProperties": false,
       "description": "What the check of a script found.",
@@ -17720,15 +17744,21 @@
           "description": "What it runs on."
         },
         "seen": {
-          "type": "boolean",
-          "description": "The person saw the commands `check` lists for this revision. Of an agent it says nothing: its own permissions decide each call."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CallListId"
+            }
+          ],
+          "description": "The list of commands the person saw, as `check` named it: a run whose commands are others by now is refused with `Unseen`. Of an agent it says nothing: its own permissions decide each call."
         }
       },
       "required": [
         "script",
         "revision",
-        "on",
-        "seen"
+        "on"
       ],
       "additionalProperties": false,
       "description": "How to run a script.",

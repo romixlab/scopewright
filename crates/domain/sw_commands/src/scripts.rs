@@ -325,8 +325,9 @@ impl<'a> ScriptsArea<'a> {
         Ok(Ready { session, text, table, trust, language, settings, seen })
     }
 
-    /// Whether the person who starts the script `text` saw what it does, `listed`; refuses while they did not. `None` for
-    /// an agent: it is asked at each call instead, and what it says about the list counts for nothing.
+    /// Whether the person who starts the script `text` saw what it does, `listed`; refuses while they did not. A list
+    /// that changed since they saw it is another one. `None` for an agent: it is asked at each call instead, and what
+    /// it says about the list counts for nothing.
     fn seen(
         &self,
         cx: &CallContext,
@@ -339,7 +340,7 @@ impl<'a> ScriptsArea<'a> {
         }
         let was_seen = locked(&self.process.scripts.texts).saw(session.id, text, &listed);
         let was_seen = was_seen.map_err(CallError::Api)?;
-        let is_seen = spec.seen || was_seen;
+        let is_seen = spec.seen == Some(texts::list_id(&text.text, &listed)) || was_seen;
         if confirm == ConfirmScript::WhenNew && !is_seen {
             return Err(CallError::Api(ScriptsError::Unseen));
         }
@@ -452,11 +453,12 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
             let is_seen = texts.saw(session.id, &text, &listed).map_err(CallError::Api)?;
             (is_seen, texts.new_since(&place, script, &listed))
         };
+        let list = texts::list_id(&text.text, &listed);
         let marks = |call: &Named| check::Marks {
             changed_by: writer_of(&lines, call.at),
             is_new: is_new(&new, call),
         };
-        Ok(check::report(&checked, text.info.revision, is_seen, &marks))
+        Ok(check::report(&checked, text.info.revision, (list, is_seen), &marks))
     }
 
     async fn run(&self, cx: &CallContext, spec: ScriptRunSpec) -> Reply<ScriptRunId> {

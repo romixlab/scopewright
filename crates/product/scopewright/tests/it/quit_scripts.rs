@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::Commands;
 use sw_panel_testkit::Bench;
-use sw_script_api::{NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _};
+use sw_script_api::{CheckReportOwned, NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _};
 use sw_script_rhai::Rhai;
 use sw_session_ui::ASK_DISCARD;
 use sw_settings::ScriptsSettings;
@@ -47,10 +47,10 @@ fn started(text: &str) -> (TestSession, Bench, Harness<'static, Settled>, Script
             text: MaxLen::new(text.to_owned()).expect("a text"),
         };
         let script = served.scripts().create(&cx, script).await?;
-        let revision = served.scripts().get(&cx, script).await?.info.revision;
+        let CheckReportOwned { revision, list, .. } = served.scripts().check(&cx, script).await?;
         served
             .scripts()
-            .run(&cx, ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true })
+            .run(&cx, ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: Some(list) })
             .await
     });
     (session, dongle, h, run.expect("it starts"))

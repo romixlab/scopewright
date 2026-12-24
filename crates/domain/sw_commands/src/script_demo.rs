@@ -369,7 +369,7 @@ mod tests {
             let before = block_on(served.scripts().list(&cx)).expect("readable").len();
             let script = block_on(served.scripts().create(&cx, new(format!("try {before}"), used_as, text))).expect("the script is kept");
             let revision = block_on(served.scripts().get(&cx, script)).expect("it is there").info.revision;
-            ScriptRunSpec { script, revision, on: ScriptRunOn::Demo, seen: false }
+            ScriptRunSpec { script, revision, on: ScriptRunOn::Demo, seen: None }
         }
 
         fn start(&self, spec: ScriptRunSpec) -> Result<ScriptRunId, CallError<ScriptsError>> {

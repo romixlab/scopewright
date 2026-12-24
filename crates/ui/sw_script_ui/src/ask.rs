@@ -293,7 +293,7 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
     use sw_api_types::ActorId;
     use sw_panel_testkit::shows;
-    use sw_script_api::{ScriptErrorOwned, ScriptRevision, TextPlace};
+    use sw_script_api::{CallListId, ScriptErrorOwned, ScriptRevision, TextPlace};
     use ww_api::prelude::MaxLen;
 
     fn call(line: u32, path: Option<&str>, effects: Effects) -> CommandCallOwned {
@@ -317,6 +317,7 @@ mod tests {
             calls: MaxLen::new(calls).expect("few"),
             more: false,
             seen: false,
+            list: CallListId(7),
         }
     }
 

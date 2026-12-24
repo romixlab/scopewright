@@ -16,8 +16,8 @@ use hold::Hold;
 use std::collections::VecDeque;
 use sw_agent::TileId;
 use sw_script_api::{
-    CheckReportOwned, LeftOnOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned,
-    ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptTextOwned, ScriptUse,
+    CallListId, CheckReportOwned, LeftOnOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision,
+    ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptTextOwned, ScriptUse,
 };
 use ww_si::Index;
 use ww_si::units::Line;
@@ -41,8 +41,8 @@ pub(crate) enum ScriptAsk {
         revision: ScriptRevision,
         /// The session's devices or the demo.
         on: ScriptRunOn,
-        /// The person saw the list of its commands.
-        seen: bool,
+        /// The list of its commands the person saw.
+        seen: Option<CallListId>,
     },
     /// Hold a run before its next step, or let it go on.
     Pause {
@@ -360,7 +360,7 @@ impl ScriptView {
     }
 
     /// The asks that run the text shown `on` a session, an edited one saved first.
-    pub(crate) fn start(&self, on: ScriptRunOn, seen: bool) -> Vec<ScriptAsk> {
+    pub(crate) fn start(&self, on: ScriptRunOn, seen: Option<CallListId>) -> Vec<ScriptAsk> {
         let run = ScriptAsk::Run { revision: self.kept.info.revision, on, seen };
         self.save().into_iter().chain([run]).collect()
     }
@@ -503,10 +503,10 @@ pub(crate) mod tests {
     #[test]
     fn a_run_of_an_edited_text_saves_it_first() {
         let mut view = ScriptView::new(kept(4, "a"));
-        assert_eq!(view.start(ScriptRunOn::Session, false).len(), 1);
+        assert_eq!(view.start(ScriptRunOn::Session, None).len(), 1);
         view.text_mut().push('b');
         assert!(matches!(
-            view.start(ScriptRunOn::Demo, false).as_slice(),
+            view.start(ScriptRunOn::Demo, None).as_slice(),
             [ScriptAsk::Save { .. }, ScriptAsk::Run { .. }]
         ));
     }

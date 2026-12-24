@@ -2,7 +2,7 @@
 
 #[cfg(feature = "std")]
 use crate::ScriptErrorOwned;
-use crate::{ScriptError, ScriptId, ScriptRevision, ScriptUse, TextPlace};
+use crate::{CallListId, ScriptError, ScriptId, ScriptRevision, ScriptUse, TextPlace};
 use sw_api_types::{ActorId, PATH_MAX, SessionTime};
 use ww_api::prelude::*;
 use ww_si::units::{Item, Line, Step};
@@ -36,9 +36,9 @@ pub struct ScriptRunSpec {
     pub revision: ScriptRevision,
     /// What it runs on.
     pub on: ScriptRunOn,
-    /// The person saw the commands `check` lists for this revision. Of an agent it says nothing: its own permissions
-    /// decide each call.
-    pub seen: bool,
+    /// The list of commands the person saw, as `check` named it: a run whose commands are others by now is refused with
+    /// `Unseen`. Of an agent it says nothing: its own permissions decide each call.
+    pub seen: Option<CallListId>,
 }
 
 /// What a script runs on.

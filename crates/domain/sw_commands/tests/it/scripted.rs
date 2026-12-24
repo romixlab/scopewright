@@ -639,7 +639,7 @@ async fn first_run(lab: &Lab, script: ScriptId, cx: &CallContext) {
         script,
         revision: ScriptRevision(1),
         on: ScriptRunOn::Session,
-        seen: true,
+        seen: None,
     };
     lab.bench.served.scripts().run(cx, spec).await.expect_err("an analysis is no program");
     a_round().await;

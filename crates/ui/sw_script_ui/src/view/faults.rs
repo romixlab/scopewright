@@ -105,7 +105,7 @@ impl ScriptView {
 mod tests {
     use super::*;
     use crate::view::tests::kept;
-    use sw_script_api::{CheckReportOwned, FindingOwned, ScriptErrorOwned, ScriptRevision, ScriptRunOn};
+    use sw_script_api::{CallListId, CheckReportOwned, FindingOwned, ScriptErrorOwned, ScriptRevision, ScriptRunOn};
     use ww_api::prelude::MaxLen;
 
     /// A script of `text` whose check found an error at each of `lines`; 0 is one without a place.
@@ -124,6 +124,7 @@ mod tests {
             calls: MaxLen::new(Vec::new()).expect("none"),
             more: false,
             seen: true,
+            list: CallListId(7),
         });
         view
     }
