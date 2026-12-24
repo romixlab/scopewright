@@ -1,4 +1,4 @@
-//! A sound card's input as the audio input panel sees it (DEV-20), with no UI: what the card says and reads over
+//! A sound card's input as the Record panel sees it (DEV-20), with no UI: what the card says and reads over
 //! eventfull's `AudioInputApi`, what the panel asks of it, and the phase the panel draws.
 //!
 //! Every value comes from the card's API through the session's commands, so the panel shows and does what an agent or

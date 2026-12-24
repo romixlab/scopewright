@@ -46,7 +46,7 @@ pub use closing::{Closing, ask_to_close, take_closing};
 pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;
 pub use kinds::{
-    AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds,
+    DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds,
 };
 pub use opener::{Opened, Opener};
 pub use panel::{failed_read, following, outcome, show};

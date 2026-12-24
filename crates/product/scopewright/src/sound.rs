@@ -1,0 +1,105 @@
+//! The sound cards of this PC beside the hub's devices (DEV-19), each used and set up as it was before (REC-22).
+
+use eventfull_audio_in::AudioInput;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use sw_commands::Commands;
+use sw_devices::{DefaultRate, HubPort, KeptInput, SOUND_KEY_PREFIX, SoundPort};
+
+/// `hub` with the sound cards' capture endpoints of this PC beside its devices (DEV-19). On Windows each is held in
+/// WASAPI exclusive mode while connected; on Linux a recording takes the card's `hw:` device from PipeWire and gives
+/// it back. Where no backend serves the sound cards (macOS, the web) the port lists none and says why, so the Devices
+/// page and the Record panel show it.
+///
+/// What `commands` remember of each card goes into the port and every change back; a card nobody has set records at
+/// `rate`.
+pub(crate) fn with_sound(hub: Arc<dyn HubPort>, commands: &Commands, rate: &DefaultRate) -> Arc<dyn HubPort> {
+    #[cfg(windows)]
+    let input = eventfull_audio_wasapi::WasapiInput::new();
+    #[cfg(target_os = "linux")]
+    let input = eventfull_audio_alsa::AlsaInput::new().with_application("Scopewright");
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let Some(input) = eventfull_audio_in::NoBackend::here() else {
+        return hub;
+    };
+    let port = SoundPort::new(hub, Arc::new(input)).with_default_rate(rate.clone());
+    Arc::new(remembering(port, commands))
+}
+
+/// `port` with the format and the set-up of each card as `commands` remember them, which hear of every change.
+fn remembering<I>(port: SoundPort<I>, commands: &Commands) -> SoundPort<I>
+where
+    I: AudioInput<Stream: Send> + Send + Sync + 'static,
+    I::Stream: Send + 'static,
+{
+    let (formats, set_ups) = (commands.keeper(), commands.keeper());
+    port.with_formats(of_cards(commands, |kept| kept.format), move |id, format| {
+        let format = *format;
+        formats.change(&key(id), move |kept| kept.format = Some(format));
+    })
+    .with_set_ups(of_cards(commands, |kept| Some(kept.setup)), move |id, setup| {
+        let setup = setup.clone();
+        set_ups.change(&key(id), move |kept| kept.setup = setup.clone());
+    })
+}
+
+/// What `commands` remember of each sound card, as `part` takes it, by the endpoint's id.
+pub(crate) fn of_cards<T>(commands: &Commands, part: impl Fn(KeptInput) -> Option<T>) -> BTreeMap<String, T> {
+    let kept = commands.remembered().into_iter();
+    kept.filter_map(|(key, kept)| Some((key.strip_prefix(SOUND_KEY_PREFIX)?.to_owned(), part(kept)?))).collect()
+}
+
+/// The key of the sound card whose endpoint is `id`.
+pub(crate) fn key(id: &str) -> String {
+    format!("{SOUND_KEY_PREFIX}{id}")
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::{key, remembering};
+    use eventfull_audio_in::{Container, FakeEndpoint, FakeInput, Format, UMC202HD_ID};
+    use futures_lite::future::block_on;
+    use std::sync::Arc;
+    use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
+    use sw_api::sw_devices_api::Hub as _;
+    use sw_audio_in::{Act, Reach};
+    use sw_devices::{FakeHub, SoundPort};
+    use wire_weaver::CallContext;
+    use ww_api::prelude::MaxLen;
+
+    use crate::session::Session;
+
+    /// The role of the card.
+    const ROLE: &str = "audio0";
+
+    /// What the test sets the card to, which is not what a card nobody has set takes.
+    const AT_96K: Format = Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3);
+
+    /// Lists the fake card anew in `session`, as a start of the app does, and connects it.
+    fn start(session: &Session) {
+        let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(FakeInput::new(FakeEndpoint::umc202hd())));
+        session.commands().use_hub(Arc::new(remembering(port, session.commands())));
+        let (api, cx) = (session.commands().caller(), CallContext::local());
+        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+        let card = DeviceKeyOwned(MaxLen::new(key(UMC202HD_ID)).expect("short"));
+        block_on(api.hub().bind(&cx, role.clone(), card)).expect("the card is found");
+        block_on(api.hub().connect(&cx, role)).expect("bound");
+    }
+
+    #[test]
+    fn a_card_starts_with_the_format_set_before() {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let folders = || sw_paths::Folders::under(root.path().to_owned());
+        let before = Session::new("roman", [1; 16]);
+        before.commands().use_folders(folders());
+        start(&before);
+        let set = sw_audio_in::act::act(before.commands().caller(), ROLE.to_owned(), Act::Format(Some(AT_96K)));
+        block_on(set).expect("the card takes it");
+        assert_eq!(before.commands().keeper().of(&key(UMC202HD_ID)).format, Some(AT_96K), "the app heard of it");
+
+        start(&before);
+        let card = block_on(sw_audio_in::read::card(before.commands().caller(), ROLE.to_owned())).expect("reads");
+        let Reach::Up(card) = card else { panic!("the card is connected") };
+        assert_eq!(card.format, Some(AT_96K), "a card listed anew starts with it");
+    }
+}

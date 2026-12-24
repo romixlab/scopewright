@@ -7,7 +7,7 @@ mod graph;
 
 use crate::look::{self, mono, toned};
 use crate::view::{Asked, View};
-use crate::{numbers, place};
+use crate::numbers;
 use egui::{Align, Button, CollapsingHeader, Grid, Layout, Popup, Response, RichText, Ui, WidgetType, vec2};
 use eventfull_audio_in::{ClockFitted, ClockOwned, ClockReadingOwned, CountersOwned, EndpointOwned, Period, TRUSTED_PPM};
 use exact_units::Nanos;
@@ -542,7 +542,7 @@ fn none_other(view: &View, listed: Option<&Place>) -> Option<String> {
     if listed.others().next().is_some() {
         return None;
     }
-    Some(match place::unlisted(view) {
+    Some(match view.unlisted() {
         Some(why) => format!("no sound card is listed: {why}"),
         None => "this computer has no other input. Connect one first.".to_owned(),
     })

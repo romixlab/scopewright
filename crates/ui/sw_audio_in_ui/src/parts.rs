@@ -6,7 +6,7 @@
 
 use crate::gain::Draft;
 use crate::hardware::Knob;
-use crate::system::{self, Opening, Page};
+use crate::system::{self, OPENING_TICK, Opening, Page};
 use crate::view::{Asked, Form, View};
 use crate::{details, gain, hardware, trouble};
 use egui::{Context, Ui};
@@ -30,8 +30,6 @@ use ve_theme::{Tone, UiExt as _};
 const REREAD: Millis<u32> = Millis::new(2_000);
 /// How often the readings are read while a stream runs and the technical details are open.
 const LIVE: Millis<u32> = Millis::new(250);
-/// How often the panel looks whether a settings page opened, while its starter runs.
-const OPENING_TICK: Millis<u32> = Millis::new(100);
 /// How often a probe's running time is drawn again while it runs.
 const PROBING_TICK: Millis<u32> = Millis::new(1_000);
 /// How soon a read that failed is tried again.

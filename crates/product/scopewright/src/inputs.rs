@@ -20,9 +20,9 @@ impl Inputs {
         Self { toasts: TakeToasts::new(api) }
     }
 
-    /// Takes what the cards answered; why a request of the toasts failed.
-    pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<String> {
-        self.toasts.poll(ctx)
+    /// Takes what the cards answered.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context) {
+        self.toasts.poll(ctx);
     }
 
     /// Draws the toasts over the window; the input the person asked for in one.
@@ -40,7 +40,7 @@ pub(crate) fn asked(ctx: &egui::Context) -> Option<SourceRefOwned> {
 }
 
 /// The input of the sound card under `role`; `None` for a name longer than any role has.
-fn sound_input(role: &str) -> Option<SourceRefOwned> {
+pub(crate) fn sound_input(role: &str) -> Option<SourceRefOwned> {
     Some(SourceRefOwned {
         role: RoleOwned(MaxLen::new(role.to_owned()).ok()?),
         path: MaxLen::new(SOUND_PATH.to_owned()).ok()?,

@@ -1,23 +1,19 @@
 //! The toasts of a window: a short notice when something happens in a take while the person looks elsewhere.
 //!
-//! They follow every sound role's take over the card's API, so they show with the panel's tab hidden or closed. One
+//! They follow every sound role's take over the card's API, so they show with the Record panel closed. One
 //! that tells a fault goes after a while; one that tells a recording ended stays until it is closed.
 
 use egui::{Align2, Area, Frame, Id, Margin, Order, RichText, Stroke, Ui, vec2};
 use exact_units::Millis;
 use std::time::Duration;
-use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_audio_in::take::Told;
 use sw_audio_in::watch::{self, Taking, Watch};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
-use ve_basics::calls::im_promise::{Promise, Spec};
+use ve_basics::calls::im_promise::Spec;
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
-use ww_api::prelude::MaxLen;
-
-use crate::widget::AUDIO_INPUT;
 
 /// How often the takes are read while none runs: a recording any client starts is seen within it.
 const REREAD: Millis<u32> = Millis::new(2_000);
@@ -57,8 +53,6 @@ pub struct TakeToasts {
     watch: Watch,
     toasts: Vec<Toast>,
     raised: u64,
-    /// The call that opens a role's panel, until it answers.
-    opening: Option<Promise<Result<(), String>, Failed>>,
 }
 
 impl TakeToasts {
@@ -72,28 +66,13 @@ impl TakeToasts {
             watch: Watch::default(),
             toasts: Vec::new(),
             raised: 0,
-            opening: None,
         }
     }
 
-    /// Takes the reads that came and raises a toast for each thing that happened; never blocks. Why the panel asked for
-    /// with [`Self::open`] did not open, once.
-    pub fn poll(&mut self, ctx: &egui::Context) -> Option<String> {
+    /// Takes the reads that came and raises a toast for each thing that happened; never blocks.
+    pub fn poll(&mut self, ctx: &egui::Context) {
         self.poll_takes(ctx);
         self.expire(ctx);
-        let answer = self.opening.as_mut()?.take()?;
-        self.opening = None;
-        match answer {
-            Ok(Ok(())) => None,
-            Ok(Err(why)) => Some(format!("The input's panel did not open: {why}")),
-            Err(failure) => Some(format!("The input's panel did not open: {failure}")),
-        }
-    }
-
-    /// Opens the panel of `role` in the current layout, as an agent would.
-    pub fn open(&mut self, role: &str) {
-        let role = role.to_owned();
-        self.opening = Some(sw_panels::spawn(&self.api, "audio-input.open", move |api| sw_panels::answered(open(api, role))));
     }
 
     /// Reads the roles and their takes when they are due.
@@ -187,17 +166,6 @@ impl TakeToasts {
     }
 }
 
-/// Opens the panel of `role` through `layouts.open_widget`.
-async fn open(api: sw_api::Caller, role: String) -> Result<(), String> {
-    let long = |what: &str| format!("{what} is too long");
-    let kind = MaxLen::new(AUDIO_INPUT.to_owned()).map_err(|_too_long| long("the kind"))?;
-    let role = RoleOwned(MaxLen::new(role).map_err(|_too_long| long("the role"))?);
-    let path = MaxLen::new(String::new()).map_err(|_too_long| long("the path"))?;
-    let source = Some(WidgetSourceOwned::Device(SourceRefOwned { role, path }));
-    let opened = api.layouts().open_widget(&api.cx(), kind, source, None).await;
-    opened.map(|_widget| ()).map_err(|e| e.to_string())
-}
-
 /// Draws `toast`; a click on its link names its role in `asked`, one on its cross its number in `closed`.
 fn draw(ui: &mut Ui, t: &Tokens, toast: &Toast, asked: &mut Option<String>, closed: &mut Option<u64>) {
     let tone = if toast.told.ended { Tone::Crit } else { Tone::Warn };
@@ -223,7 +191,7 @@ fn draw(ui: &mut Ui, t: &Tokens, toast: &Toast, asked: &mut Option<String>, clos
             ui.muted_label(toast.told.place.as_str());
             let name = format!("Show in {}", toast.role);
             let link = ui.link(name.as_str());
-            let tip = Tip::new(name).text("Shows the panel of this input, with the take and its marks");
+            let tip = Tip::new(name).text("Opens the Record panel at this input; its take lies on the timeline");
             if tip.show(link).clicked() {
                 *asked = Some(toast.role.clone());
                 *closed = Some(toast.number);

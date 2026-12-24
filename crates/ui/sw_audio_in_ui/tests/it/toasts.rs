@@ -23,7 +23,7 @@ fn window(bench: &Bench) -> Harness<'static, Window> {
         asked: None,
     };
     let frame = |window: &mut Window, ui: &mut egui::Ui| {
-        assert_eq!(window.toasts.poll(ui.ctx()), None);
+        window.toasts.poll(ui.ctx());
         window.asked = window.toasts.show(ui.ctx()).or(window.asked.take());
     };
     let mut h = bench.settled(vec2(720.0, 400.0), manual, frame, window);

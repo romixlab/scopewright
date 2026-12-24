@@ -1,4 +1,4 @@
-//! The audio input panel's calls on the real card (DEV-20): the UMC202HD through WASAPI exclusive, read, set to
+//! The calls of the sound card parts on the real card (DEV-20): the UMC202HD through WASAPI exclusive, read, set to
 //! 96 kHz, recorded and stopped through `sw_audio_in` as the panel does, its levels, counters and clock fit read back
 //! while it records. Gain and mute are read only: they must be as they were after the take.
 //!

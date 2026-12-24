@@ -1,4 +1,4 @@
-//! The window: vhrd_egui's app shell (`ve_app`) around the four pages, the Sources tree and the inspector.
+//! The window: vhrd_egui's app shell (`ve_app`) around the four pages, the Record panel and the inspector.
 //!
 //! State comes in three kinds (`vhrd_egui` AGENTS.md): *settings* the user configured (persisted),
 //! *visual* layout state (persisted: the shell keeps each page's tiles and the panels), *transient* caches and
@@ -30,7 +30,7 @@ use ve_theme::topbar::Logo;
 
 use crate::arrange::Arrangements;
 use crate::names::DISPLAY_NAME;
-use crate::pages::{self, Page, SOURCES_TOOL};
+use crate::pages::{self, Page, RECORD_TOOL};
 use crate::pictures::Pictures;
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::reach::Reaching;
@@ -77,12 +77,13 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         )
         .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())
+        .actions([crate::record::action()])
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions())
         .actions(sw_session_ui::open_actions())
         .actions(sw_session_ui::project_actions())
         .slot_panels(true, true)
-        .first_tool(SOURCES_TOOL)
+        .first_tool(RECORD_TOOL)
         // A fresh layout leaves the timeline the room: the left panel on its rail, the right one hidden.
         .panels_shown(Shown::Rail, Shown::Hidden);
     anchored(options)
@@ -236,6 +237,7 @@ impl App {
         let session_given = (layered.settings().session, machine_ram());
         let commands = session.commands().clone();
         start::give_settings(&commands, &layered, &shell);
+        session.use_record_settings(layered.settings().record);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
@@ -359,6 +361,7 @@ impl App {
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
         self.session.commands().use_export_settings(self.layered.settings().exports);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
+        self.session.use_record_settings(self.layered.settings().record);
         start::give_scripts(self.session.commands(), &self.layered);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {

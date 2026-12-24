@@ -114,17 +114,16 @@ fn the_other_pages_say_what_will_appear() {
     }
 }
 
-/// A fresh layout keeps Sources closed; the bottom bar's record button opens the Sources tree with the record controls,
-/// empty without a device.
+/// A fresh layout keeps the Record panel closed; the bottom bar's record button opens it, its header above the word of an
+/// empty list without a device.
 #[test]
-fn a_fresh_layout_opens_the_sources_tool() {
+fn a_fresh_layout_opens_the_record_panel_from_the_bar() {
     let mut h = app();
     h.run_steps(4);
-    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "the panel on its rail");
+    assert!(h.query_by_label(sw_record_ui::NO_INPUT).is_none(), "the panel on its rail");
     crate::ui::record_button(&h).click();
     h.run_steps(4);
-    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
-    h.get_by_label(sw_session_ui::RECORD);
+    h.get_by_label(sw_record_ui::NO_INPUT);
     assert_alone(&h, Page::Timeline);
 }
 
@@ -157,29 +156,29 @@ fn on(h: &Harness<'_, Settled>, label: &str) -> bool {
     crate::ui::rail_button(h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 
-/// A page leaves the open Sources tool open, the tool leaves the page shown and has no icon on the rail, and a second
+/// A page leaves the open Record panel open, the tool leaves the page shown and has no icon on the rail, and a second
 /// press of the record button closes it.
 #[test]
 fn a_page_leaves_the_tool_and_a_tool_the_page() {
     let mut h = app();
     crate::ui::record_button(&h).click();
     h.run_steps(4);
-    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
+    h.get_by_label(sw_record_ui::NO_INPUT);
     crate::ui::rail_button(&h, Page::Devices.title()).click();
     h.run_steps(4);
     assert_alone(&h, Page::Devices);
-    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
+    h.get_by_label(sw_record_ui::NO_INPUT);
     assert!(on(&h, Page::Devices.title()));
     assert!(!on(&h, Page::Timeline.title()));
-    let icon = h.query_by_role_and_label(egui::accesskit::Role::Button, sw_session_ui::SOURCES_TITLE);
-    assert!(icon.is_none(), "Sources has no icon on the rail");
+    let icon = h.query_by_role_and_label(egui::accesskit::Role::Button, sw_record_ui::RECORD_TITLE);
+    assert!(icon.is_none(), "the panel has no icon on the rail");
     crate::ui::record_button(&h).click();
     h.run_steps(4);
-    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "a second press closes the tool");
+    assert!(h.query_by_label(sw_record_ui::NO_INPUT).is_none(), "a second press closes the tool");
     assert_alone(&h, Page::Devices);
 }
 
-/// A layout saved with the Sources tool open opens it again, and one saved with every tool closed keeps them
+/// A layout saved with the Record panel open opens it again, and one saved with every tool closed keeps them
 /// closed.
 #[test]
 fn a_saved_layout_keeps_its_open_tool() {
@@ -191,7 +190,7 @@ fn a_saved_layout_keeps_its_open_tool() {
     let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
     let mut h = crate::ui::app_saved(Some(storage));
     h.run_steps(8);
-    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
+    h.get_by_label(sw_record_ui::NO_INPUT);
 
     crate::ui::record_button(&h).click();
     h.run_steps(4);
@@ -200,7 +199,7 @@ fn a_saved_layout_keeps_its_open_tool() {
     let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
     let mut h = crate::ui::app_saved(Some(storage));
     h.run_steps(8);
-    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "no tool opens by itself");
+    assert!(h.query_by_label(sw_record_ui::NO_INPUT).is_none(), "no tool opens by itself");
     assert_alone(&h, Page::Timeline);
 }
 
@@ -240,7 +239,7 @@ fn page_snapshots() {
     h.state_mut().show_page(Page::Timeline);
     crate::ui::record_button(&h).click();
     h.run_steps(8);
-    crate::picture::picture(&mut h, "sources_tool");
+    crate::picture::picture(&mut h, "record_panel");
 }
 
 /// A layout saved on the Session page, the Timeline page's name before, opens on the Timeline page.

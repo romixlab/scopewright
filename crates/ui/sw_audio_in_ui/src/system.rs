@@ -1,6 +1,12 @@
 //! The system's settings pages a notice points to: the sound settings for a gain, a mute or a turned-off endpoint, the
 //! microphone privacy setting for a denied or unreadable consent. Native builds open them; a browser cannot.
 
+use exact_units::Millis;
+use std::sync::mpsc::TryRecvError;
+
+/// How often an opening is looked at until its starter ends.
+pub(crate) const OPENING_TICK: Millis<u32> = Millis::new(100);
+
 /// A settings page of the system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -72,6 +78,40 @@ pub(crate) fn open(page: Page) -> Result<Opening, std::io::Error> {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn open(_page: Page) -> Result<Opening, std::io::Error> {
     Err(std::io::Error::other(cannot_open(None).unwrap_or_default()))
+}
+
+/// The system's settings page opened outside a card's own part, such as from an empty list of inputs.
+#[derive(Default)]
+pub struct SettingsPage {
+    opening: Option<Opening>,
+    /// Why the last one did not open, until it is told.
+    failed: Option<String>,
+}
+
+impl SettingsPage {
+    /// Opens the microphone privacy setting of this PC.
+    pub fn open_privacy(&mut self) {
+        match open(Page::Privacy) {
+            Ok(opening) => self.opening = Some(opening),
+            Err(why) => self.failed = Some(why.to_string()),
+        }
+    }
+
+    /// Takes what the opening came to; why it failed, once.
+    pub fn poll(&mut self, ctx: &egui::Context) -> Option<String> {
+        if let Some(opening) = &self.opening {
+            match opening.try_recv() {
+                Ok(came) => self.failed = came.err(),
+                Err(TryRecvError::Empty) => {
+                    ctx.request_repaint_after(OPENING_TICK.into());
+                    return None;
+                }
+                Err(TryRecvError::Disconnected) => self.failed = Some("its thread ended without a word".to_owned()),
+            }
+            self.opening = None;
+        }
+        self.failed.take().map(|why| format!("The microphone privacy setting did not open: {why}"))
+    }
 }
 
 #[cfg(test)]

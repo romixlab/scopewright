@@ -1,37 +1,26 @@
-//! The audio input panel: one sound card's input, bound to a role, as the view of eventfull's `AudioInputApi`.
+//! What a sound card adds to the Record panel (REC-9 to REC-12), and the toasts over its takes.
 //!
-//! The [`AudioInPanel`] reads the card of its role and, while it records, its levels, counters and clock, all over the
-//! session's commands through the gate (crate `sw_audio_in`), so an agent sees and does the same. It draws them in
-//! five folds, after the design of 20 Dec 2026: the input, the probe, the recording settings, the recording and the
-//! notices. Its settings, gain, mute, probe, Record and Stop go back as calls. [`draw`] draws a [View] alone, for a
-//! picture of each state. The [`AudioInWidget`] puts the panel in a tab, opened from the device view as the dedicated
-//! view of `AudioInputApi`. The [`TakeToasts`] are a window's: they tell of every input's take, its panel open or not.
+//! [`SoundParts`] is the panel's part for the sources that are sound cards: the gain, the mute and what stands on the
+//! device itself in Set up, the technical details, and a line for each thing that harms a recording. It reads the card
+//! of each role over the session's commands through the gate (crate `sw_audio_in`), so an agent sees and does the same,
+//! and sends each change back as a call. The [`TakeToasts`] are a window's: they tell of every input's take, the panel
+//! open or not. [`SettingsPage`] opens the system's settings page a blocked microphone needs.
+//!
+//! The audio input panel this crate held before is gone; [`old_tile_role`] finds its tile in a saved layout.
 
 mod details;
 mod gain;
 mod hardware;
-mod header;
-mod input;
 mod look;
-mod meters;
-mod notices;
 mod numbers;
-mod panel;
 mod parts;
-mod place;
-mod probe;
-mod recording;
-mod settings;
 mod system;
-mod take;
 mod toasts;
 mod trouble;
 mod view;
 mod widget;
 
-pub use panel::AudioInPanel;
 pub use parts::SoundParts;
-pub use system::Page;
+pub use system::SettingsPage;
 pub use toasts::TakeToasts;
-pub use view::{Asked, Form, View, draw};
-pub use widget::{AUDIO_INPUT, AUDIO_INPUT_CRATE, AUDIO_INPUT_TRAIT, AudioInWidget, is_input_of, was_drawn};
+pub use widget::old_tile_role;

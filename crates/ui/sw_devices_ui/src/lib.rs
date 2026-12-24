@@ -27,6 +27,7 @@ use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
+pub use sound::take_record;
 pub use sw_panels::Api;
 pub use widget::{DEVICES_INFO, DevicesWidget, is_devices};
 

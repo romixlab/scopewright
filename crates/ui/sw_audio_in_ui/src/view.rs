@@ -1,14 +1,10 @@
-//! What the panel draws, all of it read over the card's API, and the one frame that draws it: the header, then the
-//! input, probe, recording settings, recording and notices folds.
+//! What the parts of a sound card draw from, all of it read over the card's API, and what the person asks for in them.
 
 use crate::system::Page;
-use crate::{header, input, notices, place, probe, recording, settings};
-use egui::Ui;
 use eventfull_audio_in::{Format, Period, SetupOwned};
 use sw_audio_in::meter::Bars;
 use sw_audio_in::place::Place;
-use sw_audio_in::{Act, Card, Phase, Reach, Readings};
-use ve_theme::{Tip, Tone, UiExt as _};
+use sw_audio_in::{Act, Card, Reach, Readings};
 
 /// Everything the panel shows of the card of one role.
 #[derive(Debug, Clone, Default)]
@@ -42,14 +38,9 @@ impl View {
         }
     }
 
-    /// Where the card stands now.
-    pub fn phase(&self) -> Phase {
-        let absent = Reach::Absent;
-        let reach = match &self.reached {
-            Some(Ok(reach)) => reach,
-            _ => &absent,
-        };
-        Phase::of(reach, self.readings.as_ref(), self.probing.is_some())
+    /// Why the hub lists no sound card of this PC; `None` while it lists them or its list is not read.
+    pub(crate) fn unlisted(&self) -> Option<&str> {
+        self.place.as_ref()?.as_ref().ok()?.unlisted.as_deref()
     }
 }
 
@@ -104,57 +95,4 @@ pub enum Asked {
     Act(Act),
     /// A settings page of the system.
     Open(Page),
-}
-
-/// Draws `view` with the settings in `form`; what the person asked for, if anything.
-pub fn draw(ui: &mut Ui, view: &View, form: &mut Form) -> Option<Asked> {
-    match &view.reached {
-        None => {
-            ui.muted_label(format!("Reaching {}…", view.role));
-            return None;
-        }
-        Some(Err(why)) => {
-            ve_theme::props::notice(ui, Tone::Crit, format!("{} cannot be reached: {why}", view.role));
-            return None;
-        }
-        Some(Ok(_)) => {}
-    }
-    let mut asked = None;
-    let phase = view.phase();
-    let shown = view.card().or(view.seen.as_ref());
-    let rows = notices::rows(view);
-    header::header(ui, view, shown, (phase, &rows), &mut asked);
-    ui.separator();
-    let width = ui.available_width() - ui.spacing().scroll.allocated_width();
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.set_max_width(width);
-        let Some(card) = shown else {
-            nobody(ui, view, &mut asked);
-            recording::fold(ui, view, phase, &mut asked);
-            return;
-        };
-        let live = phase == Phase::Recording || phase == Phase::Stopped;
-        input::fold(ui, view, card, live, &mut asked);
-        probe::fold(ui, view, card, phase, &mut asked);
-        settings::fold(ui, view, card, form, phase, &mut asked);
-        recording::fold(ui, view, phase, &mut asked);
-        notices::fold(ui, &rows, phase, &mut asked);
-        sw_panels::outcome(ui, view.last.as_ref());
-    });
-    asked
-}
-
-/// What the panel says of a role that never had its device while it showed; where no sound card is listed at all,
-/// why.
-fn nobody(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
-    let role = &view.role;
-    if let Some(why) = place::unlisted(view) {
-        ve_theme::props::notice(ui, Tone::Warn, format!("No sound card is listed: {why}."));
-    }
-    Tip::new("No sound card")
-        .text(format!(
-            "No device is connected as {role}: bind one from the Devices tool or here, and the panel shows it once it is there"
-        ))
-        .show(ui.label("No sound card connected."));
-    place::bind(ui, view, asked);
 }

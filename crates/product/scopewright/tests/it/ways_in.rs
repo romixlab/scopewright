@@ -208,7 +208,6 @@ fn record_on_a_closed_card_connects_it_and_opens_the_panel_at_its_input() {
     until(&mut h, "the card's input shows in the panel", |h| is_open(h) && unfolded(h, CARD) == Some(true));
     assert!(!records(&h), "Record on the card starts nothing");
     assert_eq!(h.state().page(), page, "the page stays");
-    assert!(!sw_audio_in_ui::was_drawn(&h.ctx, CARD), "no other view of the card opens");
 }
 
 #[test]

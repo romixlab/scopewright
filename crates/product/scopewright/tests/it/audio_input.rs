@@ -1,12 +1,11 @@
-//! A sound card connected on the Devices page (DEV-19) opens its audio input panel (DEV-20), the dedicated view of
-//! its API's root trait, and the panel's Record and Stop put a take on the timeline. The card is eventfull's fake
-//! UMC202HD, listed as any backend lists one.
+//! A sound card connected from the Devices page (DEV-19) records from the Record panel (REC-21): its Record and Stop put
+//! a take on the timeline. The card is eventfull's fake UMC202HD, listed as any backend lists one.
 
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use eventfull_audio_in::{FakeEndpoint, FakeInput};
 use futures_lite::future::block_on;
 use scopewright::pages::Page;
@@ -70,12 +69,6 @@ fn click(h: &mut Harness<'static, Settled>, label: &str) {
     h.run_steps(6);
 }
 
-/// The role the Devices page gave the card, as its role field shows it.
-fn role_of_the_card(h: &Harness<'static, Settled>) -> String {
-    let field = h.get_by_label_contains("Role of ");
-    field.accesskit_node().value().expect("the role field holds the role").clone()
-}
-
 /// Whether the take's run joined a tape and a track of the timeline shows it.
 fn take_on_a_track(session: &TestSession) -> bool {
     let tapes = block_on(session.served().session().tapes().list(&CallContext::local())).expect("the tapes");
@@ -84,26 +77,21 @@ fn take_on_a_track(session: &TestSession) -> bool {
 }
 
 #[test]
-fn a_connected_sound_card_opens_its_panel_which_records_a_take_onto_the_timeline() {
+fn a_sound_card_records_a_take_onto_the_timeline_from_the_record_panel() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let session = session(&root);
     let mut h = app_on(session.clone());
     h.state_mut().show_page(Page::Devices);
     until(&mut h, "the card listed", |h| h.query_by_label("Sound cards (1)").is_some());
-    h.get_by_label("UMC202HD 192k");
-    let role = role_of_the_card(&h);
-    assert!(on(&h, "Audio input"), "the card's row offers its panel");
     assert!(on(&h, "Open API"), "the generic view stays a click away");
-
-    click(&mut h, "Connect");
-    until(&mut h, "the panel drawn", |h| sw_audio_in_ui::was_drawn(&h.ctx, &role));
-
-    h.get_by_label("Format").click();
-    h.run_steps(6);
-    let format = FakeEndpoint::umc202hd().formats.get(3).map(sw_audio_in::words::format).expect("a fourth format");
-    click(&mut h, &format);
-    assert!(!take_on_a_track(&session), "no take before Record");
     click(&mut h, "Record");
-    click(&mut h, "Stop");
+    until(&mut h, "the panel opens", |h| h.query_by_label("Hide Record").is_some());
+    // the Devices page has a Record of its own
+    h.state_mut().show_page(Page::Timeline);
+    h.run_steps(4);
+
+    assert!(!take_on_a_track(&session), "no take before Record");
+    click(&mut h, sw_record_ui::RECORD);
+    click(&mut h, sw_record_ui::STOP);
     until(&mut h, "the take's run on a track", |_| take_on_a_track(&session));
 }

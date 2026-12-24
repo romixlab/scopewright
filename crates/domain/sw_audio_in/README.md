@@ -1,6 +1,6 @@
 # sw_audio_in
 
-A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of
+A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of
 it, its phase.
 
 Layer `domain`, no UI (DEV-20). Every value comes from the card's `AudioInputApi` through the session's commands and

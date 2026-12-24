@@ -109,7 +109,7 @@ pub use app_bar::{AppBar, app_bar};
 pub use demo::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
-pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
+pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
 pub use looked::{Look, Looked, look_at, looked};
@@ -400,7 +400,7 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        let lanes = ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone()));
+        let lanes = lane_entries::offered_again(commands.clone(), ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         (Some(lanes), Some(spans))
     }
 

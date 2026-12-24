@@ -288,8 +288,8 @@ pub fn rail_button<'h>(h: &'h Harness<'_, Settled>, label: &'h str) -> egui_kitt
 
 /// The bottom bar's record button, whether something records or not.
 pub fn record_button<'h>(h: &'h Harness<'_, Settled>) -> egui_kittest::Node<'h> {
-    let button = h.query_by_label("Record: Sources");
-    button.or_else(|| h.query_by_label("Recording: Sources")).expect("the record button")
+    let button = h.query_by_label(sw_timeline_ui::RECORD);
+    button.or_else(|| h.query_by_label(sw_timeline_ui::RECORDING)).expect("the record button")
 }
 
 /// The checkbox of the first switch on the settings page shown.
