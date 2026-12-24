@@ -9,7 +9,7 @@ fn analyse(input, settings) {
     let duty = track("duty cycle", "%");
     if input.start == () { return; }
 
-    let level = q(settings.level).value();
+    let level = q(settings.level).number;
     // A period goes from one rising edge to the next, with a falling one between them.
     let rose = ();
     let fell = ();
@@ -22,7 +22,7 @@ fn analyse(input, settings) {
             from = edge.at;
             if !edge.rising { fell = edge.at; continue; }
             if rose != () && fell != () {
-                duty.put(rose, 100.0 * (fell - rose).value() / (edge.at - rose).value());
+                duty.put(rose, 100.0 * (fell - rose).number / (edge.at - rose).number);
             }
             rose = edge.at;
             fell = ();

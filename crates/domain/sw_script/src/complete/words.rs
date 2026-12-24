@@ -38,7 +38,7 @@ const DECODER: Option<ScriptUse> = Some(ScriptUse::Decoder);
 const INPUT: After = After::Name("input");
 
 /// The functions and properties `sw_script_rhai` gives a script.
-const WORDS: [Word; 58] = [
+const WORDS: [Word; 59] = [
     word(None, After::Nothing, "q", "(text)", "A number with its unit: q(\"3.3 V\")."),
     word(None, After::Nothing, "print", "(value)", "Writes a line to the output."),
     word(None, After::Nothing, "xor", "(data)", "The bytes of a text, or bytes, combined by exclusive or."),
@@ -82,7 +82,8 @@ const WORDS: [Word; 58] = [
     word(None, After::Variable, "bits", "(at, from, width)", "The number in some bits of bytes."),
     word(None, After::Variable, "cobs_decode", "()", "The data of a COBS frame, () when it is broken."),
     word(None, After::Variable, "slip_decode", "()", "The data of a SLIP frame, () when it is broken."),
-    word(None, After::Variable, "value", "(unit)", "The number of a quantity, in a unit when one is given."),
+    word(None, After::Variable, "value", "(unit)", "The number of a quantity in another unit, such as `mV`."),
+    word(None, After::Variable, "number", "", "The number of a quantity in its own unit."),
     word(None, After::Variable, "unit", "()", "The symbol of a quantity's unit."),
     word(None, After::Variable, "u8", "(at)", "The byte at a place as a whole number without a sign."),
     word(None, After::Variable, "i8", "(at)", "The byte at a place as a whole number with a sign."),

@@ -51,7 +51,7 @@ timeline: a time plus or minus a duration is a time, and two times subtract to a
 
 ```rust
 let volts = q("3.3 V");
-let number = volts.value("mV");               // 3300.0, a plain number
+let number = volts.value("mV");               // 3300.0, a plain number; `volts.number` is 3.3, in its own unit
 if volts + q("5 mV") > q("3 V") { print(`${volts * q("20 mA")} at ${volts}, or ${number}`); }   // 66 mW at 3.3 V, or ..
 ```
 
@@ -94,12 +94,12 @@ fn analyse(input, settings) {
     let rose = (); let from = input.start; let to = from;
     while to <= input.end {
         to = to + q("100 ms");                // one call of `edges` gives at most 5,000 crossings
-        for edge in input.edges(from, to, q(settings.level).value()) {
+        for edge in input.edges(from, to, q(settings.level).number) {
             from = edge.at;                   // the next call goes on here, so none is lost between two
             if edge.rising { rose = edge.at; continue; }
             if rose == () { continue; }
             let width = edge.at - rose;
-            widths.put(rose, width.value());
+            widths.put(rose, width.number);
             if width > q(settings.longest) { long.item(rose, edge.at, "long", #{ width: width, ok: false }); }
         }
     }

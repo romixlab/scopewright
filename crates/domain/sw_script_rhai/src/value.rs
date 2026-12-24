@@ -297,7 +297,12 @@ fn quantities(engine: &mut Engine) {
     engine.register_fn("q", |quantity: Q| quantity);
     engine.register_fn("to_string", |quantity: &mut Q| written(quantity));
     engine.register_fn("to_debug", |quantity: &mut Q| written(quantity));
-    engine.register_fn("value", |quantity: &mut Q| at_call(number_of(quantity)));
+    engine.register_get("number", |quantity: &mut Q| at_call(number_of(quantity)));
+    for name in ["float", "to_float"] {
+        engine.register_fn(name, |_: Q| {
+            at_call::<FLOAT>(Err("a quantity is no float: use q.number, or q.value(\"mV\") for another unit".to_owned()))
+        });
+    }
     engine.register_fn("value", |quantity: &mut Q, unit: ImmutableString| at_call(number_in(quantity, &unit)));
     engine.register_fn("unit", |quantity: &mut Q| quantity.symbol());
     engine.register_fn("+", |a: Q, b: Q| at_call(sum(&a, &b, false)));
