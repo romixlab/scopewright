@@ -2,7 +2,7 @@
 
 use super::CallFailed;
 use super::units::{count_symbol, plain_number, sent, unit_and_symbol, with_unit};
-use crate::decimal::{Decimal, kind_of, widened, written};
+use crate::decimal::{Decimal, NANO, kind_of, widened, written};
 use crate::host::Args;
 use crate::value::{DEPTH_MAX, Value};
 use serde_json::{Map, Value as Json};
@@ -14,8 +14,6 @@ use ww_si::ww_numeric::{NumericAnyTypeOwned, NumericBaseType, NumericValue};
 
 /// The origin of a [SessionTime] in a model.
 const SESSION_ZERO: &str = "SessionZero";
-/// The power of ten of a nanosecond.
-const NANO: i32 = -9;
 /// Longest text of a script an error repeats, in letters.
 pub(super) const TOLD_MAX: usize = 40;
 /// Longest text of the codec an error repeats, in letters: it may hold a text of the script.
@@ -400,6 +398,17 @@ mod tests {
         ];
         for (ty, value) in &table {
             assert_eq!(there_and_back(model, ty, value), *value, "{ty:?}");
+        }
+    }
+
+    #[test]
+    fn a_length_of_time_in_any_prefix_stands_for_a_time_of_the_session() {
+        let table = fake_table();
+        let (model, cursor) = command(&table, "view.set_cursor");
+        let time = &cursor.get(1).expect("the time").ty;
+        for text in ["5 ms", "0.005 s", "5000 µs", "5000000 ns"] {
+            let at = Value::Time(SessionTime::new(SessionSpan::new(5_000_000)));
+            assert_eq!(there_and_back(model, time, &quantity(text)), at, "{text}");
         }
     }
 

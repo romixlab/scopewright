@@ -8,6 +8,8 @@ use ww_si::ww_numeric::NumericValue;
 
 /// The prefixes a fraction is made whole with, the largest first.
 const SMALLER: [Prefix; 4] = [Prefix::Milli, Prefix::Micro, Prefix::Nano, Prefix::Pico];
+/// The power of ten of a nanosecond.
+pub const NANO: i32 = -9;
 /// The prefixes a person writes a quantity with.
 const WRITTEN: [Prefix; 9] = [
     Prefix::Pico,
@@ -153,9 +155,16 @@ impl Decimal {
 fn printed(value: f64) -> String {
     let text = value.to_string();
     match text.parse::<f32>() {
-        Ok(single) if single.is_finite() && f64::from(single) == value => single.to_string(),
+        // the shortest text of a large whole f32 is another whole number
+        Ok(single) if value.fract() != 0.0 && f64::from(single) == value => single.to_string(),
         _ => text,
     }
+}
+
+/// `value`, read from an f32, as the number a person wrote: 3.3 for the f32 nearest to it.
+#[must_use]
+pub fn shortest(value: f64) -> f64 {
+    printed(value).parse().unwrap_or(value)
 }
 
 /// What a product or a quotient of quantities is.
@@ -301,7 +310,8 @@ fn ratio(magnitude: Magnitude) -> Option<(Decimal, Decimal)> {
 }
 
 /// `quantity` as an exact number of `unit`, which measures the same.
-fn in_unit(quantity: &DynQuantity, unit: &DynUnit) -> Option<Decimal> {
+#[must_use]
+pub fn in_unit(quantity: &DynQuantity, unit: &DynUnit) -> Option<Decimal> {
     // a prefix that is no power of ten, such as `Ki`
     let own = match Decimal::of(quantity) {
         Some(own) => own,
@@ -467,6 +477,12 @@ mod tests {
 
     fn quantity(text: &str) -> DynQuantity {
         parse_quantity(text, None).expect("a quantity")
+    }
+
+    #[test]
+    fn a_large_whole_float_keeps_its_digits() {
+        assert_eq!(printed(1_073_741_824.0), "1073741824", "an f32 prints it as 1073741800");
+        assert_eq!(printed(f64::from(3.3_f32)), "3.3");
     }
 
     fn sent_as(text: &str) -> String {

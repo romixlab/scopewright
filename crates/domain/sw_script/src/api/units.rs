@@ -1,10 +1,12 @@
 //! Numbers without a unit: which types take one, and what a script is told where a quantity needs its unit.
 
 use super::convert::{Place, TOLD_MAX, bare, is_time};
+use crate::decimal::{Decimal, NANO};
 use crate::value::{DEPTH_MAX, Value};
 use serde_json::Value as Json;
+use sw_api_types::{SessionSpan, SessionTime};
 use ww_json::Step;
-use ww_quantity::{DynPrefix, DynUnit, coded_of, count_of, fixed_of, unit_of};
+use ww_quantity::{DynPrefix, DynQuantity, DynUnit, coded_of, count_of, fixed_of, unit_of};
 use ww_self::{ApiBundleOwned, TypeOwned};
 
 /// The units of an angle and of a level: bases of their own as those of counts are, but they measure.
@@ -21,11 +23,21 @@ pub(super) fn sent<'m>(model: &'m ApiBundleOwned, value: &Value, place: Option<P
             Json::Object(fields.collect())
         }
         Value::List(values) => values.iter().enumerate().map(|(index, value)| inner(value, &Step::Index(index))).collect(),
+        Value::Quantity(length) if place.ty().and_then(|ty| bare(ty, model)).is_some_and(|ty| is_time(ty, model)) => {
+            time_after(length).map_or_else(|| value.to_json(), |at| Value::Time(at).to_json())
+        }
         value => match plain_number(value).zip(place.ty().and_then(|ty| count_symbol(model, ty))) {
             Some((number, symbol)) => Json::from(format!("{number} {symbol}")),
             None => value.to_json(),
         },
     }
+}
+
+/// The time `length` after the session's start, as `5 ms`; `None` for one in another unit than seconds, and for a part of
+/// a nanosecond.
+fn time_after(length: &DynQuantity) -> Option<SessionTime> {
+    let nanos = (length.unit.symbol() == "s").then(|| Decimal::of(length)?.at(NANO)).flatten()?;
+    Some(SessionTime::new(SessionSpan::new(i64::try_from(nanos).ok()?)))
 }
 
 /// `value` as text when it is a number without a unit; one of many digits is a text in a script.

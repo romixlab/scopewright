@@ -51,7 +51,7 @@ impl Value {
                 Json::Object(fields)
             }
             Self::Quantity(quantity) => Json::from(crate::decimal::sent(quantity)),
-            Self::Time(at) => Json::from(format!("{} ns", at.raw())),
+            Self::Time(at) => Json::from(sent_time(*at)),
         }
     }
 
@@ -74,9 +74,39 @@ impl Value {
     }
 }
 
+/// The nanoseconds of a second.
+const SECOND: u64 = 1_000_000_000;
+
+/// `at` as the timeline shows it: seconds from the session's start, exact.
+#[must_use]
+pub fn time_text(at: SessionTime) -> String {
+    format!("{} s", seconds(at))
+}
+
+fn seconds(at: SessionTime) -> String {
+    let nanos = at.raw().unsigned_abs();
+    let sign = if at.raw() < 0 { "-" } else { "" };
+    let part = format!("{:09}", nanos % SECOND);
+    let part = part.trim_end_matches('0');
+    let point = if part.is_empty() { "" } else { "." };
+    format!("{sign}{}{point}{part}", nanos / SECOND)
+}
+
+/// `at` as text for a command.
+///
+/// The codec reads a fraction as a float, which does not hold each nanosecond of a time past 97 days. Such a time goes
+/// out in ns, which the codec refuses: a time is never sent as another one.
+// TODO(SCR-1): ns alone, once ww_quantity's `parse_point_in` reads a prefix before the `s` of a point
+fn sent_time(at: SessionTime) -> String {
+    let text = seconds(at);
+    let is_exact = !text.contains('.') || text.parse::<f64>().is_ok_and(|value| value.to_string() == text);
+    if is_exact { time_text(at) } else { format!("{} ns", at.raw()) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_api_types::SessionSpan;
     use ww_quantity::parse_quantity;
 
     #[test]
@@ -84,6 +114,17 @@ mod tests {
         let volts = parse_quantity("3.3 V", None).expect("a quantity");
         let value = Value::Map(vec![("level".to_owned(), Value::Quantity(volts))]);
         assert_eq!(value.to_json(), serde_json::json!({ "level": "3300 mV" }));
+    }
+
+    #[test]
+    fn a_time_goes_out_in_seconds_to_the_nanosecond_or_not_at_all() {
+        let sent = |nanos: i64| sent_time(SessionTime::new(SessionSpan::new(nanos)));
+        assert_eq!(sent(1_500_000_001), "1.500000001 s");
+        assert_eq!(sent(-20), "-0.00000002 s");
+        assert_eq!(sent(0), "0 s");
+        assert_eq!(sent(4_000_000_123_456_789), "4000000.123456789 s", "46 days");
+        assert_eq!(sent(9_000_000_000_000_000_000), "9000000000 s", "whole seconds have no limit");
+        assert_eq!(sent(i64::MAX), "9223372036854775807 ns", "no float holds it");
     }
 
     #[test]
