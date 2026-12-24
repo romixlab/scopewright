@@ -6,13 +6,14 @@ use crate::session::name;
 use crate::{AGENT, Bench};
 use sw_actors_api::{Actors as _, ActorsError};
 use sw_api::Scopewright as _;
-use sw_api_types::{AnswerOwned, Authority, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, MarkerKind, OutcomeOwned};
+use sw_api_types::{AnswerOwned, Authority, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, MarkerKind, OutcomeOwned, TapeId};
 use sw_commands::SESSION;
 use sw_devices_api::Hub as _;
 use sw_fake_device::{vbus_cycle_args, vbus_cycle_path};
-use sw_session_api::Session as _;
+use sw_session_api::{Project as _, Session as _, SessionError, Tapes as _};
 use sw_view_api::View as _;
 use tokio::task::JoinHandle;
+use wire_weaver::authorize::{Access, Authorize as _, Place, Resource, Step, Verdict};
 use wire_weaver::call::{CallError, Error, ErrorKind};
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::MaxLen;
@@ -223,4 +224,64 @@ async fn a_call_whose_arguments_cannot_be_read_can_only_be_refused() {
         .await
         .expect("refused");
     denied(call).await;
+}
+
+/// The gate lets the agent's call at `path` run in the project it is on.
+fn let_run(bench: &Bench, path: &[&'static str]) {
+    let steps: Vec<_> = path.iter().map(|ident| Step::new(ident, 0, None, Effects::DESTRUCTIVE, None)).collect();
+    let place = Place::Absolute(Vec::new());
+    let resource = Resource::new(Access::Call, &place, None, false, Some(&steps), None);
+    let verdict = bench.served.hook().check(&Bench::agent(), &resource);
+    assert!(matches!(verdict, Verdict::Allow), "{path:?}: {verdict:?}");
+}
+
+/// `answer` refuses the call because its caller is on another session.
+fn moved(answer: Result<(), CallError<SessionError>>) {
+    let error = answer.expect_err("it does not run");
+    assert!(error.to_string().contains("another session"), "{error}");
+}
+
+/// Each call is let run in the agent's own project; before it runs, the agent is on the person's.
+#[tokio::test(start_paused = true)]
+async fn a_command_let_run_in_one_project_does_not_run_in_another() {
+    let bench = Bench::new();
+    second_session(&bench).await;
+    let (person, agent) = (Bench::person(), Bench::agent());
+    let spec = GrantSpecOwned {
+        actor: Bench::agent_id(),
+        device: DeviceMatchOwned::App,
+        effects: Effects::DESTRUCTIVE | Effects::EDIT,
+        ends: GrantEnd::SessionEnd,
+    };
+    bench.served.actors().grant(&person, spec).await.expect("the person grants");
+    let session = bench.served.session();
+    let own = session.new(&agent, name("scratch")).await.expect("room for one more");
+    // An untouched project would close once the agent leaves it.
+    let at = crate::edits::time(10);
+    bench
+        .served
+        .view()
+        .mark(&agent, at, crate::edits::text("mine"), MarkerKind::Note)
+        .await
+        .expect("put");
+    let open = session.list(&person).await.expect("listed").len();
+    let run = bench.commands.session();
+
+    let_run(&bench, &["session", "project", "discard_and_close"]);
+    session.attach(&agent, SESSION).await.expect("open");
+    moved(run.project().discard_and_close(&agent).await);
+
+    session.attach(&agent, own).await.expect("open");
+    let_run(&bench, &["session", "project", "close"]);
+    session.attach(&agent, SESSION).await.expect("open");
+    moved(run.project().close(&agent).await);
+
+    session.attach(&agent, own).await.expect("open");
+    let_run(&bench, &["session", "tapes", "remove"]);
+    session.attach(&agent, SESSION).await.expect("open");
+    moved(run.tapes().remove(&agent, TapeId(1)).await);
+    assert_eq!(session.list(&person).await.expect("listed").len(), open, "none closed");
+
+    session.attach(&agent, own).await.expect("open");
+    session.project().discard_and_close(&agent).await.expect("its own, where it was let run");
 }
