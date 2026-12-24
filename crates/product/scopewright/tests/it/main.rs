@@ -6,6 +6,8 @@ mod agents;
 #[cfg(unix)]
 mod agents_socket;
 mod analysis;
+#[cfg(target_os = "linux")]
+mod apart;
 mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
