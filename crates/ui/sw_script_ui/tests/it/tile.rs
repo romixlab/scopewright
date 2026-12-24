@@ -234,10 +234,9 @@ fn a_device_plugged_in_brings_its_commands_to_the_check() {
     let session = Session::start();
     session.unplug();
     let mut h = session.opened(session.script("switch", ScriptUse::Program, "portwright0.plug.vbus_mode = \"ForceOff\";"));
-    until(&mut h, "the error", |h| shows(h, "Error: "));
-    assert!(is_disabled(&h, "Run"));
+    until(&mut h, "the warning", |h| shows(h, "no device with that name is connected"));
     session.plug();
-    until(&mut h, "no error", |h| !shows(h, "Error: ") && !is_disabled(h, "Run"));
+    until(&mut h, "no warning", |h| !shows(h, "no device with that name") && !is_disabled(h, "Run"));
 }
 
 #[test]

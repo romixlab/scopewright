@@ -167,7 +167,7 @@ impl Tapes {
 }
 
 /// Whether `item` is of the type of a script.
-fn is_script(item: &UserItemOwned) -> bool {
+pub(crate) fn is_script(item: &UserItemOwned) -> bool {
     let ty = &item.payload.ty;
     ty.krate.crate_id == ITEMS_CRATE && ty.path == PROJECT_SCRIPT_PATH
 }

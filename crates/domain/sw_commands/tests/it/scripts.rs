@@ -302,6 +302,8 @@ async fn a_run_stays_in_the_project_it_was_asked_for() {
     let session = bench.served.session();
     let script = person(&bench).program("read a").await;
     let b = session.new(&Bench::person(), text("bench B")).await.expect("room for one more");
+    // an empty session would close as the person leaves it
+    let other = person(&bench).program("read b").await;
     session.attach(&Bench::person(), SESSION).await.expect("an open session");
     // the person goes to the other project while the script is checked
     let commands = bench.commands.clone();
@@ -314,6 +316,7 @@ async fn a_run_stays_in_the_project_it_was_asked_for() {
     assert_eq!(session.current(&Bench::person()).await.expect("readable").id, b, "the person is on the other project");
     let scripts = bench.served.scripts();
     assert!(scripts.runs(&Bench::person()).await.expect("readable").is_empty(), "which has no run");
+    assert_eq!(person(&bench).list().await.iter().map(|of| of.script).collect::<Vec<_>>(), [other], "and its own script alone");
     session.attach(&Bench::person(), SESSION).await.expect("an open session");
     let runs = scripts.runs(&Bench::person()).await.expect("readable");
     assert_eq!(runs.iter().map(|of| of.run).collect::<Vec<_>>(), [run], "the script's own project lists it");

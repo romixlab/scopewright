@@ -549,6 +549,7 @@ mod tests {
         let bench = Bench::new();
         bench.commands.set_limits(crate::Limits { memory_max: Count::new(MEMORY_MAX), ..crate::Limits::default() });
         let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
+        demo.commands.use_scripts(Arc::new(Lines), ScriptsSettings::default());
         let (served, cx) = (demo.commands.clone().served(), person());
         let made = (0..4).filter(|n| {
             // an empty session would only be replaced
