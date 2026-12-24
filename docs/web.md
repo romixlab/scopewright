@@ -53,7 +53,8 @@ const app = await import("https://example.com/ui/portwright-0.13/scopewright.js"
 await app.default();
 ```
 
-The app then covers the page and connects to the device that served it, at `ws://HOST/ww`. The page can set a content
+The app then covers the page and connects to the device that served it, at `ws://HOST/ww`. It opens a view of
+everything the device can do, and the panels it has for that device. The page can set a content
 security policy. That policy must allow scripts and connections from the server of the app, WebAssembly
 (`'wasm-unsafe-eval'`), and a WebSocket connection to the device itself. No style has to be allowed.
 
