@@ -1,8 +1,18 @@
 ---
 id: REC-1
 title: Record panel
-status: planned
+status: done
 summary: One panel lists every input, sound cards, ADCs, power channels and buses alike, each with its live level and its own record button.
+code:
+  - crates/ui/sw_record_ui/src/panel.rs
+  - crates/ui/sw_record_ui/src/list.rs
+  - crates/ui/sw_record_ui/src/row.rs
+  - crates/ui/sw_record_ui/src/header.rs
+  - crates/ui/sw_record_ui/src/model.rs
+  - crates/domain/sw_commands/src/disk.rs
+tests:
+  - crates/ui/sw_record_ui/tests/it/list.rs
+  - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-2, REC-13, DEV-19, DEV-20]
 ---
 

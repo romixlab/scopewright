@@ -12,12 +12,12 @@ pub const THROUGH: &str = "Play to the end of the project";
 pub const BACK: &str = "Back to a recording's start or end";
 /// What the button that jumps on is named.
 pub const NEXT: &str = "Forward to a recording's start or end";
-/// What the stop button is named: Sources has a Stop too, which ends a recording.
+/// What the stop button is named: the Record panel has a Stop too, which ends a recording.
 pub const STOP: &str = "Stop playback";
-/// What the record key is named while nothing records: it opens and closes the Sources tool.
-pub const RECORD: &str = "Record: Sources";
+/// What the record key is named while nothing records: it opens and closes the Record panel.
+pub const RECORD: &str = "Record panel";
 /// What the record key is named while a session records.
-pub const RECORDING: &str = "Recording: Sources";
+pub const RECORDING: &str = "Record panel: recording";
 /// What the speed key is named, before its speed.
 const SPEED: &str = "Play speed";
 

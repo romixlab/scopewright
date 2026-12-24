@@ -12,6 +12,7 @@ mod calls;
 mod exports;
 mod mcp;
 mod projects;
+mod record;
 mod scripts;
 mod session;
 mod start;
@@ -27,6 +28,7 @@ pub use exports::{
 };
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
+pub use record::{RecordRate, RecordSettings};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
@@ -71,6 +73,8 @@ pub struct Settings {
     pub timeline: TimelineSettings,
     /// How exported files are written where the project sets nothing of its own (FILE-15).
     pub exports: ExportsSettings,
+    /// What a sound card records at first, and when the Record panel calls a level fine (REC-3, REC-14).
+    pub record: RecordSettings,
 }
 
 impl Settings {
@@ -176,6 +180,11 @@ mod tests {
             "exports.time",
             "exports.digits",
             "exports.provenance",
+            "record.default_rate",
+            "record.level_from",
+            "record.level_to",
+            "record.level_window",
+            "record.level_hold",
         ];
         assert_eq!(names, expected);
         for key in &keys {

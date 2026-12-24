@@ -161,15 +161,6 @@ fn a_sound_card_neither_blinks_nor_moves() {
 }
 
 #[test]
-fn a_recording_takes_only_a_format_the_person_chose() {
-    let port = port(FakeEndpoint::umc202hd());
-    block_on(port.open(&umc_key())).expect("opens");
-    let sound = port.sound(&umc_key()).expect("open");
-
-    assert!(matches!(sound.open(), Err(SoundError::NoFormat)));
-}
-
-#[test]
 fn a_recording_opens_at_the_format_set_with_the_setup_kept() {
     let port = port(FakeEndpoint::umc202hd());
     let mount = block_on(port.open(&umc_key())).expect("opens");
@@ -190,6 +181,37 @@ fn a_recording_opens_at_the_format_set_with_the_setup_kept() {
     assert_eq!(Some(opened.stream.info().format), at_192k());
     assert_eq!(opened.source.setup, Some(setup));
     assert_eq!(opened.source.endpoint.id, UMC202HD_ID);
+}
+
+/// A card with one channel noted as `note`.
+fn noted(note: &str) -> SetupOwned {
+    let channel = ChannelSetupOwned {
+        input: InputKind::Instrument,
+        gain: None,
+        phantom: None,
+        pad: None,
+        note: note.to_owned(),
+    };
+    SetupOwned { channels: vec![channel] }
+}
+
+#[test]
+fn a_card_starts_with_the_setup_kept_of_it_and_each_other_one_is_told_once() {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&told);
+    let kept = [(UMC202HD_ID.to_owned(), noted("bridge"))].into();
+    let port = port(FakeEndpoint::umc202hd())
+        .with_set_ups(kept, move |id, setup| heard.lock().expect("no test panicked").push((id.to_owned(), setup.clone())));
+    let mount = block_on(port.open(&umc_key())).expect("opens");
+    let sound = port.sound(&umc_key()).expect("open");
+    assert_eq!(sound.setup(), noted("bridge"), "as it was kept");
+
+    write(&mount, SETUP, &noted("bridge"));
+    write(&mount, SETUP, &noted("neck"));
+    write(&mount, SETUP, &noted("neck"));
+
+    assert_eq!(sound.setup(), noted("neck"));
+    assert_eq!(*told.lock().expect("no test panicked"), [(UMC202HD_ID.to_owned(), noted("neck"))]);
 }
 
 #[test]

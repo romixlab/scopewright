@@ -15,7 +15,7 @@ tests:
   - crates/domain/sw_commands/tests/it/view.rs
   - crates/product/scopewright/tests/it/timeline_bar.rs
 media:
-  - crates/product/scopewright/tests/snapshots/sources_tool.png
+  - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-286, FILE-7, AI-1]
 ---
 

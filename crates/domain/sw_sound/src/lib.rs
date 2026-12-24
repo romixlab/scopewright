@@ -39,7 +39,7 @@ mod widen;
 mod write;
 
 pub use bext::origination;
-pub use card::{TakeName, card_source};
+pub use card::{TakeName, card_of, card_source};
 pub use error::SoundError;
 pub use event::{EVENT_CHANGE, EVENT_LOSS, EVENT_NOTE, EventDescriber};
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};

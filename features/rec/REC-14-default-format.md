@@ -1,8 +1,13 @@
 ---
 id: REC-14
 title: Rate and bits chosen by the app
-status: planned
+status: done
 summary: A sound card nobody has set yet records at 48 kHz and the most bits it takes, afterwards at what was used last.
+code:
+  - crates/domain/sw_devices/src/sound/format.rs
+  - crates/domain/sw_devices/src/sound/card.rs
+tests:
+  - crates/domain/sw_devices/tests/it/listen.rs
 related: [REC-9, REC-17, DEV-19]
 ---
 

@@ -1,8 +1,13 @@
 ---
 id: REC-11
 title: Technical details of a sound card
-status: planned
+status: done
 summary: "A fold holds what an engineer asks of a sound card: block, clock, counters, formats tried, driver and ids."
+code:
+  - crates/ui/sw_audio_in_ui/src/details.rs
+  - crates/ui/sw_audio_in_ui/src/details/graph.rs
+tests:
+  - crates/ui/sw_audio_in_ui/tests/it/details.rs
 related: [REC-9, DEV-20]
 ---
 

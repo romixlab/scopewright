@@ -1,8 +1,16 @@
 ---
 id: REC-6
 title: Trouble comes up by itself
-status: planned
+status: done
 summary: An input shows a line for each trouble with what was lost and the button that helps, and nothing while all is well.
+code:
+  - crates/ui/sw_record_ui/src/trouble.rs
+  - crates/ui/sw_audio_in_ui/src/toasts.rs
+  - crates/product/scopewright/src/inputs.rs
+tests:
+  - crates/ui/sw_record_ui/tests/it/states.rs
+  - crates/ui/sw_audio_in_ui/tests/it/toasts.rs
+  - crates/product/scopewright/tests/it/ways_in.rs
 related: [REC-1, REC-12, REC-19]
 ---
 

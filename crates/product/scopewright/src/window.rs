@@ -5,6 +5,8 @@
 //! connection of its own ([`sw_commands::Window`]) and shows one session, in an OS window of its own; closing it
 //! brings its project back to a tab of the main window.
 
+mod recording;
+
 use eframe::egui;
 use std::cell::Cell;
 use std::sync::Arc;
@@ -12,19 +14,19 @@ use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
 use sw_commands::{Commands, Placement};
-use sw_session_ui::{Dialogs, Files, Keeper, Notice, PickKind, ProjectTabs, Projects, Recoverer, SourcesPanel};
+use sw_session_ui::{Dialogs, Files, Keeper, Notice, PickKind, ProjectTabs, Projects, Recoverer};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
 use ve_basics::actions::Fired;
 use ve_dash::{BarOutput, Item, Message};
-use ve_theme::panel::Shown;
 
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks};
-use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
+use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
 use crate::record;
-use crate::settings::Shared;
+use crate::record_panel::RecordTool;
+use crate::settings;
 use crate::starts::Starts;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
@@ -93,9 +95,9 @@ pub(crate) struct Window {
     pub(crate) projects: Projects,
     /// The window's project tabs.
     pub(crate) tabs: ProjectTabs,
-    /// The Sources tool the record button opens, its picks rebuilt each start (TL-286).
-    sources: SourcesPanel,
-    /// The frame the record button was pressed in, until the next one opens or closes the Sources tool: egui may draw a
+    /// The Record panel the record button opens (REC-21).
+    record: RecordTool,
+    /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
     /// frame in two passes, and both see the click.
     record_pressed: Option<u64>,
     /// The connected devices, for the start page.
@@ -138,7 +140,7 @@ impl Window {
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
-            sources: SourcesPanel::new(caller.clone(), now(commands)),
+            record: RecordTool::new(commands, caller.clone()),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
             commands: commands.clone(),
@@ -156,12 +158,6 @@ impl Window {
         self
     }
 
-    /// The window, also telling of what happens in the sound inputs' takes (DEV-20), calling through `api`.
-    pub(crate) fn telling_takes(mut self, api: sw_panels::Api) -> Self {
-        self.inputs = Some(Inputs::new(api));
-        self
-    }
-
     /// Shows `text` as a warning in the window's bottom bar.
     pub(crate) fn warn(&self, text: String) {
         self.shell.messages().push(Message::new(ve_theme::Tone::Warn, text));
@@ -172,10 +168,7 @@ impl Window {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
-        self.sources.poll(ctx);
-        if let Some(why) = self.inputs.as_mut().and_then(|inputs| inputs.poll(ctx)) {
-            self.warn(why);
-        }
+        self.poll_record(ctx);
         for why in self.starts.poll(ctx) {
             self.warn(why);
         }
@@ -329,8 +322,8 @@ impl Window {
     }
 
     /// Draws the window in `ui` and follows what the person did there. `waits` are the calls waiting for the person;
-    /// `settings` those its Settings window changes.
-    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, settings: &Shared, waits: Waits) -> (ShellOutput, Vec<Asked>) {
+    /// `settings` the values it reads and its Settings window changes.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, settings: &settings::Copy, waits: Waits) -> (ShellOutput, Vec<Asked>) {
         self.show_desk();
         let shown = self.page();
         for page in Page::ALL {
@@ -358,9 +351,8 @@ impl Window {
         crate::lasso::over(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
-        let shell = &self.shell;
-        let input = self.inputs.as_mut().and_then(|inputs| inputs.show(ui.ctx(), shell));
-        if let Some(page) = picked(&out).or(connect).or(input) {
+        let devices = self.follow_record(ui.ctx());
+        if let Some(page) = picked(&out).or(connect).or(devices) {
             self.show_page(page);
             // This frame's centre still shows the page left.
             ui.ctx().request_repaint();
@@ -395,6 +387,10 @@ impl Window {
     fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) -> Option<Asked> {
         let mut closes = None;
         for fired in fired {
+            if fired.id == record::OPEN {
+                self.record_at(ctx, None);
+                continue;
+            }
             if fired.id == edit::LASSO {
                 crate::lasso::arm(ctx);
                 continue;
@@ -428,7 +424,6 @@ impl Window {
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
     fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
         match sw_timeline_ui::take_start(ctx, |id| id == self.commands.focused())? {
-            sw_timeline_ui::Start::Record => self.shell.chrome_mut().open_tool(SOURCES_TOOL),
             sw_timeline_ui::Start::OpenDevice => {
                 if let Err(why) = self.starts.open_device() {
                     self.warn(why);
@@ -437,6 +432,7 @@ impl Window {
             sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
             sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
             sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
+            sw_timeline_ui::Start::Record => self.record_at(ctx, None),
             sw_timeline_ui::Start::Connect => return Some(Page::Devices),
         }
         None
@@ -473,14 +469,15 @@ impl Window {
     }
 
     /// The shell with the window's slots.
-    fn show(&mut self, ui: &mut egui::Ui, settings: &Shared, waits: Waits) -> ShellOutput {
-        self.toggle_sources(ui.ctx());
-        let sources_open = self.is_sources_open();
+    fn show(&mut self, ui: &mut egui::Ui, settings: &settings::Copy, waits: Waits) -> ShellOutput {
+        self.toggle_record(ui.ctx());
+        let record_open = self.is_record_open();
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
         let recoverer = &mut self.recoverer;
-        let (sources, commands) = (&mut self.sources, &self.commands);
+        let (panel, commands) = (&mut self.record, &self.commands);
+        let recording = settings.values().record;
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
@@ -489,15 +486,15 @@ impl Window {
             .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
             .tools(pages::tools(), |ui, tool| {
-                if tool == SOURCES_TOOL {
-                    sources.ui(ui);
+                if tool == RECORD_TOOL {
+                    panel.ui(ui, recording);
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| settings.declare(&ctx, s))
+            .settings(|s| settings.shared().declare(&ctx, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page
-        let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, sources_open));
+        let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, record_open));
         let slots = slots
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
@@ -528,28 +525,6 @@ impl Window {
             ui.ctx().request_repaint();
         }
         out
-    }
-
-    /// Whether the left panel shows the Sources tool.
-    fn is_sources_open(&mut self) -> bool {
-        let shell = self.shell.chrome_mut();
-        shell.tool() == Some(SOURCES_TOOL) && shell.left_panel_state().shown == Shown::Open
-    }
-
-    /// After the record key was pressed in an earlier frame: closes the Sources tool where the left panel shows it,
-    /// else opens it there.
-    fn toggle_sources(&mut self, ctx: &egui::Context) {
-        let frame = ctx.cumulative_frame_nr();
-        if self.record_pressed.take_if(|pressed| *pressed != frame).is_none() {
-            return;
-        }
-        let open = self.is_sources_open();
-        let shell = self.shell.chrome_mut();
-        if open {
-            shell.close_tool();
-        } else {
-            shell.open_tool(SOURCES_TOOL);
-        }
     }
 
     /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,

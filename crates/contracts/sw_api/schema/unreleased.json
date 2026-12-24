@@ -2636,7 +2636,7 @@
       }
     },
     "session.inputs.when_back": {
-      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs.",
+      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs. It holds until the next recording of the device starts: that one goes on by itself again.",
       "effects": [
         "edit"
       ],
@@ -3600,6 +3600,46 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/Storage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.disk_left": {
+      "description": "The space left on the disk the session's data goes to (REC-1): the file system of its project file, or of the untitled folder while it has none. An answer may be some seconds old. Unavailable without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/DiskLeft"
               }
             },
             "required": [
@@ -11909,6 +11949,67 @@
       "description": "Where a device stands.",
       "title": "DeviceState"
     },
+    "DiskLeft": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Free": {
+              "type": "object",
+              "properties": {
+                "free": {
+                  "type": "string",
+                  "description": "The bytes free. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "free"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Free"
+          ],
+          "additionalProperties": false,
+          "description": "It has this much left for the user the program runs as."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unread": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The system's error. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unread"
+          ],
+          "additionalProperties": false,
+          "description": "It did not tell."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the file system of a session's data told of its space.",
+      "title": "DiskLeft"
+    },
     "Dwell": {
       "type": "object",
       "properties": {
@@ -14057,6 +14158,10 @@
             }
           ],
           "description": "Where the last gap starts; `None` without one."
+        },
+        "is_split": {
+          "type": "boolean",
+          "description": "Whether it went on with new tracks after its device was away: the device that came back is another one, or its rate, channels or bits differ."
         }
       },
       "required": [
@@ -14065,7 +14170,8 @@
         "length",
         "stored",
         "gaps",
-        "lost"
+        "lost",
+        "is_split"
       ],
       "additionalProperties": false,
       "description": "An input's recording that runs, or its last one.",
@@ -18508,6 +18614,10 @@
           ],
           "additionalProperties": false,
           "description": "The sound cards are not listed: no backend serves this PC, or its backend refused."
+        },
+        {
+          "const": "Denied",
+          "description": "A setting of the system keeps the sound inputs from programs (REC-7)."
         },
         {
           "type": "string",

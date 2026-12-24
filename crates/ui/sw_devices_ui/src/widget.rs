@@ -1,5 +1,6 @@
 //! The Devices panel as a widget of the app's tiles: it takes the session's commands from the widgets' context.
 
+use crate::sound::tell_record;
 use crate::{DEVICES_TITLE, DevicesPanel};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
@@ -44,8 +45,9 @@ impl Widget for DevicesWidget {
         DEVICES_INFO.base_title
     }
 
-    fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+    fn ui(&mut self, ui: &mut Ui, cx: &Context, _id: Id) {
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DevicesPanel::ui);
+        tell_record(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
     }
 
     fn frame_spec(&self) -> FrameSpec {

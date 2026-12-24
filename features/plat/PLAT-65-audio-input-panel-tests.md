@@ -4,7 +4,7 @@ title: Audio input panel tests flake under load
 status: done
 summary: Two toast tests of the audio input panel failed under load, since they counted frames while the session and fake card ran.
 tests:
-  - crates/ui/sw_audio_in_ui/tests/it/main.rs
+  - crates/ui/sw_audio_in_ui/tests/it/toasts.rs
 ---
 
 `toasts::a_toast_closes_on_its_cross_and_a_stop_asked_raises_none` of `sw_audio_in_ui` failed once in the full nextest

@@ -1,8 +1,12 @@
 ---
 id: REC-12
 title: Trouble of a sound card
-status: planned
+status: done
 summary: A sound card adds lines for a thread that is not realtime, system effects, a shared clock and a quirk that applies.
+code:
+  - crates/ui/sw_audio_in_ui/src/trouble.rs
+tests:
+  - crates/ui/sw_audio_in_ui/tests/it/details.rs
 related: [REC-6, REC-11]
 ---
 

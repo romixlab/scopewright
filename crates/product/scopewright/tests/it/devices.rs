@@ -33,7 +33,13 @@ fn connect_a_device_leads_to_the_device_list() {
     h.get_by_label("connected");
     crate::ui::record_button(&h).click();
     // the sources come from the device's description, a few frames after it connects
-    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
+    crate::keep::until(&mut h, "the device's sources listed", |h| {
+        h.query_by_label("Record portwright0 plug.current").is_some()
+    });
+    // the panel listens to every input; five of the fake's streams end at once or after a few items
+    crate::keep::until(&mut h, "the inputs listened to", |h| {
+        h.query_all_by_label("live").count() == 10 && h.query_all_by_label("not listening").count() == 5
+    });
     crate::picture::picture(&mut h, "devices_connected");
 }
 
@@ -52,8 +58,10 @@ fn the_start_page_names_the_connected_device_and_offers_the_next_step() {
     h.get_by_label_contains("portwright0 (portwright) is connected.");
     crate::picture::picture(&mut h, "start_connected");
 
-    h.get_by_label("Record from portwright0").click();
-    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
+    h.get_by_label("Record an input").click();
+    crate::keep::until(&mut h, "the device's inputs listed", |h| {
+        h.query_by_label("Record portwright0 plug.current").is_some()
+    });
     h.get_by_label("Open portwright0").click();
     crate::keep::until(&mut h, "the device's API view", |h| h.query_by_label_contains("FakePortwrightApi").is_some());
 }
@@ -251,29 +259,6 @@ fn unroll_after_calls_leaves_every_row_in_view() {
     crate::picture::picture(&mut h, "device_api_unrolled");
 }
 
-/// On a PC no capture backend serves (macOS), the Devices page says why no sound card is listed, and "Audio input…"
-/// opens the audio input panel, which says the same (DEV-19, DEV-20).
-#[test]
-fn audio_input_opens_from_the_devices_page_where_no_backend_lists_sound_cards() {
-    use eventfull_audio_in::{MissingOwned, NoBackend};
-    let why = MissingOwned::NotBuilt { system: "macOS".to_owned(), through: "Core Audio".to_owned() };
-    let session = TestSession::new("roman", [1; 16]);
-    let port = sw_devices::SoundPort::new(Arc::new(FakeHub::new()), Arc::new(NoBackend::new(why.clone())));
-    session.commands().use_hub(Arc::new(port));
-    let mut h = app_on(session);
-    h.state_mut().app_mut().show_page(Page::Devices);
-    h.run_steps(4);
-    let said = format!("No sound card is listed: {why}.");
-    h.get_by_label(&said);
-
-    h.get_by_label("Audio input…").click();
-    crate::keep::until(&mut h, "the panel drawn", |h| sw_audio_in_ui::was_drawn(&h.ctx, "audio0"));
-    crate::keep::until(&mut h, "the panel's role without a card", |h| {
-        h.query_by_label("No sound card connected.").is_some()
-    });
-    assert!(h.query_all_by_label(&said).next().is_some(), "the reason stays in view");
-}
-
 /// Try the demo plugs a pretend Portwright in, connected and named a demo, beside a real one left alone (PLAT-10).
 #[test]
 fn the_demo_comes_with_a_dongle_that_says_so() {
@@ -323,7 +308,9 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     crate::keep::until(&mut h, "the device's view", |h| h.query_by_label_contains("HubTestDevice").is_some());
     assert!(h.query_by_label("Demo playing").is_none());
     crate::ui::record_button(&h).click();
-    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("level").is_some());
+    crate::keep::until(&mut h, "the device's sources listed", |h| {
+        h.query_all_by_label_contains("Record b900c level").next().is_some()
+    });
     // Its drawer comes by name alone, and no snapshot of the app has the definition.
     crate::keep::until(&mut h, "the part it cannot open", |h| {
         h.query_all_by_label_contains("does not know the definition of acme_api::Drawer").next().is_some()

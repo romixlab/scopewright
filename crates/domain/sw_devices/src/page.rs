@@ -5,7 +5,7 @@
 //! cause: a device takes one network client at a time. A device that answered is told by what it said.
 
 use crate::client::{self, cut};
-use crate::locked;
+use crate::lock::locked;
 use crate::port::{Follower, Found, HubPort, Listing, PortError, Presence, Route, Sources, unknown_route};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api::sw_api_types::{PRODUCT_MAX, ROLE_MAX};
@@ -281,7 +281,7 @@ impl HubPort for PageDevice {
             _ if key != self.inner.key => Err(PortError::UnknownDevice),
             Route::Direct => Ok(()),
             Route::Hub => Err(PortError::Move {
-                refusal: crate::MoveRefusal::NoHub,
+                refusal: crate::port::MoveRefusal::NoHub,
                 reason: "a browser page reaches no WireWeaver hub".to_owned(),
             }),
             Route::Unknown(_) => Err(unknown_route()),

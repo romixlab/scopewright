@@ -329,7 +329,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
  "x11rb",
 ]
 
@@ -1964,7 +1964,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2690,6 +2690,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs4"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f8fa43de52e33bb8fc545448eb07d6e6248971c5d6b4947937e9395f6ff339d"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3374,7 +3384,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4053,7 +4063,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5494,7 +5504,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5681,6 +5691,7 @@ dependencies = [
  "sw_panels",
  "sw_paths",
  "sw_portwright_ui",
+ "sw_record_ui",
  "sw_regmap_ui",
  "sw_script_rhai",
  "sw_script_ui",
@@ -6422,9 +6433,8 @@ dependencies = [
  "eventfull_audio_in",
  "exact_units",
  "futures-lite",
- "inventory",
  "serde",
- "sw_across",
+ "serde_json",
  "sw_actors",
  "sw_api",
  "sw_audio_in",
@@ -6432,6 +6442,7 @@ dependencies = [
  "sw_devices",
  "sw_panels",
  "sw_paths",
+ "sw_record_testkit",
  "sw_record_ui",
  "sw_ui_testkit",
  "tempfile",
@@ -6522,6 +6533,7 @@ dependencies = [
  "eventfull_audio_record",
  "eventfull_follow",
  "eventfull_query",
+ "fs4",
  "futures-channel",
  "futures-lite",
  "gloo-timers",
@@ -6741,6 +6753,7 @@ dependencies = [
  "ww_board_info",
  "ww_firmware_info",
  "ww_indication",
+ "ww_quantity",
  "ww_self",
  "ww_si",
 ]
@@ -7420,6 +7433,8 @@ version = "0.35.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_audio_in",
+ "futures-lite",
  "sw_api",
  "sw_panels",
  "sw_record_testkit",
@@ -7430,6 +7445,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -7602,20 +7618,14 @@ name = "sw_session_ui"
 version = "0.35.0"
 dependencies = [
  "egui",
- "egui_kittest",
- "eventfull_audio_in",
  "futures-lite",
  "rfd",
  "sw_actors",
  "sw_api",
- "sw_audio_in",
  "sw_commands",
- "sw_devices",
- "sw_fake_device",
  "sw_panels",
  "sw_session",
  "sw_settings",
- "sw_ui_testkit",
  "ve_basics",
  "ve_dash",
  "ve_theme",
@@ -8123,7 +8133,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9678,7 +9688,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

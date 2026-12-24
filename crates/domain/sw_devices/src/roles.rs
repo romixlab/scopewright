@@ -264,10 +264,17 @@ impl Roles {
     /// nor does any past [ROLES_MAX] roles. A role named on arrival goes once its device tells another product, so the
     /// device is named after that.
     pub fn resolve(&mut self, found: &[Found]) {
+        self.resolve_keeping(found, &BTreeMap::new());
+    }
+
+    /// Binds as [Self::resolve] does, but each role of `kept` without a pin only to the device of its key: it stays
+    /// without one while that is away, so the same device on another port arrives as a new one.
+    pub fn resolve_keeping(&mut self, found: &[Found], kept: &BTreeMap<String, String>) {
         let here: Vec<&Found> = found.iter().filter(|device| device.presence != Presence::Gone).collect();
         self.drop_misnamed(&here);
         self.take_pinned(&here);
-        self.keep_or_take(&here);
+        self.take_kept(&here, kept);
+        self.keep_or_take(&here, kept);
         for device in here {
             if self.role_of(&device.key).is_none() {
                 self.name_arrival(device);
@@ -296,10 +303,23 @@ impl Roles {
         }
     }
 
-    /// Leaves each role without a pin its device while that stays, else binds it to a free one of its product.
-    fn keep_or_take(&mut self, here: &[&Found]) {
+    /// Binds each role of `kept` without a pin to the device of its key, unless a pinned role has that.
+    fn take_kept(&mut self, here: &[&Found], kept: &BTreeMap<String, String>) {
         for at in 0..self.bindings.len() {
-            if self.bindings[at].pin.is_some() {
+            let binding = &self.bindings[at];
+            let Some(key) = kept.get(&binding.role).filter(|_| binding.pin.is_none()) else {
+                continue;
+            };
+            let free = self.role_of(key).is_none_or(|role| role == binding.role);
+            let device = here.iter().find(|device| free && &device.key == key);
+            self.bindings[at].device = device.map(|device| bound_to(device));
+        }
+    }
+
+    /// Leaves each other role without a pin its device while that stays, else binds it to a free one of its product.
+    fn keep_or_take(&mut self, here: &[&Found], kept: &BTreeMap<String, String>) {
+        for at in 0..self.bindings.len() {
+            if self.bindings[at].pin.is_some() || kept.contains_key(&self.bindings[at].role) {
                 continue;
             }
             let kept = self.bindings[at].device.as_ref().is_some_and(|bound| {

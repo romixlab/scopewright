@@ -1,6 +1,6 @@
 //! A port that lists devices of its own beside another port's: what it keeps to tell its followers both.
 
-use crate::{Follower, HubPort, Listing};
+use crate::port::{Follower, HubPort, Listing};
 use std::sync::{Arc, Mutex};
 
 /// The state of a port that wraps another, with the devices it adds.
@@ -32,7 +32,7 @@ struct Told {
 /// Gives every listing of `port` to `follower`; the first one makes it follow the other port.
 pub(crate) fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
     let first = {
-        let mut told = crate::locked(&port.heard().0);
+        let mut told = crate::lock::locked(&port.heard().0);
         told.followers.push(follower);
         !core::mem::replace(&mut told.following, true)
     };
@@ -42,7 +42,7 @@ pub(crate) fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
     let port_of = Arc::downgrade(port);
     port.inner().follow(Arc::new(move |listing| {
         let Some(port) = port_of.upgrade() else { return };
-        crate::locked(&port.heard().0).last = listing.cloned();
+        crate::lock::locked(&port.heard().0).last = listing.cloned();
         tell(port.as_ref());
     }));
 }
@@ -50,7 +50,7 @@ pub(crate) fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
 /// Gives the merged listing to every follower of `port`, its state free for what a follower asks back.
 pub(crate) fn tell<P: Beside>(port: &P) {
     let (last, followers) = {
-        let told = crate::locked(&port.heard().0);
+        let told = crate::lock::locked(&port.heard().0);
         (told.last.clone(), told.followers.clone())
     };
     let merged = last.map(|listing| port.merged(listing));

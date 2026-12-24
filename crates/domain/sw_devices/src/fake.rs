@@ -114,6 +114,16 @@ impl FakeHub {
         self.tell();
     }
 
+    /// Has the device of `key` at `location` from now on: "usb 3-2".
+    pub fn move_to_port(&self, key: &str, location: &str) {
+        for plugged in &mut self.state().devices {
+            if plugged.found.key == key {
+                plugged.found.location = Some(location.to_owned());
+            }
+        }
+        self.tell();
+    }
+
     /// Lets the program `holder` hold the device of `key` itself.
     pub fn hold(&self, key: &str, holder: &str) {
         for plugged in &mut self.state().devices {
