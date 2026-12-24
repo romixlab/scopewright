@@ -72,8 +72,8 @@ struct Shared {
 }
 
 /// What an agent on another PC than the app is told before the guide (AI-32).
-const FAR: &str = "You run on another PC than Scopewright. Your shell and your files are of that PC: a path in a call of \
-Scopewright, and one in its answers, names a file on the PC of Scopewright, which you cannot read.";
+const FAR: &str = "You run on another PC than Scopewright, with a shell and files of its own. A path in a call of Scopewright \
+or in its answers names a file on the PC of Scopewright, which you cannot read.";
 
 /// Why a session ended badly.
 #[derive(Debug)]
