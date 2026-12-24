@@ -268,8 +268,8 @@ mod tests {
                  b[0].push(1);
                  push(c, 1);
                  while i > 5 { d = []; break e.pop(); }
-                 print(f[g.len()]);
-                 let x = f[i] + f[0];
+                 let n = g.len();
+                 let x = f[i];
              }",
         );
         for written in ["a", "b", "c", "d", "e", "g", "i", "x"] {
