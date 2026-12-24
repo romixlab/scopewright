@@ -140,41 +140,42 @@ impl Waits {
         Ok(found?.map_or(Dynamic::UNIT, item))
     }
 
+    /// The next item that `wait` wants, or `None` when none came in its time or the tracks ended.
     fn search(&self, wait: &Wait<'_>, cursor: &mut Cursor) -> Result<Option<Fields>, Failed> {
         let end = later(self.reach.host.now(), wait.at_most.get().max(0));
         let mut left = wait.at_most.get().max(0);
         loop {
-            let found = match cursor.place.take() {
-                Some(place) => self.beside(&place, wait)?,
-                None => None,
-            };
             let ask = left.min(WAIT_MAX.get());
-            let found = match found {
-                Some(found) => found,
-                None => match self.ask(wait, cursor, ask)? {
-                    Asked::Item(found) => found,
-                    Asked::Ended => return Ok(None),
-                    Asked::TimedOut => {
-                        left = (left - ask).min(end.raw().saturating_sub(self.reach.host.now().raw()));
-                        if left <= 0 {
-                            return Ok(None);
-                        }
-                        continue;
-                    }
-                },
-            };
-            let start = field(&found, "at").and_then(time);
-            let start = start.ok_or_else(|| fail("the item has no time", wait.at))?;
-            cursor.place = field(&found, "item").cloned();
-            cursor.after = Some(Value::Time(later(start, 1)));
-            if (wait.is_wanted)(&found) {
-                return Ok(Some(found));
+            match self.following(wait, cursor, ask)? {
+                Asked::Item(found) if (wait.is_wanted)(&found) => return Ok(Some(found)),
+                Asked::Item(_) => {}
+                Asked::Ended => return Ok(None),
+                Asked::TimedOut => left -= ask,
             }
             left = left.min(end.raw().saturating_sub(self.reach.host.now().raw()));
             if left <= 0 {
                 return Ok(None);
             }
         }
+    }
+
+    /// The item after `cursor`, wanted or not, which `cursor` then stands at. Waits at most `at_most` nanoseconds.
+    fn following(&self, wait: &Wait<'_>, cursor: &mut Cursor, at_most: i64) -> Result<Asked, Failed> {
+        let beside = match cursor.place.take() {
+            Some(place) => self.beside(&place, wait)?,
+            None => None,
+        };
+        let asked = match beside {
+            Some(found) => Asked::Item(found),
+            None => self.ask(wait, cursor, at_most)?,
+        };
+        if let Asked::Item(found) = &asked {
+            let start = field(found, "at").and_then(time);
+            let start = start.ok_or_else(|| fail("the item has no time", wait.at))?;
+            cursor.place = field(found, "item").cloned();
+            cursor.after = Some(Value::Time(later(start, 1)));
+        }
+        Ok(asked)
     }
 
     /// The next item that starts at the same time as the one at `place`: after it on its track, else the first on a track
