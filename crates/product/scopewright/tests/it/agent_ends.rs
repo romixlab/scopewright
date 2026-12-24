@@ -71,6 +71,7 @@ fn start(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp))
     let file = folder.join("agent.sh");
     std::fs::write(&file, script).expect("the scratch folder takes it");
 
+    session.commands().agents().keep_projects_in(folder.join("projects"));
     h.state_mut().app_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
     until(h, "the start page looked at this PC", |h| {
         h.query_by_label("Command line").is_some() && h.query_all_by_label_contains("looking for the programs").next().is_none()

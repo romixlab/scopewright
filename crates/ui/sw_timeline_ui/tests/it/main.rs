@@ -18,6 +18,7 @@ mod lane_order;
 mod levels;
 mod linked;
 mod live;
+mod live_light;
 mod marks;
 mod not_recording;
 mod past_lane;

@@ -72,6 +72,7 @@ impl Bench {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let dir = folder.path().join("ww/scopewright");
         std::fs::create_dir_all(folder.path().join("ww")).expect("the runtime folder");
+        commands.agents().keep_projects_in(folder.path().join("projects"));
         let host = McpHost::start(McpFace::new(&commands, McpSettings::default()), &dir, OUTSIDE).expect("the host starts");
         Self { commands, host, folder }
     }

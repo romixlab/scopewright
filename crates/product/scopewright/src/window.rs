@@ -20,10 +20,11 @@ use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
 use ve_basics::actions::Fired;
 use ve_dash::{BarOutput, Item, Message};
 
+use crate::agent_panel::Starter;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks};
-use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
+use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
 use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings;
@@ -106,6 +107,8 @@ pub(crate) struct Window {
     commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
     agents: AgentsWindow,
+    /// The Agent panel, which starts an agent in a tile.
+    starter: Starter,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
     /// The toasts of the sound inputs' takes (DEV-20); the main window's alone, so each shows once.
@@ -150,6 +153,7 @@ impl Window {
             record_pressed: None,
             starts: Starts::new(caller.clone()),
             commands: commands.clone(),
+            starter: Starter::new(commands, caller.clone()),
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
             inputs: None,
@@ -474,16 +478,25 @@ impl Window {
         }
     }
 
+    /// Opens what was asked for in the Agent panel in an earlier frame.
+    fn follow_starter(&mut self, ctx: &egui::Context) {
+        if let Some(asked) = self.starter.take(ctx) {
+            self.show_agent(ctx, asked);
+        }
+    }
+
     /// The shell with the window's slots.
     fn show(&mut self, ui: &mut egui::Ui, settings: &settings::Copy, waits: Waits) -> ShellOutput {
         self.toggle_record(ui.ctx());
         let record_open = self.is_record_open();
+        self.follow_starter(ui.ctx());
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
         let recoverer = &mut self.recoverer;
         let (panel, commands) = (&mut self.record, &self.commands);
         let recording = settings.values().record;
+        let starter = &mut self.starter;
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
@@ -494,6 +507,9 @@ impl Window {
             .tools(pages::tools(), |ui, tool| {
                 if tool == RECORD_TOOL {
                     panel.ui(ui, recording);
+                }
+                if tool == AGENT_TOOL {
+                    starter.ui(ui);
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)

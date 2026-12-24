@@ -84,3 +84,5 @@ Licensed under either of
 - the MIT license ([LICENSE-MIT](LICENSE-MIT))
 
 at your option.
+
+Claude, Codex and Gemini are products of their owners; Scopewright is not made or endorsed by them.

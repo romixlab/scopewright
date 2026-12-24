@@ -108,6 +108,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
 - ✅ [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
+- ✅ [AI-38 Agent panel on the left rail](features/ai/AI-38-agent-panel.md): The left rail's Agent icon opens a short panel that starts an agent in a tile.
 - ✅ [AI-39 Commands not built are marked](features/ai/AI-39-commands-not-built.md): A command of the contract this build refuses is marked in list and in the first line of describe, with what works today.
 - ✅ [AI-40 Commands told in short](features/ai/AI-40-describe-in-short.md): Describe tells commands in short, several at once and each shared type once, the whole schema on request; an error says what it means.
 
@@ -277,7 +278,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 - ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
-- 🐛 [TL-362 Live light goes out at Stop](features/tl/TL-362-live-light-after-stop.md): A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
+- ✅ [TL-362 Live light goes out at Stop](features/tl/TL-362-live-light-after-stop.md): A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
 - ✅ [TL-365 Spotlight settings](features/tl/TL-365-spotlight-settings.md): Settings for the light on what the pointer is over; on or off, its animation, its width, the card's updates.
 - ✅ [TL-366 Markers on the timeline](features/tl/TL-366-markers-on-the-timeline.md): The project's markers show in a lane, on the ruler and in the overview, with kind, name and author; a click goes there.
 

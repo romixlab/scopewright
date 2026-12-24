@@ -6,6 +6,7 @@ summary: A coding agent such as Claude Code runs in a terminal in a tile, while 
 code:
   - crates/ui/sw_agent_ui/src/widget.rs
   - crates/ui/sw_agent_ui/src/title.rs
+  - crates/ui/sw_agent_ui/src/foot.rs
   - crates/ui/sw_agent_ui/src/ended.rs
   - crates/ui/sw_agent_ui/src/question.rs
   - crates/ui/sw_agent_ui/src/area.rs
@@ -15,6 +16,7 @@ code:
   - crates/product/scopewright/src/app/agents.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
+  - crates/product/scopewright/tests/it/agent_panel.rs
   - crates/domain/sw_agent/tests/it/life.rs
 ---
 
@@ -27,6 +29,15 @@ Another view of an agent can take its place.
 - Title: the agent's name, one of its own ("Claude 2"), and its state as a badge with text. The states are working, waiting
   for you, done and failed. The state comes from the program's OSC 7501; without one from its notices (OSC 9), its bell and its MCP calls.
   A bell alone means waiting for you. Typing into the tile clears waiting and done.
+- The terminal draws the icons of a Nerd Font, prompt signs and emoji from fonts bundled in the installed app. The web build
+  leaves them out: 3.2 MB.
+- The tab and the title show the program's sign beside its name (AI-38).
+- The tab's light tells the connection and the state in one: green connected and at rest or done, blue working, amber
+  waiting for you, red failed, grey not connected. Its card says both in words, with the project (AI-30).
+- What waits for the person has a row of its own under the terminal: a call to approve (AI-29), a connection that failed
+  (AI-30). At all other times there is no row.
+- The row comes and goes at once, never moves the terminal's first line, and stays 1 s after its cause. So calls in a row
+  give the program one new size, and one more when they are over.
 - The program goes on while its tile is on another page, tab or layout, and when the tile moves to another window: the
   tile is shown again within 2 s, or the program ends. A copy of the tile in another project never shows it.
 - Closing a tile, a project, a window or the app while an agent works or waits asks once: one question that names all of

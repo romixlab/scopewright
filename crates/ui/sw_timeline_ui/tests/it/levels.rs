@@ -30,7 +30,7 @@ const SECONDS: usize = 20;
 const DARK: f64 = 40.0;
 
 /// How much brighter noise may get while a recording goes on, of 255.
-const STEADY: f64 = 8.0;
+const STEADY: f64 = 2.0;
 
 /// White noise of a triangular distribution, from -1 to 1: the same in each run.
 fn noise() -> impl Iterator<Item = f64> {

@@ -4,20 +4,26 @@
 //! another window shows the program it left. The area the agent talks in is behind one trait, `area::Area`: a terminal
 //! today, and another view of an agent can take its place without a change to the rest of the tile.
 //!
-//! A browser starts no program: the web build has the tile with its presets off.
+//! [StartPanel] is the app's left panel that starts an agent in a tile (AI-38), on the same settings as the tile's page.
+//!
+//! A browser starts no program: the web build has the tile and the panel with their presets off.
 
 mod area;
 mod ask;
+mod asked;
 mod ended;
+mod foot;
 mod linked;
 mod links;
 mod question;
 #[cfg(not(target_arch = "wasm32"))]
 mod running;
+mod sign;
 mod start;
 mod strip;
 mod title;
 mod widget;
 
 pub use question::{EndAnswer, EndQuestion};
+pub use start::{StartAsk, StartPanel};
 pub use widget::{AGENT, AGENT_INFO, AgentWidget, tile_of};

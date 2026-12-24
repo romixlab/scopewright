@@ -9,6 +9,8 @@ code:
   - crates/domain/sw_agent/src/shell_env.rs
   - crates/domain/sw_agent/src/command.rs
   - crates/ui/sw_agent_ui/src/start.rs
+  - crates/ui/sw_agent_ui/src/start/folder.rs
+  - crates/ui/sw_agent_ui/src/start/shared.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
 ---
@@ -20,7 +22,13 @@ tests:
 - The login shell's environment is asked for once per app, off the UI thread: `$SHELL -l -i -c` with a marker around
   `env -0`, at most 5 s. Past that, or when the shell fails, the app's own environment is used and a notice says so.
   Windows asks nothing. The environment is never logged.
-- The folder is the project file's, else the last one used on this PC; the page shows it and lets it be changed.
+- The folder is the one of the project's file. A project without a file, or the demo: the folder the app keeps projects in
+  (`~/Scopewright/projects`), which the first start makes. Never the home folder by itself.
+- A folder the person types holds for that project, also after the app started again; emptied, it is the project's again.
+  The field's tooltip says why it is this folder.
+- A tile's next start stays in the folder its program ran in. One that an earlier app started in the home folder, which
+  nobody chose, starts anew in the project's; Resume still goes on in the home folder, where the conversation is.
+- What is set on the page holds for the other start pages and the Agent panel too (AI-38). A tile that ran before keeps its folder.
 - Claude: `--mcp-config` with the server as JSON text, and `--session-id UUID` or `--resume UUID`. Never
   `--strict-mcp-config`, so the person's own servers stay.
 - A new conversation of Claude or Codex ends with a first prompt (AI-30).

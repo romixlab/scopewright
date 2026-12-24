@@ -21,3 +21,5 @@ tests:
 - Done: at the default noise alone is dark, its colours 40 dB wide at least; eventfull's own 60 dB dims a loud
   recording's signal. Digital silence between sounds counts as no level (eventfull TL-367, TL-368).
 - Done: while recording the range opens at once to a louder sound, else it moves slowly (eventfull TL-369).
+- Done: the floor is the same whatever pace the spectrogram is computed at, and a loud moment no longer raises it over
+  the noise around it (eventfull TL-371).
