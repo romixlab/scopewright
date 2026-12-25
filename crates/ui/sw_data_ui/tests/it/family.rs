@@ -6,11 +6,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{
     Column, ColumnIndex, Columns, Condition, Conditions, DatasetError, HeldTable, MemoryTable, Page, RowCount, RowIndex, TableSource,
-    Values,
+    TableState, Values,
 };
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 use sw_api::sw_api_types::DataPlaceOwned;
 use sw_data_ui::{FamilyView, OpenTable, PlotView};
 use ww_api::prelude::MaxLen;
@@ -80,6 +81,8 @@ struct Drive {
     is_torn: AtomicBool,
     /// How many of the last rows are not written yet.
     unwritten: AtomicU64,
+    /// More rows may come.
+    is_written_to: AtomicBool,
     /// How many rows the table says to have beside those it gives.
     claimed: AtomicU64,
 }
@@ -119,6 +122,14 @@ impl TableSource for Unsteady {
         }
         let end = rows.end.min(RowIndex::new(self.row_count().get()));
         self.held.rows(columns, rows.start..end)
+    }
+
+    fn state(&self) -> TableState {
+        if self.drive.is_written_to.load(Ordering::Relaxed) {
+            TableState::Growing
+        } else {
+            TableState::Finished
+        }
     }
 }
 
@@ -309,6 +320,24 @@ fn rows_added_since_a_comparison_are_told_and_read_on_request() {
     assert!(h.query_by_label_contains("Rows were added").is_none());
     assert!(h.query_by_label_contains("beyond the ends").is_none());
     assert_eq!(h.state().legends(), ["85 °C"]);
+}
+
+/// How long the window sleeps when nothing happens.
+fn next_frame(h: &mut Harness<'_, FamilyView>) -> Duration {
+    // the frames that tooltips and fades take
+    h.run_steps(120);
+    h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay
+}
+
+#[test]
+fn differences_are_looked_at_again_only_while_a_table_grows() {
+    let drive = Arc::new(Drive::default());
+    let look = Duration::from_millis(250);
+    let mut h = family(on_drive(25.0, &drive), vec![at_celsius("b", 85.0)]);
+    click(&mut h, Role::RadioButton, "Difference");
+    assert!(next_frame(&mut h) > look, "no row can come");
+    drive.is_written_to.store(true, Ordering::Relaxed);
+    assert!(next_frame(&mut h) <= look, "rows may come while no hand moves");
 }
 
 #[test]
