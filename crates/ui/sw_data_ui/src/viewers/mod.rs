@@ -89,7 +89,7 @@ impl FileView {
         }
     }
 
-    /// The address of the link in a note that was clicked since the last call. The viewer opens nothing: whoever
+    /// The address of the link clicked in a note since the last call. The viewer opens nothing: whoever
     /// calls this decides, and shows the person the address before anything leaves the app. It is text of a stranger,
     /// as it stands in the note: a web address, a path of the project, or anything else.
     pub fn take_link(&mut self) -> Option<String> {

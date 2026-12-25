@@ -31,7 +31,6 @@ ww_si = { workspace = true, features = ["std", "time", "counting"] }
 [dev-dependencies]
 eventfull_dataset = { workspace = true, features = ["fakes"] }
 sw_data = { workspace = true, features = ["test-support"] }
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -40,7 +40,6 @@ sw_session_host = { workspace = true }
 # the feed of the page's reads and commands
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
-wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
@@ -52,6 +51,7 @@ sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

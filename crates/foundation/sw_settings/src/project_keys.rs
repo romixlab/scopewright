@@ -1,6 +1,6 @@
 //! The settings a project may set for everyone who opens it, and the settings as they are with a project's on top.
 //!
-//! A project comes from anyone, so the list is closed: [KEYS] names every setting with its side, one that is not there is
+//! A project comes from anyone, so the list is closed: `KEYS` names every setting with its side, one that is not there is
 //! refused, and a test fails for it. What a project sets lies over the defaults and the files, and under the environment
 //! and the command line.
 

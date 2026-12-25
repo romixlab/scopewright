@@ -5,6 +5,8 @@ use egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Ve
 use eventfull_dataset_view::{Across, Curve, Drawn, Near, Place, PlotPoint, Side};
 use std::collections::{BTreeMap, HashSet};
 use ve_theme::Tokens;
+use ww_si::Index;
+use ww_si::units::Item;
 
 /// The radius of a curve's mark, in points.
 const MARK: f32 = 3.0;
@@ -56,7 +58,8 @@ impl Mark {
     ];
 
     /// The mark of the curve `index`: with its colour, unlike that of 48 curves beside it.
-    fn of(index: usize) -> Self {
+    fn of(index: Index<Item, u64>) -> Self {
+        let index = index.get() as usize;
         let place = (index + index / Self::ALL.len()) % Self::ALL.len();
         Self::ALL.into_iter().nth(place).unwrap_or(Self::Circle)
     }
@@ -81,19 +84,19 @@ impl Mark {
 }
 
 /// The colour of the curve `index`.
-fn ink(tokens: &Tokens, index: usize) -> Color32 {
+fn ink(tokens: &Tokens, index: Index<Item, u64>) -> Color32 {
     let colors = &tokens.colors;
     let inks = [colors.accent, colors.accent_alt].into_iter().chain(colors.cat.into_iter().rev());
-    inks.cycle().nth(index % (2 + colors.cat.len())).unwrap_or(colors.accent)
+    inks.cycle().nth(index.get() as usize % (2 + colors.cat.len())).unwrap_or(colors.accent)
 }
 
 /// Which of all curves drawn `curve` of `table` is.
-pub(super) fn index(scene: &Scene, table: usize, curve: usize) -> usize {
-    table * scene.spec.curves.len() + curve
+pub(super) fn index(scene: &Scene, table: usize, curve: usize) -> Index<Item, u64> {
+    Index::new((table * scene.spec.curves.len() + curve) as u64)
 }
 
 /// How the curve `index` looks, small, before its name in a legend.
-pub(super) fn swatch(ui: &mut Ui, tokens: &Tokens, index: usize) {
+pub(super) fn swatch(ui: &mut Ui, tokens: &Tokens, index: Index<Item, u64>) {
     let (rect, _) = ui.allocate_exact_size(vec2(MARK * 6.0, ui.spacing().interact_size.y), egui::Sense::hover());
     let ink = ink(tokens, index);
     ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(tokens.stroke.medium, ink));
@@ -247,11 +250,11 @@ impl<'a> Canvas<'a> {
     }
 
     /// Marks here and there on a line, where there are several to tell apart.
-    fn marks_along(&self, curve: &Curve, index: usize, ink: Color32) {
+    fn marks_along(&self, curve: &Curve, index: Index<Item, u64>, ink: Color32) {
         if self.scene.plot.curves.len() < 2 {
             return;
         }
-        let moved = (index as f32 * MARKS_MOVED) % MARKS_APART;
+        let moved = (index.get() as f32 * MARKS_MOVED) % MARKS_APART;
         let mut marked = HashSet::new();
         for point in curve.strokes.iter().flatten().filter(|point| self.is_near(point.at, 0.0)) {
             let at = self.on_screen(point.at);
@@ -262,7 +265,7 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    fn dots(&self, curve: &Curve, index: usize, ink: Color32) {
+    fn dots(&self, curve: &Curve, index: Index<Item, u64>, ink: Color32) {
         let mut taken = HashSet::new();
         let mut dots = Vec::new();
         for point in curve.strokes.iter().flatten().filter(|point| self.is_near(point.at, f64::from(MARK))) {
@@ -453,10 +456,10 @@ mod tests {
 
     #[test]
     fn curves_are_told_apart_without_colour_and_no_two_of_49_are_alike() {
-        let first: Vec<_> = (0..7).map(Mark::of).collect();
+        let first: Vec<_> = (0..7).map(|index| Mark::of(Index::new(index))).collect();
         assert!(first.iter().enumerate().all(|(at, mark)| !first.iter().skip(at + 1).any(|other| other == mark)));
         for tokens in [Tokens::dark(), Tokens::light()] {
-            let looks: Vec<_> = (0..49).map(|index| (ink(&tokens, index), Mark::of(index))).collect();
+            let looks: Vec<_> = (0..49).map(Index::new).map(|index| (ink(&tokens, index), Mark::of(index))).collect();
             assert!(looks.iter().enumerate().all(|(at, look)| !looks.iter().skip(at + 1).any(|other| other == look)));
         }
     }

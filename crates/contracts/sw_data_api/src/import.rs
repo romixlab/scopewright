@@ -17,17 +17,14 @@ use ww_si::{Count, Index, Minutes};
 /// Longest text one call takes in as a table, in bytes: a table pasted. A longer one goes in as a file first.
 pub const PASTED_MAX: usize = 49_152;
 /// Most rows a preview answers.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const PREVIEW_ROWS_MAX: usize = 50;
 /// Most columns a preview answers the cells of.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const PREVIEW_COLUMNS_MAX: usize = 64;
 /// Longest text of a cell a preview answers, in bytes; a longer one is cut.
 pub const PREVIEW_CELL_MAX: usize = 64;
 /// Longest reason for a guess, in bytes.
 pub const GUESS_WHY_MAX: usize = 128;
 /// Most reasons a preview answers: those of the text, and of each column shown its kind and its role.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const GUESSES_MAX: usize = 134;
 const _: () = assert!(GUESSES_MAX == 6 + 2 * PREVIEW_COLUMNS_MAX, "a kind and a role for each column shown");
 

@@ -295,7 +295,6 @@ fn condition(ui: &mut Ui, (at, typed): (usize, &mut Typed)) -> (bool, bool) {
         (false, false) => ("text", "It is no number, or begins with a 0 as the name of a board may"),
     };
     Tip::new(kind).text(about).show(ui.muted_label(kind));
-    // spirit-level: allow(ui-destructive-unconfirmed) one short line of this window, typed again at once
     let remove = ActionButton::new("Remove", format!("Takes condition {place} out of the list"));
     let remove = ui.add(remove);
     super::controls::name(&remove, egui::WidgetType::Button, &format!("Remove condition {place}"));

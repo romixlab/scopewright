@@ -196,7 +196,7 @@ impl ImportWindow {
         self.due = self.due.max(Some(due));
     }
 
-    /// The preview to wish for now: one at a time, with the choices as they are by then.
+    /// The next preview to wish for: one at a time, with the choices as they are by then.
     fn next_preview(&mut self) -> Option<ImportWish> {
         if self.waiting.is_some() {
             return None;

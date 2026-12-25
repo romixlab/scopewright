@@ -264,6 +264,11 @@ eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", role = "d
 eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", role = "foundation" }
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_dataset_view = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_image = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_picture = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+egui_tabular = { git = "https://github.com/romixlab/egui_tabular", role = "ui" }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
 eventfull_audio_in = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }

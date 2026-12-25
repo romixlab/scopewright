@@ -13,7 +13,6 @@ pub const AXES_MAX: usize = 31;
 /// Most places of an axis a call lists one by one, and most a description or a box answers.
 pub const PLACES_LISTED_MAX: usize = 4096;
 /// Most cells one box answers.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const CELLS_MAX: usize = 4096;
 
 /// Where the places of an axis are, in its unit.

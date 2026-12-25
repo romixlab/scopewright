@@ -1,6 +1,6 @@
 //! What a plot says in words.
 
-use eventfull_dataset::Unit;
+use eventfull_dataset::{RowCount, Unit};
 use eventfull_dataset_view::PlotAxis;
 use std::fmt::Display;
 
@@ -90,7 +90,8 @@ pub(super) fn all_missing(axis: &PlotAxis, cells: u64) -> Option<String> {
 }
 
 /// `1 row`, `7 rows`.
-pub(super) fn rows(count: u64) -> String {
+pub(super) fn rows(count: RowCount) -> String {
+    let count = count.get();
     if count == 1 { "1 row".to_owned() } else { format!("{count} rows") }
 }
 

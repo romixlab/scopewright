@@ -21,7 +21,6 @@ pub const CELL_TEXT_MAX: usize = 4096;
 /// Most columns of a new table, and most one read names.
 pub const COLUMNS_MAX: usize = 4096;
 /// Most columns one page describes.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const COLUMNS_PAGE_MAX: usize = 100;
 /// Most conditions of a table or a grid.
 pub const CONDITIONS_MAX: usize = 64;
@@ -30,7 +29,6 @@ pub const LIMITS_MAX: usize = 64;
 /// Most choices of a column of choices.
 pub const CHOICES_MAX: usize = 256;
 /// Most rows one page holds, and one call appends.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const ROWS_PAGE_MAX: usize = 1000;
 /// Most numbers one call appends to a grid.
 pub const NUMBERS_MAX: usize = 8192;

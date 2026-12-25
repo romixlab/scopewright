@@ -47,6 +47,7 @@ pub(super) fn push_utf8(text: &mut String, bytes: &[u8]) -> bool {
 }
 
 /// `length` as a person reads it: `1.4 MiB`.
+// spirit-level: allow(exact-units-bounds) a file may be empty; the bound found is that of a part of a JPEG
 pub(super) fn sized(length: Bytes<u64>) -> String {
     bytes_text(length.get())
 }

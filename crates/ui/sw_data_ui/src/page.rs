@@ -104,6 +104,7 @@ impl DataPanel {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     list::ui(ui, &shown.entries);
                     if shown.left_out.get() > 0 {
+                        // spirit-level: allow(ui-more-count) the list is bounded, and these entries were not read
                         ui.weak(format!("{} more entries are not listed.", shown.left_out.get()));
                     }
                 });

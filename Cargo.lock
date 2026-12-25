@@ -7047,7 +7047,6 @@ dependencies = [
  "sw_import_csv",
  "sw_link",
  "sw_process",
- "tempfile",
  "ww_api",
  "ww_self",
  "ww_si",

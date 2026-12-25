@@ -8,11 +8,11 @@ use core::mem;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::sync::Arc;
 
-/// Most blocks of a note that is drawn: paragraphs, rows of tables, pictures.
+/// Most blocks of a drawn note: paragraphs, rows of tables, pictures.
 const BLOCKS_MAX: usize = 3_000;
-/// Most links and pieces of text in a style of their own in a note that is drawn.
+/// Most links and pieces of text in a style of their own in a drawn note.
 const PIECES_MAX: usize = 20_000;
-/// Most cells in all tables of a note that is drawn, and in one of them: a table is laid out whole.
+/// Most cells in all tables of a drawn note, and in one of them: a table is laid out whole.
 const CELLS_MAX: usize = 4_000;
 const TABLE_CELLS_MAX: usize = 1_000;
 /// Most pieces, and most bytes of text once it is written out, of a paragraph or a table: what is laid out at once.

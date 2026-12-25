@@ -24,7 +24,7 @@ use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
 use edit::{AxisName, Change};
 use egui::{Popup, Rect, Sense, Ui, vec2};
-use eventfull_dataset::{RowIndex, RowSet, TableState};
+use eventfull_dataset::{RowCount, RowIndex, RowSet, TableState};
 use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Side, Size};
 use hands::{Dragged, Parts};
 use paint::{Canvas, PICKED_RING, POINTED_RING};
@@ -218,6 +218,7 @@ impl PlotView {
             edit::apply(&mut spec, change);
         }
         self.set_spec(spec);
+        // spirit-level: allow(egui-repaint-every-frame) reached only when a menu or a hand changed the plot
         ui.ctx().request_repaint();
     }
 
@@ -292,6 +293,7 @@ impl PlotView {
         }
         ui.horizontal_wrapped(|ui| self.legend(ui, &legend, 0..count.min(LEGEND), changes));
         if count > LEGEND {
+            // spirit-level: allow(ui-more-count) the header of a fold that opens to every curve
             let header = format!("{} more curves", count - LEGEND);
             ve_basics::fold_rest(ui, "plot-legend", header, |ui| {
                 ui.horizontal_wrapped(|ui| self.legend(ui, &legend, LEGEND..count, changes));
@@ -318,7 +320,7 @@ impl PlotView {
             };
             ui.push_id(("plot-curve", index), |ui| {
                 ui.horizontal(|ui| {
-                    paint::swatch(ui, &tokens, index);
+                    paint::swatch(ui, &tokens, ww_si::Index::new(index as u64));
                     let button = ui.add_enabled_ui(!is_older, |ui| {
                         ui.menu_button(name.as_str(), |ui| menu::curve(ui, spec, columns, at, changes)).response
                     });
@@ -421,7 +423,7 @@ impl PlotView {
                 canvas.rings(points.map(|point| Place { x: point.at.x + shift, y: point.at.y }), PICKED_RING);
             }
         }
-        (count > 0).then(|| format!("{} picked.", words::rows(count)))
+        (count > 0).then(|| format!("{} picked.", words::rows(RowCount::new(count))))
     }
 
     /// Finds the row under the pointer, here or in the rows, marks it and says its values. A click picks it.

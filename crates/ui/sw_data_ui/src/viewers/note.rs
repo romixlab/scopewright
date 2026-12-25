@@ -1,7 +1,7 @@
 //! A note in Markdown, drawn from its blocks (DATA-3).
 //!
 //! It loads nothing from the web and opens nothing. A picture in it comes from beside the note in the project, and
-//! only a PNG or a JPEG is drawn: a note that names itself or another note shows a sentence there, so no chain of
+//! only a PNG or a JPEG is drawn: the name of a note, its own or another, shows as a sentence, so no chain of
 //! notes is followed.
 
 use super::lines::other_encoding;
@@ -20,7 +20,7 @@ use ve_theme::props::{hint, notice};
 use ve_theme::{Tip, Tokens, Tone, brand_font};
 use ww_si::Bytes;
 
-/// The longest note that is drawn as one; a longer one shows as text.
+/// The longest text drawn as a note; a longer one shows as text.
 const NOTE_MAX: Bytes<u32> = Bytes::new(256 << 10);
 /// Most pictures kept once they are out of view.
 const PICTURES_KEPT_MAX: usize = 8;

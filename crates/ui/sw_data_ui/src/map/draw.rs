@@ -103,6 +103,7 @@ impl Drawing<'_> {
             paint_disabled_hatch(&inside, t, area.intersect(self.placed), CornerRadius::ZERO, &[]);
         }
         let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+        // spirit-level: allow(ui-colour-literal) a white tint leaves the colours of the picture as they are
         inside.image(self.texture, self.placed, whole, Color32::WHITE);
         if let Some((way, at)) = self.cut {
             let line = match way {

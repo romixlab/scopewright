@@ -24,7 +24,6 @@ pub(crate) const REFUSED_TEXT_MAX: usize = 160;
 pub(crate) const CHOICES_WHY_MAX: usize = 4_096;
 
 /// What the app says to the process of an import.
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum Request<'i> {
     /// How does this text read as a table?
@@ -55,7 +54,6 @@ pub enum Request<'i> {
 }
 
 /// What the process of an import says to the app.
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum Answer<'i> {
     /// It waits for the first piece.
@@ -94,7 +92,6 @@ pub enum Answer<'i> {
 
 /// Rows of the table. The cells of a kind stand column after column, each with a cell per row; which column is of
 /// which kind both sides know from the choices.
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq))]
 pub struct Cells<'i> {
     /// The first row, 0 the first of the table.
@@ -110,7 +107,6 @@ pub struct Cells<'i> {
 }
 
 /// [Report](sw_import_csv::Report) on its way. Its lines count from 0, as all lines between app and process.
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq))]
 pub struct Outcome<'i> {
     /// The rows of the table.
@@ -134,7 +130,6 @@ pub struct Outcome<'i> {
 }
 
 /// A cell that did not fit its column.
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq))]
 pub struct RefusedAt<'i> {
     /// The line its row begins at, 0 the first.
@@ -146,7 +141,6 @@ pub struct RefusedAt<'i> {
 }
 
 /// [CsvError](sw_import_csv::CsvError) on its way: the app makes the words, not the process.
-// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum Failure<'i> {
     /// There is no line with a value.

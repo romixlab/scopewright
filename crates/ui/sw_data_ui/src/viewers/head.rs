@@ -14,6 +14,7 @@ const PIXEL_BYTES: u64 = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Sides {
     /// From left to right.
+    // spirit-level: allow(exact-units-bounds) a file may say any width; the bound found is that of a plot
     pub(super) width: Count<Pixel, u32>,
     /// From top to bottom.
     pub(super) height: Count<Pixel, u32>,
@@ -144,11 +145,12 @@ impl Order {
 
     /// The number in the first four bytes of `bytes`.
     fn long(self, bytes: &[u8]) -> Option<u32> {
-        let bytes = *bytes.first_chunk::<4>()?;
-        Some(match self {
-            Self::Little => u32::from_le_bytes(bytes),
-            Self::Big => u32::from_be_bytes(bytes),
-        })
+        let (first, second) = (self.short(bytes)?, self.short(bytes.get(2..)?)?);
+        let (high, low) = match self {
+            Self::Little => (second, first),
+            Self::Big => (first, second),
+        };
+        Some(u32::from(high) << 16 | u32::from(low))
     }
 }
 

@@ -123,6 +123,7 @@ impl BytesView {
     }
 
     /// Reads `page` unless a read runs, or this page could not be read.
+    // spirit-level: allow(exact-units-bounds) the first page is 0; the bound found is a count of rows
     fn want(&mut self, page: Index<Chunk, u64>) {
         if self.reading.is_reading() || (self.failed.is_some() && self.asked == Some(page)) {
             return;
