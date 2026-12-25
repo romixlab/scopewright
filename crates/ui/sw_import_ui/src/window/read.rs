@@ -1,0 +1,352 @@
+//! How the text is read: the guess, what the person corrected of it, and its first rows.
+
+use super::Due;
+use super::columns::{self, Column, Problem, Role};
+use std::collections::{BTreeMap, BTreeSet};
+use sw_data_api::{CsvChoicesOwned, CsvKind, GuessOf, GuessSure, ImportPreviewOwned, PreviewRowOwned, TimesColumnOwned};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count};
+
+/// The bytes a number or a date takes in a table.
+const NUMBER_BYTES: usize = 8;
+
+/// A part of the choices that is guessed or corrected. Those of a column carry its place, 0 the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Part {
+    Encoding,
+    Separator,
+    Quote,
+    Decimal,
+    Comment,
+    Head,
+    Units,
+    First,
+    Clock,
+    Name(usize),
+    Unit(usize),
+    Kind(usize),
+    Role(usize),
+    Kept(usize),
+}
+
+impl Part {
+    const fn is_of_column(self) -> bool {
+        matches!(self, Self::Name(_) | Self::Unit(_) | Self::Kind(_) | Self::Role(_) | Self::Kept(_))
+    }
+
+    fn of(guess: GuessOf) -> Option<Self> {
+        let place = |column: ww_si::Index<Item, u32>| usize::try_from(column.get()).ok();
+        Some(match guess {
+            GuessOf::Encoding => Self::Encoding,
+            GuessOf::Separator => Self::Separator,
+            GuessOf::Quote => Self::Quote,
+            GuessOf::Decimal => Self::Decimal,
+            GuessOf::Head => Self::Head,
+            GuessOf::Units => Self::Units,
+            GuessOf::Kind(column) => Self::Kind(place(column)?),
+            GuessOf::Role(column) => Self::Role(place(column)?),
+        })
+    }
+}
+
+/// Why a part was guessed as it was, ready to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Guess {
+    why: String,
+    sure: GuessSure,
+    other: Option<String>,
+}
+
+/// A correction of a column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Correction {
+    Name(String),
+    Unit(String),
+    Kind(CsvKind),
+    Role(Role),
+    Kept(bool),
+}
+
+/// How the text is read.
+pub(super) struct Read {
+    /// The choices of the whole text; their columns are always none, [Self::columns] has them.
+    pub(super) text: CsvChoicesOwned,
+    columns: Vec<Column>,
+    problems: Vec<Option<Problem>>,
+    /// Why the columns make no table, the first of the reasons.
+    problem: Option<(Option<usize>, String)>,
+    guesses: BTreeMap<Part, Guess>,
+    corrected: BTreeSet<Part>,
+    rows: Vec<PreviewRowOwned>,
+    left_out: Count<Item, u32>,
+    times: Option<TimesColumnOwned>,
+    /// The cells of the rows that do not fit a column kept.
+    refused: usize,
+    /// Why what was typed in this frame was not taken: Enter, which ends the typing, takes nothing in then.
+    pub(super) not_taken: Option<&'static str>,
+    /// The column the list scrolls to in the next frame.
+    pub(super) go_to: Option<usize>,
+}
+
+impl Read {
+    /// What the first preview guessed.
+    pub fn new(preview: ImportPreviewOwned) -> Self {
+        let guesses = guesses(&preview);
+        let mut text = preview.choices;
+        let columns = columns::read(&core::mem::take(&mut *text.columns));
+        let mut read = Self {
+            text,
+            columns,
+            problems: Vec::new(),
+            problem: None,
+            guesses,
+            corrected: BTreeSet::new(),
+            rows: preview.rows.into_inner(),
+            left_out: preview.left_out,
+            times: preview.times,
+            refused: 0,
+            not_taken: None,
+            go_to: None,
+        };
+        read.check();
+        read
+    }
+
+    /// Takes the rows of a later preview, and its columns where they were `guessed` again. What was corrected stays, but
+    /// for the columns of a text that has another number of them now. Answers whether the rows were read with other
+    /// kinds than the columns have now.
+    pub fn take(&mut self, preview: ImportPreviewOwned, guessed: bool) -> bool {
+        let mut is_older = false;
+        if guessed {
+            let mut columns = columns::read(&preview.choices.columns);
+            if columns.len() == self.columns.len() {
+                is_older = self.correct_again(&mut columns);
+            } else {
+                self.corrected.retain(|part| !part.is_of_column());
+            }
+            self.columns = columns;
+            self.guesses.retain(|part, _| !part.is_of_column());
+            self.guesses.extend(guesses(&preview).into_iter().filter(|(part, _)| part.is_of_column()));
+        }
+        self.rows = preview.rows.into_inner();
+        self.left_out = preview.left_out;
+        self.times = preview.times;
+        self.check();
+        is_older
+    }
+
+    /// Puts what was corrected into `columns`, guessed again. Answers whether a kind changed.
+    fn correct_again(&self, columns: &mut [Column]) -> bool {
+        let mut is_older = false;
+        for part in &self.corrected {
+            let (Part::Name(at) | Part::Unit(at) | Part::Kind(at) | Part::Role(at) | Part::Kept(at)) = *part else {
+                continue;
+            };
+            let (Some(new), Some(old)) = (columns.get_mut(at), self.columns.get(at)) else {
+                continue;
+            };
+            match part {
+                Part::Name(_) => new.name.clone_from(&old.name),
+                Part::Unit(_) => new.unit.clone_from(&old.unit),
+                Part::Role(_) => new.role = old.role,
+                Part::Kept(_) => new.is_kept = old.is_kept,
+                _ => {
+                    is_older |= new.kind != old.kind;
+                    new.kind = old.kind;
+                }
+            }
+        }
+        is_older
+    }
+
+    /// Finds again what depends on the columns and the rows. It reads each column and at most the rows of a preview.
+    fn check(&mut self) {
+        self.problems = columns::problems(&self.columns);
+        let first = self.problems.iter().enumerate().find_map(|(at, problem)| Some((at, (*problem)?)));
+        self.problem = if let Some((at, problem)) = first {
+            Some((Some(at), format!("Column {}: {}", at.saturating_add(1), problem.text())))
+        } else if self.columns.is_empty() {
+            Some((None, "No column was found".to_owned()))
+        } else if !self.columns.iter().any(|column| column.is_kept) {
+            Some((None, "No column is kept. Keep at least one".to_owned()))
+        } else {
+            None
+        };
+        let refused = |row: &PreviewRowOwned| {
+            let cells = row.cells.iter().zip(&self.columns);
+            cells.filter(|(cell, column)| cell.is_refused && column.is_kept).count()
+        };
+        self.refused = self.rows.iter().map(refused).sum();
+    }
+
+    /// Corrects column `at`. Answers the preview that needs.
+    pub fn correct(&mut self, at: usize, correction: Correction) -> Option<Due> {
+        let column = self.columns.get_mut(at)?;
+        let (part, due) = match correction {
+            Correction::Name(name) => {
+                column.name = name;
+                (Part::Name(at), None)
+            }
+            Correction::Unit(unit) => {
+                column.unit = unit;
+                (Part::Unit(at), None)
+            }
+            Correction::Kind(kind) => {
+                let due = (column.kind != kind).then_some(Due::Rows);
+                column.kind = kind;
+                (Part::Kind(at), due)
+            }
+            Correction::Role(role) => {
+                column.role = role;
+                (Part::Role(at), None)
+            }
+            Correction::Kept(is_kept) => {
+                column.is_kept = is_kept;
+                (Part::Kept(at), None)
+            }
+        };
+        self.corrected.insert(part);
+        self.check();
+        due
+    }
+
+    /// Keeps every column, or none.
+    pub fn keep_all(&mut self, is_kept: bool) {
+        for (at, column) in self.columns.iter_mut().enumerate() {
+            column.is_kept = is_kept;
+            self.corrected.insert(Part::Kept(at));
+        }
+        self.check();
+    }
+
+    /// Notes that the person chose `part` themself.
+    pub fn chosen(&mut self, part: Part) {
+        self.corrected.insert(part);
+    }
+
+    pub fn is_corrected(&self) -> bool {
+        !self.corrected.is_empty()
+    }
+
+    pub fn columns(&self) -> &[Column] {
+        &self.columns
+    }
+
+    /// What is wrong with column `at`.
+    pub fn problem_of(&self, at: usize) -> Option<Problem> {
+        self.problems.get(at).copied().flatten()
+    }
+
+    /// Why the columns make no table.
+    pub fn problem(&self) -> Option<String> {
+        self.problem.as_ref().map(|(_, why)| why.clone())
+    }
+
+    /// The first column something is wrong with.
+    pub fn problem_at(&self) -> Option<usize> {
+        self.problem.as_ref().and_then(|(at, _)| *at)
+    }
+
+    /// Why the lines chosen can't be.
+    pub fn layout_problem(&self) -> Option<&'static str> {
+        let is_below = |line: Option<ww_si::Index<ww_si::units::Line, u64>>| line.is_some_and(|line| line >= self.text.first);
+        if is_below(self.text.head) {
+            Some("The line with the names has to stand above the first row")
+        } else if is_below(self.text.units) {
+            Some("The line with the units has to stand above the first row")
+        } else {
+            None
+        }
+    }
+
+    pub fn rows(&self) -> &[PreviewRowOwned] {
+        &self.rows
+    }
+
+    /// The columns right of the cells shown.
+    pub const fn left_out(&self) -> Count<Item, u32> {
+        self.left_out
+    }
+
+    /// How many cells of the rows do not fit their column.
+    pub const fn refused(&self) -> usize {
+        self.refused
+    }
+
+    pub const fn times(&self) -> Option<&TimesColumnOwned> {
+        self.times.as_ref()
+    }
+
+    /// Which column says when each row was taken, and why.
+    pub fn times_text(&self) -> Option<String> {
+        let times = self.times.as_ref()?;
+        Some(format!("Column {} says when: {}.", u64::from(times.column.get()).saturating_add(1), sw_panels::shown(times.why.as_str())))
+    }
+
+    /// The choices of the whole text, without a column.
+    pub fn without_columns(&self) -> CsvChoicesOwned {
+        self.text.clone()
+    }
+
+    /// All choices; the error is a sentence.
+    pub fn choices(&self) -> Result<CsvChoicesOwned, String> {
+        Ok(CsvChoicesOwned { columns: columns::written(&self.columns)?, ..self.text.clone() })
+    }
+
+    /// `about` with why `part` is as it is.
+    pub fn about(&self, part: Part, about: &str) -> String {
+        let Some(guess) = self.guesses.get(&part) else {
+            return about.to_owned();
+        };
+        let why = &guess.why;
+        if self.corrected.contains(&part) {
+            return format!("{about} You chose this. The guess went by this: {why}.");
+        }
+        let sure = match guess.sure {
+            GuessSure::Sure => "It is sure",
+            GuessSure::Likely => "It is likely",
+            GuessSure::Open => "It is open, so look at it",
+        };
+        let other = guess.other.as_ref().map(|other| format!(" Or: {other}.")).unwrap_or_default();
+        format!("{about} Guessed: {why}. {sure}.{other}")
+    }
+
+    /// What else `part` may be, while its guess is open and nobody chose.
+    pub fn open(&self, part: Part) -> Option<String> {
+        let guess = self.guesses.get(&part).filter(|guess| guess.sure == GuessSure::Open && !self.corrected.contains(&part))?;
+        let why = &guess.why;
+        Some(guess.other.as_ref().map_or_else(|| format!("{why}."), |other| format!("{why}. Or: {other}.")))
+    }
+
+    /// About how many bytes a text of `size` takes as a table, going by the rows here; `None` without a row.
+    pub fn stored(&self, size: Bytes<u64>) -> Option<Bytes<u64>> {
+        let (mut read, mut stored) = (0_usize, 0_usize);
+        for (cell, column) in self.rows.iter().flat_map(|row| row.cells.iter().zip(&self.columns)) {
+            // each cell has a separator or a line end behind it
+            read = read.saturating_add(cell.text.len()).saturating_add(1);
+            stored = stored.saturating_add(match column.kind {
+                _ if !column.is_kept => 0,
+                CsvKind::Text => cell.text.len(),
+                CsvKind::Number
+                | CsvKind::IsoDate
+                | CsvKind::DayFirstDate
+                | CsvKind::MonthFirstDate
+                | CsvKind::UnixSeconds
+                | CsvKind::UnixMillis => NUMBER_BYTES,
+            });
+        }
+        let (read, stored) = (u128::try_from(read).ok()?, u128::try_from(stored).ok()?);
+        let bytes = u128::from(size.get()).checked_mul(stored)?.checked_div(read)?;
+        u64::try_from(bytes).ok().map(Bytes::new)
+    }
+}
+
+/// The reasons `preview` gives.
+fn guesses(preview: &ImportPreviewOwned) -> BTreeMap<Part, Guess> {
+    let shown = |text: &str| sw_panels::shown(text.trim_end_matches('.'));
+    let guess = |guess: &sw_data_api::GuessWhyOwned| {
+        let other = guess.other.as_ref().map(|other| shown(other.as_str()));
+        Some((Part::of(guess.of)?, Guess { why: shown(guess.why.as_str()), sure: guess.sure, other }))
+    };
+    preview.guesses.iter().filter_map(guess).collect()
+}
