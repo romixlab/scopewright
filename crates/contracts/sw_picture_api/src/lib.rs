@@ -10,7 +10,7 @@
 
 #[cfg(feature = "std")]
 use sw_api_types::PictureAboutOwned;
-use sw_api_types::{LookupError, PictureAbout, SessionId, TrackId};
+use sw_api_types::{LookupError, PictureAbout, SessionId, TILE_TITLE_MAX, TileNumber, TrackId};
 use sw_view_api::LinkId;
 use ww_api::prelude::*;
 use ww_si::{Bytes, Percent};
@@ -21,8 +21,6 @@ pub const PICTURE_BYTES_MAX: usize = 1_048_576;
 pub const PICTURE_PIXELS_MAX: usize = 2_400_000;
 /// Most tiles listed.
 pub const TILES_MAX: usize = 256;
-/// Longest title of a tile, in bytes.
-pub const TILE_TITLE_MAX: usize = 96;
 /// Longest path of a picture's file, in bytes.
 pub const PICTURE_PATH_MAX: usize = 1024;
 
@@ -52,10 +50,6 @@ pub trait PictureApi {
     #[effect(persist)]
     fn save(what: Subject, scale: Percent<u8>, path: MaxLen<&'i str, PICTURE_PATH_MAX>) -> Result<PictureSize, PictureError>;
 }
-
-/// The number of an open tile. It goes with the tile, and no other gets it.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
-pub struct TileNumber(pub u32);
 
 /// What a picture shows.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32)]

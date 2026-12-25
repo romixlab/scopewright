@@ -1,6 +1,5 @@
 //! The lassos the person drew (AI-34): the picture of each, what lay under it, and the agent it was given to.
 
-use super::Viewer;
 use crate::Commands;
 use crate::hand_over::{HandOver, HandOverError, names, span_text};
 use crate::links::Spot;
@@ -10,6 +9,7 @@ use sw_agent::TileId;
 use sw_api_types::{LassoId, PictureAboutOwned, SessionId, TargetOwned};
 use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
+use sw_tiling::Viewer;
 use sw_view_api::LinkId;
 
 /// Most lassos kept in all projects together: the oldest go first.

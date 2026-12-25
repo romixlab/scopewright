@@ -277,8 +277,8 @@ impl Runs {
         }
     }
 
-    /// Tells the other windows what this one shows.
-    fn tell_scene(&self, ctx: &egui::Context, viewport: ViewportId, id: WindowId) {
+    /// Tells the other windows what this one shows, and the commands what they asked it to.
+    fn tell_scene(&mut self, ctx: &egui::Context, viewport: ViewportId, id: WindowId) {
         let teller = Teller {
             id,
             viewport,
@@ -287,6 +287,7 @@ impl Runs {
             commands: self.parts.connection.commands(),
         };
         scene::tell(ctx, &teller, &self.window);
+        self.window.tiler.answer(ctx);
     }
 
     fn wake_app(&self) {

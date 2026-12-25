@@ -216,7 +216,7 @@ pub(crate) fn views(api: Caller, role: String, views: Vec<Opening>) -> Pending {
             let result = match asked {
                 Ok((kind, source)) => api
                     .layouts()
-                    .open_widget(&cx, kind, Some(WidgetSourceOwned::Device(source)), None)
+                    .open_widget(&cx, kind, Some(WidgetSourceOwned::Device(source)), None, None, None)
                     .await
                     .map_err(|e| e.to_string()),
                 Err(why) => Err(why),

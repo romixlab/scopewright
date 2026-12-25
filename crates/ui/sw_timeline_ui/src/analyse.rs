@@ -610,7 +610,7 @@ pub(crate) async fn started(
 async fn open(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: String) -> Done {
     let result = match MaxLen::new(kind.to_owned()) {
         Ok(kind) => {
-            let opened = api.layouts().open_widget(&api.cx(), kind, Some(source), None).await;
+            let opened = api.layouts().open_widget(&api.cx(), kind, Some(source), None, None, None).await;
             opened.map(drop).map_err(|e| e.to_string())
         }
         Err(e) => Err(e.to_string()),

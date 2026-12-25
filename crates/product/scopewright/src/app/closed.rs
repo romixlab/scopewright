@@ -11,11 +11,11 @@ use sw_agent::{KeptTile, Seat, TileId, Working};
 use sw_agent_ui::{AgentWidget, EndAnswer, EndQuestion, tile_of};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_layouts_api::WidgetPlace;
-use sw_commands::Placement;
 use sw_panels::Closing;
 use ve_app::prelude::Widget;
 
 use super::App;
+use crate::own_tabs::{Beside, Spot};
 use crate::window::Window;
 
 /// A close that waits for the person's answer about the agents that would end with it.
@@ -110,7 +110,8 @@ impl App {
             // the first stands beside the others, the next ones are its tabs
             let at = opened.iter().find(|(of, _)| *of == session).map(|(_, first)| *first);
             let place = if at.is_some() { WidgetPlace::Tab } else { WidgetPlace::Beside };
-            self.open_in(Some(session), (widget, Some(Placement { place, at })));
+            let spot = Spot { at: at.map(Beside::Agent), ..Spot::of(place) };
+            self.open_in(Some(session), (widget, Some(spot)));
             opened.push((session, tile));
         }
         if let Some(question) = EndQuestion::new(lost) {

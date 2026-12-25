@@ -7,11 +7,12 @@ use crate::Commands;
 use crate::process::Process;
 use std::collections::VecDeque;
 use sw_agent::TileId;
-use sw_api_types::{SessionId, WidgetRefOwned};
+use sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
 use sw_layouts_api::{LAYOUT_WIDGETS_MAX, WidgetPlace};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
+use ww_si::Percent;
 
 /// Most widgets waiting to come to the front; the oldest is forgotten past it.
 pub const REVEALS_MAX: usize = 16;
@@ -21,8 +22,19 @@ pub const REVEALS_MAX: usize = 16;
 pub struct Placement {
     /// The side it opens on.
     pub place: WidgetPlace,
-    /// The caller's own tile it opens at; `None` for all tiles together.
-    pub at: Option<TileId>,
+    /// The tile it opens at; `None` for all tiles together.
+    pub at: Option<Anchor>,
+    /// The share of that one's room it takes; the usual one when `None`.
+    pub share: Option<Percent<u8>>,
+}
+
+/// A tile another opens at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    /// That of the program that runs in this one: the caller's own.
+    Agent(TileId),
+    /// The one of this number.
+    Tile(TileNumber),
 }
 
 /// A widget to bring to the front.
@@ -45,10 +57,14 @@ pub(crate) struct Places {
     timelines: Vec<SessionId>,
 }
 
-/// Notes where `widget`, just opened by the caller of `cx`, goes: at `place`, else beside the caller's own tile. A caller
-/// of no tile that names no place gets a tab, for which nothing is noted.
-pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned, place: Option<WidgetPlace>) {
-    let at = process.tile_of(connection(cx));
+/// What a caller asked for its widget: the side, the tile and the share, where it named them.
+pub(crate) type Asked = (Option<WidgetPlace>, Option<TileNumber>, Option<Percent<u8>>);
+
+/// Notes where `widget`, just opened by the caller of `cx`, goes: at the place asked for of the tile asked for, else
+/// beside the caller's own tile. A caller of no tile that names no place gets a tab, for which nothing is noted.
+pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned, (place, at, share): Asked) {
+    let own = || process.tile_of(connection(cx)).map(Anchor::Agent);
+    let at = at.map(Anchor::Tile).or_else(own);
     let Some(place) = place.or_else(|| at.map(|_| WidgetPlace::Beside)) else {
         return;
     };
@@ -56,7 +72,7 @@ pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned
     if places.opened.len() >= LAYOUT_WIDGETS_MAX {
         places.opened.pop_front();
     }
-    places.opened.push_back((widget.clone(), Placement { place, at }));
+    places.opened.push_back((widget.clone(), Placement { place, at, share }));
 }
 
 /// Asks the app to bring `widget` to the front in the window of the project the caller of `cx` acts on.

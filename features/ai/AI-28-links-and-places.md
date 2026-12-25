@@ -14,9 +14,11 @@ code:
   - crates/product/scopewright/src/app/placing.rs
   - crates/product/scopewright/src/own_tabs.rs
   - crates/ui/sw_panels/src/opener.rs
+  - crates/domain/sw_tiling/src/plan.rs
 tests:
   - crates/domain/sw_commands/tests/it/agents.rs
   - crates/ui/sw_timeline_ui/tests/it/shown.rs
+  - crates/domain/sw_commands/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/link_chip.rs
 ---
 
@@ -32,7 +34,12 @@ tests:
   over it lights the target, and a click shows it. A gone target's chip is grey and does nothing.
 - `scopewright:N` as a hyperlink of the terminal does the same. `http` and `https` open the browser; no other scheme does
   anything.
-- `layouts.open_widget` takes a place: beside, below, or a tab. An agent of a tile gets its own tile as the anchor, and
+- An agent arranges the tiles of its own project without a question (`layouts.tiles`, PLAT-9). The person is asked before it
+  closes, covers, shrinks below half or takes to another window a terminal that is not its own, and for another project.
+- It waits up to 2 s while the person drags a tile or types in one that would move, then says so. The focus stays.
+- A notice names the agent and holds Undo. Its changes at most 10 s apart are one notice and one undo.
+- `layouts.open_widget` answers the tile's number, and takes any tile of the project as the anchor and a share of its room.
+- `layouts.open_widget` takes a place: beside, left, below, above, or a tab. An agent of a tile gets its own tile as the anchor, and
   beside when it names none; all others get a tab as before.
 - `layouts.reveal(widget)` brings an open widget to the front of its page, tab and project, and never raises the window
   over another app. One that is not open is an error.

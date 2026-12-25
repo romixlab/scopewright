@@ -13,7 +13,7 @@ use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
-use sw_commands::{Commands, Placement};
+use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, PickKind, ProjectTabs, Projects, Recoverer};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
@@ -23,12 +23,13 @@ use ve_dash::{BarOutput, Item, Message};
 use crate::agent_panel::Starter;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
-use crate::own_tabs::{self, BESIDE_SHARE, Desks};
+use crate::own_tabs::{self, BESIDE_SHARE, Desks, Spot};
 use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
 use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings;
 use crate::starts::Starts;
+use crate::tiler::{self, Tiler};
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
@@ -103,6 +104,8 @@ pub(crate) struct Window {
     record_pressed: Option<u64>,
     /// The connected devices, for the start page.
     starts: Starts,
+    /// The arrangements of the tiles an agent asked for (AI-28).
+    pub(crate) tiler: Tiler,
     /// What the record button reads: whether a session records.
     commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
@@ -152,6 +155,7 @@ impl Window {
             record: RecordTool::new(commands, caller.clone()),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
+            tiler: Tiler::new(caller.clone()),
             commands: commands.clone(),
             starter: Starter::new(commands, caller.clone()),
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
@@ -193,7 +197,7 @@ impl Window {
             .into_iter()
             .chain(self.files.take_notices())
             .chain(self.projects.take_notices());
-        notices.chain(tabbed).chain(recovered).collect()
+        notices.chain(tabbed).chain(recovered).chain(self.tiler.poll()).collect()
     }
 
     /// Shows `notices` in the window's messages.
@@ -273,12 +277,11 @@ impl Window {
 
     /// Opens `widget` on the desk of session `of`, of the one shown when `None`: as its placement says, else as a tab in
     /// front. The demo's XY view is a tile beside the timeline instead, which stays in front (PLAT-60).
-    pub(crate) fn open_widget(&mut self, of: Option<SessionId>, (widget, placed): (Box<dyn Widget>, Option<Placement>)) {
+    pub(crate) fn open_widget(&mut self, of: Option<SessionId>, (widget, spot): (Box<dyn Widget>, Option<Spot>)) {
         let of = of.unwrap_or_else(|| self.commands.focused());
         let beside = self.commands.is_demo(of) && sw_timeline_ui::is_xy(&*widget);
         let default = if beside { WidgetPlace::Beside } else { WidgetPlace::Tab };
-        let placed = placed.unwrap_or(Placement { place: default, at: None });
-        self.desks.open_on(&mut self.shell, of, (widget, placed));
+        self.desks.open_on(&mut self.shell, of, (widget, spot.unwrap_or(Spot::of(default))));
     }
 
     /// Closes the tiles, on every page, whose project closed; those of no project stay.
@@ -380,6 +383,10 @@ impl Window {
                 self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
             }
             self.files.answer(clicked);
+        }
+        if did.action.as_deref() == Some(tiler::UNDO) {
+            let refused = self.tiler.undo();
+            self.tell(refused);
         }
         if let Some(action) = &did.action {
             self.agents.open_at(action);

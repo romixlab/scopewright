@@ -101,6 +101,8 @@ pub(crate) struct Process {
     pub(crate) seats: Mutex<crate::seats::Seats>,
     /// Where the widgets just opened go, and those to bring to the front (AI-28).
     pub(crate) places: Mutex<crate::places::Places>,
+    /// What the app's windows tell of their tiles, and the agents' arrangements to undo (AI-28).
+    pub(crate) tiling: Mutex<sw_tiling::Tiling>,
     /// The links given out in each session (AI-28).
     pub(crate) links: Mutex<crate::links::Links>,
 }
@@ -151,6 +153,7 @@ impl Process {
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             places: Mutex::default(),
+            tiling: Mutex::default(),
             links: Mutex::default(),
         });
         process.follow_actors();
@@ -391,6 +394,7 @@ impl Process {
             crate::tabs::end(self, id);
             crate::page_files::forget(self, session);
             locked(&self.links).forget(id);
+            locked(&self.tiling).forget(id);
             locked(&self.lassos).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);

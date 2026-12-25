@@ -5,6 +5,7 @@ use crate::gate::{BindingKey, Leave};
 use crate::held::SESSION_MOVED;
 use crate::process::Process;
 use crate::state::Session;
+use crate::tiling;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::SessionId;
@@ -49,7 +50,7 @@ pub(crate) const EXPORTING: &str = "session.exports.start";
 const INPUTS: [&str; 3] = ["session.sources.lay_out", "session.inputs.set_format", WAITING];
 
 /// Whether the call at `path` of the caller of `cx`, with the arguments `args`, asks the person even where the policy
-/// allows it: `None` for arguments that are not known whole.
+/// allows it: `None` for arguments that are not known whole. A call that moves tiles is ruled by [tiling::asks].
 pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Option<&str>)) -> bool {
     match path {
         _ if LOSING.contains(&path) => true,
@@ -72,9 +73,9 @@ fn sets_for_all(process: &Process, cx: &CallContext, (path, args): (&str, Option
     process.seated_in(connection(cx)).is_some() || (path == WAITING && cuts(process, cx, args))
 }
 
-/// Whether [asks] decides on the call at `path` by the project its caller is on: it then runs there alone.
+/// Whether [asks] decides on the call at `path` by what is so as it asks: the command checks that again as it runs.
 pub(crate) fn is_checked(path: &str) -> bool {
-    path == CLOSING || ERASING.contains(&path)
+    path == CLOSING || ERASING.contains(&path) || tiling::is_checked(path)
 }
 
 /// The whole paths of the files that the call at `path` with `args` writes and that agents follow as instructions, for a
