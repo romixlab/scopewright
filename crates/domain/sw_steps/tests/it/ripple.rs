@@ -36,6 +36,8 @@ fn a_ripple_is_that_of_the_curve_crate_with_its_period() {
         near(found.period, 73.0, 1.0);
         let notes = notes(&made);
         assert!(notes.starts_with("told: A ripple with a period of 7"), "{notes}");
+        let share = format!(" {} % of its periods show it.", (found.seen * 100.0).round());
+        assert!(notes.contains(&share), "{notes}");
     }
 }
 

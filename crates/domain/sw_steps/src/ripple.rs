@@ -183,7 +183,7 @@ fn findings(own: &Own, found: Option<&Ripple>, across: &ColumnOwned, values: &Co
         return FindingsOwned { notes: vec![nothing(own, across)], ..FindingsOwned::default() };
     };
     let text = format!(
-        "A ripple with a period of {} and a mean amplitude of {} was taken away. {} of 100 periods show it.",
+        "A ripple with a period of {} and a mean amplitude of {} was taken away. {} % of its periods show it.",
         with_unit(ripple.period, &across.unit),
         with_unit(ripple.amplitude, &values.unit),
         digits((ripple.seen * 100.0).round()),
