@@ -7,14 +7,19 @@ use egui::vec2;
 use egui_kittest::{Harness, kittest::Queryable};
 use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 
+use futures_lite::future::block_on;
 use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use scopewright::session::Session;
 use scopewright::{App, DISPLAY_NAME, Layered, Sources};
 use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_api::sw_script_api::{NewScriptOwned, ScriptUse, Scripts as _};
 use sw_commands::SettledTasks;
 use ve_native::{WindowApp, WindowCx, WindowFrame};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
 
 use crate::settled::TestSession;
 
@@ -318,6 +323,21 @@ fn the_widgets_context_holds_the_sessions_commands() {
     let commands = sw_panels::commands(app.shell().context()).expect("the session's commands");
     let session = app.session().commands();
     assert!(std::sync::Arc::ptr_eq(commands.actors(), session.actors()), "the one session, not a copy");
+}
+
+/// The app gives its commands no language yet, so nobody runs a script in it (SCR-1).
+#[test]
+fn the_app_runs_no_scripts_yet() {
+    let h = app();
+    let new = NewScriptOwned {
+        name: MaxLen::new("mine".to_owned()).expect("a name"),
+        used_as: ScriptUse::Program,
+        text: MaxLen::new(String::new()).expect("a text"),
+    };
+    let app = h.state().app();
+    let made = block_on(app.session().served().scripts().create(&CallContext::local(), new));
+    let refused = made.expect_err("no language").to_string();
+    assert!(refused.contains("this app runs no scripts"), "{refused}");
 }
 
 /// Shows the right panel, hidden in a fresh layout, by its toggle at the top bar's end.

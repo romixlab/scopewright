@@ -15,6 +15,8 @@ tests:
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
 ---
 
+The app does not give the commands a language yet, so it runs no script and every command of `scripts` says so.
+
 A script calls the commands of `sw_api` and nothing beside them, so effects, approvals, undo and the Who track apply
 to it as to an agent. Its actor is a tool.
 

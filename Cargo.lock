@@ -5693,7 +5693,6 @@ dependencies = [
  "sw_portwright_ui",
  "sw_record_ui",
  "sw_regmap_ui",
- "sw_script_rhai",
  "sw_script_ui",
  "sw_serve",
  "sw_session_ui",

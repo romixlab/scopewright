@@ -101,8 +101,6 @@ eventfull_audio_in = { workspace = true }
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
-# the language of scripts, which run on threads of their own (SCR-1)
-sw_script_rhai = { workspace = true }
 sw_mcp = { workspace = true }
 # The command line and its completion
 clap = { workspace = true }

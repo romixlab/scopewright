@@ -371,7 +371,6 @@ impl App {
         commands.use_export_settings(settings.exports);
         commands.use_agents_settings(settings.agents());
         self.session.use_record_settings(settings.record);
-        start::give_scripts(commands, &settings);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
             updates.follow(settings.updates);
