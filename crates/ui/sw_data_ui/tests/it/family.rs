@@ -199,7 +199,7 @@ fn each_other_table_is_shown_as_its_difference_to_the_one_chosen() {
     assert!(is_off(&h, Role::CheckBox, "9 °C"), "the reference can't leave");
     h.get_by_label("Reference read linear between rows");
 
-    choose(&mut h, "Reference", "100 °C");
+    choose(&mut h, "Reference", "Compare to 100 °C");
     assert_eq!(h.state().legends(), ["-20 °C", "9 °C"]);
     choose(&mut h, "Column", "loss (W)");
     assert_eq!(first_curve(&h), "loss, difference");
@@ -219,7 +219,7 @@ fn rows_beyond_the_ends_of_the_reference_are_counted_in_words() {
     click(&mut h, Role::RadioButton, "Difference");
     h.get_by_label("60 °C: 1 row has a value beyond the ends of 25 °C and no difference.");
     h.get_by_label("85 °C: 4 rows have values beyond the ends of 25 °C and no difference.");
-    choose(&mut h, "Reference", "85 °C");
+    choose(&mut h, "Reference", "Compare to 85 °C");
     assert!(h.query_by_label_contains("beyond the ends").is_none(), "the longest one has every value");
 }
 
@@ -243,7 +243,7 @@ fn a_table_that_cannot_be_read_says_so_and_the_others_stay() {
     click(&mut h, Role::RadioButton, "Difference");
     assert_eq!(h.state().legends(), ["-20 °C", "60 °C"]);
     h.get_by_label_contains("85 °C has no difference to 25 °C: damaged: row 3 can't be read");
-    choose(&mut h, "Reference", "85 °C");
+    choose(&mut h, "Reference", "Compare to 85 °C");
     h.get_by_label_contains("85 °C, the reference, can't be read: damaged: row 3 can't be read");
     assert!(h.state().plot().is_none());
 }
