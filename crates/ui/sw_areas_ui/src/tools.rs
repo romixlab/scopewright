@@ -142,7 +142,8 @@ pub fn picked(ctx: &Context) -> WindowTool {
 }
 
 /// Whether the window's tool was taken and nothing was drawn with it yet. The first selection drawn after a tool was
-/// taken opens the menu by itself; later ones do not.
+/// taken opens the menu by itself; later ones do not. A drawing of the armed tool may be made in another window than this
+/// one: [ended] answers for it.
 pub fn is_fresh(ctx: &Context) -> bool {
     let here = WindowId::of(ctx);
     Across::of(ctx).with(|tools: &mut Tools| tools.of(here).is_some_and(|picked| picked.fresh))
@@ -205,18 +206,23 @@ pub fn take_last(ctx: &Context) -> Result<(), &'static str> {
 
 /// Follows how the armed tool ended ([ve_picture::tool_ended]), whichever window tells it: drawn, it stays the tool of the
 /// window it was taken in; given back, that window has the tool it had before.
-pub fn ended(ctx: &Context, ended: &Ended) {
+///
+/// Whether it was the first drawing since the tool was taken, in whatever window: its menu opens by itself then.
+pub fn ended(ctx: &Context, ended: &Ended) -> bool {
     match ended {
         Ended::Drawn(_) => Across::of(ctx).with(|tools: &mut Tools| {
             // one tool is armed at a time, so the drawing used it, in whatever window it was taken
+            let mut is_first = false;
             for picked in tools.picked.iter_mut().filter(|picked| picked.tool != WindowTool::Range) {
-                picked.fresh = false;
+                is_first |= core::mem::replace(&mut picked.fresh, false);
             }
+            is_first
         }),
         Ended::GivenBack(given) => {
             if let Some(before) = given.before::<Before>() {
                 restore(ctx, before);
             }
+            false
         }
     }
 }

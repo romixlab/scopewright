@@ -4,9 +4,10 @@
 use egui::{Event, Id, Key, Modifiers, Pos2, Sense, Ui, ViewportId, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use sw_across::Across;
 use sw_areas_ui::tools::{self, WindowTool};
 use ve_basics::actions::{Actions, KeyGrab};
-use ve_picture::{Ended, armed_tool};
+use ve_picture::{Drawn, Ended, Outline, Tool, armed_tool};
 
 use crate::{click, drag};
 
@@ -227,6 +228,28 @@ fn a_window_keeps_its_own_tool() {
     run(other, &mut |ctx| tools::take(ctx, WindowTool::Stroke, true).expect("never off"));
     run(ViewportId::ROOT, &mut |ctx| assert_eq!(tools::picked(ctx), WindowTool::Range));
     run(other, &mut |ctx| assert_eq!(tools::picked(ctx), WindowTool::Stroke));
+}
+
+/// The first drawing opens the menu also in a window the tool was not taken in; a later one does not.
+#[test]
+fn a_tool_taken_in_one_window_is_fresh_for_a_drawing_in_another() {
+    let across = Across::default();
+    let [main, other] = [egui::Context::default(), egui::Context::default()];
+    let _joined = [&main, &other].map(|ctx| across.join(ctx));
+    let drawn = || {
+        let outline = Outline::new(ViewportId::ROOT, Tool::Lasso, &LINE).expect("long enough");
+        Ended::Drawn(Drawn { outline, by: None })
+    };
+    tools::take(&main, WindowTool::Lasso, false).expect("never off");
+    assert!(tools::ended(&other, &drawn()), "the first since it was taken");
+    assert!(!tools::is_fresh(&main), "it was used");
+    assert_eq!(tools::picked(&main), WindowTool::Lasso, "the window it was taken in keeps it");
+    assert!(!tools::ended(&other, &drawn()), "the second opens no menu");
+
+    // the time range is never armed: a drawing of a shape does not use it
+    tools::take(&main, WindowTool::Range, true).expect("there is a timeline");
+    assert!(!tools::ended(&other, &drawn()));
+    assert!(tools::is_fresh(&main), "the time range is still unused");
 }
 
 #[test]
