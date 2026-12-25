@@ -533,6 +533,15 @@ fn two_tables_of_one_name_are_told_and_found() {
 }
 
 #[test]
+fn two_tables_of_one_long_name_are_both_offered_a_name_that_fits() {
+    let long = "x".repeat(255);
+    let h = open(offered(vec![reader("Magnet", Sure::Sure)]), looked(vec![table(&long), table(&long)]));
+    assert_eq!(value(&h, "Name of table 1 in the project"), format!("sweep/{long}"));
+    assert_eq!(value(&h, "Name of table 2 in the project"), "table 2", "no room for a number behind it");
+    assert!(!is_off(&h, "Add 2 tables"));
+}
+
+#[test]
 fn a_new_look_keeps_what_was_picked() {
     let found = || looked(vec![table("up"), table("down")]);
     let mut h = open(offered(vec![program("Lines")]), found());

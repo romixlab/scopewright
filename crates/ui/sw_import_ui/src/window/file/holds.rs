@@ -234,11 +234,9 @@ fn picks(parts: &[PartOwned], stem: &str) -> Vec<Pick> {
             (_, true) => own(),
         };
         // too long with its folder
-        let offered = if path_of(DataRoot::Data, &offered).is_ok() {
-            offered
-        } else {
-            format!("table {}", at.saturating_add(1))
-        };
+        let by_place = || format!("table {}", at.saturating_add(1));
+        let is_usable = |name: &str| path_of(DataRoot::Data, name).is_ok();
+        let mut offered = if is_usable(&offered) { offered } else { by_place() };
         let mut name = offered.clone();
         let mut times = 1_usize;
         while !used.insert(name.clone()) {
@@ -249,3 +247,8 @@ fn picks(parts: &[PartOwned], stem: &str) -> Vec<Pick> {
     };
     parts.iter().enumerate().map(pick).collect()
 }
+            // too long with its number
+            if !is_usable(&name) {
+                (offered, times) = (by_place(), 1);
+                name.clone_from(&offered);
+            }
