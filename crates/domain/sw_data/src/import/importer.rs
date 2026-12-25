@@ -1,5 +1,7 @@
 //! Where an import is read: beside the app in a process of its own, or in place on the web.
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::away::Away;
 use super::columns::columns_of;
 use super::convert::choices_in;
 #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
@@ -7,16 +9,21 @@ use super::desk::Desk;
 use super::error::{ImportError, nonsense};
 use super::job::Import;
 #[cfg(not(target_arch = "wasm32"))]
-use super::lane::Lane;
-use super::message::{AnswerOwned, RequestOwned, VERSION};
+use super::lane::{Lane, Limits};
+use super::message::{AnswerOwned, RequestOwned, VERSION, size};
+use super::module_error::{ModuleFault, ended, module_error};
 use super::sink::TableSink;
 use super::talk::{Talk, check_preview};
+use super::wait::{Go, Started, start};
 use eventfull_dataset::Columns;
+use eventfull_module_api::MESSAGE_MAX;
 use std::io::Read;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use sw_data_api::{CsvChoicesOwned, ImportPreviewOwned};
 use sw_import_csv::{Choices, SAMPLE_BYTES_MAX};
+use sw_link::frame::FRAME_MAX;
+use sw_modules::{ReaderModule, StartedBy};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Millis};
 
@@ -41,8 +48,10 @@ enum By {
 #[derive(Clone)]
 pub struct Importer {
     by: By,
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "nothing is waited for on the web"))]
-    patience: Millis<u32>,
+    /// How long a process or a module may take for one answer.
+    pub(crate) patience: Millis<u32>,
+    /// For whom the programs of readers are started.
+    started_by: StartedBy,
 }
 
 /// How the first bytes of a text read as a table, asked of the program beside the app: [Importer::preview].
@@ -56,7 +65,7 @@ pub fn preview(bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -
 
 impl Importer {
     fn by(by: By) -> Self {
-        Self { by, patience: sw_link::ANSWER_MAX }
+        Self { by, patience: sw_link::ANSWER_MAX, started_by: StartedBy::Other }
     }
 
     /// With the worker's program in the folder of the app's own; on the web in place.
@@ -93,12 +102,42 @@ impl Importer {
         Self { patience, ..self }
     }
 
-    fn talk(&self) -> Result<Talk, ImportError> {
+    /// The same, for `started_by`: a program of readers that the person starts by hand has a place kept for it.
+    #[must_use]
+    pub fn started_by(self, started_by: StartedBy) -> Self {
+        Self { started_by, ..self }
+    }
+
+    /// Starts `module` for one piece of work: the app's own in the worker's process, in place on the web, and a program in
+    /// its own. Dropping it ends it.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not start, or that `go` stopped it.
+    pub(crate) fn open(&self, module: &ReaderModule, patience: Millis<u32>, go: Go<'_>) -> Result<Started, ImportError> {
+        if !module.is_program {
+            match self.talk(size(MESSAGE_MAX))? {
+                #[cfg(not(target_arch = "wasm32"))]
+                Talk::Process(lane) => return Ok(Box::new(Away::new(&module.id, lane))),
+                #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
+                Talk::Here(_) => {}
+            }
+        }
+        start(module, self.started_by, patience, go)
+            .map_err(|error| ended(module, error))?
+            .map_err(|error| module_error(module, ModuleFault::Start(error)))
+    }
+
+    /// The reader of one import, whose answers have `answer_max` bytes at most.
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "nothing is sent on the web"))]
+    fn talk(&self, answer_max: Bytes<u64>) -> Result<Talk, ImportError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let limits = Limits { patience: self.patience, answer_max };
         match &self.by {
             #[cfg(not(target_arch = "wasm32"))]
             By::Program(program) => {
                 let nowhere = || ImportError::Start(std::io::Error::other("the app does not know where its own program is"));
-                Ok(Talk::Process(Lane::start(program.as_deref().ok_or_else(nowhere)?, self.patience)?))
+                Ok(Talk::Process(Lane::start(program.as_deref().ok_or_else(nowhere)?, limits)?))
             }
             #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
             By::Here => Ok(Talk::Here(Desk::default())),
@@ -108,7 +147,7 @@ impl Importer {
                 let (from, says) = std::io::pipe().map_err(ImportError::Start)?;
                 let player = std::sync::Arc::clone(player);
                 std::thread::spawn(move || player(hears, says));
-                Ok(Talk::Process(Lane::over(None, (from, to), self.patience)?))
+                Ok(Talk::Process(Lane::over(None, (from, to), limits)?))
             }
         }
     }
@@ -130,7 +169,7 @@ impl Importer {
             table_of(choices)?;
         }
         let looked_at = bytes.get(..SAMPLE_BYTES_MAX).unwrap_or(bytes);
-        let mut talk = self.talk()?;
+        let mut talk = self.talk(size(FRAME_MAX))?;
         talk.ask(RequestOwned::Preview {
             contract: VERSION,
             bytes: MaxLen::new_unchecked(looked_at.to_vec()),
@@ -159,7 +198,7 @@ impl Importer {
         sink: S,
     ) -> Result<Import<R, S>, ImportError> {
         let (read_as, columns) = table_of(&choices)?;
-        let mut talk = self.talk()?;
+        let mut talk = self.talk(size(FRAME_MAX))?;
         talk.ask(RequestOwned::Start { contract: VERSION, choices })?;
         Ok(Import::new(talk, (source, len), (read_as, columns), sink))
     }

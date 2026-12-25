@@ -1,0 +1,201 @@
+//! Waiting for a module without trusting it: whoever waits can stop, and a silence has an end (DATA-15).
+
+use core::future::Future;
+use core::ops::ControlFlow;
+use core::task::{Context, Poll};
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::{Wake, Waker};
+use sw_modules::{ReaderModule, StartError, StartedBy};
+use ww_si::Millis;
+
+/// Why it was waited no more. What was waited for is dropped then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ended {
+    /// It was stopped.
+    Stopped,
+    /// Nothing came for so long.
+    Silent(Millis<u32>),
+}
+
+/// Asked again and again while something is waited for.
+pub(crate) type Go<'a> = &'a dyn Fn() -> ControlFlow<()>;
+
+/// The patience with a start that the person can stop: 49 days.
+pub(crate) const NO_LIMIT: Millis<u32> = Millis::new(u32::MAX);
+
+/// A module of readers that runs.
+pub(crate) type Started = Box<dyn eventfull_reader_api::ReaderModuleDyn>;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod clock {
+    use super::super::lane::TICK;
+    use super::{Arc, Ended, Wake};
+    use std::sync::mpsc::{Receiver, RecvTimeoutError};
+    use std::thread::Thread;
+    use std::time::{Duration, Instant};
+    use ww_si::Millis;
+
+    /// Wakes the thread that waits.
+    pub(super) struct Bell(Thread);
+
+    impl Bell {
+        pub(super) fn new() -> Self {
+            Self(std::thread::current())
+        }
+    }
+
+    impl Wake for Bell {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+
+    /// How long nothing came. A sum of waits, so an app that was busy or asleep counts for nothing.
+    pub(super) struct Silence {
+        so_far: Duration,
+        patience: Millis<u32>,
+    }
+
+    impl Silence {
+        pub(super) fn new(patience: Millis<u32>) -> Self {
+            Self { so_far: Duration::ZERO, patience }
+        }
+
+        /// Counts one wait that began at `start`.
+        fn add(&mut self, start: Instant) -> Result<(), Ended> {
+            self.so_far += start.elapsed().min(Duration::from(TICK));
+            if self.so_far >= Duration::from(self.patience) {
+                Err(Ended::Silent(self.patience))
+            } else {
+                Ok(())
+            }
+        }
+
+        /// Waits a moment, or until the bell of this thread rings.
+        pub(super) fn wait(&mut self, _: &Bell) -> Result<(), Ended> {
+            let start = Instant::now();
+            std::thread::park_timeout(Duration::from(TICK));
+            self.add(start)
+        }
+
+        /// What comes from `from` within a moment; the outer error where nothing can come any more.
+        pub(super) fn receive<T>(&mut self, from: &Receiver<T>) -> Result<Result<Option<T>, Ended>, RecvTimeoutError> {
+            let start = Instant::now();
+            match from.recv_timeout(Duration::from(TICK)) {
+                Ok(came) => Ok(Ok(Some(came))),
+                Err(RecvTimeoutError::Timeout) => Ok(self.add(start).map(|()| None)),
+                Err(gone @ RecvTimeoutError::Disconnected) => Err(gone),
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod clock {
+    use super::{Arc, Ended, Wake};
+    use core::sync::atomic::{AtomicBool, Ordering};
+    use ww_si::Millis;
+
+    /// Notes that something may have come. There is one thread, so nothing comes while it waits.
+    pub(super) struct Bell(AtomicBool);
+
+    impl Bell {
+        pub(super) fn new() -> Self {
+            Self(AtomicBool::new(false))
+        }
+    }
+
+    impl Wake for Bell {
+        fn wake(self: Arc<Self>) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Nothing can be waited for: what is not there at once never comes.
+    pub(super) struct Silence(Millis<u32>);
+
+    impl Silence {
+        pub(super) fn new(patience: Millis<u32>) -> Self {
+            Self(patience)
+        }
+
+        pub(super) fn wait(&mut self, bell: &Bell) -> Result<(), Ended> {
+            if bell.0.swap(false, Ordering::Relaxed) {
+                Ok(())
+            } else {
+                Err(Ended::Silent(self.0))
+            }
+        }
+    }
+}
+
+/// What `work` gives. `go` is asked many times a second.
+///
+/// # Errors
+///
+/// [Ended] when `go` stopped it, or when nothing came within `patience`.
+pub(crate) fn wait_for<T>(work: impl Future<Output = T>, patience: Millis<u32>, go: Go<'_>) -> Result<T, Ended> {
+    let mut work = pin!(work);
+    let bell = Arc::new(clock::Bell::new());
+    let waker = Waker::from(Arc::clone(&bell));
+    let mut silence = clock::Silence::new(patience);
+    loop {
+        if go().is_break() {
+            return Err(Ended::Stopped);
+        }
+        if let Poll::Ready(given) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
+            return Ok(given);
+        }
+        silence.wait(&bell)?;
+    }
+}
+
+/// Starts `module` for `by`. `go` is asked many times a second. A start may wait until other programs end: where the person
+/// can stop it, `patience` is [NO_LIMIT].
+///
+/// It runs on a thread of its own: one that never comes back holds up nothing, and what it starts too late ends at once.
+///
+/// # Errors
+///
+/// [Ended], and inside why it did not start.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn start(module: &ReaderModule, by: StartedBy, patience: Millis<u32>, go: Go<'_>) -> Result<Result<Started, StartError>, Ended> {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::sync_channel;
+
+    let is_stopped = Arc::new(AtomicBool::new(false));
+    let (give, from) = sync_channel(1);
+    let (module, stopped) = (module.clone(), Arc::clone(&is_stopped));
+    let starts = move || {
+        // nobody may wait any more: then it is dropped here, which ends it
+        drop(give.send(module.start_for(by, Arc::new(move || stopped.load(Ordering::Relaxed)))));
+    };
+    if let Err(error) = std::thread::Builder::new().name("reader-start".to_owned()).spawn(starts) {
+        return Ok(Err(error.into()));
+    }
+    let mut silence = clock::Silence::new(patience);
+    let ended = loop {
+        if go().is_break() {
+            break Ended::Stopped;
+        }
+        match silence.receive(&from) {
+            Ok(Ok(Some(started))) => return Ok(started),
+            Ok(Ok(None)) => {}
+            Ok(Err(ended)) => break ended,
+            Err(_) => return Ok(Err("its start failed".into())),
+        }
+    };
+    is_stopped.store(true, Ordering::Relaxed);
+    Err(ended)
+}
+
+/// Starts `module` for `by`, in place.
+///
+/// # Errors
+///
+/// Inside, why it did not start.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn start(module: &ReaderModule, by: StartedBy, _: Millis<u32>, _: Go<'_>) -> Result<Result<Started, StartError>, Ended> {
+    Ok(module.start_for(by, Arc::new(|| false)))
+}

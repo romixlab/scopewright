@@ -1,5 +1,6 @@
 //! Why a text was not taken in.
 
+use super::module_error::ModuleError;
 use super::sink::SinkError;
 use core::fmt;
 use eventfull_dataset::DatasetError;
@@ -28,6 +29,8 @@ pub enum ImportError {
     Nonsense(String),
     /// That program does not do this, for this reason: it is of another version.
     Refused(String),
+    /// A module of readers did not read the file.
+    Module(ModuleError),
     /// The text cannot be read as a table, or not with these choices.
     Csv(CsvError),
     /// No table has the columns chosen.
@@ -64,6 +67,7 @@ impl fmt::Display for ImportError {
             }
             Self::Nonsense(why) => write!(f, "the program that reads the file spoke nonsense, so it was ended: {why}"),
             Self::Refused(why) => write!(f, "the program that reads the file refused: {why}"),
+            Self::Module(error) => write!(f, "{error}"),
             Self::Csv(error) => write!(f, "{error}"),
             Self::Columns(error) => write!(f, "no table has these columns: {error}"),
             Self::Source(error) => write!(f, "the file could not be read: {error}"),
@@ -84,6 +88,7 @@ impl core::error::Error for ImportError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Start(error) | Self::Source(error) => Some(error),
+            Self::Module(error) => Some(error),
             Self::Csv(error) => Some(error),
             Self::Columns(error) => Some(error),
             Self::Sink(error) => Some(error),
