@@ -5,6 +5,5 @@ mod appends;
 
 fn main() {
     let table = appends::run();
-    // spirit-level: allow(C0005) the binary prints, in this one place
     println!("{table}");
 }

@@ -2,7 +2,7 @@
 //! filter of a rate and a heat map take (TL-17, TL-263, TL-264).
 //!
 //! `capture.items` shows a field without what wraps the event: the variant of an event that is an enum, the value of a
-//! stamped one. eventfull reads a field by its whole path. [path_of] finds the one for the other. A script names the
+//! stamped one. eventfull reads a field by its whole path. `path_of` finds the one for the other. A script names the
 //! values of its items itself, so its names are found in the items.
 
 use crate::work::{Host, settings_refused};

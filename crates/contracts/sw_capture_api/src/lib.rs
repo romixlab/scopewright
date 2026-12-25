@@ -69,7 +69,6 @@ pub const NAME_MAX: usize = 64;
 /// Longest name of a field a filter takes, in bytes, that of each part around it included.
 pub const FIELD_NAME_MAX: usize = 128;
 /// Most fields `fields` lists.
-// spirit-level: allow(exact-units-plain-number) a MaxLen takes its length as a plain usize
 pub const EVENT_FIELDS_MAX: usize = 256;
 /// Most tracks [TrackInfo::computed_from] names; the first, when a result read more.
 pub const COMPUTED_FROM_MAX: usize = 16;
