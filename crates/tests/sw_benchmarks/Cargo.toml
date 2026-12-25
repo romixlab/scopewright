@@ -1,0 +1,35 @@
+[package]
+name = "sw_benchmarks"
+description = "Benchmarks of the session's commands beside a window that draws"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+egui_kittest = { workspace = true, features = ["wgpu"] }
+eventfull_headless = { workspace = true }
+futures-lite = { workspace = true }
+# the runtime a frame settles by hand; this crate is run by hand and never ships
+# spirit-level: allow(C0015) a benchmark drives the panels as their tests do
+im_promise = { workspace = true, features = ["test-support"] }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture_api = { workspace = true, features = ["std"] }
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+sw_session_host = { workspace = true }
+sw_timeline_ui = { workspace = true }
+ve_widget = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_quantity = { workspace = true }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+
+[lints]
+workspace = true

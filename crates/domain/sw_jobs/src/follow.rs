@@ -27,6 +27,12 @@ pub(crate) trait FollowKind: Behind<Settings: DeserializeShrinkWrapOwned, Error:
     /// Why the wire's `settings` are refused before a job begins; `None` for settings in range.
     fn refused_settings(settings: &Self::Wire) -> Option<&'static str>;
 
+    /// The name of the events' field `settings` read; `None` for settings that read none.
+    fn field(settings: &Self::Wire) -> Option<&str>;
+
+    /// `settings` with the field they read at `path`; as they are where the wire takes no path so long.
+    fn with_field(settings: Self::Wire, path: String) -> Self::Wire;
+
     /// The producer's settings for the wire's `settings`, of the result on lane `lane` that reads `span` of its input
     /// alone.
     fn producer_settings(settings: &Self::Wire, lane: ResultLane, span: Option<TickSpan>) -> Self::Settings;
@@ -65,6 +71,15 @@ pub(crate) fn part<F: FollowKind, H: Host>(
     input: TrackRef,
     (lane, span, settings): (ResultLane, Option<TimeRange>, F::Wire),
 ) -> Reply<JobId> {
+    let unnamed = F::field(&settings) == Some("");
+    if let Some(why) = F::refused_settings(&settings).filter(|_| !unnamed) {
+        return Err(settings_refused(why));
+    }
+    let path = F::field(&settings).map(|name| crate::fields::path_of(&**session, input, name)).transpose()?;
+    let settings = match path {
+        Some(path) => F::with_field(settings, path),
+        None => settings,
+    };
     if let Some(why) = F::refused_settings(&settings) {
         return Err(settings_refused(why));
     }
@@ -98,7 +113,7 @@ fn refused<F: FollowKind>(error: &F::Error, resolving: bool) -> CallError<Sessio
         Cause::Input => CallError::Api(SessionError::NotEvents),
         Cause::Settings => settings_refused(F::SETTINGS_REFUSED),
         Cause::Unresolved if !resolving => settings_refused("the filter's field needs API snapshots; none given"),
-        Cause::Field | Cause::Unresolved => settings_refused("the filter's field is not read from the events"),
+        Cause::Field | Cause::Unresolved => CallError::Api(SessionError::NoField),
         Cause::Fault => Error::internal(error.to_string()).into(),
     }
 }

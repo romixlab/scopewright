@@ -7,10 +7,11 @@ use crate::process::Process;
 use crate::reaching;
 use crate::read_only;
 use crate::tiling;
+use core::cell::OnceCell;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
+use sw_actors::{ArgsShown, Call, Connection, Device, Rights, Ruling, clipped, counted};
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId,
     SessionTime, TimeRange,
@@ -61,7 +62,14 @@ impl Gate {
 
 impl Authorize for Gate {
     fn check(&self, cx: &CallContext, resource: &Resource<'_>) -> Verdict {
-        let asked = Asked::of(&self.process, cx, resource);
+        self.ruled(cx, (resource, &Args::of(resource)))
+    }
+}
+
+impl Gate {
+    /// The verdict on the call of `cx` to `resource` with `args`.
+    fn ruled(&self, cx: &CallContext, (resource, args): (&Resource<'_>, &Args<'_>)) -> Verdict {
+        let asked = Asked::of(&self.process, cx, (resource, args));
         let mut check = marks::gate_check(asked.path());
         if asked.changes_read_only(&self.process, cx) {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
@@ -73,14 +81,10 @@ impl Authorize for Gate {
                 .as_deref()
                 .map_or(Device::App, |name| Device::Role { name, key: asked.device.as_deref() }),
             path: &asked.path,
-            args: &asked.args.text,
-            args_hidden: asked.args.hidden,
+            args,
             session: asked.session,
             project: &asked.project,
-            effects: self
-                .process
-                .export_modules
-                .judged(asked.declared, (&asked.path, &asked.args.text, asked.args.hidden)),
+            effects: self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()),
             rights: asked.rights,
             instructions: &asked.instructions,
         };
@@ -112,7 +116,8 @@ pub(crate) struct Asked {
     /// The hub's key of that device; `None` for one not from the hub.
     device: Option<String>,
     path: String,
-    args: Args,
+    /// Its arguments as an act shows them; empty for a call that leaves none.
+    args: String,
     /// The session the caller was on when it asked, and the name of its project.
     session: SessionId,
     project: String,
@@ -135,12 +140,11 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    fn of(process: &Arc<Process>, cx: &CallContext, resource: &Resource<'_>) -> Self {
+    fn of(process: &Arc<Process>, cx: &CallContext, (resource, args): (&Resource<'_>, &Args<'_>)) -> Self {
         let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
         let session = process.session(cx);
         let path = path_of(resource, role.as_deref());
-        let args = Args::of(resource);
-        let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, &args));
+        let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let mut declared = declared(resource);
         if is_on_a_persons_run {
             declared = declared.union(Effects::ACTUATE);
@@ -148,24 +152,27 @@ impl Asked {
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
-        let whole = (args.hidden == Bytes::new(0)).then_some(args.text.as_str());
         let asks = match tiling::is_checked(&path) {
             true => tiling::asks(process, cx, (&path, &payload(resource, true))),
-            false => reaching::asks(process, cx, (&path, whole)),
+            false => reaching::asks(process, cx, (&path, args)),
         };
-        let instructions = reaching::instructions(process, cx, (&path, whole));
+        let instructions = reaching::instructions(process, cx, (&path, args));
+        let bound =
+            reaching::is_checked(&path) || !instructions.is_empty() || role.is_some() && declared != Effects::READ && !sink_item(resource);
         Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
             rights: rights_here(resource, asks, is_on_a_persons_run),
-            args,
+            args: if bound || acting {
+                clipped(args.text(), ARGS_TEXT_MAX)
+            } else {
+                String::new()
+            },
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
-            bound: reaching::is_checked(&path)
-                || !instructions.is_empty()
-                || role.is_some() && declared != Effects::READ && !sink_item(resource),
+            bound,
             instructions,
             role,
             path,
@@ -203,7 +210,7 @@ impl Asked {
             approver,
             via,
             start: self.start,
-            args: clipped(&self.args.text, ARGS_TEXT_MAX),
+            args: self.args,
             effects: self.effects,
             acting: self.acting,
             device: self.device,
@@ -224,7 +231,7 @@ impl Asked {
             approver: None,
             via: Authority::Policy,
             start: self.start,
-            args: clipped(&self.args.text, ARGS_TEXT_MAX),
+            args: self.args,
             effects: self.effects,
             acting: true,
             device: self.device,
@@ -442,7 +449,7 @@ fn rights_here(resource: &Resource<'_>, asks: bool, ends_a_persons_run: bool) ->
 
 /// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`.
 /// Arguments that cannot be read count as naming one.
-fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str, &Args)) -> bool {
+fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     let is_stop = path == STOPS;
     if !is_stop && !ON_A_RUN.contains(&path) {
         return false;
@@ -450,7 +457,7 @@ fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str,
     if process.actors.me(Connection(cx.connection.0)).is_ok_and(|caller| caller.kind == ActorKind::Person) {
         return false;
     }
-    let Ok(args) = serde_json::from_str::<Value>(&args.text) else {
+    let Ok(args) = serde_json::from_str::<Value>(args.text()) else {
         return true;
     };
     if is_stop {
@@ -498,15 +505,54 @@ fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
     Some((role, key))
 }
 
-/// A call's arguments as JSON text for the approval.
-struct Args {
+/// A call's arguments as JSON text, for an approval, an act and the rules that look at them. They are read at the first
+/// look alone: a call that appends a thousand items runs without them ever being written out.
+pub(crate) struct Args<'r> {
+    resource: &'r Resource<'r>,
+    read: OnceCell<ArgsText>,
+}
+
+/// What [Args] read.
+struct ArgsText {
     /// The text, or why there is none.
     text: String,
     /// How much of them `text` does not show; not 0 for arguments that cannot be read.
     hidden: Bytes<u32>,
 }
 
-impl Args {
+impl<'r> Args<'r> {
+    fn of(resource: &'r Resource<'r>) -> Self {
+        Self { resource, read: OnceCell::new() }
+    }
+
+    fn read(&self) -> &ArgsText {
+        self.read.get_or_init(|| ArgsText::of(self.resource))
+    }
+
+    /// Their text; `None` where it does not show them whole.
+    pub(crate) fn whole(&self) -> Option<&str> {
+        let read = self.read();
+        (read.hidden == Bytes::new(0)).then_some(read.text.as_str())
+    }
+}
+
+impl ArgsShown for Args<'_> {
+    fn text(&self) -> &str {
+        &self.read().text
+    }
+
+    fn hidden(&self) -> Bytes<u32> {
+        self.read().hidden
+    }
+}
+
+impl core::fmt::Debug for Args<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Args").field("read", &self.read.get().is_some()).finish_non_exhaustive()
+    }
+}
+
+impl ArgsText {
     fn of(resource: &Resource<'_>) -> Self {
         match resource.payload_text(APPROVAL_ARGS_MAX) {
             Ok(Some(shown)) if shown.cut => {
@@ -550,3 +596,6 @@ fn rights(resource: &Resource<'_>) -> Rights {
         _ => Rights::Policy,
     }
 }
+
+#[cfg(test)]
+mod tests;

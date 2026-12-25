@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Scripts and agents make sampled series with a period and channels, for the XY view, spectrum and spectrogram (SCR-1).
+- `capture.fields` lists the fields of a track that a filter, heat map and rate can read (TL-263, TL-264, TL-17).
+- The bottom bar names the script or agent that fills tracks, while it does (SCR-1, AI-3).
+- The `guide` topic `tracks` tells agents how to make, fill, analyse and finish tracks (SCR-1, AI-1).
+- A script that waits for an approval says so in its state, naming the command (SCR-1).
+- A script check finds a call that no text has, such as `text.remove(0)` (SCR-1).
 - `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
 - A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
 - `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).
@@ -58,6 +64,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `capture.create_tracks` takes kind `Series` only with a period and channels; values with times are Points or State (SCR-1).
+- A view opened on tracks that are gone, or that it cannot show, is refused with what they lack (SCR-1).
 - `layouts.open_widget` answers the number of the new tile beside its widget (AI-28).
 - `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
@@ -81,6 +89,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
+- An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).
+- An analysis that leaves nothing says why instead of ending as done (SCR-1).
+- Fit all and the playhead reach a made track's last item, open or finished, and no further (SCR-1, TL-139).
+- Filters, heat maps and rates take the field names `capture.items` shows; a refusal lists the fields (TL-263, TL-264, TL-17).
+- Appends to made tracks run several times faster, at the live end as much as in the past (SCR-1, AI-3).
+- A command whose one argument is a map with one key takes that map from a script (SCR-1).
+- Example scripts in the guide name the app's version, so a copied one checks without a warning (SCR-1).
 - `layouts.close_widget` closes the widget's tile, which stayed open and in `picture.tiles` before (PLAT-9).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).

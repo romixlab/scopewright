@@ -9,6 +9,7 @@ code:
   - crates/ui/sw_timeline_ui/src/analyse.rs
 tests:
   - crates/domain/sw_commands/tests/it/heat_map.rs
+  - crates/domain/sw_commands/tests/it/made/fields.rs
 ---
 
 - Done: `session.analyses.start` counts an events track per bin of a numeric field and per window as a job with
@@ -18,4 +19,6 @@ tests:
   drops them (`sw_jobs/src/heat_map.rs`, `sw_jobs/src/producer/heat_map.rs`, `sw_session_api/src/heat_map.rs`).
 - Done: an events lane's menu shows Analyse ▸ Heat map, off, saying that the command sets field and bins; the heat
   map's lane menu says what it counts, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
+- Done: the field takes the name `capture.items` shows, as well as its path; `capture.fields` lists the fields
+  a track has, and a refusal names them (`sw_commands/tests/it/made/fields.rs`).
 - Tests: `sw_commands/tests/it/heat_map.rs`.

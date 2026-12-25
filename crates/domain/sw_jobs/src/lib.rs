@@ -13,6 +13,7 @@
 mod analysis;
 pub mod bursts;
 mod describe;
+pub mod fields;
 pub mod filter;
 mod follow;
 pub mod heads;
@@ -34,6 +35,7 @@ pub mod series;
 pub mod spectrogram;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrum;
+pub mod views;
 mod why;
 mod words;
 mod work;

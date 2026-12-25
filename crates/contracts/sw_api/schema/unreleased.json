@@ -1288,7 +1288,7 @@
       }
     },
     "session.analyses.keep": {
-      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's or operator's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
+      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's or operator's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.  It writes no file: the next save of the project writes the data, a Save as in a project without a file.",
       "effects": [
         "edit"
       ],
@@ -4813,7 +4813,7 @@
       }
     },
     "capture.create_tracks": {
-      "description": "Makes tracks for values of the caller's own, on a run of their own; they share its clock. The answer names them in the order asked for. `append` fills them until `finish`.",
+      "description": "Makes tracks for values of the caller's own, on a run of their own; they share its clock. The answer names them in the order asked for. `append` fills them until `finish`, `append_samples` those of kind `Series`.",
       "effects": [
         "edit"
       ],
@@ -4863,7 +4863,7 @@
       }
     },
     "capture.append": {
-      "description": "Appends items to a track made by `create_tracks`, each at or after the one before.",
+      "description": "Appends items to a track made by `create_tracks`, each at or after the one before. A `Series` takes `append_samples`.",
       "effects": [
         "edit"
       ],
@@ -5188,6 +5188,135 @@
       },
       "value": {
         "$ref": "#/$defs/SampleBlock"
+      }
+    },
+    "capture.append_samples": {
+      "description": "Appends samples to a `Series` made by `create_tracks`: plain numbers in the track's unit, all channels of one sample after the other. They go on from the last sample at the track's pace. `at` leaves a gap: the first of them is taken then.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            },
+            "maxItems": 16384
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Appended"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.fields": {
+      "description": "The fields of a track's events that read as numbers, by the names a filter, a rate's filter and a heat map take. The first [EVENT_FIELDS_MAX]. A track a script fills has the names its first items gave, none before the first.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/FieldInfo"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "hub.devices": {
@@ -10319,7 +10448,7 @@
         },
         "items": {
           "type": "string",
-          "description": "How many items it holds now. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "description": "How many items it holds now: of a series its samples, each one with all its channels. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u64"
@@ -11130,6 +11259,18 @@
           ],
           "additionalProperties": false,
           "description": "The span takes {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to."
+        },
+        {
+          "const": "NotPaced",
+          "description": "A Series holds samples at a fixed pace: give `sampled` with its start, period and channels. Values at times of their own are Points, or a State where each holds until the next."
+        },
+        {
+          "const": "NotEvents",
+          "description": "The track holds no events, whose fields these are."
+        },
+        {
+          "const": "BadPeriod",
+          "description": "The period of a Series is a time such as 20 us or a rate such as 44.1 kHz, its samples from 1 ns to 1 day apart."
         },
         {
           "type": "string",
@@ -13442,7 +13583,7 @@
         "field": {
           "type": "string",
           "maxLength": 128,
-          "description": "The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a quantity type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds. At most 128 bytes of UTF-8."
+          "description": "The field's name, as `capture.items` shows it and `capture.fields` lists it, its parts joined by dots: `peak`, `header.length`; of an item a script wrote, a name the script gave. An item without it does not pass. A field of a quantity type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds. At most 128 bytes of UTF-8."
         },
         "above": {
           "anyOf": [
@@ -13497,6 +13638,33 @@
       "additionalProperties": false,
       "description": "A numeric field of the input's events and the range it passes in: a burst's peak over 0.01 of full scale.",
       "title": "FieldFilter"
+    },
+    "FieldInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name, its parts joined by dots: `peak`, `header.length`. At most 128 bytes of UTF-8."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The unit its number is in, without a prefix: `V`; empty for a plain number. At most 64 bytes of UTF-8."
+        },
+        "is_flag": {
+          "type": "boolean",
+          "description": "It is a yes or no, read as 1 and 0."
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "is_flag"
+      ],
+      "additionalProperties": false,
+      "description": "A field of a track's events that reads as a number: what a filter, a rate's filter and a heat map take.",
+      "title": "FieldInfo"
     },
     "FieldOp": {
       "oneOf": [
@@ -14087,7 +14255,7 @@
         "field": {
           "type": "string",
           "maxLength": 64,
-          "description": "The field's path from the event's type, its names joined by dots, as a filter's: `frame.id.Standard`, `peak`. At most 64 bytes of UTF-8."
+          "description": "The field's name, as `capture.items` shows it and `capture.fields` lists it, its parts joined by dots, as a filter's: `frame.id.Standard`, `peak`. An item without it is not counted. At most 64 bytes of UTF-8."
         },
         "origin": {
           "anyOf": [
@@ -15736,6 +15904,82 @@
           "description": "The tile floats or is alone in its window: nothing opens at it."
         },
         {
+          "type": "object",
+          "properties": {
+            "NoSamples": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackRef",
+                  "description": "The track."
+                }
+              },
+              "required": [
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoSamples"
+          ],
+          "additionalProperties": false,
+          "description": "The view draws a series of samples, and the track holds none. A script makes a series with `capture.create_tracks`, kind Series, and fills it with `capture.append_samples`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoEvents": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackRef",
+                  "description": "The track."
+                }
+              },
+              "required": [
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoEvents"
+          ],
+          "additionalProperties": false,
+          "description": "The view shows events, and the track holds samples: open the Spectrum or the XY view of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoChannel": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackRef",
+                  "description": "The track."
+                },
+                "channels": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "How many channels it has."
+                }
+              },
+              "required": [
+                "track",
+                "channels"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoChannel"
+          ],
+          "additionalProperties": false,
+          "description": "The track has {channels} channels, counted from 0, and not the one asked for."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -16472,12 +16716,23 @@
         },
         "kind": {
           "$ref": "#/$defs/TrackKind",
-          "description": "How its items lie in time."
+          "description": "How its items lie in time. A `Series` holds samples at a fixed pace, which `sampled` gives; values at times of their own are `Points`, or a `State` where each holds until the next."
         },
         "unit": {
           "type": "string",
           "maxLength": 64,
           "description": "The unit of its values, as a quantity of it is written: `V`; empty for texts and plain numbers. At most 64 bytes of UTF-8."
+        },
+        "sampled": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Sampled"
+            }
+          ],
+          "description": "When the samples of a `Series` are taken; `None` for a track of another kind."
         }
       },
       "required": [
@@ -17488,7 +17743,7 @@
         "step"
       ],
       "additionalProperties": false,
-      "description": "How the rate of an events track is counted.",
+      "description": "How the rate of an events track is counted.  While the track still grows, a window is counted once its events are stored for good, so the result ends some windows before the track does. The end of the recording, or of the script that fills the track, counts the rest.",
       "title": "RateSettings"
     },
     "RecentKind": {
@@ -18107,6 +18362,38 @@
       "description": "How a sound track stores a sample.",
       "title": "SampleType"
     },
+    "Sampled": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "When its first sample is taken. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "period": {
+          "type": "string",
+          "description": "The time from one sample to the next, kept exactly: `20 us`. Or how many there are in a second: `44.1 kHz`. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+          "x-quantity": "any",
+          "x-unit": "any"
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "How many values each sample holds, one per channel: 1 to [MADE_CHANNELS_MAX]."
+        }
+      },
+      "required": [
+        "start",
+        "period",
+        "channels"
+      ],
+      "additionalProperties": false,
+      "description": "When the samples of a series are taken. `append_samples` fills it.",
+      "title": "Sampled"
+    },
     "SamplesSpec": {
       "type": "object",
       "properties": {
@@ -18469,7 +18756,7 @@
             "Calling"
           ],
           "additionalProperties": false,
-          "description": "A command of it runs, or waits for a person's approval."
+          "description": "A command of it runs."
         },
         {
           "const": "Waiting",
@@ -18513,6 +18800,30 @@
           ],
           "additionalProperties": false,
           "description": "An error ended it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Asking": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The command. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Asking"
+          ],
+          "additionalProperties": false,
+          "description": "A command of it waits for a person's approval; the run goes on once it is given or refused."
         },
         {
           "type": "string",
@@ -19153,6 +19464,10 @@
         {
           "const": "Records",
           "description": "The input records: stop it first."
+        },
+        {
+          "const": "NoField",
+          "description": "The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take."
         },
         {
           "type": "string",
@@ -21575,7 +21890,7 @@
         },
         {
           "const": "Series",
-          "description": "Samples of a value."
+          "description": "Samples of a value at a fixed pace. A device's stream of numbers is listed as one too, though each comes at a time of its own."
         },
         {
           "const": "State",

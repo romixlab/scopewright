@@ -53,7 +53,7 @@ pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
-pub use series::SeriesTrack;
+pub use series::{PacedTrack, SeriesTrack};
 pub use stamp::is_timed;
 pub use sw_clock::{ClockFollower, DeviceClock};
 
@@ -530,7 +530,16 @@ impl Capture {
     /// [CaptureError::Store] when the store refuses the track: one of the same label and dimensions, or a shape it
     /// cannot keep.
     pub fn add_series(&mut self, shape: &SeriesTrack<'_>, first: Tick, hints: TrackHints) -> Result<(TrackId, SeriesWriter), CaptureError> {
-        let def = shape.def(self.writer.next_track_number()?, self.clock, self.ticks_per_second);
+        self.add_paced(&shape.paced(self.ticks_per_second), first, hints)
+    }
+
+    /// [Self::add_series] of a track of any pace, its numbers in a unit.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::add_series].
+    pub fn add_paced(&mut self, shape: &PacedTrack<'_>, first: Tick, hints: TrackHints) -> Result<(TrackId, SeriesWriter), CaptureError> {
+        let def = shape.def(self.writer.next_track_number()?, self.clock);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
         let series = self.writer.add_series_track(&def, first, None, SeriesChain::Own)?;

@@ -5,11 +5,13 @@ use crate::{asked, found};
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
-    Appended, AskErrorOwned, CaptureError, CaptureState, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned,
-    ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned,
-    NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned,
-    TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
+    Appended, AskErrorOwned, CaptureError, CaptureState, EVENT_FIELDS_MAX, FieldInfoOwned, FoundOwned, ItemDetailOwned, ItemPageOwned,
+    ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_SAMPLES_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX,
+    MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec,
+    SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned,
+    WaitedOwned,
 };
+use sw_session_api::SessionError;
 use sw_track_reads as read;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -111,6 +113,31 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn append(&self, cx: &CallContext, track: TrackRef, items: MaxLen<Vec<MadeItemOwned>, MADE_VALUES_MAX>) -> Reply<Appended> {
         crate::made::append(self.process, cx, track, &items)
+    }
+
+    async fn fields(&self, cx: &CallContext, track: TrackRef) -> Reply<MaxLen<Vec<FieldInfoOwned>, EVENT_FIELDS_MAX>> {
+        let fields = sw_jobs::fields::of(&*self.process.session(cx), track).map_err(|error| match error {
+            CallError::Api(SessionError::Lookup { lookup }) => CallError::Api(CaptureError::Lookup { lookup }),
+            CallError::Api(_) => CallError::Api(CaptureError::NotEvents),
+            CallError::Common(error) => CallError::Common(error),
+            error => Error::internal(error.to_string()).into(),
+        })?;
+        // a name too long to give back is one no filter takes
+        let taken = fields.into_iter().filter_map(|field| {
+            let (name, unit) = (MaxLen::new(field.name).ok()?, MaxLen::new(field.unit).unwrap_or_default());
+            Some(FieldInfoOwned { name, unit, is_flag: field.is_flag })
+        });
+        Ok(MaxLen::new(taken.take(EVENT_FIELDS_MAX).collect()).expect("cut to EVENT_FIELDS_MAX"))
+    }
+
+    async fn append_samples(
+        &self,
+        cx: &CallContext,
+        track: TrackRef,
+        values: MaxLen<Vec<f64>, MADE_SAMPLES_MAX>,
+        at: Option<SessionTime>,
+    ) -> Reply<Appended> {
+        crate::made::append_samples(self.process, cx, track, (&values, at))
     }
 
     async fn finish(&self, cx: &CallContext, run: TapeRun) -> Reply<()> {

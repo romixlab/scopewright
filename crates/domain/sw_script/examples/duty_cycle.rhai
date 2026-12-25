@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Makes a track with the duty cycle of a PWM signal: the part of each period it is high, in percent.
 
 fn settings() {

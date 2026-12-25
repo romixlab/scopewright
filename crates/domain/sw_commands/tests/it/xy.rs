@@ -83,26 +83,31 @@ async fn a_grid_or_glass_stronger_than_whole_is_refused_and_changes_nothing() {
 async fn a_view_the_window_has_not_opened_yet_gets_it_as_it_opens() {
     let bench = Bench::new();
     bench.commands.set_widget_kinds([XY_VIEW.to_owned()]);
+    let [x, y] = crate::made::samples::tones(&bench).await;
+    let pair = TrackPair {
+        x: SeriesChannel { run: x.run, track: x.track, channel: 0 },
+        y: SeriesChannel { run: y.run, track: y.track, channel: 0 },
+    };
     let layouts = bench.served.layouts();
     let cx = Bench::person();
     let kind = MaxLen::new(XY_VIEW.to_owned()).expect("short");
     let widget = layouts
-        .open_widget(&cx, kind, Some(WidgetSourceOwned::Pair(pair(1))), None, None, None)
+        .open_widget(&cx, kind, Some(WidgetSourceOwned::Pair(pair)), None, None, None)
         .await
         .expect("a known kind");
-    layouts.set_xy_tube(&cx, pair(1), XyTube::P31).await.expect("in the layout");
-    layouts.set_xy_grid(&cx, pair(1), XyGrid::Scope, Percent::new(50)).await.expect("in the layout");
+    layouts.set_xy_tube(&cx, pair, XyTube::P31).await.expect("in the layout");
+    layouts.set_xy_grid(&cx, pair, XyGrid::Scope, Percent::new(50)).await.expect("in the layout");
     let wanted = XyWanted {
         tube: Some(XyTube::P31),
         grid: Some((XyGrid::Scope, Percent::new(50))),
         ..XyWanted::default()
     };
-    let view = bench.commands.xy_view(pair(1));
+    let view = bench.commands.xy_view(pair);
     assert_eq!(view.take(), wanted);
-    assert_eq!(bench.commands.xy_view(pair(1)).take(), XyWanted::default(), "the first view took it");
+    assert_eq!(bench.commands.xy_view(pair).take(), XyWanted::default(), "the first view took it");
 
     drop(view);
     layouts.close_widget(&cx, widget.widget).await.expect("open");
-    let refused = layouts.set_xy_tube(&cx, pair(1), XyTube::P1).await;
+    let refused = layouts.set_xy_tube(&cx, pair, XyTube::P1).await;
     assert!(matches!(refused, Err(CallError::Api(LayoutError::UnknownWidget))), "closed: {refused:?}");
 }

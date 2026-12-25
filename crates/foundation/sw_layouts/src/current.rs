@@ -74,6 +74,11 @@ impl Current {
         }
     }
 
+    /// Whether this process draws widgets of `kind`.
+    pub fn has_kind(&self, kind: &str) -> bool {
+        self.kinds.contains(kind)
+    }
+
     /// Opens a widget of `kind` bound to `source`, as the next instance of that kind and source.
     ///
     /// # Errors

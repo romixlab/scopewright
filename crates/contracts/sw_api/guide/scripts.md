@@ -8,7 +8,7 @@ Rhai, reads like JavaScript, and calls commands by the paths you know. The perso
    `session.sources.attach_decoder` a decoder.
 
 ```json
-{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"watch VBUS","used_as":"Program","text":"// scopewright 45\n// Prints three times whether VBUS is on.\nfor reading in 1..=3 {\n    print(`${reading}: ${pw0.plug.vbus}`);\n    progress(reading, 3);\n    sleep(q(\"20 ms\"));\n}\n"}}}}
+{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"watch VBUS","used_as":"Program","text":"// scopewright 46\n// Prints three times whether VBUS is on.\nfor reading in 1..=3 {\n    print(`${reading}: ${pw0.plug.vbus}`);\n    progress(reading, 3);\n    sleep(q(\"20 ms\"));\n}\n"}}}}
 ```
 
 2. Check it. `findings` has each error with its line, and `calls` each command with its effects. Mend what it finds

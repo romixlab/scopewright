@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Switches the supply off and on three times, and leaves it as it was, also after an error or a stop.
 
 // Read before anything changes. The function given to `on_end` keeps what it uses.

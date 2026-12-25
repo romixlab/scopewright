@@ -76,7 +76,7 @@ impl HeldRun {
             tape: Some(tape),
             file: run.file().map(str::to_owned),
             open: run.is_written(),
-            written: Some(tick(run.start())..run.end().map_or(now, tick)),
+            written: Some(tick(run.opened())..run.end().map_or(now, tick)),
             apis: named.map(|device| (device.source.hash.clone(), Some(Arc::clone(&device.source.api)))).collect(),
         }
     }
@@ -318,8 +318,9 @@ fn kind_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> TrackKind {
         return match shape {
             TrackShape::Points => TrackKind::Points,
             TrackShape::Spans => TrackKind::Spans,
-            TrackShape::Series => TrackKind::Series,
-            TrackShape::State => TrackKind::State,
+            TrackShape::Series if matches!(def.kind, TrackKindOwned::Series(_)) => TrackKind::Series,
+            // a series of events, as an app before 0.37 made them: a value that holds until the next
+            TrackShape::Series | TrackShape::State => TrackKind::State,
         };
     }
     match &def.kind {

@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Decodes the answers of Modbus RTU devices. Bytes that are no answer, such as a request, are one bad item.
 
 fn start() { this.rest = blob(); }

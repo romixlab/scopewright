@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Decodes the text of a GPS receiver: a sentence each, with its checksum, and the height of a fix.
 
 fn start() { this.rest = blob(); }

@@ -1,7 +1,10 @@
 //! `capture.create_tracks`, `append` and `finish` (SCR-1): tracks an agent makes and fills, one run per call.
 
 mod budget;
+mod fields;
+mod lanes;
 mod races;
+pub(crate) mod samples;
 
 use crate::memory::{MIB, limits, storage};
 use crate::project::at;
@@ -34,7 +37,7 @@ fn when(nanos: i64) -> SessionTime {
 
 /// A track `called` of `kind` in `unit`.
 fn track(called: &str, kind: TrackKind, unit: &str) -> NewTrackOwned {
-    NewTrackOwned { name: name(called), kind, unit: name(unit) }
+    NewTrackOwned { name: name(called), kind, unit: name(unit), sampled: None }
 }
 
 /// `tracks` on the tape named `tape`, else on the gathering one.
@@ -154,7 +157,7 @@ fn said<T>(reply: Result<T, CallError<CaptureError>>) -> String {
 async fn tracks_made_at_once_share_a_run_and_keep_their_order() {
     let bench = Bench::new();
     let asked = vec![
-        track("rail", TrackKind::Series, "V"),
+        track("rail", TrackKind::State, "V"),
         track("steps", TrackKind::Spans, ""),
         track("rail", TrackKind::Points, "mA"),
     ];
@@ -162,7 +165,7 @@ async fn tracks_made_at_once_share_a_run_and_keep_their_order() {
     assert_eq!(made.len(), 3, "a reference for each track");
     assert!(made.iter().all(|track| track.run == made[0].run), "they share a run");
     assert!(made[0].track != made[2].track, "two tracks of one name are two tracks");
-    let names = ["rail (index=0, kind=series)", "steps", "rail (index=2, kind=points)"];
+    let names = ["rail (index=0, kind=state)", "steps", "rail (index=2, kind=points)"];
     assert_eq!(listed(&bench).await, names, "listed at once, in the order asked for, two of one name told apart");
     let tapes = tapes(&bench).await;
     let [tape] = tapes.as_slice() else { panic!("one tape: {tapes:?}") };
@@ -172,12 +175,12 @@ async fn tracks_made_at_once_share_a_run_and_keep_their_order() {
 #[tokio::test(start_paused = true)]
 async fn a_tape_is_found_by_its_name_or_made() {
     let bench = Bench::new();
-    let sweep = || tracks(Some("sweep"), vec![track("rail", TrackKind::Series, "V")]);
+    let sweep = || tracks(Some("sweep"), vec![track("rail", TrackKind::State, "V")]);
     let first = make(&bench, sweep()).await[0];
     let second = make(&bench, sweep()).await[0];
     assert_ne!(first.run, second.run, "each call makes a run");
     assert_eq!(run_of(&bench, first).await.tape, run_of(&bench, second).await.tape, "both lie on the one tape");
-    let gathered = one(&bench, TrackKind::Series).await;
+    let gathered = one(&bench, TrackKind::State).await;
     let tapes = tapes(&bench).await;
     let mut named: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str() == "sweep", tape.runs.len())).collect();
     named.sort_unstable();
@@ -194,14 +197,14 @@ async fn an_empty_list_a_blank_name_a_grid_and_an_unknown_unit_are_refused() {
     let bench = Bench::new();
     let agent = Bench::agent();
     let capture = bench.served.capture();
-    let good = || track("rail", TrackKind::Series, "V");
+    let good = || track("rail", TrackKind::State, "V");
     let why = said(capture.create_tracks(&agent, tracks(None, Vec::new())).await);
     assert!(why.contains("no track"), "an empty list: {why}");
-    let why = said(capture.create_tracks(&agent, tracks(None, vec![good(), track(" ", TrackKind::Series, "V")])).await);
+    let why = said(capture.create_tracks(&agent, tracks(None, vec![good(), track(" ", TrackKind::State, "V")])).await);
     assert!(why.contains("track 2") && why.contains("name"), "a blank name, with its track: {why}");
     let why = said(
         capture
-            .create_tracks(&agent, tracks(None, vec![good(), good(), track("x", TrackKind::Series, "furlongz")]))
+            .create_tracks(&agent, tracks(None, vec![good(), good(), track("x", TrackKind::State, "furlongz")]))
             .await,
     );
     assert!(why.contains("track 3") && why.contains("furlongz"), "a unit nobody can read, with its track: {why}");
@@ -215,7 +218,7 @@ async fn an_empty_list_a_blank_name_a_grid_and_an_unknown_unit_are_refused() {
 #[tokio::test(start_paused = true)]
 async fn items_are_appended_in_order_of_time_or_not_at_all() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     let appended = append(&bench, rail, vec![item(10, volts(1.0)), item(20, volts(2.0)), item(20, volts(2.5))])
         .await
         .expect("in order");
@@ -237,7 +240,7 @@ async fn items_are_appended_in_order_of_time_or_not_at_all() {
 #[tokio::test(start_paused = true)]
 async fn a_call_takes_1024_items_and_no_more() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     let many = |count: usize| (0..count).zip(0_i64..).map(|(_, at)| item(at, volts(1.0))).collect::<Vec<_>>();
     let appended = append(&bench, rail, many(MADE_VALUES_MAX)).await.expect("a full call");
     assert_eq!((MADE_VALUES_MAX, appended.items.get()), (1024, 1024), "a full call is written");
@@ -250,7 +253,7 @@ async fn two_tracks_are_filled_in_turns() {
     let bench = Bench::new();
     let made = make(
         &bench,
-        tracks(None, vec![track("volts", TrackKind::Series, "V"), track("log", TrackKind::Points, "")]),
+        tracks(None, vec![track("volts", TrackKind::State, "V"), track("log", TrackKind::Points, "")]),
     )
     .await;
     let [volt, log] = made.as_slice() else {
@@ -270,14 +273,14 @@ async fn two_tracks_are_filled_in_turns() {
 #[tokio::test(start_paused = true)]
 async fn a_quantity_converts_to_the_unit_of_the_track() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     append(&bench, rail, vec![item(1, quantity::<Volt>(Prefix::Milli, 500.0))])
         .await
         .expect("a voltage");
     assert_eq!(items(&bench, rail).await[0].2, "0.5 V", "500 mV on a track in V");
     let why = said(append(&bench, rail, vec![item(2, quantity::<Ampere>(Prefix::Milli, 5.0))]).await);
     assert!(why.contains("mA does not convert to V"), "both units are named: {why}");
-    let plain = make(&bench, tracks(None, vec![track("count", TrackKind::Series, "")])).await[0];
+    let plain = make(&bench, tracks(None, vec![track("count", TrackKind::State, "")])).await[0];
     let why = said(append(&bench, plain, vec![item(2, volts(5.0))]).await);
     assert!(
         why.contains("V does not convert to a plain number"),
@@ -288,7 +291,7 @@ async fn a_quantity_converts_to_the_unit_of_the_track() {
 #[tokio::test(start_paused = true)]
 async fn nan_and_infinity_are_refused() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     for value in [f64::NAN, f64::INFINITY] {
         let reply = append(&bench, rail, vec![item(1, volts(1.0)), item(2, volts(value))]).await;
         assert_eq!(refused(reply), Some(CaptureError::WrongValue), "{value} is no value");
@@ -302,7 +305,6 @@ async fn a_text_fits_events_and_states_and_an_end_fits_spans() {
     for (kind, takes_text, takes_end) in [
         (TrackKind::Points, true, false),
         (TrackKind::State, true, false),
-        (TrackKind::Series, false, false),
         (TrackKind::Spans, false, true),
     ] {
         let made = one(&bench, kind).await;
@@ -332,7 +334,7 @@ async fn a_span_keeps_its_end_and_does_not_end_before_it_starts() {
 async fn only_the_actor_that_made_the_tracks_fills_and_finishes_them() {
     let bench = Bench::new();
     other_arrives(bench.commands.actors());
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     let run = run_of(&bench, rail).await;
     for cx in [CallContext::local().with_connection(OTHER), Bench::person()] {
         let reply = append_as(&bench, &cx, rail, vec![item(1, volts(1.0))]).await;
@@ -346,7 +348,7 @@ async fn only_the_actor_that_made_the_tracks_fills_and_finishes_them() {
 #[tokio::test(start_paused = true)]
 async fn a_finished_run_takes_no_more() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("open");
     finish(&bench, rail).await.expect("its maker finishes it");
     assert_eq!(
@@ -363,7 +365,7 @@ async fn a_finished_run_takes_no_more() {
 #[tokio::test(start_paused = true)]
 async fn a_run_ends_when_its_actor_leaves() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     assert!(tapes(&bench).await[0].runs[0].end.is_none(), "it is open");
     bench.commands.actors().leave(AGENT);
     let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
@@ -382,7 +384,7 @@ async fn an_append_after_the_session_closed_says_the_run_ended() {
     let session = bench.served.session();
     let b = session.new(&person, name("bench B")).await.expect("room for one more");
     session.attach(&Bench::agent(), b).await.expect("an open session");
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     session.project().discard_and_close(&person).await.expect("closed");
     assert_eq!(
         refused(append(&bench, rail, vec![item(1, volts(1.0))]).await),
@@ -396,7 +398,7 @@ async fn an_undo_takes_the_tracks_back_and_a_redo_brings_them_again() {
     let bench = Bench::new();
     let agent = Bench::agent();
     let session = bench.served.session();
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("open");
     session.history().undo(&agent).await.expect("the agent's own entry");
     assert!(tapes(&bench).await.is_empty(), "the run is gone with its tape");
@@ -414,9 +416,9 @@ async fn an_undo_takes_the_tracks_back_and_a_redo_brings_them_again() {
 #[tokio::test(start_paused = true)]
 async fn an_undo_leaves_the_other_runs_of_the_tape() {
     let bench = Bench::new();
-    let first = one(&bench, TrackKind::Series).await;
+    let first = one(&bench, TrackKind::State).await;
     finish(&bench, first).await.expect("its maker finishes it");
-    let second = one(&bench, TrackKind::Series).await;
+    let second = one(&bench, TrackKind::State).await;
     let runs = |tapes: Vec<TapeInfoOwned>| tapes.iter().flat_map(|tape| tape.runs.iter()).map(|run| run.run).collect::<Vec<_>>();
     assert_eq!(runs(tapes(&bench).await), [first.run, second.run], "both on the gathering tape");
     bench.served.session().history().undo(&Bench::agent()).await.expect("the second");
@@ -432,7 +434,7 @@ async fn the_tracks_save_with_the_project_and_fill_on_over_a_save() {
     let session = bench.served.session();
     let file = bench.root.path().join("made.wwt");
     session.project().save_as(&person, at(&file)).await.expect("an empty project saves");
-    let rail = one(&bench, TrackKind::Series).await;
+    let rail = one(&bench, TrackKind::State).await;
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("open");
     session.project().save(&person).await.expect("saved in place");
     let appended = append(&bench, rail, vec![item(2, volts(2.0))]).await.expect("a save does not end the run");
@@ -458,7 +460,10 @@ async fn made_tracks_keep_their_names_kinds_and_order_when_opened_again() {
     let asked = ["volts", "mode", "steps", "log"]
         .into_iter()
         .zip(kinds)
-        .map(|(name, kind)| track(name, kind, ""))
+        .map(|(name, kind)| NewTrackOwned {
+            sampled: (kind == TrackKind::Series).then(|| samples::sampled(0, "1 ms", 1)),
+            ..track(name, kind, "")
+        })
         .collect();
     let made = make(&bench, tracks(None, asked)).await;
     let told = async || {
@@ -482,9 +487,9 @@ async fn at_most_32_runs_are_open_at_once() {
     let bench = Bench::new();
     let mut made = Vec::new();
     for _ in 0..MADE_OPEN_MAX {
-        made.push(one(&bench, TrackKind::Series).await);
+        made.push(one(&bench, TrackKind::State).await);
     }
-    let one_more = || tracks(None, vec![track("rail", TrackKind::Series, "V")]);
+    let one_more = || tracks(None, vec![track("rail", TrackKind::State, "V")]);
     let reply = bench.served.capture().create_tracks(&Bench::agent(), one_more()).await;
     let limit = CaptureError::Limit { limit: LimitError::TooMany { max: 32 } };
     assert_eq!(refused(reply), Some(limit), "one more is refused");
@@ -511,8 +516,8 @@ fn other_arrives(actors: &Actors) {
 #[tokio::test(start_paused = true)]
 async fn a_run_is_finished_on_its_own_tape_only() {
     let bench = Bench::new();
-    let rail = one(&bench, TrackKind::Series).await;
-    let other = make(&bench, tracks(Some("sweep"), vec![track("rail", TrackKind::Series, "V")])).await[0];
+    let rail = one(&bench, TrackKind::State).await;
+    let other = make(&bench, tracks(Some("sweep"), vec![track("rail", TrackKind::State, "V")])).await[0];
     let wrong = TapeRun { tape: run_of(&bench, other).await.tape, run: rail.run };
     let reply = bench.served.capture().finish(&Bench::agent(), wrong).await;
     assert_eq!(refused(reply), Some(CaptureError::NotMade), "the other tape has no such run");
@@ -539,14 +544,14 @@ fn seconds(from: i64, to: i64) -> TimeRange {
 async fn a_rate_goes_by_the_times_the_items_were_given() {
     let bench = Bench::new();
     tokio::time::advance(Duration::from_secs(10)).await;
-    let past = one(&bench, TrackKind::Series).await;
+    let past = one(&bench, TrackKind::State).await;
     let told = (0..10).map(|at| item(at * SECOND, volts(1.0))).collect();
     append(&bench, past, told).await.expect("in order");
     let over_nine = (1.111_111_111, seconds(0, 9));
     assert_eq!(rate(&bench, past, 0, 11).await, over_nine, "ten items told of the 9 s before the run");
     assert_eq!(rate(&bench, past, 0, 10).await, over_nine, "over a range that ends as the run begins");
 
-    let live = one(&bench, TrackKind::Series).await;
+    let live = one(&bench, TrackKind::State).await;
     tokio::time::advance(Duration::from_secs(5)).await;
     append(&bench, live, (11..14).map(|at| item(at * SECOND, volts(1.0))).collect())
         .await

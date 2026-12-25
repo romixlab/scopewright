@@ -67,13 +67,15 @@ fn bench() -> Actors {
     actors
 }
 
+/// The arguments of [cycle].
+const ARGS: (&str, Bytes<u32>) = ("off_ms: 500", Bytes::new(0));
+
 fn cycle(connection: Connection) -> Call<'static> {
     Call {
         connection,
         device: device("pw0", None),
         path: "devices.pw0.plug.vbus_cycle",
-        args: "off_ms: 500",
-        args_hidden: Bytes::new(0),
+        args: &ARGS,
         session: SessionId(1),
         project: "bench",
         effects: Effects::ACTUATE,

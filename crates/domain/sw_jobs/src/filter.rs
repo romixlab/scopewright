@@ -140,6 +140,12 @@ pub(crate) fn filtered(filter: &FieldFilterOwned) -> String {
     }
 }
 
+/// `filter` with its field at `path`.
+pub(crate) fn read_at(filter: FieldFilterOwned, path: String) -> FieldFilterOwned {
+    let field = MaxLen::new(path).unwrap_or(filter.field);
+    FieldFilterOwned { field, ..filter }
+}
+
 /// The producer's filter for that of the wire.
 pub(crate) fn producer_filter(filter: &FieldFilterOwned) -> FilterOwned {
     FilterOwned {
@@ -169,6 +175,14 @@ impl FollowKind for Producer {
 
     fn refused_settings(settings: &FilterSettingsOwned) -> Option<&'static str> {
         settings.refused()
+    }
+
+    fn field(settings: &FilterSettingsOwned) -> Option<&str> {
+        Some(settings.filter.field.as_str())
+    }
+
+    fn with_field(settings: FilterSettingsOwned, path: String) -> FilterSettingsOwned {
+        FilterSettingsOwned { filter: read_at(settings.filter, path), ..settings }
     }
 
     fn producer_settings(settings: &FilterSettingsOwned, lane: ResultLane, span: Option<TickSpan>) -> FilterSettings {

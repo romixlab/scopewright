@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Makes a track with the power, from a current and the voltage of its supply.
 
 // An analysis reads one series: here the current. The voltage is a setting.

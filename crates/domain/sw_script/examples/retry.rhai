@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Asks a chip at 0x48 for its first register until it answers, with a longer pause after each failure.
 // Before the first run: VIO is on, and i2c[0] is a master.
 

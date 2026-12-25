@@ -156,6 +156,15 @@ impl FollowKind for Producer {
         settings.refused()
     }
 
+    fn field(settings: &HeatMapSettingsOwned) -> Option<&str> {
+        Some(settings.field.as_str())
+    }
+
+    fn with_field(settings: HeatMapSettingsOwned, path: String) -> HeatMapSettingsOwned {
+        let field = MaxLen::new(path).unwrap_or(settings.field);
+        HeatMapSettingsOwned { field, ..settings }
+    }
+
     fn producer_settings(settings: &HeatMapSettingsOwned, lane: ResultLane, span: Option<TickSpan>) -> HeatMapSettings {
         HeatMapSettings {
             window: settings.window,

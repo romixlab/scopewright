@@ -12,7 +12,6 @@ use std::sync::{Arc, Mutex};
 use sw_api_types::Effects;
 use sw_export::{Chosen, ExportError, Modules, Program, StartFailed};
 use sw_session_host::lock::locked;
-use ww_si::Bytes;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod places;
@@ -57,22 +56,21 @@ impl ExportModules {
 
     /// The effects a call is judged by: those it `declared`, and outbound where it tells an export program that can open
     /// connections of the data. The call is its path, its arguments as text, and how much of them that text leaves out.
-    pub fn judged(&self, declared: Effects, (path, args, hidden): (&str, &str, Bytes<u32>)) -> Effects {
-        // arguments not known whole may name any format
-        let whole = (hidden == Bytes::new(0)).then_some(args);
-        if self.sends((path, whole)) {
+    pub fn judged<'a>(&self, declared: Effects, path: &str, args: impl FnOnce() -> Option<&'a str>) -> Effects {
+        if self.sends(path, args) {
             declared.union(Effects::OUTBOUND)
         } else {
             declared
         }
     }
 
-    /// Whether the call at `path` with `args` starts a program that can open connections; without `args`, whether it may.
-    fn sends(&self, (path, args): (&str, Option<&str>)) -> bool {
+    /// Whether the call at `path` with `args` starts a program that can open connections; whether it may where `args`
+    /// gives none: arguments not known whole may name any format. They are read for the calls of [TELLING] alone.
+    fn sends<'a>(&self, path: &str, args: impl FnOnce() -> Option<&'a str>) -> bool {
         if !TELLING.contains(&path) {
             return false;
         }
-        let args = args.and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
+        let args = args().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
         let format = args.as_ref().and_then(|args| args.get("format")).and_then(serde_json::Value::as_str);
         self.modules().has_network(format)
     }
@@ -179,7 +177,7 @@ mod tests {
     fn only_a_call_that_starts_a_program_with_the_network_sends() {
         let modules = super::ExportModules::new();
         let own = r#"{"format":"tech.vhrd.scopewright/csv"}"#;
-        assert!(!modules.sends(("session.exports.preview", Some(own))), "the app's own format");
-        assert!(!modules.sends(("session.exports.preview", None)), "no program is there");
+        assert!(!modules.sends("session.exports.preview", || Some(own)), "the app's own format");
+        assert!(!modules.sends("session.exports.preview", || None), "no program is there");
     }
 }

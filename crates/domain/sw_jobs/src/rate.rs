@@ -189,6 +189,15 @@ impl FollowKind for Producer {
         settings.refused()
     }
 
+    fn field(settings: &RateSettingsOwned) -> Option<&str> {
+        settings.filter.as_ref().map(|filter| filter.field.as_str())
+    }
+
+    fn with_field(settings: RateSettingsOwned, path: String) -> RateSettingsOwned {
+        let filter = settings.filter.map(|filter| crate::filter::read_at(filter, path));
+        RateSettingsOwned { filter, ..settings }
+    }
+
     fn producer_settings(settings: &RateSettingsOwned, lane: ResultLane, span: Option<TickSpan>) -> RateSettings {
         RateSettings {
             window: settings.window,

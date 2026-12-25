@@ -91,6 +91,14 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("SCRIPT", ok.clone());
         }
         "scripts.check" => {
+            // the note on who wrote the lines is about no line to mend
+            let authors = |finding: &&Value| {
+                let message = finding["error"]["message"].as_str().expect("a message");
+                message.starts_with("an agent wrote these lines")
+            };
+            let findings = ok["findings"].as_array().expect("the findings");
+            let to_mend: Vec<&Value> = findings.iter().filter(|finding| !authors(finding)).collect();
+            assert!(to_mend.is_empty(), "a copied script has nothing to mend: {to_mend:?}");
             known.insert("REVISION", ok["revision"].clone());
         }
         "scripts.edit" => {
@@ -173,6 +181,21 @@ async fn arrived(bench: &Bench) {
     panic!("the recording does not get what the device sends");
 }
 
+/// Waits until the script of `run` is done.
+async fn done(bench: &Bench, run: &Value) {
+    for _try in 0..ARRIVE_TRIES_MAX {
+        let status = bench.ok("query", json!({ "path": "scripts.status", "args": { "run": run } })).await;
+        let state = &status["Ok"]["state"];
+        assert!(state != "Stopped" && state["Failed"].is_null(), "the example's script fails: {state}");
+        if state == "Done" {
+            return;
+        }
+        tokio::time::sleep(SENT_EVERY).await;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the example's script does not end");
+}
+
 /// Waits until `job` has read its file.
 async fn read_whole(bench: &Bench, job: &Value) {
     for _try in 0..ARRIVE_TRIES_MAX {
@@ -239,6 +262,7 @@ async fn run_all(name: &str, guide: &str) {
         learn(&mut known, path, &answer);
         match path {
             "capture.record" => arrived(&bench).await,
+            "scripts.follow" => done(&bench, &known["RUN"]).await,
             "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,
             _ => {}
         }

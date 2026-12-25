@@ -55,7 +55,7 @@ pub enum ScriptRunOn {
 pub enum ScriptRunState<'i> {
     /// It computes.
     Computing,
-    /// A command of it runs, or waits for a person's approval.
+    /// A command of it runs.
     Calling {
         /// The command.
         path: MaxLen<&'i str, PATH_MAX>,
@@ -74,6 +74,11 @@ pub enum ScriptRunState<'i> {
     Failed {
         /// Which.
         error: ScriptError<'i>,
+    },
+    /// A command of it waits for a person's approval; the run goes on once it is given or refused.
+    Asking {
+        /// The command.
+        path: MaxLen<&'i str, PATH_MAX>,
     },
 }
 

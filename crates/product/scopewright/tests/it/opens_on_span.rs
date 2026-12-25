@@ -7,8 +7,9 @@ use futures_lite::future::block_on;
 use std::path::Path;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_session_api::{AlignmentOwned, Project as _, Session as _};
+use sw_api::sw_api_types::{SessionTime, TapeRun};
+use sw_api::sw_capture_api::{Capture as _, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind};
+use sw_api::sw_session_api::{AlignmentOwned, Project as _, Session as _, Tapes as _};
 use sw_commands::Limits;
 use sw_session_host::Clock;
 use wire_weaver::CallContext;
@@ -138,4 +139,45 @@ fn fit_all_fits_the_recordings_and_not_the_sessions_time() {
     h.get_by_label("Fit all").click();
     h.run_steps(60);
     check_fits(&h, span);
+}
+
+/// Fit all fits a track a script still fills up to its last item, not to the session's now, an hour on; the bottom bar
+/// names who fills it until the run ends (SCR-1).
+#[test]
+fn fit_all_fits_a_track_still_filled_to_its_last_item() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = untitled(root.path());
+    let (served, cx) = (session.served(), CallContext::local());
+    let named = |text: &str| MaxLen::new(text.to_owned()).expect("short");
+    let track = NewTrackOwned {
+        name: named("marks"),
+        kind: TrackKind::Points,
+        unit: named(""),
+        sampled: None,
+    };
+    let tracks = NewTracksOwned { tape: None, tracks: MaxLen::new(vec![track]).expect("one") };
+    let track = block_on(served.capture().create_tracks(&cx, tracks)).expect("made")[0];
+    let item = |at| MadeItemOwned {
+        at,
+        end: None,
+        value: MadeValueOwned::Text(MaxLen::new("mark".to_owned()).expect("short")),
+    };
+    let items = MaxLen::new(vec![item(FIRST), item(LAST)]).expect("two");
+    block_on(served.capture().append(&cx, track, items)).expect("they fit");
+    let mut h = app_on(session.clone());
+    until(&mut h, "the lanes", |h| !timeline_empty(h));
+    until(&mut h, "who writes, on the bar", |h| h.query_by_label("roman writes tracks").is_some());
+    h.get_by_label_contains("view width").click();
+    h.run_steps(3);
+    h.get_by_label("Fit all").click();
+    h.run_steps(60);
+    check_fits(&h, (FIRST.raw(), LAST.raw()));
+    let tapes = block_on(served.session().tapes().list(&cx)).expect("the tapes");
+    let tape = tapes
+        .iter()
+        .find(|tape| tape.runs.iter().any(|run| run.run == track.run))
+        .expect("its run is on one")
+        .tape;
+    block_on(served.capture().finish(&cx, TapeRun { tape, run: track.run })).expect("it ends");
+    until(&mut h, "nobody writes", |h| h.query_by_label("roman writes tracks").is_none());
 }

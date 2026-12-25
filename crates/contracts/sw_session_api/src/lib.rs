@@ -889,6 +889,8 @@ pub enum SessionError {
     InUse,
     /// The input records: stop it first.
     Records,
+    /// The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take.
+    NoField,
 }
 ww_api::api_error!(SessionError);
 

@@ -28,7 +28,8 @@ pub struct HeatMapSettings<'i> {
     pub window: Nanos<u64>,
     /// From a window's start to the next one's: the period of the result's grid.
     pub step: Nanos<u64>,
-    /// The field's path from the event's type, its names joined by dots, as a filter's: `frame.id.Standard`, `peak`.
+    /// The field's name, as `capture.items` shows it and `capture.fields` lists it, its parts joined by dots, as a
+    /// filter's: `frame.id.Standard`, `peak`. An item without it is not counted.
     pub field: MaxLen<&'i str, HEAT_MAP_FIELD_MAX>,
     /// The first bin's low edge, in units of `10^pow10`.
     pub origin: i64,

@@ -10,6 +10,7 @@
 //! A close ends the caller's session and its connections move to the focused one; the only
 //! session gets a new untitled project in its place instead.
 
+use crate::layouts;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
@@ -211,8 +212,10 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
     project::may_close(&session, discard)?;
     let _closing = scripts::end_of(process, cx, &session).await?;
     let left = scripts::left_by(process, &session);
+    let widgets = layouts::widgets_of(process, &session);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        layouts::close_widgets(process, &widgets);
         scripts::closed(process, &session, left);
         crate::page_files::forget(process, &session);
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
@@ -224,6 +227,7 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
         return Ok(());
     }
     project::close(&session, discard, After::Ended)?;
+    layouts::close_widgets(process, &widgets);
     scripts::closed(process, &session, left);
     crate::demo_dongle::let_go(&session);
     // A session closed by another caller meanwhile is gone already.

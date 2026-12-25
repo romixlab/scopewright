@@ -23,8 +23,8 @@ use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
 
-/// The kind of the histogram in a layout.
-pub const EVENT_HISTOGRAM: &str = "event-histogram";
+pub use sw_jobs::views::EVENT_HISTOGRAM;
+
 /// What the histogram is called before it reads its track.
 const TITLE: &str = "Histogram";
 /// The most events read in one frame.
