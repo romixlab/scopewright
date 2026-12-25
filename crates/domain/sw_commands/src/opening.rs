@@ -3,12 +3,12 @@
 //! A new session is untitled, its data in RAM ([crate::memory]): it spills to a scratch folder of its own when the
 //! process has folders.
 //! A project opens in a session of its own, or the session that has it open already is attached to; one opened
-//! anew hands the layout it kept to the window that will show it, before the focus moves there. The caller's
-//! connection binds to the session made or opened, and the person's moves the focus there; the session the caller
-//! leaves closes when it holds nothing and nobody else is on it. An agent in a tile stays on its tile's project
-//! (AI-27): what it makes or opens is there for the person, and an attach to another session is refused.
-//! A close ends the caller's session and its connections move to the focused one; the only
-//! session gets a new untitled project in its place instead.
+//! anew hands the layout it kept to the window that will show it, before the focus moves there. The person's
+//! connection binds to the session made or opened, and moves the focus there; the session it leaves closes when it holds
+//! nothing and nobody else is on it. The default project of an agent or a script stays as it is (AI-27): what it makes or
+//! opens is there for the person, and a call goes there by naming it, or after `session.attach`.
+//! A close ends the caller's session: the person's windows on it go to the focused one, an agent whose
+//! default it was names a project in each call from then on ([crate::working]). The only session gets a new untitled project in its place instead.
 
 use crate::layouts;
 use crate::memory;
@@ -82,39 +82,55 @@ fn open_max(process: &Process, cx: &CallContext) -> usize {
     }
 }
 
-/// Refuses session `id` to an agent in a tile of another one.
+/// Refuses session `id` to a call of an agent or a script that is for another project.
 pub(crate) fn own_alone(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
-    match process.seated_in(connection(cx)) {
-        Some(own) if own != id => Err(invalid(0, "an agent in a tile stays on its tile's project")),
-        _ => Ok(()),
+    if process.is_person(connection(cx)) || process.session(cx)?.id == id {
+        return Ok(());
     }
+    Err(invalid(
+        0,
+        "that is another project than this call is for: name it as `project`, or make it your default with session.attach",
+    ))
 }
 
-/// Binds the caller of `cx` to session `id`; an agent in a tile only to its tile's.
+/// Takes the caller of `cx` to session `id`: a person's window shows it, for an agent or a script it is the default from now
+/// on.
 pub(crate) fn attach(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
-    own_alone(process, cx, id)?;
-    process.attach(connection(cx), id).ok_or_else(|| invalid(0, "no such session"))
+    let connection = connection(cx);
+    let gone = if process.is_person(connection) {
+        process.attach(connection, id)
+    } else {
+        process.open_project(id).and_then(|(to, _)| locked(&process.works).go(connection, to))
+    };
+    gone.ok_or_else(|| invalid(0, "no such session: session.list names the open ones"))
 }
 
-/// Binds the caller of `cx` to session `id`, which it made or opened; an agent in a tile stays where it is.
+/// Shows the person of `cx` session `id`, which they made or opened; an agent or a script stays where it is.
 pub(crate) fn enter(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
-    match process.seated_in(connection(cx)) {
-        Some(_) => Ok(()),
-        None => attach(process, cx, id),
+    if process.is_person(connection(cx)) {
+        attach(process, cx, id)
+    } else {
+        Ok(())
     }
 }
 
-/// Opens a new, untitled session named `name` and binds the caller to it; it takes the place of an empty one the caller
-/// was on.
+/// The session the person of `cx` is about to leave; `None` for an agent or a script, which stays.
+pub(crate) fn leaving(process: &Process, cx: &CallContext) -> Option<Arc<Session>> {
+    let connection = connection(cx);
+    process.is_person(connection).then(|| process.window_session(connection))
+}
+
+/// Opens a new, untitled session named `name` and shows it to a person who calls; it takes the place of an empty one they
+/// were on.
 pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
     if name.trim().is_empty() {
         return Err(invalid(0, "a session name is not blank"));
     }
-    let left = process.session(cx);
+    let left = leaving(process, cx);
     let session = make((process, cx), name, |record| untitled(process, record, core::convert::identity))?;
     session.set_maker(process.actors.arrival(connection(cx)));
     enter(process, cx, session.id)?;
-    replace_empty(process, cx, (&left, session.id));
+    replace_empty(process, left, session.id);
     Ok(session.id)
 }
 
@@ -141,7 +157,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let file = project::file_for(&folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
     let references_in = project::references_in(&folders, &process.actors, cx)?;
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let left = process.session(cx);
+    let left = leaving(process, cx);
     let (id, fresh) = session_for((process, cx), &folders, (&file, references_in.as_deref()))?;
     let session = process.with_sessions(|sessions| sessions.get(id).cloned());
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
@@ -152,7 +168,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         crate::layouts::arrange_project(process, session);
     }
     enter(process, cx, id)?;
-    replace_empty(process, cx, (&left, id));
+    replace_empty(process, left, id);
     if let Some(session) = session {
         // Until here one laid out in its own window would leave the main one on the empty session.
         session.opening.store(false, Ordering::Release);
@@ -178,10 +194,10 @@ fn session_for(
     }
 }
 
-/// The project opened or made in session `id` takes the place of the empty session `left` the caller was on, also when
-/// a tab holds that one; not while the caller stays on it, as an agent in a tile does.
-pub(crate) fn replace_empty(process: &Process, cx: &CallContext, (left, id): (&Session, SessionId)) {
-    if left.id != id && process.session(cx).id != left.id && left.pristine() {
+/// The project opened or made in session `id` takes the place of the empty session `left` the person was on, also when a
+/// tab holds that one.
+pub(crate) fn replace_empty(process: &Process, left: Option<Arc<Session>>, id: SessionId) {
+    if let Some(left) = left.filter(|left| left.id != id && left.pristine()) {
         crate::tabs::end(process, left.id);
         process.close_if_unused(left.id);
     }
@@ -205,21 +221,28 @@ fn open_new(
 }
 
 /// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module. Its scripts end
-/// first, while they are still bound to it; a refused close stops none.
+/// first, while they are still bound to it, then what was allowed or asked for it; a refused close changes nothing.
 pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
     let session = reaching::checked(process, cx, path)?;
     project::may_close(&session, discard)?;
-    let _closing = scripts::end_of(process, cx, &session).await?;
+    let key = session.key();
+    let _nothing_binds = session.closes();
+    let _none_starts = scripts::end_of(process, cx, &session).await?;
+    if session.key() != key {
+        // Another call closed it meanwhile: what the session holds now is not what this one was to close.
+        return Ok(());
+    }
+    // Its scripts took their time: nothing has changed when it is refused now.
+    project::may_close(&session, discard)?;
     let left = scripts::left_by(process, &session);
     let widgets = layouts::widgets_of(process, &session);
+    process.end_project(&session);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
         layouts::close_widgets(process, &widgets);
         scripts::closed(process, &session, left);
         crate::page_files::forget(process, &session);
-        // The session goes on with a new project, which is not the one its tiles' agents were started in.
-        process.end_seats(session.id);
         session.set_maker(None);
         session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);

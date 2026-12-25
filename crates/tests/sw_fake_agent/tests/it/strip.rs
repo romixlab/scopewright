@@ -4,7 +4,7 @@ use crate::{Bench, until};
 use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Settled, Tile, Waiter};
+use sw_actors::{Call, Connection, Device, Joining, Named, Nth, ProjectKey, Rights, Ruling, Settled, Tile, Waiter};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::ww_si::Bytes;
 use sw_api::sw_api_types::{ActorKind, Effects, Face, SessionId};
@@ -62,8 +62,11 @@ impl Asking {
             device: Device::Role { name: "pw0", key: None },
             path,
             args: &(r#"{"off_ms":250}"#, Bytes::new(hidden)),
-            session: SessionId(1),
-            project: "bench",
+            project: Some(Named {
+                key: ProjectKey { session: SessionId(1), nth: Nth(0) },
+                name: "bench",
+            }),
+            once: false,
             effects: Effects::ACTUATE,
             rights: Rights::Policy,
             instructions: &[],

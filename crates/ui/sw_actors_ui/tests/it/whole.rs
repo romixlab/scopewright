@@ -2,7 +2,7 @@
 
 use crate::{AGENT, Bench, disabled};
 use egui_kittest::kittest::Queryable;
-use sw_actors::{Call, Device, Rights, Ruling, Waiter};
+use sw_actors::{Call, Device, Named, Nth, ProjectKey, Rights, Ruling, Waiter};
 use sw_api::sw_api_types::{Effects, SessionId};
 use ww_si::Bytes;
 
@@ -25,8 +25,11 @@ fn asked_with(bench: &Bench, (args, hidden): (&str, u32), (rights, instructions)
         device: Device::Role { name: "pw0", key: None },
         path: "devices.pw0.plug.vbus_cycle",
         args: &(args, Bytes::new(hidden)),
-        session: SessionId(1),
-        project: "bench\u{202e}",
+        project: Some(Named {
+            key: ProjectKey { session: SessionId(1), nth: Nth(0) },
+            name: "bench\u{202e}",
+        }),
+        once: false,
         effects: Effects::ACTUATE,
         rights,
         instructions,

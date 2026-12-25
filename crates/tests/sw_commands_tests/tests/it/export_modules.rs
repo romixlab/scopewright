@@ -440,7 +440,7 @@ async fn an_agent_asks_before_a_program_with_the_network_gets_the_data() {
 }
 
 /// What came of `call`, each approval it asks for given by the person.
-async fn approved<T: Send + 'static>(bench: &Bench, call: impl Future<Output = T> + Send + 'static) -> T {
+pub(crate) async fn approved<T: Send + 'static>(bench: &Bench, call: impl Future<Output = T> + Send + 'static) -> T {
     let call = tokio::spawn(call);
     let begun = Instant::now();
     while !call.is_finished() {

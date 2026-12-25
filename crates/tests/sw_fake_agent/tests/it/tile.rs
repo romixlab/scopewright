@@ -319,52 +319,26 @@ fn a_call_to_the_app_shows_as_working_in_the_title() {
 }
 
 #[test]
-fn a_copy_of_a_tile_in_another_project_shows_and_ends_nothing_of_it() {
+fn a_tile_shows_its_program_in_the_window_of_another_project() {
     let bench = Bench::new();
     let mut first = bench.tile();
     start_fake(&mut first);
     let seat = bench.commands.agents().seats().first().expect("it runs").clone();
-    // what Save As and a layout keep of the tile
     let kept = serde_json::to_string(first.state()).expect("a tile is kept");
     let window = second_project(&bench);
-    let mut second = restored_in(window.commands(), &kept);
-    looked(&mut second);
-    assert!(second.query_by_label_contains("is not running").is_some());
-    assert!(second.query_by_label("Terminal").is_none(), "nothing of the first project's program shows");
-
-    second.get_by_label("Command line").focus();
-    second.run_steps(2);
-    second.get_by_label("Command line").type_text("cat");
-    second.run_steps(2);
-    press(&mut second, "Start again", 0);
-    until("the program of the second project", || {
-        second.step();
-        second.query_by_label("Terminal").map(drop)
-    });
-    let seats = bench.commands.agents().seats();
-    assert_eq!(seats.len(), 2, "the first goes on");
-    assert!(seats.contains(&seat));
-    let other = seats.iter().find(|other| other.tile != seat.tile).expect("the copy got a number of its own");
-    assert_eq!(other.session, window.commands().focused());
-    enter(&bench, &mut first, "still here");
-    until("the first program's answer", || {
-        first.step();
-        screen(&first).contains("got still here").then_some(())
-    });
-}
-
-#[test]
-fn a_layout_loaded_in_another_project_does_not_get_a_program_just_left() {
-    let bench = Bench::new();
-    let mut first = bench.tile();
-    start_fake(&mut first);
-    let kept = serde_json::to_string(first.state()).expect("a layout keeps the tile");
-    let window = second_project(&bench);
-    // no tile shows the program for a moment, as while a layout is loaded
+    // no tile shows the program for a moment, as while the tiles go to the other project's desk
     drop(first);
-    let second = restored_in(window.commands(), &kept);
-    assert!(second.query_by_label_contains("is not running").is_some());
-    assert!(second.query_by_label("Terminal").is_none());
+    let mut second = restored_in(window.commands(), &kept);
+    until("its text", || {
+        second.step();
+        screen(&second).contains("ready").then_some(())
+    });
+    enter(&bench, &mut second, "still here");
+    until("its answer", || {
+        second.step();
+        screen(&second).contains("got still here").then_some(())
+    });
+    assert_eq!(bench.commands.agents().seats(), [seat], "the same program, in the same tile");
 }
 
 #[test]

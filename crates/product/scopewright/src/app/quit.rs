@@ -197,7 +197,7 @@ impl App {
             return next;
         }
         let agents = match &quitting.agents {
-            AgentsAsk::NotYet => self.end_question(None),
+            AgentsAsk::NotYet => self.end_question(),
             AgentsAsk::Open(question) => Some(question.clone()),
             AgentsAsk::Answered(_) => None,
         };

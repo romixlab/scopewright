@@ -39,10 +39,10 @@ pub struct AreaPictures {
     pub for_report: Option<Arc<ReportPngs>>,
 }
 
-/// What an agent gets of an area that shows a tile it does not see by itself: a terminal, or a tile of another project.
+/// What an agent gets of an area that shows a tile it does not see by itself: a terminal, or a tile of no project.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ForAgents {
-    /// The tiles closed to some agent of the project.
+    /// The tiles closed to some agent.
     pub closed: Vec<TileSeen>,
     /// The picture with all of them blank and nothing of them in its texts.
     pub picture: Arc<PictureOwned>,
@@ -126,7 +126,7 @@ struct Given {
 /// An area with those that hold it.
 struct Held {
     kept: Arc<AreaKept>,
-    /// What an agent gets that does not see all of it; `None` when each agent of the project does.
+    /// What an agent gets that does not see all of it; `None` when each agent does.
     reduced: Option<Reduced>,
     /// How large its pictures are.
     bytes: usize,
@@ -155,10 +155,7 @@ impl Held {
     fn is_open_to(&self, viewer: &Viewer) -> bool {
         match viewer {
             Viewer::Allowed => true,
-            Viewer::Agent { session, own } => {
-                let is_theirs = |given: &Given| Some(given.tile) == *own && given.run.is_running();
-                self.kept.area.project == Some(*session) && self.given.iter().any(is_theirs)
-            }
+            Viewer::Agent { own } => self.given.iter().any(|given| Some(given.tile) == *own && given.run.is_running()),
         }
     }
 }

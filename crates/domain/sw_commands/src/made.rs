@@ -47,7 +47,7 @@ pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTrack
         let joins = joins(tapes, tracks.tape.as_ref());
         tapes.make_tracks(by, joins, &new, MADE_OPEN_MAX)
     };
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let made = session.edit(cx, Args::FIRST, make, refused)?;
     // the caller may have left before the run was there to end
     end_left(&session);
@@ -57,7 +57,7 @@ pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTrack
 
 /// Appends `items` to `track`: none when one does not fit the track, or all of them the session's memory.
 pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, items: &[MadeItemOwned]) -> Reply<Appended> {
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let caller = me(&session, cx)?;
     let actor = caller.id;
     let (shape, unit) = {
@@ -86,7 +86,7 @@ pub(crate) fn append_samples(
     if let Some(nth) = values.iter().position(|value| !value.is_finite()) {
         return Err(invalid(1, &format!("value {nth} (from 0) is no finite number: `at` leaves a gap")));
     }
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let caller = me(&session, cx)?;
     let samples = MadeSamples { values, at };
     fits(&session, samples.size())?;
@@ -99,7 +99,7 @@ pub(crate) fn append_samples(
 
 /// Ends the run `run` of tracks the caller made.
 pub(crate) fn finish(process: &Arc<Process>, cx: &CallContext, run: TapeRun) -> Reply<()> {
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let actor = caller(&session, cx)?;
     let now = session.clock.now();
     session.change_tapes(|tapes| tapes.finish_made(run, actor, now)).map_err(answer)

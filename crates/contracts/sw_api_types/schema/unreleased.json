@@ -331,13 +331,20 @@
           "description": "The hub's key of the device the call is for; it runs on that one or not at all. `None` for a command that reaches no device, and for a device not from the hub."
         },
         "session": {
-          "$ref": "#/$defs/SessionId",
-          "description": "The session the call is for; it runs there or not at all."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SessionId"
+            }
+          ],
+          "description": "The session the call is for; it runs there or not at all. `None` for a call for no project."
         },
         "project": {
           "type": "string",
           "maxLength": 64,
-          "description": "The name of that session's project when the call asked. At most 64 bytes of UTF-8."
+          "description": "The name of that session's project when the call asked; empty without a session. At most 64 bytes of UTF-8."
         },
         "asked": {
           "type": "string",
@@ -375,6 +382,10 @@
           },
           "maxItems": 32,
           "description": "The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an agent started in such a folder will follow the file. Such a call asks each time."
+        },
+        "once": {
+          "type": "boolean",
+          "description": "A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again."
         }
       },
       "required": [
@@ -384,12 +395,12 @@
         "args",
         "args_hidden",
         "effects",
-        "session",
         "project",
         "asked",
         "expires",
         "state",
-        "instructions"
+        "instructions",
+        "once"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -477,7 +488,7 @@
         },
         {
           "const": "Withdrawn",
-          "description": "The asking call went away, its caller moved to another session, or its role got another device."
+          "description": "The asking call went away, its project closed, or its role got another device."
         },
         {
           "type": "string",
@@ -1054,12 +1065,23 @@
             }
           ],
           "description": "The hub's key of the device a grant for a role covers: the one the role had. Another device under the same role is not covered. `None` for a grant that names no role, and for a device not from the hub."
+        },
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "The session whose project it counts in; it ends when that project closes."
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The name of that project when it was granted. At most 64 bytes of UTF-8."
         }
       },
       "required": [
         "id",
         "spec",
-        "by"
+        "by",
+        "session",
+        "project"
       ],
       "additionalProperties": false,
       "description": "A grant: turns Ask into Allow for its actor, devices and effects, never Refuse.",

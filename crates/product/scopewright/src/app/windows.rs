@@ -101,10 +101,11 @@ impl App {
             hunts.extend(news.hunts);
             if let Some(id) = window.session().filter(|_| news.has_desk) {
                 // the window shows the project's tiles: those left here would be twice
-                self.main.take_desk(id);
+                self.main.close_desk(id);
             }
             if news.ended {
                 self.main.tell(news.early);
+                self.main.take_agents(window.link().agents.take());
                 self.windows.remove(index).close();
                 self.main.tabs.set_elsewhere(self.windowed());
                 continue;

@@ -18,6 +18,7 @@ mod defined;
 mod demo;
 mod derived;
 mod edits;
+mod ended;
 mod export_modules;
 mod exports;
 mod exports_spectrogram;
@@ -165,6 +166,12 @@ struct Bench {
 impl Bench {
     fn new() -> Self {
         Self::numbered([7; 16])
+    }
+
+    /// The agent makes the project in front its default, once the one it began in closed.
+    async fn agent_to_front(&self) {
+        let front = self.commands.focused();
+        self.served.session().attach(&Self::agent(), front).await.expect("it is open");
     }
 
     /// [Self::new] in a process of `record`, which the ids of the session's runs hash.

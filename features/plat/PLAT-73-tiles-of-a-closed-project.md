@@ -21,6 +21,7 @@ related: [PLAT-8, DEV-27]
 - A closed project's tiles close with it, on every page and in every window: its own timelines and device panels
   (PLAT-8), and tables, histograms, XY views and bound spectra of its tracks among another project's tiles. The other
   projects' tiles stay. The only project's close leaves the timeline and the device panels to the empty one after it.
+- The tiles of agents and shells belong to the app: they stay and run on (AI-25).
 - A tile whose project is not open, such as one an old layout brings back, stays and says that no open project holds
   what it shows. One whose tape was removed stays too, since an undo brings the tape back.
 - A project opened, also from File, Recent, or a new one takes the place of the untitled project the person was on while

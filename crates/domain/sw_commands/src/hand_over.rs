@@ -56,8 +56,8 @@ pub enum HandOverError {
     Tell(TellError),
     /// The tile runs a shell, which would take the line as a command.
     Shell,
-    /// The agent works on another project than the one shown: the link leads nowhere there.
-    Elsewhere,
+    /// It lies in no project, and a link leads into one.
+    NoProject,
 }
 
 impl core::fmt::Display for HandOverError {
@@ -66,7 +66,7 @@ impl core::fmt::Display for HandOverError {
             Self::Link(why) => write!(f, "no link was made: {why}"),
             Self::Tell(why) => write!(f, "{why}"),
             Self::Shell => f.write_str("a shell is no agent"),
-            Self::Elsewhere => f.write_str("the agent works on another project"),
+            Self::NoProject => f.write_str("the area is of no project, and a link leads into one"),
         }
     }
 }
@@ -74,18 +74,10 @@ impl core::fmt::Display for HandOverError {
 impl core::error::Error for HandOverError {}
 
 impl Commands {
-    /// The agents a hand-over from the focused session can go to, each with its name. A shell is none.
+    /// The agents a hand-over can go to, from whichever project, each with its name. A shell is none.
     pub fn agents_here(&self) -> Vec<(TileId, String)> {
-        self.agents_in(self.focused())
-    }
-
-    /// The agents that work in the project of `session`, each with its name. A shell is none.
-    pub fn agents_in(&self, session: SessionId) -> Vec<(TileId, String)> {
         let seats = self.agents().seats().into_iter();
-        seats
-            .filter(|seat| seat.session == session && seat.preset != Preset::Shell)
-            .map(|seat| (seat.tile, seat.name))
-            .collect()
+        seats.filter(|seat| seat.preset != Preset::Shell).map(|seat| (seat.tile, seat.name)).collect()
     }
 
     /// What to hand over of the lanes of `tracks` over `span` or whole: the link's target, and the lanes' names, the
@@ -117,7 +109,7 @@ impl Commands {
     /// # Errors
     ///
     /// [HandOverError] when the session has no room for a link, the agent ended or reads nothing, or `tile` holds a
-    /// shell or an agent of another project.
+    /// shell.
     pub fn hand_over(&self, tile: TileId, what: HandOver) -> Result<(), HandOverError> {
         self.hand_to(self.focused(), tile, what).map(drop)
     }
@@ -126,19 +118,23 @@ impl Commands {
     ///
     /// # Errors
     ///
-    /// When the agent ended, or its project is another one.
+    /// When the agent ended, the tile runs a shell, or no link could be made.
     pub fn hand_to(&self, session: SessionId, tile: TileId, what: HandOver) -> Result<LinkId, HandOverError> {
         let seat = self.agents().seats().into_iter().find(|seat| seat.tile == tile);
         let seat = seat.ok_or(HandOverError::Tell(TellError::Ended))?;
         if seat.preset == Preset::Shell {
             return Err(HandOverError::Shell);
         }
-        if seat.session != session {
-            return Err(HandOverError::Elsewhere);
-        }
         let name = MaxLen::new(link_name(&what.name)).expect("clipped to MARKER_NAME_MAX");
         let link = links::made(&self.process, session, (what.target, name)).map_err(HandOverError::Link)?;
-        let line = sw_agent::line_of(&links::short(link), &what.what);
+        // its calls go to another project unless they name this one
+        let is_default = self.working_project(tile).session() == Some(session);
+        let what = if is_default {
+            what.what
+        } else {
+            format!("in project {}: {}", session.0, what.what)
+        };
+        let line = sw_agent::line_of(&links::short(link), &what);
         self.agents().tell(tile, &line).map_err(HandOverError::Tell)?;
         Ok(link)
     }

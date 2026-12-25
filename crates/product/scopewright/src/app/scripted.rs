@@ -3,7 +3,6 @@
 
 use eframe::egui::Context;
 use sw_agent_ui::EndQuestion;
-use sw_api::sw_api_types::SessionId;
 use sw_script_ui::QuitStep;
 use sw_session_ui::Notice;
 use ve_theme::Tone;
@@ -12,11 +11,10 @@ use super::App;
 use super::quit::{Next, Quitting};
 
 impl App {
-    /// The question about the agents that work in the project of `session`, or in every one; it names the scripts that
-    /// stop too. `None` when no agent works.
-    pub(super) fn end_question(&self, session: Option<SessionId>) -> Option<EndQuestion> {
-        let question = EndQuestion::new(self.working_agents(session))?;
-        Some(question.and_scripts(self.session.commands().running_scripts(session)))
+    /// The question about the agents that work in any project; it names the scripts that stop too. `None` when no agent works.
+    pub(super) fn end_question(&self) -> Option<EndQuestion> {
+        let question = EndQuestion::new(self.working_agents())?;
+        Some(question.and_scripts(self.session.commands().running_scripts(None)))
     }
 
     /// What `quitting` does before `next`, once every question is answered: it ends the scripts and tells what they left

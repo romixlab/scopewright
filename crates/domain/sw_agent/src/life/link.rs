@@ -183,7 +183,7 @@ impl Agents {
         Ok(Held { seat, ended, _gone: gone })
     }
 
-    /// Notes that a connection of the agent in `tile` joined the session and acts on the tile's project.
+    /// Notes that a connection of the agent in `tile` joined and works in the program's project.
     pub fn joined(&self, tile: TileId) {
         let wakers = self.running(tile, |entry| {
             entry.links.is_joined = true;

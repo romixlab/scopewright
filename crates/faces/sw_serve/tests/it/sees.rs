@@ -1,4 +1,4 @@
-//! What an agent of another PC sees of the app and may stop: its own project, itself and its scripts.
+//! What an agent of another PC sees of the app and may stop: every open project without its path, itself and its scripts.
 
 use crate::reach::{ask, far, named_script, on_files, saved, within};
 use crate::{Bench, connect, me};
@@ -38,7 +38,7 @@ async fn persons_script(bench: &Bench, text: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_sees_its_own_project_alone() {
+async fn an_agent_of_another_pc_sees_every_open_project_and_no_path() {
     let bench = on_files();
     let projects = bench.folder.path().join("app").join("projects");
     std::fs::create_dir_all(&projects).expect("made");
@@ -52,10 +52,10 @@ async fn an_agent_of_another_pc_sees_its_own_project_alone() {
         let seen = ask(&local, "query", path, json!({})).await;
         assert_eq!(count(&seen), here, "{path} for an agent of this PC: {}", seen.1);
     }
-    for (path, there) in [("session.list", 1), ("session.recent", 0), ("session.untitled", 0)] {
+    for (path, there) in [("session.list", 2), ("session.recent", 0), ("session.untitled", 0)] {
         let seen = ask(&client, "query", path, json!({})).await;
         assert_eq!(count(&seen), there, "{path}: {}", seen.1);
-        assert!(!seen.1.contains("other project"), "{path}: {}", seen.1);
+        assert!(!seen.1.contains(".wwt"), "{path}: {}", seen.1);
     }
 }
 

@@ -187,7 +187,7 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         if told.len() > SOURCES_MAX {
             return Err(too_many(SOURCES_MAX));
         }
-        let (owner, own) = (Arc::clone(process), process.session(cx));
+        let (owner, own) = (Arc::clone(process), process.session(cx)?);
         let tasks = Arc::clone(&own.tasks);
         let told = blocking(&*tasks, RECORDINGS, move || {
             told.into_iter().map(|one| with_recording(&owner, &own, one)).collect::<Vec<_>>()

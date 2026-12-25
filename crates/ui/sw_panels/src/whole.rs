@@ -27,9 +27,34 @@ pub fn refusal_only(approval: &ApprovalOwned) -> Option<String> {
 
 /// Why no grant can be made with the answer to `approval`; `None` when one can.
 pub fn no_grant(approval: &ApprovalOwned) -> Option<String> {
-    let each_time = "It asks each time: no grant covers a call that may cut a recording, open or delete a project, delete a tape, \
-                     change what all share, or write a file that agents follow";
-    refusal_only(approval).or_else(|| approval.grants.is_none().then(|| each_time.to_owned()))
+    let why = if approval.once {
+        "It changes what all projects share: one yes lets the agent do so until its program ends, and no grant is needed"
+    } else {
+        "It asks each time: no grant covers a call that may cut a recording, open or delete a project, delete a tape, \
+         or write a file that agents follow"
+    };
+    refusal_only(approval).or_else(|| approval.grants.is_none().then(|| why.to_owned()))
+}
+
+/// The answer that lets the call of `approval` run, and what it says of the calls after it.
+pub fn approve(approval: &ApprovalOwned) -> (&'static str, &'static str) {
+    if approval.once {
+        (
+            "Approve until it ends",
+            "Runs this call. Calls like it run unasked, in every project, until the agent's program ends",
+        )
+    } else {
+        ("Approve once", "Runs this call only; the next one like it asks again")
+    }
+}
+
+/// The project the call of `approval` is for, in words.
+pub fn project_of(approval: &ApprovalOwned) -> String {
+    match approval.session {
+        _ if approval.once => "in every project".to_owned(),
+        None => "for no project".to_owned(),
+        Some(_) => format!("in {}", shown(approval.project.as_str())),
+    }
 }
 
 /// Why a call with `hidden` of its arguments not shown cannot be approved; `None` with nothing hidden.

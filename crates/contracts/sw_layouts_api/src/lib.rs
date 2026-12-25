@@ -188,7 +188,7 @@ pub enum LayoutError {
     NotALayout,
     /// The path lies outside the folders the caller may use.
     PathRefused,
-    /// No open tile has the number of `at`; `layouts.tiles.get` lists them.
+    /// No open tile of the project the call is for has the number of `at`; `layouts.tiles.get` lists them.
     UnknownTile,
     /// The tile floats or is alone in its window: nothing opens at it.
     TakesNoOther,

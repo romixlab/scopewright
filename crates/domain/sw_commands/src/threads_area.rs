@@ -38,7 +38,7 @@ const NO_TIME: &str = "a comment on an area names its time";
 /// Why a comment on an area of no project is refused.
 const NO_PROJECT: &str = "the area is of no project: a comment is saved in one";
 /// Why a comment on an area of another project is refused.
-const ELSEWHERE: &str = "the area is of another project than the call";
+const ELSEWHERE: &str = "the area is of another project: name that one as `project`";
 /// What the commands of `session.threads` answer.
 type Reply<T> = Result<T, CallError<SessionError>>;
 

@@ -1,4 +1,4 @@
-//! The token binds the agent of a tile to the tile and its project (AI-27).
+//! The token binds the agent of a tile to the tile (AI-27).
 
 use crate::{Bench, FAKE, Running, until};
 use serde_json::{Value, json};

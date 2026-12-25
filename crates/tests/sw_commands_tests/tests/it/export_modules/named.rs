@@ -157,6 +157,26 @@ async fn a_file_agents_follow_asks_each_time_and_other_markdown_does_not() {
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
 }
 
+#[tokio::test]
+async fn an_agent_on_another_pc_reads_in_its_question_the_name_of_a_file_alone() {
+    let (bench, what) = with_script().await;
+    std::fs::create_dir_all(bench.root.path().join("projects")).expect("a folder");
+    let far = crate::ended::far(&bench);
+    let by = Connection(far.connection.0);
+    let (call, approval) = asked_for(&bench, by, &what, "CLAUDE.md").await;
+    let named = |approval: &ApprovalOwned| -> Vec<String> { approval.instructions.iter().map(|file| file.0.to_string()).collect() };
+    let whole = named(&approval);
+    assert!(
+        matches!(whole.as_slice(), [file] if std::path::Path::new(file).is_absolute()),
+        "the person reads where: {whole:?}"
+    );
+    let filter = ApprovalFilter { actor: None, pending: true };
+    let own = bench.served.actors().approvals(&far, filter).await.expect("readable");
+    assert_eq!(own.iter().flat_map(named).collect::<Vec<_>>(), ["CLAUDE.md"]);
+    answer(&bench, &approval, no()).await;
+    call.await.expect("no panic").expect_err("refused");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_link_to_or_from_a_file_agents_follow_asks() {

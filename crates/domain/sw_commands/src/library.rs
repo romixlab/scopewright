@@ -97,11 +97,11 @@ fn listed<T, const N: usize>(all: Vec<T>) -> Reply<MaxLen<Vec<T>, N>> {
 
 impl sw_library_api::Library for LibraryArea<'_> {
     async fn decoders(&self, cx: &CallContext) -> Reply<MaxLen<Vec<DecoderInfoOwned>, 256>> {
-        listed(crate::decoders::list(self.process, self.process.session(cx).id)?)
+        listed(crate::decoders::list(self.process, self.process.session(cx)?.id)?)
     }
 
     async fn decoder(&self, cx: &CallContext, id: MaxLen<String, 64>) -> Reply<DecoderDetailOwned> {
-        crate::decoders::detail(self.process, &self.process.session(cx), &id).await
+        crate::decoders::detail(self.process, &*self.process.session(cx)?, &id).await
     }
 
     async fn regmaps(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<RegmapInfoOwned>, 256>> {

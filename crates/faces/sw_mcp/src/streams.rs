@@ -4,6 +4,7 @@
 
 use crate::calls::{codec, encoded_args, reads_only, size_of, value_json};
 use crate::catalogue::{self, LookupError, Named, Target};
+use crate::projects::{self, PROJECT};
 use crate::server::tool;
 use crate::{FaceError, Root};
 use core::num::NonZeroUsize;
@@ -44,8 +45,11 @@ struct Follow<'a> {
 impl<'a> Follow<'a> {
     fn of(object: &'a Map<String, Value>) -> Result<Self, FaceError> {
         let path = object.get("path").and_then(Value::as_str).ok_or(FaceError::Request("`path` is a string"))?;
-        if object.keys().any(|key| !["path", "args", "from", "limit", "wait_ms"].contains(&key.as_str())) {
-            return Err(FaceError::Request("`follow` takes only `path`, `args`, `from`, `limit` and `wait_ms`"));
+        if object
+            .keys()
+            .any(|key| !["path", "args", "from", "limit", "wait_ms", PROJECT].contains(&key.as_str()))
+        {
+            return Err(FaceError::Request("`follow` takes only `path`, `args`, `from`, `limit`, `wait_ms` and `project`"));
         }
         let from = object.get("from").filter(|from| !from.is_null()).map(cursor_of).transpose()?;
         let limit = match object.get("limit").filter(|limit| !limit.is_null()) {
@@ -380,8 +384,8 @@ pub(crate) async fn send(root: &Root, cx: &CallContext, args: &Map<String, Value
 /// The path and the items of a `send`, at most [McpSettings::batch_max] of them.
 fn sending<'a>(args: &'a Map<String, Value>, limits: &McpSettings) -> Result<(&'a str, &'a [Value]), FaceError> {
     let path = args.get("path").and_then(Value::as_str).ok_or(FaceError::Request("`path` is a string"))?;
-    if args.keys().any(|key| !["path", "items"].contains(&key.as_str())) {
-        return Err(FaceError::Request("`send` takes only `path` and `items`"));
+    if args.keys().any(|key| !["path", "items", PROJECT].contains(&key.as_str())) {
+        return Err(FaceError::Request("`send` takes only `path`, `items` and `project`"));
     }
     let items = args.get("items").and_then(Value::as_array).ok_or(FaceError::Request("`items` is a list"))?;
     if items.is_empty() || items.len() > limits.batch_max.get() {
@@ -424,7 +428,8 @@ pub(crate) fn follow_tool(read: ToolAnnotations) -> McpTool {
                     "required": ["session", "pos"]
                 },
                 "limit": { "type": "integer", "minimum": 1, "maximum": FOLLOW_ITEMS_MAX },
-                "wait_ms": { "type": "integer", "minimum": 0, "maximum": FOLLOW_WAIT_MAX.get() }
+                "wait_ms": { "type": "integer", "minimum": 0, "maximum": FOLLOW_WAIT_MAX.get() },
+                PROJECT: projects::schema()
             },
             "required": ["path"]
         }),
@@ -449,7 +454,8 @@ pub(crate) fn send_tool(limits: &McpSettings, acting: ToolAnnotations) -> McpToo
                     "minItems": 1,
                     "maxItems": limits.batch_max,
                     "description": "The items, each a value of the sink's type, as `describe` gives its schema."
-                }
+                },
+                PROJECT: projects::schema()
             },
             "required": ["path", "items"]
         }),

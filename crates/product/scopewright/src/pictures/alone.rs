@@ -92,11 +92,8 @@ fn begin(
     commands: &Commands,
     wanted: &Wanted,
 ) -> Result<(Portrait, Photo, f32), PictureError> {
-    let commands = commands.on(wanted.connection);
-    if commands.focused() != wanted.session {
-        // the caller went to another project meanwhile: what was checked is of the first
-        return Err(PictureError::Late);
-    }
+    // `None` once the project closed: what was checked is of that one
+    let commands = commands.of_project(wanted.connection, wanted.project).ok_or(PictureError::Late)?;
     let (mut portrait, points, asked) = portrait(ctx, &commands, wanted)?;
     let scale = scale_of(points, asked);
     let size = PhotoSize { points, scale, theme: None };

@@ -46,7 +46,7 @@ pub(crate) fn open(
     if kind(path) != Some(Kind::Sound) {
         return Err(CallError::Api(SessionError::NotOpenable));
     }
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
     let channels = found.sound.info().channels.get();
@@ -57,8 +57,7 @@ pub(crate) fn open(
     let rewritten = bytes_as(&rewrites, stored);
     found.bytes = sw_sound::stored_bytes(&found.sound, stored).unwrap_or(found.bytes);
     let needed = Bytes::new(found.bytes.get().saturating_add(rewritten.get()));
-    let asks = needed >= locked(&process.tape_settings).import_spill_bytes;
-    if spill == Spill::Ask && asks && memory::can_spill(&session) {
+    if spill == Spill::Ask && asks_to_spill(process, &session, needed) {
         return Ok(FileOpened::SpillAsked { bytes: needed });
     }
     let at = target.start(start, &session, &found.file)?;
@@ -73,10 +72,16 @@ pub(crate) fn open(
     sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
 
+/// Whether `needed` bytes more in memory are enough to ask whether `session` goes to disk first.
+fn asks_to_spill(process: &Process, session: &Session, needed: Bytes) -> bool {
+    let is_large = needed >= locked(&process.tape_settings).import_spill_bytes;
+    is_large && memory::can_spill(session)
+}
+
 /// When the sound file at `path` says it was made, on the caller's session's clock; `None` when it holds no date.
 pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<Option<FileTime>> {
     let file = sound::sound_file(process, cx, path)?;
-    made(&process.session(cx), &file)
+    made(&*process.session(cx)?, &file)
 }
 
 /// The sound tracks of the caller's session, oldest first, that the sound file at `path` can be placed onto, each
@@ -87,7 +92,7 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
     }
     let found = sound::find(process, cx, path)?;
     let (channels, file) = (found.sound.info().channels.get(), Stored::of(found.sound.encoding()));
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let firsts: Vec<TrackRef> = {
         let tapes = session.tapes();
         let store = tapes.captures().store();
@@ -118,7 +123,7 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
 /// Removes run `run` of a file from the caller's session, `actor`, and the parts of the analyses that read it; a result
 /// that read one of those goes with it (TL-244).
 pub(crate) fn remove(process: &Process, (cx, actor): (&CallContext, ActorId), run: sw_api_types::RunId) -> Reply<()> {
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     session.change_tapes(|tapes| tapes.remove_file_run(run)).map_err(|error| match error {
         sw_session::TapeError::Unknown => CallError::Api(SessionError::NotFileRun),
         other => calls::tape_error(other),

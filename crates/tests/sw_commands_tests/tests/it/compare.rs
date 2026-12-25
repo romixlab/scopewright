@@ -159,10 +159,11 @@ async fn agents_own_compared(bench: &Bench) -> TrackRef {
         effects: Effects::DESTRUCTIVE | Effects::EDIT,
         ends: GrantEnd::SessionEnd,
     };
-    bench.served.actors().grant(&person, spec).await.expect("the person grants");
     uart(bench).await;
     let theirs = rx(bench).await;
     let own = session.new(&agent, name("scratch")).await.expect("room for one more");
+    session.attach(&agent, own).await.expect("open");
+    bench.served.actors().grant(&person, spec).await.expect("it counts in the agent's project");
     bench.served.capture().record(&agent, of_pw0(&[RX])).await.expect("the port's rx records");
     tokio::time::advance(Duration::from_secs(1)).await;
     bench.served.capture().stop(&agent, None).await.expect("a recording runs");

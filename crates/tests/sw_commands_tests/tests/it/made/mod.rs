@@ -386,6 +386,9 @@ async fn an_append_after_the_session_closed_says_the_run_ended() {
     session.attach(&Bench::agent(), b).await.expect("an open session");
     let rail = one(&bench, TrackKind::State).await;
     session.project().discard_and_close(&person).await.expect("closed");
+    let nowhere = append(&bench, rail, vec![item(1, volts(1.0))]).await;
+    assert_eq!(refused(nowhere), None, "no project is guessed for it");
+    bench.agent_to_front().await;
     assert_eq!(
         refused(append(&bench, rail, vec![item(1, volts(1.0))]).await),
         Some(CaptureError::NotMade),

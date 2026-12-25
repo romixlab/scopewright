@@ -20,6 +20,7 @@ use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
 use crate::state::Session;
 use crate::storing::{keep_layout, stored};
+use crate::working::{Fixed, PROJECT_CLOSED, denied};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_actors::Access;
@@ -64,14 +65,21 @@ enum To {
 
 /// Saves `session`'s project as a job of the caller of `cx`: to its own file, or to a new one at `path` where it goes
 /// on, keeping `layout` as its own where there is one. Answers once the job ends; a path the caller may not write is
-/// refused before the job starts.
-pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, (path, layout): (Option<&str>, Option<Layout>)) -> Reply<()> {
+/// refused before the job starts. Refused too once the project `of` closed: its session holds another one then.
+pub(crate) async fn save(of: &Fixed, cx: &CallContext, (path, layout): (Option<&str>, Option<Layout>)) -> Reply<()> {
+    let (key, session) = of;
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let (command, to) = match path {
         None => (SAVE, To::Same),
         Some(path) => (SAVE_AS, To::New(file_for(session, cx, path)?)),
     };
     let job = start(session, command, me.id)?;
+    // From here on no close begins, as a save runs.
+    if session.key() != *key {
+        session.work.jobs().end(job, Ended::Failed(PROJECT_CLOSED));
+        session.note(ChangeKind::Jobs);
+        return Err(denied(PROJECT_CLOSED).into());
+    }
     let actor = me.id;
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);

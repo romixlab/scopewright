@@ -8,6 +8,7 @@
 use crate::Commands;
 use crate::process::Process;
 use std::sync::Arc;
+use sw_actors::ProjectKey;
 use sw_api_types::{ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
 use sw_areas::Seen;
 use sw_picture_api::{
@@ -51,8 +52,10 @@ pub trait Photographer: Send + Sync {
 pub struct Wanted {
     /// The project of the caller.
     pub session: SessionId,
-    /// The caller's connection, on which that project is read ([Commands::on]).
+    /// The caller's connection, on which that project is read ([Commands::of_project]).
     pub connection: ConnectionId,
+    /// The project the call is for.
+    pub project: ProjectKey,
     /// What it shows.
     pub view: Framed,
     /// Who looks: the app answers [PictureError::Private] for a tile it does not see.
@@ -93,10 +96,7 @@ pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Erro
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     Ok(match me.kind {
         ActorKind::Person => Viewer::Allowed,
-        _ => Viewer::Agent {
-            session: process.session(cx).id,
-            own: process.tile_of(connection(cx)),
-        },
+        _ => Viewer::Agent { own: process.tile_of(connection(cx)) },
     })
 }
 
@@ -122,8 +122,15 @@ impl<'a> PictureArea<'a> {
     /// The picture of `view` for `viewer`, argument `at` of the call being its scale.
     async fn photograph(&self, cx: &CallContext, (view, viewer): (Framed, Viewer), scale: Percent<u8>) -> Reply<PictureOwned> {
         let photographer = self.photographer()?;
-        let session = self.process.session(cx).id;
-        let taken = photographer.photograph(Wanted { session, connection: cx.connection, view, viewer, scale });
+        let (project, session) = self.process.fixed(cx)?;
+        let taken = photographer.photograph(Wanted {
+            session: session.id,
+            connection: cx.connection,
+            project,
+            view,
+            viewer,
+            scale,
+        });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
         sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, develop)
             .await?
@@ -165,7 +172,7 @@ impl<'a> PictureArea<'a> {
         if let Some(fault) = fault {
             return Err(invalid(0, fault));
         }
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let known = |track: &TrackId| !sw_jobs::runs_over(session.tapes().captures().store(), *track).is_empty();
         let lookup = LookupError::UnknownTrack;
         tracks.iter().all(known).then_some(()).ok_or(CallError::Api(PictureError::Lookup { lookup }))
@@ -241,10 +248,7 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let photographer = self.photographer()?;
         let viewer = self.viewer(cx)?;
         let seen = self.waited(photographer.tiles()).await.flatten();
-        let mut seen = seen.ok_or(CallError::Api(PictureError::Late))?;
-        if let Some(own) = crate::reaching::only(self.process, cx) {
-            seen.retain(|tile| tile.project == Some(own));
-        }
+        let seen = seen.ok_or(CallError::Api(PictureError::Late))?;
         let told = |tile: TileSeen| TileInfoOwned {
             tile: tile.tile,
             project: tile.project,

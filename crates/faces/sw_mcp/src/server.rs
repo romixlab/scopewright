@@ -5,12 +5,13 @@ use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
 use crate::guide::{guide, guide_tool};
 use crate::pictures::{Reply, error_content};
+use crate::projects::{self, PROJECT, Projects};
 use crate::streams;
 use crate::{FaceError, Root, catalogue, describe, marks};
 use core::future::Future;
 use core::num::NonZeroUsize;
 use core::pin::pin;
-use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use core::time::Duration;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, DiscoverResult, Implementation, InitializeRequestParams,
@@ -73,8 +74,8 @@ struct Shared {
 }
 
 /// What an agent on another PC than the app is told before the guide (AI-32).
-const FAR: &str = "You run on another PC than Scopewright, with a shell and files of its own. A path in a call of Scopewright \
-or in its answers names a file on the PC of Scopewright, which you cannot read.";
+const FAR: &str = "You run on another PC than Scopewright. A path in a call or an answer names a file on the PC of Scopewright, \
+which you cannot read.";
 
 /// Why a session ended badly.
 #[derive(Debug)]
@@ -142,8 +143,8 @@ impl McpFace {
         self.serve_as(stream, None).await
     }
 
-    /// [Self::serve] for the agent that runs in the tile of `seat` (AI-27): its actor has the tile's name, acts on the
-    /// tile's project, and is the same on every connection of it. Without a `seat`, an agent of no tile.
+    /// [Self::serve] for the agent that runs in the tile of `seat` (AI-27): its actor has the tile's name, works by
+    /// default in the project it was started for, and is the same on every connection of it. Without a `seat`, an agent of no tile.
     ///
     /// # Errors
     ///
@@ -161,6 +162,7 @@ impl McpFace {
             joined: joined.clone(),
             calls: AtomicU64::new(0),
             running: Running::default(),
+            greeted: AtomicBool::new(false),
         };
         let running = tokio::time::timeout(Duration::from(OPEN_WAIT_MAX), session.serve(transport))
             .await
@@ -202,6 +204,8 @@ struct Session {
     calls: AtomicU64,
     /// The calls on their way.
     running: Running,
+    /// An answer told what is open.
+    greeted: AtomicBool,
 }
 
 impl Session {
@@ -251,7 +255,7 @@ impl Session {
         }
     }
 
-    /// Binds `connection` to the project of the client's tile, if it runs in one.
+    /// Gives `connection` the default project of the client's tile, if it runs in one.
     fn seated(&self, connection: Connection) -> Result<(), ErrorData> {
         let Some(seat) = &self.seat else { return Ok(()) };
         self.shared.commands.take_seat(ConnectionId(connection.0), seat).map_err(|error| {
@@ -277,27 +281,52 @@ impl Session {
         cx
     }
 
-    /// What the tool `name` answers with: JSON, a picture beside it, or a topic of the guide.
+    /// The projects the calls on `connection` go to.
+    fn projects(&self, connection: Connection) -> Projects<'_> {
+        Projects {
+            commands: &self.shared.commands,
+            connection: ConnectionId(connection.0),
+            greeted: &self.greeted,
+        }
+    }
+
+    /// What the tool `name` answers with: JSON, a picture beside it, or a topic of the guide; then the project the call was for.
     async fn run(&self, connection: Connection, name: &str, args: &JsonObject) -> Result<Vec<ContentBlock>, FaceError> {
         if name == "guide" {
             return Ok(vec![ContentBlock::text(guide(args)?)]);
         }
+        let projects = self.projects(connection);
+        // a batch names the project of each of its calls itself, and the commands are the same in all
+        let is_for_one = !matches!(name, "batch" | "list" | "describe");
+        let none = JsonObject::new();
+        let fixed = projects.fix(&self.context(connection), if is_for_one { args } else { &none })?;
+        let mut content = self.answered((connection, &fixed.cx), &projects, name, args).await?;
+        content.extend(projects.note(fixed.project.as_ref().filter(|_| is_for_one)));
+        Ok(content)
+    }
+
+    /// What the tool `name` answers the call of `cx` with, one on `connection`.
+    async fn answered(
+        &self,
+        (connection, cx): (Connection, &CallContext),
+        projects: &Projects<'_>,
+        name: &str,
+        args: &JsonObject,
+    ) -> Result<Vec<ContentBlock>, FaceError> {
         let root = &self.shared.root;
         let limits = &self.shared.settings;
-        let cx = self.context(connection);
-        let answer = match name {
-            "list" => list(root, &cx, args, limits).await,
-            "describe" => describe::describe(root, &cx, args, limits).await,
-            "query" => return call(root, &cx, Tool::Query, args, limits.reply_max).await,
-            "execute" => return call(root, &cx, Tool::Execute, args, limits.reply_max).await,
-            "batch" => calls::batch(root, args, limits, || self.context(connection)).await,
-            "follow" => streams::follow(root, &cx, self.shared.clock.as_ref(), args, limits.reply_max).await,
-            "send" => streams::send(root, &cx, args, limits).await,
+        match name {
+            "list" => json(list(root, cx, args, limits).await),
+            "describe" => json(describe::describe(root, cx, args, limits).await),
+            "query" => call(root, cx, Tool::Query, args, limits.reply_max).await,
+            "execute" => call(root, cx, Tool::Execute, args, limits.reply_max).await,
+            "batch" => json(calls::batch(root, args, limits, projects, || self.context(connection)).await),
+            "follow" => json(streams::follow(root, cx, self.shared.clock.as_ref(), args, limits.reply_max).await),
+            "send" => json(streams::send(root, cx, args, limits).await),
             _ => Err(FaceError::Request(
                 "no such tool: `guide`, `list`, `describe`, `query`, `execute`, `batch`, `follow` and `send` are",
             )),
-        };
-        answer.map(|json| Reply::of(json).into_content())
+        }
     }
 
     /// `work`, with a progress notification on `token` every [PROGRESS_EVERY] while it runs.
@@ -334,6 +363,11 @@ impl Session {
             None => String::from("running"),
         }
     }
+}
+
+/// `answer` as a tool's content.
+fn json(answer: Result<Value, FaceError>) -> Result<Vec<ContentBlock>, FaceError> {
+    answer.map(|json| Reply::of(json).into_content())
 }
 
 /// `text` without control characters, so a client's name cannot fake lines in a panel.
@@ -381,7 +415,8 @@ impl ServerHandler for Session {
         let capabilities = ServerCapabilities::builder().enable_tools().build();
         let start = sw_api::guide::START;
         let is_far = self.seat.as_ref().is_some_and(|seat| seat.host.is_some());
-        let start = if is_far { format!("{FAR}\n\n{start}") } else { start.to_owned() };
+        let start = format!("{}\n\n{start}", self.shared.commands.front_told());
+        let start = if is_far { format!("{FAR}\n\n{start}") } else { start };
         InitializeResult::new(capabilities)
             .with_server_info(Implementation::new("scopewright", env!("CARGO_PKG_VERSION")))
             .with_instructions(start)
@@ -444,7 +479,8 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
     let call = json!({
         "path": { "type": "string", "description": "The command's dotted path, as `list` names it." },
         "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives them." },
-        "value": { "description": "A property's new value; leave it out to read the property." }
+        "value": { "description": "A property's new value; leave it out to read the property." },
+        PROJECT: projects::schema()
     });
     let read = ToolAnnotations::new().read_only(true).destructive(false);
     let acting = ToolAnnotations::new().read_only(false).destructive(true);
@@ -490,7 +526,8 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
                         "type": "array",
                         "maxItems": limits.batch_max,
                         "items": { "type": "object", "properties": call, "required": ["path"] }
-                    }
+                    },
+                    PROJECT: projects::schema()
                 },
                 "required": ["calls"]
             }),

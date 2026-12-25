@@ -77,8 +77,8 @@ pub enum AreasError {
     UnknownArea,
     /// The tile holds no running agent; `picture.tiles` lists the tiles.
     NoAgent,
-    /// The agent works on another project than the area is of: the link would lead nowhere there.
-    Elsewhere,
+    /// The area is of no project, and a link leads into one.
+    NoProject,
 }
 ww_api::api_error!(AreasError);
 

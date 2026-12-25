@@ -65,7 +65,10 @@ impl Language for Lines {
         }
     }
 
-    fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+    /// `print N` prints N lines.
+    fn run(&self, text: &str, host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+        let printed = text.lines().filter_map(|line| line.strip_prefix("print ")?.parse::<u32>().ok()).sum();
+        (0..printed).for_each(|line| host.print(&line.to_string()));
         let from = Instant::now();
         while self.is_held.load(Ordering::Acquire) && from.elapsed() < WAIT_MAX {
             std::thread::sleep(Duration::from_millis(1));
@@ -147,7 +150,7 @@ pub(crate) fn with_scripts(bench: Bench) -> Bench {
 }
 
 /// The commands of scripts as one caller.
-pub(crate) struct As<'a>(pub(crate) &'a Bench, CallContext);
+pub(crate) struct As<'a>(pub(crate) &'a Bench, pub(crate) CallContext);
 
 pub(crate) fn person(bench: &Bench) -> As<'_> {
     As(bench, Bench::person())
@@ -622,6 +625,7 @@ async fn an_analysis_of_another_person_waits_until_the_person_runs_it() {
 
     let bench = with_scripts(Bench::on_files());
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    bench.agent_to_front().await;
     let ripple = called(&person(&bench), "ripple").await;
     assert!(ripple.waits, "nobody ran it here");
     assert!(called(&person(&bench), "sensor").await.waits, "nor the decoder");
@@ -645,6 +649,7 @@ async fn an_agent_never_makes_a_waiting_script_known_by_an_edit_or_a_copy() {
 
     let bench = with_scripts(Bench::on_files());
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    bench.agent_to_front().await;
     for (name, holds) in [("copy", "ripple"), ("near copy", "ripple "), ("a program's", CYCLE)] {
         agent(&bench).create(name, ScriptUse::Analysis, holds).await;
         assert!(called(&person(&bench), name).await.waits, "{name:?} waits as the first one does");
@@ -673,6 +678,7 @@ async fn what_an_agent_writes_is_known_while_no_script_came_from_elsewhere() {
     agent(&bench).create("own", ScriptUse::Analysis, "the agent's own").await;
     assert!(!called(&person(&bench), "own").await.waits, "an agent of the person wrote it");
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    bench.agent_to_front().await;
     for name in ["ripple", "sensor"] {
         let script = called(&person(&bench), name).await.script;
         assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::NotAProgram, "no program");
@@ -685,6 +691,7 @@ async fn what_an_agent_writes_is_known_while_no_script_came_from_elsewhere() {
 
     let bench = with_scripts(Bench::on_files_again(root, [8; 16], crate::WALL_ZERO, sw_commands::Limits::default()));
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    bench.agent_to_front().await;
     agent(&bench).create("next", ScriptUse::Analysis, "the agent's next").await;
     assert!(!called(&person(&bench), "next").await.waits, "the person ran every script of the project");
 }

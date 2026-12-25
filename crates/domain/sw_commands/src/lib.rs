@@ -97,6 +97,7 @@ mod sources;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
+mod standing;
 mod state;
 mod storing;
 mod suggest;
@@ -108,6 +109,7 @@ mod unbuilt;
 mod updates;
 mod view;
 mod window;
+mod working;
 mod xy;
 
 pub use actors::ActorsArea;
@@ -165,6 +167,7 @@ pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
+pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};
 
 use process::Process;
@@ -199,6 +202,8 @@ pub struct Commands {
     /// The connection this handle calls on and shows the session of: the main window's, else a window's
     /// ([Commands::on]).
     caller: sw_actors::Connection,
+    /// The project its reads take, for a handle of one ([Self::of_project]); else the one its window shows.
+    project: Option<sw_actors::ProjectKey>,
 }
 
 impl Commands {
@@ -240,7 +245,7 @@ impl Commands {
         first.ensure_colour(&[]);
         let process = Process::new(common, record, first);
         memory::keep(&process.focused());
-        Self { process, caller: sw_actors::Connection::LOCAL }
+        Self { process, caller: sw_actors::Connection::LOCAL, project: None }
     }
 
     /// [Self::within] on files: each session's untitled project in RAM until it spills to a scratch folder of its own

@@ -2,7 +2,7 @@
 id: AI-30
 title: Agent says it is connected
 status: wip
-summary: The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
+summary: The tile shows whether its agent is connected to Scopewright; a new conversation greets with the project's name.
 code:
   - crates/domain/sw_agent/src/life/link.rs
   - crates/domain/sw_agent/src/command.rs
@@ -18,8 +18,8 @@ tests:
 
 - The light and the words of the tile's tab say how the agent's connection stands; it takes no row in the tile. The app
   reads it from the connection itself; no model is asked.
-- Connected: a green light at rest, and the tab is the name alone. The light's card says "connected to" with the project,
-  and what the agent does.
+- Connected: a green light at rest, and the tab is the name alone. The light's card says "Connected to Scopewright",
+  what the agent does, and in a second line the open projects it worked in.
 - "connecting": for 20 s after the start, a grey light.
 - "not connected": a grey light. None joined in time, the app takes no agents (`mcp.socket`), which is said at once, or the
   last connection closed while the program goes on. While the agent works or waits, the light has that colour, and the

@@ -103,6 +103,7 @@ pub(crate) async fn reopened(bench: Bench, file: &Path) -> (Bench, Vec<Told>) {
     drop(bench);
     let bench = Bench::on_files_at([8; 16], crate::WALL_ZERO);
     bench.served.session().open(&cx, at(file)).await.expect("opened");
+    bench.agent_to_front().await;
     let after = all_told(&bench).await;
     assert_eq!(after, before, "the opened project answers as before the save");
     let open = listed(&bench, everything()).await.iter().any(|info| info.open);

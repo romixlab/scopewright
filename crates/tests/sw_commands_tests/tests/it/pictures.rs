@@ -123,15 +123,15 @@ fn area(id: AreaId) -> Subject {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_sees_the_tiles_of_its_project_and_its_own_terminal() {
+async fn an_agent_sees_the_tiles_of_every_open_project_and_its_own_terminal() {
     let bench = Bench::new();
     let (_seat, _app) = shown(&bench);
     let area = bench.served.picture();
     let cx = Bench::agent();
     let listed = area.tiles(&cx).await.expect("the app answers");
     let private: Vec<u32> = listed.iter().filter(|tile| tile.is_private).map(|tile| tile.tile.0).collect();
-    assert_eq!(private, [2, 4, 5, 6]);
-    for number in [1, 3] {
+    assert_eq!(private, [4, 5, 6]);
+    for number in [1, 2, 3] {
         assert!(area.take(&cx, tile(number), FULL).await.is_ok(), "tile {number}");
     }
     for number in private {
@@ -146,7 +146,7 @@ async fn an_agent_sees_the_tiles_of_its_project_and_its_own_terminal() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_of_another_pc_hears_of_its_projects_tiles_alone() {
+async fn an_agent_of_another_pc_hears_of_the_tiles_of_every_open_project() {
     let bench = Bench::new();
     let (_seat, _app) = shown(&bench);
     bench.commands.actors().leave(sw_actors::Connection(Bench::agent().connection.0));
@@ -160,7 +160,7 @@ async fn an_agent_of_another_pc_hears_of_its_projects_tiles_alone() {
     let connection = sw_actors::Connection(Bench::agent().connection.0);
     bench.commands.actors().join_named(connection, own, bench.commands.now()).expect("it joins");
     let listed = bench.served.picture().tiles(&Bench::agent()).await.expect("the app answers");
-    assert_eq!(listed.iter().map(|tile| tile.tile.0).collect::<Vec<_>>(), [1, 3, 4, 6, 7]);
+    assert_eq!(listed.iter().map(|tile| tile.tile.0).collect::<Vec<_>>(), [1, 2, 3, 4, 5, 6, 7]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -311,6 +311,23 @@ async fn an_area_goes_to_one_agent_with_a_line_on_its_prompt() {
     let linked = bench.served.view().linked(&cx, link).await.expect("made");
     assert_eq!(linked.area, None, "what lay under another agent's area is not told either");
     assert!(pictures.take(&Bench::person(), area(others), FULL).await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_gets_an_area_of_a_project_that_is_not_its_default() {
+    let bench = Bench::new();
+    let told = Arc::new(Told::default());
+    let _own = seated(&bench, OWN, told.clone());
+    let b = crate::moved::second_session(&bench).await;
+    let (id, link) = given(&bench, OWN, 4);
+    let line = told.0.lock().expect("no test panicked")[0].clone();
+    let named = format!("in project {}", b.0);
+    assert!(line.contains(&named), "its calls are to name that one: {line:?}");
+    let (cx, areas) = (Bench::agent(), bench.served.areas());
+    assert_eq!(areas.look(&cx, id).await.expect("its own").project, Some(b));
+    assert_eq!(areas.list(&cx).await.expect("readable")[0].links.to_vec(), [link]);
+    let taken = bench.served.picture().take(&cx, area(id), FULL).await;
+    assert_eq!(taken.expect("its own").png.len(), 4, "a call of its default project shows it too");
 }
 
 /// An area over the terminal of [OTHER]: that agent gets all of it, the others get it without the terminal.

@@ -61,7 +61,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisInfoOwned>, ANALYSES_MAX>> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let list = spectrograms(&session)
             .into_iter()
             .map(AnalysisInfoOwned::Spectrogram)
@@ -75,7 +75,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 
     async fn drop(&self, cx: &CallContext, track: TrackRef, kind: AnalysisKind, lane: ResultLane) -> Reply<()> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         match kind {
             AnalysisKind::Spectrogram => drop_spectrogram(&session, (track, lane)),
             AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, (track, lane)),
@@ -89,13 +89,13 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 
     async fn keep(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let tasks = Arc::clone(&session.tasks);
         sw_session_host::host::blocking(&*tasks, KEEP_TASK, move || sw_jobs::recipes::keep_derived(&*session, track)).await?
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let captures = session.tapes().captures().clone();
         let known = known(self.area.process, &session);
         let selection = session.view().get().selection.range;
@@ -111,7 +111,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 
     async fn recompute(&self, cx: &CallContext, track: TrackId) -> Reply<JobId> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let me = self.area.me(cx)?;
         let store = session.tapes().captures().store().clone();
         let known = known(self.area.process, &session);
@@ -121,7 +121,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
 
     async fn set_span(&self, cx: &CallContext, track: TrackId, span: Option<TimeRange>) -> Reply<JobId> {
         use sw_jobs::respan::{Refused, refused, set};
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let me = self.area.me(cx)?;
         let captures = session.tapes().captures().clone();
         let known = known(self.area.process, &session);

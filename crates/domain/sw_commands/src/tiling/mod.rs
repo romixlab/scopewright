@@ -13,7 +13,6 @@ use crate::Commands;
 use crate::gate::{BindingKey, Leave};
 use crate::pictures;
 use crate::process::Process;
-use crate::reaching;
 use std::sync::Arc;
 use sw_api_types::{Authority, WidgetRefOwned};
 use sw_session_host::calls::connection;
@@ -29,8 +28,7 @@ pub(crate) fn who(process: &Process, cx: &CallContext) -> Result<Who, Error> {
     Ok(Who {
         viewer: pictures::viewer(process, cx)?,
         actor: me.id,
-        session: process.session(cx).id,
-        only: reaching::only(process, cx),
+        session: process.session(cx)?.id,
     })
 }
 
@@ -52,7 +50,7 @@ pub(crate) fn approved(process: &Process, cx: &CallContext, path: &str) -> bool 
     let leave = locked(&process.bindings).take(&BindingKey::of(cx, Access::Call, path), None, &[]);
     match leave {
         Leave::Given(binding) | Leave::Other(binding) => {
-            matches!(binding.via, Authority::Approval(_)) && !binding.left(process.session(cx).id)
+            matches!(binding.via, Authority::Approval(_)) && process.session(cx).is_ok_and(|session| !binding.left(session.key()))
         }
         Leave::Unasked => false,
     }

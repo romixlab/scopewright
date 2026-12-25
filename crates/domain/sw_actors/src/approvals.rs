@@ -1,14 +1,14 @@
 //! Approvals: calls held until a person answers, the wait runs out or the caller gives up.
 
+use crate::project::ProjectKey;
 use crate::refusals::Question;
 use crate::registry::Connection;
 use crate::ruling::clipped;
 use futures_channel::oneshot;
-use std::collections::BTreeMap;
 use sw_actors_api::{APPROVALS_MAX, ActorsError};
 use sw_api_types::{
     APPROVALS_OPEN_MAX, ARGS_TEXT_MAX, ActorId, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, GrantId,
-    SessionId, SessionTime,
+    SESSION_NAME_MAX, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -38,8 +38,8 @@ pub enum Settled {
     Stopped,
     /// The role got another device than the one the call was for.
     DeviceMoved,
-    /// The caller moved to another session than the one the call was for.
-    SessionMoved,
+    /// The project the call was for closed.
+    ProjectClosed,
 }
 
 /// The answer to a held call, awaited by the gate; dropping it withdraws nothing by itself.
@@ -49,6 +49,8 @@ struct Held {
     approval: ApprovalOwned,
     /// The connection the held call came on.
     connection: Connection,
+    /// The project it is for; `None` for a call for none.
+    project: Option<ProjectKey>,
     /// What a grant made with the answer covers: the call's device and the effects that asked.
     device: DeviceMatchOwned,
     /// The hub's key of that device.
@@ -62,6 +64,8 @@ impl Held {
     fn taken(&self) -> Taken {
         Taken {
             actor: self.approval.actor,
+            project: self.project,
+            name: self.approval.project.clone(),
             device: self.device.clone(),
             key: self.key.clone(),
             asked: self.asked,
@@ -75,6 +79,7 @@ impl Held {
 pub(crate) struct Opening {
     pub(crate) approval: ApprovalOwned,
     pub(crate) connection: Connection,
+    pub(crate) project: Option<ProjectKey>,
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
@@ -84,6 +89,9 @@ pub(crate) struct Opening {
 /// An approval taken out of its pending state, with what a grant made from it covers.
 pub(crate) struct Taken {
     pub(crate) actor: ActorId,
+    /// The project a grant made from it counts in, and its name.
+    pub(crate) project: Option<ProjectKey>,
+    pub(crate) name: MaxLen<String, SESSION_NAME_MAX>,
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
@@ -118,6 +126,7 @@ impl Approvals {
         self.held.push(Held {
             approval,
             connection: opening.connection,
+            project: opening.project,
             device: opening.device,
             key: opening.key,
             asked: opening.asked,
@@ -199,11 +208,9 @@ impl Approvals {
         });
     }
 
-    /// Withdraws every pending approval whose caller is on another session, by `now`, than the one it was asked for.
-    pub(crate) fn end_moved(&mut self, now: &BTreeMap<Connection, SessionId>) {
-        self.withdraw_where(&Settled::SessionMoved, |h| {
-            now.get(&h.connection).is_some_and(|session| *session != h.approval.session)
-        });
+    /// Withdraws every pending approval of a call for `project`, which closes.
+    pub(crate) fn end_project(&mut self, project: ProjectKey) {
+        self.withdraw_where(&Settled::ProjectClosed, |h| h.project == Some(project));
     }
 
     fn withdraw_where(&mut self, settled: &Settled, ends: impl Fn(&Held) -> bool) {
@@ -283,17 +290,19 @@ mod tests {
             effects: Effects::ACTUATE,
             role: Some(role("pw0")),
             device: None,
-            session: SessionId(1),
+            session: Some(SessionId(1)),
             project: MaxLen::new("bench".to_owned()).expect("short"),
             asked: at(0),
             expires: at(expires),
             state: ApprovalStateOwned::Pending,
             grants: Some(Effects::ACTUATE),
             instructions: MaxLen::new(Vec::new()).expect("none"),
+            once: false,
         };
         Opening {
             approval,
             connection: Connection(7),
+            project: None,
             device: DeviceMatchOwned::Role(role("pw0")),
             key: None,
             asked: Effects::ACTUATE,

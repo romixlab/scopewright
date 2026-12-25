@@ -28,9 +28,6 @@ use crate::window::Window;
 use desks::DeskHere;
 use named::Names;
 
-/// The name `AgentWidget` is saved by, also of a tile no program ran in.
-const AGENT_WIDGET: &str = "AgentWidget";
-
 /// What an outline was drawn on, a tile where it is now or else a page: it is shown while that is.
 pub(crate) type Ground = Id;
 
@@ -378,7 +375,7 @@ fn title_of(terminal: Option<Terminal>, title: &str, base: &str, named: &dyn Fn(
 fn of_open(ctx: &Context, open: &Open<'_>, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
     let widget = open.widget;
     let place = open.frame.place(ctx);
-    let terminal = (widget.typetag_name() == AGENT_WIDGET).then(|| sw_agent_ui::tile_of(widget).map_or(Terminal::Unused, Terminal::Of));
+    let terminal = sw_agent_ui::is_agent(widget).then(|| sw_agent_ui::tile_of(widget).map_or(Terminal::Unused, Terminal::Of));
     let project = own_tabs::project_of(widget);
     let (kind, base_title) = (widget.typetag_name(), widget.base_title());
     let title = title_of(terminal, widget.widget_text().text(), base_title, named);

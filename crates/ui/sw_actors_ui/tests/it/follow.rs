@@ -28,7 +28,9 @@ fn grant(bench: &Bench, ends: GrantEnd) {
         ends,
     };
     let actors = bench.commands.actors();
-    actors.grant(Connection::LOCAL, spec, bench.commands.now()).expect("the person grants");
+    let key = sw_actors::ProjectKey { session: bench.commands.focused(), nth: sw_actors::Nth(0) };
+    let project = sw_actors::Named { key, name: "bench" };
+    actors.grant(Connection::LOCAL, (spec, project), bench.commands.now()).expect("the person grants");
 }
 
 /// The frame that hears of a change and reads, and the one that draws what was read.

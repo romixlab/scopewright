@@ -89,11 +89,11 @@ impl StartPanel {
         let project = shared::project(&self.commands);
         #[cfg(not(target_arch = "wasm32"))]
         self.look(ui.ctx(), &project);
-        let last = self.last(&project).cloned();
+        let last = self.last().cloned();
         let ctx = ui.ctx().clone();
         let scroll = egui::ScrollArea::vertical().auto_shrink(false);
         #[cfg(not(target_arch = "wasm32"))]
-        let starts = super::native::starts(project.session);
+        let starts = super::native::starts();
         #[cfg(target_arch = "wasm32")]
         let starts: [Preset; 0] = [];
         let now = Now { last: last.as_ref(), starts: &starts };
@@ -124,13 +124,10 @@ impl StartPanel {
         let _none = self.page.poll(ctx);
     }
 
-    /// The last start with a conversation to go on with that neither runs nor has its text in a tile of another project.
-    fn last(&self, project: &Project) -> Option<&Last> {
+    /// The last start with a conversation to go on with that neither runs nor has its text in a tile.
+    fn last(&self) -> Option<&Last> {
         let agents = self.commands.agents();
-        let running = agents.seats();
-        let is_free = |last: &&Last| {
-            running.iter().all(|seat| seat.tile != last.tile) && agents.session_of(last.tile).is_none_or(|of| of == project.session)
-        };
+        let is_free = |last: &&Last| agents.phase(last.tile).is_none();
         self.page.known.lasts.iter().find(is_free)
     }
 }

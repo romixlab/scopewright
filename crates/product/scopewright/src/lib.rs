@@ -7,6 +7,7 @@
 //! for later upgrades.
 
 mod agent_panel;
+mod agent_tiles;
 pub mod app;
 mod areas;
 mod arrange;

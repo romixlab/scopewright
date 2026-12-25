@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Agents work in every open project: a call names its `project`, and the answer says which it was (AI-27).
+- The card of an agent's light lists the projects the agent worked in (AI-30).
+- A question about what all projects share, such as a device's name, is asked once per agent program (AI-3).
 - `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
 - `just web-publish` takes only a release signed with a release key (PLAT-6).
 - The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
@@ -92,6 +95,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Agent and shell tiles belong to the app: closing or switching a project leaves them in place, running (AI-25).
+- An agent's light says "Connected to Scopewright" instead of naming one project (AI-30).
+- A call without `project` never moves to another project when its default closed: it is refused, naming those open (AI-27).
+- Grants and waiting calls belong to their project and end with it, not with an agent's move (AI-3).
 - Send a drawn area to an agent from its menu, or start one and it waits for the prompt (PLAT-79).
 - The drawing tools are one set in the window's bottom bar, no longer one per timeline (PLAT-79).
 - `capture.create_tracks` takes kind `Series` only with a period and channels; values with times are Points or State (SCR-1).
@@ -121,8 +128,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A save, recording, decoder, script start or wait ends with its project and never goes on in the next one (AI-27).
+- An agent on another PC reads file names without their folders on this PC (AI-32).
+- Agents rename or pin a device, or set how all projects record an input, only after the person's yes (AI-3).
+- A click on an agent's link opens the project the link was made in, whichever is in front (AI-28).
 - The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
-- An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
+- An agent gets a drawn area with other agents' terminals blank, and nothing about them (PLAT-79).
 - The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
 - Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
 - An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).

@@ -1,10 +1,8 @@
-//! Where a call goes: the device each role has, and the session each connection is on. What a person allowed for one
-//! device or one session never passes to another.
+//! Where a call goes: the device each role has. What a person allowed for one device never passes to another; the
+//! projects are in `project.rs`.
 
-use crate::registry::Connection;
 use crate::{Actors, State};
 use std::collections::BTreeMap;
-use sw_api_types::SessionId;
 use ww_si::Seq;
 use ww_si::units::Event;
 
@@ -62,11 +60,6 @@ impl Actors {
     /// The hub's key of the device `role` has, or had last while it is unplugged.
     pub fn device_of(&self, role: &str) -> Option<String> {
         self.lock().places.key_of(role).map(str::to_owned)
-    }
-
-    /// Withdraws each waiting call whose caller is, by `now`, on another session than the one it asked for.
-    pub fn sessions_are(&self, now: &BTreeMap<Connection, SessionId>) {
-        self.change(|state| state.approvals.end_moved(now));
     }
 }
 

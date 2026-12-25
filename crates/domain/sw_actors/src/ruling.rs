@@ -2,13 +2,14 @@
 
 use crate::approvals::{Opening, Waiter};
 use crate::policy::{self, Device};
+use crate::project::Named;
 use crate::refusals::Question;
 use crate::registry::Connection;
 use crate::{Actors, State, fit, scripts};
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
     DeviceKeyOwned, DeviceMatchOwned, Effects, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, PATH_MAX, RoleOwned,
-    SESSION_NAME_MAX, SessionId, SessionSpan, SessionTime,
+    SESSION_NAME_MAX, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -24,10 +25,10 @@ pub struct Call<'a> {
     pub path: &'a str,
     /// Its arguments, read as text once an approval shows them.
     pub args: &'a dyn ArgsShown,
-    /// The session it runs on.
-    pub session: SessionId,
-    /// The name of that session's project, as the approval shows it.
-    pub project: &'a str,
+    /// The project it runs in; `None` for a call for none.
+    pub project: Option<Named<'a>>,
+    /// Whether a yes to it counts for the calls like it that its caller makes later.
+    pub once: bool,
     /// The effects it declares; [policy::counted] decides what they count as.
     pub effects: Effects,
     /// How it touches the actors' rights, which decides whether the policy is asked at all.
@@ -256,7 +257,8 @@ fn ask(
     (now, wait): (SessionTime, SessionSpan),
 ) -> Ruling {
     if !call.asks_each_time()
-        && let Some(grant) = state.grants.cover_either((actor.id, of), call.device, asked, now)
+        && let Some(project) = call.project
+        && let Some(grant) = state.grants.cover_either((actor.id, of), (project.key, call.device), asked, now)
     {
         return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
     }
@@ -312,17 +314,19 @@ fn hold(
         effects,
         role,
         device: key.and_then(fit).map(DeviceKeyOwned),
-        session: call.session,
-        project: MaxLen::new(clipped(call.project, SESSION_NAME_MAX)).expect("clipped to SESSION_NAME_MAX"),
+        session: call.project.map(|project| project.key.session),
+        project: call.project.map(|project| shown_name(project.name)).unwrap_or_default(),
         asked: now,
         expires,
         state: ApprovalStateOwned::Pending,
         grants: (!call.asks_each_time()).then_some(asked),
         instructions,
+        once: call.once,
     };
     let opening = Opening {
         approval,
         connection: call.connection,
+        project: call.project.map(|project| project.key),
         device,
         key: key.map(str::to_owned),
         asked,
@@ -332,6 +336,11 @@ fn hold(
         Some((approval, waiter)) => Ruling::Held { actor, approval, expires, waiter },
         None => refuse(Refusal::Overloaded),
     }
+}
+
+/// The name of a project, as an approval or a grant shows it.
+pub(crate) fn shown_name(name: &str) -> MaxLen<String, SESSION_NAME_MAX> {
+    MaxLen::new(clipped(name, SESSION_NAME_MAX)).expect("clipped to SESSION_NAME_MAX")
 }
 
 /// `text` cut at a character boundary to at most `max` bytes.
