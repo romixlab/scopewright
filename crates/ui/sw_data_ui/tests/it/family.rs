@@ -1,1 +1,294 @@
 //! Tables overlaid.
+
+use crate::tiles::{shown, sweep, table};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_dataset::{
+    Column, ColumnIndex, Columns, Condition, Conditions, DatasetError, HeldTable, MemoryTable, Page, RowCount, RowIndex,
+    TableSource, Values,
+};
+use std::ops::Range;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use sw_data_ui::{FamilyView, OpenTable, PlotView};
+
+/// The load sweep at `celsius`, its last `without` rows cut off, with `conditions` added to its own.
+fn cut(celsius: f64, without: u64, conditions: &[Condition]) -> HeldTable {
+    let whole = MemoryTable::load_sweep(celsius);
+    let columns = whole.columns().clone();
+    let rows = RowIndex::new(0)..RowIndex::new(whole.row_count().get() - without);
+    let page = whole.rows(&columns.places(), rows).expect("a table in memory reads");
+    let cells = page.columns().iter().map(|(_, cells)| cells.clone()).collect();
+    let own = whole.conditions().clone();
+    let all = conditions.iter().try_fold(own, |all, condition| all.with(condition.clone())).expect("good conditions");
+    HeldTable::new(columns, all, cells).expect("the cells fit their columns")
+}
+
+/// The load sweep at `celsius`, open under the name `name`.
+fn at_celsius(name: &str, celsius: f64) -> OpenTable {
+    table(name, MemoryTable::load_sweep(celsius))
+}
+
+/// The family of `table` among `others`, in a window.
+fn family(table: OpenTable, others: Vec<OpenTable>) -> Harness<'static, FamilyView> {
+    shown(move |reader| FamilyView::new(reader, table, &others).expect("a family"), FamilyView::ui)
+}
+
+/// Three load sweeps, opened at 9 °C.
+fn three() -> Harness<'static, FamilyView> {
+    family(at_celsius("a", 9.0), vec![at_celsius("b", 100.0), at_celsius("c", -20.0)])
+}
+
+/// Whether `table` is in a family with `others`.
+fn is_offered(table: OpenTable, others: Vec<OpenTable>) -> bool {
+    *shown(move |reader| FamilyView::new(reader, table, &others).is_some(), |_, _| {}).state()
+}
+
+fn click(h: &mut Harness<'_, FamilyView>, role: Role, label: &str) {
+    h.get_by_role_and_label(role, label).click();
+    h.run_steps(4);
+}
+
+/// Chooses `option` in the list `list`.
+fn choose(h: &mut Harness<'_, FamilyView>, list: &str, option: &str) {
+    click(h, Role::ComboBox, list);
+    click(h, Role::Button, option);
+}
+
+fn is_off(h: &Harness<'_, FamilyView>, role: Role, label: &str) -> bool {
+    h.get_by_role_and_label(role, label).accesskit_node().is_disabled()
+}
+
+/// The name of the first curve's column.
+fn first_curve(h: &Harness<'_, FamilyView>) -> String {
+    let spec = h.state().plot().and_then(PlotView::spec).expect("a plot");
+    spec.curves.first().expect("a curve").column.clone()
+}
+
+/// The drive that a table of a test lies on.
+#[derive(Default)]
+struct Drive {
+    /// Every read fails.
+    is_away: AtomicBool,
+    /// How many of the last rows are not written yet.
+    unwritten: AtomicU64,
+}
+
+/// A load sweep on a drive that a test takes away and brings back, or that is still written to.
+struct Unsteady {
+    held: MemoryTable,
+    drive: Arc<Drive>,
+}
+
+/// The load sweep at `celsius` on `drive`.
+fn on_drive(celsius: f64, drive: &Arc<Drive>) -> OpenTable {
+    table("on_drive", Unsteady { held: MemoryTable::load_sweep(celsius), drive: Arc::clone(drive) })
+}
+
+impl TableSource for Unsteady {
+    fn columns(&self) -> &Columns {
+        self.held.columns()
+    }
+
+    fn conditions(&self) -> &Conditions {
+        self.held.conditions()
+    }
+
+    fn row_count(&self) -> RowCount {
+        RowCount::new(self.held.row_count().get() - self.drive.unwritten.load(Ordering::Relaxed))
+    }
+
+    fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
+        if self.drive.is_away.load(Ordering::Relaxed) {
+            return Err(DatasetError::Damaged("the drive is away".to_owned()));
+        }
+        let end = rows.end.min(RowIndex::new(self.row_count().get()));
+        self.held.rows(columns, rows.start..end)
+    }
+}
+
+#[test]
+fn the_condition_names_the_family_and_orders_its_tables_as_numbers() {
+    let h = three();
+    assert_eq!(h.state().title(), "Overlay by temperature");
+    assert_eq!(h.state().legends(), ["-20 °C", "9 °C", "100 °C"], "as texts 100 would come before 9");
+    for legend in ["-20 °C", "9 °C", "100 °C"] {
+        assert!(!is_off(&h, Role::CheckBox, legend));
+    }
+}
+
+#[test]
+fn two_conditions_that_differ_are_both_named() {
+    let supply = |volts| [Condition::number("supply", volts, "V")];
+    let h = family(
+        table("a", cut(85.0, 0, &supply(12.0))),
+        vec![table("b", cut(25.0, 0, &supply(12.0))), table("c", cut(85.0, 0, &supply(14.0)))],
+    );
+    assert_eq!(h.state().title(), "Overlay by temperature and supply");
+    assert_eq!(h.state().legends(), ["25 °C, 12 V", "85 °C, 12 V", "85 °C, 14 V"]);
+    h.get_by_label("These tables differ in more than one condition: temperature and supply.");
+}
+
+#[test]
+fn tables_that_differ_in_more_than_conditions_are_not_offered() {
+    let load = || at_celsius("a", 25.0);
+    assert!(!is_offered(load(), vec![sweep()]), "other columns");
+    assert!(!is_offered(load(), vec![]), "alone");
+    assert!(!is_offered(load(), vec![load()]), "a list that names the table itself");
+    assert!(is_offered(load(), vec![load(), sweep(), at_celsius("b", 85.0)]));
+    let h = family(load(), vec![load(), sweep(), at_celsius("b", 85.0)]);
+    assert_eq!(h.state().legends(), ["25 °C", "85 °C"]);
+}
+
+#[test]
+fn tables_of_one_legend_are_told_apart_by_their_paths() {
+    let h = family(at_celsius("a", 25.0), vec![at_celsius("again", 25.0), at_celsius("b", 85.0)]);
+    assert_eq!(h.state().legends(), ["25 °C (data/a)", "25 °C (data/again)", "85 °C"]);
+}
+
+#[test]
+fn a_legend_shows_what_would_hide_in_it() {
+    let board = |name: &str| table(name, cut(25.0, 0, &[Condition::text("board", name)]));
+    let h = family(board("B1"), vec![table("x", cut(25.0, 0, &[Condition::text("board", "B2\u{202e}")]))]);
+    assert_eq!(h.state().title(), "Overlay by board");
+    assert_eq!(h.state().legends().len(), 2);
+    assert!(h.state().legends().iter().all(|legend| !legend.contains('\u{202e}')));
+    assert!(h.state().legends().iter().any(|legend| legend.contains("\\u{202e}")));
+}
+
+#[test]
+fn a_tick_takes_a_table_off_and_brings_it_back() {
+    let mut h = three();
+    click(&mut h, Role::CheckBox, "9 °C");
+    assert_eq!(h.state().legends(), ["-20 °C", "100 °C"]);
+    // the first of the legend is the table the plot is made for
+    click(&mut h, Role::CheckBox, "-20 °C");
+    assert_eq!(h.state().legends(), ["100 °C"]);
+    click(&mut h, Role::CheckBox, "100 °C");
+    assert!(h.state().plot().is_none());
+    h.get_by_label("Tick a table to draw it.");
+    click(&mut h, Role::CheckBox, "9 °C");
+    assert_eq!(h.state().legends(), ["9 °C"]);
+}
+
+#[test]
+fn a_space_on_a_tick_takes_the_table_off() {
+    let mut h = three();
+    h.get_by_role_and_label(Role::CheckBox, "9 °C").focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Space);
+    h.run_steps(4);
+    assert_eq!(h.state().legends(), ["-20 °C", "100 °C"]);
+}
+
+#[test]
+fn each_other_table_is_shown_as_its_difference_to_the_one_chosen() {
+    let mut h = three();
+    assert!(is_off(&h, Role::ComboBox, "Reference"), "nothing is compared yet");
+    assert_eq!(first_curve(&h), "output voltage");
+    click(&mut h, Role::RadioButton, "Difference");
+    assert_eq!(first_curve(&h), "output voltage, difference");
+    assert_eq!(h.state().legends(), ["-20 °C", "100 °C"], "to the table it was opened for");
+    assert!(is_off(&h, Role::CheckBox, "9 °C"), "the reference can't leave");
+    h.get_by_label("Reference read linear between rows");
+
+    choose(&mut h, "Reference", "100 °C");
+    assert_eq!(h.state().legends(), ["-20 °C", "9 °C"]);
+    choose(&mut h, "Column", "loss (W)");
+    assert_eq!(first_curve(&h), "loss, difference");
+    click(&mut h, Role::CheckBox, "9 °C");
+    assert_eq!(h.state().legends(), ["-20 °C"]);
+    click(&mut h, Role::CheckBox, "9 °C");
+    assert_eq!(h.state().legends(), ["-20 °C", "9 °C"]);
+
+    click(&mut h, Role::RadioButton, "Overlay");
+    assert_eq!(h.state().legends(), ["-20 °C", "9 °C", "100 °C"]);
+    assert_eq!(first_curve(&h), "output voltage", "the overlay looks as it did");
+}
+
+#[test]
+fn rows_beyond_the_ends_of_the_reference_are_counted_in_words() {
+    let mut h = family(table("a", cut(25.0, 4, &[])), vec![at_celsius("b", 85.0), table("c", cut(60.0, 3, &[]))]);
+    click(&mut h, Role::RadioButton, "Difference");
+    h.get_by_label("60 °C: 1 row has a value beyond the ends of 25 °C and no difference.");
+    h.get_by_label("85 °C: 4 rows have values beyond the ends of 25 °C and no difference.");
+    choose(&mut h, "Reference", "85 °C");
+    assert!(h.query_by_label_contains("beyond the ends").is_none(), "the longest one has every value");
+}
+
+#[test]
+fn a_table_that_cannot_be_read_says_so_and_the_others_stay() {
+    let drive = Arc::new(Drive::default());
+    drive.is_away.store(true, Ordering::Relaxed);
+    let away = on_drive(-20.0, &drive);
+    let mut torn = MemoryTable::load_sweep(85.0);
+    torn.break_at(RowIndex::new(3));
+    let mut h = family(at_celsius("a", 25.0), vec![away, table("torn", torn), at_celsius("b", 60.0)]);
+    assert_eq!(h.state().legends(), ["25 °C", "60 °C"]);
+    h.get_by_label_contains("-20 °C can't be read: damaged: the drive is away");
+    h.get_by_label_contains("85 °C can't be read: damaged: row 3 can't be read");
+
+    drive.is_away.store(false, Ordering::Relaxed);
+    click(&mut h, Role::Button, "Read again");
+    assert_eq!(h.state().legends(), ["-20 °C", "25 °C", "60 °C"], "the drive is back");
+    assert!(h.query_by_label_contains("the drive is away").is_none());
+
+    click(&mut h, Role::RadioButton, "Difference");
+    assert_eq!(h.state().legends(), ["-20 °C", "60 °C"]);
+    h.get_by_label_contains("85 °C has no difference to 25 °C: damaged: row 3 can't be read");
+    choose(&mut h, "Reference", "85 °C");
+    h.get_by_label_contains("85 °C, the reference, can't be read: damaged: row 3 can't be read");
+    assert!(h.state().plot().is_none());
+}
+
+#[test]
+fn rows_added_since_a_comparison_are_told_and_read_on_request() {
+    let drive = Arc::new(Drive::default());
+    drive.unwritten.store(4, Ordering::Relaxed);
+    let mut h = family(on_drive(25.0, &drive), vec![at_celsius("b", 85.0)]);
+    click(&mut h, Role::RadioButton, "Difference");
+    h.get_by_label_contains("85 °C: 4 rows have values beyond the ends of 25 °C");
+    assert!(is_off(&h, Role::Button, "Read again"));
+
+    drive.unwritten.store(0, Ordering::Relaxed);
+    h.run_steps(2);
+    h.get_by_label_contains("Rows were added since the tables were compared.");
+    click(&mut h, Role::Button, "Read again");
+    assert!(h.query_by_label_contains("Rows were added").is_none());
+    assert!(h.query_by_label_contains("beyond the ends").is_none());
+    assert_eq!(h.state().legends(), ["85 °C"]);
+}
+
+#[test]
+fn reading_again_is_off_while_everything_was_read() {
+    let h = three();
+    assert!(is_off(&h, Role::Button, "Read again"));
+}
+
+#[test]
+fn of_more_than_32_tables_the_others_are_counted_and_named() {
+    let others = (0..39).map(|celsius| at_celsius(&format!("t{celsius}"), f64::from(celsius))).collect();
+    let mut h = family(at_celsius("own", 39.0), others);
+    assert_eq!(h.state().legends().len(), 32);
+    assert_eq!(h.state().legends().first().map(String::as_str), Some("0 °C"));
+    assert_eq!(h.state().legends().last().map(String::as_str), Some("39 °C"), "the one it was opened for");
+    assert!(h.query_by_label("38 °C").is_none());
+    h.get_by_label_contains("8 further tables of this family are not drawn").click_accesskit();
+    h.run_steps(20);
+    h.get_by_label("31 °C");
+    h.get_by_label("38 °C");
+}
+
+#[test]
+fn without_a_column_that_was_set_there_is_no_difference() {
+    let made = |name: &str, celsius| {
+        let columns = Columns::new(vec![Column::label("board"), Column::number("ripple", "mV")]).expect("two columns");
+        let conditions = Conditions::new(vec![Condition::number("temperature", celsius, "°C")]).expect("a condition");
+        let cells = vec![Values::Texts(vec![Some("B1".into())]), Values::Numbers(vec![11.4])];
+        table(name, HeldTable::new(columns, conditions, cells).expect("one row"))
+    };
+    let h = family(made("a", 25.0), vec![made("b", 85.0)]);
+    assert_eq!(h.state().title(), "Overlay by temperature");
+    assert!(is_off(&h, Role::RadioButton, "Difference"));
+}
