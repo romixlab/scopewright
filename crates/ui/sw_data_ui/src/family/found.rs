@@ -3,6 +3,8 @@
 use crate::open::OpenTable;
 use eventfull_dataset::Columns;
 use eventfull_dataset_view::{Candidate, Family};
+use std::collections::BTreeSet;
+use sw_api::sw_api_types::{DataPlaceOwned, DataRefOwned};
 use sw_panels::shown_name;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -114,23 +116,48 @@ fn has_names_of(a: &Columns, b: &Columns) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.name == b.name)
 }
 
-/// The members of `family` in its order. Where two would be called the same, their paths follow.
+/// The members of `family` in its order. Where two would be called the same, it follows where they lie, and a number
+/// where that is the same as far as it is shown.
 fn kin(family: &Family, tables: &[OpenTable]) -> Vec<Kin> {
     let legends: Vec<String> = family.members.iter().map(|member| shown_name(&member.legend)).collect();
     let mut members = Vec::with_capacity(legends.len());
+    let mut taken = BTreeSet::new();
     for (member, legend) in family.members.iter().zip(&legends) {
         let Some(table) = tables.get(member.candidate) else {
             continue;
         };
         let is_twice = legends.iter().filter(|other| *other == legend).count() > 1;
         let legend = if is_twice {
-            format!("{legend} ({})", shown_name(&table.at.path.0))
+            format!("{legend} ({})", lies_at(&table.at))
         } else {
             legend.clone()
         };
+        let legend = untaken(legend, &taken);
+        taken.insert(legend.clone());
         members.push(Kin { table: table.clone(), legend });
     }
     members
+}
+
+/// Where a table lies: `data/efficiency`, `data/efficiency in lab` for one of an attached place.
+fn lies_at(at: &DataRefOwned) -> String {
+    let path = shown_name(&at.path.0);
+    match &at.place {
+        DataPlaceOwned::Project => path,
+        DataPlaceOwned::Pc => format!("{path} on this PC"),
+        DataPlaceOwned::Attached(name) => format!("{path} in {}", shown_name(name)),
+        DataPlaceOwned::Unknown(_) => format!("{path} in a place of a later version"),
+    }
+}
+
+/// `legend`, or with the first number from 2 on that none of `taken` has: `25 °C #2`.
+fn untaken(legend: String, taken: &BTreeSet<String>) -> String {
+    if !taken.contains(&legend) {
+        return legend;
+    }
+    // of one number more than there are legends, one is free
+    let mut numbered = (2..=taken.len() + 2).map(|number| format!("{legend} #{number}"));
+    numbered.find(|name| !taken.contains(name)).unwrap_or(legend)
 }
 
 /// The conditions `by` in words: `temperature`, `temperature and supply`; `name` for none.

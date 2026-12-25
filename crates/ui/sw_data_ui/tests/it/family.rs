@@ -11,7 +11,9 @@ use eventfull_dataset::{
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use sw_api::sw_api_types::DataPlaceOwned;
 use sw_data_ui::{FamilyView, OpenTable, PlotView};
+use ww_api::prelude::MaxLen;
 
 /// The load sweep at `celsius`, its last `without` rows cut off, with `conditions` added to its own.
 fn cut(celsius: f64, without: u64, conditions: &[Condition]) -> HeldTable {
@@ -151,6 +153,26 @@ fn tables_that_differ_in_more_than_conditions_are_not_offered() {
 fn tables_of_one_legend_are_told_apart_by_their_paths() {
     let h = family(at_celsius("a", 25.0), vec![at_celsius("again", 25.0), at_celsius("b", 85.0)]);
     assert_eq!(h.state().legends(), ["25 °C (data/a)", "25 °C (data/again)", "85 °C"]);
+}
+
+#[test]
+fn tables_of_one_path_are_told_apart_by_their_place() {
+    let mut attached = at_celsius("a", 25.0);
+    attached.at.place = DataPlaceOwned::Attached(MaxLen::new("lab".to_owned()).expect("a short name"));
+    let h = family(at_celsius("a", 25.0), vec![attached, at_celsius("b", 85.0)]);
+    assert_eq!(h.state().legends(), ["25 °C (data/a)", "25 °C (data/a in lab)", "85 °C"]);
+}
+
+#[test]
+fn tables_whose_paths_are_cut_to_the_same_text_are_numbered() {
+    let long = |end: &str| at_celsius(&format!("{}{end}", "x".repeat(70)), 25.0);
+    let h = family(long("a"), vec![long("b"), long("c")]);
+    let [first, second, third] = h.state().legends() else {
+        panic!("three tables, not {:?}", h.state().legends());
+    };
+    assert!(first.ends_with("…)"), "{first}");
+    assert_eq!(*second, format!("{first} #2"));
+    assert_eq!(*third, format!("{first} #3"));
 }
 
 #[test]
