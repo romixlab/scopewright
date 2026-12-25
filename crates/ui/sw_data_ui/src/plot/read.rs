@@ -295,3 +295,126 @@ impl Reads {
         Ok(Some(scene))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eventfull_dataset::{ColumnIndex, Conditions, DatasetError, MemoryTable, Page, RowIndex, TableSource};
+    use std::ops::Range;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+    use sw_session_host::{HeldTasks, Tasks};
+    use ve_basics::calls::im_promise::{Manual, Runtime, Settings, Wake};
+    use ww_api::prelude::MaxLen;
+
+    const SIZE: Size = Size { width: 400.0, height: 200.0 };
+
+    /// The first rows of the sweep; more come as the test says.
+    struct Grows {
+        sweep: MemoryTable,
+        rows: AtomicU64,
+    }
+
+    impl TableSource for Grows {
+        fn columns(&self) -> &Columns {
+            self.sweep.columns()
+        }
+
+        fn conditions(&self) -> &Conditions {
+            self.sweep.conditions()
+        }
+
+        fn row_count(&self) -> RowCount {
+            RowCount::new(self.rows.load(Ordering::Relaxed))
+        }
+
+        fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
+            let end = RowIndex::new(rows.end.get().min(self.row_count().get()));
+            self.sweep.rows(columns, rows.start.min(end)..end)
+        }
+
+        fn state(&self) -> TableState {
+            TableState::Growing
+        }
+    }
+
+    struct Bench {
+        source: Arc<Grows>,
+        tables: Arc<Tables>,
+        spec: PlotSpec,
+        reads: Reads,
+        manual: Manual,
+        held: Arc<HeldTasks>,
+    }
+
+    fn bench(rows: u64) -> Bench {
+        let source = Arc::new(Grows { sweep: MemoryTable::sweep(), rows: AtomicU64::new(rows) });
+        let path = DataPathOwned(MaxLen::new("data/sweep".to_owned()).expect("a short path"));
+        let at = DataRefOwned { place: DataPlaceOwned::Project, path };
+        let table = OpenTable::new(at, Arc::clone(&source) as Arc<dyn TableSource>);
+        let spec = PlotSpec::first(source.columns()).expect("the sweep has columns to plot");
+        let (tables, left_out) = Tables::new(table, "", &[], Some(&spec));
+        assert!(left_out.is_empty());
+        let held = Arc::new(HeldTasks::new("sw-data-read", Arc::new(sw_session_host::Threads)));
+        let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+        let reads = Reads::new(Reader::new(runtime, Arc::clone(&held) as Arc<dyn Tasks>));
+        Bench { source, tables: Arc::new(tables), spec, reads, manual, held }
+    }
+
+    impl Bench {
+        /// What a frame does.
+        fn frame(&mut self) -> Option<Scene> {
+            self.reads.update(&self.tables, &self.spec, 400.0);
+            self.reads.scene(&self.tables, &self.spec, SIZE).expect("there is room")
+        }
+
+        /// Lets the read that runs end.
+        fn end(&self) {
+            self.manual.settle();
+            futures_lite::future::block_on(self.held.take().expect("a read runs"));
+            self.manual.settle();
+        }
+    }
+
+    /// The greatest row drawn.
+    fn last(scene: &Scene) -> Option<u64> {
+        scene.plot.curves.iter().flat_map(|curve| curve.strokes.iter().flatten()).map(|point| point.row.get()).max()
+    }
+
+    #[test]
+    fn a_table_that_grows_is_read_once_per_read_that_ended() {
+        let mut bench = bench(10);
+        assert!(bench.frame().is_none(), "nothing is read yet");
+        bench.end();
+        assert_eq!(last(&bench.frame().expect("it is read")), Some(9));
+        for rows in 11..=20 {
+            bench.source.rows.store(rows, Ordering::Relaxed);
+            assert_eq!(last(&bench.frame().expect("what was read stays")), Some(9));
+        }
+        bench.end();
+        bench.manual.settle();
+        assert!(!bench.held.has_held(), "ten rows that came during a read asked for one");
+        assert_eq!(last(&bench.frame().expect("it is read")), Some(19));
+    }
+
+    #[test]
+    fn while_a_zoom_is_read_the_older_points_stand_under_the_new_axis() {
+        let mut bench = bench(401);
+        bench.frame();
+        bench.end();
+        let whole = bench.frame().expect("it is read");
+        bench.spec.bottom.range = Some(ValueRange { lo: 1000.0, hi: 2000.0 });
+        let waiting = bench.frame().expect("the older points are there");
+        assert!(bench.reads.is_reading());
+        assert_eq!(waiting.plot.bottom.values.range, ValueRange { lo: 1000.0, hi: 2000.0 });
+        let place = |scene: &Scene| scene.plot.curves[0].strokes[0].iter().find(|point| point.row.get() == 0).map(|point| point.at.x);
+        assert!(place(&waiting) < place(&whole), "the first row moved out to the left");
+        bench.end();
+        let zoomed = bench.frame().expect("it is read");
+        assert!(!bench.reads.is_reading());
+        assert!(last(&zoomed) < last(&whole), "only the rows of the range were read");
+        bench.spec.bottom.range = None;
+        assert_eq!(last(&bench.frame().expect("the whole is still there")), last(&whole));
+        assert!(!bench.reads.is_reading(), "a fit reads nothing again");
+    }
+}
