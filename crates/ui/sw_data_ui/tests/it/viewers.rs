@@ -3,7 +3,7 @@
 use crate::tiles::{at, shown};
 use egui::{Key, OutputCommand};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_image::encode_jpeg;
 use eventfull_picture::{Picture, PixelFormat, Plane, YuvColour};
 use std::sync::{Arc, Mutex};

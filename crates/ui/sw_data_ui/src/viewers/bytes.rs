@@ -9,7 +9,7 @@ use egui::{Label, Ui};
 use std::fmt::Write as _;
 use std::sync::Arc;
 use ve_theme::{Tip, Tokens};
-use ww_si::units::{Char, Chunk, Row};
+use ww_si::units::{Char, Chunk};
 use ww_si::{Bytes, Count, Index};
 
 /// How many bytes a row shows.

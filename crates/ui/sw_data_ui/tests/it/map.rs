@@ -5,7 +5,7 @@ use egui::accesskit::Role;
 use egui::epaint::Shape;
 use egui::{Color32, Key, Pos2, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{Axis, Conditions, MemoryGrid, PlaceIndex, Quantity, Unit};
 use eventfull_dataset_view::{HeldPlace, MapSpec, Scale, Shown, ValueRange};
 use eventfull_view::heatmap::ColourMap;
