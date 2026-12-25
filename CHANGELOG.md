@@ -82,6 +82,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent's scripts end with its program; those of another PC's agent stay in the app's folders (AI-32, AI-9).
 - A script asks before it ends a recording, and leaves a place for the person's projects (AI-3, AI-27).
 
+## [0.36.1] - 2026-12-25
+
+### Changed
+
+- 0.36.0 has no packages; this version is the first of 0.36 to install and holds all of it (PLAT-5).
+
 ## [0.36.0] - 2026-12-25
 
 ### Added
