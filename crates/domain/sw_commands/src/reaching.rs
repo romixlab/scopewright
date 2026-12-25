@@ -1,7 +1,7 @@
 //! The commands that reach past the caller's own project, which ask the person whatever the policy allows, and the
 //! projects a caller sees.
 
-use crate::gate::{BindingKey, Leave};
+use crate::gate::{Args, BindingKey, Leave};
 use crate::held::SESSION_MOVED;
 use crate::process::Process;
 use crate::state::Session;
@@ -49,8 +49,8 @@ pub(crate) const EXPORTING: &str = "session.exports.start";
 const INPUTS: [&str; 3] = ["session.sources.lay_out", "session.inputs.set_format", WAITING];
 
 /// Whether the call at `path` of the caller of `cx`, with the arguments `args`, asks the person even where the policy
-/// allows it: `None` for arguments that are not known whole.
-pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Option<&str>)) -> bool {
+/// allows it.
+pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
         _ if LOSING.contains(&path) => true,
         _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
@@ -68,7 +68,7 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
 
 /// Whether the call at `path`, one of [INPUTS], with the arguments `args` reaches past the caller's own project: an agent
 /// in a tile sets an input for every project, and an end of a wait ends the recording that waits.
-fn sets_for_all(process: &Process, cx: &CallContext, (path, args): (&str, Option<&str>)) -> bool {
+fn sets_for_all(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     process.seated_in(connection(cx)).is_some() || (path == WAITING && cuts(process, cx, args))
 }
 
@@ -80,8 +80,8 @@ pub(crate) fn is_checked(path: &str) -> bool {
 /// The whole paths of the files that the call at `path` with `args` writes and that agents follow as instructions, for a
 /// caller who is no person: such a call asks each time. Only an export has them: every other command writes files of an
 /// extension that none of them has. `args` that are not known whole tell none, and the command then refuses them itself.
-pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, Option<&str>)) -> Vec<String> {
-    let args = args.filter(|_| path == EXPORTING);
+pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Vec<String> {
+    let args = (path == EXPORTING).then(|| args.whole()).flatten();
     args.map(|args| crate::session::instructions(process, cx, args)).unwrap_or_default()
 }
 
@@ -120,12 +120,12 @@ fn recorded_elsewhere(process: &Process, cx: &CallContext) -> Vec<String> {
 
 /// Whether a call of [TAKING] or [WAITING] with `args` reaches a device that another project records: the one under its
 /// role or its source's, or the one it names, which leaves the role it has. Arguments that cannot be told reach any.
-fn cuts(process: &Process, cx: &CallContext, args: Option<&str>) -> bool {
+fn cuts(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
     let recorded = recorded_elsewhere(process, cx);
     if recorded.is_empty() {
         return false;
     }
-    let Some(args) = args.and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok()) else {
+    let Some(args) = args.whole().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok()) else {
         return true;
     };
     let named = |name: &str| args.get(name).and_then(serde_json::Value::as_str);

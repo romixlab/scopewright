@@ -6688,6 +6688,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_benchmarks"
+version = "0.36.1"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_headless",
+ "futures-lite",
+ "im_promise",
+ "sw_actors",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture_api",
+ "sw_commands",
+ "sw_panels",
+ "sw_session_host",
+ "sw_timeline_ui",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_quantity",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_can"
 version = "0.36.1"
 dependencies = [

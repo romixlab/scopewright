@@ -150,7 +150,7 @@ fn a_call_not_shown_whole_can_only_be_refused() {
     let long = "x".repeat(APPROVAL_ARGS_MAX + 5);
     for (args, hidden) in [(long.as_str(), 5), ("(not readable)", 9)] {
         let given = if hidden == 9 { 9 } else { 0 };
-        let call = Call { args, args_hidden: Bytes::new(given), ..on(None) };
+        let call = Call { args: &(args, Bytes::new(given)), ..on(None) };
         let (id, mut waiter) = held(&actors, &call);
         assert_eq!(shown(&actors, id).args_hidden, Bytes::new(hidden));
         let grant = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
@@ -169,7 +169,7 @@ fn a_call_not_shown_whole_can_only_be_refused() {
 fn long_arguments_are_shown_whole_while_the_call_waits() {
     let actors = bench();
     let long = "x".repeat(ARGS_TEXT_MAX * 4);
-    let (id, _waiter) = held(&actors, &Call { args: &long, ..on(None) });
+    let (id, _waiter) = held(&actors, &Call { args: &(long.as_str(), Bytes::new(0)), ..on(None) });
     assert_eq!(shown(&actors, id).args.as_str(), long);
     actors.answer(Connection::LOCAL, id, AnswerOwned::Once, at(1)).expect("approved");
     let kept = shown(&actors, id);

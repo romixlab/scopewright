@@ -89,6 +89,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An analysis that leaves nothing says why instead of ending as done (SCR-1).
 - Fit all and the playhead reach a made track's last item, open or finished, and no further (SCR-1, TL-139).
 - Filters, heat maps and rates take the field names `capture.items` shows; a refusal lists the fields (TL-263, TL-264, TL-17).
+- Appends to made tracks run several times faster, at the live end as much as in the past (SCR-1, AI-3).
 - A command whose one argument is a map with one key takes that map from a script (SCR-1).
 - Example scripts in the guide name the app's version, so a copied one checks without a warning (SCR-1).
 - A floating terminal is as black as one in a tile (AI-27).
