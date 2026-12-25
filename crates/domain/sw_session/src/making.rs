@@ -3,6 +3,8 @@
 use crate::added::AddedBy;
 use crate::item::item as user_item;
 use crate::items::{Editor, ItemError};
+#[cfg(doc)]
+use crate::made::Unfit;
 use crate::made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewMade};
 use crate::run::{Run, RunKind};
 use crate::stored::{self, Parts};
@@ -122,8 +124,8 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// As [Self::made_track]. [MadeError::OutOfOrder] for an item before the last one, [MadeError::NoSpans] for one with
-    /// an end on another track than of spans, [MadeError::Backward] for one that ends before it starts.
+    /// As [Self::made_track]. [Unfit::OutOfOrder] for an item before the last one, [Unfit::NoSpans] for one with
+    /// an end on another track than of spans, [Unfit::Backward] for one that ends before it starts.
     /// [MadeError::Full] when they go past what scripts and agents may add ([Self::count_added]).
     /// [MadeError::Store] when the store refuses one, which tells how many before it are written.
     pub fn append_made(
@@ -146,9 +148,9 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// As [Self::made_track]. [MadeError::NotSeries] for a track of items, [MadeError::PartOfSample] for numbers that
-    /// leave a sample unfinished, [MadeError::OutOfOrder] for a time before the last sample ended,
-    /// [MadeError::PastClock] past the end of the clock. [MadeError::Full] as [Self::append_made], and
+    /// As [Self::made_track]. [Unfit::NotSeries] for a track of items, [Unfit::PartOfSample] for numbers that
+    /// leave a sample unfinished, [Unfit::OutOfOrder] for a time before the last sample ended,
+    /// [Unfit::PastClock] past the end of the clock. [MadeError::Full] as [Self::append_made], and
     /// [MadeError::Store] when the store refuses them.
     pub fn append_samples(
         &mut self,

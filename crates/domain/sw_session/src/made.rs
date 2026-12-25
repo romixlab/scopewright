@@ -10,7 +10,7 @@ use sw_capture::{Capture, CaptureError, Captures, EventsTrack, PacedTrack, Tick,
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_si::exact_units::{Ratio64, Rounding};
-use ww_si::units::{Byte, Item};
+use ww_si::units::{Byte, Item, Sample};
 use ww_si::{Count, Magnitude, Nanos};
 use ww_tape::Element;
 
@@ -70,6 +70,54 @@ pub enum MadeError {
     NotMade,
     /// Another actor made the track.
     NotOwner,
+    /// What the call gives does not go on the track.
+    Unfit(Unfit),
+    /// Scripts and agents added what they may to the session.
+    Full(AddedFull),
+    /// The store refused an item.
+    Store {
+        /// How many items of the call it took before.
+        kept: usize,
+        /// Why it refused the next one.
+        error: StoreError,
+    },
+    /// The run did not close.
+    Tape(TapeError),
+}
+
+impl From<Unfit> for MadeError {
+    fn from(unfit: Unfit) -> Self {
+        Self::Unfit(unfit)
+    }
+}
+
+impl core::fmt::Display for MadeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NotMade => f.write_str("no caller made the track, or its run ended"),
+            Self::NotOwner => f.write_str("another actor made the track"),
+            Self::Unfit(unfit) => write!(f, "{unfit}"),
+            Self::Full(full) => write!(f, "{full}"),
+            Self::Store { kept, .. } => write!(f, "the store refused an item; the {kept} of the call before it are kept"),
+            Self::Tape(_) => f.write_str("the run did not close"),
+        }
+    }
+}
+
+impl core::error::Error for MadeError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Store { error, .. } => Some(error),
+            Self::Tape(error) => Some(error),
+            // the text of what is wrapped here is this error's already
+            Self::Unfit(_) | Self::Full(_) | Self::NotMade | Self::NotOwner => None,
+        }
+    }
+}
+
+/// Why items or samples do not go on a track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfit {
     /// The track holds samples, not items.
     IsSeries,
     /// The track holds items, not samples.
@@ -84,62 +132,25 @@ pub enum MadeError {
     NoSpans,
     /// An item ends before it starts.
     Backward,
-    /// Scripts and agents added what they may to the session.
-    Full(AddedFull),
-    /// The store refused an item.
-    Store {
-        /// How many items of the call it took before.
-        kept: usize,
-        /// Why it refused the next one.
-        error: StoreError,
-    },
-    /// The run did not close.
-    Tape(TapeError),
 }
 
-impl core::fmt::Display for MadeError {
+impl core::fmt::Display for Unfit {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let text = match self {
-            MadeError::Store { kept, .. } => {
-                return write!(f, "the store refused an item; the {kept} of the call before it are kept");
-            }
-            MadeError::Full(full) => return write!(f, "{full}"),
-            MadeError::PartOfSample(channels) => {
-                return write!(f, "a sample holds {channels} numbers, one a channel: the last is not whole");
-            }
-            MadeError::IsSeries => "the track holds samples: append_samples fills it",
-            MadeError::NotSeries => "the track holds items, not samples: append fills it",
-            MadeError::PastClock => "the samples go on past the end of the session's clock",
-            MadeError::NotMade => "no caller made the track, or its run ended",
-            MadeError::NotOwner => "another actor made the track",
-            MadeError::OutOfOrder => "an item starts before the one it follows",
-            MadeError::NoSpans => "only an item on a track of spans has an end",
-            MadeError::Backward => "an item ends before it starts",
-            MadeError::Tape(_) => "the run did not close",
-        };
-        f.write_str(text)
-    }
-}
-
-impl core::error::Error for MadeError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            MadeError::Store { error, .. } => Some(error),
-            MadeError::Tape(error) => Some(error),
-            // its text is this error's already
-            MadeError::Full(_) => None,
-            MadeError::NotMade
-            | MadeError::NotOwner
-            | MadeError::IsSeries
-            | MadeError::NotSeries
-            | MadeError::PartOfSample(_)
-            | MadeError::PastClock
-            | MadeError::OutOfOrder
-            | MadeError::NoSpans
-            | MadeError::Backward => None,
+            Self::IsSeries => f.write_str("the track holds samples: append_samples fills it"),
+            Self::NotSeries => f.write_str("the track holds items, not samples: append fills it"),
+            Self::PartOfSample(channels) => {
+                write!(f, "a sample holds {channels} numbers, one a channel: the last is not whole")
+            }
+            Self::PastClock => f.write_str("the samples go on past the end of the session's clock"),
+            Self::OutOfOrder => f.write_str("an item starts before the one it follows"),
+            Self::NoSpans => f.write_str("only an item on a track of spans has an end"),
+            Self::Backward => f.write_str("an item ends before it starts"),
         }
     }
 }
+
+impl core::error::Error for Unfit {}
 
 /// A track to make.
 #[derive(Clone, Debug)]
@@ -277,28 +288,28 @@ struct Pace {
     /// When the first of them is taken.
     start: SessionTime,
     /// How many are written.
-    count: u64,
+    count: Count<Sample, u64>,
     period: Ratio64,
     channels: NonZeroU16,
 }
 
 impl Pace {
-    /// When sample `nth` from the start is taken, from 0; `None` past the end of the clock.
-    fn time_of(&self, nth: u64) -> Option<SessionTime> {
-        let after = self.period.apply_rounded(i64::try_from(nth).ok()?, Rounding::Floor)?;
+    /// When the sample after `nth` from the start is taken; `None` past the end of the clock.
+    fn time_of(&self, nth: Count<Sample, u64>) -> Option<SessionTime> {
+        let after = self.period.apply_rounded(i64::try_from(nth.get()).ok()?, Rounding::Floor)?;
         Some(SessionTime::new(Nanos::new(self.start.raw().checked_add(after)?)))
     }
 
     /// It with `more` samples; the first of them at `at` where that is not where they go on by themselves.
-    fn go_on(self, at: Option<SessionTime>, more: u64) -> Result<Self, MadeError> {
-        let next = self.time_of(self.count).ok_or(MadeError::PastClock)?;
+    fn go_on(self, at: Option<SessionTime>, more: Count<Sample, u64>) -> Result<Self, MadeError> {
+        let next = self.time_of(self.count).ok_or(Unfit::PastClock)?;
         let on = match at {
-            Some(at) if at < next && self.count > 0 => return Err(MadeError::OutOfOrder),
-            Some(at) if at != next => Self { start: at, count: 0, ..self },
+            Some(at) if at < next && self.count > Count::new(0) => return Err(Unfit::OutOfOrder.into()),
+            Some(at) if at != next => Self { start: at, count: Count::new(0), ..self },
             _ => self,
         };
-        let count = on.count.checked_add(more).ok_or(MadeError::PastClock)?;
-        on.time_of(count).ok_or(MadeError::PastClock)?;
+        let count = on.count.checked_add(more).ok_or(Unfit::PastClock)?;
+        on.time_of(count).ok_or(Unfit::PastClock)?;
         Ok(Self { count, ..on })
     }
 }
@@ -339,19 +350,19 @@ impl MadeTrack {
     /// Whether every item of `items` fits after the last one.
     pub(crate) fn check(&self, items: &[MadePayload]) -> Result<(), MadeError> {
         if self.pace.is_some() {
-            return Err(MadeError::IsSeries);
+            return Err(Unfit::IsSeries.into());
         }
         let mut last = self.last;
         for item in items {
             if last.is_some_and(|last| item.start.raw() < last.raw()) {
-                return Err(MadeError::OutOfOrder);
+                return Err(Unfit::OutOfOrder.into());
             }
             if let Some(end) = item.end {
                 if self.shape != TrackShape::Spans {
-                    return Err(MadeError::NoSpans);
+                    return Err(Unfit::NoSpans.into());
                 }
                 if end.raw() < item.start.raw() {
-                    return Err(MadeError::Backward);
+                    return Err(Unfit::Backward.into());
                 }
             }
             last = Some(item.start);
@@ -384,13 +395,17 @@ impl MadeTrack {
 
     /// Where the track stands once it holds `samples` too.
     fn paced(&self, samples: &MadeSamples<'_>) -> Result<Pace, MadeError> {
-        let pace = self.pace.ok_or(MadeError::NotSeries)?;
+        let pace = self.pace.ok_or(Unfit::NotSeries)?;
         let channels = usize::from(pace.channels.get());
         if !samples.values.len().is_multiple_of(channels) {
-            return Err(MadeError::PartOfSample(pace.channels));
+            return Err(Unfit::PartOfSample(pace.channels).into());
         }
         let more = samples.values.len() / channels;
-        if more == 0 { Ok(pace) } else { pace.go_on(samples.at, more as u64) }
+        if more == 0 {
+            Ok(pace)
+        } else {
+            pace.go_on(samples.at, Count::new(more as u64))
+        }
     }
 
     /// Writes `samples`, which [Self::check_samples] took: all or none. How many the track holds then.
@@ -410,7 +425,7 @@ impl MadeTrack {
         self.pace = Some(pace);
         let (first, _) = self.span.unwrap_or((pace.start, pace.start));
         // the last sample holds for a period
-        self.span = Some((first, pace.time_of(pace.count).ok_or(MadeError::PastClock)?));
+        self.span = Some((first, pace.time_of(pace.count).ok_or(Unfit::PastClock)?));
         let more = samples.values.len() / usize::from(pace.channels.get());
         self.items = self.items.saturating_add(Count::new(more as u64));
         Ok(self.items)
@@ -467,7 +482,7 @@ impl MadeTracks {
             let pace = match &new.kind {
                 NewKind::Series(series) => Some(Pace {
                     start: series.start,
-                    count: 0,
+                    count: Count::new(0),
                     period: series.period,
                     channels: series.channels,
                 }),

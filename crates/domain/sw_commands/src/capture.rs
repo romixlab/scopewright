@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
     Appended, AskErrorOwned, CaptureError, CaptureState, EVENT_FIELDS_MAX, FieldInfoOwned, FoundOwned, ItemDetailOwned, ItemPageOwned,
-    ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_SAMPLES_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX,
+    ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_NUMBERS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX,
     MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec,
     SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned,
     WaitedOwned,
@@ -134,7 +134,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         &self,
         cx: &CallContext,
         track: TrackRef,
-        values: MaxLen<Vec<f64>, MADE_SAMPLES_MAX>,
+        values: MaxLen<Vec<f64>, MADE_NUMBERS_MAX>,
         at: Option<SessionTime>,
     ) -> Reply<Appended> {
         crate::made::append_samples(self.process, cx, track, (&values, at))

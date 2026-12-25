@@ -17,7 +17,7 @@ use sw_capture_api::{
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, TITLE_MAX, UNIT_MAX, Verdict};
 use sw_script::decimal::Decimal;
 use sw_session::{
-    AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewKind, NewMade, NewSeries, Tape, TapeError, Tapes,
+    AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewKind, NewMade, NewSeries, Tape, TapeError, Tapes, Unfit,
 };
 use sw_session_host::calls::{connection, cut, invalid};
 use sw_session_host::lock::locked;
@@ -83,7 +83,7 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
         let tapes = session.tapes();
         let made = tapes.made_track(track, actor).map_err(answer)?;
         if made.shape() == TrackShape::Series {
-            return Err(answer(MadeError::IsSeries));
+            return Err(answer(Unfit::IsSeries.into()));
         }
         (made.shape(), made.unit().to_owned())
     };
@@ -183,19 +183,26 @@ fn new_made(track: &NewTrackOwned, nth: u32) -> Reply<NewMade> {
     let text = track.unit.trim();
     let unit = Some(text).filter(|unit| unit.len() <= UNIT_MAX).and_then(|unit| TrackUnit::read(unit).ok());
     let unit = unit.ok_or_else(|| refuse(&format!("{} is no unit", cut(text, UNIT_MAX))))?;
-    let kind = match (track.kind, &track.sampled) {
-        (TrackKind::Series, Some(sampled)) => NewKind::Series(Box::new(new_series(sampled, &unit, &refuse)?)),
-        (TrackKind::Series, None) => return Err(CallError::Api(CaptureError::NotPaced)),
-        (TrackKind::Points | TrackKind::Spans | TrackKind::State, Some(_)) => {
-            return Err(refuse("only a Series is `sampled`"));
+    let kind = match track.kind {
+        TrackKind::Series => {
+            let sampled = track.sampled.as_ref().ok_or(CallError::Api(CaptureError::NotPaced))?;
+            NewKind::Series(Box::new(new_series(sampled, &unit, &refuse)?))
         }
-        (TrackKind::Points, None) => NewKind::Points,
-        (TrackKind::Spans, None) => NewKind::Spans,
-        (TrackKind::State, None) => NewKind::State,
-        (TrackKind::Grid, _) => return Err(refuse("a grid is made by an analysis alone")),
-        (TrackKind::Unknown(_), _) => return Err(refuse("a kind of a later version")),
+        kind => events_kind(kind, track.sampled.is_some()).map_err(refuse)?,
     };
     Ok(NewMade { name: track.name.trim().to_owned(), kind, unit: unit.text })
+}
+
+/// What a track of `kind`, which is no series, holds, or why it is not made: one that `is_sampled` neither.
+fn events_kind(kind: TrackKind, is_sampled: bool) -> Result<NewKind, &'static str> {
+    let made = match kind {
+        TrackKind::Points => NewKind::Points,
+        TrackKind::Spans => NewKind::Spans,
+        TrackKind::State => NewKind::State,
+        TrackKind::Grid => return Err("a grid is made by an analysis alone"),
+        TrackKind::Series | TrackKind::Unknown(_) => return Err("a kind of a later version"),
+    };
+    if is_sampled { Err("only a Series is `sampled`") } else { Ok(made) }
 }
 
 /// The series of `sampled`, its numbers in `unit`; `refuse` words a refusal of its track.
@@ -216,21 +223,32 @@ fn new_series(sampled: &SampledOwned, unit: &TrackUnit, refuse: &dyn Fn(&str) ->
 /// another quantity, one of more than 18 digits, or one outside [MADE_PERIOD_MIN] to [MADE_PERIOD_MAX].
 fn period_of(quantity: &AnyQuantityOwned) -> Option<Ratio64> {
     let given = dynamic(quantity).ok()?;
-    let of = |text: &str| parse_quantity(text, None).is_ok_and(|unit| same_quantity(&given.unit, &unit.unit));
-    let is_rate = of("1 Hz");
-    if !is_rate && !of("1 s") {
-        return None;
-    }
-    let number = Decimal::of(&given).filter(|number| number.to_f64().is_some_and(|number| number > 0.0))?;
-    let number = ratio(number)?.checked_mul(Ratio64::of_magnitude(&given.unit.magnitude()?)?)?;
-    let period = if is_rate {
-        NANOS_A_SECOND.checked_div(number)
+    let period = if is_of(&given, "1 s") {
+        NANOS_A_SECOND.checked_mul(in_whole_units(&given)?)?
+    } else if is_of(&given, "1 Hz") {
+        NANOS_A_SECOND.checked_div(in_whole_units(&given)?)?
     } else {
-        NANOS_A_SECOND.checked_mul(number)
-    }?;
+        return None;
+    };
+    is_pace(period).then_some(period)
+}
+
+/// Whether `given` is a quantity of the kind of `one`.
+fn is_of(given: &DynQuantity, one: &str) -> bool {
+    parse_quantity(one, None).is_ok_and(|one| same_quantity(&given.unit, &one.unit))
+}
+
+/// `given`, above zero, in seconds or hertz: with the factor of its prefix and its unit, exact.
+fn in_whole_units(given: &DynQuantity) -> Option<Ratio64> {
+    let number = Decimal::of(given).filter(|number| number.to_f64().is_some_and(|number| number > 0.0))?;
+    ratio(number)?.checked_mul(Ratio64::of_magnitude(&given.unit.magnitude()?)?)
+}
+
+/// Whether samples may be `period` nanoseconds apart: [MADE_PERIOD_MIN] to [MADE_PERIOD_MAX].
+fn is_pace(period: Ratio64) -> bool {
     let (num, den) = period.parts();
     let bound = |limit: Nanos<u64>| u128::from(limit.get()) * u128::from(den);
-    (bound(MADE_PERIOD_MIN)..=bound(MADE_PERIOD_MAX)).contains(&u128::from(num)).then_some(period)
+    (bound(MADE_PERIOD_MIN)..=bound(MADE_PERIOD_MAX)).contains(&u128::from(num))
 }
 
 /// `number`, above zero, as a ratio of whole numbers; `None` where they are too long.
@@ -250,16 +268,23 @@ fn refused(error: &ItemError) -> Option<CaptureError> {
     }
 }
 
+/// The answer to items or samples that do not go on the track for `unfit`.
+fn unfit_answer(unfit: Unfit) -> CallError<CaptureError> {
+    match unfit {
+        Unfit::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
+        Unfit::NoSpans | Unfit::Backward => CallError::Api(CaptureError::WrongValue),
+        Unfit::IsSeries | Unfit::NotSeries => invalid(0, &unfit.to_string()),
+        Unfit::PartOfSample(_) => invalid(1, &unfit.to_string()),
+        Unfit::PastClock => invalid(2, &unfit.to_string()),
+    }
+}
+
 /// The answer to items not appended, or a run not finished, for `error`.
 fn answer(error: MadeError) -> CallError<CaptureError> {
     match error {
         MadeError::NotMade => CallError::Api(CaptureError::NotMade),
         MadeError::NotOwner => Error::denied(error.to_string()).into(),
-        MadeError::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
-        MadeError::NoSpans | MadeError::Backward => CallError::Api(CaptureError::WrongValue),
-        MadeError::IsSeries | MadeError::NotSeries => invalid(0, &error.to_string()),
-        MadeError::PartOfSample(_) => invalid(1, &error.to_string()),
-        MadeError::PastClock => invalid(2, &error.to_string()),
+        MadeError::Unfit(unfit) => unfit_answer(unfit),
         MadeError::Full(_) => Error::unavailable(error.to_string()).into(),
         MadeError::Store { .. } | MadeError::Tape(_) => {
             let cause = core::error::Error::source(&error).map(|cause| format!(": {cause}")).unwrap_or_default();

@@ -13,7 +13,7 @@ pub const MADE_TRACKS_MAX: usize = 16;
 /// Most values one call appends to a track.
 pub const MADE_VALUES_MAX: usize = 1024;
 /// Most numbers one call appends to a series, those of all its channels together.
-pub const MADE_SAMPLES_MAX: usize = 16_384;
+pub const MADE_NUMBERS_MAX: usize = 16_384;
 /// Most channels of a series a caller makes.
 pub const MADE_CHANNELS_MAX: u16 = 16;
 /// Shortest time from one sample of a made series to the next: a tick of the session's clock.
