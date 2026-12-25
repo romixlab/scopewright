@@ -30,7 +30,7 @@ use ww_si::{Ampere, Index, Nanos};
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
 /// How many examples there are.
-const EXAMPLES: usize = 20;
+const EXAMPLES: usize = 21;
 /// Most lines of the guide.
 const GUIDE_LINES_MAX: usize = 165;
 
@@ -219,6 +219,15 @@ fn a_clean_end_leaves_the_supply_as_it_was() {
     assert_eq!(lines, ["cycle 1: on", "cycle 2: on", "cycle 3: on", "the supply is as it was"], "in this order");
     let (_, lines) = bench.run("print(pw0.plug.vbus_mode.ForceOn.max_voltage);");
     assert_eq!(lines, ["5.2 V"], "with its own limit");
+}
+
+#[test]
+fn a_supply_with_a_safe_value_is_off_after_the_run() {
+    let bench = Bench::new(MockPortwright::start());
+    let (state, lines) = bench.run(&example("safe_supply"));
+    assert_eq!(state, ScriptRunStateOwned::Done, "{lines:?}");
+    assert_eq!(lines, ["on with a limit of 5.2 V", "on with a limit of 5.5 V"]);
+    assert_eq!(bench.mode(), "ForceOff", "the app switched it off");
 }
 
 // ---- programs on a host whose answers the test gives ----

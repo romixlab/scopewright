@@ -6,6 +6,7 @@ use crate::effects;
 use crate::head::head;
 use crate::language::{Checked, Named, Noted};
 use crate::output::clipped;
+use crate::safe;
 use crate::table::Table;
 use std::collections::BTreeSet;
 use sw_api_types::{ActorId, Effects, is_hidden};
@@ -186,6 +187,7 @@ pub fn report(
         more: findings.len() > FINDINGS_MAX || shown.more,
         findings: MaxLen::new(findings.iter().take(FINDINGS_MAX).map(finding).collect()).expect("at most FINDINGS_MAX were taken"),
         calls: MaxLen::new(shown.calls.iter().map(call).collect()).expect("at most CALLS_MAX are shown"),
+        safe: safe::shown(&checked.safe),
         seen,
         list,
     }

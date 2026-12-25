@@ -10,7 +10,7 @@ use wire_weaver::ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLe
 
 /// The commands of the app with Portwright as `pw0`, which has a `set_level(level)` in volts and a `supply` with
 /// `enable()` and `disable()` more than the real one.
-static BENCH: LazyLock<Table> = LazyLock::new(|| {
+pub static BENCH: LazyLock<Table> = LazyLock::new(|| {
     let mock = MockPortwright::start();
     let mut model = (*mock.api().api().expect("the mock has a model")).clone();
     let level = item(&mut model, "level", "target").clone();

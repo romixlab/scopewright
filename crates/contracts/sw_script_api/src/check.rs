@@ -8,6 +8,10 @@ use ww_api::prelude::*;
 pub const FINDINGS_MAX: usize = 64;
 /// Most calls of commands one report lists.
 pub const CALLS_MAX: usize = 256;
+/// Most values one script declares as safe.
+pub const SAFE_MAX: usize = 64;
+/// Longest value a script declares as safe, in bytes of the script's language.
+pub const SAFE_VALUE_MAX: usize = 256;
 /// Longest message about a script, in bytes.
 pub const MESSAGE_MAX: usize = 512;
 
@@ -64,6 +68,17 @@ pub struct CommandCall<'i> {
     pub is_new: bool,
 }
 
+/// A value a script declares as safe for a property, with `safe(#{ "PATH": VALUE })`.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct SafeValue<'i> {
+    /// Where the script declares it.
+    pub at: TextPlace,
+    /// The property: `devices.pw0.plug.vbus_mode`.
+    pub path: MaxLen<&'i str, PATH_MAX>,
+    /// The value, as a script writes it: `"ForceOff"`, `q("3.3 V")`.
+    pub value: MaxLen<&'i str, SAFE_VALUE_MAX>,
+}
+
 /// Names one list of the commands a script calls: another text or another list has another one.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct CallListId(pub u64);
@@ -77,6 +92,9 @@ pub struct CheckReport<'i> {
     pub findings: MaxLen<RefVec<'i, Finding<'i>>, FINDINGS_MAX>,
     /// The commands it calls, by place.
     pub calls: MaxLen<RefVec<'i, CommandCall<'i>>, CALLS_MAX>,
+    /// The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run
+    /// ends. Nothing sets them when the app or the PC dies.
+    pub safe: MaxLen<RefVec<'i, SafeValue<'i>>, SAFE_MAX>,
     /// Whether there are more findings or calls than the report holds.
     pub more: bool,
     /// Whether the person saw this list of commands, or a longer one, and ran the script with it.

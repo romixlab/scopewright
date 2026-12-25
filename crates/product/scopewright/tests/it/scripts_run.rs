@@ -25,7 +25,7 @@ text.replace("a", by);
 const NESTS: &str = "let a = []; for i in 0..5_000 { a = [a]; }";
 
 /// Puts the worker beside this test's program, where the app looks for it. Several tests may do so at once.
-fn worker_beside() {
+pub(crate) fn worker_beside() {
     let built = Path::new(env!("CARGO_BIN_EXE_scopewright")).with_file_name(sw_decode::WORKER_FILE);
     let beside = std::env::current_exe().expect("this program").with_file_name(sw_decode::WORKER_FILE);
     let copy = beside.with_extension(format!("{}.new", std::process::id()));
@@ -34,7 +34,7 @@ fn worker_beside() {
 }
 
 /// Makes the script `name` of `text` and starts it.
-fn start(session: &TestSession, name: &str, text: &str) -> ScriptRunId {
+pub(crate) fn start(session: &TestSession, name: &str, text: &str) -> ScriptRunId {
     let (cx, served) = (CallContext::local(), session.served());
     let run = block_on(async {
         let script = NewScriptOwned {
@@ -52,7 +52,7 @@ fn start(session: &TestSession, name: &str, text: &str) -> ScriptRunId {
     run.expect("it starts")
 }
 
-fn status(session: &TestSession, run: ScriptRunId) -> ScriptRunOwned {
+pub(crate) fn status(session: &TestSession, run: ScriptRunId) -> ScriptRunOwned {
     block_on(session.served().scripts().status(&CallContext::local(), run)).expect("the run is listed")
 }
 

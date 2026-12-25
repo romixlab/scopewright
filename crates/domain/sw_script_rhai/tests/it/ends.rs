@@ -16,7 +16,7 @@ const OFF: &str = r#"pw0.plug.vbus_mode = "ForceOff";"#;
 
 impl Bench {
     /// Starts `text` as the person and waits for its first line.
-    fn goes_on(&self, text: &str) -> ScriptRunId {
+    pub(crate) fn goes_on(&self, text: &str) -> ScriptRunId {
         self.goes_on_as("switch", text)
     }
 
@@ -44,7 +44,7 @@ impl Bench {
     }
 
     /// The paths `run` left on.
-    fn left_on(&self, run: ScriptRunId) -> Vec<String> {
+    pub(crate) fn left_on(&self, run: ScriptRunId) -> Vec<String> {
         self.ended(run).left_on.iter().map(|left| left.path.to_string()).collect()
     }
 }
@@ -54,7 +54,7 @@ fn on_and_stays() -> String {
     format!("{LEAVE_ON}\nprint(\"on\"); sleep(q(\"1 h\"));")
 }
 
-fn puts_back() -> Bench {
+pub(crate) fn puts_back() -> Bench {
     Bench::with(ScriptsSettings { at_end: ScriptEnd::PutBack, ..ScriptsSettings::default() })
 }
 

@@ -577,7 +577,7 @@ fn is_a_person(process: &Process, actor: ActorId) -> bool {
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
-fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
+pub(crate) fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
     let (role, mounted) = process.devices.seat_of(at)?;
     let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
     Some((role, key))

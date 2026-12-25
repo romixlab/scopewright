@@ -10,7 +10,7 @@
 
 use egui::{Key, Response, RichText, ScrollArea, Ui};
 use sw_api_types::Effects;
-use sw_script_api::{CheckReportOwned, CommandCallOwned, FindingOwned, Severity};
+use sw_script_api::{CheckReportOwned, CommandCallOwned, FindingOwned, SafeValueOwned, Severity};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Most lines shown before the fold.
@@ -52,6 +52,7 @@ pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<A
                 .text("The commands the check found in its text. A command that is not here asks when the script calls it")
                 .show(ui.label(RichText::new("This script will").strong()));
             list(ui, &entries);
+            safe(ui, &report.safe);
             notes(ui, report);
             buttons(ui)
         })
@@ -252,6 +253,41 @@ fn places(lines: &[u32]) -> String {
     format!("Lines {} of the script", named.join(", "))
 }
 
+/// The values the script declares as safe, and who sets them. Nothing for a script that declares none.
+fn safe(ui: &mut Ui, values: &[SafeValueOwned]) {
+    if values.is_empty() {
+        return;
+    }
+    Tip::new("Safe values")
+        .text("However the script ends, Scopewright sets each of these that the script wrote. It leaves the others as they are")
+        .show(ui.label(RichText::new("When it ends, Scopewright will set").strong()));
+    let (shown, rest) = values.split_at(values.len().min(SHOWN_MAX));
+    safe_rows(ui, shown);
+    if !rest.is_empty() {
+        let header = format!("{} further safe values", rest.len());
+        let (fold, _) = ve_basics::fold_rest(ui, "sw_script_ui::ask::safe", header, |ui| {
+            ScrollArea::vertical()
+                .id_salt("sw_script_ui::ask::safe_scroll")
+                .max_height(REST_HEIGHT_MAX_POINTS)
+                .show(ui, |ui| safe_rows(ui, rest));
+        });
+        Tip::new("The rest of the safe values").text("Click to read them before you run it").show(fold);
+    }
+    Tip::new("Only Scopewright sets them")
+        .text("The device does not know these values, so it keeps what the script set last")
+        .show(ui.label("If Scopewright or this PC dies, nothing sets them"));
+}
+
+fn safe_rows(ui: &mut Ui, values: &[SafeValueOwned]) {
+    for safe in values {
+        let (role, property) = split(&safe.path);
+        let of = role.map(|role| format!(" of {role}")).unwrap_or_default();
+        let value = sw_panels::shown(&safe.value);
+        let label = ui.add(egui::Label::new(format!("\u{2022} {property}{of} to {value}")).wrap());
+        Tip::new(safe.path.as_str()).text(places(&[safe.at.line])).show(label);
+    }
+}
+
 /// What the list does not say by itself: first what is said of the whole script, such as the lines an agent took away.
 fn notes(ui: &mut Ui, report: &CheckReportOwned) {
     let of_all = |found: &&FindingOwned| found.severity == Severity::Warning && found.error.at.is_none();
@@ -323,6 +359,7 @@ pub(crate) mod tests {
             revision: ScriptRevision(1),
             findings: MaxLen::new(Vec::new()).expect("none"),
             calls: MaxLen::new(calls).expect("few"),
+            safe: MaxLen::new(Vec::new()).expect("none"),
             more: false,
             seen: false,
             list: CallListId(7),
@@ -445,6 +482,23 @@ pub(crate) mod tests {
         let mut warned = report(vec![acts(1, "devices.pw0.led")]);
         warned.findings = MaxLen::new(vec![FindingOwned { severity: Severity::Warning, error }]).expect("one");
         assert!(shows(&card(warned), "`on_end(off);`"), "the line that went");
+    }
+
+    #[test]
+    fn the_safe_values_are_shown_with_who_sets_them() {
+        let calls = || vec![acts(3, "devices.pw0.plug.vbus_mode")];
+        assert!(!shows(&card(report(calls())), "dies"), "a script without any says nothing of them");
+        let safe = |line: u32, path: &str, value: &str| SafeValueOwned {
+            at: TextPlace { line, column: 1 },
+            path: MaxLen::new(path.to_owned()).expect("a short path"),
+            value: MaxLen::new(value.to_owned()).expect("a short value"),
+        };
+        let mut declares = report(calls());
+        let off = safe(2, "devices.pw0.plug.vbus_mode", "\"ForceOff\"");
+        declares.safe = MaxLen::new(vec![off]).expect("one");
+        let h = card(declares);
+        assert!(shows(&h, "plug.vbus_mode of pw0 to \"ForceOff\""), "the property and its value");
+        assert!(shows(&h, "If Scopewright or this PC dies, nothing sets them"), "the limit is plain");
     }
 
     #[test]
