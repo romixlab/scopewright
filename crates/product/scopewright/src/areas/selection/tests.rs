@@ -192,3 +192,73 @@ fn only_so_many_wait_at_once() {
     assert!(areas.wait(window, (TileId(99), span(), None)).is_err(), "the caller tells the person");
     assert_eq!(areas.waits.len(), WAITS_MAX);
 }
+
+/// What the person chose for the selection `number` of a timeline.
+fn wanted(ctx: &Context, number: u64, choice: Choice) -> AreaWanted {
+    AreaWanted {
+        session: SessionId(1),
+        window: WindowId::of(ctx),
+        outline: outline(),
+        number,
+        choice,
+    }
+}
+
+/// A timeline tells of the selection `number` at its release.
+fn made(ctx: &Context, number: u64) -> AreaMade {
+    AreaMade {
+        session: SessionId(1),
+        window: WindowId::of(ctx),
+        outline: outline(),
+        number,
+    }
+}
+
+#[test]
+fn a_timelines_selection_gives_the_picture_of_its_release_each_time() {
+    let (bench, mut areas) = (Bench::new(), Areas::default());
+    areas.follow_made(&bench.around(), &[], (Some(made(&bench.ctx, 1)), None));
+    let drawing = areas.made.all_mut().next().expect("its picture is on its way");
+    drawing.photo = taken();
+    for _ in 0..2 {
+        areas.follow_made(&bench.around(), &[], (None, Some(wanted(&bench.ctx, 1, Choice::CopyPicture))));
+        assert!(areas.acting.is_empty(), "no other picture is taken");
+        areas.follow_photo(&bench.around(), &[]);
+        assert!(areas.follow_chosen(&bench.around()).is_empty());
+        assert!(areas.copying.take().is_some(), "it goes to the clipboard");
+    }
+    assert_eq!(bench.notes(), 0);
+}
+
+#[test]
+fn a_selection_no_release_made_gets_its_picture_when_it_is_wanted() {
+    let (bench, mut areas) = (Bench::new(), Areas::default());
+    let told = (Some(made(&bench.ctx, 1)), Some(wanted(&bench.ctx, 0, Choice::Report)));
+    areas.follow_made(&bench.around(), &[], told);
+    assert_eq!((areas.acting.len(), areas.made.wanted()), (1, 0));
+}
+
+#[test]
+fn a_newer_selection_of_a_timeline_leaves_what_was_wanted_of_the_one_before() {
+    let (bench, mut areas) = (Bench::new(), Areas::default());
+    areas.follow_made(&bench.around(), &[], (Some(made(&bench.ctx, 1)), None));
+    let told = (Some(made(&bench.ctx, 2)), Some(wanted(&bench.ctx, 1, Choice::CopyPicture)));
+    areas.follow_made(&bench.around(), &[], told);
+    assert_eq!((areas.acting.len(), areas.made.wanted()), (0, 1));
+    areas.follow_made(&bench.around(), &[], (Some(made(&bench.ctx, 3)), None));
+    assert!(areas.made.has(1) && areas.made.has(3), "the first is still wanted");
+    assert!(!areas.made.has(2), "nothing was wanted of the second");
+}
+
+#[test]
+fn a_timelines_selection_nothing_is_wanted_of_is_not_kept() {
+    let (bench, mut areas) = (Bench::new(), Areas::default());
+    areas.follow_made(&bench.around(), &[], (Some(made(&bench.ctx, 1)), None));
+    areas.made.all_mut().for_each(|drawing| drawing.photo = taken());
+    let here = [WindowId::of(&bench.ctx)];
+    areas.made.keep_windows(&here);
+    assert_eq!(areas.made.wanted_mut().count(), 0, "no area is made of it");
+    assert!(areas.made.has(1));
+    areas.made.keep_windows(&[]);
+    assert!(!areas.made.has(1), "it goes with its window");
+}

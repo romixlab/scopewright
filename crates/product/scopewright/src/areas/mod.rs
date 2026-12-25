@@ -10,6 +10,7 @@ mod asks;
 mod board;
 mod drawing;
 mod kept;
+mod made;
 mod offers;
 mod over;
 mod selection;

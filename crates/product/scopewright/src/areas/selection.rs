@@ -11,12 +11,13 @@ use sw_api::sw_api_types::SessionId;
 use sw_api::sw_picture_api::PictureError;
 use sw_areas_ui::menu::{Choice, Offer};
 use sw_commands::{AreaHold, Commands, PICTURE_TASK};
-use sw_timeline_ui::{AreaWanted, HostOffer};
+use sw_timeline_ui::{AreaMade, AreaWanted, HostOffer};
 use ve_picture::Outline;
 
 use super::asks::{self, AskId};
 use super::board::{self, Did, DrawingId, Fresh, Mark, Note, Picked, Spot};
 use super::drawing::{Photo, Selection, is_shown, text};
+use super::made::MadeList;
 use super::offers;
 use super::wait::{self, Next, Seen, WAITS_MAX, Wait, WaitId, Watch, What};
 use crate::pictures::Pictures;
@@ -68,6 +69,8 @@ pub(crate) struct Areas {
     selection: Option<Selection>,
     /// Those something was chosen for, until their areas are kept. A new drawing leaves them alone.
     acting: Vec<Selection>,
+    /// The selections of the timelines.
+    made: MadeList,
     waits: Vec<Wait>,
     /// A picture being made ready for the clipboard of its window.
     copying: Option<(WindowId, Promise<ColorImage, String>)>,
@@ -85,7 +88,12 @@ impl Areas {
         super::tiles::keep_windows(ctx, &ids(&windows));
         // before a new drawing takes its place
         self.follow_did(around);
+        if sw_timeline_ui::selected_elsewhere(ctx) {
+            self.leave_area();
+        }
         self.take_up(around, &windows);
+        let told = (sw_timeline_ui::take_area_made(ctx), sw_timeline_ui::take_area_wanted(ctx));
+        self.follow_made(around, &windows, told);
         self.follow_photo(around, &windows);
         let mut acts = self.follow_chosen(around);
         self.follow_copying(ctx, &windows);
@@ -98,7 +106,8 @@ impl Areas {
         }
         self.follow_waits(around, &windows);
         self.show(around);
-        board::keep_asks(ctx, self.selection.iter().chain(&self.acting).map(|drawing| drawing.ask).collect());
+        let live = self.selection.iter().chain(&self.acting).chain(self.made.all());
+        board::keep_asks(ctx, live.map(|drawing| drawing.ask).collect());
         acts
     }
 
@@ -112,14 +121,55 @@ impl Areas {
             let selected = self.selected(around, windows, (window, outline, ask));
             self.selection = Some(Selection { has_menu: is_first, ..selected });
         }
-        if let Some(AreaWanted { session, window, outline, choice }) = sw_timeline_ui::take_area_wanted(ctx) {
-            let ask = asks::want_told(ctx, window, outline.clone());
-            let selected = self.selected(around, windows, (window, outline, ask));
-            self.selection = None;
-            // the timeline has the selection: it never comes back as the app's
-            let selected = Selection { session, is_area: true, is_left: true, ..selected };
-            self.act_on(ctx, selected, choice);
+    }
+
+    /// Lets go of the area: a selection on a timeline is the only one now. What was chosen for an area is still done.
+    fn leave_area(&mut self) {
+        // one a timeline may yet take is newer than that selection
+        self.selection.take_if(|selection| selection.is_area);
+        for drawing in &mut self.acting {
+            drawing.is_left = true;
         }
+    }
+
+    /// Takes the picture of a selection a timeline just made, and notes what the person wants of one: of the picture of
+    /// its release, else of one taken now.
+    fn follow_made(&mut self, around: &Around<'_>, windows: &[Shown], told: (Option<AreaMade>, Option<AreaWanted>)) {
+        let (made, wanted) = told;
+        // of the one before, when another was made since
+        let wanted = wanted.and_then(|wanted| self.want(around.ctx, wanted));
+        if let Some(AreaMade { session, window, outline, number }) = made {
+            let drawing = self.on_timeline(around, windows, (session, window, outline));
+            self.made.add(number, drawing);
+        }
+        let Some(wanted) = wanted.and_then(|wanted| self.want(around.ctx, wanted)) else {
+            return;
+        };
+        let AreaWanted { session, window, outline, choice, .. } = wanted;
+        let drawing = self.on_timeline(around, windows, (session, window, outline));
+        self.act_on(around.ctx, drawing, choice);
+    }
+
+    /// Notes what is `wanted` of a selection made before; it comes back when there is none of its number.
+    fn want(&mut self, ctx: &Context, wanted: AreaWanted) -> Option<AreaWanted> {
+        if !self.made.has(wanted.number) {
+            return Some(wanted);
+        }
+        if self.is_full() {
+            too_many(ctx, wanted.window);
+        } else {
+            self.made.want(wanted.number, wanted.choice);
+        }
+        None
+    }
+
+    /// The selection of a timeline of the project `session` at `outline` in `window`, its picture on the way.
+    fn on_timeline(&mut self, around: &Around<'_>, windows: &[Shown], of: (SessionId, WindowId, Outline)) -> Selection {
+        let (session, window, outline) = of;
+        let ask = asks::want_told(around.ctx, window, outline.clone());
+        let selected = self.selected(around, windows, (window, outline, ask));
+        // the timeline has the selection: it never comes back as the app's
+        Selection { session, is_area: true, is_left: true, ..selected }
     }
 
     /// The next number of a drawing or a wait.
@@ -158,11 +208,15 @@ impl Areas {
         }
     }
 
+    /// Whether as many are on their way as may be.
+    fn is_full(&self) -> bool {
+        self.acting.len() + self.made.wanted() >= ACTING_MAX
+    }
+
     /// Lets `choice` be done with `drawing` once its area is kept.
     fn act_on(&mut self, ctx: &Context, drawing: Selection, choice: Choice) {
-        if self.acting.len() >= ACTING_MAX {
-            let why = format!("{ACTING_MAX} selections are on their way already: try again in a moment");
-            board::tell(ctx, drawing.spot.window, Note { title: "Nothing was done with the selection", why });
+        if self.is_full() {
+            too_many(ctx, drawing.spot.window);
             return self.come_back(drawing);
         }
         self.acting.push(Selection { chosen: Some(choice), has_menu: false, ..drawing });
@@ -180,7 +234,9 @@ impl Areas {
     fn follow_photo(&mut self, around: &Around<'_>, windows: &[Shown]) {
         self.follow_selection(around.ctx, windows);
         let open = ids(windows);
-        for drawing in self.selection.iter_mut().chain(&mut self.acting) {
+        self.made.keep_windows(&open);
+        self.made.all_mut().for_each(Selection::develop);
+        for drawing in self.selection.iter_mut().chain(&mut self.acting).chain(self.made.wanted_mut()) {
             drawing.develop();
             if matches!(drawing.photo, Photo::Taken(_))
                 && let Some(under) = asks::take_told(around.ctx, drawing.ask, &open)
@@ -196,7 +252,11 @@ impl Areas {
         if !selection.is_area {
             match sw_timeline_ui::drawing_taken(ctx) {
                 Some(true) => return self.selection = None,
-                Some(false) => selection.is_area = true,
+                Some(false) => {
+                    selection.is_area = true;
+                    // the timelines let their selections go
+                    self.made.let_go();
+                }
                 // a closed window answers nothing; its selection ends below
                 None => {}
             }
@@ -239,7 +299,8 @@ impl Areas {
 
     /// Does what the person chose for the drawings whose areas are kept.
     fn follow_chosen(&mut self, around: &Around<'_>) -> Vec<Act> {
-        let ready: Vec<Selection> = self.acting.extract_if(.., |drawing| !drawing.is_waiting()).collect();
+        let mut ready: Vec<Selection> = self.acting.extract_if(.., |drawing| !drawing.is_waiting()).collect();
+        ready.extend(self.made.take_ready());
         ready.into_iter().filter_map(|drawing| self.do_chosen(around, drawing)).collect()
     }
 
@@ -435,6 +496,12 @@ fn open_one(ctx: &Context, window: WindowId, windows: &[Shown]) -> WindowId {
     } else {
         WindowId::of(ctx)
     }
+}
+
+/// Tells in `window` that nothing was done with the selection: too many are on their way.
+fn too_many(ctx: &Context, window: WindowId) {
+    let why = format!("{ACTING_MAX} selections are on their way already: try again in a moment");
+    board::tell(ctx, window, Note { title: "Nothing was done with the selection", why });
 }
 
 /// Tells in `window` why no agent got the selection.

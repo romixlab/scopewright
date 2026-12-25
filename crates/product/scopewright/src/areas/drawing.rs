@@ -48,6 +48,27 @@ impl Selection {
         matches!(self.photo, Photo::Coming(_) | Photo::Taken(_))
     }
 
+    /// Another one on the same area, for `choice`; `None` while the area is on its way.
+    pub(super) fn again(&self, choice: Choice) -> Option<Self> {
+        let photo = match &self.photo {
+            Photo::Kept(area) => Photo::Kept(area.clone()),
+            Photo::Failed(why) => Photo::Failed(why.clone()),
+            Photo::Coming(_) | Photo::Taken(_) => return None,
+        };
+        Some(Self {
+            id: self.id,
+            spot: self.spot.clone(),
+            session: self.session,
+            head: self.head.clone(),
+            photo,
+            ask: self.ask,
+            is_area: self.is_area,
+            has_menu: false,
+            chosen: Some(choice),
+            is_left: self.is_left,
+        })
+    }
+
     /// Takes the picture once it is there.
     pub(super) fn develop(&mut self) {
         if let Photo::Coming(coming) = &mut self.photo
