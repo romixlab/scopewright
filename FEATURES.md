@@ -77,6 +77,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [PLAT-76 Panel cards and steady numbers](features/plat/PLAT-76-panel-cards-and-steady-numbers.md): Every control of a bar or panel shows the same card on hover, and a live number that changes moves nothing beside it.
 - 🧪 [PLAT-77 Types the app knows](features/plat/PLAT-77-known-types.md): The inspector shows the definition of every type the app knows, also where the project's file has only its name.
 - 🧪 [PLAT-78 A data folder of its own](features/plat/PLAT-78-data-folder.md): `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects in that folder.
+- ✅ [PLAT-79 Select anything](features/plat/PLAT-79-select-anything.md): A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
+- 🚧 [PLAT-80 Bug report](features/plat/PLAT-80-bug-report.md): A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 
 ## Agents and the command API (`AI`)
 
@@ -108,6 +110,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
 - ✅ [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
+- ✅ [AI-37 What an area holds](features/ai/AI-37-area-context.md): Each tile and table tells what an area drawn over it holds: title, kind, source, fields, rows and columns.
 - ✅ [AI-38 Agent panel on the left rail](features/ai/AI-38-agent-panel.md): The left rail's Agent icon opens a short panel that starts an agent in a tile.
 - ✅ [AI-39 Commands not built are marked](features/ai/AI-39-commands-not-built.md): A command of the contract this build refuses is marked in list and in the first line of describe, with what works today.
 - ✅ [AI-40 Commands told in short](features/ai/AI-40-describe-in-short.md): Describe tells commands in short, several at once and each shared type once, the whole schema on request; an error says what it means.
@@ -212,7 +215,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-9 Batched streams recorded](features/tl/TL-9-batched-streams-recorded.md): Batched streams are recorded entry by entry, on wire_weaver's by-path reading of batches.
 - ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of any series of numbers, from eventfull's spectrogram producer, as a heat-map lane under it.
 - ✅ [TL-11 Comment threads](features/tl/TL-11-comment-threads.md): Comments are threads on any number of targets, with replies, resolve and reopen, shown in the commentary lane under the ruler.
-- 📋 [TL-12 Comments on drawn shapes](features/tl/TL-12-comments-on-drawn-shapes.md): A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
+- ✅ [TL-12 Comments on drawn shapes](features/tl/TL-12-comments-on-drawn-shapes.md): A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
 - ✅ [TL-13 Spectrograms across a reopen](features/tl/TL-13-spectrograms-across-a-reopen.md): A saved project lists its spectrograms again, so their lanes keep their settings and Remove.
 - 🐛 [TL-14 A spectrogram past the session's memory loses its first steps](features/tl/TL-14-a-spectrogram-past-the.md): The session's store in memory (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents.
 - ✅ [TL-15 Bursts lane](features/tl/TL-15-bursts-lane.md): A bursts lane under any series track marks each burst as a span with its peak, rise, energy and centroid.
@@ -280,6 +283,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 - ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
 - ✅ [TL-362 Live light goes out at Stop](features/tl/TL-362-live-light-after-stop.md): A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
+- ✅ [TL-364 Comment on an area of the window](features/tl/TL-364-comment-on-an-area.md): A comment on something away from the timeline names its time, and keeps the picture and what lay there.
 - ✅ [TL-365 Spotlight settings](features/tl/TL-365-spotlight-settings.md): Settings for the light on what the pointer is over; on or off, its animation, its width, the card's updates.
 - ✅ [TL-366 Markers on the timeline](features/tl/TL-366-markers-on-the-timeline.md): The project's markers show in a lane, on the ruler and in the overview, with kind, name and author; a click goes there.
 - ✅ [TL-367 Long XY paths](features/tl/TL-367-long-xy-paths.md): An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.

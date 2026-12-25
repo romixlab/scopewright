@@ -18,11 +18,16 @@ use ww_si::{Count, Nanos};
 /// The commands of the app without a device.
 #[must_use]
 pub fn fake_table() -> Table {
+    let mut table = Table::default();
+    table.add("", &[], &api());
+    table
+}
+
+/// The model of the app's commands.
+pub(crate) fn api() -> Arc<ApiBundleOwned> {
     let mut model = ApiBundleOwned::from_ww_bytes_owned(&sw_api::SCOPEWRIGHT_API_BUNDLE).expect("the bundle of sw_api decodes");
     ww_self::generics::prepare(&mut model).expect("its generics instantiate");
-    let mut table = Table::default();
-    table.add("", &[], &Arc::new(model));
-    table
+    Arc::new(model)
 }
 
 /// What a [FakeHost] saw and answers.

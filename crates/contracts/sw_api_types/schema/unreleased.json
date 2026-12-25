@@ -488,6 +488,151 @@
       "description": "Where an approval stands.",
       "title": "ApprovalState"
     },
+    "Area": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/AreaId",
+          "description": "Its number."
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SessionId"
+            }
+          ],
+          "description": "The project of what lies under it; `None` where that is no project's."
+        },
+        "tool": {
+          "$ref": "#/$defs/AreaTool",
+          "description": "What it was drawn with."
+        },
+        "outline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AreaPoint"
+          },
+          "maxItems": 512,
+          "description": "Its outline, at least two points."
+        },
+        "about": {
+          "$ref": "#/$defs/PictureAbout",
+          "description": "What is on its picture, which `picture.take` answers."
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WidgetContext"
+          },
+          "maxItems": 64,
+          "description": "What the widgets under it told, front to back."
+        },
+        "widgets_left_out": {
+          "type": "string",
+          "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ProposedTime"
+            }
+          ],
+          "description": "The time proposed for a comment on it; `None` without a timeline or a time anywhere."
+        }
+      },
+      "required": [
+        "id",
+        "tool",
+        "outline",
+        "about",
+        "widgets",
+        "widgets_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What the person drew around, as it was when the button was released.",
+      "title": "Area"
+    },
+    "AreaId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "An area, as the app numbers them from 1. No other gets its number.",
+      "title": "AreaId"
+    },
+    "AreaPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "From the left edge. A f32: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "From the top edge. A f32: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "A point of an outline, in points of the window from its left and top edge.",
+      "title": "AreaPoint"
+    },
+    "AreaTool": {
+      "oneOf": [
+        {
+          "const": "Rectangle",
+          "description": "A rectangle: it picks what lies inside."
+        },
+        {
+          "const": "Lasso",
+          "description": "A closed outline drawn free hand: it picks what lies inside."
+        },
+        {
+          "const": "Stroke",
+          "description": "A free line: it picks what it touches."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the person drew an area with.",
+      "title": "AreaTool"
+    },
     "Authority": {
       "oneOf": [
         {
@@ -567,6 +712,87 @@
       ],
       "description": "Why a spot of a picture is blanked.",
       "title": "BlankedWhy"
+    },
+    "ContextCells": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "The names of its columns."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextRow"
+          },
+          "maxItems": 200,
+          "description": "Its rows, top to bottom."
+        },
+        "rows_left_out": {
+          "type": "string",
+          "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "rows_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "The cells of a table in an area.",
+      "title": "ContextCells"
+    },
+    "ContextField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called. At most 64 bytes of UTF-8."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Its value with its unit. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A named value a widget tells.",
+      "title": "ContextField"
+    },
+    "ContextRow": {
+      "type": "object",
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "At most 256 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "A cell for each column."
+        }
+      },
+      "required": [
+        "cells"
+      ],
+      "additionalProperties": false,
+      "description": "A row of a table in an area.",
+      "title": "ContextRow"
     },
     "CursorId": {
       "oneOf": [
@@ -923,6 +1149,29 @@
       "description": "What a person asks to grant.",
       "title": "GrantSpec"
     },
+    "Holds": {
+      "oneOf": [
+        {
+          "const": "Plain",
+          "description": "The app's own controls and texts."
+        },
+        {
+          "const": "Recorded",
+          "description": "Recorded data: lanes, tables, values."
+        },
+        {
+          "const": "Terminal",
+          "description": "A terminal, or a widget that did not say what it holds."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a widget holds: what decides whether a bug report shows it.",
+      "title": "Holds"
+    },
     "InstructionFile": {
       "type": "string",
       "maxLength": 1024,
@@ -1009,15 +1258,8 @@
         "text"
       ],
       "additionalProperties": false,
-      "description": "An item under a lasso, or several drawn as one.",
+      "description": "An item under a drawn area, or several drawn as one.",
       "title": "ItemSeen"
-    },
-    "LassoId": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 4294967295,
-      "description": "A lasso, as the app numbers them from 1.",
-      "title": "LassoId"
     },
     "LimitError": {
       "oneOf": [
@@ -1260,6 +1502,28 @@
       "description": "A rectangle on a picture, in its pixels from the left and top edge.",
       "title": "PictureRect"
     },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "A point of a drawing: fractions of its surface, 0 at the start or top, [Point::ONE] at the end or bottom.",
+      "title": "Point"
+    },
     "Policy": {
       "type": "object",
       "properties": {
@@ -1333,6 +1597,29 @@
       "additionalProperties": false,
       "description": "One entry of a project track: its place among the project's [Entry] records in track order, from 0.",
       "title": "ProjectRef"
+    },
+    "ProposedTime": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The time. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "from": {
+          "$ref": "#/$defs/TimeFrom",
+          "description": "Where it comes from."
+        }
+      },
+      "required": [
+        "at",
+        "from"
+      ],
+      "additionalProperties": false,
+      "description": "The time proposed for a comment on an area.",
+      "title": "ProposedTime"
     },
     "Role": {
       "type": "string",
@@ -1541,6 +1828,163 @@
       "description": "The zero of a session's timeline: the start of its first tape, saved in the project.",
       "title": "SessionZero"
     },
+    "Shape": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Stroke": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Point"
+              }
+            }
+          },
+          "required": [
+            "Stroke"
+          ],
+          "additionalProperties": false,
+          "description": "A free line through its points."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Rect": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Point"
+                },
+                "b": {
+                  "$ref": "#/$defs/Point"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Rect"
+          ],
+          "additionalProperties": false,
+          "description": "A rectangle between two corners."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ellipse": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Point"
+                },
+                "b": {
+                  "$ref": "#/$defs/Point"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Ellipse"
+          ],
+          "additionalProperties": false,
+          "description": "An ellipse in the rectangle between two corners."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Arrow": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "$ref": "#/$defs/Point"
+                },
+                "to": {
+                  "$ref": "#/$defs/Point"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Arrow"
+          ],
+          "additionalProperties": false,
+          "description": "An arrow from a point to a point."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Lasso": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Point"
+              }
+            }
+          },
+          "required": [
+            "Lasso"
+          ],
+          "additionalProperties": false,
+          "description": "A closed outline through its points: a lasso."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A stroke or a shape.",
+      "title": "Shape"
+    },
+    "ShapePiece": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The lane's track."
+        },
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "Its time, never an instant."
+        },
+        "shape": {
+          "$ref": "#/$defs/Shape",
+          "description": "Its outline: x runs over `range`, y down the lane or over `values`."
+        },
+        "values": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ValueSpan"
+            }
+          ],
+          "description": "The values its y runs between, on a lane with a value axis."
+        }
+      },
+      "required": [
+        "track",
+        "range",
+        "shape"
+      ],
+      "additionalProperties": false,
+      "description": "The part on one lane of a shape drawn on a timeline.",
+      "title": "ShapePiece"
+    },
     "SourceRef": {
       "type": "object",
       "properties": {
@@ -1735,15 +2179,57 @@
         {
           "type": "object",
           "properties": {
-            "Lasso": {
-              "$ref": "#/$defs/LassoId"
+            "Area": {
+              "type": "object",
+              "properties": {
+                "area": {
+                  "$ref": "#/$defs/AreaId",
+                  "description": "The area."
+                },
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                      "x-quantity": "point",
+                      "x-origin": "SessionZero",
+                      "x-unit": "s"
+                    }
+                  ],
+                  "description": "The time it is about."
+                }
+              },
+              "required": [
+                "area"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
-            "Lasso"
+            "Area"
           ],
           "additionalProperties": false,
-          "description": "What the person drew a lasso around; the app alone makes such a target."
+          "description": "What the person drew around in a window (PLAT-79); the app alone numbers areas. A comment on one names the time it is about (TL-364), a link needs none."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Shape": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ShapePiece"
+              },
+              "maxItems": 64
+            }
+          },
+          "required": [
+            "Shape"
+          ],
+          "additionalProperties": false,
+          "description": "A shape on the lanes of a timeline (TL-12), a piece for each lane it crosses, at least one."
         },
         {
           "type": "string",
@@ -1760,6 +2246,37 @@
       "maximum": 4294967295,
       "description": "The number of an open tile of the app's windows. It goes with the tile, also to another window, and no other gets it.",
       "title": "TileNumber"
+    },
+    "TimeFrom": {
+      "oneOf": [
+        {
+          "const": "Drawing",
+          "description": "The part of a timeline in the drawing."
+        },
+        {
+          "const": "Told",
+          "description": "The times a widget told, such as those of the rows of a table."
+        },
+        {
+          "const": "Cursor",
+          "description": "The cursor of the project's timeline."
+        },
+        {
+          "const": "Shown",
+          "description": "The middle of what the project's timeline shows."
+        },
+        {
+          "const": "Picked",
+          "description": "The person picked it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where the time proposed for an area comes from.",
+      "title": "TimeFrom"
     },
     "TimeRange": {
       "type": "object",
@@ -1946,7 +2463,7 @@
             "$ref": "#/$defs/ItemSeen"
           },
           "maxItems": 16,
-          "description": "The items under a lasso, the first along time, at most [PICTURE_ITEMS_MAX]."
+          "description": "The items under a drawn area, the first along time, at most [PICTURE_ITEMS_MAX]."
         },
         "items_left_out": {
           "type": "string",
@@ -2017,6 +2534,48 @@
       "additionalProperties": false,
       "description": "A range of values.",
       "title": "ValueRange"
+    },
+    "ValueSpan": {
+      "type": "object",
+      "properties": {
+        "top": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "bottom": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "top",
+        "bottom"
+      ],
+      "additionalProperties": false,
+      "description": "The values a drawing's y runs between on a series lane: from `top` at y 0 to `bottom` at [Point::ONE].",
+      "title": "ValueSpan"
     },
     "ValuesSeen": {
       "type": "object",
@@ -2157,6 +2716,81 @@
       "additionalProperties": false,
       "description": "The time range and tracks the view shows.",
       "title": "VisibleRange"
+    },
+    "WidgetContext": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TileNumber"
+            }
+          ],
+          "description": "The tile it is in; `None` for the bars and panels of the window."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The kind of widget: \"timeline\", \"terminal\", \"event table\". At most 64 bytes of UTF-8."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is headed. At most 256 bytes of UTF-8."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/WidgetSource"
+            }
+          ],
+          "description": "The track or the device it shows."
+        },
+        "holds": {
+          "$ref": "#/$defs/Holds",
+          "description": "What it holds."
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What the area holds of it, in one line; empty for none. At most 256 bytes of UTF-8."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextField"
+          },
+          "maxItems": 32,
+          "description": "Named values."
+        },
+        "cells": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ContextCells"
+            }
+          ],
+          "description": "The cells of a table."
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "holds",
+        "line",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "What a widget tells of the part of it an area covers.",
+      "title": "WidgetContext"
     },
     "WidgetRef": {
       "type": "object",

@@ -11,8 +11,7 @@
 
 #[cfg(feature = "std")]
 use sw_api_types::PictureAboutOwned;
-use sw_api_types::{LookupError, PictureAbout, SessionId, SessionTime, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId, TrackPair};
-use sw_view_api::LinkId;
+use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, SessionTime, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId, TrackPair};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Percent};
 
@@ -36,7 +35,7 @@ pub trait PictureApi {
     #[effect(read)]
     fn tiles() -> Result<MaxLen<RefVec<'i, TileInfo<'i>>, TILES_MAX>, PictureError>;
 
-    /// A picture of a lane, an XY view or a tile of the caller's project or of the area of a lasso, scaled to `scale` of its
+    /// A picture of a lane, an XY view, a tile of the caller's project or an area the person drew, scaled to `scale` of its
     /// size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.
     #[effect(read)]
     fn take(what: Subject, scale: Percent<u8>) -> Result<Picture<'i>, PictureError>;
@@ -63,9 +62,8 @@ pub enum Subject {
     Track(TrackId),
     /// A tile.
     Tile(TileNumber),
-    /// The area of the lasso a link leads to, as it was when the person drew it: 12 for `sw:12`. Its scale is that of
-    /// the picture kept.
-    Lasso(LinkId),
+    /// An area, as it was when the person drew it (PLAT-79). Its scale is that of the picture kept.
+    Area(AreaId),
     /// The lane of any track of the caller's project over a span, drawn for the picture: no view has to show it, and none
     /// moves.
     Lane(LanePicture),
@@ -185,9 +183,9 @@ pub enum PictureError {
     LaneNotShown,
     /// The tile is of another project or a terminal that is not the caller's: `private_tile` asks the person for it.
     Private,
-    /// The link leads to no lasso, or to one given to another agent.
-    NotYourLasso,
-    /// The picture of the lasso is no longer kept: newer ones took its place.
+    /// The area was given to another agent, or to none.
+    NotYourArea,
+    /// The area is no longer kept.
     Gone,
     /// The window drew no frame in time: it is minimized or on another workspace.
     Late,

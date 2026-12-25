@@ -12,7 +12,7 @@ const DEVICES: &str = "devices";
 /// Left out is every command that reads, writes or lists files of this PC, opens a program, goes to the network, or
 /// asks a port of the app: its device hub, its inputs, its window. That a demo has no folder and no port today is no
 /// reason to list one.
-pub(super) const STAYS: &[&str] = &[
+pub const STAYS: &[&str] = &[
     "actors.acts",
     "actors.answer",
     "actors.approvals",
@@ -148,8 +148,12 @@ pub(super) const STAYS: &[&str] = &[
     "view.show_link",
 ];
 
-/// Whether the command `ids` lead to in `api` stays in the demo; the error says which one is not known to.
-pub(super) fn check(api: &ApiBundleOwned, ids: &[u32]) -> Result<(), String> {
+/// Whether the command `ids` lead to in `api` stays in the demo.
+///
+/// # Errors
+///
+/// Which command is not known to.
+pub fn check(api: &ApiBundleOwned, ids: &[u32]) -> Result<(), String> {
     let of_a_device = |id| api.root.items.iter().any(|item| item.id.0 == id && item.ident == DEVICES);
     if ids.first().copied().is_some_and(of_a_device) {
         // a device's command has no name in this model
@@ -174,9 +178,10 @@ fn named(api: &ApiBundleOwned, ids: &[u32]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{STAYS, check};
+    use crate::Table;
+    use crate::fake::api;
     use std::sync::Arc;
     use sw_api_types::Effects;
-    use sw_script::Table;
     use ww_self::ApiBundleOwned;
 
     /// Every command of `api`, with the ids that lead to it.
@@ -194,7 +199,7 @@ mod tests {
 
     #[test]
     fn of_all_commands_only_the_listed_ones_pass() {
-        let api = crate::api();
+        let api = api();
         let (_, paths) = commands(&api);
         for (path, ids) in &paths {
             let listed = STAYS.contains(&path.as_str());
@@ -207,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_command_nobody_listed_is_refused() {
-        let mut later = ApiBundleOwned::clone(&crate::api());
+        let mut later = ApiBundleOwned::clone(&api());
         let session = later.root.items.iter_mut().find(|item| item.ident == "session").expect("the sessions");
         // the same commands under a name of a later version
         session.ident = "later".to_owned();
@@ -225,7 +230,7 @@ mod tests {
 
     #[test]
     fn no_listed_command_takes_a_path_or_keeps_or_sends_anything() {
-        let (table, _) = commands(&crate::api());
+        let (table, _) = commands(&api());
         for name in STAYS {
             let command = table.command(name).expect("a command");
             assert!(!command.args().contains(&"path"), "`{name}` takes a path");

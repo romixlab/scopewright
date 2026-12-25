@@ -50,6 +50,14 @@ pub enum Viewer {
 }
 
 impl Viewer {
+    /// The tile an agent runs in; `None` for a person and for an agent outside the app.
+    pub fn own(&self) -> Option<TileId> {
+        match self {
+            Self::Allowed => None,
+            Self::Agent { own, .. } => *own,
+        }
+    }
+
     /// Whether it sees `tile` without asking the person.
     pub fn sees(&self, tile: &TileSeen) -> bool {
         let Self::Agent { session, own } = self else { return true };

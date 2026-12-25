@@ -75,6 +75,11 @@ pub const TOPICS: &[Topic] = &[
         about: "take a stream's items without a loss, feed a sink",
         text: include_str!("../guide/streams.md"),
     },
+    Topic {
+        name: "report",
+        about: "the app itself misbehaves: what to rule out first, fill in a bug report for the person",
+        text: include_str!("../guide/report.md"),
+    },
 ];
 
 /// The topic called `name`.

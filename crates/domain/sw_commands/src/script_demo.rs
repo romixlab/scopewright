@@ -6,8 +6,6 @@
 //! the commands known to stay in the demo are passed on ([stays]). The run itself is one of the caller's session, which
 //! lists, follows and stops it.
 
-mod stays;
-
 use crate::process::Process;
 use crate::scripts::{Told, actor_name, checked};
 use crate::{Commands, Limits, Served, demo_dongle};
@@ -17,7 +15,7 @@ use sw_actors::{Actors, Connection, Settings, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_devices::DemoDevice;
-use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check};
+use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check, stays};
 use sw_script_api::{ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;

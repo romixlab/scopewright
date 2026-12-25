@@ -2,9 +2,10 @@
 //! at a time. The main window lays one out at a time, a pass a frame, off screen: no view of the person moves.
 
 use super::develop::on_picture;
-use super::{ASKS_MAX, Answer};
+use super::{ASKS_MAX, Taken};
 use eframe::egui::{self, Rect, Vec2};
 use eframe::egui_wgpu::RenderState;
+use futures_channel::oneshot;
 use std::collections::VecDeque;
 use sw_api::sw_api_types::{PICTURE_BLANKS_MAX, PictureAboutOwned, cut_list, cut_text};
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
@@ -23,7 +24,7 @@ type Sized = (Portrait, Vec2, Percent<u8>);
 /// The pictures drawn off screen, in the order they were asked.
 #[derive(Default)]
 pub(super) struct Alone {
-    waiting: VecDeque<(Wanted, Answer)>,
+    waiting: VecDeque<(Wanted, oneshot::Sender<Taken>)>,
     drawing: Option<Drawing>,
 }
 
@@ -33,12 +34,12 @@ struct Drawing {
     photo: Photo,
     /// The pixels of a point.
     scale: f32,
-    answer: Answer,
+    answer: oneshot::Sender<Taken>,
 }
 
 impl Alone {
     /// Draws what is `wanted` once those before it are done.
-    pub(super) fn add(&mut self, wanted: Wanted, answer: Answer) {
+    pub(super) fn add(&mut self, wanted: Wanted, answer: oneshot::Sender<Taken>) {
         if self.waiting.len() < ASKS_MAX {
             self.waiting.push_back((wanted, answer));
         } else {

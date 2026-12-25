@@ -4,11 +4,13 @@ use std::collections::VecDeque;
 use sw_agent::TileId;
 use sw_agent_ui::tile_of;
 use sw_api::sw_api_types::SessionId;
+use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Anchor, Placement, Reveal};
 use sw_panels::Finder;
 use ve_app::prelude::Widget;
 
 use super::App;
+use crate::context;
 use crate::own_tabs::{self, BESIDE_SHARE, Beside, Spot};
 use crate::pages::Page;
 use crate::scene;
@@ -85,6 +87,8 @@ impl App {
         match &hunt.of {
             // the layout has it, but its tile did not open or is on its way out
             Of::Widget { kind, .. } => self.warn(format!("No tile shows the {kind} asked for")),
+            // closed since its card was drawn
+            Of::Noted(note) => self.warn(format!("The {} the comment is on is closed", note.kind.as_str())),
             // its page opens with one
             Of::Timeline => self.run_in(Some(hunt.session), |window| window.show_page(Page::Timeline)),
             Of::Agent(_) => {}
@@ -108,6 +112,8 @@ pub(super) enum Of {
         /// Its kind, for the person.
         kind: String,
     },
+    /// The tile a comment on an area was drawn on (TL-364).
+    Noted(AreaNoteOwned),
 }
 
 /// How exactly a tile has to be the one looked for.
@@ -132,7 +138,7 @@ impl Hunt {
     /// A hunt for the tile of `of` through `places`, on the desk of `session` first.
     pub(super) fn new(session: SessionId, of: Of, places: Vec<Place>) -> Self {
         let ways: &[By] = match of {
-            Of::Agent(_) | Of::Timeline => &[By::Itself],
+            Of::Agent(_) | Of::Noted(_) | Of::Timeline => &[By::Itself],
             Of::Widget { .. } => &[By::Itself, By::Look],
         };
         let places = ways.iter().flat_map(|by| places.iter().map(|place| (*by, *place))).collect();
@@ -151,6 +157,7 @@ impl Hunt {
         }
         bring(window, self.session, &|tile| match (&self.of, by) {
             (Of::Agent(agent), _) => tile_of(tile) == Some(*agent),
+            (Of::Noted(note), _) => context::is_noted_by(note, tile),
             (Of::Timeline, _) => sw_timeline_ui::is_timeline(tile),
             (Of::Widget { finder, .. }, By::Itself) => finder.is_built(tile),
             (Of::Widget { finder, .. }, By::Look) => finder.is_only(tile),

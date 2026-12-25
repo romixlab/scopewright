@@ -31,16 +31,16 @@ const RATE: u32 = 100;
 const SECONDS: u32 = 20;
 
 /// A window that shows five lanes whole.
-const TALL: [f32; 2] = [900.0, 900.0];
+pub(crate) const TALL: [f32; 2] = [900.0, 900.0];
 
-const TILE: TileId = TileId(7);
+pub(crate) const TILE: TileId = TileId(7);
 
 /// The program of the agent in [TILE]: it keeps the lines put on its prompt.
 #[derive(Default)]
-struct Prompt(Mutex<Vec<String>>);
+pub(crate) struct Prompt(Mutex<Vec<String>>);
 
 impl Prompt {
-    fn lines(&self) -> Vec<String> {
+    pub(crate) fn lines(&self) -> Vec<String> {
         self.0.lock().expect("no test panicked").clone()
     }
 }
@@ -55,22 +55,25 @@ impl Program for Prompt {
 }
 
 /// A session with one lane per label and an agent called Claude.
-struct Bench {
-    commands: TestSession,
+pub(crate) struct Bench {
+    pub(crate) commands: TestSession,
     /// The lanes' tracks with their labels.
     lanes: Vec<(TrackId, &'static str)>,
-    prompt: Arc<Prompt>,
+    pub(crate) prompt: Arc<Prompt>,
     /// The tile's hold on the agent.
     _shown: Shown,
 }
 
 impl Bench {
-    fn new(labels: &[&'static str]) -> Self {
-        let clock = Arc::new(SteppingClock::new(crate::HELD_AT_NS));
-        let actors = Actors::new(crate::PERSON, Settings::default(), clock.now()).expect("the person joins");
-        let commands = TestSession::new(Arc::new(actors), clock);
-        let lanes = (1..).zip(labels).map(|(nonce, label)| (recorded(&commands, label, nonce), *label)).collect();
+    pub(crate) fn new(labels: &[&'static str]) -> Self {
+        let (commands, lanes) = session(labels);
         Self::over(commands, lanes)
+    }
+
+    /// One lane of a file, whose run is on a tape: a link to a lane alone leads to such a run. Its files lie in `dir`.
+    pub(crate) fn of_file(dir: &std::path::Path) -> Self {
+        let (commands, track) = crate::runs::two_files(dir);
+        Self::over(commands, vec![(track, "Sound first.wav")])
     }
 
     /// An agent called Claude beside `lanes` of the session of `commands`.
@@ -88,7 +91,7 @@ impl Bench {
         Self { commands, lanes, prompt, _shown: shown }
     }
 
-    fn track(&self, lane: usize) -> TrackId {
+    pub(crate) fn track(&self, lane: usize) -> TrackId {
         self.lanes[lane].0
     }
 
@@ -99,6 +102,15 @@ impl Bench {
         lanes.sort_by(|a, b| a.0.total_cmp(&b.0));
         lanes.into_iter().map(|(_, label)| label).collect()
     }
+}
+
+/// A session with one lane per label and no agent, and the lanes' tracks.
+pub(crate) fn session(labels: &[&'static str]) -> (TestSession, Vec<(TrackId, &'static str)>) {
+    let clock = Arc::new(SteppingClock::new(crate::HELD_AT_NS));
+    let actors = Actors::new(crate::PERSON, Settings::default(), clock.now()).expect("the person joins");
+    let commands = TestSession::new(Arc::new(actors), clock);
+    let lanes = (1..).zip(labels).map(|(nonce, label)| (recorded(&commands, label, nonce), *label)).collect();
+    (commands, lanes)
 }
 
 /// Writes a run from session time 0 with one series called `label`: its track.
@@ -192,7 +204,7 @@ fn pair(bench: &Bench, is_tile_first: bool) -> Harness<'static, Pair> {
 }
 
 /// Steps until the timeline drew what the store holds and its lanes stand still.
-fn at_rest<S>(h: &mut Harness<'static, S>, panel: impl Fn(&S) -> &TimelinePanel) {
+pub(crate) fn at_rest<S>(h: &mut Harness<'static, S>, panel: impl Fn(&S) -> &TimelinePanel) {
     for _ in 0..32 {
         h.step();
         if panel(h.state()).settled() {
@@ -254,11 +266,6 @@ fn whole_track(load: &Load) -> TrackId {
     }
 }
 
-/// What the views of `ctx` have selected.
-fn selection(ctx: &egui::Context, bench: &Bench) -> Selection {
-    sw_timeline_ui::view_context(ctx, bench.commands.captures().clock().key()).get().1.selection
-}
-
 #[test]
 fn a_lane_dragged_onto_a_tile_goes_over_and_stands_where_it_was() {
     for is_tile_first in [false, true] {
@@ -292,7 +299,7 @@ fn a_span_dragged_onto_a_tile_goes_over_and_stays_selected() {
         glide(&mut h, at(0.3), at(0.6));
         button(&mut h, at(0.6), (false, Modifiers::NONE));
         at_rest(&mut h, |pair| &pair.panel);
-        let before = selection(&h.ctx, &bench);
+        let before = selection(&h.ctx, &bench.commands);
         let range = before.range().expect("a span is selected");
         drag_onto_tile(&mut h, at(0.45), at(0.55));
 
@@ -303,7 +310,7 @@ fn a_span_dragged_onto_a_tile_goes_over_and_stays_selected() {
             }
             other => panic!("a span on a lane: {other:?}"),
         }
-        assert_eq!(selection(&h.ctx, &bench), before, "tile first: {is_tile_first}");
+        assert_eq!(selection(&h.ctx, &bench.commands), before, "tile first: {is_tile_first}");
     }
 }
 
@@ -370,17 +377,21 @@ fn a_menu_names_the_lanes_from_the_top_and_gives_the_agent_the_keyboard() {
 #[test]
 fn the_menu_of_a_lane_hands_it_over_whole() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    // a link leads to a run of a tape, as a file's is
-    let (commands, track) = crate::runs::two_files(dir.path());
-    let bench = Bench::over(commands, vec![(track, "Sound first.wav")]);
+    let bench = Bench::of_file(dir.path());
     let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
     at_rest(&mut h, |state| &state.panel);
     let head = h.state().panel.head_rect(bench.track(0)).expect("on screen");
     right_click(&mut h, head.center());
-    ask_claude(&mut h, &bench);
+    choose(&mut h, "Ask ⏵");
+    gives(&mut h, &bench, "Claude");
 
     let lines = bench.prompt.lines();
     assert!(matches!(lines.as_slice(), [line] if line.contains(", whole lane")), "{lines:?}");
+}
+
+/// What the views of `ctx` have selected.
+pub(crate) fn selection(ctx: &egui::Context, commands: &TestSession) -> Selection {
+    sw_timeline_ui::view_context(ctx, commands.captures().clock().key()).get().1.selection
 }
 
 /// Selects the span from `start` to `end`, parts of the lanes' width, of every lane and hands it to the agent from the
@@ -389,7 +400,7 @@ fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench, (start, 
     let lane = h.state().panel.lane_rect(bench.track(0)).expect("on screen");
     let at = |part: f32| pos2(lane.left() + lane.width() * part, lane.center().y);
     crate::comments::drag(h, at(start), at(end));
-    let range = selection(&h.ctx, bench).range().expect("a span is selected");
+    let range = selection(&h.ctx, &bench.commands).range().expect("a span is selected");
     assert!(range.start() < range.end(), "a span, no instant: {range:?}");
     let context = sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
     let tracks: Vec<TrackId> = bench.lanes.iter().map(|(track, _)| *track).collect();
@@ -397,14 +408,13 @@ fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench, (start, 
     h.run_steps(2);
     right_click(h, at(f32::midpoint(start, end)));
     assert!(h.query_by_label("Analyse span ⏵").is_some(), "the menu of the selection is open");
-    ask_claude(h, bench);
+    gives(h, bench, "Send to Claude");
 }
 
-/// Chooses the agent under Ask in the menu that is open: it gets a line, and its tile the keyboard.
-fn ask_claude(h: &mut Harness<'static, crate::State>, bench: &Bench) {
-    choose(h, "Ask ⏵");
+/// Chooses the agent's `entry` in the menu that is open: it gets a line, and its tile the keyboard.
+pub(crate) fn gives(h: &mut Harness<'static, crate::State>, bench: &Bench, entry: &str) {
     let before = bench.prompt.lines().len();
-    h.get_by_label("Claude").click();
+    h.get_by_label(entry).click();
     for _ in 0..4 {
         h.step();
         if bench.prompt.lines().len() > before {

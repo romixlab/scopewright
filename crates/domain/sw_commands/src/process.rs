@@ -65,8 +65,12 @@ pub(crate) struct Process {
     pub(crate) scripts: Arc<crate::scripts::Scripting>,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
-    /// The lassos the person drew (AI-34).
-    pub(crate) lassos: Mutex<crate::pictures::Lassos>,
+    /// What the person drew around (PLAT-79).
+    pub(crate) areas: Arc<Mutex<sw_areas::Areas>>,
+    /// The app that shows the report window, once it said so (PLAT-80).
+    pub(crate) report_desk: Mutex<Option<Arc<dyn crate::reports::ReportDesk>>>,
+    /// The reports filled in, and what became of them.
+    pub(crate) drafts: Mutex<crate::reports::Drafts>,
     pub(crate) devices: Devices,
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
@@ -134,7 +138,9 @@ impl Process {
             updater: Mutex::default(),
             scripts: common.scripts.clone(),
             photographer: Mutex::default(),
-            lassos: Mutex::default(),
+            areas: Arc::default(),
+            report_desk: Mutex::default(),
+            drafts: Mutex::default(),
             devices: Devices::default(),
             hub: Mutex::default(),
             demo: Mutex::default(),
@@ -394,8 +400,8 @@ impl Process {
             crate::tabs::end(self, id);
             crate::page_files::forget(self, session);
             locked(&self.links).forget(id);
+            locked(&self.areas).forget(id);
             locked(&self.tiling).forget(id);
-            locked(&self.lassos).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
             self.withdraw_moved();

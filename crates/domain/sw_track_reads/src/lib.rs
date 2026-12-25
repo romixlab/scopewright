@@ -13,6 +13,7 @@ mod live;
 pub mod marks;
 mod samples;
 mod stats;
+mod wait;
 
 use core::ops::Range;
 use std::sync::{Arc, MutexGuard};
@@ -35,6 +36,7 @@ pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
 pub use samples::samples;
 pub use stats::{measure, summary};
+pub use wait::wait_item;
 
 /// What a read answers.
 pub type Reply<T> = Result<T, CallError<CaptureError>>;

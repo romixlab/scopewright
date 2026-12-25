@@ -19,14 +19,14 @@ use std::time::Duration;
 use sw_across::{Across, WindowId, time};
 use sw_api::sw_api_types::{SessionId, TileNumber, TrackId};
 use sw_api::sw_picture_api::PictureError;
-use sw_commands::{Commands, Develop, Framed, Photographer, TileSeen, Wanted};
+use sw_commands::{AreaPictures, Commands, Develop, Framed, Photographer, TileSeen, Wanted};
 use sw_timeline_ui::{Look, Looked, look_at, looked};
-use ve_picture::{Outline, Ticket};
+use ve_picture::{Outline, Shot, Ticket};
 use wire_weaver::call::BoxFuture;
 use ww_si::{Millis, Percent};
 
 use crate::scene::{self, Shown, Tile};
-use develop::{Cut, develop};
+use develop::{Closed, Cut, develop, develop_area};
 
 /// Most asks waiting for a frame.
 const ASKS_MAX: usize = 8;
@@ -40,8 +40,53 @@ const SENT_MAX: Millis<u32> = Millis::new(1_000);
 /// A picture on its way from the app's next frames.
 type Taken = Result<Develop, PictureError>;
 
+/// The pictures of an area on their way: the cutting and packing, for a thread that serves no calls.
+pub(crate) type DevelopArea = Box<dyn FnOnce() -> Result<AreaPictures, PictureError> + Send>;
+
+/// Those from the app's next frames.
+type AreaTaken = Result<DevelopArea, PictureError>;
+
 /// Where a picture goes; a caller gone meanwhile wants none.
-type Answer = oneshot::Sender<Taken>;
+enum Answer {
+    /// The picture of a command.
+    Picture(oneshot::Sender<Taken>),
+    /// The pictures of an area.
+    Area(oneshot::Sender<AreaTaken>),
+}
+
+/// A frame with what to cut out of it.
+struct Exposed {
+    shot: Shot,
+    cut: Cut,
+    looked: Vec<Looked>,
+    title: String,
+    scale: Percent<u8>,
+    closed: Closed,
+}
+
+impl Answer {
+    fn is_canceled(&self) -> bool {
+        match self {
+            Self::Picture(answer) => answer.is_canceled(),
+            Self::Area(answer) => answer.is_canceled(),
+        }
+    }
+
+    /// Hands over the work on `exposed`, or why there is none. An ask that stopped waiting is told nothing.
+    fn send(self, exposed: Result<Exposed, PictureError>) {
+        match self {
+            Self::Picture(answer) => {
+                let work = exposed.map(|of| Box::new(move || develop(&of.shot, &of.cut, of.looked, (of.title, of.scale))) as Develop);
+                let _unheard = answer.send(work);
+            }
+            Self::Area(answer) => {
+                let work = exposed
+                    .map(|of| Box::new(move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale), of.closed)) as DevelopArea);
+                let _unheard = answer.send(work);
+            }
+        }
+    }
+}
 
 /// What the app and its photographer share.
 #[derive(Default)]
@@ -57,7 +102,15 @@ enum Order {
     /// What the session wants.
     Of(Wanted),
     /// What the person drew a lasso around.
-    Lasso((WindowId, Outline)),
+    Lasso(Lasso),
+}
+
+/// What the person drew.
+pub(crate) struct Lasso {
+    pub(crate) window: WindowId,
+    pub(crate) outline: Outline,
+    /// The project its area is of.
+    pub(crate) project: SessionId,
 }
 
 /// Where an order's picture is to be cut out.
@@ -70,6 +123,8 @@ struct Aim {
     lane: Option<(SessionId, TrackId)>,
     title: String,
     scale: Percent<u8>,
+    /// The tiles on it that some agent of its project does not see.
+    closed: Closed,
 }
 
 /// An order for the window that shows what it is of.
@@ -111,24 +166,28 @@ pub(crate) struct Pictures {
 }
 
 impl Pictures {
-    /// The app's side, and the photographer to give the session's commands, which wakes the main window of `cc` at each
-    /// ask.
-    pub(crate) fn new(cc: &ve_native::WindowCx<'_>) -> (Self, Arc<dyn Photographer>) {
+    /// The app's side, and the photographer to give the session's commands, which wakes the main window `ctx` at each
+    /// ask; `state` is the GPU of that window.
+    pub(crate) fn new(ctx: &egui::Context, state: Option<eframe::egui_wgpu::RenderState>) -> (Self, Arc<dyn Photographer>) {
         let shared = Arc::new(Mutex::new(Shared::default()));
-        let photographer = AppPhotographer { shared: Arc::downgrade(&shared), ctx: cc.egui_ctx.clone() };
+        let photographer = AppPhotographer { shared: Arc::downgrade(&shared), ctx: ctx.clone() };
+        #[cfg(target_arch = "wasm32")]
+        let _unused = state;
         let own = Self {
             shared,
             #[cfg(not(target_arch = "wasm32"))]
             alone: alone::Alone::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            state: cc.render_state.clone(),
+            state,
         };
         (own, Arc::new(photographer))
     }
 
-    /// The picture of what `outline`, drawn in `window`, goes around, from the frames to come.
-    pub(crate) fn lasso(&self, ctx: &egui::Context, lasso: (WindowId, Outline)) -> oneshot::Receiver<Taken> {
-        order(&self.shared, ctx, Order::Lasso(lasso))
+    /// The pictures of what `outline`, drawn in `window`, goes around, from the frames to come.
+    pub(crate) fn lasso(&self, ctx: &egui::Context, lasso: Lasso) -> oneshot::Receiver<AreaTaken> {
+        let (answer, answered) = oneshot::channel();
+        order(&self.shared, ctx, (Order::Lasso(lasso), Answer::Area(answer)));
+        answered
     }
 
     /// Answers the asks since the last frame from the windows as last drawn, and sends each picture asked for to the window
@@ -166,9 +225,7 @@ impl Pictures {
                     across.wake_window(window);
                     ctx.request_repaint_after(Duration::from(SENT_MAX));
                 }
-                Err(why) => {
-                    let _unheard = answer.send(Err(why));
-                }
+                Err(why) => answer.send(Err(why)),
             }
         }
     }
@@ -178,9 +235,11 @@ impl Pictures {
     fn set_apart(&mut self, wanted: Vec<(Order, Answer)>) -> Vec<(Order, Answer)> {
         let mut shown = Vec::new();
         for (order, answer) in wanted {
-            match order {
-                Order::Of(wanted) if matches!(wanted.view, Framed::Lane(_) | Framed::Xy(_)) => self.alone.add(wanted, answer),
-                order => shown.push((order, answer)),
+            match (order, answer) {
+                (Order::Of(wanted), Answer::Picture(answer)) if matches!(wanted.view, Framed::Lane(_) | Framed::Xy(_)) => {
+                    self.alone.add(wanted, answer);
+                }
+                on_screen => shown.push(on_screen),
             }
         }
         shown
@@ -197,7 +256,7 @@ impl Pictures {
         let over = time(ctx) - Duration::from(SENT_MAX).as_secs_f64();
         let late: Vec<Sent> = Across::of(ctx).with(|Post(post)| post.extract_if(.., |sent| sent.at <= over).collect());
         for sent in late {
-            let _unheard = sent.answer.send(Err(PictureError::Hidden));
+            sent.answer.send(Err(PictureError::Hidden));
         }
     }
 }
@@ -242,14 +301,14 @@ impl Here<'_> {
                 return None;
             }
             Err(why) => {
-                let _unheard = sent.answer.send(Err(why));
+                sent.answer.send(Err(why));
                 return None;
             }
         };
         let ticket = match ve_picture::take(self.ctx, aim.viewport) {
             Ok(ticket) => ticket,
             Err(why) => {
-                let _unheard = sent.answer.send(Err(develop::why(why)));
+                sent.answer.send(Err(develop::why(why)));
                 return None;
             }
         };
@@ -266,17 +325,24 @@ impl Here<'_> {
         let Taking { sent, aim, look, .. } = taking;
         let seen = looked(self.ctx, look);
         let now = self.scene.aim(&sent.order);
-        let developed = match shot.map_err(develop::why).and_then(|shot| Ok((shot, now?))) {
+        let exposed = match shot.map_err(develop::why).and_then(|shot| Ok((shot, now?))) {
             // between the ask and the pixels it stood still: they show it and nothing else
-            Ok((shot, now)) if aim.stayed(&now) => aim.narrowed(&seen).map(|(cut, title)| {
-                let scale = aim.scale;
-                Box::new(move || develop(&shot, &cut, seen, (title, scale))) as Develop
-            }),
+            Ok((shot, now)) if aim.stayed(&now) => {
+                aim.narrowed(&seen).map(|(cut, title)| Exposed {
+                    shot,
+                    cut,
+                    looked: seen,
+                    title,
+                    scale: aim.scale,
+                    // where they were at the ask and where they are now: the pixels are of a frame between
+                    closed: aim.closed.and(now.closed),
+                })
+            }
             Ok(_) if sent.tries < TRIES_MAX => return self.start(Sent { tries: sent.tries + 1, ..sent }),
             Ok(_) => Err(PictureError::Late),
             Err(why) => Err(why),
         };
-        let _unheard = sent.answer.send(developed);
+        sent.answer.send(exposed);
         None
     }
 }
@@ -290,8 +356,9 @@ impl Scene<'_> {
     /// Where `order` is now, when the one who asks may see it.
     fn aim(&self, order: &Order) -> Result<Aim, PictureError> {
         match order {
-            Order::Lasso((window, outline)) => {
-                let under = self.windows.iter().find(|shown| shown.id == *window).and_then(|shown| shown.under(outline));
+            Order::Lasso(Lasso { window, outline, project }) => {
+                let shown = self.windows.iter().find(|shown| shown.id == *window);
+                let under = shown.and_then(|shown| shown.under(outline));
                 Ok(Aim {
                     window: *window,
                     viewport: outline.window,
@@ -299,6 +366,7 @@ impl Scene<'_> {
                     lane: None,
                     title: under.map_or("Window", |tile| &tile.seen.title).to_owned(),
                     scale: Percent::new(100),
+                    closed: shown.map(|shown| Closed::on(shown, outline, *project)).unwrap_or_default(),
                 })
             }
             Order::Of(wanted) => match &wanted.view {
@@ -321,6 +389,7 @@ impl Scene<'_> {
             lane: None,
             title: "Window".to_owned(),
             scale: wanted.scale,
+            closed: Closed::default(),
         })
     }
 
@@ -363,6 +432,7 @@ fn aim_at(shown: &Shown, tile: &Tile, wanted: &Wanted) -> Result<Aim, PictureErr
         lane: None,
         title: tile.seen.title.clone(),
         scale: wanted.scale,
+        closed: Closed::default(),
     })
 }
 
@@ -404,9 +474,8 @@ impl Aim {
     }
 }
 
-/// Puts `wanted` among the pictures of `shared` and wakes `ctx` for it.
-fn order(shared: &Mutex<Shared>, ctx: &egui::Context, wanted: Order) -> oneshot::Receiver<Taken> {
-    let (answer, answered) = oneshot::channel();
+/// Puts `wanted`, whose picture goes to `answer`, among the pictures of `shared` and wakes `ctx` for it.
+fn order(shared: &Mutex<Shared>, ctx: &egui::Context, (wanted, answer): (Order, Answer)) {
     let refused = match shared.lock() {
         Ok(mut shared) if shared.wanted.len() < ASKS_MAX => {
             shared.wanted.push((wanted, answer));
@@ -415,10 +484,9 @@ fn order(shared: &Mutex<Shared>, ctx: &egui::Context, wanted: Order) -> oneshot:
         Ok(_) | Err(_) => Some(answer),
     };
     if let Some(answer) = refused {
-        let _unheard = answer.send(Err(PictureError::Busy));
+        answer.send(Err(PictureError::Busy));
     }
     ctx.request_repaint();
-    answered
 }
 
 /// The session's side: the `picture` commands reach the app's windows through it.
@@ -441,7 +509,11 @@ impl Photographer for AppPhotographer {
     }
 
     fn photograph(&self, wanted: Wanted) -> BoxFuture<'static, Taken> {
-        let answered = self.shared.upgrade().map(|shared| order(&shared, &self.ctx, Order::Of(wanted)));
+        let answered = self.shared.upgrade().map(|shared| {
+            let (answer, answered) = oneshot::channel();
+            order(&shared, &self.ctx, (Order::Of(wanted), Answer::Picture(answer)));
+            answered
+        });
         Box::pin(async move {
             match answered {
                 // the app went away with the ask

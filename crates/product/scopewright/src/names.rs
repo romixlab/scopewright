@@ -11,3 +11,9 @@ pub const APP_USER_MODEL_ID: &str = "VHRD.Scopewright";
 
 /// Name shown in the title bar and the launcher.
 pub const DISPLAY_NAME: &str = "Scopewright";
+
+/// The version, commit and time of this build, for `--version` and the top bar's badge.
+#[must_use]
+pub fn build_info() -> ve_basics::BuildInfo {
+    ve_basics::build_info!()
+}

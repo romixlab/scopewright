@@ -78,6 +78,15 @@ impl FaceError {
         Self::Model(what.into())
     }
 
+    /// Whether it looks like a fault of the app itself, not of the call: an answer that broke its own contract.
+    pub(crate) fn is_fault(&self) -> bool {
+        match self {
+            Self::Call(error) => matches!(error.kind(), wire_weaver::call::ErrorKind::Internal),
+            Self::Schema(_) | Self::Model(_) => true,
+            _ => false,
+        }
+    }
+
     /// Whether its text may hold what a device, a file or a script wrote. The others are the face's own words, which
     /// tell the agent what to do instead.
     pub(crate) fn is_data(&self) -> bool {

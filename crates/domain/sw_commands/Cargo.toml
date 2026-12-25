@@ -78,6 +78,10 @@ sw_tiling = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
+# the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
+sw_areas = { workspace = true }
+sw_areas_api = { workspace = true, features = ["local"] }
+sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
 sw_script = { workspace = true }
@@ -87,8 +91,6 @@ sw_view_api = { workspace = true, features = ["local"] }
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true }
-# the units of the tracks a caller makes, and the quantities appended to them (SCR-1)
-ww_quantity = { workspace = true }
 # feature expr: a refusal of a device's API as text on the Who track
 ww_self = { workspace = true, features = ["std", "expr"] }
 ww_si = { workspace = true, features = ["std"] }
@@ -125,6 +127,8 @@ eventfull_audio_in = { workspace = true, features = ["fakes"] }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
+# the picture of an area, drawn by a test (TL-364)
+png = { workspace = true }
 # the names of what a dongle is set to
 portwright_api = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true, features = ["test-support"] }
@@ -143,6 +147,7 @@ sw_track_reads = { workspace = true, features = ["test-support"] }
 sw_tree = { workspace = true }
 tempfile = { workspace = true }
 ww_gpio = { workspace = true, features = ["std"] }
+ww_quantity = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]

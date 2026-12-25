@@ -10,6 +10,7 @@ use sw_api::sw_api_types::ww_si::{Count, Fixed, Nanos};
 use sw_api::sw_api_types::{ItemRef, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef, ViewStateOwned};
 use sw_api::sw_capture_api::Capture as _;
 use sw_api::sw_view_api::{LinkId, View as _};
+use sw_areas_ui::comment::followed;
 use sw_timeline_ui::{Puck, TimelinePanel, give_puck};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -101,6 +102,30 @@ fn a_range_shown_again_brings_the_timeline_back_after_the_person_moved_it() {
 
     show(&bench, &mut h, asked);
     assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
+}
+
+/// A comment on an area proposes the time from it: the shared view hears nothing while the timeline follows (TL-364).
+#[test]
+fn a_timeline_that_follows_a_recording_tells_where_it_stands() {
+    let bench = Bench::new();
+    let mut h = harness(bench.commands.clone());
+    settle(&mut h);
+    let session = bench.commands.focused();
+    assert_eq!(followed(&h.ctx, session), None, "at rest the shared view knows");
+    let run = bench.record(&["plug.current"]);
+    bench.send(run, 60_000_000_000, |pw0| pw0.plug().measure(Fixed::new(250)));
+    h.run_steps(REST_STEPS);
+    let now = followed(&h.ctx, session).expect("it follows").visible;
+    #[expect(clippy::cast_precision_loss, reason = "a time of seconds")]
+    let middle = (now.start.raw() + now.end.raw()) as f64 / 2e9;
+    assert!((middle - window(&h).0).abs() < 0.01, "the window on screen: {middle}");
+    assert_ne!(view(&bench).visible.range, now, "the shared view is still where the timeline was before");
+
+    let served = bench.commands.clone().served();
+    bench.run(served.capture().stop(&CallContext::local(), None)).expect("stopped");
+    settle(&mut h);
+    h.run_steps(REST_STEPS);
+    assert_eq!(followed(&h.ctx, session), None);
 }
 
 /// On another page, or in a window on another workspace, only the timeline's logic runs: what an agent asks of it there

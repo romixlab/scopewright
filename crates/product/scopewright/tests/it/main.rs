@@ -49,6 +49,7 @@ mod quitting;
 mod record_panel;
 pub(crate) mod recover;
 mod replaced;
+mod report;
 mod reveal;
 mod script_cli;
 mod scripts_run;

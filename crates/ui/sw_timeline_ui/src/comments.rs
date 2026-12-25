@@ -10,11 +10,14 @@ use eventfull_view::edit::EditError;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_api::sw_api_types::eventfull_core::{AnchorOwned, CommentOwned, ThreadState};
-use sw_api::sw_api_types::ww_si::Index;
+use sw_api::sw_api_types::eventfull_core::{AnchorOwned, CommentOwned, DrawingOwned, OnOwned, Place, ShapeOwned, ThreadState};
 use sw_api::sw_api_types::ww_si::units::Item;
-use sw_api::sw_api_types::{ActorId, EntryRef, TargetOwned};
+use sw_api::sw_api_types::ww_si::{Index, Nanos};
+use sw_api::sw_api_types::{
+    ActorId, EntryRef, SHAPE_PIECES_MAX, SHAPE_POINTS_MAX, SessionTime, ShapePieceOwned, TargetOwned, TimeRange, TrackId,
+};
 use sw_api::sw_session_api::{COMMENT_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX};
+use sw_capture::Tick;
 use sw_capture::eventfull_store::{Refused, Store, StoreError};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
@@ -26,8 +29,9 @@ pub(crate) const WAITING_MAX: usize = 16;
 /// Why an anchor is not sent: the command API names times on the session's clock and what the session holds.
 const NOT_NAMED: &str = "only what the session's commands name is sent: its tracks, items, times and comments";
 /// Why a comment on a drawn shape is not sent.
-// TODO(TL-12): send a drawn shape's outline with its comment.
-const NO_DRAWINGS: &str = "a comment on a drawn shape is not sent yet: select a range or items";
+const NO_LANE: &str = "the shape crosses a lane whose data is on no tape, or covers no time there: draw it on recorded lanes";
+/// Why a comment on a shape of many pieces or items is not sent.
+const TOO_WIDE: &str = "the shape crosses too many lanes or covers too many items: draw a smaller one";
 /// Why a change waits no longer.
 const TOO_MANY: &str = "too many comment changes wait to be sent: try again in a moment";
 /// Why a text is not sent.
@@ -43,6 +47,9 @@ type Text = MaxLen<String, COMMENT_MAX>;
 type Tags = MaxLen<Vec<MaxLen<String, TAG_MAX>>, TAGS_MAX>;
 /// A thread's targets as a command takes them.
 type Targets = MaxLen<Vec<TargetOwned>, TARGETS_MAX>;
+
+/// The pieces of a drawn shape, each with its lane and its time.
+type Drawings = Vec<(AnchorOwned, DrawingOwned)>;
 
 /// One change of the lane, as a command of the session takes it.
 #[derive(Debug, Clone, PartialEq)]
@@ -116,8 +123,7 @@ impl Outbox {
     /// The command of `write`.
     fn call_of(&self, write: CommentWrite) -> Result<Call, CommentError> {
         match write {
-            CommentWrite::Post { drawings, .. } if !drawings.is_empty() => Err(vetoed(NO_DRAWINGS)),
-            CommentWrite::Post { anchors, comment, .. } => self.post(&anchors, comment),
+            CommentWrite::Post { anchors, comment, drawings } => self.post((&anchors, drawings), comment),
             CommentWrite::Reply { root, comment } => Ok(Call::Reply { root, text: text(comment.text)?, state: comment.state }),
             CommentWrite::Edit { post, comment } => edit(&post, comment),
             CommentWrite::Attach { root, more } => self.attach(&root, &more),
@@ -125,13 +131,14 @@ impl Outbox {
         }
     }
 
-    /// A new thread on `anchors` that says `comment`.
-    fn post(&self, anchors: &[AnchorOwned], comment: CommentOwned) -> Result<Call, CommentError> {
-        Ok(Call::Post {
-            targets: self.targets(anchors)?,
-            text: text(comment.text)?,
-            tags: tags(comment.tags)?,
-        })
+    /// A new thread on `anchors` that says `comment`, with the pieces of the shape selected, if one was drawn.
+    fn post(&self, (anchors, drawings): (&[AnchorOwned], Drawings), comment: CommentOwned) -> Result<Call, CommentError> {
+        let targets = if drawings.is_empty() {
+            self.targets(anchors)?
+        } else {
+            self.shape_targets(anchors, drawings)?
+        };
+        Ok(Call::Post { targets, text: text(comment.text)?, tags: tags(comment.tags)? })
     }
 
     /// The anchors `more` added to the thread of `root` as read.
@@ -141,6 +148,36 @@ impl Outbox {
             read_at: root.version.0,
             targets: self.targets(more)?,
         })
+    }
+
+    /// The shape of `drawings` as a target and after it those of `anchors` it does not say: the items it covers, while
+    /// there is room for them ([beside_pieces]). Its pieces name the lanes and their time.
+    fn shape_targets(&self, anchors: &[AnchorOwned], drawings: Drawings) -> Result<Targets, CommentError> {
+        if drawings.len() > SHAPE_PIECES_MAX {
+            return Err(vetoed(TOO_WIDE));
+        }
+        let pieces: Option<Vec<_>> = thinned(drawings).into_iter().map(|piece| self.piece(piece)).collect();
+        let pieces = pieces.ok_or_else(|| vetoed(NO_LANE))?;
+        let lanes: Vec<TrackId> = pieces.iter().map(|piece| piece.track.track).collect();
+        let items = beside_pieces(anchors, &lanes).ok_or_else(|| vetoed(TOO_WIDE))?;
+        let mut targets = vec![TargetOwned::Shape(MaxLen::new(pieces).map_err(|_| vetoed(TOO_WIDE))?)];
+        targets.extend(self.targets(&items)?.into_inner());
+        MaxLen::new(targets).map_err(|_| vetoed(TOO_WIDE))
+    }
+
+    /// A piece of a drawn shape on its lane; `None` off the session's clock, on a lane no tape holds, or at an instant.
+    fn piece(&self, (anchor, drawing): (AnchorOwned, DrawingOwned)) -> Option<ShapePieceOwned> {
+        let Place::Span(span) = anchor.place else { return None };
+        let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
+        let range = TimeRange::new(at(span.start()), at(span.end())).ok().filter(|range| range.start < range.end)?;
+        if anchor.clock != self.commands.captures().clock().key() {
+            return None;
+        }
+        let track = match self.commands.targets_of(core::slice::from_ref(&anchor)).into_iter().next()?? {
+            TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => track,
+            _ => return None,
+        };
+        Some(ShapePieceOwned { track, range, shape: drawing.shape, values: drawing.values })
     }
 
     /// `anchors` as the targets of the command API; refused when one is off the session's clock or names what the
@@ -153,6 +190,46 @@ impl Outbox {
         let targets: Option<Vec<_>> = self.commands.targets_of(anchors).into_iter().collect();
         let targets = targets.filter(|targets| targets.len() == anchors.len()).ok_or_else(|| vetoed(NOT_NAMED))?;
         MaxLen::new(targets).map_err(|_| vetoed(NOT_NAMED))
+    }
+}
+
+/// `drawings`, at most [SHAPE_PIECES_MAX], with at most [SHAPE_POINTS_MAX] points together: a long line crossing lanes has
+/// more, since each edge it crosses adds some. The longest outlines let go of points evenly along them, never an end.
+fn thinned(mut drawings: Drawings) -> Drawings {
+    loop {
+        let points: usize = drawings.iter().map(|(_, drawing)| points_of(&drawing.shape)).sum();
+        let excess = points.saturating_sub(SHAPE_POINTS_MAX);
+        let longest = drawings.iter_mut().max_by_key(|(_, drawing)| points_of(&drawing.shape));
+        let Some((_, DrawingOwned { shape: ShapeOwned::Stroke(line) | ShapeOwned::Lasso(line), .. })) = longest else {
+            return drawings;
+        };
+        // over the limit, the longest of so few pieces has more than 16 points, so half of them still make a shape
+        let kept = line.len().saturating_sub(excess).max(line.len().div_ceil(2));
+        if excess == 0 || kept < 2 || kept == line.len() {
+            return drawings;
+        }
+        let last = line.len() - 1;
+        *line = (0..kept).filter_map(|k| line.get(k * last / (kept - 1)).copied()).collect();
+    }
+}
+
+/// Those of `anchors` a comment names beside a shape with a piece on each of `lanes`: the items, since the pieces are the
+/// stretches of the tracks. Each piece is a target of the session's too, so with too many of both the items on the lanes
+/// of the pieces go, whose stretches cover them; `None` when that is not enough.
+fn beside_pieces(anchors: &[AnchorOwned], lanes: &[TrackId]) -> Option<Vec<AnchorOwned>> {
+    let room = TARGETS_MAX.checked_sub(lanes.len())?;
+    let mut items: Vec<_> = anchors.iter().filter(|anchor| !matches!(anchor.on, OnOwned::Track(_))).cloned().collect();
+    if items.len() > room {
+        items.retain(|anchor| anchor.on.track().is_none_or(|track| !lanes.contains(&track)));
+    }
+    (items.len() <= room).then_some(items)
+}
+
+/// How many points `shape` is told by.
+fn points_of(shape: &ShapeOwned) -> usize {
+    match shape {
+        ShapeOwned::Stroke(points) | ShapeOwned::Lasso(points) => points.len(),
+        _ => 2,
     }
 }
 
@@ -276,5 +353,77 @@ fn send(api: sw_api::Caller, call: Call) -> impl Future<Output = Result<(), Fail
             Call::Redo => session.history().redo(&cx).await,
         };
         done.map_err(Failed::from)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Drawings, beside_pieces, points_of, thinned};
+    use sw_api::sw_api_types::eventfull_core::{AnchorOwned, DrawOn, DrawingOwned, ItemRef, OnOwned, Place, Point, ShapeOwned};
+    use sw_api::sw_api_types::{RunId, SHAPE_PIECES_MAX, SHAPE_POINTS_MAX, TrackId};
+    use sw_api::sw_session_api::TARGETS_MAX;
+    use sw_capture::{ClockKey, Tick, TickSpan};
+
+    const RUN: RunId = RunId { record: [1; 16], nonce: 0 };
+
+    fn anchor(on: OnOwned) -> AnchorOwned {
+        let span = TickSpan::new(Tick(0), Tick(10)).expect("in order");
+        AnchorOwned { clock: ClockKey(0), place: Place::Span(span), on }
+    }
+
+    /// The item `ordinal` of the lane of `track`.
+    fn item(track: TrackId, ordinal: u64) -> AnchorOwned {
+        let first = ItemRef { run: RUN, track, ordinal };
+        anchor(OnOwned::Items { first, count: 1, field: String::new() })
+    }
+
+    /// One lasso of as many points as each of `lens` says, numbered along it.
+    fn lassos(lens: &[u16]) -> Drawings {
+        let lasso = |len: &u16| {
+            let shape = ShapeOwned::Lasso((0..*len).map(|k| Point { x: k, y: 0 }).collect());
+            let drawing = DrawingOwned { on: DrawOn::Row, shape, colour: None, width: 1, values: None };
+            (anchor(OnOwned::Track(TrackId(1))), drawing)
+        };
+        lens.iter().map(lasso).collect()
+    }
+
+    fn points(drawings: &Drawings) -> usize {
+        drawings.iter().map(|(_, drawing)| points_of(&drawing.shape)).sum()
+    }
+
+    #[test]
+    fn an_outline_at_the_limit_stays_as_drawn() {
+        let drawn = lassos(&[1000, 24]);
+        assert_eq!(thinned(drawn.clone()), drawn);
+    }
+
+    #[test]
+    fn outlines_past_the_limit_lose_points_but_not_their_ends() {
+        for lens in [&[1024, 5][..], &[700, 700], &[5000], &[60; SHAPE_PIECES_MAX]] {
+            let sent = thinned(lassos(lens));
+            assert!(points(&sent) <= SHAPE_POINTS_MAX, "{} of {lens:?}", points(&sent));
+            for ((_, drawing), len) in sent.iter().zip(lens) {
+                let ShapeOwned::Lasso(line) = &drawing.shape else {
+                    panic!("still a lasso: {drawing:?}")
+                };
+                assert!(line.len() >= 3, "still closed: {line:?}");
+                let ends = [line.first(), line.last()].map(|end| end.map(|end| end.x));
+                assert_eq!(ends, [Some(0), Some(len - 1)]);
+                assert!(line.is_sorted_by(|a, b| a.x < b.x), "in order, each once");
+            }
+        }
+        assert_eq!(points(&thinned(lassos(&[1024, 5]))), SHAPE_POINTS_MAX, "no more than it must");
+    }
+
+    #[test]
+    fn items_stay_beside_the_pieces_while_there_is_room() {
+        let (lane, other) = (TrackId(1), TrackId(2));
+        let anchors = [anchor(OnOwned::Track(lane)), item(lane, 3), item(other, 4)];
+        let both = Some(vec![item(lane, 3), item(other, 4)]);
+        assert_eq!(beside_pieces(&anchors, &[lane]), both, "the piece names the track");
+        assert_eq!(beside_pieces(&anchors, &[lane; TARGETS_MAX - 2]), both, "at the limit");
+        let one = Some(vec![item(other, 4)]);
+        assert_eq!(beside_pieces(&anchors, &[lane; TARGETS_MAX - 1]), one, "the piece covers the items on its lane");
+        assert_eq!(beside_pieces(&anchors, &[lane; TARGETS_MAX]), None, "no room for the other");
     }
 }

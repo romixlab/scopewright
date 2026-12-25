@@ -5,24 +5,17 @@
 //! is of: an agent sees the tiles of its own project and its own terminal. `window` and `private_tile` show the rest,
 //! once the gate let them pass. No picture goes into a log, and none to disk but the file a call of `save` names.
 
-mod lassos;
-
-pub(crate) use lassos::Lassos;
-pub use lassos::{LASSO_BYTES_MAX, LASSOS_MAX};
-
 use crate::Commands;
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::{
-    ActorKind, LassoId, LookupError, PictureAboutOwned, SessionId, SessionSpan, TILE_TITLE_MAX, TargetOwned, TileNumber, TrackId,
-};
+use sw_api_types::{ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
+use sw_areas::Seen;
 use sw_picture_api::{
     LanePicture, PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILES_MAX, TileInfoOwned, XyPicture,
 };
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_tiling::{TileSeen, Viewer};
-use sw_view_api::LinkId;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -122,7 +115,7 @@ impl<'a> PictureArea<'a> {
     }
 
     /// The caller, as one who asked nobody.
-    fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
+    pub(crate) fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
         viewer(self.process, cx)
     }
 
@@ -150,7 +143,7 @@ impl<'a> PictureArea<'a> {
     /// The picture of `what` for the caller, without asking anyone.
     async fn taken(&self, cx: &CallContext, what: Subject, scale: Percent<u8>) -> Reply<PictureOwned> {
         let view = match what {
-            Subject::Lasso(link) => return self.lasso(cx, link),
+            Subject::Area(area) => return self.area(cx, area),
             Subject::Track(track) => Framed::Track(track),
             Subject::Tile(tile) => Framed::Tile { tile, title: None },
             Subject::Lane(lane) => {
@@ -178,25 +171,31 @@ impl<'a> PictureArea<'a> {
         tracks.iter().all(known).then_some(()).ok_or(CallError::Api(PictureError::Lookup { lookup }))
     }
 
-    /// The kept picture of the lasso `link` leads to.
-    fn lasso(&self, cx: &CallContext, link: LinkId) -> Reply<PictureOwned> {
-        let refused = CallError::Api(PictureError::NotYourLasso);
-        let session = self.process.session(cx).id;
-        let Some(TargetOwned::Lasso(id)) = crate::links::target_of(self.process, session, link) else {
-            return Err(refused);
-        };
+    /// The kept picture of `area`, when the caller may see it.
+    fn area(&self, cx: &CallContext, area: AreaId) -> Reply<PictureOwned> {
         let viewer = self.viewer(cx)?;
-        let picture = locked(&self.process.lassos).seen(id, &viewer);
-        match picture {
-            Some(picture) => picture.map(|picture| (*picture).clone()).ok_or(refused),
-            None => Err(CallError::Api(PictureError::Gone)),
+        let seen = locked(&self.process.areas).seen(area, &viewer);
+        match seen {
+            Seen::Open(kept) => Ok((*kept.picture).clone()),
+            Seen::Refused => Err(CallError::Api(PictureError::NotYourArea)),
+            Seen::Gone => Err(CallError::Api(PictureError::Gone)),
         }
     }
 
-    /// What lay under `lasso`, when it was given to the caller.
-    pub(crate) fn about(&self, cx: &CallContext, lasso: LassoId) -> Result<Option<PictureAboutOwned>, Error> {
+    /// What lay under `area`, when it was given to the caller.
+    pub(crate) fn about(&self, cx: &CallContext, area: AreaId) -> Result<Option<AreaOwned>, Error> {
         let viewer = self.viewer(cx)?;
-        Ok(locked(&self.process.lassos).about(lasso, &viewer))
+        Ok(match locked(&self.process.areas).seen(area, &viewer) {
+            Seen::Open(kept) => Some(kept.area.clone()),
+            Seen::Refused | Seen::Gone => None,
+        })
+    }
+
+    /// The open tiles, as the app has them.
+    pub(crate) async fn tiles_seen(&self) -> Result<Vec<TileSeen>, Error> {
+        let photographer = locked(&self.process.photographer).clone().ok_or_else(|| Error::unavailable(NO_APP))?;
+        let seen = self.waited(photographer.tiles()).await.flatten();
+        seen.ok_or_else(|| Error::unavailable(PictureError::Late.to_string()))
     }
 
     /// The file the caller may write a picture to.

@@ -103,7 +103,7 @@ pub fn actions() -> [Action; 5] {
             .group("File")
             .order(10)
             .keys(&["Ctrl+O"])
-            .help("Open a project (.wwt) as the session: pick it in a dialog"),
+            .help("Open a project (.wwt) as the session, or look at a saved bug report (.zip): pick it in a dialog"),
         Action::new(IMPORT_AUDIO, "Audio…")
             .group("File/Import")
             .order(11)
@@ -158,6 +158,15 @@ pub trait Picker: Send + Sync {
     /// Why the dialog did not open, in words.
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>>;
 
+    /// Asks for the file to save a bug report to, as [Self::save] does for a project (PLAT-80).
+    ///
+    /// # Errors
+    ///
+    /// Why the dialog did not open, in words.
+    fn save_report(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        self.save(suggested)
+    }
+
     /// How a save reaches the person's files: where it is a download there is no dialog, and [Self::save] is not asked.
     fn saves(&self) -> Saves {
         Saves::Disk
@@ -198,6 +207,8 @@ pub struct Files {
     imports: u32,
     /// The runs of files File, Import read since the last [Files::take_imported], at most [reads::READS_MAX].
     imported: Vec<RunId>,
+    /// The bug reports picked or dropped since the last [Files::take_reports].
+    reports: Vec<PathBuf>,
     notices: Vec<Notice>,
 }
 
@@ -218,6 +229,7 @@ impl Files {
             import: None,
             imports: 0,
             imported: Vec::new(),
+            reports: Vec::new(),
             notices: Vec::new(),
         }
     }
@@ -381,6 +393,11 @@ impl Files {
         std::mem::take(&mut self.imported)
     }
 
+    /// The saved bug reports picked in File, Open or dropped since the last call: the app shows them (PLAT-80).
+    pub fn take_reports(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.reports)
+    }
+
     /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
     pub fn answer(&mut self, clicked: &str) -> bool {
         if self.offer.as_ref().is_some_and(|offer| offer.kept(clicked)) {
@@ -411,6 +428,7 @@ impl Files {
         };
         match done {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Report(file) => self.reports.push(file),
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
             Done::Anchored { result, how, files } => self.anchored(result, how, files),
             Done::Opened { file, how, origin, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, origin), opened)),

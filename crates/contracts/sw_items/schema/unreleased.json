@@ -85,6 +85,12 @@
       "value": {
         "$ref": "#/$defs/ExportSettings"
       }
+    },
+    "sw_items::area_note::AreaNote": {
+      "description": "What a comment on an area of a window is about. A user item, the child of the comment, with a PNG as its only attachment.",
+      "value": {
+        "$ref": "#/$defs/AreaNote"
+      }
     }
   },
   "$defs": {
@@ -2922,6 +2928,143 @@
       "additionalProperties": false,
       "description": "How 0.36 kept what a project's exports are like; nothing writes or reads it any more. Since w1.16.",
       "title": "ExportSettings"
+    },
+    "AreaNote": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The kind of the tile the area was drawn on; empty for the window itself. At most 64 bytes of UTF-8."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What the tile was headed. At most 256 bytes of UTF-8."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/AreaSource"
+            }
+          ],
+          "description": "What the tile showed, to open it again."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 16384,
+          "description": "What lay under the area, as text; cut to its limit. At most 16384 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "source",
+        "context"
+      ],
+      "additionalProperties": false,
+      "description": "What a comment on an area is about. Since w1.17.",
+      "title": "AreaNote"
+    },
+    "AreaSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Device": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The device's role. At most 64 bytes of UTF-8."
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The path in the device's API. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "role",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Device"
+          ],
+          "additionalProperties": false,
+          "description": "A source of a device."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Track": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+                  "description": "Its run."
+                },
+                "track": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+                  "description": "The track in it."
+                }
+              },
+              "required": [
+                "run",
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Track"
+          ],
+          "additionalProperties": false,
+          "description": "A track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Pair": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+                  "description": "Their run."
+                },
+                "x": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+                  "description": "The track across."
+                },
+                "y": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+                  "description": "The track up."
+                }
+              },
+              "required": [
+                "run",
+                "x",
+                "y"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Pair"
+          ],
+          "additionalProperties": false,
+          "description": "Two series tracks of one run, one against the other."
+        }
+      ],
+      "description": "What a tile showed. Since w1.17.",
+      "title": "AreaSource"
     }
   }
 }

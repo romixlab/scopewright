@@ -273,7 +273,7 @@ impl Layout {
 
     /// What it was computed from and with.
     fn computed(&self, captures: &Captures) -> Result<Vec<FactOwned>, OpenError> {
-        let Some((input, settings)) = sw_jobs::spectrogram::computed(captures.store(), self.run()?.id) else {
+        let Some((input, settings)) = sw_jobs::spectrogram_computed(captures.store(), self.run()?.id) else {
             return Ok(Vec::new());
         };
         let samples = |name: &str, count: u32| FactOwned {

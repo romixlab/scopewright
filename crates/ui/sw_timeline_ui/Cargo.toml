@@ -30,6 +30,10 @@ sw_jobs = { workspace = true }
 # the agents a stretch or a lane is handed to (AI-29)
 sw_agent = { workspace = true }
 sw_commands = { workspace = true }
+# what a drawing offers, and the tools of the window (PLAT-79)
+sw_areas_ui = { workspace = true }
+# what a drawing goes around, and what each tile tells of itself (PLAT-79, AI-37)
+ve_picture = { workspace = true }
 # the start page's demo loop and its store (PLAT-56)
 sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)

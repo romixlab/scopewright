@@ -2,7 +2,9 @@
 
 use ww_api::prelude::*;
 
-use crate::picture::LassoId;
+#[cfg(feature = "std")]
+use crate::area::ShapePieceOwned;
+use crate::area::{AreaId, SHAPE_PIECES_MAX, ShapePiece};
 use crate::time::{SessionTime, TimeRange};
 
 use eventfull_core::{EntryRef, ItemRef, RunId, TrackId};
@@ -155,8 +157,16 @@ pub enum Target<'i> {
         /// The stretch.
         range: TimeRange,
     },
-    /// What the person drew a lasso around; the app alone makes such a target.
-    Lasso(LassoId),
+    /// What the person drew around in a window (PLAT-79); the app alone numbers areas. A comment on one names the time
+    /// it is about (TL-364), a link needs none.
+    Area {
+        /// The area.
+        area: AreaId,
+        /// The time it is about.
+        at: Option<SessionTime>,
+    },
+    /// A shape on the lanes of a timeline (TL-12), a piece for each lane it crosses, at least one.
+    Shape(MaxLen<RefVec<'i, ShapePiece<'i>>, SHAPE_PIECES_MAX>),
 }
 
 #[cfg(test)]

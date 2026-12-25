@@ -50,6 +50,12 @@ sw_can_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
 sw_commands = { workspace = true }
 sw_script_ui = { workspace = true }
+# the tools, the menu and the comment of what the person draws around (PLAT-79)
+sw_areas_ui = { workspace = true }
+# the parts of a bug report about the app, and its window (PLAT-80)
+sw_report = { workspace = true }
+ve_report = { workspace = true }
+ve_report_ui = { workspace = true }
 # the sessions a project window shows, and the caller each window calls as (PLAT-8)
 sw_api = { workspace = true, features = ["local"] }
 # a layout's arrangement of the project windows (PLAT-9); in tests, the answers of `config show --json` and
@@ -169,6 +175,8 @@ eventfull_audio_alsa = { workspace = true }
 # The 3D mouse through spacenavd's Unix socket (TL-247): no socket, no client, on Windows and the web
 [target.'cfg(unix)'.dependencies]
 ve_spacemouse = { workspace = true }
+# the PC's name, which no bug report shows (PLAT-80)
+rustix = { workspace = true }
 # SIGTERM closes the open projects (PLAT-8)
 signal-hook = { workspace = true }
 

@@ -233,7 +233,7 @@ fn start_of(commands: &Commands, (session, target): (SessionId, &TargetOwned)) -
         TargetOwned::Time(at) => *at,
         TargetOwned::Range(range) | TargetOwned::Stretch { range, .. } => range.start,
         TargetOwned::Track(_) | TargetOwned::Source(_) | TargetOwned::Unknown(_) => return None,
-        TargetOwned::Item(_) | TargetOwned::Items { .. } | TargetOwned::Entry(_) | TargetOwned::Lasso(_) => {
+        TargetOwned::Item(_) | TargetOwned::Items { .. } | TargetOwned::Entry(_) | TargetOwned::Area { .. } | TargetOwned::Shape(_) => {
             commands.place_known(session, target)?.0.start
         }
     };

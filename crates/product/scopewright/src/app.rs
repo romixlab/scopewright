@@ -6,13 +6,14 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
+mod areas;
 mod asked;
 mod closed;
-mod lassoed;
 mod opened;
 mod paged;
 mod placing;
 mod quit;
+mod reported;
 mod scripted;
 mod start;
 #[cfg(not(target_arch = "wasm32"))]
@@ -36,6 +37,7 @@ use crate::pages::{self, Page, RECORD_TOOL};
 use crate::pictures::Pictures;
 use crate::project_window::{Host, ProjectWindow};
 use crate::reach::Reaching;
+use crate::report::Reports;
 use crate::scene::Teller;
 use crate::session::Session;
 use crate::settings::{self, Layered};
@@ -84,9 +86,10 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
              timeline. Claude, Codex and Gemini are products of their owners; Scopewright is not made or endorsed by \
              them.",
         )
-        .over_windows(crate::lasso::over_tiles)
+        .over_windows(crate::areas::over_tiles)
         .actions(pages::actions())
         .actions([crate::record::action()])
+        .actions(sw_areas_ui::tools::actions())
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
@@ -119,8 +122,10 @@ pub struct App {
     tiler: Orders,
     /// Transient: the pictures agents ask for (AI-33).
     pictures: Pictures,
-    /// Transient: the lasso no agent got yet (AI-34).
-    lassoed: Option<lassoed::Lassoed>,
+    /// Transient: what the person drew around, until something took it (PLAT-79).
+    areas: crate::areas::Areas,
+    /// Transient: the window of a bug report (PLAT-80).
+    reports: Reports,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// Transient: what every window is made from, such as the settings from their files, variables and flags (PLAT-18).
@@ -172,6 +177,14 @@ pub struct App {
     _joined: Joined,
 }
 
+/// The system's dialogs, which open on the folders `settings` keep.
+fn dialogs_of(settings: &Settings) -> Dialogs {
+    Dialogs {
+        picker: own_picker(),
+        folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
+    }
+}
+
 impl App {
     /// Builds the app in its window with [`options`].
     ///
@@ -205,13 +218,20 @@ impl App {
         layered: Layered,
         data: Option<PathBuf>,
     ) -> std::io::Result<Self> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let reports = data.clone().map(|data| sw_paths::Folders::under(data).reports());
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(data, limits, layered.settings().session.threads, calls)?;
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
-        let app = Self::with_session(cc, guard, options, (session, calls), layered);
+        #[cfg_attr(target_arch = "wasm32", expect(unused_mut, reason = "a browser page has no folder of reports"))]
+        let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(folder) = reports {
+            app.use_report_folder(folder, sw_commands::show_folder);
+        }
         if let Some(error) = no_project {
             app.warn(error);
         }
@@ -261,14 +281,13 @@ impl App {
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
-        let (pictures, photographer) = Pictures::new(cc);
+        let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
         commands.use_photographer(photographer);
-        crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
+        crate::areas::use_commands(&cc.egui_ctx, commands.clone());
+        let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
+        commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
-        let dialogs = Dialogs {
-            picker: own_picker(),
-            folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
-        };
+        let dialogs = dialogs_of(&settings);
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), layered.settings())
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
@@ -289,7 +308,8 @@ impl App {
             arrangements,
             tiler: Orders::new(&cc.egui_ctx, session.commands()),
             pictures,
-            lassoed: None,
+            areas: crate::areas::Areas::default(),
+            reports,
             opened: Vec::new(),
             host,
             dialogs,
@@ -456,8 +476,8 @@ impl WindowApp for App {
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
         // first: its picture is one of those taken next
-        crate::lasso::follow_drawing(&ctx);
-        self.follow_lasso(&ctx);
+        crate::areas::follow_drawing(&ctx);
+        self.follow_areas(&ctx);
         self.pictures.frame(&ctx, self.session.commands());
         crate::pictures::take(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
@@ -475,6 +495,7 @@ impl WindowApp for App {
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);
+        crate::areas::over(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
             self.main.shell.messages().push(ve_dash::Message::new(Tone::Good, news));
@@ -490,6 +511,7 @@ impl WindowApp for App {
         self.tell_left_on();
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
+        self.follow_reports(&ctx);
         let teller = Teller {
             id: self.host.id,
             viewport: window.viewport(),

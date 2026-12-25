@@ -32,7 +32,6 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod analyse;
 mod app_bar;
-#[cfg(not(target_arch = "wasm32"))]
 mod ask;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
@@ -51,6 +50,8 @@ mod glide;
 mod head;
 mod hints;
 mod histogram;
+#[cfg(not(target_arch = "wasm32"))]
+mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
@@ -82,6 +83,7 @@ mod puck;
 mod rate;
 #[cfg(not(target_arch = "wasm32"))]
 mod scripted;
+mod selected;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
 mod spans;
@@ -90,6 +92,7 @@ mod spectrum;
 mod spotlight;
 mod start_page;
 mod table;
+mod table_context;
 #[cfg(not(target_arch = "wasm32"))]
 mod toasts;
 mod transport;
@@ -122,18 +125,25 @@ use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 
-pub use app_bar::{AppBar, app_bar};
+// what a drawing offers, in the menus of the selection (PLAT-79)
+
+pub use app_bar::{AppBar, WindowTools, app_bar, has_timeline, window_tools};
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
-pub use looked::{Look, Looked, look_at, looked};
+pub use looked::{Look, Looked, Shows, look_at, looked};
+pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::Portrait;
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
+pub use selected::{
+    AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,
+    take_area_made, take_area_wanted,
+};
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
 pub use sw_demo::NAME as DEMO_NAME;
@@ -292,10 +302,12 @@ impl TimelinePanel {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
             let menus = self.menus(commands);
-            self.drawn = Some(none.and_then(|_| {
-                let named = (self.seen.clock(), self.seen.id());
-                Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places)
-            })?);
+            let named = (self.seen.clock(), self.seen.id());
+            let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places))?;
+            let drawn = self.drawn.insert(drawn);
+            if let Some(api) = &self.api {
+                drawn.tell_areas(commands, api);
+            }
         }
         Ok(())
     }
@@ -333,8 +345,8 @@ impl TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
-        let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let spans = analyse::Analyses::span_actions(commands.clone());
+        let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         let lanes = lane_entries::offered_again(commands.clone(), lanes);
         (Some(lanes), Some(spans))
     }
@@ -518,7 +530,6 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
-        #[cfg(not(target_arch = "wasm32"))]
         ask::dragged(ui, &commands, drawn);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);

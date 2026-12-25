@@ -335,7 +335,7 @@ impl Ready {
 
 impl AgentWidget {
     /// The tile of the number `tile`.
-    pub(crate) fn of(tile: TileId) -> Self {
+    pub fn of(tile: TileId) -> Self {
         let kept = KeptTile { tile: Some(tile), ..KeptTile::default() };
         Self { kept, ready: None }
     }

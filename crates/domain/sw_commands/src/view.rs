@@ -110,8 +110,8 @@ impl sw_view_api::View for ViewArea<'_> {
     async fn linked(&self, cx: &CallContext, link: LinkId) -> Result<LinkInfoOwned, CallError<ViewError>> {
         let known = crate::links::linked(self.process, self.process.session(cx).id, link);
         let mut known = known.ok_or(CallError::Api(crate::links::UNKNOWN))?;
-        if let TargetOwned::Lasso(lasso) = known.target {
-            known.lasso = crate::pictures::PictureArea::new(self.process).about(cx, lasso)?;
+        if let TargetOwned::Area { area, .. } = known.target {
+            known.area = crate::pictures::PictureArea::new(self.process).about(cx, area)?;
         }
         Ok(known)
     }

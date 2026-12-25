@@ -21,8 +21,8 @@ tests:
   - crates/product/scopewright/tests/it/pictures_alone.rs
 ---
 
-- `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or a
-  lasso (AI-34), `picture.window` the whole window, `picture.private_tile` a tile the agent may not see by itself.
+- `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or an
+  area the person drew (AI-34, PLAT-79), `picture.window` the whole window, `picture.private_tile` a tile the agent may not see by itself.
 - The picture is a frame the app drew, read back from the GPU, never the desktop. A scale of 1 to 100 % makes it smaller.
 - `picture.take` of a `Lane` draws any track of the caller's project over any span at a size asked; of an `Xy` two series
   with the playhead at a time. Both are drawn off screen: no view has to show them, and none moves. A track of another

@@ -70,10 +70,16 @@ impl Reply {
     }
 }
 
-/// `error` as a tool's content: its text, then [DATA] when others may have written it.
+/// What follows an error that looks like a fault of the app (PLAT-80).
+const FAULT: &str = "This may be a fault of Scopewright itself. If it stays, offer the person a filled-in bug report: \
+                     `reports.draft`, see the `guide` topic `report`.";
+
+/// `error` as a tool's content: its text, then [DATA] when others may have written it, then [FAULT] when the app itself
+/// may be at fault.
 pub(crate) fn error_content(error: &FaceError) -> Vec<ContentBlock> {
     let mark = error.is_data().then(|| ContentBlock::text(DATA));
-    core::iter::once(ContentBlock::text(error.to_string())).chain(mark).collect()
+    let fault = error.is_fault().then(|| ContentBlock::text(FAULT));
+    core::iter::once(ContentBlock::text(error.to_string())).chain(mark).chain(fault).collect()
 }
 
 /// Whether `json` holds a text: a device, a file or a script may have written it.
@@ -108,4 +114,19 @@ fn halve<T, C, const MAX: usize>(all: &mut MaxLen<Vec<T>, MAX>, left_out: &mut C
     let dropped = u32::try_from(before - kept.len()).unwrap_or(u32::MAX);
     *left_out = Count::new(left_out.get().saturating_add(dropped));
     *all = MaxLen::new(kept).expect("fewer than before");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::error_content;
+    use crate::FaceError;
+    use wire_weaver::call::Error;
+
+    #[test]
+    fn an_error_that_looks_like_the_apps_fault_names_the_report() {
+        let names_it = |error: &FaceError| format!("{:?}", error_content(error)).contains("reports.draft");
+        assert!(names_it(&FaceError::model("a type without a definition")));
+        assert!(!names_it(&FaceError::Request("a path is missing")), "the caller's own mistake");
+        assert!(!names_it(&FaceError::Call(Error::unavailable("the device is gone"))), "nor a device that left");
+    }
 }

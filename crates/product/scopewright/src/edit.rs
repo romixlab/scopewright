@@ -1,5 +1,5 @@
-//! The top bar's Edit menu: the lasso (AI-34), Agents, which shows the Agents panel in a floating window, and Settings,
-//! which opens the shell's Settings window as File, Settings does.
+//! The top bar's Edit menu beside its drawing tools (`sw_areas_ui::tools`): Agents, which shows the Agents panel in a
+//! floating window, and Settings, which opens the shell's Settings window as File, Settings does. And Help's bug report.
 //!
 //! While calls wait for the person, the bottom bar names how many; a click there opens the Agents window. Each has a
 //! message there too, whose Answer opens the window at that call.
@@ -20,11 +20,11 @@ use ww_si::units::Entry;
 /// *Edit → Agents*: the Agents panel in a floating window.
 pub(crate) const AGENTS: &str = "edit.agents";
 
-/// *Edit → Lasso for an agent*: the person draws around what they ask about (AI-34).
-pub(crate) const LASSO: &str = "edit.lasso";
-
 /// *Edit → Settings…*: the shell's Settings window.
 pub(crate) const SETTINGS: &str = "edit.settings";
+
+/// *Help → Report a bug…*: the window of a bug report (PLAT-80).
+pub(crate) const REPORT: &str = "help.report";
 
 /// The bottom bar's entry of the calls that wait, while any does.
 pub(crate) const WAITING: &str = "agents.waiting";
@@ -63,15 +63,6 @@ pub(crate) struct Waits {
 /// The Edit menu's actions.
 pub(crate) fn actions() -> [Action; 3] {
     [
-        Action::new(LASSO, "Lasso for an agent")
-            .group("Edit")
-            .order(5)
-            .icon("lasso")
-            .keys(&["Ctrl+Shift+L"])
-            .help(
-                "Draw around anything in any window: its picture and what lies under it go to an agent as a link on its \
-                 prompt, and you type the question. Esc cancels",
-            ),
         Action::new(AGENTS, AGENTS_TITLE)
             .group("Edit")
             .order(10)
@@ -84,6 +75,11 @@ pub(crate) fn actions() -> [Action; 3] {
             .icon("gear-six")
             .toggle()
             .help("The app's settings, as File, Settings opens them"),
+        Action::new(REPORT, "Report a bug…")
+            .group("Help")
+            .order(90)
+            .icon("bug")
+            .help("Say what went wrong. You see everything that is in the report, and nothing leaves until you press a button there"),
     ]
 }
 

@@ -6,7 +6,7 @@ use crate::{config, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
-use scopewright::{APP_ID, App, DISPLAY_NAME, Layered};
+use scopewright::{APP_ID, App, DISPLAY_NAME, Layered, Sources};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use ve_basics::BuildInfo;
@@ -29,21 +29,40 @@ fn run() -> ExitCode {
     let cli = cli::parse(&build);
     let tool = sw_settings::tool(build.version);
     let sources = config::sources(&tool, &cli);
-    let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
-    let ran: Result<(), Box<dyn Error>> = match &cli.command {
-        None if cli.self_check => install::self_check(&build, out).map_err(Into::into),
-        Some(_) if cli.self_check => Err("--self-check stands alone: give it without a command".into()),
-        Some(_) if cli.data.is_some() => Err("--data is the window's: give it without a command".into()),
+    let Some(command) = &cli.command else {
+        if cli.self_check {
+            return exit(install::self_check(&build, &mut std::io::stdout()).map_err(Into::into));
+        }
+        if let Some(file) = cli.file.as_ref().filter(|file| !file.is_file()) {
+            return exit(Err(format!("there is no file {}: for the commands, see scopewright --help", file.display()).into()));
+        }
         // an app has to start: a bad value falls back and is a warning in the window
-        None => return window(build, Layered::load(tool, sources), Data::new(cli.data)).unwrap_or_else(|error| exit(Err(error.into()))),
-        Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
-        Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
-        Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
-        Some(Command::Script { command }) => match script_cli::run(command, out, err) {
+        return window(build, Layered::load(tool, sources), (Data::new(cli.data), cli.file))
+            .unwrap_or_else(|error| exit(Err(error.into())));
+    };
+    let alone = [
+        (cli.self_check, "--self-check stands alone: give it without a command"),
+        (cli.data.is_some(), "--data is the window's: give it without a command"),
+        (cli.file.is_some(), "a file is the window's: give it without a command"),
+    ];
+    match alone.into_iter().find(|(is_given, _)| *is_given) {
+        Some((_, why)) => exit(Err(why.into())),
+        None => run_command(command, &build, (&tool, &sources)),
+    }
+}
+
+/// Runs `command`, with the settings of `sources`.
+fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_settings::Tool<sw_settings::Settings>, &Sources)) -> ExitCode {
+    let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
+    let ran: Result<(), Box<dyn Error>> = match command {
+        Command::Mcp { window } => sw_serve::stdio(*window).map_err(Into::into),
+        Command::Config { command } => config::config(tool, sources, command, out, err).map_err(Into::into),
+        Command::Check => config::check(sources.layers(tool), out, err).map_err(Into::into),
+        Command::Script { command } => match script_cli::run(command, out, err) {
             Ok(code) => return code,
             Err(error) => Err(error.into()),
         },
-        Some(Command::SelfManage { command }) => install::run(command, &build, out).map_err(Into::into),
+        Command::SelfManage { command } => install::run(command, build, out).map_err(Into::into),
     };
     exit(ran)
 }
@@ -73,9 +92,9 @@ impl Data {
     }
 }
 
-/// Runs the app with the settings `layered` and its files in `data` until its window closes; the exit code asks a watching launcher for a
+/// Runs the app with the settings `layered` and its files in `data` until its window closes, `file` open in it; the exit code asks a watching launcher for a
 /// restart when the badge's Restart closed it.
-fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitCode> {
+fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf>)) -> eframe::Result<ExitCode> {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
     let log = logging::install_bridges().and_then(|()| Log::start(data.folder.clone()));
     let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));
@@ -101,17 +120,8 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
     // where the window was before a restart into another release (PLAT-48)
     let (launched, bad_launch) = scopewright::updates::launched();
     let placement = ve_update::PlacementStore::runtime().take_restarted(launched.as_ref().and_then(|l| l.watcher));
-    let viewport = egui::ViewportBuilder::default()
-        .with_inner_size(WINDOW)
-        .with_min_inner_size(WINDOW_MIN)
-        .with_title(DISPLAY_NAME)
-        .with_app_id(APP_ID)
-        .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon_256.png")).unwrap_or_default());
     let options = eframe::NativeOptions {
-        viewport: match placement {
-            Some(p) => p.apply(viewport),
-            None => viewport,
-        },
+        viewport: viewport(placement),
         renderer: eframe::Renderer::Wgpu,
         persistence_path: data.state,
         // vsync off on Wayland, where a hidden window would block the event loop (vhrd_egui PLT-11)
@@ -124,15 +134,10 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
     let ran = ve_native::run_windows(APP_ID, options, move |cx| {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
         says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
-        match scopewright::updates::start(&cx.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
-            Ok((source, warnings)) => {
-                app.use_updates(&cx.egui_ctx, source, relaunch);
-                for text in warnings {
-                    app.warn(text);
-                }
-            }
-            Err(error) => app.warn(format!("Updates are off: the program's own path is unknown: {error}")),
+        if let Some(file) = file {
+            app.open_file(file);
         }
+        follow_updates(&mut app, &cx.egui_ctx, (&updates, launched.as_ref()), relaunch);
         Ok(Box::new(app))
     });
     if let Ok(log) = log
@@ -147,6 +152,41 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
         ExitCode::FAILURE
     });
     ran.map(|()| code)
+}
+
+/// The window as it opens, where `placement` says it was.
+fn viewport(placement: Option<ve_update::Placement>) -> egui::ViewportBuilder {
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size(WINDOW)
+        .with_min_inner_size(WINDOW_MIN)
+        .with_title(DISPLAY_NAME)
+        .with_app_id(APP_ID)
+        .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon_256.png")).unwrap_or_default());
+    match placement {
+        Some(p) => p.apply(viewport),
+        None => viewport,
+    }
+}
+
+/// Has `app` follow the releases, and tell how the run before `launched` ended.
+fn follow_updates(
+    app: &mut App,
+    ctx: &egui::Context,
+    (updates, launched): (&sw_settings::UpdatesSettings, Option<&ve_launch::Launched>),
+    relaunch: ve_update::Relaunch,
+) {
+    match scopewright::updates::start(ctx, updates, launched, crate::RELEASE_KEYS) {
+        Ok((source, warnings)) => {
+            app.use_updates(ctx, source, relaunch);
+            if let Err(error) = launched.map_or(Ok(()), |launched| app.take_crash(ctx, launched)) {
+                app.warn(format!("How the last run ended is not known: {error}"));
+            }
+            for text in warnings {
+                app.warn(text);
+            }
+        }
+        Err(error) => app.warn(format!("Updates are off: the program's own path is unknown: {error}")),
+    }
 }
 
 /// Has `app` say what went wrong before it was there, `warnings`, and the `notices` of its log, and follow the system's

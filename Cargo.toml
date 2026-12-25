@@ -69,6 +69,9 @@ ve_gpu = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = fal
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # pictures of the app's windows from their own frame, and the lasso (AI-33, AI-34)
 ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# a bug report as a file with limits, and the window the person sends it from (PLAT-80)
+ve_report = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_report_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the kept release folders and state.toml of an install, written by `scopewright self` (PLAT-52)
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -243,7 +246,9 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 close_fds = { version = "0.3.2", default-features = false }
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
-rustix = { version = "1", default-features = false, features = ["std", "process", "param"] }
+# a picture's head and pixels, for a comment on an area (TL-364)
+png = { version = "0.18", default-features = false }
+rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
 # The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
 job-limits = { version = "=0.1.0", default-features = false }
 # The texts of Codex's settings, given on its command line (AI-26)
@@ -331,6 +336,11 @@ sw_script_process = { path = "crates/domain/sw_script_process" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
 sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
+sw_areas = { path = "crates/domain/sw_areas" }
+sw_areas_api = { path = "crates/contracts/sw_areas_api", default-features = false }
+sw_areas_ui = { path = "crates/ui/sw_areas_ui" }
+sw_report = { path = "crates/domain/sw_report" }
+sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
