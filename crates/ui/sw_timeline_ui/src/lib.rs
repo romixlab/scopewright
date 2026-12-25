@@ -104,7 +104,7 @@ mod xy_read;
 
 use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};
-use eventfull_timeline::active::TimelineId;
+use eventfull_timeline::active::{self, TimelineId};
 use eventfull_timeline::theme;
 use eventfull_view::PlayClock;
 use eventfull_view::status::LaneState;
@@ -496,6 +496,10 @@ impl Widget for TimelinePanel {
         // the loop starts and ends in its frame
         let now = Now { demo: self.start.plays(), ..now };
         let card = self.start.card();
+        if sw_panels::tile::header_clicked(ui.ctx()) {
+            // the person turned to this tile: the keys and the transport go to its timeline
+            active::set(ui.ctx(), key);
+        }
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut drawn.timeline);
         let steered = drawn.steer(ui.ctx());
         let asked = drawn.asked(ask, now);
