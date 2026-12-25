@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.16",
+  "wire": "w1.17",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -72,6 +72,12 @@
       "description": "A script of a project: its text and what it is for. A user item of the project without anchors, one per script.",
       "value": {
         "$ref": "#/$defs/ProjectScript"
+      }
+    },
+    "sw_items::export::ExportGroups": {
+      "description": "How a project's data is exported: a user item of the project.",
+      "value": {
+        "$ref": "#/$defs/ExportGroups"
       }
     },
     "sw_items::export::ExportSettings": {
@@ -2700,7 +2706,114 @@
       "description": "What a stored script is for. Since w1.16.",
       "title": "ScriptPurpose"
     },
-    "ExportSettings": {
+    "ExportSeparator": {
+      "oneOf": [
+        {
+          "const": "Comma",
+          "description": "A comma."
+        },
+        {
+          "const": "Semicolon",
+          "description": "A semicolon, which spreadsheets of countries with a decimal comma read."
+        },
+        {
+          "const": "Tab",
+          "description": "A tab."
+        }
+      ],
+      "description": "What stands between two values of a text table. Since w1.16.",
+      "title": "ExportSeparator"
+    },
+    "ExportDecimal": {
+      "oneOf": [
+        {
+          "const": "Point",
+          "description": "1.5"
+        },
+        {
+          "const": "Comma",
+          "description": "1,5"
+        }
+      ],
+      "description": "The sign before a number's decimals. Since w1.16.",
+      "title": "ExportDecimal"
+    },
+    "ExportLineEnd": {
+      "oneOf": [
+        {
+          "const": "Lf",
+          "description": "Line feed: Linux, macOS and most programs."
+        },
+        {
+          "const": "CrLf",
+          "description": "Carriage return and line feed: Windows."
+        }
+      ],
+      "description": "How a line of a text file ends. Since w1.16.",
+      "title": "ExportLineEnd"
+    },
+    "ExportUnits": {
+      "oneOf": [
+        {
+          "const": "Header",
+          "description": "With the name, in brackets."
+        },
+        {
+          "const": "Row",
+          "description": "In a row of its own under the names."
+        },
+        {
+          "const": "None",
+          "description": "Nowhere."
+        }
+      ],
+      "description": "Where a column's unit is written. Since w1.16.",
+      "title": "ExportUnits"
+    },
+    "ExportTime": {
+      "oneOf": [
+        {
+          "const": "Relative",
+          "description": "Seconds from the start of what is exported."
+        },
+        {
+          "const": "Absolute",
+          "description": "Date and time in UTC."
+        },
+        {
+          "const": "Ticks",
+          "description": "Ticks of the clock, as recorded."
+        }
+      ],
+      "description": "How a time is written. Since w1.16.",
+      "title": "ExportTime"
+    },
+    "ExportDigits": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "As many as the value has: it reads back the same."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Fixed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "Fixed"
+          ],
+          "additionalProperties": false,
+          "description": "So many, rounded."
+        }
+      ],
+      "description": "Decimals of a number that is not whole. Since w1.16.",
+      "title": "ExportDigits"
+    },
+    "ExportGroups": {
       "type": "object",
       "properties": {
         "groups": {
@@ -2713,7 +2826,101 @@
         "groups"
       ],
       "additionalProperties": false,
-      "description": "How a project's data is exported. Since w1.16.",
+      "description": "How a project's data is exported. Since w1.17.",
+      "title": "ExportGroups"
+    },
+    "ExportSettings": {
+      "type": "object",
+      "properties": {
+        "separator": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportSeparator"
+            }
+          ],
+          "description": "What stands between two values."
+        },
+        "decimal": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportDecimal"
+            }
+          ],
+          "description": "The sign before a number's decimals."
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportLineEnd"
+            }
+          ],
+          "description": "How a line ends."
+        },
+        "units": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportUnits"
+            }
+          ],
+          "description": "Where a column's unit is written."
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportTime"
+            }
+          ],
+          "description": "How a time is written."
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportDigits"
+            }
+          ],
+          "description": "Decimals of a number."
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the file says where its data comes from: project, track, parameters, version of the app."
+        }
+      },
+      "required": [
+        "separator",
+        "decimal",
+        "line_end",
+        "units",
+        "time",
+        "digits",
+        "provenance"
+      ],
+      "additionalProperties": false,
+      "description": "How 0.36 kept what a project's exports are like; nothing writes or reads it any more. Since w1.16.",
       "title": "ExportSettings"
     }
   }

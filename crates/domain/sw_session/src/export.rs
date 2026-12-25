@@ -5,7 +5,7 @@ use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_items::ITEMS_CRATE;
-use sw_items::export::{EXPORT_SETTINGS_MAX, EXPORT_SETTINGS_PATH, ExportSettingsOwned};
+use sw_items::export::{EXPORT_GROUPS_PATH, EXPORT_SETTINGS_MAX, ExportGroupsOwned};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
@@ -13,8 +13,8 @@ impl Tapes {
     /// The export settings this project has of its own, a JSON object by group; empty for a project without, or whose
     /// item does not read.
     pub fn export_settings(&self) -> MaxLen<String, EXPORT_SETTINGS_MAX> {
-        let had = item_of(&self.captures().store().project().state(), ITEMS_CRATE, EXPORT_SETTINGS_PATH);
-        let read = had.and_then(|(_, value)| ExportSettingsOwned::from_ww_bytes_owned(&value).ok());
+        let had = item_of(&self.captures().store().project().state(), ITEMS_CRATE, EXPORT_GROUPS_PATH);
+        let read = had.and_then(|(_, value)| ExportGroupsOwned::from_ww_bytes_owned(&value).ok());
         read.unwrap_or_default().groups
     }
 
@@ -24,12 +24,12 @@ impl Tapes {
     ///
     /// Whatever the store refuses the entry for.
     pub fn set_export_settings(&mut self, groups: MaxLen<String, EXPORT_SETTINGS_MAX>) -> Result<(), TapeError> {
-        let had = item_of(&self.captures().store().project().state(), ITEMS_CRATE, EXPORT_SETTINGS_PATH).map(|(id, _)| id);
+        let had = item_of(&self.captures().store().project().state(), ITEMS_CRATE, EXPORT_GROUPS_PATH).map(|(id, _)| id);
         if groups.is_empty() {
             return had.map_or(Ok(()), |id| delete(self.captures(), id).map_err(TapeError::Capture));
         }
-        let value = ExportSettingsOwned { groups }.to_ww_bytes_owned().map_err(TapeError::Encode)?;
-        let payload = TypedItemOwned { ty: sw_items::type_ref_owned(EXPORT_SETTINGS_PATH), value };
+        let value = ExportGroupsOwned { groups }.to_ww_bytes_owned().map_err(TapeError::Encode)?;
+        let payload = TypedItemOwned { ty: sw_items::type_ref_owned(EXPORT_GROUPS_PATH), value };
         put_payload(self.captures(), had, payload)?;
         Ok(())
     }
@@ -38,8 +38,13 @@ impl Tapes {
 #[cfg(test)]
 mod tests {
     use crate::Tapes;
+    use crate::item::{item_of, put_payload};
+    use sw_api_types::eventfull_core::TypedItemOwned;
     use sw_capture::Captures;
+    use sw_items::ITEMS_CRATE;
+    use sw_items::export::{ExportDecimal, ExportSettings};
     use ww_api::prelude::MaxLen;
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
     /// A session on the project file at `path`.
     fn on(path: &std::path::Path, session: u8) -> Tapes {
@@ -63,5 +68,27 @@ mod tests {
         let tapes = on(&path, 3);
         assert!(tapes.export_settings().is_empty());
         assert!(tapes.captures().store().project().state().items.is_empty(), "no empty item stays");
+    }
+
+    #[test]
+    fn the_settings_of_an_older_version_stay_and_do_not_count() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let path = dir.path().join("older.wwt");
+        let mut tapes = on(&path, 1);
+        let older = ExportSettings { decimal: Some(ExportDecimal::Comma), ..ExportSettings::default() };
+        let value = older.to_ww_bytes_owned().expect("it writes");
+        let payload = TypedItemOwned {
+            ty: sw_items::type_ref_owned("ExportSettings"),
+            value: value.clone(),
+        };
+        put_payload(tapes.captures(), None, payload).expect("put");
+        assert!(tapes.export_settings().is_empty(), "read as no settings of now");
+        let own = MaxLen::new(r#"{"tech.vhrd.other": {"a": 1}}"#.to_owned()).expect("short");
+        tapes.set_export_settings(own.clone()).expect("kept");
+        drop(tapes);
+        let tapes = on(&path, 2);
+        assert_eq!(tapes.export_settings(), own);
+        let kept = item_of(&tapes.captures().store().project().state(), ITEMS_CRATE, "ExportSettings");
+        assert_eq!(kept.map(|(_, kept)| kept), Some(value));
     }
 }

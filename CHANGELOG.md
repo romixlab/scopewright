@@ -51,6 +51,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Export settings kept in a project by 0.36 no longer apply: set them again; the project opens as before (FILE-15).
 - The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
 - An export replaces only the files named for it; the export window names every file it writes (FILE-15).
 - Extensions that open as programs are refused as export formats (FILE-15).
