@@ -4,7 +4,7 @@
 use super::read::{Scene, Tables};
 use super::words;
 use crate::reading::{Reader, Reading};
-use eventfull_dataset::{Cell, Column, ColumnIndex, DatasetError, Page, Role, RowIndex, RowSet, Unit};
+use eventfull_dataset::{Cell, Column, ColumnIndex, Columns, DatasetError, Page, Role, RowIndex, RowSet, Unit};
 use eventfull_dataset_view::{Across, Place, PlotSpec};
 use std::sync::Arc;
 
@@ -120,31 +120,45 @@ impl Pins {
         Self { reading: Reading::new(reader), asked: None, held: None }
     }
 
-    /// The rows `rows` of the tables of `scene`, as far as they are read; those that are not are asked for. A row that
-    /// can't be read is left out: the plot says why its own read failed.
+    /// The rows `rows` of the tables of `scene`, as far as they are read, and no others; those that are not are asked
+    /// for. A row that can't be read is left out: the plot says why its own read failed.
     pub(super) fn of(&mut self, scene: &Scene, rows: Vec<(usize, RowSet)>) -> &[Pin] {
-        if let Some(answer) = self.reading.poll() {
+        let answer = self.reading.poll();
+        let is_answered = answer.is_some();
+        if let Some(answer) = answer {
             self.held = answer.ok();
         }
         let is_asked = self.asked.as_ref().is_some_and(|key| key.is_of(scene) && key.rows == rows);
         if !is_asked {
-            let key = Key::new(scene, rows);
-            self.asked = Some(key.clone());
-            if key.rows.is_empty() {
-                self.held = None;
-            } else {
-                let spec = scene.spec.clone();
-                self.reading.ask(move || {
-                    let mut pins = Vec::new();
-                    for (table, rows) in &key.rows {
-                        read(&key.tables, &spec, *table, rows, &mut pins).map_err(|why| why.to_string())?;
-                    }
-                    Ok((key, pins))
-                });
-            }
+            self.ask(scene, Key::new(scene, rows));
+        }
+        if is_answered || !is_asked {
+            self.let_go();
         }
         let held = self.held.as_ref().filter(|(key, _)| key.is_of(scene));
         held.map(|(_, pins)| pins.as_slice()).unwrap_or_default()
+    }
+
+    fn ask(&mut self, scene: &Scene, key: Key) {
+        self.asked = Some(key.clone());
+        if key.rows.is_empty() {
+            return;
+        }
+        let spec = scene.spec.clone();
+        self.reading.ask(move || {
+            let mut pins = Vec::new();
+            for (table, rows) in &key.rows {
+                read(&key.tables, &spec, *table, rows, &mut pins).map_err(|why| why.to_string())?;
+            }
+            Ok((key, pins))
+        });
+    }
+
+    /// Drops the rows that are not asked for any more: they may have been let go while they were read.
+    fn let_go(&mut self) {
+        if let Some(((_, pins), asked)) = self.held.as_mut().zip(self.asked.as_ref()) {
+            pins.retain(|pin| asked.rows.iter().any(|(table, rows)| *table == pin.table && rows.contains(pin.row)));
+        }
     }
 }
 
@@ -168,46 +182,67 @@ impl Source<'_> {
     }
 }
 
+/// The columns a plot shows of a row.
+struct Sources<'a> {
+    label: Option<ColumnIndex>,
+    across: Option<Source<'a>>,
+    curves: Vec<Source<'a>>,
+}
+
+impl<'a> Sources<'a> {
+    fn new(columns: &'a Columns, spec: &PlotSpec) -> Result<Self, DatasetError> {
+        let source = |name: &str| {
+            let at = columns.find_number(name)?;
+            let column = columns.get(at)?;
+            let error = columns.error_of(name);
+            let error = error.and_then(|at| Some((at, columns.get(at).ok()?.unit.factor_to(&column.unit)?)));
+            Ok::<_, DatasetError>(Source { at, column, error })
+        };
+        let across = match &spec.across {
+            Across::Rows => None,
+            Across::Column(name) => Some(source(name)?),
+        };
+        let mut labels = columns.places().into_iter().zip(columns.iter()).filter(|(_, column)| column.role == Role::Label);
+        Ok(Self {
+            label: labels.next().map(|(at, _)| at),
+            across,
+            curves: spec.curves.iter().map(|curve| source(&curve.column)).collect::<Result<_, _>>()?,
+        })
+    }
+
+    /// The columns to read, each once.
+    fn places(&self) -> Vec<ColumnIndex> {
+        let numbers = self.across.iter().chain(&self.curves);
+        let numbers = numbers.flat_map(|source| [Some(source.at), source.error.map(|(at, _)| at)]);
+        let mut places: Vec<ColumnIndex> = numbers.flatten().chain(self.label).collect();
+        places.sort_unstable();
+        places.dedup();
+        places
+    }
+
+    /// The row of the table `table` that is at `place` in `page`.
+    fn pin(&self, table: usize, page: &Page, (place, row): (usize, RowIndex)) -> Pin {
+        let label = self.label.and_then(|at| match page.cell(at, place)? {
+            Cell::Text(text) => Some(sw_panels::shown(&text.chars().take(LABEL_CHARS_MAX).collect::<String>())),
+            _ => None,
+        });
+        Pin {
+            table,
+            row,
+            label,
+            across: self.across.as_ref().map(|source| source.value(page, place)),
+            curves: self.curves.iter().map(|source| source.value(page, place)).collect(),
+        }
+    }
+}
+
 /// Adds the cells of `rows` of the table `at` to `pins`.
 fn read(tables: &Tables, spec: &PlotSpec, at: usize, rows: &RowSet, pins: &mut Vec<Pin>) -> Result<(), DatasetError> {
     let Some(table) = tables.get(at) else {
         return Ok(());
     };
-    let columns = table.source.columns();
-    let source = |name: &str| {
-        let place = columns.find_number(name)?;
-        let column = columns.get(place)?;
-        let error = columns.error_of(name);
-        let error = error.and_then(|at| Some((at, columns.get(at).ok()?.unit.factor_to(&column.unit)?)));
-        Ok::<_, DatasetError>(Source { at: place, column, error })
-    };
-    let across = match &spec.across {
-        Across::Rows => None,
-        Across::Column(name) => Some(source(name)?),
-    };
-    let curves = spec.curves.iter().map(|curve| source(&curve.column)).collect::<Result<Vec<_>, _>>()?;
-    let mut labels = columns.places().into_iter().zip(columns.iter()).filter(|(_, column)| column.role == Role::Label);
-    let label = labels.next().map(|(place, _)| place);
-    let mut asked: Vec<ColumnIndex> = label.into_iter().collect();
-    for source in across.iter().chain(&curves) {
-        asked.push(source.at);
-        asked.extend(source.error.map(|(at, _)| at));
-    }
-    asked.sort_unstable();
-    asked.dedup();
-    let page = table.source.picked(&asked, rows)?;
-    for (place, row) in page.rows().iter().enumerate() {
-        let text = label.and_then(|at| match page.cell(at, place)? {
-            Cell::Text(text) => Some(sw_panels::shown(&text.chars().take(LABEL_CHARS_MAX).collect::<String>())),
-            _ => None,
-        });
-        pins.push(Pin {
-            table: at,
-            row: *row,
-            label: text,
-            across: across.as_ref().map(|source| source.value(&page, place)),
-            curves: curves.iter().map(|source| source.value(&page, place)).collect(),
-        });
-    }
+    let sources = Sources::new(table.source.columns(), spec)?;
+    let page = table.source.picked(&sources.places(), rows)?;
+    pins.extend(page.rows().iter().enumerate().map(|(place, row)| sources.pin(at, &page, (place, *row))));
     Ok(())
 }

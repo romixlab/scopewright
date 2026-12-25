@@ -13,7 +13,9 @@ use eventfull_dataset_view::{Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Li
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use sw_data_ui::{DraggedColumn, OpenTable, Overlay, Picked, PlotView};
+use sw_data_ui::{DraggedColumn, OpenTable, Overlay, Picked, PlotView, Reader};
+use sw_session_host::{HeldTasks, Threads};
+use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tokens;
 
 /// The rings round a row that is picked, and round the one under the pointer, in points.
@@ -67,6 +69,27 @@ fn window(table: OpenTable, spec: Option<PlotSpec>) -> Harness<'static, PlotView
         plot
     };
     shown(make, |plot, ui| plot.ui(ui))
+}
+
+/// [window], whose reads end only with [end_reads].
+fn held_window(table: OpenTable, spec: PlotSpec) -> (Harness<'static, PlotView>, Arc<HeldTasks>) {
+    let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+    let held = Arc::new(HeldTasks::new("sw-data-read", Arc::new(Threads)));
+    let mut plot = PlotView::new(Reader::new(runtime, held.clone()), table);
+    plot.set_spec(spec);
+    let mut h = sw_ui_testkit::settled(vec2(900.0, 600.0), manual, |plot: &mut PlotView, ui| plot.ui(ui), plot);
+    ve_theme::setup(&h.ctx);
+    end_reads(&mut h, &held);
+    (h, held)
+}
+
+/// Ends the reads that run, and those that follow them.
+fn end_reads(h: &mut Harness<'_, PlotView>, held: &HeldTasks) {
+    h.run_steps(4);
+    while let Some(read) = held.take() {
+        futures_lite::future::block_on(read);
+        h.run_steps(4);
+    }
 }
 
 fn area<S>(h: &Harness<'_, S>, name: &str) -> Rect {
@@ -818,4 +841,89 @@ fn the_limits_of_the_table_are_drawn() {
     let up = spot(area(&h, "ten"), 0.0, 6.0).y;
     let is_limit = |shape: &Shape| matches!(shape, Shape::LineSegment { points: [a, _], stroke } if stroke.color == warn(&h) && (a.y - up).abs() < 1.0);
     assert!(shapes(&h).iter().any(is_limit));
+}
+
+#[test]
+fn rows_let_go_while_they_are_read_get_no_ring() {
+    let (mut h, held) = held_window(table("ten", ten()), single());
+    pick(&h, "ten", 2..4);
+    h.run_steps(3);
+    assert!(held.has_held(), "the rows picked are read");
+    pick(&h, "ten", 0..0);
+    end_reads(&mut h, &held);
+    assert!(rings(&h, PICKED).is_empty());
+    pick(&h, "ten", 2..4);
+    end_reads(&mut h, &held);
+    assert_eq!(rings(&h, PICKED).len(), 2);
+}
+
+#[test]
+fn what_is_picked_while_a_box_is_read_stays_picked() {
+    let (mut h, held) = held_window(table("ten", ten()), single());
+    let area = area(&h, "ten");
+    drag(&mut h, spot(area, 1.5, 7.5), spot(area, 5.5, 0.5), Modifiers::SHIFT);
+    assert!(picked(&h, "ten").is_empty(), "the box is not read yet");
+    pick(&h, "ten", 8..9);
+    end_reads(&mut h, &held);
+    assert_eq!(picked(&h, "ten"), [2..6, 8..9]);
+}
+
+#[test]
+fn a_row_pointed_at_in_a_table_drawn_under_this_one_lights_here() {
+    let make = |reader: Reader| {
+        let under = table("twice", ten());
+        let mut both = PlotView::new(reader.clone(), table("ten", ten()));
+        both.set_spec(single());
+        both.set_overlays("cold".to_owned(), vec![Overlay { legend: "hot".to_owned(), table: under.clone() }]);
+        let mut alone = PlotView::new(reader, under);
+        alone.set_spec(single());
+        [both, alone]
+    };
+    let mut h = shown(make, |plots, ui| {
+        ui.columns(2, |columns| {
+            for (plot, ui) in plots.iter_mut().zip(columns) {
+                plot.ui(ui);
+            }
+        });
+    });
+    h.run_steps(4);
+    let alone = area(&h, "twice");
+    hover(&mut h, spot(alone, 6.0, 6.0));
+    h.get_by_label("Row 7: supply 6 V, current 6 A");
+    h.get_by_label("Hot, row 7: supply 6 V, current 6 A");
+    assert_eq!(rings(&h, POINTED).len(), 2);
+}
+
+#[test]
+fn the_legend_names_the_curves_drawn_while_those_chosen_can_not_be_read() {
+    let live = Live::new(MemoryTable::load_sweep(25.0), 24);
+    let hot = |legend: &str, name: &str, warm: f64| Overlay {
+        legend: legend.to_owned(),
+        table: table(name, MemoryTable::load_sweep(warm)),
+    };
+    let (warm, hottest) = (hot("60 °C", "warm", 60.0), hot("85 °C", "hot", 85.0));
+    let over_load = |column: &str| along("load current", vec![curve(column, Side::Left, Drawn::Line)]);
+    let mut h = window(live.open("load"), Some(over_load("loss")));
+    h.state_mut().set_overlays("25 °C".to_owned(), vec![warm, hottest.clone()]);
+    h.run_steps(4);
+    assert_eq!(lines(&h).len(), 3);
+
+    live.is_broken.store(true, Ordering::Relaxed);
+    h.state_mut().set_overlays("25 °C".to_owned(), vec![hottest]);
+    h.run_steps(4);
+    assert!(says(&h, "row 3 is gone"));
+    assert_eq!(lines(&h).len(), 3, "the older curves stay");
+    h.get_by_label("60 °C");
+
+    live.is_broken.store(false, Ordering::Relaxed);
+    press(&mut h, "Read again");
+    h.run_steps(3);
+    assert_eq!(lines(&h).len(), 2);
+    assert!(h.query_by_label("60 °C").is_none());
+
+    live.is_broken.store(true, Ordering::Relaxed);
+    h.state_mut().set_spec(over_load("efficiency"));
+    h.run_steps(4);
+    let older = h.get_by_label("85 °C");
+    assert!(older.accesskit_node().is_disabled(), "its menu would change a curve that is not drawn");
 }
