@@ -38,6 +38,8 @@ pub struct Told {
     pub owner: Option<String>,
     /// What it is.
     pub is: Is,
+    /// What a layout saves of it, which names its source (AI-37).
+    pub saved: Option<serde_json::Value>,
 }
 
 /// The tiles told in the running frame; none in a window nobody reads them in.
@@ -71,6 +73,7 @@ pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
         base_title: widget.base_title(),
         owner: widget.owner().map(|owner| owner.key),
         is,
+        saved: serde_json::to_value(widget).ok(),
     };
     ctx.data_mut(|data| {
         let Tiles(tiles) = data.get_temp_mut_or_default(key);

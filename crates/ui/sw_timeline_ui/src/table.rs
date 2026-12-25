@@ -179,6 +179,7 @@ impl Shown {
         }
         heading(ui, self);
         self.view.show(ui);
+        crate::table_context::tell(ui, &self.view, (self.reading.track, &self.reading.label));
         drawing.end(ui.ctx());
     }
 }

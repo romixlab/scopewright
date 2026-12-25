@@ -13,6 +13,7 @@ use sw_panels::tile::{Is, Told, tiles_told};
 use ve_app::Open;
 use ve_picture::{Outline, Place};
 
+use crate::context::{self, Of};
 use crate::own_tabs;
 use crate::pages::Page;
 use crate::window::Window;
@@ -178,7 +179,7 @@ pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
         is_main: false,
         page: Id::new(("sw.tiles", WindowId::of(ctx))),
         kinds: Vec::new(),
-        tiles: tiles_told(ctx).into_iter().map(|told| of_told(told, &named)).collect(),
+        tiles: tiles_told(ctx).into_iter().map(|told| of_told(ctx, told, &named)).collect(),
     };
     Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown));
 }
@@ -206,34 +207,48 @@ fn of_open(ctx: &Context, open: &Open<'_>, (viewport, named): (ViewportId, &dyn 
     let place = open.frame.place(ctx);
     let terminal = (widget.typetag_name() == AGENT_WIDGET).then(|| sw_agent_ui::tile_of(widget).map_or(Terminal::Unused, Terminal::Of));
     let project = own_tabs::project_of(widget);
+    let (kind, base_title) = (widget.typetag_name(), widget.base_title());
+    let title = title_of(terminal, widget.widget_text().text(), base_title, named);
+    if let Some(place) = &place {
+        let of = Of { place, kind, title: &title, base_title };
+        context::tell(ctx, &of, || serde_json::to_value(widget).ok());
+    }
     Tile {
         seen: TileSeen {
             tile: TileNumber(0),
             project: own_tabs::session_of(project.as_deref().unwrap_or(open.owner)),
-            title: title_of(terminal, widget.widget_text().text(), widget.base_title(), named),
+            title,
             terminal,
             is_shown: place.is_some(),
         },
         place,
         is_timeline: sw_timeline_ui::is_timeline(widget),
-        key: Id::new((viewport, open.owner, open.page, open.slot.0, widget.typetag_name(), held)),
-        kind: widget.typetag_name(),
+        key: Id::new((viewport, open.owner, open.page, open.slot.0, kind, held)),
+        kind,
     }
 }
 
 /// The tile `told` in its own window.
-fn of_told(told: Told, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
+fn of_told(ctx: &Context, told: Told, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
     let terminal = match told.is {
         Is::Agent(tile) => Some(tile.map_or(Terminal::Unused, Terminal::Of)),
         Is::Panel | Is::Timeline => None,
     };
     let is_timeline = told.is == Is::Timeline;
     let owner = told.owner.filter(|_| !is_timeline);
+    let title = title_of(terminal, &told.title, told.base_title, named);
+    let of = Of {
+        place: &told.place,
+        kind: told.kind,
+        title: &title,
+        base_title: told.base_title,
+    };
+    context::tell(ctx, &of, || told.saved.clone());
     Tile {
         seen: TileSeen {
             tile: TileNumber(0),
             project: owner.as_deref().and_then(own_tabs::session_of),
-            title: title_of(terminal, &told.title, told.base_title, named),
+            title,
             terminal,
             is_shown: true,
         },
