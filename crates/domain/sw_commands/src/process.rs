@@ -48,6 +48,8 @@ pub(crate) struct Process {
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
+    /// The steps tried as jobs, with their answers (AI-41).
+    pub(crate) tries: crate::data_steps::Tries,
     /// The version of the app that exported files name.
     pub(crate) app_version: Mutex<String>,
     sessions: Mutex<Sessions<Session>>,
@@ -136,6 +138,7 @@ impl Process {
             settings: Mutex::default(),
             data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
+            tries: crate::data_steps::Tries::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]

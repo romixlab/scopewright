@@ -4,10 +4,6 @@
 //! entries is refused as not built.
 // TODO(DATA-1): answer from the entries of the caller's project.
 
-// An agent tries steps on tables with them (AI-41).
-use sw_data as _;
-use sw_modules as _;
-
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
 use std::sync::Arc;
@@ -31,7 +27,6 @@ type Reply<T> = Result<T, CallError<DataError>>;
 
 /// The area `data` of a caller.
 pub struct DataArea<'a> {
-    #[expect(dead_code, reason = "the entries of the caller's project are read through it (DATA-1)")]
     process: &'a Arc<Process>,
 }
 
@@ -54,6 +49,15 @@ fn is_folder(under: &DataPathOwned) -> bool {
 }
 
 impl sw_data_api::Data for DataArea<'_> {
+    type Steps<'a>
+        = crate::data_steps::StepsLevel<'a>
+    where
+        Self: 'a;
+
+    fn steps(&self) -> crate::data_steps::StepsLevel<'_> {
+        crate::data_steps::StepsLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext, query: EntryQueryOwned, _after: Option<DataPathOwned>) -> Reply<EntryPageOwned> {
         match query.place {
             DataPlaceOwned::Project | DataPlaceOwned::Pc => {}

@@ -38,6 +38,7 @@ eventfull_step_module = { workspace = true }
 eventfull_table_program = { workspace = true }
 
 [dev-dependencies]
+eventfull_module_api = { workspace = true, features = ["std"] }
 # a sound card that a test feeds
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 eventfull_audio_record = { workspace = true }
@@ -104,6 +105,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
 ww_gpio = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std", "expr"] }

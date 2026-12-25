@@ -71,6 +71,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/tiles.md"),
     },
     Topic {
+        name: "steps",
+        about: "list the steps and readers for tables, try a step on numbers of your own",
+        text: include_str!("../guide/steps.md"),
+    },
+    Topic {
         name: "streams",
         about: "take a stream's items without a loss, feed a sink",
         text: include_str!("../guide/streams.md"),

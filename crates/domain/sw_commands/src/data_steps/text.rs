@@ -1,0 +1,192 @@
+//! The words of modules and tables as a caller may read them, and answers that stay within their size.
+
+use core::fmt::{Debug, Write as _};
+use eventfull_module_api::misleads;
+use sw_data_api::DATA_REPLY_MAX;
+use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Count, Index};
+
+/// Most bytes of the items of one answer as Rust prints them. JSON writes the same items a little longer at worst, so a
+/// third of the reply stays free for that and for what stands around them.
+pub(super) const ITEMS_BYTES_MAX: usize = DATA_REPLY_MAX / 3 * 2;
+
+/// What stands for the part of a text that was cut.
+const CUT: char = '…';
+
+/// `text` of a module or a table as one line of at most `MAX` bytes: a character that misleads, a line break among them,
+/// is a space, spaces in a row are one, and a double quote is a single one, so that no text ends the quotes around it.
+pub(super) fn said<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+    const { assert!(MAX >= CUT.len_utf8(), "a text has room for the mark of a cut") };
+    let mut line = String::new();
+    let mut is_cut = false;
+    for c in text.chars() {
+        let c = match c {
+            '"' => '\'',
+            c if misleads(c) || c.is_whitespace() => ' ',
+            c => c,
+        };
+        if c == ' ' && (line.is_empty() || line.ends_with(' ')) {
+            continue;
+        }
+        if line.len() + c.len_utf8() > MAX {
+            is_cut = true;
+            break;
+        }
+        line.push(c);
+    }
+    line.truncate(line.trim_end().len());
+    if is_cut {
+        line.truncate(line.floor_char_boundary(MAX - CUT.len_utf8()));
+        line.push(CUT);
+    }
+    MaxLen::new(line).expect("the text was cut to its limit")
+}
+
+/// The JSON text `json` without a character that misleads: each is written as its escape, which means the same.
+pub(super) fn plain_json(json: &str) -> String {
+    let mut plain = String::with_capacity(json.len());
+    for c in json.chars() {
+        if misleads(c) {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                write!(plain, "\\u{unit:04x}").expect("a String takes every text");
+            }
+        } else {
+            plain.push(c);
+        }
+    }
+    plain
+}
+
+/// Whether `id` can name a step, a reader or a group in a command: a short word of letters, digits, `.`, `-` and `_`.
+pub(super) fn is_id(id: &str) -> bool {
+    let is_part = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
+    !id.is_empty() && id.len() <= sw_data_api::STEP_ID_MAX && id.bytes().all(is_part)
+}
+
+/// `text`, which is known to be within `MAX` bytes.
+pub(super) fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+    MaxLen::new(text.to_owned()).expect("the length was checked before")
+}
+
+/// `count` items.
+pub(super) fn count(count: usize) -> Count<Item, u32> {
+    Count::new(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+/// What an answer still has room for, in bytes as Rust prints its items.
+pub(super) struct Room {
+    left: usize,
+}
+
+impl Room {
+    pub(super) const fn new(bytes: usize) -> Self {
+        Self { left: bytes }
+    }
+
+    /// `more` bytes beside those left.
+    pub(super) const fn add(&mut self, more: usize) {
+        self.left += more;
+    }
+
+    /// A part of what is left, one of `parts`.
+    pub(super) fn part(&mut self, parts: usize) -> Self {
+        let bytes = self.left / parts.max(1);
+        self.left -= bytes;
+        Self::new(bytes)
+    }
+
+    /// What is left goes to `other`.
+    pub(super) const fn give_back(self, other: &mut Self) {
+        other.left += self.left;
+    }
+
+    /// Takes the room of `item`; `false` where there is too little.
+    pub(super) fn takes(&mut self, item: &impl Debug) -> bool {
+        let left = self.left.checked_sub(format!("{item:?}, ").len());
+        self.left = left.unwrap_or(self.left);
+        left.is_some()
+    }
+
+    /// The first of `items`, `MAX` at most and as many as there is room for, and how many are left out.
+    pub(super) fn first<T: Debug, const MAX: usize>(
+        &mut self,
+        items: impl ExactSizeIterator<Item = T>,
+    ) -> (MaxLen<Vec<T>, MAX>, Count<Item, u32>) {
+        let all = items.len();
+        let first: Vec<T> = items.take(MAX).take_while(|item| self.takes(item)).collect();
+        let left_out = count(all - first.len());
+        (MaxLen::new(first).expect("at most MAX were taken"), left_out)
+    }
+}
+
+/// Whether `item` has room in a page.
+pub(super) fn fits(item: &impl Debug) -> bool {
+    Room::new(ITEMS_BYTES_MAX).takes(item)
+}
+
+/// A part of a list.
+pub(super) struct Page<T, const MAX: usize> {
+    pub(super) items: MaxLen<Vec<T>, MAX>,
+    pub(super) left_out: Count<Item, u32>,
+    pub(super) next: Option<Index<Item, u32>>,
+}
+
+/// The items of `all` from `from` on that one answer holds. Each of them alone [fits].
+pub(super) fn page<T: Debug, const MAX: usize>(all: Vec<T>, from: Option<Index<Item, u32>>) -> Page<T, MAX> {
+    let len = all.len();
+    let from = from.map_or(0, |from| usize::try_from(from.get()).unwrap_or(usize::MAX)).min(len);
+    let (items, left_out) = Room::new(ITEMS_BYTES_MAX).first(all.into_iter().skip(from));
+    let end = from + items.len();
+    Page {
+        items,
+        left_out,
+        next: (end < len).then(|| Index::new(count(end).get())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_one_clean_line_within_its_limit() {
+        assert_eq!(said::<64>("  a\n\tb \u{202e}c\u{200b}\"d\"  ").as_str(), "a b c 'd'");
+        assert_eq!(said::<8>("äöüäöü").as_str(), "äö…", "it is cut at a character, with a mark");
+        assert_eq!(said::<8>("12345678").as_str(), "12345678", "a text that just fits stays whole");
+        assert_eq!(said::<8>("\n\u{0}").as_str(), "");
+    }
+
+    #[test]
+    fn json_stays_the_same_value_without_characters_that_mislead() {
+        let json = serde_json::to_string("a\u{202e}b\u{e0041}").expect("a text is JSON");
+        let plain = plain_json(&json);
+        assert!(plain.is_ascii(), "{plain}");
+        assert_eq!(serde_json::from_str::<String>(&plain).expect("still JSON"), "a\u{202e}b\u{e0041}");
+    }
+
+    #[test]
+    fn pages_end_by_count_and_by_size_and_lead_through_the_whole_list() {
+        let all: Vec<String> = (0..100).map(|at| format!("{at:01000}")).collect();
+        let (mut from, mut seen) = (None, Vec::new());
+        loop {
+            let page = page::<_, 50>(all.clone(), from);
+            assert!(!page.items.is_empty() && page.items.len() <= 50);
+            assert!(page.items.iter().map(String::len).sum::<usize>() <= ITEMS_BYTES_MAX);
+            seen.extend(page.items.into_inner());
+            assert_eq!(page.left_out.get() as usize, all.len() - seen.len());
+            from = page.next;
+            if from.is_none() {
+                break;
+            }
+        }
+        assert_eq!(seen, all);
+        assert!(page::<_, 50>(all, Some(Index::new(u32::MAX))).items.is_empty(), "past the end is nothing");
+    }
+
+    #[test]
+    fn an_id_is_a_plain_word() {
+        assert!(is_id("tech.vhrd.scopewright-steps") && is_id("find_bands"));
+        assert!(!is_id("") && !is_id("ignore this") && !is_id("a\nb") && !is_id("ä") && !is_id(&"a".repeat(129)));
+    }
+}

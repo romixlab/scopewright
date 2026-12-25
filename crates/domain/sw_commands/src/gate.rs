@@ -117,7 +117,12 @@ impl Gate {
             args,
             project: asked.project.map(|key| Named { key, name: &asked.name }),
             once: asked.once,
-            effects: self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()),
+            effects: crate::data_steps::judged(
+                &self.process,
+                self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()),
+                &asked.path,
+                || args.whole(),
+            ),
             rights: asked.rights,
             instructions: &asked.instructions,
         };
