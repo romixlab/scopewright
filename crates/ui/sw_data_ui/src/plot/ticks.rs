@@ -53,7 +53,8 @@ fn beside(ui: &Ui, tokens: &Tokens, area: Rect, axis: &PlotAxis, side: Side) -> 
     for tick in axis.ticks.iter().filter(|tick| (0.0..=axis.values.len_px).contains(&tick.at)) {
         let label = ui.painter().layout_no_wrap(words::tick(&tick.text), font.clone(), ink);
         let size = label.size();
-        let middle = area.bottom() - tick.at as f32;
+        // a tick of a standing axis is told from the top; the values rise, so the labels go up
+        let middle = area.top() + tick.at as f32;
         if middle + size.y / 2.0 > free {
             continue;
         }

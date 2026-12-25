@@ -53,7 +53,8 @@ fn axis_of(scene: &Scene, axis: AxisName) -> Option<&PlotAxis> {
 impl Parts {
     /// The parts of the plot named `name`: `area`, and the axes in what `room` has around it.
     pub(super) fn new(ui: &Ui, name: &str, room: Rect, area: Rect) -> Self {
-        let id = ui.id().with("plot");
+        // two plots side by side may have parents of the same `id`, never of the same `unique_id`
+        let id = ui.unique_id().with("plot");
         let response = ui.interact(area, id.with("area"), Sense::click_and_drag());
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, format!("Plot of {name}")));
         let axes = AxisName::ALL.map(|axis| {

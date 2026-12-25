@@ -4,7 +4,7 @@ use super::words;
 use crate::open::OpenTable;
 use crate::plot::Overlay;
 use crate::reading::{Reader, Reading};
-use eventfull_dataset::{Columns, RowCount, TableState};
+use eventfull_dataset::{Columns, RowCount, TableState, Unit};
 use eventfull_dataset_view::{Across, Plot, PlotData, PlotSpec, Side, Size, Table, ValueRange, ViewError};
 use std::sync::Arc;
 
@@ -85,7 +85,7 @@ impl Tables {
 
     /// Whether these draw the same as `other`: each table the same one, called the same.
     pub(super) fn is_same(&self, other: &Self) -> bool {
-        self.own_legend == other.own_legend && is_same(&self.overlays, &other.overlays)
+        is_one(&self.own, &other.own) && self.own_legend == other.own_legend && is_same(&self.overlays, &other.overlays)
     }
 
     /// Whether a table of these still grows.
@@ -99,11 +99,14 @@ impl Tables {
     }
 }
 
+/// Whether `a` and `b` are the same table, read from the same source.
+pub(super) fn is_one(a: &OpenTable, b: &OpenTable) -> bool {
+    a.at == b.at && Arc::ptr_eq(&a.source, &b.source)
+}
+
 /// Whether `a` and `b` are the same tables in the same order, called the same.
 pub(super) fn is_same(a: &[Overlay], b: &[Overlay]) -> bool {
-    let is_one =
-        |(a, b): (&Overlay, &Overlay)| a.legend == b.legend && a.table.at == b.table.at && Arc::ptr_eq(&a.table.source, &b.table.source);
-    a.len() == b.len() && a.iter().zip(b).all(is_one)
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.legend == b.legend && is_one(&a.table, &b.table))
 }
 
 /// Why `spec` can't draw a table of the columns `other` beside one of the columns `own`; `None` where it can.
@@ -111,19 +114,8 @@ fn misfit(spec: &PlotSpec, own: &Columns, other: &Columns) -> Option<String> {
     if let Err(why) = spec.check(other) {
         return Some(words::said(&why));
     }
-    let across = match &spec.across {
-        Across::Rows => None,
-        Across::Column(name) => Some(name),
-    };
-    let unit = |columns: &Columns, name: &str| {
-        let column = columns.find_number(name).and_then(|at| columns.get(at)).ok()?;
-        Some(column.unit.clone())
-    };
-    for name in across.into_iter().chain(spec.curves.iter().map(|curve| &curve.column)) {
-        let (Some(mine), Some(its)) = (unit(own, name), unit(other, name)) else {
-            continue;
-        };
-        if its.factor_to(&mine).is_none() {
+    for (name, mine, its) in units(spec, own, other) {
+        if its.factor_to(mine).is_none() {
             let error = ViewError::Units {
                 column: name.clone(),
                 unit: its.symbol().to_owned(),
@@ -135,11 +127,34 @@ fn misfit(spec: &PlotSpec, own: &Columns, other: &Columns) -> Option<String> {
     None
 }
 
+/// The columns of `spec` that both `own` and `other` have, with their units there.
+fn units<'a>(spec: &'a PlotSpec, own: &'a Columns, other: &'a Columns) -> impl Iterator<Item = (&'a String, &'a Unit, &'a Unit)> {
+    let across = match &spec.across {
+        Across::Rows => None,
+        Across::Column(name) => Some(name),
+    };
+    fn unit<'c>(columns: &'c Columns, name: &str) -> Option<&'c Unit> {
+        Some(&columns.get(columns.find_number(name).ok()?).ok()?.unit)
+    }
+    let names = across.into_iter().chain(spec.curves.iter().map(|curve| &curve.column));
+    names.filter_map(move |name| Some((name, unit(own, name)?, unit(other, name)?)))
+}
+
+/// Whether a range of `spec` means the same in a table of `own` as in one of `other`.
+pub(super) fn has_units_of(spec: &PlotSpec, own: &Columns, other: &Columns) -> bool {
+    units(spec, own, other).all(|(_, mine, its)| mine == its)
+}
+
 /// The columns a read is of: what lies across, and each curve's column and side.
 type Drawn = (Across, Vec<(String, Side)>);
 
 fn drawn(spec: &PlotSpec) -> Drawn {
     (spec.across.clone(), spec.curves.iter().map(|curve| (curve.column.clone(), curve.side)).collect())
+}
+
+/// Whether both draw the same columns on the same sides.
+pub(super) fn has_same_columns(a: &PlotSpec, b: &PlotSpec) -> bool {
+    drawn(a) == drawn(b)
 }
 
 /// What a read is asked for.
@@ -172,6 +187,14 @@ struct Held {
     data: Arc<PlotData>,
 }
 
+/// What came of a read.
+struct Answer {
+    asked: Asked,
+    spec: PlotSpec,
+    /// The points, or why there are none.
+    data: Result<Arc<PlotData>, String>,
+}
+
 /// A plot laid out, with what it was laid out of.
 #[derive(Clone)]
 pub(super) struct Scene {
@@ -183,16 +206,16 @@ pub(super) struct Scene {
 }
 
 impl Scene {
-    /// Whether it is of the columns of `spec` in `tables`, not of those before.
-    pub(super) fn is_of(&self, tables: &Arc<Tables>, spec: &PlotSpec) -> bool {
-        Arc::ptr_eq(&self.tables, tables) && drawn(&self.spec) == drawn(spec)
+    /// Whether it is of the columns of `spec`, not of those before.
+    pub(super) fn has_columns_of(&self, spec: &PlotSpec) -> bool {
+        has_same_columns(&self.spec, spec)
     }
 }
 
 /// The reads of a plot. What was read stays in place until the next read has ended: the whole of the columns, and the
 /// part a zoom shows.
 pub(super) struct Reads {
-    reading: Reading<Held>,
+    reading: Reading<Answer>,
     whole: Option<Held>,
     part: Option<Held>,
     asked: Option<Asked>,
@@ -213,23 +236,51 @@ impl Reads {
         }
     }
 
-    /// Takes what a read brought, and asks for what `spec` shows of `tables`, `width` points wide, where that is not
-    /// asked for yet. A table that only grew waits for the read that runs.
-    pub(super) fn update(&mut self, tables: &Arc<Tables>, spec: &PlotSpec, width: f32) {
-        match self.reading.poll() {
-            Some(Ok(held)) => {
-                self.failed = None;
-                if held.asked.range.is_none() {
-                    // a part of other columns or tables is of no use any more
-                    self.part = self.part.take().filter(|part| part.asked.is_of(&held.asked.tables, &held.asked.drawn));
-                    self.whole = Some(held);
-                } else {
-                    self.part = Some(held);
-                }
+    /// Takes what a read brought since the last frame.
+    pub(super) fn take(&mut self) {
+        let Answer { asked, spec, data } = match self.reading.poll() {
+            Some(Ok(answer)) => answer,
+            Some(Err(why)) => {
+                self.failed = Some(words::said(&why));
+                return;
             }
-            Some(Err(why)) => self.failed = Some(words::said(&why)),
-            None => {}
+            None => return,
+        };
+        let is_newest = self.asked.as_ref().is_some_and(|newest| newest.is_same_view(&asked));
+        // of a choice that was taken back while it was read: it may not push out what is shown again
+        if !is_newest && self.asked.as_ref().is_some_and(|newest| self.has(newest)) {
+            return;
         }
+        let data = match data {
+            Ok(data) => data,
+            Err(why) => {
+                // another read follows one that is not the newest
+                if is_newest {
+                    self.failed = Some(words::said(&why));
+                }
+                return;
+            }
+        };
+        self.failed = None;
+        let held = Held { asked, spec, data };
+        if held.asked.range.is_none() {
+            // a part of other columns or tables is of no use any more
+            self.part = self.part.take().filter(|part| part.asked.is_of(&held.asked.tables, &held.asked.drawn));
+            self.whole = Some(held);
+        } else {
+            self.part = Some(held);
+        }
+    }
+
+    /// Whether what `asked` is for is here.
+    fn has(&self, asked: &Asked) -> bool {
+        let mut held = self.whole.iter().chain(&self.part);
+        held.any(|held| held.asked.is_same_view(asked) && held.asked.counts == asked.counts)
+    }
+
+    /// Asks for what `spec` shows of `tables`, `width` points wide, where that is not asked for yet. A table that only
+    /// grew waits for the read that runs.
+    pub(super) fn update(&mut self, tables: &Arc<Tables>, spec: &PlotSpec, width: f32) {
         // a width is a few thousand points, and the cast stops at the ends of a u32
         let width = (width.max(1.0) as u32).div_ceil(WIDTH_STEP).saturating_mul(WIDTH_STEP).min(WIDTH_MAX);
         let asked = Asked {
@@ -246,8 +297,7 @@ impl Reads {
         }
         self.asked = Some(asked.clone());
         self.failed = None;
-        let has_it = |held: &&Held| held.asked.is_same_view(&asked) && held.asked.counts == asked.counts;
-        if self.whole.iter().chain(&self.part).any(|held| has_it(&held)) {
+        if self.has(&asked) {
             return;
         }
         self.ask(asked, spec);
@@ -267,8 +317,8 @@ impl Reads {
                 (Some(range), Some(known)) => known.zoomed(&views, &spec, range, asked.width),
                 (Some(range), None) => PlotData::read_range(&views, &spec, range, asked.width),
             };
-            let data = Arc::new(data.map_err(|why| why.to_string())?);
-            Ok(Held { asked, spec, data })
+            let data = data.map(Arc::new).map_err(|why| why.to_string());
+            Ok(Answer { asked, spec, data })
         });
     }
 
@@ -283,26 +333,42 @@ impl Reads {
         self.reading.is_reading()
     }
 
+    /// The tables and the spec of what [Self::scene] shows for `spec` over `tables`: those before while these are not
+    /// read. `None` before the first read has ended.
+    pub(super) fn shown(&self, tables: &Arc<Tables>, spec: &PlotSpec) -> Option<(Arc<Tables>, PlotSpec)> {
+        let (held, spec) = self.fitting(tables, spec)?;
+        Some((Arc::clone(&held.asked.tables), spec))
+    }
+
+    /// What of the reads fits `spec` over `tables` best, and the spec to lay it out by.
+    fn fitting(&self, tables: &Arc<Tables>, spec: &PlotSpec) -> Option<(&Held, PlotSpec)> {
+        let drawn = drawn(spec);
+        // the same columns of the tables before stand under the new axes too
+        let held = self.best(spec, |asked| asked.is_of(tables, &drawn));
+        if let Some(held) = held.or_else(|| self.best(spec, |asked| asked.drawn == drawn)) {
+            return Some((held, held.asked.tables.named(spec)));
+        }
+        // of other columns: as they were drawn, until those asked for are here
+        let held = self.whole.as_ref().or(self.part.as_ref())?;
+        Some((held, held.spec.clone()))
+    }
+
+    /// Of the reads that `is_it` takes, the one that shows the range of `spec` best.
+    fn best(&self, spec: &PlotSpec, is_it: impl Fn(&Asked) -> bool) -> Option<&Held> {
+        let part = self.part.as_ref().filter(|held| is_it(&held.asked));
+        let whole = self.whole.as_ref().filter(|held| is_it(&held.asked));
+        let holds = |held: &&Held| match (held.asked.range, spec.bottom.range) {
+            (Some(read), Some(shown)) => read.lo <= shown.lo && shown.hi <= read.hi,
+            (read, shown) => read == shown,
+        };
+        part.filter(holds).or(whole).or(part)
+    }
+
     /// `spec` over `tables` laid out in `size`: of what was read for it, or of what was read before under the new axes.
     /// `None` before the first read has ended.
     pub(super) fn scene(&mut self, tables: &Arc<Tables>, spec: &PlotSpec, size: Size) -> Result<Option<Scene>, ViewError> {
-        let drawn = drawn(spec);
-        let is_of = |held: &&Held| held.asked.is_of(tables, &drawn);
-        let part = self.part.as_ref().filter(is_of);
-        let whole = self.whole.as_ref().filter(is_of);
-        let holds = |held: &&Held| match (held.asked.range, spec.bottom.range) {
-            (Some(read), Some(shown)) => read.lo <= shown.lo && shown.hi <= read.hi,
-            _ => false,
-        };
-        let is_shown = |held: &&Held| held.asked.range == spec.bottom.range;
-        let fitting = part.filter(is_shown).or_else(|| part.filter(holds)).or(whole).or(part);
-        let (held, spec) = match fitting {
-            Some(held) => (held, tables.named(spec)),
-            // of other columns: as they were drawn, until those asked for are here
-            None => match self.whole.as_ref().or(self.part.as_ref()) {
-                Some(held) => (held, held.spec.clone()),
-                None => return Ok(None),
-            },
+        let Some((held, spec)) = self.fitting(tables, spec) else {
+            return Ok(None);
         };
         let is_laid = |scene: &&Scene| Arc::ptr_eq(&scene.data, &held.data) && scene.plot.size == size && scene.spec == spec;
         if let Some(scene) = self.scene.as_ref().filter(is_laid) {
@@ -388,6 +454,7 @@ mod tests {
     impl Bench {
         /// What a frame does.
         fn frame(&mut self) -> Option<Scene> {
+            self.reads.take();
             self.reads.update(&self.tables, &self.spec, 400.0);
             self.reads.scene(&self.tables, &self.spec, SIZE).expect("there is room")
         }
@@ -425,6 +492,42 @@ mod tests {
         bench.manual.settle();
         assert!(!bench.held.has_held(), "ten rows that came during a read asked for one");
         assert_eq!(last(&bench.frame().expect("it is read")), Some(19));
+    }
+
+    #[test]
+    fn a_choice_taken_back_while_it_is_read_leaves_the_plot_as_it_was() {
+        let mut bench = bench(401);
+        bench.frame();
+        bench.end();
+        let first = bench.spec.clone();
+        bench.frame().expect("it is read");
+        bench.spec.across = Across::Rows;
+        bench.frame();
+        bench.spec = first;
+        bench.frame();
+        bench.end();
+        let scene = bench.frame().expect("the first choice is held");
+        assert!(scene.has_columns_of(&bench.spec), "the plot is of the columns chosen");
+        assert!(!bench.reads.is_reading(), "and nothing is read for it again");
+    }
+
+    #[test]
+    fn a_zoom_taken_back_while_it_is_read_keeps_the_points_of_the_one_before() {
+        let mut bench = bench(401);
+        bench.frame();
+        bench.end();
+        bench.frame();
+        let near = Some(ValueRange { lo: 1000.0, hi: 2000.0 });
+        bench.spec.bottom.range = near;
+        bench.frame();
+        bench.end();
+        let zoomed = last(&bench.frame().expect("it is read"));
+        bench.spec.bottom.range = Some(ValueRange { lo: 5000.0, hi: 6000.0 });
+        bench.frame();
+        bench.spec.bottom.range = near;
+        bench.frame();
+        bench.end();
+        assert_eq!(last(&bench.frame().expect("it is held")), zoomed);
     }
 
     #[test]
