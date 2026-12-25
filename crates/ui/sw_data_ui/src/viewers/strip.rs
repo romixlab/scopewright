@@ -1,7 +1,7 @@
 //! Rows of one height, of which only those in view are laid out, however many there are.
 //!
-//! egui's own scroll area counts in points of 32 bits: at the end of 2 GiB of bytes, rows would jump by many at once. Here
-//! the place is the number of the first row in view.
+//! egui's own scroll area counts in points of 32 bits: at the end of 2 GiB of bytes, rows would jump by many at once.
+//! Here the place is the number of the first row in view.
 
 use egui::{EventFilter, Key, Modifiers, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use ve_theme::{Tip, Tokens, shows_focus};
@@ -46,8 +46,8 @@ const KEYS: [(Key, Step); 8] = [
     (Key::ArrowRight, Step::Right),
 ];
 
-/// The step the person's key asks of the view in `area`. A view takes keys while it has the focus, or while the pointer is
-/// on it and nothing else has the focus; a press on it gives it the focus.
+/// The step the person's key asks of the view in `area`. A view takes keys while it has the focus, or while the
+/// pointer is on it and nothing else has the focus; a press on it gives it the focus.
 pub(super) fn asked_step(ui: &Ui, area: &Response) -> Option<Step> {
     let is_under_pointer = ui.rect_contains_pointer(area.rect);
     if is_under_pointer && ui.input(|input| input.pointer.primary_pressed()) {
@@ -62,8 +62,8 @@ pub(super) fn asked_step(ui: &Ui, area: &Response) -> Option<Step> {
     ui.input_mut(|input| KEYS.iter().find(|(key, _)| input.consume_key(Modifiers::NONE, *key)).map(|(_, step)| *step))
 }
 
-/// The room of a view that takes keys, called `name` for a screen reader. Call it before what is drawn in `room`, so that
-/// this lies on top and gets its clicks.
+/// The room of a view that takes keys, called `name` for a screen reader. Call it before what is drawn in `room`, so
+/// that this lies on top and gets its clicks.
 pub(super) fn key_area(ui: &Ui, room: Rect, name: &str) -> Response {
     let area = ui.interact(room, ui.id().with("keys"), Sense::click());
     area.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, name));
@@ -133,8 +133,8 @@ impl Strip {
         self.top = Index::new(u64::MAX);
     }
 
-    /// Draws the rows in view with `row`, in all the room `ui` has left, and moves by the wheel, the keys and the bar at
-    /// the right.
+    /// Draws the rows in view with `row`, in all the room `ui` has left, and moves by the wheel, the keys and the bar
+    /// at the right.
     pub(super) fn ui(&mut self, ui: &mut Ui, rows: &Rows<'_>, mut row: impl FnMut(&mut Ui, Index<Row, u64>)) -> Option<Beyond> {
         let t = Tokens::of_ui(ui);
         let height = t.type_scale.monospace.line_height;

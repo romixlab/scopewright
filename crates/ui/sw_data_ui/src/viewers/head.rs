@@ -56,8 +56,8 @@ fn png(head: &[u8]) -> Option<Sides> {
     Sides::new(four(head, 16)?, four(head, 20)?)
 }
 
-/// A JPEG is a row of segments, and one of them, the frame header, says the sides. A decoder may take a later one, so the
-/// largest before the pixels counts.
+/// A JPEG is a row of segments, and one of them, the frame header, says the sides. A decoder may take a later one, so
+/// the largest before the pixels counts.
 fn jpeg(head: &[u8]) -> Option<Sides> {
     let mut largest: Option<Sides> = None;
     let mut at = JPEG.len();

@@ -22,7 +22,8 @@ const BY_ITSELF_MAX: Bytes<u64> = Bytes::new(16 << 20);
 const BY_CLICK_MAX: Bytes<u64> = Bytes::new(256 << 20);
 /// The longest file of a picture that a click opens.
 const FILE_MAX: Bytes<u32> = Bytes::new(256 << 20);
-/// How much of a file is read to find the sides of its picture. A camera puts a small picture and notes of its own first.
+/// How much of a file is read to find the sides of its picture. A camera puts a small picture and notes of its own
+/// first.
 const HEAD_BYTES: Bytes<u32> = Bytes::new(256 << 10);
 
 /// Finds the file of a picture. It may wait for a disk; the error is a sentence for the person.

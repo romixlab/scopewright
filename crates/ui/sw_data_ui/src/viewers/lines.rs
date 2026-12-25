@@ -1,7 +1,7 @@
 //! A part of a text cut into its lines.
 //!
-//! A text may be longer than memory, and where its lines begin is known only by reading it. So it is shown part by part: a
-//! line belongs to the part its first byte is in, whichever part it ends in.
+//! A text may be longer than memory, and where its lines begin is known only by reading it. So it is shown part by
+//! part: a line belongs to the part its first byte is in, whichever part it ends in.
 
 use super::words::{push_utf8, visible};
 use core::ops::Range;
@@ -75,8 +75,8 @@ impl Part {
         Count::new(self.lines.len() as u64)
     }
 
-    /// The line `line` of this part from its character `aside` on, as it is shown: odd characters written out, `…` where
-    /// it goes on to either side, and a word where the rest of it was not kept.
+    /// The line `line` of this part from its character `aside` on, as it is shown: odd characters written out, `…`
+    /// where it goes on to either side, and a word where the rest of it was not kept.
     pub(super) fn shown(&self, line: Index<Line, u64>, aside: Count<Char, u32>) -> String {
         let Some(kept) = usize::try_from(line.get()).ok().and_then(|line| self.lines.get(line)) else {
             return String::new();

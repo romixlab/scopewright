@@ -48,8 +48,8 @@ impl Pages {
         }
     }
 
-    /// The bytes of the row that begins at `from`, empty past the end of what the file gave; `None` while its page is not
-    /// kept.
+    /// The bytes of the row that begins at `from`, empty past the end of what the file gave; `None` while its page is
+    /// not kept.
     fn row(&self, from: Bytes<u64>) -> Option<&[u8]> {
         let page = self.kept.iter().find(|page| page.at == page_of(from))?;
         let start = (from.get() % u64::from(PAGE_BYTES.get())) as usize;

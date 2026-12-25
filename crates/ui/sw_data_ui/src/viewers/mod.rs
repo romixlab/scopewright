@@ -1,7 +1,7 @@
 //! A file in the viewer that fits its first bytes: a picture, a text, Markdown, else its bytes (DATA-3).
 //!
-//! What a file holds comes from a stranger. Nothing in it runs, opens or loads anything by itself; characters that do not
-//! show are written out, and each viewer has a limit on what it reads and decodes.
+//! What a file holds comes from a stranger. Nothing in it runs, opens or loads anything by itself; characters that do
+//! not show are written out, and each viewer has a limit on what it reads and decodes.
 
 mod bytes;
 mod head;
@@ -81,9 +81,9 @@ impl FileView {
         Self { reader, file, shown, bytes: None, wants_bytes: false, instead: None, link: None }
     }
 
-    /// The address of the link in a note that was clicked since the last call. The viewer opens nothing: whoever calls this
-    /// decides, and shows the person the address before anything leaves the app. It is text of a stranger, as it stands in
-    /// the note: a web address, a path of the project, or anything else.
+    /// The address of the link in a note that was clicked since the last call. The viewer opens nothing: whoever
+    /// calls this decides, and shows the person the address before anything leaves the app. It is text of a stranger,
+    /// as it stands in the note: a web address, a path of the project, or anything else.
     pub fn take_link(&mut self) -> Option<String> {
         self.link.take()
     }

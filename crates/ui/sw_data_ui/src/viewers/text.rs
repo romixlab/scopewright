@@ -184,8 +184,8 @@ impl TextView {
     }
 }
 
-/// Draws the line `line` of `part`, counted from 0, as `shown`, behind its number. Only the first part knows how many lines
-/// stand before its own; in the others the number counts from the start of the part and has a `+`.
+/// Draws the line `line` of `part`, counted from 0, as `shown`, behind its number. Only the first part knows how many
+/// lines stand before its own; in the others the number counts from the start of the part and has a `+`.
 fn draw_line(ui: &mut Ui, (part, line): (&Part, Index<Line, u64>), shown: &str) {
     let t = Tokens::of_ui(ui);
     let sign = if part.at.get() == 0 { "" } else { "+" };

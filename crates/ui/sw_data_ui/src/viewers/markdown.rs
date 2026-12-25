@@ -1,7 +1,7 @@
 //! A note in Markdown as the blocks it is drawn from (DATA-3).
 //!
-//! Everything is safe to show here already, but for the addresses of links and pictures, which stay as they stand in the
-//! note. HTML is text like any other.
+//! Everything is safe to show here already, but for the addresses of links and pictures, which stay as they stand in
+//! the note. HTML is text like any other.
 
 use super::words::{visible, words};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};

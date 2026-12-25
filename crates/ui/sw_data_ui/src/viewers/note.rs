@@ -1,8 +1,8 @@
 //! A note in Markdown, drawn from its blocks (DATA-3).
 //!
-//! It loads nothing from the web and opens nothing. A picture in it comes from beside the note in the project, and only a
-//! PNG or a JPEG is drawn: a note that names itself or another note shows a sentence there, so no chain of notes is
-//! followed.
+//! It loads nothing from the web and opens nothing. A picture in it comes from beside the note in the project, and
+//! only a PNG or a JPEG is drawn: a note that names itself or another note shows a sentence there, so no chain of
+//! notes is followed.
 
 use super::lines::other_encoding;
 use super::markdown::{Block, Piece, What, blocks_of};
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn an_address_with_a_scheme_or_a_computer_leads_elsewhere() {
-        let elsewhere = ["https://a.example/b.png", "HTTP:x", "file:///a/b", "data:image/png;base64,AA", "//a/b.png", r"\\a\b", " https://a"];
+        let elsewhere = ["https://a.example/b.png", "HTTP:x", "file:///a/b", "data:image/png,A", "//a/b.png", r"\\a\b", " ftp:a"];
         for address in elsewhere {
             assert!(is_elsewhere(address), "{address}");
         }

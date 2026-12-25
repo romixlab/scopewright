@@ -31,7 +31,8 @@ pub(super) fn visible(text: &str) -> String {
     shown(&text.replace('\t', TAB))
 }
 
-/// Writes `bytes` to the end of `text`; one that is no UTF-8 stands as its number, such as `\x{e9}`. Whether there was one.
+/// Writes `bytes` to the end of `text`; one that is no UTF-8 stands as its number, such as `\x{e9}`. Whether there
+/// was one.
 pub(super) fn push_utf8(text: &mut String, bytes: &[u8]) -> bool {
     let mut has_other = false;
     for chunk in bytes.utf8_chunks() {
@@ -55,8 +56,8 @@ pub(super) fn mono(t: &Tokens, ink: Color32) -> TextFormat {
     t.type_scale.monospace.format(ink)
 }
 
-/// At most `most` bytes of `source` from `from` on, also when `source` gives more than it was asked for. It may wait for
-/// a disk.
+/// At most `most` bytes of `source` from `from` on, also when `source` gives more than it was asked for. It may wait
+/// for a disk.
 pub(super) fn read_part(source: &dyn FileSource, from: Bytes<u64>, most: Bytes<u32>) -> Result<Vec<u8>, String> {
     let mut part = source.read(from, most)?;
     part.truncate(most.get() as usize);
