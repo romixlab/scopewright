@@ -452,3 +452,56 @@ fn an_agent_that_stops_an_actor_asks_first_when_a_person_started_its_run() {
         block_on(bench.served.actors().stop(&agent(), None)).expect("no run of a person is left: a stop is free");
     }
 }
+
+#[test]
+fn what_an_unanswered_on_end_leaves_on_is_listed() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), &on_and_wait(""), true).expect("it starts");
+    bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+    bench.mock.stuck(true);
+    bench.stop(run);
+    let left = bench.left_on(run);
+    assert_eq!(left, [VBUS_MODE], "the dongle never said that it is off");
+}
+
+#[test]
+fn an_agent_that_leaves_ends_its_script_which_switches_off_what_it_switched_on() {
+    let bench = Bench::new();
+    let run = bench.agent_runs(&on_and_wait(""));
+    assert_ne!(bench.vbus_mode(), "ForceOff", "it is on");
+    bench.commands.actors().leave(AGENT);
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Stopped);
+    assert_eq!(bench.vbus_mode(), "ForceOff", "without a question");
+}
+
+#[test]
+fn a_write_the_dongle_never_answered_is_taken_back_when_the_agent_is_stopped() {
+    let bench = Bench::new();
+    let text = format!(r#"on_end(|| {{ pw0.plug.vbus_mode = "ForceOff"; print("off"); }}); {LEAVE_ON}"#);
+    let run = bench.start(&agent(), &text, true).expect("it starts");
+    let filter = ApprovalFilter { actor: None, pending: true };
+    let asked = bench.until(|| {
+        let pending = block_on(bench.served.actors().approvals(&person(), filter.clone())).expect("readable");
+        pending.iter().next().cloned()
+    });
+    bench.mock.stuck(true);
+    block_on(bench.served.actors().answer(&person(), asked.id, AnswerOwned::Once)).expect("the person answers");
+    bench.is(run, |state| matches!(state, ScriptRunStateOwned::Calling { .. }));
+    block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
+    bench.mock.stuck(false);
+    bench.ended(run);
+    assert_eq!(bench.lines(run), ["off"], "the write may have been done, so its way back is open");
+}
+
+#[test]
+fn a_call_that_nobody_allowed_leaves_nothing_to_take_back() {
+    let bench = Bench::new();
+    let text = format!(r#"on_end(|| {{ pw0.plug.vbus_mode = "ForceOff"; print("off"); }}); {LEAVE_ON}"#);
+    let run = bench.start(&agent(), &text, true).expect("it starts");
+    bench.is(run, |state| matches!(state, ScriptRunStateOwned::Asking { .. }));
+    block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
+    let ended = bench.ended(run);
+    let lines = bench.lines(run);
+    assert!(!lines.iter().any(|line| line == "off"), "a stopped agent switches nothing: {lines:?}");
+    assert!(ended.left_on.is_empty(), "nothing was switched on: {:?}", ended.left_on);
+}

@@ -19,7 +19,7 @@ pub trait CleansUp: Send + Sync {
     fn makes_safe(&self, path: &str, is_back: bool);
 }
 
-/// What a run did that was answered, and may be taken back.
+/// What a run did, or may have done as its call ended without an answer, and may be taken back.
 #[derive(Debug, Default)]
 pub(crate) struct Done {
     /// The commands that switch off what the run switched on.
@@ -43,6 +43,14 @@ impl Done {
             }
             Op::Write(_) | Op::Read | Op::Send(_) => {}
         }
+    }
+
+    /// Notes that `op` at `path` went to the device and that nothing told whether it was done: it may be taken back, and
+    /// so may what it would have taken back.
+    pub(crate) fn may_have_done(&mut self, path: &str, op: &Op, table: &Table) {
+        let offs = self.offs.clone();
+        self.did(path, op, table);
+        self.offs.extend(offs);
     }
 
     /// Whether `op` at `path`, a property with the value `before` before the run, takes back what was done.
@@ -82,6 +90,18 @@ mod tests {
             assert!(!done.takes_back(MODE, &write(other), Some(&auto)), "{other} is another value");
         }
         assert!(!done.takes_back("devices.pw1.plug.vbus_mode", &write("ForceOff"), None), "another property");
+    }
+
+    #[test]
+    fn what_may_have_been_done_is_taken_back_too() {
+        let mut done = Done::default();
+        let auto = Value::Text("Auto".to_owned());
+        done.may_have_done(MODE, &write("ForceOn"), &Table::default());
+        assert!(done.takes_back(MODE, &write("ForceOff"), Some(&auto)));
+        let off = "devices.pw0.supply.disable";
+        done.offs.insert(off.to_owned());
+        done.may_have_done(off, &Op::Call(Args::None), &Table::default());
+        assert!(done.takes_back(off, &Op::Call(Args::None), None), "it may still be on");
     }
 
     #[test]
