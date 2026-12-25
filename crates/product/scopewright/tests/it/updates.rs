@@ -556,6 +556,19 @@ fn the_updates_commands_act_on_the_bars_source() {
 }
 
 #[test]
+fn without_a_download_the_commands_neither_pause_nor_resume() {
+    let fake = Fake::new(managed("c", "c", UpdateState::Idle));
+    let session = TestSession::new("roman", [1; 16]);
+    let _h = app(&fake, session.clone(), ran_before(None), &Relaunch::new());
+    let (updates, cx) = (session.served().updates(), CallContext::local());
+    let nothing = block_on(updates.pause(&cx));
+    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingToPause))), "{nothing:?}");
+    let nothing = block_on(updates.resume(&cx));
+    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingPaused))), "{nothing:?}");
+    assert_eq!((fake.pauses.load(Ordering::Relaxed), fake.downloads.load(Ordering::Relaxed)), (0, 0));
+}
+
+#[test]
 fn the_commands_download_pause_and_resume() {
     let fake = Fake::new(managed("c", "c", UpdateState::Idle));
     let session = TestSession::new("roman", [1; 16]);
@@ -563,11 +576,6 @@ fn the_commands_download_pause_and_resume() {
     let (updates, cx) = (session.served().updates(), CallContext::local());
     let status = || block_on(updates.status(&cx)).expect("readable");
     let downloads = || fake.downloads.load(Ordering::Relaxed);
-
-    let nothing = block_on(updates.pause(&cx));
-    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingToPause))), "{nothing:?}");
-    let nothing = block_on(updates.resume(&cx));
-    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingPaused))), "{nothing:?}");
 
     // the newest only waits for its time: a download starts now
     fake.set(with_newest(managed("c", "c", UpdateState::Idle), Fate::DownloadsAt(NOW + 20)));
