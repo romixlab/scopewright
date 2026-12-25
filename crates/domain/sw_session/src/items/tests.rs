@@ -316,7 +316,10 @@ fn a_comment_and_what_it_is_about_come_and_go_in_one_entry() {
     let note = CommentOwned { text: "a spike".to_owned(), tags: Vec::new(), state: None };
     let child = Child {
         on: None,
-        payload: TypedItemOwned { ty: sw_items::type_ref_owned(sw_items::area_note::AREA_NOTE_PATH), value: vec![1, 2] },
+        payload: TypedItemOwned {
+            ty: sw_items::type_ref_owned(sw_items::area_note::AREA_NOTE_PATH),
+            value: vec![1, 2],
+        },
         attachments: vec![picture],
     };
     let shape = Child { on: Some(time(30)), attachments: Vec::new(), ..child.clone() };

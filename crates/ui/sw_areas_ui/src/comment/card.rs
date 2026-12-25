@@ -184,7 +184,9 @@ impl Shown {
             return None;
         }
         if *stand == Stand::Open {
-            let link = Tip::new(self.tile.as_str()).text("Brings the tile to the front").show(ui.link(format!("On {}", self.tile)));
+            let link = Tip::new(self.tile.as_str())
+                .text("Brings the tile to the front")
+                .show(ui.link(format!("On {}", self.tile)));
             return link.clicked().then_some(Ask::Front);
         }
         let off = match stand {

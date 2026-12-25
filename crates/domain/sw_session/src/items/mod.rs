@@ -26,8 +26,8 @@ use crate::who::Doer;
 use note::Note;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
-    ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned, NewItemOwned,
-    ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
+    ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned,
+    NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
 use sw_capture::Actor;

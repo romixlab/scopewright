@@ -66,7 +66,10 @@ fn drawn(bench: &Bench, png: Vec<u8>, change: impl FnOnce(&mut AreaOwned)) -> Ar
         cells: None,
     }]);
     change(&mut area);
-    let picture = PictureOwned { png: MaxLen::new(png).expect("within a megabyte"), ..(*model.kept().picture).clone() };
+    let picture = PictureOwned {
+        png: MaxLen::new(png).expect("within a megabyte"),
+        ..(*model.kept().picture).clone()
+    };
     bench.commands.keep_area(area, Arc::new(picture))
 }
 
@@ -176,7 +179,10 @@ async fn no_comment_is_placed_without_its_time() {
     let hold = drawn(&bench, png(8, 4), |_| ());
     let cx = Bench::person();
     assert!(wrong_argument(&comment(&bench, &cx, &[target(&hold, None)]).await), "the time is the person's");
-    assert!(wrong_argument(&comment(&bench, &cx, &[time(1), target(&hold, Some(at(10)))]).await), "an area stands alone");
+    assert!(
+        wrong_argument(&comment(&bench, &cx, &[time(1), target(&hold, Some(at(10)))]).await),
+        "an area stands alone"
+    );
     assert!(threads(&bench).await.is_empty());
 }
 
@@ -199,7 +205,10 @@ async fn an_area_that_is_gone_or_of_another_project_takes_no_comment() {
     // a project with something in it stays open beside the next
     comment(&bench, &cx, &[time(1)]).await.expect("put");
     bench.served.session().new(&cx, name("bench B")).await.expect("room for one more");
-    assert!(wrong_state(&comment(&bench, &cx, &[target(&first, Some(at(10)))]).await), "it is the first project's");
+    assert!(
+        wrong_state(&comment(&bench, &cx, &[target(&first, Some(at(10)))]).await),
+        "it is the first project's"
+    );
     assert!(threads(&bench).await.is_empty());
 }
 
@@ -266,7 +275,10 @@ async fn a_comment_on_a_shape_keeps_its_outline() {
     let items = bench.commands.captures().store().project().user_items();
     let outlines: Vec<_> = items.iter().filter(|(item, _)| item.parent == Some(root)).map(|(item, _)| item).collect();
     assert_eq!(outlines.len(), 2);
-    assert!(outlines.iter().all(|item| item.payload.ty.path == "Drawing" && item.anchors.len() == 1), "{outlines:?}");
+    assert!(
+        outlines.iter().all(|item| item.payload.ty.path == "Drawing" && item.anchors.len() == 1),
+        "{outlines:?}"
+    );
     bench.served.session().history().undo(&cx).await.expect("one entry");
     assert!(threads(&bench).await.is_empty());
 

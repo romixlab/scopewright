@@ -24,8 +24,8 @@ use ve_basics::calls::im_promise::{Manual, Runtime, Settings, Wake};
 /// A PNG of two pixels, a red one and a green one.
 const PNG: [u8; 72] = [
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 123, 64, 232, 221, 0, 0, 0, 15,
-    73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 192, 240, 159, 1, 0, 7, 255, 1, 255, 1, 127, 137, 167, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66,
-    96, 130,
+    73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 192, 240, 159, 1, 0, 7, 255, 1, 255, 1, 127, 137, 167, 0, 0, 0, 0, 73, 69, 78, 68, 174,
+    66, 96, 130,
 ];
 /// The row that has the person pick a time.
 const PICK: &str = "Pick on the timeline";
@@ -93,7 +93,12 @@ impl Bench {
             widgets_left_out: Count::new(0),
             time: None,
         };
-        let size = PictureSize { width: 2, height: 1, scale: Percent::new(100), length: Bytes::new(72) };
+        let size = PictureSize {
+            width: 2,
+            height: 1,
+            scale: Percent::new(100),
+            length: Bytes::new(72),
+        };
         self.commands.keep_area(area, Arc::new(PictureOwned { size, about, png: cut_list(PNG) }))
     }
 
@@ -107,7 +112,10 @@ impl Bench {
     /// Comments on `target` as the window does.
     fn comment(&self, target: TargetOwned) -> EntryRef {
         let caller = self.commands.caller();
-        let call = caller.session().threads().comment(&caller.cx(), cut_list([target]), cut_text("a spike"), cut_list([]));
+        let call = caller
+            .session()
+            .threads()
+            .comment(&caller.cx(), cut_list([target]), cut_text("a spike"), cut_list([]));
         block_on(call).expect("put")
     }
 
@@ -257,7 +265,11 @@ fn a_comment_the_project_refuses_stays_with_its_reason() {
     click(&mut h, "Comment at 0.300 s");
     assert!(h.state().is_open);
     h.get_by_label_contains("Not placed: ");
-    assert_eq!(h.get_by_role(Role::MultilineTextInput).accesskit_node().value().as_deref(), Some("kept"), "the text is not lost");
+    assert_eq!(
+        h.get_by_role(Role::MultilineTextInput).accesskit_node().value().as_deref(),
+        Some("kept"),
+        "the text is not lost"
+    );
     assert!(bench.comments().is_empty());
 }
 

@@ -184,9 +184,16 @@ impl Composer {
     fn ui(&mut self, ui: &mut Ui) -> Option<Did> {
         ui.set_width(WIDTH);
         let title = self.area.kept().area.about.title.as_str();
-        let heading = if title.is_empty() { "Comment on the window".to_owned() } else { format!("Comment on {title}") };
+        let heading = if title.is_empty() {
+            "Comment on the window".to_owned()
+        } else {
+            format!("Comment on {title}")
+        };
         ui.strong(heading);
-        let field = TextEdit::multiline(&mut self.text).hint_text("What do you see here?").desired_rows(ROWS).interactive(self.placing.is_empty());
+        let field = TextEdit::multiline(&mut self.text)
+            .hint_text("What do you see here?")
+            .desired_rows(ROWS)
+            .interactive(self.placing.is_empty());
         let field = ui.add(field.desired_width(f32::INFINITY));
         if std::mem::take(&mut self.is_new) {
             field.request_focus();
@@ -209,7 +216,9 @@ impl Composer {
         for offered in self.times.iter().copied().chain(picked) {
             let is_on = !self.is_picking && time == Some(offered);
             let row = ui.radio(is_on, format!("{}: {}", named(offered.from), seconds(offered.at)));
-            let row = Tip::new(named(offered.from)).text("Places the comment at this time once you press the button").show(row);
+            let row = Tip::new(named(offered.from))
+                .text("Places the comment at this time once you press the button")
+                .show(row);
             if row.clicked() {
                 did = Some(Did::Choose(offered.from));
             }

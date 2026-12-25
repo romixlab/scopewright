@@ -192,7 +192,11 @@ mod tests {
 
     #[test]
     fn two_tracks_of_different_runs_are_no_source_to_open_again() {
-        let channel = |run: u8| SeriesChannel { run: RunId { record: [run; 16], nonce: 0 }, track: TrackId(1), channel: 0 };
+        let channel = |run: u8| SeriesChannel {
+            run: RunId { record: [run; 16], nonce: 0 },
+            track: TrackId(1),
+            channel: 0,
+        };
         let pair = |x, y| WidgetSourceOwned::Pair(TrackPair { x: channel(x), y: channel(y) });
         assert!(source_of(&pair(1, 1)).is_some());
         assert_eq!(source_of(&pair(1, 2)), None);

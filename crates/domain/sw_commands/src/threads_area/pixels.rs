@@ -101,7 +101,11 @@ pub(super) fn read(png: &[u8]) -> Result<AreaPixels, PixelsError> {
         ColorType::Rgba => bytes.chunks_exact(4).flat_map(|pixel| pixel.iter().copied().take(3)).collect(),
         ColorType::Grayscale | ColorType::GrayscaleAlpha | ColorType::Indexed => return Err(PixelsError::Channels),
     };
-    if rgb.len() == count * 3 { Ok(AreaPixels { size, rgb }) } else { Err(PixelsError::Size) }
+    if rgb.len() == count * 3 {
+        Ok(AreaPixels { size, rgb })
+    } else {
+        Err(PixelsError::Size)
+    }
 }
 
 impl AreaPixels {
