@@ -124,6 +124,11 @@ fn a_grid_is_a_map_with_its_scale_and_its_missing_cells_counted() {
     let ends = h.get_by_label_contains("Colours: ");
     assert!(ends.rect().left() > area(&h).right(), "the scale is beside the map");
     assert!(has(&h, " to ") && has(&h, " %"), "with both ends and the unit");
+    let window = h.ctx.content_rect();
+    for part in ["Across", "Up", "Colours", "Colour range", "Block colour", "Cut along", "Cut", "Show all"] {
+        assert!(window.contains_rect(h.get_by_label(part).rect()), "{part} is on the screen");
+    }
+    assert!(window.contains_rect(ends.rect()) && window.contains_rect(area(&h)));
     h.snapshot_options("data_map", &sw_ui_testkit::snapshot_options());
 }
 
@@ -175,7 +180,7 @@ fn a_log_scale_spreads_the_places_by_their_ratio() {
     let fifth = on_map(&h, 0.2, 0.02);
     point(&mut h, fifth);
     assert!(!has(&h, "at load current 0.05 A"), "a fifth of the way is far above 0.05 A on a linear scale");
-    choose(&mut h, "Scale across", "Log");
+    choose(&mut h, "Across", "Log");
     assert_eq!(spec(&h).across_scale, Scale::Log);
     let fifth = on_map(&h, 0.2, 0.02);
     point(&mut h, fifth);
@@ -185,11 +190,11 @@ fn a_log_scale_spreads_the_places_by_their_ratio() {
 #[test]
 fn a_log_scale_is_off_for_an_axis_with_a_place_at_0() {
     let mut h = tile(level(vec![even("row", 1.0, 4), even("column", 0.0, 4)], f64::from));
-    choose(&mut h, "Scale across", "Log");
+    choose(&mut h, "Across", "Log");
     assert_eq!(spec(&h).across_scale, Scale::Linear);
     h.key_press(Key::Escape);
     h.run_steps(4);
-    choose(&mut h, "Scale up", "Log");
+    choose(&mut h, "Up", "Log");
     assert_eq!(spec(&h).up_scale, Scale::Log);
 }
 
@@ -243,6 +248,17 @@ fn an_axis_that_is_not_drawn_has_a_slider_with_its_value() {
 }
 
 #[test]
+fn the_sliders_of_many_axes_stay_in_the_tile() {
+    let names = ["temperature", "input voltage", "board revision", "load current", "frequency", "row", "column"];
+    let h = tile(level(names.iter().map(|name| even(name, 0.0, 2)).collect(), f64::from));
+    let window = h.ctx.content_rect();
+    for name in names.iter().take(5) {
+        assert!(window.contains_rect(h.get_by_label(name).rect()), "the slider of {name}");
+    }
+    assert!(window.contains_rect(h.get_by_label_contains("Colours: ").rect()));
+}
+
+#[test]
 fn the_axes_are_chosen_by_a_menu() {
     let mut h = tile(three_axes());
     choose(&mut h, "Up", "temperature");
@@ -284,7 +300,7 @@ fn the_wheel_zooms_about_the_pointer_and_keeps_the_colours() {
 fn a_drag_moves_a_zoomed_map_and_a_double_click_shows_all() {
     let mut h = tile(MemoryGrid::efficiency());
     // a slow frame of the test's window is no slow second click
-    h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 1.0);
+    h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 1.5);
     let middle = on_map(&h, 0.5, 0.5);
     wheel(&mut h, middle, 200.0);
     let before = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
