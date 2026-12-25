@@ -159,11 +159,11 @@ impl Seen {
     }
 }
 
-/// The name of bus `n` of `buses`, with its number, counted from 1, where another has the same name.
-fn told_apart(buses: &[String], n: usize) -> String {
-    let name = buses.get(n).map_or("", String::as_str);
-    if buses.iter().filter(|bus| *bus == name).count() > 1 {
-        format!("{name} (bus {})", n + 1)
+/// The name of the bus at `bus` of `buses`, with its number, counted from 1, where another has the same name.
+fn told_apart(buses: &[String], bus: usize) -> String {
+    let name = buses.get(bus).map_or("", String::as_str);
+    if buses.iter().filter(|other| *other == name).count() > 1 {
+        format!("{name} (bus {})", bus + 1)
     } else {
         name.to_owned()
     }
@@ -278,6 +278,6 @@ mod tests {
     #[test]
     fn buses_of_one_name_have_their_number() {
         let buses = ["can0", "can1", "can0"].map(str::to_owned);
-        assert_eq!([0, 1, 2].map(|n| told_apart(&buses, n)), ["can0 (bus 1)", "can1", "can0 (bus 3)"]);
+        assert_eq!([0, 1, 2].map(|bus| told_apart(&buses, bus)), ["can0 (bus 1)", "can1", "can0 (bus 3)"]);
     }
 }

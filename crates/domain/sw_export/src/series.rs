@@ -6,7 +6,7 @@
 
 use crate::about::{self, text};
 use crate::{OpenError, Opened, Origin};
-use core::ops::Range;
+use core::ops::{Range, RangeInclusive};
 use eventfull_export_host::api::{
     ChannelOwned, DataOwned, FactOwned, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
 };
@@ -19,7 +19,7 @@ use sw_session_api::{ExportRefused, SeriesExportOwned};
 use ww_si::Count;
 use ww_si::Magnitude;
 use ww_si::exact_units::{Index, Ratio64};
-use ww_si::units::Channel;
+use ww_si::units::{Channel, Frame};
 use ww_tape::samples::{Sample, Scalar};
 use ww_tape::{ElementDesc, ItemNum, ItemsOwned, SeriesStretch, SeriesTimeline, TrackDefOwned, TrackKindOwned};
 
@@ -29,6 +29,8 @@ const VALUES_A_BLOCK_MAX: usize = 1 << 16;
 const PIECES_MAX: usize = 1 << 20;
 /// All of the session's time. Half of the clock's range each way, so a shift between two clocks stays in it.
 const EVERYTHING: (Tick, Tick) = (Tick(i64::MIN / 2), Tick(i64::MAX / 2));
+/// The stored bits of the whole numbers that go out in three bytes.
+const I24_BITS: RangeInclusive<u8> = 17..=24;
 /// Ticks a second of the session's clock.
 const TICK_HZ: u64 = 1_000_000_000;
 
@@ -120,7 +122,7 @@ struct Layout {
     start: i64,
     first: i64,
     rate: Ratio,
-    frames: u64,
+    frames: Count<Frame, u64>,
 }
 
 /// The chain of `held` that holds `track`'s samples: its stream file, else the run's own chain.
@@ -161,7 +163,7 @@ impl Run {
             if pieces.len() >= PIECES_MAX {
                 return Err(OpenError::Refused(ExportRefused::Unfit));
             }
-            let tick = self.tick(&timeline, from).ok_or(OpenError::NotSeries)?;
+            let tick = self.tick(&timeline, ItemNum::new(from)).ok_or(OpenError::NotSeries)?;
             pieces.push(Piece {
                 run,
                 first: from,
@@ -174,9 +176,9 @@ impl Run {
         Ok(())
     }
 
-    /// The tick of sample `index` on the session's clock.
-    fn tick(&self, timeline: &SeriesTimeline, index: u64) -> Option<i64> {
-        timeline.tick(ItemNum::new(index)).map(|tick| tick.saturating_add(self.shift))
+    /// The tick of `sample` on the session's clock.
+    fn tick(&self, timeline: &SeriesTimeline, sample: ItemNum) -> Option<i64> {
+        timeline.tick(sample).map(|tick| tick.saturating_add(self.shift))
     }
 
     /// The first sample of `stretch` at or after `tick`; its end where there is none.
@@ -184,7 +186,7 @@ impl Run {
         let (mut low, mut high) = (stretch.first_item.get(), stretch.end_item.get());
         while low < high {
             let middle = low + (high - low) / 2;
-            if self.tick(timeline, middle).is_some_and(|at| at < tick) {
+            if self.tick(timeline, ItemNum::new(middle)).is_some_and(|at| at < tick) {
                 low = middle + 1;
             } else {
                 high = middle;
@@ -251,7 +253,7 @@ fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[
     let channels = common(&runs, first_run, asked)?;
     let grid = Grid::of(period, span.map(|span| span.start().0), head.tick).ok_or(OpenError::NotSeries)?;
     let end = grid.place(&mut pieces);
-    let frames = span.map_or(end, |span| end.max(grid.count_to(span.end().0)));
+    let frames = span.map_or(end, |span| end.max(grid.frames_before(span.end().0)));
     let scaling = scaling(&runs, &pieces);
     let rate = Ratio64::new(TICK_HZ, 1).and_then(|second| second.checked_div(period)).ok_or(OpenError::NotSeries)?;
     let (num, den) = rate.parts();
@@ -270,11 +272,11 @@ fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[
     })
 }
 
-/// The grid of frames: where frame 0 stands and how far apart they are, `num / den` ticks.
+/// The grid of frames: where frame 0 stands and how far apart they are.
 struct Grid {
     first: i64,
-    num: i128,
-    den: i128,
+    /// From a frame to the next: so many ticks, over so many frames.
+    period: (i128, i128),
 }
 
 impl Grid {
@@ -288,29 +290,31 @@ impl Grid {
         // A sample's tick is its place rounded down: it stands before `tick + 1`.
         let before = start.map_or(0, |start| ((i128::from(tick) + 1 - i128::from(start)) * den - 1).div_euclid(num));
         let first = i64::try_from(i128::from(tick) - before * num / den).ok()?;
-        Some(Self { first, num, den })
+        Some(Self { first, period: (num, den) })
     }
 
-    /// Sets the frame of each of `pieces`, which are in time's order; the frame after the last.
-    fn place(&self, pieces: &mut [Piece]) -> u64 {
+    /// Sets the frame of each of `pieces`, which are in time's order; the frames up to the end of the last.
+    fn place(&self, pieces: &mut [Piece]) -> Count<Frame, u64> {
+        let (num, den) = self.period;
         let mut end = 0;
         for piece in pieces {
             let ticks = i128::from(piece.tick) - i128::from(self.first);
-            let nearest = (ticks * self.den * 2 + self.num).div_euclid(self.num * 2);
+            let nearest = (ticks * den * 2 + num).div_euclid(num * 2);
             // A grid that drifted by under a frame never takes a sample's place from another.
             piece.at = u64::try_from(nearest).unwrap_or(0).max(end);
             end = piece.at.saturating_add(piece.len);
         }
-        end
+        Count::new(end)
     }
 
     /// How many frames stand before `tick`, each at its place rounded down, as a sample's tick is.
-    fn count_to(&self, tick: i64) -> u64 {
+    fn frames_before(&self, tick: i64) -> Count<Frame, u64> {
+        let (num, den) = self.period;
         let last = i128::from(tick) - 1 - i128::from(self.first);
         if last < 0 {
-            return 0;
+            return Count::new(0);
         }
-        u64::try_from((last * self.den).div_euclid(self.num) + 1).unwrap_or(u64::MAX)
+        Count::new(u64::try_from((last * den).div_euclid(num) + 1).unwrap_or(u64::MAX))
     }
 }
 
@@ -362,7 +366,7 @@ fn stored_of(element: &ElementDesc) -> Stored {
         Scalar::I8 => Stored::I8,
         Scalar::I16 => Stored::I16,
         Scalar::U16 => Stored::U16,
-        Scalar::I32 if element.bits <= 24 && element.bits > 16 => Stored::I24,
+        Scalar::I32 if I24_BITS.contains(&element.bits) => Stored::I24,
         Scalar::I32 => Stored::I32,
         Scalar::U32 => Stored::U32,
         Scalar::I64 => Stored::I64,
@@ -442,8 +446,8 @@ impl Layout {
                 stored: self.scaling.stored,
                 rate: self.rate,
                 first: self.first,
-                frames: Some(self.frames),
-                missing: Some(self.frames.saturating_sub(recorded)),
+                frames: Some(self.frames.get()),
+                missing: Some(self.frames.get().saturating_sub(recorded)),
             },
         }
     }
@@ -571,8 +575,8 @@ impl Source for SeriesSource {
 
     fn next(&mut self) -> Result<Option<DataOwned>, SourceError> {
         let Some(piece) = self.layout.pieces.get(self.piece).copied() else {
-            let missing = self.layout.frames.saturating_sub(self.frame);
-            self.frame = self.layout.frames;
+            let missing = self.layout.frames.get().saturating_sub(self.frame);
+            self.frame = self.layout.frames.get();
             return Ok((missing > 0).then(|| DataOwned::Samples { missing, values: self.layout.empty() }));
         };
         let missing = piece.at.saturating_add(self.done).saturating_sub(self.frame);
