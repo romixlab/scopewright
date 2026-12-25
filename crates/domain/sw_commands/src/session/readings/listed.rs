@@ -34,7 +34,6 @@ pub(super) async fn open_inputs(process: &Arc<Process>, cx: &CallContext) -> Vec
 }
 
 /// The input under `role` is not told or read because of `error`.
-// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 pub(super) fn not_told(role: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "input.not_told",

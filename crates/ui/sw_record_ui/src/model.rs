@@ -196,14 +196,12 @@ impl Ask {
     /// The command in words, for the notice of a failure: "Record 3 inputs"; the devices named as `shown` has them.
     pub(crate) fn words(&self, shown: Option<&Shown>) -> String {
         let called = |role: &str| shown.map_or(role, |shown| shown.called(role)).to_owned();
-        let counted = |verb: &str, inputs: &[SourceRefOwned]| match inputs {
-            [one] => format!("{verb} {}", called(one.role.0.as_str())),
-            many => format!("{verb} {} inputs", many.len()),
-        };
         match self {
-            Self::Record(inputs) => counted("Record", inputs),
-            Self::Stop(Some(inputs)) => counted("Stop", inputs),
-            Self::Stop(None) => "Stop every input".to_owned(),
+            Self::Record(inputs) => counted("Record", inputs, called),
+            Self::Stop(inputs) => {
+                let every = || "Stop every input".to_owned();
+                inputs.as_ref().map_or_else(every, |inputs| counted("Stop", inputs, called))
+            }
             Self::LayOut(input, _) => format!("Lay out the tracks of {}", called(input.role.0.as_str())),
             Self::SetFormat(input, _) => format!("Set the rate and bits of {}", called(input.role.0.as_str())),
             Self::SetMode(input, _) => format!("Set how {} is used", called(input.role.0.as_str())),
@@ -213,6 +211,14 @@ impl Ask {
             Self::UseAs { role, .. } => format!("Use the device as {}", called(role)),
             Self::Show(_) => "Show it on the timeline".to_owned(),
         }
+    }
+}
+
+/// What `verb` does to `inputs`: one by its device's name, as `called` tells it, several by their count.
+fn counted(verb: &str, inputs: &[SourceRefOwned], called: impl Fn(&str) -> String) -> String {
+    match inputs {
+        [one] => format!("{verb} {}", called(one.role.0.as_str())),
+        many => format!("{verb} {} inputs", many.len()),
     }
 }
 

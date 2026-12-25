@@ -9,7 +9,8 @@ use super::format;
 use super::{Card, SessionNow, clipped, sharing};
 use crate::readings::{InputReadings, ReadingsError};
 use eventfull_audio_in::{
-    Activity, AudioInput, Format, HolderOwned, Mode, Presence, RefusalOwned, SameDeviceOwned, SessionOwned, StateOwned, UserOwned, users,
+    Activity, AudioInput, Format, HolderOwned, Mode, Period, Presence, RefusalOwned, SameDeviceOwned, SessionOwned, StateOwned, UserOwned,
+    users,
 };
 use std::sync::Arc;
 use sw_api::sw_api_types::SourceRefOwned;
@@ -174,14 +175,21 @@ where
         let format = format::of(&probe.formats, asked).ok_or(ReadingsError::NoSuchFormat)?;
         let period = format::period(asked.block, probe.periods).ok_or(ReadingsError::NoSuchFormat)?;
         if server.format() != Some(format) || server.period() != period {
-            // a card that refuses the new format keeps the old one, for those who listen and for the next recording
-            let listens_alone = || server.metering().counters().is_some_and(|counters| counters.info.mode == Mode::Exclusive);
-            if server.activity() == Activity::Listening && listens_alone() {
-                drop(server.listen(format, period, false).map_err(refused)?);
-            }
+            self.relisten(format, period)?;
             self.card.choose(format, period).map_err(ReadingsError::Device)?;
         }
         self.card.remembered.choose(server.id(), format::told(&format, period));
+        Ok(())
+    }
+
+    /// Has those who listen to the card alone hear it at `format` from now on. A card that refuses it keeps the old one,
+    /// for them and for the next recording. A shared stream runs at the system's rate, so it goes on as it is.
+    fn relisten(&self, format: Format, period: Period) -> Result<(), ReadingsError> {
+        let server = &self.card.server;
+        let listens_alone = || server.metering().counters().is_some_and(|counters| counters.info.mode == Mode::Exclusive);
+        if server.activity() == Activity::Listening && listens_alone() {
+            drop(server.listen(format, period, false).map_err(refused)?);
+        }
         Ok(())
     }
 }
