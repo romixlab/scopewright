@@ -1,10 +1,10 @@
 //! Takes spikes away.
 
 use crate::line::{ACROSS, Field, Line, at, columns, curve_in, refuse, taken_away, through};
-use crate::words::{UNKNOWN, digits, doubtful, figure, many, measure, told, with_unit};
+use crate::words::{UNKNOWN, cut, digits, doubtful, figure, many, measure, told, with_unit};
 use eventfull_curve::{Despiked, Direction, Spike, SpikeSettings as Method, remove_spikes_in_turns};
 use eventfull_step_module::api::{FindingsOwned, PlanOwned, RequestOwned, StepInfoOwned};
-use eventfull_step_module::tables::{CellsOwned, ColumnOwned, MarkAt, MarkOwned, NoteOwned, Place};
+use eventfull_step_module::tables::{CellsOwned, ColumnOwned, MarkAt, MarkOwned, NAME_MAX, NoteOwned, Place};
 use eventfull_step_module::{Desk, Group, Result as StepResult, Step, Work, settings};
 use exact_units::units::Row;
 use exact_units::{Count, Range};
@@ -125,7 +125,7 @@ fn findings(own: &SpikesSettings, made: &Despiked, across: &ColumnOwned, values:
     highest.sort_by(|a, b| a.x.total_cmp(&b.x));
     let mark = |spike: &&Spike| MarkOwned {
         across: ACROSS,
-        name: format!("Spike, height {}", with_unit(spike.height, &values.unit)),
+        name: cut(&format!("Spike, height {}", with_unit(spike.height, &values.unit)), NAME_MAX).to_owned(),
         at: MarkAt::Point(spike.x),
     };
     let height = |spike: &&Spike| {

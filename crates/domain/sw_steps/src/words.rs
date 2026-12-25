@@ -62,9 +62,14 @@ pub(crate) fn measure(value: f64, error: Option<f64>) -> Option<Measure> {
     value.is_finite().then_some(Measure { value, error })
 }
 
-/// A number with a name; None for one that is not finite.
+/// A number with a name, cut where a long unit makes it too long; None for one that is not finite.
 pub(crate) fn figure(name: impl Into<String>, unit: &str, place: Place, number: Option<Measure>) -> Option<FigureOwned> {
-    Some(FigureOwned { name: name.into(), unit: unit.to_owned(), place, number: number? })
+    Some(FigureOwned {
+        name: cut(&name.into(), NAME_MAX).to_owned(),
+        unit: unit.to_owned(),
+        place,
+        number: number?,
+    })
 }
 
 #[cfg(test)]
