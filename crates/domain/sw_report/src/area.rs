@@ -92,13 +92,13 @@ fn told(widget: &WidgetContextOwned) -> Vec<String> {
 fn cut(mut lines: Vec<String>) -> Vec<String> {
     // one row is kept for the line that says how many are missing
     let rows_max = if lines.len() > ROWS_MAX { ROWS_MAX - 1 } else { ROWS_MAX };
-    let mut bytes = 0;
+    let mut taken = 0;
     let fits = lines
         .iter()
         .take(rows_max)
         .take_while(|line| {
-            bytes += line.len() + 1;
-            bytes <= TEXT_BYTES_MAX
+            taken += line.len() + 1;
+            taken <= TEXT_BYTES_MAX
         })
         .count();
     let left_out = lines.len() - fits;

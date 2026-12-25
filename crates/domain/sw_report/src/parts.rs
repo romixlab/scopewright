@@ -44,11 +44,11 @@ pub fn versions(versions: Versions) -> Vec<Field> {
 /// The newest of `lines`, oldest first, with this PC's names replaced. A line may hold line breaks.
 pub fn log(lines: &[String], names: &Names) -> Part {
     let mut kept: Vec<String> = Vec::new();
-    let mut bytes = 0;
+    let mut taken = 0;
     for line in lines.iter().rev().take(LOG_LINES_MAX) {
         let line = names.replace(line);
-        bytes += line.len();
-        if bytes > LOG_BYTES_MAX {
+        taken += line.len();
+        if taken > LOG_BYTES_MAX {
             break;
         }
         kept.push(line);

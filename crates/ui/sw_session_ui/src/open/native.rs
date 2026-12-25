@@ -25,22 +25,26 @@ impl Picker for Dialog {
     }
 
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
-        Box::pin(async move {
-            let dialog = rfd::AsyncFileDialog::new().set_title("Save the project as").add_filter("Projects", &["wwt"]);
-            Ok(save(dialog, &suggested).await)
-        })
+        save(suggested, "Save the project as", ("Projects", "wwt"))
     }
 
     fn save_report(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
-        Box::pin(async move {
-            let dialog = rfd::AsyncFileDialog::new().set_title("Save the report as").add_filter("Reports", &["zip"]);
-            Ok(save(dialog, &suggested).await)
-        })
+        save(suggested, "Save the report as", ("Reports", "zip"))
     }
 }
 
+/// The file the person picks in a dialog headed `title`, which opens on `suggested` and shows the files of `label`.
+fn save(
+    suggested: PathBuf,
+    title: &'static str,
+    (label, extension): (&'static str, &'static str),
+) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+    let dialog = rfd::AsyncFileDialog::new().set_title(title).add_filter(label, &[extension]);
+    Box::pin(async move { Ok(picked(dialog, &suggested).await) })
+}
+
 /// The file the person picks in `dialog`, which opens on `suggested`.
-async fn save(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Option<PathBuf> {
+async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Option<PathBuf> {
     if let Some(folder) = suggested.parent().filter(|folder| !folder.as_os_str().is_empty()) {
         dialog = dialog.set_directory(folder);
     }

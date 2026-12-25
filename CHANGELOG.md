@@ -13,13 +13,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent opens a bug report filled in; its text is marked and only you can send it (PLAT-80).
 - The notice of a crash starts a bug report with the crash note in it (PLAT-80).
 - `scopewright FILE` opens a project, a sound file or a saved bug report (PLAT-80).
-- Draw around anything in a window to comment on it, send it to an agent, report a bug or copy its picture (PLAT-79).
+- Draw around anything in a window to comment, ask an agent, report a bug or copy its picture (PLAT-79).
 - A comment on something away from the timeline proposes its time, and keeps the picture and what lay there (TL-364).
-- The time of such a comment shows as a pin; a click on a ruler or a lane picks another (TL-364).
+- The time of such a comment shows as a pin; a click on a ruler or lane picks another (TL-364).
 - The card of such a comment brings its tile to the front, or opens it again (TL-364).
 - A comment on a shape drawn on the timeline keeps its outline (TL-12).
 - A drawn area tells what its tiles hold: title, kind, source, rows and columns (AI-37).
-- `areas`: agents list, look at and drop what the person drew around and gave them; only a person gives one (PLAT-79).
+- `areas`: agents list, look at and drop what the person drew around and gave them; only people give one (PLAT-79).
 - A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).

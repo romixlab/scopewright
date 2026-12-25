@@ -30,7 +30,7 @@ use sw_api_types::eventfull_core::{
     NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
-use sw_capture::Actor;
+use sw_capture::{Actor, ClockKey};
 
 /// Who edits the project, and when.
 #[derive(Clone, Copy, Debug)]
@@ -101,12 +101,9 @@ impl Tapes {
             let (anchors, parent) = place::anchored(model, &spots, &note, (by.now, clock))?;
             let root = user_item((at, 0), anchors, parent, payload)?;
             let id = root.id;
-            let mut items = vec![root];
-            for (k, (child, seat)) in children.iter().zip(&seats).enumerate() {
-                let anchor = seat.as_ref().map(|seat| seat.anchor(model, (by.now, clock))).transpose()?;
-                let item = user_item((at, k + 1), anchor.into_iter().collect(), Some(id), child.payload.clone())?;
-                items.push(UserItemOwned { attachments: child.attachments.clone(), ..item });
-            }
+            let seated = children.iter().zip(&seats);
+            let under = under(model, (at, id), seated, (by.now, clock))?;
+            let items = core::iter::once(root).chain(under).collect();
             Ok(put_call(items))
         })?;
         placed(entry)
@@ -289,6 +286,21 @@ fn noted(model: &ProjectModel, id: EntryRef) -> Result<(&UserItemOwned, Note), I
 /// The entry `at` that puts the one item `payload` on `anchors`, a reply to `parent`.
 fn new_item(at: EntryRef, anchors: Vec<AnchorOwned>, parent: Option<EntryRef>, payload: TypedItemOwned) -> Result<CallOwned, ItemError> {
     Ok(put_call(vec![user_item((at, 0), anchors, parent, payload)?]))
+}
+
+/// The items of the `seated` children of the item `parent`, in the entry `at` after it.
+fn under<'a>(
+    model: &ProjectModel,
+    (at, parent): (EntryRef, EntryRef),
+    seated: impl Iterator<Item = (&'a Child, &'a Option<place::Spot>)>,
+    now: (SessionTime, ClockKey),
+) -> Result<Vec<UserItemOwned>, ItemError> {
+    let item = |(k, (child, seat)): (usize, (&Child, &Option<place::Spot>))| {
+        let anchor = seat.as_ref().map(|seat| seat.anchor(model, now)).transpose()?;
+        let item = user_item((at, k + 1), anchor.into_iter().collect(), Some(parent), child.payload.clone())?;
+        Ok(UserItemOwned { attachments: child.attachments.clone(), ..item })
+    };
+    seated.enumerate().map(item).collect()
 }
 
 /// The item `payload` on `anchors`, a child of `parent`, as number `k` of those the entry `at` puts.
