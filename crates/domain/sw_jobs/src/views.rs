@@ -1,7 +1,6 @@
 //! Which track a view of the timeline's data can show, said when it is opened: `layouts.open_widget` refuses a view of
 //! a track it could draw nothing of, and says what is missing.
 
-use crate::spectrum::SPECTRUM_VIEW;
 use crate::xy::XY_VIEW;
 use eventfull_core::{EventsDef, TrackKindOwned};
 use eventfull_store::Store;
@@ -9,6 +8,8 @@ use sw_api_types::{SeriesChannel, TrackPair, TrackRef};
 use sw_producers::series::Series;
 use ww_tape::TrackDefOwned;
 
+/// The kind of the Spectrum view in a layout.
+pub const SPECTRUM_VIEW: &str = "spectrum-view";
 /// The kind of the event table in a layout.
 pub const EVENT_TABLE: &str = "event-table";
 /// The kind of the histogram in a layout.

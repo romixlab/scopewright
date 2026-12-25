@@ -2,9 +2,8 @@
 //! span ▸ Spectrum, which open the Spectrum view bound to the series. The view follows the timeline's selection.
 
 use crate::offer::{ANALYSE, Offer};
+pub use crate::views::SPECTRUM_VIEW;
 
-/// The kind of the Spectrum view in a layout.
-pub const SPECTRUM_VIEW: &str = "spectrum-view";
 /// The id of Analyse ▸ Spectrum.
 pub const SPECTRUM: &str = "analyse.spectrum";
 
