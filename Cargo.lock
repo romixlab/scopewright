@@ -7110,6 +7110,7 @@ dependencies = [
  "sw_can",
  "sw_capture",
  "sw_capture_api",
+ "sw_data",
  "sw_data_api",
  "sw_decode",
  "sw_decode_api",
@@ -7126,6 +7127,7 @@ dependencies = [
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_modules",
  "sw_paths",
  "sw_picture_api",
  "sw_reader",
@@ -7249,7 +7251,9 @@ dependencies = [
  "sw_data_api",
  "sw_import_csv",
  "sw_link",
+ "sw_modules",
  "sw_process",
+ "sw_readers",
  "wire_weaver",
  "ww_api",
  "ww_self",
@@ -7280,6 +7284,7 @@ dependencies = [
  "eventfull_dataset_view",
  "eventfull_image",
  "eventfull_picture",
+ "eventfull_step_api",
  "eventfull_table_api",
  "eventfull_view",
  "futures-lite",
@@ -7292,8 +7297,8 @@ dependencies = [
  "sw_commands",
  "sw_data",
  "sw_module_form",
+ "sw_modules",
  "sw_panels",
- "sw_programs",
  "sw_session_host",
  "sw_steps",
  "sw_ui_testkit",
@@ -7578,6 +7583,7 @@ dependencies = [
  "sw_api_types",
  "sw_export",
  "sw_paths",
+ "sw_programs",
  "sw_session_host",
  "sw_settings",
  "tempfile",
@@ -7602,14 +7608,11 @@ dependencies = [
  "sw_api_types",
  "sw_module_form",
  "sw_panels",
- "sw_tree",
- "sw_tree_ui",
  "sw_ui_testkit",
  "ve_basics",
  "ve_theme",
  "wire_weaver",
  "ww_api",
- "ww_json",
  "ww_self",
 ]
 
@@ -7800,11 +7803,14 @@ dependencies = [
  "egui",
  "egui_kittest",
  "eventfull_dataset",
+ "eventfull_reader_api",
+ "eventfull_table_api",
  "sw_api",
  "sw_api_types",
  "sw_data",
  "sw_data_api",
  "sw_import_csv",
+ "sw_module_form",
  "sw_panels",
  "sw_pcap",
  "sw_ui_testkit",
@@ -8032,6 +8038,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_modules"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "sw_readers",
+ "sw_steps",
+]
+
+[[package]]
 name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8238,12 +8255,9 @@ dependencies = [
 name = "sw_programs"
 version = "0.37.0-beta.2"
 dependencies = [
- "eventfull_module_api",
- "eventfull_reader_api",
- "eventfull_step_api",
+ "eventfull_module_host",
  "eventfull_table_client",
- "sw_readers",
- "sw_steps",
+ "sw_modules",
 ]
 
 [[package]]

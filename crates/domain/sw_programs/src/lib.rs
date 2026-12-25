@@ -1,13 +1,8 @@
-//! The module programs of this PC for every contract (DATA-14).
-//!
-//! [Listed] is a module in use, the app's own or an allowed program. [InUse] has those of steps and readers.
+//! The module programs of this PC for every contract (DATA-14). A shell until the programs of the exports move here.
 
-mod in_use;
-mod listed;
-
-// The programs of steps and readers start with it.
+// The edges of the crate map; each `as _` goes once code names the crate.
+#[cfg(not(target_arch = "wasm32"))]
+use eventfull_module_host as _;
 #[cfg(not(target_arch = "wasm32"))]
 use eventfull_table_client as _;
-
-pub use in_use::{InUse, ReaderModule, StepModule};
-pub use listed::{Listed, StartError};
+use sw_modules as _;

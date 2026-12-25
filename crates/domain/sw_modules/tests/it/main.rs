@@ -1,6 +1,6 @@
 //! The app's own modules, as every user of a module takes them.
 
-use sw_programs::InUse;
+use sw_modules::InUse;
 
 #[test]
 fn a_step_of_the_app_starts_from_the_list() {

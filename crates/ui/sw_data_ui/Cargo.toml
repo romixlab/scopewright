@@ -17,6 +17,7 @@ egui_tabular = { workspace = true }
 eventfull_dataset = { workspace = true }
 eventfull_dataset_view = { workspace = true }
 # what a person draws in a plot for a step
+eventfull_step_api = { workspace = true, features = ["std"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
 # the palettes of a map
 eventfull_view = { workspace = true }
@@ -38,8 +39,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_data = { workspace = true }
 # the settings of a step, the modules in use, the steps of the app
 sw_module_form = { workspace = true }
+sw_modules = { workspace = true }
 sw_panels = { workspace = true }
-sw_programs = { workspace = true }
 sw_steps = { workspace = true }
 # reads of tables and files on threads of their own
 sw_session_host = { workspace = true }

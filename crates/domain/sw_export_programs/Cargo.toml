@@ -15,6 +15,7 @@ eventfull_module_api = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_export = { workspace = true }
+sw_programs = { workspace = true }
 sw_paths = { workspace = true }
 # the clock and the background work of the process
 sw_session_host = { workspace = true }

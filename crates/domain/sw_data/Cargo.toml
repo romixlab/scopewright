@@ -29,6 +29,8 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
 # the frames between the app and the process of an import
+sw_modules = { workspace = true }
+sw_readers = { workspace = true }
 sw_link = { workspace = true }
 sw_process = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

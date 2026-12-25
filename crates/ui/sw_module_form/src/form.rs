@@ -2,7 +2,7 @@
 
 use crate::edit::{Drafts, about, edit, is_own, named};
 use crate::fields::{Groups, set};
-use crate::group::{GroupForm, Layer};
+use crate::group::{Fields, GroupForm, Layer, Row};
 use egui::{Id, Ui};
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_module_host::{GroupModel, LayerText, Source};
@@ -104,6 +104,7 @@ impl ModuleForm {
     pub fn ui(&mut self, ui: &mut Ui, refused: Option<Refused<'_>>) -> bool {
         let Self { groups, module, own, drafts, drawn } = self;
         let before = own.clone();
+        let mut set = Set { module, own, drafts };
         for Shown { form: group, .. } in groups {
             ui.strong(group.label.as_str());
             let here = refused.filter(|refused| refused.group == group.id);
@@ -114,33 +115,13 @@ impl ModuleForm {
                     continue;
                 }
             };
+            let has_row = |row: &&Row| !drawn.iter().any(|(id, field)| *id == group.id && row.path.first() == Some(field));
             let mut is_told = false;
-            for row in &fields.rows {
-                if drawn.iter().any(|(id, field)| *id == group.id && row.path.first() == Some(field)) {
-                    continue;
-                }
-                let below = [(Layer::Module, &*module)];
-                let tip = about(fields, row, fields.in_force(&group.id, row, &below).as_ref());
-                let id = Id::new(("sw_module_form.setting", &group.id, &row.path));
-                let said = ui.horizontal_wrapped(|ui| {
-                    named(ui, row, tip.as_str());
-                    let edited = edit(ui, id, (group, fields, row), (&mut *own, &mut *drafts), &below);
-                    let edited = edited.ok_or("The module gives no value for it")??;
-                    let off = (edited.taken.is_ok() && !is_own(own, group, row)).then_some("It has the module's own value");
-                    let back =
-                        ActionButton::icon(ph::ARROW_COUNTER_CLOCKWISE, format!("Reset {}", row.name), "Takes the module's own value");
-                    if ui.add(back.disabled_because(off)).clicked() {
-                        set(own, (&group.id, &row.path), None);
-                        drafts.remove(&(group.id.clone(), row.path.clone()));
-                        return Ok(());
-                    }
-                    edited.taken.map_err(|why| format!("This is no value, the last one that was stays. {why}"))
-                });
-                if let Err(why) = said.inner {
+            for row in fields.rows.iter().filter(has_row) {
+                if let Err(why) = set.row(ui, (group, fields, row)) {
                     notice(ui, Tone::Crit, why.trim_end());
                 }
-                let name = row.path.join(".");
-                if let Some(refused) = here.filter(|refused| is_at(refused.field, &name)) {
+                if let Some(refused) = here.filter(|refused| is_at(refused.field, &row.path.join("."))) {
                     is_told = true;
                     notice(ui, Tone::Crit, refused.why);
                 }
@@ -168,6 +149,36 @@ impl ModuleForm {
             Ok(GroupValueOwned { group: form.id.clone(), value: merged.bytes })
         });
         values.collect()
+    }
+}
+
+/// What a row reads and writes.
+struct Set<'a> {
+    module: &'a Groups,
+    own: &'a mut Groups,
+    drafts: &'a mut Drafts,
+}
+
+impl Set<'_> {
+    /// Draws `row` with its editor and its reset. Why what is written is not taken.
+    fn row(&mut self, ui: &mut Ui, (group, fields, row): (&GroupForm, &Fields, &Row)) -> Result<(), String> {
+        let below = [(Layer::Module, self.module)];
+        let tip = about(fields, row, fields.in_force(&group.id, row, &below).as_ref());
+        let id = Id::new(("sw_module_form.setting", &group.id, &row.path));
+        let said = ui.horizontal_wrapped(|ui| {
+            named(ui, row, tip.as_str());
+            let edited = edit(ui, id, (group, fields, row), (&mut *self.own, &mut *self.drafts), &below);
+            let edited = edited.ok_or("The module gives no value for it")??;
+            let off = (edited.taken.is_ok() && !is_own(self.own, group, row)).then_some("It has the module's own value");
+            let back = ActionButton::icon(ph::ARROW_COUNTER_CLOCKWISE, format!("Reset {}", row.name), "Takes the module's own value");
+            if ui.add(back.disabled_because(off)).clicked() {
+                set(self.own, (&group.id, &row.path), None);
+                self.drafts.remove(&(group.id.clone(), row.path.clone()));
+                return Ok(());
+            }
+            edited.taken.map_err(|why| format!("This is no value, the last one that was stays. {why}"))
+        });
+        said.inner
     }
 }
 

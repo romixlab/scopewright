@@ -8,6 +8,9 @@
 //! - Each export has a program of its own, started for it and ended after it. The programs run on a runtime with threads
 //!   of its own, so a caller may wait on any thread but a window's.
 
+// The edge of the crate map: the programs of every contract move there.
+use sw_programs as _;
+
 use std::sync::{Arc, Mutex};
 use sw_api_types::Effects;
 use sw_export::{Chosen, ExportError, Modules, Program, StartFailed};

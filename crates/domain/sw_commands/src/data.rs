@@ -4,6 +4,10 @@
 //! entries is refused as not built.
 // TODO(DATA-1): answer from the entries of the caller's project.
 
+// An agent tries steps on tables with them (AI-41).
+use sw_data as _;
+use sw_modules as _;
+
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
 use std::sync::Arc;

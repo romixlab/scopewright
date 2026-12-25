@@ -12,6 +12,10 @@
 //! waits to write, and no queue grows: at most a piece of [message::PIECE_MAX] bytes and three blocks of cells are on
 //! their way. On the web there are no processes: the same reader runs in place there, behind the same types.
 
+// The import of any reader names them.
+use sw_modules as _;
+use sw_readers as _;
+
 mod columns;
 mod convert;
 mod desk;
