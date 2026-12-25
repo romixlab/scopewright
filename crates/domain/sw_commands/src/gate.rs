@@ -154,11 +154,7 @@ impl Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
-            rights: match rights(resource) {
-                _ if asks => Rights::Asks,
-                Rights::TakesAway if is_on_a_persons_run => Rights::Policy,
-                rights => rights,
-            },
+            rights: rights_here(resource, asks, is_on_a_persons_run),
             args,
             acting,
             key: BindingKey::of(cx, resource.access, &path),
@@ -428,6 +424,16 @@ fn path_of(resource: &Resource<'_>, role: Option<&str>) -> String {
     };
     let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
     device_path(role, mount.api, below)
+}
+
+/// What decides a call of `resource`: the person where it `asks`, the policy for a stop that `ends_a_persons_run`, else
+/// what the command is by itself.
+fn rights_here(resource: &Resource<'_>, asks: bool, ends_a_persons_run: bool) -> Rights {
+    match rights(resource) {
+        _ if asks => Rights::Asks,
+        Rights::TakesAway if ends_a_persons_run => Rights::Policy,
+        rights => rights,
+    }
 }
 
 /// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`.
