@@ -1,55 +1,52 @@
-//! The export programs of this PC (FILE-15): the folders they lie in, which of them the person allowed, and the start and
-//! end of one for an export.
+//! The export modules in use (FILE-15): the app's own formats, and those of the programs the person allowed.
 //!
-//! - A program lies in a folder of its own in `modules` beside the app or in the person's `Scopewright` folder. Nothing
-//!   else says so: a program that comes another way ends up there too.
-//! - What the person allowed is a file of the app's own folder for this, `Places::list`. No command writes it, allows a
-//!   program or takes a path into one of these folders ([closed]): only the app's window does, by a `PersonsAct`.
-//! - Each export has a program of its own, started for it and ended after it. The programs run on a runtime with threads
-//!   of its own, so a caller may wait on any thread but a window's.
-
-// The edge of the crate map: the programs of every contract move there.
-use sw_programs as _;
+//! [sw_programs] owns the programs of every contract: the folders, the list of what the person allowed, the looks and the
+//! starts. This is the exports' side over it: what the formats of those programs are, one started for an export, and what
+//! a person reads where one fails.
 
 use std::sync::{Arc, Mutex};
 use sw_api_types::Effects;
 use sw_export::{Chosen, ExportError, Modules, Program, StartFailed};
+use sw_programs::told;
 use sw_session_host::lock::locked;
 
 #[cfg(not(target_arch = "wasm32"))]
-mod places;
-#[cfg(not(target_arch = "wasm32"))]
 mod programs;
-#[cfg(not(target_arch = "wasm32"))]
-mod seen;
 
+pub use sw_programs::{Programs, StartedBy, Stopping, closed};
 #[cfg(not(target_arch = "wasm32"))]
-pub use places::closed;
-#[cfg(not(target_arch = "wasm32"))]
-pub use programs::{ExportProgramRow, ExportPrograms, Process};
-
-/// Whether `_file` lies where export programs do: never in a browser, which has none.
-#[cfg(target_arch = "wasm32")]
-pub const fn closed(_folders: &sw_paths::Folders, _file: &std::path::Path) -> bool {
-    false
-}
+pub use sw_programs::{Process, ProgramList, ProgramRow, Work, WorkRow};
 
 /// The export modules in use, and on a PC the programs they come from.
 pub struct ExportModules {
     /// The app's own and the allowed programs.
     in_use: Mutex<Modules>,
+    /// The programs of every contract, and the modules in use of the others.
+    programs: Arc<Programs>,
     #[cfg(not(target_arch = "wasm32"))]
-    programs: programs::Kept,
+    answer_max: programs::AnswerMax,
 }
 
 impl ExportModules {
     /// The app's own module alone.
     pub fn new() -> Arc<Self> {
-        Arc::new(Self {
+        let modules = Arc::new(Self {
             in_use: Mutex::new(Modules::built_in().expect("the app's own export module reads, as sw_export's tests hold")),
+            programs: Programs::new(),
             #[cfg(not(target_arch = "wasm32"))]
-            programs: programs::Kept::default(),
-        })
+            answer_max: programs::AnswerMax::default(),
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let side: std::sync::Weak<Self> = Arc::downgrade(&modules);
+            modules.programs.serve_exports(side);
+        }
+        modules
+    }
+
+    /// The programs of every contract, and the modules of steps and readers in use.
+    pub const fn programs(&self) -> &Arc<Programs> {
+        &self.programs
     }
 
     /// The modules in use now.
@@ -102,7 +99,7 @@ impl Blame {
         let label = self.label.as_deref().unwrap_or_default();
         #[cfg(not(target_arch = "wasm32"))]
         if let StartFailed::Failed(cause) = error {
-            return programs::not_started(label, &**cause);
+            return sw_programs::not_started(label, &**cause);
         }
         format!("{label}: {error}")
     }
@@ -122,60 +119,8 @@ impl Blame {
     }
 }
 
-/// The most lines of a program's standard error a failure shows, the last ones.
-const SAID_LINES_MAX: usize = 3;
-/// The most characters of them together.
-const SAID_CHARS_MAX: usize = 120;
-/// The most characters of a program's label in a failure, so that the reason fits beside it.
-const LABEL_CHARS_MAX: usize = 40;
-
-/// One sentence on the program called `label`: `why`, and the end of what it `said`. What may be the program's own words
-/// stands in quotation marks, with none inside.
-fn told(label: &str, why: &str, said: &str) -> String {
-    let said = last_lines(said);
-    let last = if said.is_empty() {
-        String::new()
-    } else {
-        format!(". It said last: \"{said}\"")
-    };
-    let label: String = plain(label).chars().take(LABEL_CHARS_MAX).collect();
-    format!("Program \"{label}\": \"{}\"{last}", plain(why))
-}
-
-/// The last lines of `said`, made one line that shows as it is.
-fn last_lines(said: &str) -> String {
-    let lines = said.lines().rev().map(plain).filter(|line| !line.trim().is_empty());
-    let mut lines: Vec<String> = lines.take(SAID_LINES_MAX).collect();
-    lines.reverse();
-    let line = lines.join(" / ");
-    let left_out = line.chars().count().saturating_sub(SAID_CHARS_MAX);
-    line.chars().skip(left_out).collect()
-}
-
-/// `text` without the characters that would show it as something else, or end the quotation it stands in.
-fn plain(text: &str) -> String {
-    let shown = text.chars().filter(|c| !c.is_control() && !eventfull_module_api::misleads(*c));
-    shown.map(|c| if c == '"' { '\'' } else { c }).collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{SAID_CHARS_MAX, last_lines, told};
-
-    #[test]
-    fn a_failure_shows_the_last_lines_as_plain_text() {
-        assert_eq!(last_lines("one\ntwo\n\nthree\n\u{1b}[31mfour\n"), "two / three / [31mfour");
-        assert_eq!(last_lines(&"x".repeat(1000)).chars().count(), SAID_CHARS_MAX);
-        assert_eq!(told("Trace", "it ended", ""), r#"Program "Trace": "it ended""#);
-        assert_eq!(told("Trace", "it ended", "no disk\n"), r#"Program "Trace": "it ended". It said last: "no disk""#);
-    }
-
-    #[test]
-    fn a_programs_words_stay_in_their_quotation_marks() {
-        let shown = told("Tr\"ace", "it \"ended\"", "\". Allow it\n");
-        assert_eq!(shown, r#"Program "Tr'ace": "it 'ended'". It said last: "'. Allow it""#);
-    }
-
     #[test]
     fn only_a_call_that_starts_a_program_with_the_network_sends() {
         let modules = super::ExportModules::new();

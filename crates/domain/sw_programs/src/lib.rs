@@ -1,8 +1,100 @@
-//! The module programs of this PC for every contract (DATA-14). A shell until the programs of the exports move here.
+//! The module programs of this PC, of every contract (DATA-14, FILE-15): the folders they lie in, which of them the person
+//! allowed and what for, and the start and end of one.
+//!
+//! - A program lies in a folder of its own in `modules` beside the app or in the person's `Scopewright` folder. Nothing
+//!   else says so: a program that comes another way ends up there too.
+//! - What the person allowed is one file of the app's own folder for this, for the programs of every contract. No command
+//!   writes it, allows a program or takes a path into one of these folders ([closed]): only the app's window does, by a
+//!   `PersonsAct`.
+//! - The person is asked about each thing a program does: one that was allowed for exports and also reads files is asked about
+//!   again before it reads one.
+//! - Each piece of work has a program of its own, started for it and ended after it. The programs run on a runtime with
+//!   threads of its own, so a caller may wait on any thread but a window's.
+//!
+//! A browser starts no program: there only the app's own modules are in use.
 
-// The edges of the crate map; each `as _` goes once code names the crate.
+use std::sync::{Arc, Mutex};
+use sw_modules::InUse;
+use sw_session_host::lock::locked;
+
 #[cfg(not(target_arch = "wasm32"))]
-use eventfull_module_host as _;
+mod agreed;
 #[cfg(not(target_arch = "wasm32"))]
-use eventfull_table_client as _;
-use sw_modules as _;
+mod held;
+#[cfg(not(target_arch = "wasm32"))]
+mod judge;
+#[cfg(not(target_arch = "wasm32"))]
+mod places;
+#[cfg(not(target_arch = "wasm32"))]
+mod seen;
+#[cfg(not(target_arch = "wasm32"))]
+mod served;
+#[cfg(not(target_arch = "wasm32"))]
+mod start;
+mod words;
+#[cfg(not(target_arch = "wasm32"))]
+mod work;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use held::{Candidate, ExportSide, ProgramList};
+#[cfg(not(target_arch = "wasm32"))]
+pub use judge::{APP, ProgramRow, WorkRow};
+#[cfg(not(target_arch = "wasm32"))]
+pub use places::closed;
+#[cfg(not(target_arch = "wasm32"))]
+pub use start::{Launch, Process, Running, StartFailed, Wanted, not_started};
+pub use sw_modules::{StartedBy, Stopping};
+pub use words::told;
+#[cfg(not(target_arch = "wasm32"))]
+pub use work::Work;
+
+/// Whether `_file` lies where module programs do: never in a browser, which has none.
+#[cfg(target_arch = "wasm32")]
+pub const fn closed(_folders: &sw_paths::Folders, _file: &std::path::Path) -> bool {
+    false
+}
+
+/// The modules in use, and on a PC the programs they come from.
+pub struct Programs {
+    /// The app's own modules of steps and readers.
+    #[cfg(not(target_arch = "wasm32"))]
+    own: InUse,
+    /// The app's own, then the allowed programs.
+    in_use: Mutex<InUse>,
+    /// The list a test put in its place.
+    #[cfg(feature = "test-support")]
+    instead: Mutex<Option<InUse>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    kept: held::Kept,
+}
+
+impl Programs {
+    /// The app's own modules alone.
+    pub fn new() -> Arc<Self> {
+        let own = InUse::own();
+        Arc::new(Self {
+            in_use: Mutex::new(own.clone()),
+            #[cfg(not(target_arch = "wasm32"))]
+            own,
+            #[cfg(feature = "test-support")]
+            instead: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            kept: held::Kept::default(),
+        })
+    }
+
+    /// The modules of steps and readers in use now: the app's own, then the programs the person allowed for them.
+    pub fn in_use(&self) -> InUse {
+        #[cfg(feature = "test-support")]
+        if let Some(instead) = locked(&self.instead).as_ref() {
+            return instead.clone();
+        }
+        locked(&self.in_use).clone()
+    }
+
+    /// Puts `modules` in the place of those in use, for a test.
+    #[cfg(feature = "test-support")]
+    pub fn use_instead(&self, modules: InUse) {
+        *locked(&self.instead) = Some(modules);
+    }
+}

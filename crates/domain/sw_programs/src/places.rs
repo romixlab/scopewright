@@ -1,4 +1,4 @@
-//! Where the export programs lie, and the file of what the person allowed.
+//! Where the programs of modules lie, and the file of what the person allowed.
 
 use core::time::Duration;
 use eventfull_module_host::{AllowList, KeptList, ModuleFolder, Place, path_text};
@@ -10,7 +10,8 @@ use sw_paths::Folders;
 
 /// The folder of modules, beside the app and in the person's folder.
 const MODULES: &str = "modules";
-/// The app's own folder for what is kept of them.
+/// The app's own folder for what is kept of them. Its name is from when they wrote exports alone: what was allowed then is
+/// in it, and older versions still use it.
 const OWN: &str = "export_modules";
 /// The file of what the person allowed, in [OWN].
 const LIST: &str = "allowed.txt";
@@ -25,17 +26,17 @@ const TURN_EVERY: Duration = Duration::from_millis(20);
 
 /// The folders of the programs, and of what is kept of them.
 #[derive(Clone)]
-pub(super) struct Places {
+pub(crate) struct Places {
     /// `modules` beside the app; `None` where the system does not say where the app is.
     app: Option<PathBuf>,
     /// `modules` in the person's folder.
     person: PathBuf,
     /// The app's own folder for the list and the running programs.
-    pub(super) own: PathBuf,
+    pub(crate) own: PathBuf,
 }
 
 impl Places {
-    pub(super) fn of(folders: &Folders) -> Self {
+    pub(crate) fn of(folders: &Folders) -> Self {
         let app = std::env::current_exe().ok();
         Self {
             app: app.as_deref().and_then(Path::parent).map(|beside| beside.join(MODULES)),
@@ -44,22 +45,22 @@ impl Places {
         }
     }
 
-    pub(super) fn list(&self) -> PathBuf {
+    pub(crate) fn list(&self) -> PathBuf {
         self.own.join(LIST)
     }
 
-    pub(super) fn work(&self) -> PathBuf {
+    pub(crate) fn work(&self) -> PathBuf {
         self.own.join(WORK)
     }
 
     /// The module folders, the app's first.
-    pub(super) fn modules(&self) -> Vec<ModuleFolder> {
+    pub(crate) fn modules(&self) -> Vec<ModuleFolder> {
         let app = self.app.iter().map(|path| ModuleFolder { path: path.clone(), place: Place::App });
         app.chain([ModuleFolder { path: self.person.clone(), place: Place::Person }]).collect()
     }
 }
 
-/// Whether `path` lies in a folder of export programs or of what the person allowed, which no agent, tool or script
+/// Whether `path` lies in a folder of module programs or of what the person allowed, which no agent, tool or script
 /// reads or writes over the API, whatever its reach. A path that does not resolve counts as inside.
 pub fn closed(folders: &Folders, path: &Path) -> bool {
     let places = Places::of(folders);
@@ -81,10 +82,10 @@ fn is_same_by_case(folder: &Path, path: &Path) -> bool {
 }
 
 /// The list of what the person allowed, from its file. None allows nothing.
-pub(super) fn read_list(places: &Places) -> Result<KeptList, String> {
+pub(crate) fn read_list(places: &Places) -> Result<KeptList, String> {
     let file = places.list();
     let shown = path_text(&file);
-    let not_read = |why: String| format!("What you allowed is not read, so no export program is used: {why}. The file is {shown}.");
+    let not_read = |why: String| format!("What you allowed is not read, so no program of a module is used: {why}. The file is {shown}.");
     let mut text = String::new();
     match File::open(&file) {
         Ok(open) => open.take(LIST_BYTES_MAX + 1).read_to_string(&mut text).map_err(|e| not_read(e.to_string()))?,
@@ -100,7 +101,7 @@ pub(super) fn read_list(places: &Places) -> Result<KeptList, String> {
 /// Waits up to `wait_max` for the turn to change the list, which ends when the answer is dropped: another Scopewright of
 /// this person takes turns too, so none writes over what the other just changed. An error where the turn does not come, or
 /// the disk gives none.
-pub(super) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File> {
+pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File> {
     make_private(&places.own)?;
     let mut options = File::options();
     options.write(true).create(true).truncate(false);
@@ -122,7 +123,7 @@ pub(super) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File>
 }
 
 /// Writes `list` whole or not at all, in a file only this person opens.
-pub(super) fn write_list(places: &Places, list: &AllowList) -> io::Result<()> {
+pub(crate) fn write_list(places: &Places, list: &AllowList) -> io::Result<()> {
     make_private(&places.own)?;
     let new = places.own.join(format!(".{LIST}.{}.new", std::process::id()));
     let written = write_new(&new, &list.to_text()).and_then(|()| std::fs::rename(&new, places.list()));
@@ -145,7 +146,7 @@ fn write_new(file: &Path, text: &str) -> io::Result<()> {
 }
 
 /// Makes `folder`, and lets no other person into it.
-pub(super) fn make_private(folder: &Path) -> io::Result<()> {
+pub(crate) fn make_private(folder: &Path) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     #[cfg(unix)]
     std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;

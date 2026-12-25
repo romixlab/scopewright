@@ -9,14 +9,17 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# a list of modules a test puts in the place of the one in use
+test-support = ["sw_programs/test-support"]
+
 [dependencies]
-# the characters that would show a program's words as something else
-eventfull_module_api = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_export = { workspace = true }
-sw_programs = { workspace = true }
 sw_paths = { workspace = true }
+# the programs of every contract: where they lie, which the person allowed, how one starts
+sw_programs = { workspace = true }
 # the clock and the background work of the process
 sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
@@ -25,17 +28,9 @@ ww_si = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a program called over its standard input and output
 eventfull_export_client = { workspace = true }
-# programs found, allowed and confined
+# what a program is, and how it ended
 eventfull_module_host = { workspace = true }
-futures-lite = { workspace = true }
-# whether a path lies in a folder, by any spelling
-sw_actors = { workspace = true }
-# the runtime the calls of a program run on
-tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }
-
-[dev-dependencies]
-tempfile = { workspace = true }
 
 [lints]
 workspace = true
