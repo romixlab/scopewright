@@ -1,12 +1,12 @@
-//! Ask an agent (AI-29): a line on the agent's prompt with a link to a lane or to the span selected. From the lane's
-//! menu, or by dragging either onto the agent's tile; the selection's menu is in [crate::selected].
+//! Ask an agent (AI-29): a line on the agent's prompt with a link to a lane or to the span selected, by dragging either
+//! onto the agent's tile. The lane's menu is in `lane_asks`, the selection's in [crate::selected].
 
 use crate::drawn::Drawn;
 use crate::hints::time_at;
 use crate::names::lane_name;
-use crate::spans::session_span;
+use crate::place::session_span;
 use egui::{CursorIcon, Pos2, Rect, Ui};
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, LaneId, Timeline};
+use eventfull_timeline::widget::{LaneId, Timeline};
 use eventfull_view::lanes::Entry;
 use eventfull_view::{LayoutOwned, Selection};
 use std::sync::Arc;
@@ -15,52 +15,8 @@ use sw_api_types::{TimeRange, TrackId};
 use sw_commands::{Commands, HandOver};
 use sw_panels::carry::{self, Carried, Load};
 
-/// The submenu of a lane's menu, with an entry per agent.
-const ASK: &str = "Ask";
-/// What the id of such an entry starts with; the tile's number follows.
-const ENTRY: &str = "ask.";
 /// What a notice of a refusal is headed.
 const REFUSED: &str = "Not handed over";
-
-/// The entries of `rest` in a lane's menu and after them one per agent of the session `commands` shows.
-pub(crate) fn offered_on_lane(commands: Commands, rest: LaneActions) -> LaneActions {
-    Box::new(move |lane| {
-        let mut entries = rest(lane);
-        let agents = commands.agents_here().into_iter();
-        entries.extend(agents.map(|(tile, name)| {
-            LaneAction {
-                off: lane
-                    .project
-                    .map(|_| "The lane is of a compared project: the agent's links lead into its own".to_owned()),
-                ..entry(tile, name)
-            }
-        }));
-        entries
-    })
-}
-
-/// The entry of a lane's menu that hands the lane to the agent `name` in `tile`.
-fn entry(tile: TileId, name: String) -> LaneAction {
-    LaneAction {
-        id: format!("{ENTRY}{}", tile.0),
-        hover: format!("Put a link to the lane on {name}'s prompt; you add the question and press Enter"),
-        label: name,
-        menu: vec![ASK.to_owned()],
-        ..LaneAction::default()
-    }
-}
-
-/// The tile of entry `id`, as [entry] wrote it; `None` for another entry's id.
-fn read_id(id: &str) -> Option<TileId> {
-    id.strip_prefix(ENTRY)?.parse().ok().map(TileId)
-}
-
-/// Hands a lane to the agent of the entry `chosen` in its menu; `None` for another entry, else the agent's tile, or the
-/// reason when it was not handed over.
-pub(crate) fn chosen_on_lane(commands: &Commands, chosen: &LaneActionChosen) -> Option<Result<TileId, String>> {
-    let tile = read_id(&chosen.id)?;
-    Some(hand(commands, tile, (&[chosen.track.track], None)))
-}
 
 /// Gives the keyboard to the tile that was `asked`, where the person goes on typing, or tells in a notice why nothing
 /// was handed over.
@@ -215,25 +171,4 @@ pub(crate) fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = TrackId> + 
         Entry::Track { track, .. } if track.project.is_none() => Some(track.track),
         _ => None,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{entry, read_id};
-    use sw_agent::TileId;
-
-    #[test]
-    fn an_entry_of_a_lane_names_its_agent_and_who_presses_enter() {
-        let entry = entry(TileId(7), "Claude".to_owned());
-        assert_eq!(read_id(&entry.id), Some(TileId(7)));
-        assert_eq!((entry.label.as_str(), entry.menu.as_slice()), ("Claude", ["Ask".to_owned()].as_slice()));
-        assert!(entry.hover.contains("the lane") && entry.hover.contains("press Enter"), "{}", entry.hover);
-    }
-
-    #[test]
-    fn an_entry_of_another_menu_is_none_of_an_agent() {
-        for id in ["span.5/rate", "ask.", "ask.x", "ask.7.zz", ""] {
-            assert_eq!(read_id(id), None, "{id}");
-        }
-    }
 }

@@ -29,7 +29,8 @@
 //! toast too (TL-330, module `toasts`).
 
 use crate::names::{lane_name, lane_name_in};
-use crate::spans::{respan_command, session_span, span_command, told};
+use crate::place::session_span;
+use crate::spans::{respan_command, span_command, told};
 use crate::{bursts, operators, rate, scripted};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;

@@ -32,7 +32,6 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod analyse;
 mod app_bar;
-#[cfg(not(target_arch = "wasm32"))]
 mod ask;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
@@ -51,6 +50,8 @@ mod glide;
 mod head;
 mod hints;
 mod histogram;
+#[cfg(not(target_arch = "wasm32"))]
+mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
@@ -80,7 +81,6 @@ mod puck;
 mod rate;
 #[cfg(not(target_arch = "wasm32"))]
 mod scripted;
-#[cfg(not(target_arch = "wasm32"))]
 mod selected;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
@@ -135,10 +135,9 @@ pub use looked::{Look, Looked, Shows, look_at, looked};
 pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
-#[cfg(not(target_arch = "wasm32"))]
 pub use selected::{
-    AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted, take_area_made,
-    take_area_wanted,
+    AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,
+    take_area_made, take_area_wanted,
 };
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
@@ -304,12 +303,9 @@ impl TimelinePanel {
             let named = (self.seen.clock(), self.seen.id());
             let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places))?;
             let drawn = self.drawn.insert(drawn);
-            #[cfg(not(target_arch = "wasm32"))]
             if let Some(api) = &self.api {
                 drawn.tell_areas(commands, api);
             }
-            #[cfg(target_arch = "wasm32")]
-            let _ = drawn;
         }
         Ok(())
     }
@@ -348,7 +344,7 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = analyse::Analyses::span_actions(commands.clone());
-        let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         let lanes = lane_entries::offered_again(commands.clone(), lanes_picture::offered_on_lane(lanes));
         (Some(lanes), Some(spans))
     }
@@ -535,7 +531,6 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
-        #[cfg(not(target_arch = "wasm32"))]
         ask::dragged(ui, &commands, drawn);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);

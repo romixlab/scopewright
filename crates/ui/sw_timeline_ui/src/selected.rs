@@ -4,7 +4,7 @@
 
 use crate::ask::{grabbed, hand, handed, own_lanes, shown_of, tell};
 use crate::drawn::Drawn;
-use crate::spans::session_span;
+use crate::place::session_span;
 use egui::{Pos2, Rect, Ui};
 use eventfull_timeline::widget::{LaneAction, PathOver, Timeline};
 use eventfull_view::shape::{Shape, ShapeKind};
@@ -115,15 +115,15 @@ struct Board {
     area: Option<AreaWanted>,
     /// The newest selection made at a release, until the app took it.
     made: Option<AreaMade>,
-    /// How many were made.
-    made_count: u64,
+    /// The number given last.
+    last: u64,
 }
 
 impl Board {
     /// Tells the app of a selection made on a timeline of `session` in `window`, where `outline` is.
     fn make(&mut self, (session, window): (SessionId, WindowId), outline: Outline) -> AreaMade {
-        self.made_count += 1;
-        let made = AreaMade { session, window, outline, number: self.made_count };
+        self.last += 1;
+        let made = AreaMade { session, window, outline, number: self.last };
         self.made = Some(made.clone());
         made
     }
