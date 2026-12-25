@@ -372,6 +372,26 @@ fn a_comment_needs_a_project() {
 }
 
 #[test]
+fn a_click_on_the_timeline_picks_the_time_of_a_comment() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h) = app(folder.path(), 0);
+    until(&mut h, "the hum's lane", |h| h.query_by_label(SOUND_LANE).is_some());
+    let at = lane(&h).center();
+    lasso_file(&mut h);
+    choice(&h, "Comment").click();
+    until(&mut h, "the composer", |h| h.query_by_label("Pick on the timeline").is_some());
+    h.get_by_label("Pick on the timeline").click();
+    until(&mut h, "the timeline takes the click", |h| h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_some());
+    drag(&mut h, &[at]);
+    until(&mut h, "one click picks one time", |h| h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none());
+    until(&mut h, "the pin on the timeline", |h| h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_some());
+    h.run_steps(10);
+    assert!(h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none(), "it is not armed again");
+    choice(&h, "Cancel").click();
+    until(&mut h, "the pin goes with the comment", |h| h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_none());
+}
+
+#[test]
 fn the_picture_goes_to_the_clipboard() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let (_session, mut h) = app(folder.path(), 0);

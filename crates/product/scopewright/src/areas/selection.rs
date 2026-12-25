@@ -104,10 +104,11 @@ impl Areas {
         let ctx = around.ctx;
         board::follow_marks(ctx);
         let windows = scene::windows(ctx);
+        board::follow_writing(ctx, &ids(&windows));
         let mut acts = Vec::new();
         self.take_up(around, &windows);
         self.follow_photo(around, &windows);
-        self.follow_did(around, &windows);
+        self.follow_did(around);
         if let Some(act) = self.follow_chosen(around) {
             acts.push(act);
         }
@@ -116,7 +117,7 @@ impl Areas {
             acts.extend(self.start(ctx, WindowId::of(ctx), (What::Selection(session, what), None)));
         }
         self.follow_waits(around, &windows);
-        self.show(around, &windows);
+        self.show(around);
         acts
     }
 
@@ -184,21 +185,20 @@ impl Areas {
         }
         selection.develop();
         if matches!(selection.photo, Photo::Taken(_)) {
-            let open: Vec<WindowId> = windows.iter().map(|shown| shown.id).collect();
-            if let Some(under) = board::take_told(around.ctx, &open) {
+            if let Some(under) = board::take_told(around.ctx, &ids(windows)) {
                 selection.keep(around.commands, under);
             }
         }
     }
 
     /// Follows what the person did with the selection in its window.
-    fn follow_did(&mut self, around: &Around<'_>, windows: &[Shown]) {
+    fn follow_did(&mut self, around: &Around<'_>) {
         let did = board::take_did(around.ctx, self.selection.as_ref().map(|selection| selection.id));
         let Some(selection) = &mut self.selection else { return };
         match did {
             Some(Did::Chose(choice)) => {
                 // what could be done when the menu was drawn may be off now
-                let offer = offer(around, selection, windows);
+                let offer = offer(around, selection);
                 let is_on = sw_areas_ui::menu::entries(&offer).iter().any(|entry| entry.choice == choice && entry.off.is_none());
                 if is_on {
                     selection.chosen = Some(choice);
@@ -371,13 +371,13 @@ impl Areas {
     }
 
     /// Tells the windows what to draw.
-    fn show(&self, around: &Around<'_>, windows: &[Shown]) {
+    fn show(&self, around: &Around<'_>) {
         let picked = self.selection.as_ref().filter(|selection| selection.is_area && selection.chosen.is_none());
         let picked = picked.map(|selection| Picked {
             id: selection.id,
             spot: selection.spot.clone(),
             head: selection.head.clone(),
-            offer: offer(around, selection, windows),
+            offer: offer(around, selection),
             has_menu: selection.has_menu,
         });
         board::show_picked(around.ctx, picked);
@@ -435,15 +435,13 @@ fn head_of(under: &Under) -> Option<String> {
 }
 
 /// What can be done with `selection` now.
-fn offer(around: &Around<'_>, selection: &Selection, windows: &[Shown]) -> Offer {
+fn offer(around: &Around<'_>, selection: &Selection) -> Offer {
     let has_picture = match &selection.photo {
         Photo::Failed(why) => Err(format!("There is no picture of it: {why}")),
         // what needs it waits
         Photo::Coming(_) | Photo::Taken(_) | Photo::Kept(_) => Ok(()),
     };
-    let open: Vec<WindowId> = windows.iter().map(|shown| shown.id).collect();
-    let is_writing = board::is_writing(around.ctx, &open);
-    offers::offer(around.commands, selection.session, (has_picture, is_writing))
+    offers::offer(around.commands, selection.session, (has_picture, board::is_writing(around.ctx)))
 }
 
 /// What a call that failed says.
@@ -452,6 +450,11 @@ fn text(why: Failure<String>) -> String {
         Failure::Failed { error, .. } => error,
         failed => failed.to_string(),
     }
+}
+
+/// The ids of `windows`.
+fn ids(windows: &[Shown]) -> Vec<WindowId> {
+    windows.iter().map(|shown| shown.id).collect()
 }
 
 /// Whether what `spot` was drawn on is shown in one of `windows`.

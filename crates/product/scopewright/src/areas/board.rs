@@ -11,6 +11,7 @@ use sw_areas_ui::comment::Composer;
 use sw_areas_ui::menu::{Choice, Offer};
 use sw_commands::{AreaHold, Commands};
 use sw_panels::Api;
+use sw_timeline_ui::TimeAsk;
 use ve_picture::{Drawing, Drawn, Ended, Outline, Place, Question};
 use ww_si::{Count, units};
 
@@ -367,12 +368,23 @@ pub(crate) fn write_comment(
     Across::of(ctx).wake_window(window);
 }
 
-/// Whether the person writes a comment on an area; one in a window that is not among `open` went with it.
-pub(super) fn is_writing(ctx: &Context, open: &[WindowId]) -> bool {
-    with_board(ctx, |board| {
-        board.writing.take_if(|writing| !open.contains(&writing.window));
+/// Whether the person writes a comment on an area.
+pub(super) fn is_writing(ctx: &Context) -> bool {
+    with_board(ctx, |board| board.writing.is_some())
+}
+
+/// Lets go of a comment whose window is not among `open` or whose project closed. Without one no timeline shows a time
+/// for it. Called once a frame of the main window.
+pub(super) fn follow_writing(ctx: &Context, open: &[WindowId]) {
+    let of = with_board(ctx, |board| board.writing.as_ref().map(|writing| (writing.session, writing.commands.clone())));
+    let has_project = of.is_some_and(|(session, commands)| commands.session_info(session).is_some());
+    let is_writing = with_board(ctx, |board| {
+        board.writing.take_if(|writing| !has_project || !open.contains(&writing.window));
         board.writing.is_some()
-    })
+    });
+    if !is_writing {
+        sw_timeline_ui::ask_time(ctx, None);
+    }
 }
 
 /// Draws the composer of the window `ctx` draws, if it has one. The composer is out of the board meanwhile: it asks the
@@ -384,12 +396,18 @@ pub(super) fn draw_composer(ctx: &Context) {
         Some((writing.session, writing.commands.clone()))
     });
     // a comment is saved in the project its window shows
-    if !here.is_some_and(|(session, commands)| commands.focused() == session) {
+    let Some(session) = here.and_then(|(session, commands)| (commands.focused() == session).then_some(session)) else {
         return;
-    }
+    };
     let composer = with_board(ctx, |board| board.writing.as_mut().and_then(|writing| writing.composer.take()));
     let Some(mut composer) = composer else { return };
+    // before the time is asked for again: what was picked ends the picking
+    if let Some((_, at)) = sw_timeline_ui::take_time_picked(ctx).filter(|(of, _)| *of == session) {
+        composer.pick(at);
+    }
     let stays = composer.show(ctx);
+    let ask = stays.then(|| TimeAsk { session, pin: composer.pin(), is_picking: composer.is_picking() });
+    sw_timeline_ui::ask_time(ctx, ask);
     with_board(ctx, |board| match &mut board.writing {
         Some(writing) if stays => writing.composer = Some(composer),
         writing => *writing = None,
