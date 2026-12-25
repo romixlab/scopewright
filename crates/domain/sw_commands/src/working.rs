@@ -13,15 +13,18 @@ use crate::Commands;
 use crate::process::Process;
 use crate::reaching;
 use crate::state::Session;
+use futures_lite::{Stream as _, future, stream};
 use std::collections::BTreeMap;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::Poll;
 use sw_actors::{Connection, ProjectKey};
 use sw_agent::{Seat, Shown, SitError, TileId, Token};
 use sw_api_types::{ActorId, ActorKind, SessionId};
 use sw_session_api::SessionInfoOwned;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
-use wire_weaver::call::{Error, ErrorKind};
+use wire_weaver::call::{CallError, Error, ErrorKind, ItemStream, item_stream};
 use wire_weaver::{CallContext, ConnectionId, Principal};
 
 /// Most open projects a refusal or a greeting names; the others are counted, with the command that lists them.
@@ -263,13 +266,31 @@ impl Process {
         }
     }
 
+    /// `items` of the project `of` for the caller on `connection`: they end with that project, for a person with its session.
+    pub(crate) fn items_of<T: Send + 'static>(&self, connection: Connection, of: &Fixed, items: ItemStream<T>) -> ItemStream<T> {
+        if self.is_person(connection) {
+            return items;
+        }
+        let (key, session) = of;
+        let (mut items, mut ended) = (items, Some(Box::pin(session.ended(*key))));
+        item_stream(stream::poll_fn(move |cx| {
+            if ended.as_mut().is_none_or(|ended| ended.as_mut().poll(cx).is_ready()) {
+                ended = None;
+                return Poll::Ready(None);
+            }
+            Pin::new(&mut items).poll_next(cx)
+        }))
+    }
+
     /// Where a call on `connection` goes that names no project.
     fn working_at(&self, connection: Connection) -> Result<Fixed, Error> {
-        let Some(at) = locked(&self.works).at(connection) else {
+        let at = locked(&self.works).at(connection);
+        // Only a window shows a project. A caller that is neither a person nor a program that runs has none.
+        if at.is_none() && self.is_person(connection) {
             let session = self.window_session(connection);
             return Ok((session.key(), session));
-        };
-        let open = at.key().and_then(|key| Some((key, self.project(key)?)));
+        }
+        let open = at.and_then(WorkingProject::key).and_then(|key| Some((key, self.project(key)?)));
         open.ok_or_else(|| {
             let open = self.open_told();
             denied(&format!(
@@ -408,6 +429,18 @@ impl Commands {
     pub fn projects_told(&self) -> String {
         self.process.open_told()
     }
+}
+
+/// What `work` for the project `of` answers. Once that project closes `work` goes no further, and the answer says so: a session
+/// may hold another project by then.
+pub(crate) async fn within<T, E>(of: &Fixed, work: impl Future<Output = Result<T, CallError<E>>>) -> Result<T, CallError<E>> {
+    let (key, session) = of;
+    let ended = async {
+        session.ended(*key).await;
+        Err(denied(PROJECT_CLOSED).into())
+    };
+    // the end is looked at first
+    future::or(ended, work).await
 }
 
 /// A refusal that says `why`.

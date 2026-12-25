@@ -1,6 +1,7 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
 use crate::process::Process;
+use crate::working::within;
 use crate::{asked, found};
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
@@ -12,6 +13,7 @@ use sw_capture_api::{
     WaitedOwned,
 };
 use sw_session_api::SessionError;
+use sw_session_host::calls::connection;
 use sw_track_reads as read;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -100,9 +102,9 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         tracks: MaxLen<Vec<TrackRef>, LIVE_TRACKS_MAX>,
         every: Millis<u32>,
     ) -> Result<Result<((), ItemStream<TrackTick>), CaptureError>, Error> {
-        let session = self.process.session(cx)?;
-        match read::live(&session, &tracks, every) {
-            Ok(ticks) => Ok(Ok(((), ticks))),
+        let of = self.process.fixed(cx)?;
+        match read::live(&of.1, &tracks, every) {
+            Ok(ticks) => Ok(Ok(((), self.process.items_of(connection(cx), &of, ticks)))),
             Err(error) => error.into_api().map(Err),
         }
     }
@@ -149,7 +151,8 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn wait_item(&self, cx: &CallContext, wait: WaitSpecOwned) -> Reply<WaitedOwned> {
-        sw_track_reads::wait_item(self.process.session(cx)?, &wait).await
+        let of = self.process.fixed(cx)?;
+        within(&of, sw_track_reads::wait_item(Arc::clone(&of.1), &wait)).await
     }
 
     async fn questions(&self, _cx: &CallContext) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
@@ -157,8 +160,8 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn ask(&self, cx: &CallContext, question: JsonTextOwned) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
-        let session = self.process.session(cx)?;
-        asked::ask(self.process, &session, &question).await
+        let of = self.process.fixed(cx)?;
+        within(&of, asked::ask(self.process, &of.1, &question)).await
     }
 
     async fn samples(

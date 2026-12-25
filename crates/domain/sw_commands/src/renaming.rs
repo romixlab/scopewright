@@ -8,6 +8,8 @@ use crate::process::Process;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::project::{self, EXTENSION};
 use crate::state::Session;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::working::Fixed;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_capture::project_file;
@@ -25,13 +27,14 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 /// Names the project of the caller's session `name`: see the module.
 pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str) -> Reply<()> {
     let name = checked(name)?;
-    let session = process.session(cx)?;
-    refuse_unnameable(&session)?;
+    let of = process.fixed(cx)?;
+    let session = &of.1;
+    refuse_unnameable(session)?;
     #[cfg(not(target_arch = "wasm32"))]
     let saved = locked(&session.project).as_ref().and_then(|project| project.saved().cloned());
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(saved) = saved {
-        return on_disk((process, &session), cx, (&name, &saved)).await;
+        return on_disk((process, &of), cx, (&name, &saved)).await;
     }
     session.rename_to(MaxLen::new(name).expect("checked to fit"));
     Ok(())
@@ -39,11 +42,8 @@ pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str)
 
 /// Gives the project file `saved` of `session` the name `name`, in its folder.
 #[cfg(not(target_arch = "wasm32"))]
-async fn on_disk(
-    (process, session): (&Arc<Process>, &Arc<Session>),
-    cx: &CallContext,
-    (name, saved): (&str, &project::Saved),
-) -> Reply<()> {
+async fn on_disk((process, of): (&Arc<Process>, &Fixed), cx: &CallContext, (name, saved): (&str, &project::Saved)) -> Reply<()> {
+    let session = &of.1;
     let old = saved.file().to_path_buf();
     let new = old.with_file_name(format!("{name}.{EXTENSION}"));
     if new == old {
@@ -61,7 +61,7 @@ async fn on_disk(
     }
     let text = new.to_str().ok_or_else(|| Error::internal("the new path is not text"))?;
     let layout = crate::layouts::project_layout(process, session.id).await;
-    crate::saving::save(session, cx, (Some(text), layout)).await?;
+    crate::saving::save(of, cx, (Some(text), layout)).await?;
     project::discard(&old);
     Ok(())
 }

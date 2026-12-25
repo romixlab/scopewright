@@ -23,7 +23,7 @@ use ww_si::Nanos;
 
 /// A program that keeps the lines it is told.
 #[derive(Default)]
-struct Told(Mutex<Vec<String>>);
+pub(crate) struct Told(Mutex<Vec<String>>);
 
 impl Program for Told {
     fn end(&self) {}
@@ -34,10 +34,10 @@ impl Program for Told {
     }
 }
 
-const TILE: TileId = TileId(5);
+pub(crate) const TILE: TileId = TileId(5);
 
 /// Seats the bench's agent in [TILE], which runs `program`.
-fn seated(bench: &Bench, program: Arc<Told>) -> Shown {
+pub(crate) fn seated(bench: &Bench, program: Arc<Told>) -> Shown {
     let seat = Seat {
         tile: TILE,
         session: bench.commands.focused(),

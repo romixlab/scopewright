@@ -20,6 +20,7 @@ tests:
   - crates/faces/sw_mcp/tests/it/opening.rs
   - crates/faces/sw_mcp/tests/it/projects.rs
   - crates/domain/sw_commands/tests/it/agents.rs
+  - crates/domain/sw_commands/tests/it/ended.rs
 ---
 
 - `SCOPEWRIGHT_WINDOW` and `SCOPEWRIGHT_TILE` reach `scopewright mcp` through the agent's environment. The token is 128
@@ -35,6 +36,9 @@ tests:
   need no project.
 - The project of a call is fixed once, before the gate asks anybody (`sw_commands/src/working.rs`). The command runs in
   that project or nowhere, whatever closes, comes to the front or is attached to meanwhile.
+- A call that waits ends once its project closes, and so does an agent's stream. Neither goes on in the project that takes its
+  place. That holds for a save, a rename, a recording, a decoder, the start of a script and a second close too.
+- An agent whose program ended has no default, and the project in front is never taken for one.
 - A script starts in the project its call was for, has a default of its own and ends with the project it started in.
 - Several agents work in different projects at once, each with its own default.
 - To load a layout or change what all projects share, an agent asks the person once per program (AI-3).

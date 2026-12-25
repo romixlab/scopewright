@@ -6,6 +6,7 @@
 //! changes and reads everything again. An agent's feed is of the project its call was for, and ends with that.
 
 use crate::process::Process;
+use crate::working::Fixed;
 use futures_lite::{Stream, stream};
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
@@ -16,17 +17,22 @@ use sw_session_api::Change;
 use wire_weaver::call::{Error, ItemStream, item_stream};
 use wire_weaver::stream::Positioned;
 
-/// `changes` of session `on`; for a window of the person's on `connection` then of each session it shows after.
+/// `changes` of the project `on`; for a window of the person's on `connection` then of each session it shows after.
 pub(crate) fn follow(
     process: &Arc<Process>,
     connection: Connection,
-    on: SessionId,
+    on: &Fixed,
     changes: ItemStream<Positioned<Change>>,
 ) -> ItemStream<Positioned<Change>> {
     if !process.is_person(connection) {
-        return changes;
+        return process.items_of(connection, on, changes);
     }
-    let mut feed = Feed { process: Arc::downgrade(process), connection, on, changes };
+    let mut feed = Feed {
+        process: Arc::downgrade(process),
+        connection,
+        on: on.1.id,
+        changes,
+    };
     item_stream(stream::poll_fn(move |cx| feed.poll(cx)))
 }
 

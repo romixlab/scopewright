@@ -10,6 +10,7 @@ use super::{Reply, SessionArea};
 use crate::marks;
 use crate::process::Process;
 use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
+use crate::working::within;
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
@@ -131,7 +132,8 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             params,
             live: live.collect(),
         };
-        attached::attach(self.area.process, &self.area.session(cx)?, (actor, asked)).await
+        let of = self.area.process.fixed(cx)?;
+        within(&of, attached::attach(self.area.process, &of, (actor, asked))).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {

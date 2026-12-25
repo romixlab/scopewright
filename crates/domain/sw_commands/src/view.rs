@@ -150,10 +150,10 @@ impl sw_view_api::View for ViewArea<'_> {
     }
 
     async fn presence(&self, cx: &CallContext) -> Result<Result<((), ItemStream<PresenceOwned>), ViewError>, Error> {
-        let session = self.process.session(cx)?;
-        let now = session.view().presence();
-        let stream = locked(&session.presence).watch(now);
-        Ok(Ok(((), Box::pin(stream))))
+        let of = self.process.fixed(cx)?;
+        let now = of.1.view().presence();
+        let stream = locked(&of.1.presence).watch(now);
+        Ok(Ok(((), self.process.items_of(connection(cx), &of, Box::pin(stream)))))
     }
 
     async fn play_stretch(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {

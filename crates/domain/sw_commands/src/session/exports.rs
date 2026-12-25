@@ -167,11 +167,12 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let describers = Arc::clone(&session.describers);
             let (waits, by) = (Waits::new(), self.started_by(cx));
             let stopping = waits.stopping();
+            let within = job::told_within(self.area.process, cx);
             let work = move || {
                 let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
                 let blame = started(&mut format, by, stopping)?;
                 let ready = sw_export::ready(opened, format, &path).map_err(|error| not_written(&blame, error))?;
-                job::listed(ready.targets())
+                job::listed(ready.targets(), within.as_deref())
             };
             let listed = sw_session_host::host::blocking(&*session.tasks, TASK, work).await;
             drop(waits);
@@ -473,10 +474,19 @@ mod job {
         file.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     }
 
-    /// `targets` as the command answers them, each with whether a file is there.
-    pub(super) fn listed(targets: &[PathBuf]) -> Reply<MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>> {
+    /// The folder within which the caller of `cx` is told files: the projects folder for one on another PC, whose place here is
+    /// not told; `None` for one that is told whole paths.
+    pub(super) fn told_within(process: &Process, cx: &CallContext) -> Option<PathBuf> {
+        let folders = locked(&process.folders).clone().filter(|_| crate::reaching::hides_paths(process, cx))?;
+        let projects = folders.projects();
+        Some(projects.canonicalize().unwrap_or(projects))
+    }
+
+    /// `targets` as the command answers them, each with whether a file is there; those in the folder `within` by their place there.
+    pub(super) fn listed(targets: &[PathBuf], within: Option<&Path>) -> Reply<MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>> {
         let target = |path: &PathBuf| {
-            let text = MaxLen::new(path.display().to_string()).map_err(|_long| invalid(PATH, "the name of a file is too long"))?;
+            let told = within.and_then(|folder| path.strip_prefix(folder).ok()).unwrap_or(path);
+            let text = MaxLen::new(told.display().to_string()).map_err(|_long| invalid(PATH, "the name of a file is too long"))?;
             Ok(ExportTargetOwned { path: FilePathOwned(text), exists: is_there(path) })
         };
         let listed = targets.iter().map(target).collect::<Reply<Vec<_>>>()?;

@@ -22,7 +22,7 @@ fn ms(at: i64) -> SessionTime {
 }
 
 /// A wait on `tracks` for any item from the call on, for 1 s.
-fn next_of(tracks: &[TrackRef]) -> WaitSpecOwned {
+pub(crate) fn next_of(tracks: &[TrackRef]) -> WaitSpecOwned {
     WaitSpecOwned {
         tracks: MaxLen::new(tracks.to_vec()).expect("few tracks"),
         filter: unfiltered(),
@@ -53,7 +53,7 @@ fn came(waited: Result<WaitedOwned, CallError<CaptureError>>) -> ItemViewOwned {
 }
 
 /// A running recording of both consoles, their streams open, each with an item "hello" at 1 ms, and their tracks.
-async fn recording(bench: &Bench) -> (TapeRun, [TrackRef; 2]) {
+pub(crate) async fn recording(bench: &Bench) -> (TapeRun, [TrackRef; 2]) {
     let tape = record(bench, of_pw0(&CONSOLES)).await.expect("a tape");
     recorded(bench, tape, 0).await;
     tokio::task::yield_now().await;

@@ -33,7 +33,7 @@ use crate::{Commands, Served};
 use listing::{is_new, listed, trust, writer_of};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use sw_actors::{Connection, Trust};
+use sw_actors::{Connection, ProjectKey, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId, SessionTime};
 use sw_script::{
@@ -203,6 +203,8 @@ struct Read {
 struct Ready {
     /// The caller's when the run was asked for. The caller may attach to another one while the script is checked.
     session: Arc<Session>,
+    /// The project it held then.
+    project: ProjectKey,
     text: ScriptTextOwned,
     table: Table,
     trust: Trust,
@@ -302,13 +304,17 @@ impl<'a> ScriptsArea<'a> {
     async fn checked(&self, cx: &CallContext, language: &Arc<dyn Language>, text: &ScriptTextOwned) -> Result<(Table, Checked), Error> {
         let commands = Commands { process: self.process.clone(), caller: connection(cx) };
         let table = commands.script_api().table().await?;
-        checked(self.process, language, text, table).await
+        let checked = checked(self.process, language, text, table).await?;
+        // the project may have closed while its script was checked
+        self.process.session(cx)?;
+        Ok(checked)
     }
 
     /// The program `spec` names, checked, with what its starter lets it do.
     async fn ready(&self, cx: &CallContext, spec: &ScriptRunSpec) -> Reply<Ready> {
         let (language, settings) = self.language()?;
         let session = self.here(cx).await?;
+        let project = session.key();
         let Read { text, .. } = self.text(&session, spec.script)?;
         if text.info.revision != spec.revision {
             return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
@@ -323,7 +329,7 @@ impl<'a> ScriptsArea<'a> {
         }
         let seen = self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls))?;
         let trust = trust(settings.confirm, &checked.calls);
-        Ok(Ready { session, text, table, trust, language, settings, seen })
+        Ok(Ready { session, project, text, table, trust, language, settings, seen })
     }
 
     /// Whether the person who starts the script `text` saw what it does, `listed`; refuses while they did not. A list
@@ -378,8 +384,8 @@ impl<'a> ScriptsArea<'a> {
         Ok(())
     }
 
-    /// Joins the script `name` as an actor of its own that works in the project of `session`, for the caller of `cx`.
-    fn join(&self, cx: &CallContext, session: &Session, (name, trust): (&str, Trust)) -> Result<(ScriptConnection, ActorId), Error> {
+    /// Joins the script `name` as an actor of its own that works in `project`, for the caller of `cx`.
+    fn join(&self, cx: &CallContext, project: ProjectKey, (name, trust): (&str, Trust)) -> Result<(ScriptConnection, ActorId), Error> {
         let of = connection(cx);
         let taken = self.process.actors.connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
@@ -392,7 +398,7 @@ impl<'a> ScriptsArea<'a> {
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
         locked(&self.process.seats).take_as(connection, seat);
-        let project = self.process.open_project(session.id).filter(|(_, open)| core::ptr::eq(Arc::as_ptr(open), session));
+        let project = self.process.open_project(project.session).filter(|(open, _)| *open == project);
         let (project, _) = project.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
         locked(&self.process.works).join_script((connection, Program::Actor(actor)), of, project);
         Ok((held, actor))
@@ -472,7 +478,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
         let session = ready.session;
-        let (held, actor) = self.join(cx, &session, (actor_name(&ready.text.info.name), ready.trust))?;
+        let (held, actor) = self.join(cx, ready.project, (actor_name(&ready.text.info.name), ready.trust))?;
         let new = NewRun {
             of: RunOf {
                 session: session.id,

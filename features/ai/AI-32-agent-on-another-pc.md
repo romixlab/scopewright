@@ -72,7 +72,7 @@ What bounds the agent there:
 - It keeps a tab on the project of the call alone, as every agent in a tile.
 - It works in every open project as an agent of this PC does (AI-27). It is told their numbers and names, never the paths of
   their files. Of terminals, script runs, actors, grants and questions it sees its own alone. The recent and unsaved
-  projects are an empty list for it. It stops itself and its scripts alone.
+  projects are an empty list for it. A suggested path, the files of an export and its own questions name a file without its place on this PC. It stops itself and its scripts alone.
 - When its program ends, its connections, grants, waiting calls, tabs and scripts end too, as for every agent. A new agent
   under its name starts with none of them.
 

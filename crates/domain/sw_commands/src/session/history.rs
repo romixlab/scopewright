@@ -51,14 +51,14 @@ impl sw_session_api::history::History for HistoryLevel<'_> {
         cx: &CallContext,
         after: Option<Revision>,
     ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
-        let session = self.process.session(cx)?;
-        let changes = session.feed.changes(after)?;
-        Ok(Ok(((), following::follow(self.process, connection(cx), session.id, changes))))
+        let of = self.process.fixed(cx)?;
+        let changes = of.1.feed.changes(after)?;
+        Ok(Ok(((), following::follow(self.process, connection(cx), &of, changes))))
     }
 
     async fn changes_resume(&self, cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
-        let session = self.process.session(cx)?;
-        let changes = session.feed.resume(cursor)?;
-        Ok(following::follow(self.process, connection(cx), session.id, changes))
+        let of = self.process.fixed(cx)?;
+        let changes = of.1.feed.resume(cursor)?;
+        Ok(following::follow(self.process, connection(cx), &of, changes))
     }
 }

@@ -226,8 +226,13 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
     let session = reaching::checked(process, cx, path)?;
     project::may_close(&session, discard)?;
+    let key = session.key();
     let _nothing_binds = session.closes();
     let _none_starts = scripts::end_of(process, cx, &session).await?;
+    if session.key() != key {
+        // Another call closed it meanwhile: what the session holds now is not what this one was to close.
+        return Ok(());
+    }
     // Its scripts took their time: nothing has changed when it is refused now.
     project::may_close(&session, discard)?;
     let left = scripts::left_by(process, &session);
