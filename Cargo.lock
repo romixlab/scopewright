@@ -7882,7 +7882,12 @@ dependencies = [
 name = "sw_labspec_reader"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_program_testkit",
+ "eventfull_reader_module",
+ "eventfull_table_client",
  "eventfull_table_program",
+ "eventfull_table_testkit",
+ "shrink_wrap",
  "sw_readers",
 ]
 
@@ -8284,9 +8289,17 @@ dependencies = [
 name = "sw_readers"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_dataset",
+ "eventfull_dataset_blocks",
  "eventfull_reader_module",
+ "eventfull_table_host",
+ "eventfull_table_testkit",
+ "futures-lite",
+ "shrink_wrap",
  "sw_import_csv",
  "sw_import_labspec",
+ "wire_weaver",
+ "ww_api",
 ]
 
 [[package]]
