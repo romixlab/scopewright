@@ -380,7 +380,9 @@ impl FileImportWindow {
         let parts = found.parts.len();
         let is_of_the_file = |place| table_of(place).is_none_or(|table| table >= parts);
         notes::show(ui, "file", &found.notes, is_of_the_file, |_| None);
-        if let Some(change) = parts_ui::show(ui, holds) {
+        let change = parts_ui::show(ui, holds);
+        parts_ui::warnings_ui(ui, holds, self.target.condition_count());
+        if let Some(change) = change {
             self.is_changed |= holds.change(change);
         }
         ui.add_space(space.m);

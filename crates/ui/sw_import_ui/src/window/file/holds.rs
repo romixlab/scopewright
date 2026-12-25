@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{DataPathOwned, DataRoot};
 use sw_data::import::Looked;
 use sw_data::names::check;
+use sw_data_api::CONDITIONS_MAX;
 use ww_si::Index;
 use ww_si::units::Item;
 
@@ -22,7 +23,8 @@ pub struct PartTaken {
     pub part: Index<Item, u16>,
     /// Its path in the project.
     pub path: DataPathOwned,
-    /// Its conditions as the window showed them: those the reader gives, then those the person added.
+    /// Its conditions, at most [CONDITIONS_MAX]: those the reader gives, then those the person added. Where they are too
+    /// many, the last of the reader are left out, and the window says so.
     pub conditions: Vec<ConditionOwned>,
 }
 
@@ -65,6 +67,11 @@ pub(super) const fn off(part: &PartOwned) -> Option<&'static str> {
         PartShapeOwned::Grid { .. } => Some(GRID_OFF),
         PartShapeOwned::Unknown(_) => Some(UNKNOWN_OFF),
     }
+}
+
+/// How many conditions of `part` its table keeps beside the `added` ones of the person.
+fn kept(part: &PartOwned, added: usize) -> usize {
+    part.conditions.len().min(CONDITIONS_MAX.saturating_sub(added))
 }
 
 impl Holds {
@@ -169,11 +176,19 @@ impl Holds {
     fn gather(&mut self) {
         let mut conditions = BTreeMap::new();
         for (at, part) in self.looked.found.parts.iter().enumerate().filter(|(at, _)| self.is_taken(*at)) {
-            for condition in &part.conditions {
+            // the person may add again what is left out
+            for condition in part.conditions.iter().take(CONDITIONS_MAX) {
                 conditions.entry(condition.name.clone()).or_insert(at);
             }
         }
         self.conditions = conditions;
+    }
+
+    /// The tables taken that go without some of their conditions where the person added `added`, each with how many.
+    pub fn cut(&self, added: usize) -> Vec<(usize, usize)> {
+        let taken = self.parts().iter().enumerate().filter(|(at, _)| self.is_taken(*at));
+        let left_out = taken.map(|(at, part)| (at, part.conditions.len().saturating_sub(kept(part, added))));
+        left_out.filter(|(_, left_out)| *left_out > 0).collect()
     }
 
     /// Why the conditions `added` can't be added to each table taken.
@@ -211,7 +226,7 @@ impl Holds {
             Ok(PartTaken {
                 part: Index::new(at),
                 path: path_of(DataRoot::Data, &pick.name)?,
-                conditions: part.conditions.iter().chain(added).cloned().collect(),
+                conditions: part.conditions.iter().take(kept(part, added.len())).chain(added).cloned().collect(),
             })
         };
         taken.map(part).collect()
@@ -242,13 +257,13 @@ fn picks(parts: &[PartOwned], stem: &str) -> Vec<Pick> {
         while !used.insert(name.clone()) {
             times = times.saturating_add(1);
             name = format!("{offered} {times}");
-        }
-        Pick { is_taken: true, name }
-    };
-    parts.iter().enumerate().map(pick).collect()
-}
             // too long with its number
             if !is_usable(&name) {
                 (offered, times) = (by_place(), 1);
                 name.clone_from(&offered);
             }
+        }
+        Pick { is_taken: true, name }
+    };
+    parts.iter().enumerate().map(pick).collect()
+}

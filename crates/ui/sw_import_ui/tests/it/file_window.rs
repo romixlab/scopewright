@@ -596,6 +596,20 @@ fn notes_stand_at_their_place_with_their_level() {
 }
 
 #[test]
+fn a_failure_in_a_table_that_is_not_shown_is_told() {
+    let mut found = looked(vec![table("up"), table("down")]);
+    found.found.notes = vec![note(NoteLevel::Failed, Place::Table(1), "The last block is damaged.")];
+    let mut h = open(offered(vec![reader("Magnet", Sure::Sure)]), found);
+    let told = "The reader failed at something in table 2.";
+    assert!(says(&h, told));
+    click(&mut h, "Show table 2: down");
+    assert!(!says(&h, told) && says(&h, "Failed: The last block is damaged."), "the note itself is there");
+    click(&mut h, "Show table 1: up");
+    click(&mut h, "Take table 2");
+    assert!(!says(&h, told), "it is not taken");
+}
+
+#[test]
 fn what_is_left_out_is_told_with_its_place() {
     let mut found = looked(vec![table("run")]);
     let left = |at: u64| LeftOutOwned { text: format!("Picture {at}."), at: Some(Extent { at, len: 64 }) };
@@ -625,6 +639,23 @@ fn conditions_of_the_person_join_those_of_the_file() {
     all.push(condition("gain", ConditionValueOwned::Number { value: 300.0, unit: String::new() }));
     assert_eq!(taken.parts[0].conditions, all);
     assert!(taken.is_replacing);
+}
+
+#[test]
+fn a_table_keeps_no_more_conditions_than_it_has_room_for() {
+    let mut many = table("run");
+    many.conditions = (0..70).map(|at| condition(&format!("k{at}"), kelvin(4.2))).collect();
+    let mut h = open(offered(vec![reader("Magnet", Sure::Sure)]), looked(vec![many.clone()]));
+    assert!(says(&h, "A table keeps at most 64 conditions. Left out, the last of the file: 6 in table 1."));
+    click(&mut h, "Add a condition");
+    type_in(&mut h, "Name of condition 1", "k69");
+    type_in(&mut h, "Value of condition 1", "300");
+    assert!(says(&h, "Left out, the last of the file: 7 in table 1."));
+    click(&mut h, "Add the table");
+    let taken = taken(&mut h);
+    let mut kept = many.conditions[..63].to_vec();
+    kept.push(condition("k69", ConditionValueOwned::Number { value: 300.0, unit: String::new() }));
+    assert_eq!(taken.parts[0].conditions, kept, "the person's own is always there");
 }
 
 #[test]
