@@ -311,7 +311,9 @@ fn discarded_edits_are_taken_back_to_the_last_save() {
 
 #[test]
 fn a_comment_and_what_it_is_about_come_and_go_in_one_entry() {
-    let mut tapes = tapes();
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    // a store that drops its oldest data keeps no pictures
+    let mut tapes = on(&dir.path().join("bench.wwt"), 1);
     let picture = tapes.captures().store().put_attachment(b"a picture").expect("kept");
     let note = CommentOwned { text: "a spike".to_owned(), tags: Vec::new(), state: None };
     let child = Child {

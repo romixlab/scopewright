@@ -38,6 +38,9 @@ const STARTS_MAX: usize = 8;
 /// Most reports the person wrote in and closed that are kept.
 const PUT_AWAY_MAX: usize = 8;
 
+/// What closes the window; the tabs have a "Close" of their own.
+const CLOSE: &str = "Close the report";
+
 /// The window as it opens, in points.
 const WINDOW: egui::Vec2 = egui::vec2(820.0, 860.0);
 /// The smallest it works in, in points.
@@ -327,7 +330,7 @@ impl Reports {
         let mut draw = |ui: &mut Ui| {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let close =
-                    ActionButton::new("Close", "Closes the report. Nothing leaves, and what you wrote is there when you open it again");
+                    ActionButton::new(CLOSE, "Closes the report. Nothing leaves, and what you wrote is there when you open it again");
                 is_closed |= ui.add(close).clicked();
             });
             match &mut self.shown {

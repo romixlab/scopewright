@@ -318,7 +318,7 @@ fn an_area_waits_for_the_agent_the_person_starts() {
     assert!(!screens(&h).contains("got "), "Enter is the person's: {}", screens(&h));
     assert!(h.query_by_label(WAITS).is_none(), "it waits no more");
     assert!(names(&kept(&session, 1)).contains(&"File"), "what lay under it when it was drawn");
-    assert!(h.query_by_label_contains(NOT_GIVEN).is_none(), "no toast");
+    assert!(h.query_all_by_label_contains(NOT_GIVEN).next().is_none(), "no toast");
 }
 
 #[test]
@@ -328,9 +328,9 @@ fn a_tile_closed_before_its_prompt_is_ready_gives_a_toast() {
     lasso_file(&mut h);
     start_from_menu(&mut h);
     h.run_steps(10);
-    assert!(h.query_by_label_contains(NOT_GIVEN).is_none(), "the tile is open");
+    assert!(h.query_all_by_label_contains(NOT_GIVEN).next().is_none(), "the tile is open");
     close_agents(&mut h);
-    until(&mut h, "the toast", |h| h.query_by_label_contains(NOT_GIVEN).is_some());
+    until(&mut h, "the toast", |h| h.query_all_by_label_contains(NOT_GIVEN).next().is_some());
     assert!(h.query_by_label(WAITS).is_none(), "it waits no more");
     assert!(!is_given(&session));
 }
@@ -385,17 +385,17 @@ fn a_click_on_the_timeline_picks_the_time_of_a_comment() {
     until(&mut h, "the composer", |h| h.query_by_label("Pick on the timeline").is_some());
     h.get_by_label("Pick on the timeline").click();
     until(&mut h, "the timeline takes the click", |h| {
-        h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_some()
+        h.query_all_by_label_contains(sw_timeline_ui::PICK_LABEL).next().is_some()
     });
     drag(&mut h, &[at]);
     until(&mut h, "one click picks one time", |h| {
-        h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none()
+        h.query_all_by_label_contains(sw_timeline_ui::PICK_LABEL).next().is_none()
     });
     until(&mut h, "the pin on the timeline", |h| {
         h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_some()
     });
     h.run_steps(10);
-    assert!(h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none(), "it is not armed again");
+    assert!(h.query_all_by_label_contains(sw_timeline_ui::PICK_LABEL).next().is_none(), "it is not armed again");
     choice(&h, "Cancel").click();
     until(&mut h, "the pin goes with the comment", |h| {
         h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_none()

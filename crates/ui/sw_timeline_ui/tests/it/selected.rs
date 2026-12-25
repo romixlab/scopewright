@@ -1,7 +1,7 @@
 //! What a selection of the timeline offers (PLAT-79): a drawing whole on the lanes becomes it, the first one of a tool
 //! opens the menu, the right click has the same entries, and the app gets what it is to do.
 
-use crate::ask::{Bench, TALL, TILE, at_rest, gives, selection, session};
+use crate::ask::{Bench, FILE_LANE, TALL, TILE, at_rest, gives, selection, session};
 use crate::comments::drag;
 use crate::session::TestSession;
 use crate::span::right_click;
@@ -178,18 +178,20 @@ fn the_first_time_range_after_its_tool_was_taken_opens_the_menu() {
 
 #[test]
 fn the_menu_beside_a_drawing_hands_it_to_the_agent() {
-    let bench = Bench::new(&["A1"]);
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let bench = Bench::of_file(dir.path());
     let mut h = window(&bench.commands);
     let outline = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
     assert!(offered(&mut h, &outline, true));
     gives(&mut h, &bench, "Send to Claude");
-    assert!(bench.prompt.lines()[0].contains("A1"), "{:?}", bench.prompt.lines());
+    assert!(bench.prompt.lines()[0].contains(FILE_LANE), "{:?}", bench.prompt.lines());
     assert!(!has_menu(&h), "the choice closed it");
 }
 
 #[test]
 fn the_menu_stays_where_it_opened_when_the_lanes_move_the_selection_away() {
-    let bench = Bench::new(&["A1"]);
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let bench = Bench::of_file(dir.path());
     let mut h = window(&bench.commands);
     let outline = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
     assert!(offered(&mut h, &outline, true));

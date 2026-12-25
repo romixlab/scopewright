@@ -35,6 +35,9 @@ pub(crate) const TALL: [f32; 2] = [900.0, 900.0];
 
 pub(crate) const TILE: TileId = TileId(7);
 
+/// The lane of [Bench::of_file].
+pub(crate) const FILE_LANE: &str = "Sound first.wav";
+
 /// The program of the agent in [TILE]: it keeps the lines put on its prompt.
 #[derive(Default)]
 pub(crate) struct Prompt(Mutex<Vec<String>>);
@@ -68,6 +71,12 @@ impl Bench {
     pub(crate) fn new(labels: &[&'static str]) -> Self {
         let (commands, lanes) = session(labels);
         Self::over(commands, lanes)
+    }
+
+    /// One lane of a file, whose run is on a tape: a link to a lane alone leads to such a run. Its files lie in `dir`.
+    pub(crate) fn of_file(dir: &std::path::Path) -> Self {
+        let (commands, track) = crate::runs::two_files(dir);
+        Self::over(commands, vec![(track, FILE_LANE)])
     }
 
     /// An agent called Claude beside `lanes` of the session of `commands`.
@@ -371,9 +380,7 @@ fn a_menu_names_the_lanes_from_the_top_and_gives_the_agent_the_keyboard() {
 #[test]
 fn the_menu_of_a_lane_hands_it_over_whole() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    // a link leads to a run of a tape, as a file's is
-    let (commands, track) = crate::runs::two_files(dir.path());
-    let bench = Bench::over(commands, vec![(track, "Sound first.wav")]);
+    let bench = Bench::of_file(dir.path());
     let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
     at_rest(&mut h, |state| &state.panel);
     let head = h.state().panel.head_rect(bench.track(0)).expect("on screen");

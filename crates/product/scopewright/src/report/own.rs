@@ -151,7 +151,7 @@ impl Own {
         };
         let widgets = &shown.area.kept().area.widgets;
         for (id, part) in [
-            (CONTEXT, sw_report::context(widgets, names)),
+            (CONTEXT, sw_report::context(widgets, shown.area.kept().area.widgets_left_out, names)),
             (VALUES, sw_report::values(widgets, names)),
         ] {
             if let Some(part) = part {

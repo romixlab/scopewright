@@ -85,10 +85,22 @@ fn draw(ui: &mut Ui, s: &mut Window) {
     sw_panels::notice::show(ui.ctx());
 }
 
-/// Presses Alt and the digit, which types it too, as the desktop sends it.
+/// Presses Alt and the digit, which types it too: the desktop sends both in one frame.
 fn alt(h: &mut Harness<'_, Window>, key: Key, text: &str) {
-    h.key_press_modifiers(Modifiers::ALT, key);
-    h.event(Event::Text(text.to_owned()));
+    let press = |pressed| Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    };
+    h.event(Event::ModifiersChanged(Modifiers::ALT));
+    h.step();
+    h.input_mut().events.extend([press(true), Event::Text(text.to_owned())]);
+    h.step();
+    h.input_mut().events.push(press(false));
+    h.step();
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
     h.run_steps(2);
 }
 

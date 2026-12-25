@@ -136,7 +136,10 @@ pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 #[cfg(not(target_arch = "wasm32"))]
-pub use selected::{AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, take_agent_wanted, take_area_wanted};
+pub use selected::{
+    AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted, take_area_made,
+    take_area_wanted,
+};
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
 pub use sw_demo::NAME as DEMO_NAME;

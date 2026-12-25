@@ -98,6 +98,9 @@ fn the_time_range_that_is_off_says_why_and_does_nothing() {
     click(&mut h, RANGE);
     assert_eq!(tools::picked(&h.ctx), WindowTool::Lasso, "a button that is off takes nothing");
     let why = WindowTool::Range.off(false).expect("it needs a timeline");
+    // a click hides a card until the pointer comes again
+    h.get_by_label(LASSO).hover();
+    h.run_steps(3);
     h.get_by_label(RANGE).hover();
     h.run_steps(60);
     assert!(h.query_by_label_contains(why).is_some(), "its card says why");

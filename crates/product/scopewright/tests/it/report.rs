@@ -34,6 +34,7 @@ use crate::ui::{BUILD, app_on, rail_button};
 const ISSUE: &str = "Open a GitHub issue";
 const SAVE: &str = "Save as a file…";
 const SEND: &str = "Send privately";
+const CLOSE: &str = "Close the report";
 /// The head of the window's text.
 const INTRO: &str = "These parts, and nothing else, are in the report.";
 /// Frames in which a change has been on the screen long enough to leave: at least two seconds.
@@ -91,7 +92,7 @@ fn open(h: &mut Window) {
 
 /// The person closes the report.
 fn close(h: &mut Window) {
-    h.get_by_label("Close").click();
+    h.get_by_label(CLOSE).click();
     until(h, "the report closes", |h| !is_open(h));
 }
 
@@ -192,9 +193,9 @@ fn the_person_reads_all_of_it_then_saves_it() {
     assert!(h.query_by_label_contains("~/bench.wwt was not read on HOST").is_some(), "{}", texts(&h));
     assert!(!texts(&h).contains("bench-7"), "no name of this PC shows");
     assert!(is_off(&h, SEND), "no inbox runs");
-    assert!(!is_off(&h, SAVE));
     write(&mut h, "Title", "The view is empty");
     h.run_steps(LOOKED_AT);
+    assert!(!is_off(&h, SAVE), "all of it was on the screen");
     crate::picture::picture(&mut h, "report_window");
 
     press(&mut h, SAVE);
@@ -410,7 +411,7 @@ fn a_saved_report_is_shown_and_nothing_in_it_can_be_sent() {
     for button in [ISSUE, SAVE, SEND] {
         assert!(h.query_by_label(button).is_none(), "{button} is not there");
     }
-    h.get_by_label("Close").click();
+    h.get_by_label(CLOSE).click();
     h.run_steps(4);
 
     let broken = folder.path().join("broken.zip");
