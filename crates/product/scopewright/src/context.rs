@@ -306,9 +306,9 @@ fn cells(told: &ve_picture::Cells) -> ContextCellsOwned {
     }
 }
 
-/// `count` as the wire has it.
-fn counted(count: usize) -> Count<Item, u32> {
-    Count::new(u32::try_from(count).unwrap_or(u32::MAX))
+/// How many were `left_out`, as the wire has it.
+fn counted(left_out: usize) -> Count<Item, u32> {
+    Count::new(u32::try_from(left_out).unwrap_or(u32::MAX))
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ use sw_across::WindowId;
 use sw_agent::TileId;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_picture_api::PictureError;
+use sw_api::sw_view_api::LinkId;
 use sw_areas_ui::menu::{Choice, Offer};
 use sw_commands::{AreaHold, Commands, PICTURE_TASK};
 use sw_timeline_ui::{AreaMade, AreaWanted, HostOffer};
@@ -45,6 +46,7 @@ pub(crate) struct Around<'a> {
 /// What the app does for the areas in its windows.
 pub(crate) enum Act {
     /// Opens the tile of that number to start an agent in, on the desk of the project.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a browser page starts no agent"))]
     OpenAgent(SessionId, TileId),
     /// Brings the tile of the agent of the project to the front.
     Front(SessionId, TileId),
@@ -78,6 +80,15 @@ pub(crate) struct Areas {
     last: u64,
 }
 
+/// Marks the area `wait` gave as `link`, where it was drawn.
+fn mark_given(around: &Around<'_>, wait: Wait, link: LinkId) {
+    if let (What::Area(area), Some(spot)) = (&wait.what, wait.spot)
+        && let Some(session) = area.kept().area.project
+    {
+        mark(around, (session, wait.tile, link), spot);
+    }
+}
+
 impl Areas {
     /// Follows the drawings, before the main window draws; what the app has to do for them.
     pub(crate) fn follow(&mut self, around: &Around<'_>) -> Vec<Act> {
@@ -85,7 +96,7 @@ impl Areas {
         board::follow_marks(ctx);
         let windows = scene::windows(ctx);
         board::follow_writing(ctx, &ids(&windows));
-        super::tiles::keep_windows(ctx, &ids(&windows));
+        crate::note_tiles::keep_windows(ctx, &ids(&windows));
         // before a new drawing takes its place
         self.follow_did(around);
         if sw_timeline_ui::selected_elsewhere(ctx) {
@@ -293,7 +304,12 @@ impl Areas {
 
     /// The project the person writes a comment on an area in, or is about to.
     fn writing_in(&self, ctx: &Context) -> Option<SessionId> {
-        let coming = || self.acting.iter().find(|drawing| drawing.chosen == Some(Choice::Comment)).map(|drawing| drawing.session);
+        let coming = || {
+            self.acting
+                .iter()
+                .find(|drawing| drawing.chosen == Some(Choice::Comment))
+                .map(|drawing| drawing.session)
+        };
         board::writing_in(ctx).or_else(coming)
     }
 
@@ -423,13 +439,7 @@ impl Areas {
             match next {
                 Next::Wait => self.waits.push(wait),
                 // the person may be at work elsewhere: neither the front nor the keyboard moves
-                Next::Given(link) => {
-                    if let (What::Area(area), Some(spot)) = (&wait.what, wait.spot)
-                        && let Some(session) = area.kept().area.project
-                    {
-                        mark(around, (session, wait.tile, link), spot);
-                    }
-                }
+                Next::Given(link) => mark_given(around, wait, link),
                 Next::Refused(why) => refuse(ctx, open_one(ctx, wait.window, windows), why),
             }
         }
@@ -510,7 +520,7 @@ fn refuse(ctx: &Context, window: WindowId, why: String) {
 }
 
 /// Leaves the outline at `spot` on its window until the person sends the message with the `link`.
-fn mark(around: &Around<'_>, (session, tile, link): (SessionId, TileId, sw_api::sw_view_api::LinkId), spot: Spot) {
+fn mark(around: &Around<'_>, (session, tile, link): (SessionId, TileId, LinkId), spot: Spot) {
     if let Some(card) = around.commands.link_card(session, link) {
         board::add_mark(around.ctx, Mark { session, link, target: card.link.target, tile, spot });
     }

@@ -15,8 +15,8 @@ use ve_app::Open;
 use ve_app::prelude::Widget;
 use ve_picture::{Outline, Place};
 
-use crate::areas::tiles;
 use crate::context::{self, Of};
+use crate::note_tiles as tiles;
 use crate::own_tabs;
 use crate::pages::Page;
 use crate::window::Window;

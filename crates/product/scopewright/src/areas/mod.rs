@@ -14,9 +14,10 @@ mod made;
 mod offers;
 mod over;
 mod selection;
-pub(crate) mod tiles;
 mod wait;
 
-pub(crate) use board::{commands, follow_drawing, use_commands, write_comment};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use board::commands;
+pub(crate) use board::{follow_drawing, use_commands, write_comment};
 pub(crate) use over::{over, over_tiles};
 pub(crate) use selection::{Act, Areas, Around, Commented};

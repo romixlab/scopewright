@@ -27,6 +27,7 @@ const LINES_MAX: usize = 200;
 /// Most bytes of a kept line: what follows is cut.
 const LINE_BYTES_MAX: usize = 4096;
 
+// spirit-level: allow(static-interior-mutability) the log is one per process, and so are its last lines
 /// The last lines of the log of this process, info and above, for a bug report the person opens (PLAT-80).
 static LAST: Mutex<Lines> = Mutex::new(Lines { whole: VecDeque::new(), partial: Vec::new() });
 

@@ -129,7 +129,7 @@ impl Reports {
     /// The app's end, and the one to give the session's commands. `build` and `render` are the app's, for its versions.
     pub(crate) fn new(ctx: &Context, render: Option<eframe::egui_wgpu::RenderState>) -> (Self, Arc<dyn ReportDesk>) {
         let (inbox, desk) = Inbox::new(ctx);
-        let build = crate::build_info();
+        let build = crate::names::build_info();
         let reports = Self {
             inbox,
             facts: Box::new(move || ReportFacts::now(&build, render.as_ref())),
@@ -344,6 +344,7 @@ impl Reports {
             draw(ui);
         } else {
             let frame = Frame::central_panel(ui.style()).inner_margin(Tokens::of_ui(ui).space.m);
+            // spirit-level: allow(egui-panel-api) this egui shows a panel in a Ui with `show`
             CentralPanel::default().frame(frame).show(ui, draw);
         }
         (is_closed, request)

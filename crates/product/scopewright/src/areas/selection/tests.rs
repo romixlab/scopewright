@@ -97,14 +97,7 @@ fn taken() -> Photo {
 fn span() -> What {
     let at = |nanos| SessionTime::new(Nanos::new(nanos));
     let target = TargetOwned::Range(TimeRange { start: at(0), end: at(1) });
-    What::Selection(
-        SessionId(1),
-        HandOver {
-            target,
-            name: String::new(),
-            what: String::new(),
-        },
-    )
+    What::Selection(SessionId(1), HandOver { target, name: String::new(), what: String::new() })
 }
 
 /// Has as many wait as may.

@@ -363,7 +363,6 @@ impl Window {
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
         sw_panels::notice::show(ui.ctx());
-        crate::areas::over(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let devices = self.follow_record(ui.ctx());

@@ -215,6 +215,7 @@ impl Runs {
         }
         let waits = self.parts.host.across.show(&ctx, |waits: &mut Waits| *waits);
         let (_, asked) = self.window.frame(ui, &self.settings, waits);
+        crate::areas::over(&ctx);
         for asked in asked {
             match asked {
                 Asked::Back => self.go_back(),

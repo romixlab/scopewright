@@ -47,6 +47,7 @@ struct Leaving {
 }
 
 enum Doing {
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a browser page saves no report yet"))]
     /// A report is written; `None` when the person closed the dialog.
     Save {
         saved: Promise<Option<PathBuf>, String>,
@@ -93,6 +94,8 @@ impl Reports {
             return;
         }
         let of = Box::new(Leaving { serial: own.serial, id: own.id, said: own.draft.report() });
+        #[cfg(target_arch = "wasm32")]
+        let _ = (to, with, of);
         let refused = match (request, self.works.len() < WORKS_MAX) {
             (Request::Send(_), _) => ReportError::NoInbox,
             #[cfg(not(target_arch = "wasm32"))]
@@ -227,26 +230,28 @@ fn write(report: ve_report::Packed, (to, folder): (Option<PathBuf>, Option<PathB
     Promise::spawn(with.calls, "report.save", async move {
         let is_new = to.is_some();
         let path = match (to, &folder, picker) {
-            (Some(path), _, _) => path,
-            (None, Some(folder), _) => folder.join(report.file_name()),
-            (None, None, Some(picker)) => match picker.save_report(PathBuf::from(report.file_name())).await? {
-                Some(path) => path,
-                None => return Ok(None),
-            },
+            (Some(path), _, _) => Some(path),
+            (None, Some(folder), _) => Some(folder.join(report.file_name())),
+            (None, None, Some(picker)) => picker.save_report(PathBuf::from(report.file_name())).await?,
             (None, None, None) => return Err("this build has no dialog that asks for a file".to_owned()),
         };
-        let write = move || {
-            if is_new && path.exists() {
-                return Err("there is a file of that name already".to_owned());
-            }
-            if let Some(folder) = &folder {
-                std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-            }
-            report.save(&path).map_err(|error| error.to_string())?;
-            Ok(Some(path))
-        };
+        let Some(path) = path else { return Ok(None) };
+        let write = move || put(&report, path, (is_new, folder)).map(Some);
         commands.blocking(TASK, write).await.map_err(|error| error.to_string())?
     })
+}
+
+/// Writes `report` to `path`, which must not be there when it `is_new`, its `folder` made first; the path again.
+#[cfg(not(target_arch = "wasm32"))]
+fn put(report: &ve_report::Packed, path: PathBuf, (is_new, folder): (bool, Option<PathBuf>)) -> Result<PathBuf, String> {
+    if is_new && path.exists() {
+        return Err("there is a file of that name already".to_owned());
+    }
+    if let Some(folder) = &folder {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    report.save(&path).map_err(|error| error.to_string())?;
+    Ok(path)
 }
 
 /// Reads the report `path`.

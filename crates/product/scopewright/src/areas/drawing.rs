@@ -99,7 +99,7 @@ impl Selection {
     }
 }
 
-/// What the widgets `under` a drawing say was picked, in one line: "Event table: 3 rows, 2 columns".
+/// What the widgets `under` a drawing say was picked, in one line: "Event table: 3 rows, 2 columns; Devices".
 fn head_of(under: &Under) -> Option<String> {
     let first = under.widgets.iter().find(|widget| !widget.title.as_str().is_empty())?;
     let (title, line) = (first.title.as_str(), first.line.as_str());
@@ -108,12 +108,9 @@ fn head_of(under: &Under) -> Option<String> {
     } else {
         format!("{title}: {line}")
     };
-    let told = u32::try_from(under.widgets.len()).unwrap_or(u32::MAX);
-    match told.saturating_add(under.left_out.get()).saturating_sub(1) {
-        0 => Some(head),
-        1 => Some(format!("{head}, and 1 more widget")),
-        more => Some(format!("{head}, and {more} more widgets")),
-    }
+    let others = under.widgets.iter().filter(|widget| !core::ptr::eq(*widget, first));
+    let titles = others.map(|widget| widget.title.as_str()).filter(|title| !title.is_empty());
+    Some(core::iter::once(head.as_str()).chain(titles).collect::<Vec<_>>().join("; "))
 }
 
 /// What a call that failed says.
@@ -159,7 +156,7 @@ mod tests {
         assert_eq!(head(vec![table()], 0).as_deref(), Some("Event table: 3 rows, 2 columns"));
         assert_eq!(head(vec![widget("Devices", "")], 0).as_deref(), Some("Devices"));
         let several = head(vec![table(), widget("Devices", "")], 1);
-        assert_eq!(several.as_deref(), Some("Event table: 3 rows, 2 columns, and 2 more widgets"));
+        assert_eq!(several.as_deref(), Some("Event table: 3 rows, 2 columns; Devices"));
         assert_eq!(head(Vec::new(), 0), None, "the tile's title stays");
     }
 }

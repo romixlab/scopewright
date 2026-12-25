@@ -20,6 +20,7 @@ mod inputs;
 pub mod logging;
 mod look;
 mod names;
+mod note_tiles;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
@@ -47,17 +48,11 @@ mod window;
 
 pub use app::{App, options, options_saving};
 pub use drawing::{Drawing, Refused};
-pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
+pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME, build_info};
 pub use report::ReportFacts;
 pub use session::Session;
 pub use settings::{Layered, Sources};
 pub use shells::ICON_PNG;
-
-/// The version, commit and time of this build, for `--version` and the top bar's badge.
-#[must_use]
-pub fn build_info() -> ve_basics::BuildInfo {
-    ve_basics::build_info!()
-}
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;

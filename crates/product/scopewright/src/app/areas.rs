@@ -11,7 +11,8 @@ use ve_app::prelude::Widget;
 
 use super::App;
 use super::placing::{Hunt, Of};
-use crate::areas::{Act, Around, Commented, tiles, write_comment};
+use crate::areas::{Act, Around, Commented, write_comment};
+use crate::note_tiles as tiles;
 
 impl App {
     /// Follows the areas, before the frame draws.

@@ -174,6 +174,14 @@ pub struct App {
     _joined: Joined,
 }
 
+/// The system's dialogs, which open on the folders `settings` keep.
+fn dialogs_of(settings: &Settings) -> Dialogs {
+    Dialogs {
+        picker: own_picker(),
+        folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
+    }
+}
+
 impl App {
     /// Builds the app in its window with [`options`].
     ///
@@ -215,6 +223,7 @@ impl App {
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
+        #[cfg_attr(target_arch = "wasm32", expect(unused_mut, reason = "a browser page has no folder of reports"))]
         let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(folder) = reports {
@@ -275,10 +284,7 @@ impl App {
         let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
         commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
-        let dialogs = Dialogs {
-            picker: own_picker(),
-            folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
-        };
+        let dialogs = dialogs_of(&settings);
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), layered.settings())
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
@@ -480,6 +486,7 @@ impl WindowApp for App {
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);
+        crate::areas::over(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
             self.main.shell.messages().push(ve_dash::Message::new(Tone::Good, news));
