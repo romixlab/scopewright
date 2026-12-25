@@ -927,3 +927,33 @@ fn the_legend_names_the_curves_drawn_while_those_chosen_can_not_be_read() {
     let older = h.get_by_label("85 °C");
     assert!(older.accesskit_node().is_disabled(), "its menu would change a curve that is not drawn");
 }
+
+#[test]
+fn another_table_takes_the_place_of_the_one_before_once_it_is_read() {
+    let falling = |unit: &str| {
+        let of = |f: fn(f64) -> f64| (0..10).map(|row| f(f64::from(row))).collect::<Vec<_>>();
+        let columns = vec![
+            ("supply", unit, Role::Independent, of(|v| v)),
+            ("current", "A", Role::Measured, of(|v| 9.0 - v)),
+        ];
+        table("ten", numbers(columns))
+    };
+    let mut zoomed = single();
+    zoomed.bottom.range = Some(ValueRange { lo: 2.0, hi: 6.0 });
+    let (mut h, held) = held_window(table("ten", ten()), zoomed.clone());
+    let before = lines(&h);
+    assert_eq!(before.len(), 1);
+    h.state_mut().set_table(falling("V"));
+    h.run_steps(4);
+    assert!(held.has_held(), "its rows are read");
+    assert_eq!(lines(&h), before, "the points drawn stay until then");
+    end_reads(&mut h, &held);
+    let after = lines(&h);
+    assert_eq!(after.len(), 1);
+    assert_ne!(after, before);
+    assert_eq!(spec(&h), zoomed, "it is looked at as the one before was");
+
+    h.state_mut().set_table(falling("mV"));
+    end_reads(&mut h, &held);
+    assert_eq!(spec(&h), single(), "2 to 6 V is not 2 to 6 mV");
+}

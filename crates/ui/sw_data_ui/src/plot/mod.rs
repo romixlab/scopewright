@@ -173,6 +173,27 @@ impl PlotView {
         }
     }
 
+    /// Shows `table` in the place of the one before, by the same spec and over the same overlays; the points drawn stay
+    /// until its own are read. A range goes where a column it is of has another unit, and a plot that had nothing to
+    /// show opens as a new one does.
+    ///
+    /// Giving the same one again costs nothing, so a caller may do it each frame.
+    pub fn set_table(&mut self, table: OpenTable) {
+        let before = std::mem::replace(&mut self.table, table);
+        if read::is_one(&before, &self.table) {
+            return;
+        }
+        let columns = self.table.source.columns();
+        let mut spec = self.spec.take().or_else(|| PlotSpec::first(columns).ok());
+        if let Some(spec) = &mut spec {
+            if !read::has_units_of(spec, before.source.columns(), columns) {
+                edit::fit_all(spec);
+            }
+        }
+        self.spec = spec;
+        self.fit_tables();
+    }
+
     /// Finds out anew what of the spec and the overlays can be drawn.
     fn fit_tables(&mut self) {
         let spec = self.spec.as_ref();
