@@ -109,11 +109,13 @@ impl Readers {
             notice(ui, Tone::Warn, "No reader takes this file.");
         } else if self.chosen.is_none() {
             let may = counted(length(&takers), "reader");
-            notice(
-                ui,
-                Tone::Warn,
-                format!("{may} may take this file, and none is sure to be the right one. Choose one."),
-            );
+            let is_any_sure = self.all.iter().any(|reader| reader.offer.sure == Sure::Sure);
+            let why = if is_any_sure {
+                "more than one fits it well"
+            } else {
+                "none is sure to be the right one"
+            };
+            notice(ui, Tone::Warn, format!("{may} may take this file, and {why}. Choose one."));
         }
         let mut picked = None;
         let (seen, rest) = takers.split_at(takers.len().min(READERS_IN_VIEW));

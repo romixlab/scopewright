@@ -309,6 +309,14 @@ fn where_none_is_the_best_the_person_is_asked() {
 }
 
 #[test]
+fn where_more_than_one_is_sure_the_text_does_not_say_that_none_is() {
+    let readers = vec![reader("Magnet", Sure::Sure), reader("Laser", Sure::Sure)];
+    let h = open_named("sweep.dat", Offered { readers, best: None });
+    assert!(says(&h, "2 readers may take this file, and more than one fits it well. Choose one."));
+    assert!(!says(&h, "none is sure"));
+}
+
+#[test]
 fn another_reader_looks_anew_and_the_old_picture_goes() {
     let readers = vec![reader("Magnet", Sure::Sure), reader("Laser", Sure::Perhaps)];
     let mut h = open(offered(readers), looked(vec![table("run")]));
