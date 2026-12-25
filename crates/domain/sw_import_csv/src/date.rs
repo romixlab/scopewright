@@ -41,8 +41,8 @@ fn since_1970(text: &str, dialect: &Dialect, places: usize) -> Option<Moment> {
     let whole: i64 = digits(whole, 1..=18)?;
     let below = decimals_of(decimals, places)?;
     let one = 10_i64.checked_pow(u32::try_from(places).ok()?)?;
-    let nanos = whole.checked_mul(one)?.checked_add(below)?.checked_mul(sign)?;
-    Some(Moment { at: UnixNanos::from_raw(nanos), zoned: true })
+    let at = UnixNanos::from_raw(whole.checked_mul(one)?.checked_add(below)?.checked_mul(sign)?);
+    Some(Moment { at, zoned: true })
 }
 
 fn on_calendar(text: &str, form: DateForm, ahead: Option<UtcOffset>) -> Option<Moment> {
@@ -83,39 +83,58 @@ fn zone_of(text: &str) -> Option<(&str, Option<Offset>)> {
         return Some((text, None));
     };
     let (time, zone) = text.split_at_checked(at)?;
-    let sign = if zone.starts_with('-') { -1 } else { 1 };
-    let zone = zone.trim_start_matches(['+', '-']);
-    let (hours, minutes) = match zone.split_once(':') {
+    Some((time.trim_end(), Some(offset_of(zone)?)))
+}
+
+/// `+01:00`, `-0530` or `+01` as an offset from UTC.
+fn offset_of(zone: &str) -> Option<Offset> {
+    let clock = zone.get(1..)?;
+    let (hour, minute) = match clock.split_once(':') {
         Some(parts) => parts,
-        None if zone.len() > 2 => zone.split_at_checked(2)?,
-        None => (zone, "00"),
+        None if clock.len() == 2 => (clock, "00"),
+        None => clock.split_at_checked(2)?,
     };
-    let (hours, minutes): (i32, i32) = (digits(hours, 2..=2)?, digits(minutes, 2..=2)?);
-    let seconds = (minutes < 60).then_some(sign * (hours * 60 + minutes) * 60)?;
-    Some((time.trim_end(), Some(Offset::from_seconds(seconds).ok()?)))
+    // how far a clock is ahead reads as the time it shows at midnight in UTC
+    let shown = Time::new(digits(hour, 2..=2)?, digits(minute, 2..=2)?, 0, 0).ok()?;
+    let ahead = i32::try_from(shown.duration_since(Time::midnight()).as_secs()).ok()?;
+    Offset::from_seconds(if zone.starts_with('-') { -ahead } else { ahead }).ok()
 }
 
 /// `14:03`, `9:05:07.25`, `2:03 PM`.
 fn time_of(text: &str) -> Option<Time> {
     let lower = text.to_ascii_lowercase();
-    let half = [("am", 0), ("a.m.", 0), ("pm", 12), ("p.m.", 12)]
-        .into_iter()
-        .find_map(|(mark, hours)| Some((lower.strip_suffix(mark)?.trim_end(), hours)));
-    let clock = half.map_or(lower.as_str(), |(clock, _)| clock);
-    let mut parts = clock.split(':');
-    let hour: i8 = digits(parts.next()?, 1..=2)?;
-    let minute = digits(parts.next()?, 2..=2)?;
-    let (second, decimals) = parts.next().map_or(("00", "0"), |s| s.split_once(['.', ',']).unwrap_or((s, "0")));
-    if parts.next().is_some() {
-        return None;
-    }
-    let hour = match half {
-        // 12 AM is midnight, 12 PM is noon
-        Some((_, hours)) => (1..=12).contains(&hour).then_some(hour % 12 + hours)?,
-        None => hour,
-    };
+    let (clock, half) = half_of(&lower);
+    let (hour, rest) = clock.split_once(':')?;
+    let (minute, second) = rest.split_once(':').unwrap_or((rest, "00"));
+    let (second, decimals) = second.split_once(['.', ',']).unwrap_or((second, "0"));
+    let hour = hour_of(digits(hour, 1..=2)?, half)?;
     let below = i32::try_from(decimals_of(decimals, 9)?).ok()?;
-    Time::new(hour, minute, digits(second, 2..=2)?, below).ok()
+    Time::new(hour, digits(minute, 2..=2)?, digits(second, 2..=2)?, below).ok()
+}
+
+/// The half of the day a clock of twelve hours names.
+#[derive(Clone, Copy)]
+enum Half {
+    Am,
+    Pm,
+}
+
+/// A time in small letters without the half of the day behind it, and that half.
+fn half_of(time: &str) -> (&str, Option<Half>) {
+    [("am", Half::Am), ("a.m.", Half::Am), ("pm", Half::Pm), ("p.m.", Half::Pm)]
+        .into_iter()
+        .find_map(|(mark, half)| Some((time.strip_suffix(mark)?.trim_end(), Some(half))))
+        .unwrap_or((time, None))
+}
+
+/// The hour of the day. 12 AM is midnight, 12 PM is noon; None for an hour that a clock of twelve hours does not show.
+fn hour_of(shown: i8, half: Option<Half>) -> Option<i8> {
+    let on_twelve = (1..=12).contains(&shown);
+    match half {
+        None => Some(shown),
+        Some(Half::Am) => on_twelve.then_some(shown % 12),
+        Some(Half::Pm) => on_twelve.then_some(shown % 12 + 12),
+    }
 }
 
 /// Digits behind a decimal sign as a count of the last of `places`.

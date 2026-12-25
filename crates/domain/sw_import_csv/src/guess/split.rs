@@ -100,30 +100,20 @@ fn best_of(sample: Sample<'_>, dialect: Dialect) -> Result<(Tried, Reason), CsvE
     let mut other = None;
     let mut failed = None;
     for separator in SEPARATORS {
-        let tried = match Tried::new(sample, Dialect { separator, ..dialect }) {
-            Ok(tried) => tried,
+        match Tried::new(sample, Dialect { separator, ..dialect }) {
             Err(e) => {
                 failed.get_or_insert(e);
-                continue;
             }
-        };
-        match &best {
-            Some(best) if tried.lines <= best.lines => {
-                // spaces inside of texts and dates are no other reading
-                let ties = tried.lines > 0 && tried.lines == best.lines && separator != Separator::Spaces;
-                if ties && other.is_none() {
-                    other = Some(format!("{} between the cells, {}", name(separator), tried.text()));
+            Ok(tried) => match &best {
+                Some(best) if tried.lines <= best.lines => other = other.or_else(|| tied(&tried, best)),
+                _ => {
+                    other = None;
+                    best = Some(tried);
                 }
-            }
-            _ => {
-                other = None;
-                best = Some(tried);
-            }
+            },
         }
     }
-    let Some(best) = best else {
-        return Err(failed.unwrap_or(CsvError::Empty));
-    };
+    let best = best.ok_or(failed.unwrap_or(CsvError::Empty))?;
     if best.lines == 0 {
         // read again, as a comma may stand in some lines
         let tried = Tried::new(sample, Dialect { separator: Separator::Comma, ..dialect })?;
@@ -136,6 +126,13 @@ fn best_of(sample: Sample<'_>, dialect: Dialect) -> Result<(Tried, Reason), CsvE
         Reason::likely(best.text()).or(other)
     };
     Ok((best, reason))
+}
+
+/// What `tried` gives where it fits as many lines as `best`. Spaces inside of texts and dates are no other reading.
+fn tied(tried: &Tried, best: &Tried) -> Option<String> {
+    let separator = tried.dialect.separator;
+    let ties = tried.lines > 0 && tried.lines == best.lines && separator != Separator::Spaces;
+    ties.then(|| format!("{} between the cells, {}", name(separator), tried.text()))
 }
 
 fn name(separator: Separator) -> &'static str {

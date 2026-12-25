@@ -164,29 +164,38 @@ impl Splitter {
 
     /// Takes in a character that ends no row.
     fn take(&mut self, c: char) -> Result<(), CsvError> {
+        let quote = Some(c) == self.quote;
         match self.state {
-            State::Quoted if Some(c) == self.quote => self.state = State::QuoteSeen,
+            State::Comment => {}
+            State::Quoted if quote => self.state = State::QuoteSeen,
             State::Quoted => self.cell.push(c),
-            State::QuoteSeen if Some(c) == self.quote => {
+            State::QuoteSeen if quote => {
                 self.cell.push(c);
                 self.state = State::Quoted;
             }
-            State::Comment => {}
             State::Start if self.comment == Some(c) && self.cells.is_empty() => self.state = State::Comment,
-            State::Start if Some(c) == self.quote => self.state = State::Quoted,
-            _ if c == self.separator => {
-                self.quoting.closed += u64::from(self.state == State::QuoteSeen);
-                if !self.joined || self.state != State::Start {
-                    self.end_cell()?;
-                }
-            }
-            _ => {
-                self.quoting.broken += u64::from(self.state == State::QuoteSeen && !c.is_whitespace());
-                self.cell.push(c);
-                self.state = State::Plain;
-            }
+            State::Start if quote => self.state = State::Quoted,
+            State::Start | State::Plain | State::QuoteSeen => return self.take_plain(c),
         }
         Ok(())
+    }
+
+    /// Takes in a character that is a separator or itself.
+    fn take_plain(&mut self, c: char) -> Result<(), CsvError> {
+        let closed = self.state == State::QuoteSeen;
+        if c != self.separator {
+            self.quoting.broken += u64::from(closed && !c.is_whitespace());
+            self.cell.push(c);
+            self.state = State::Plain;
+            return Ok(());
+        }
+        self.quoting.closed += u64::from(closed);
+        // several spaces are one separator
+        if self.joined && self.state == State::Start {
+            Ok(())
+        } else {
+            self.end_cell()
+        }
     }
 
     fn end_cell(&mut self) -> Result<(), CsvError> {

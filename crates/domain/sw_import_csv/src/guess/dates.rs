@@ -43,21 +43,7 @@ pub(super) fn dates_of<'a, I: Iterator<Item = &'a str>>(cells: impl Fn() -> I, d
         (Some(moments), ..) => (DateForm::Iso, moments, None),
         (_, Some(day_first), None) => (DateForm::DayFirst, day_first, None),
         (_, None, Some(month_first)) => (DateForm::MonthFirst, month_first, None),
-        (_, Some(day_first), Some(month_first)) => {
-            // a clock of 12 hours goes with the month before the day
-            let twelve = cells().any(|cell| cell.trim_end_matches('.').ends_with(['m', 'M']));
-            let differs = |((_, a), b): &((&str, &Moment), &Moment)| a.at != b.at;
-            let example = cells().zip(&day_first).zip(&month_first).find(differs);
-            let other = example.map(|((cell, a), b)| {
-                let (that, first) = if twelve { (a, "day") } else { (b, "month") };
-                format!("{cell:?} is {} with the {first} first", day(that.at))
-            });
-            if twelve {
-                (DateForm::MonthFirst, month_first, other)
-            } else {
-                (DateForm::DayFirst, day_first, other)
-            }
-        }
+        (_, Some(day_first), Some(month_first)) => day_or_month(cells(), day_first, month_first),
         (None, None, None) => return None,
     };
     let count = moments.len();
@@ -75,6 +61,25 @@ pub(super) fn dates_of<'a, I: Iterator<Item = &'a str>>(cells: impl Fn() -> I, d
         Some(other) => Reason::open(text, other),
     };
     Some((Kind::Date(form), reason))
+}
+
+/// Of dates that read with the day and with the month first, the likelier, and what the other makes of a cell.
+fn day_or_month<'a>(
+    cells: impl Iterator<Item = &'a str>,
+    day_first: Vec<Moment>,
+    month_first: Vec<Moment>,
+) -> (DateForm, Vec<Moment>, Option<String>) {
+    let cells: Vec<_> = cells.collect();
+    // a clock of 12 hours goes with the month before the day
+    let twelve = cells.iter().any(|cell| cell.trim_end_matches('.').ends_with(['m', 'M']));
+    let (form, chosen, unchosen, first) = if twelve {
+        (DateForm::MonthFirst, month_first, day_first, "day")
+    } else {
+        (DateForm::DayFirst, day_first, month_first, "month")
+    };
+    let differs = cells.iter().zip(&chosen).zip(&unchosen).find(|((_, this), that)| this.at != that.at);
+    let other = differs.map(|((cell, _), that)| format!("{cell:?} is {} with the {first} first", day(that.at)));
+    (form, chosen, other)
 }
 
 /// Numbers that may count from 1970: dates where the column's name says so, else numbers with the other reading.

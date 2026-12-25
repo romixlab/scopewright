@@ -6,7 +6,7 @@ CSV and other separated text into columns of numbers, dates and text. It opens n
 2. `preview` shows the first rows under those choices, as a person corrects them.
 3. `Reader` reads the whole file in pieces of any size and gives its rows as blocks of columns, then a report of what was missing or refused.
 
-Layer `domain`. It reads UTF-8, UTF-16 in both byte orders and Windows-1252. A byte that is no text in the encoding becomes U+FFFD and is counted in the report.
+Layer `domain`. It reads UTF-8, UTF-16 in both byte orders and Windows-1252. A byte that is no text in the encoding becomes the replacement character and is counted in the report.
 
 Files may come from anyone, so memory is bounded: a line has at most 1 MiB, a table 4096 columns, a sample 1 MiB, and a block of rows 262144 cells.
 

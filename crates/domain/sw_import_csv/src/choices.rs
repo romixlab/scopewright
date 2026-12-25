@@ -125,11 +125,12 @@ impl Dialect {
             return refused("a comma can't stand between cells and before decimals".into());
         }
         // between quotes a separator may group digits: "1,234.5"
-        let taken = |g: char| g == decimal.char() || g.is_alphanumeric() || matches!(g, '+' | '-');
-        if grouping.is_some_and(|g| taken(g) || (g == separator.char() && quote == Quote::Off)) {
+        let apart = |g: char| g != separator.char() || quote != Quote::Off;
+        if !grouping.is_none_or(|g| decimal.may_group(g) && apart(g)) {
             return refused("the digits are grouped by a character of its own".into());
         }
-        if comment.is_some_and(|c| !c.is_ascii() || c.is_ascii_control() || c == separator.char()) {
+        let begins_comment = |c: char| c.is_ascii() && !c.is_ascii_control() && c != separator.char();
+        if !comment.is_none_or(begins_comment) {
             return refused("a comment begins with an ASCII character of its own".into());
         }
         Ok(())
