@@ -16,7 +16,9 @@ use sw_api_types::{TargetOwned, TrackId};
 use sw_areas_ui::menu::Choice;
 use sw_areas_ui::tools::{self, WindowTool};
 use sw_capture::{Tick, TickSpan};
-use sw_timeline_ui::{HostOffer, TimelinePanel, drawing_taken, offer_drawing, offer_on_selections, take_agent_wanted, take_area_wanted};
+use sw_timeline_ui::{
+    HostOffer, TimelinePanel, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted, take_area_wanted,
+};
 use ve_picture::{Outline, Tool};
 
 /// The entries of the menu for a selection and one agent, in their order.
@@ -122,6 +124,32 @@ fn a_drawing_partly_beside_the_lanes_is_the_apps_and_ends_the_selection() {
     assert!(!offered(&mut h, &partly, true));
     assert!(!has_menu(&h), "the app shows its own menu");
     assert!(selection(&h.ctx, &bench.commands).is_empty(), "the app has one selection at a time");
+}
+
+#[test]
+fn a_selection_on_a_timeline_ends_the_apps_area_once() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let lane = bench.track(0);
+    let range = |h: &mut Harness<'static, State>, from: f32, to: f32| {
+        let (from, to) = (at(h, lane, (from, 0.5)), at(h, lane, (to, 0.5)));
+        drag(h, from, to);
+        h.run_steps(3);
+    };
+    range(&mut h, 0.1, 0.2);
+    assert!(!selected_elsewhere(&h.ctx), "the app had no area");
+
+    // from the lane's head into the lane: the app's
+    let partly = rectangle(&h, lane, ((-0.05, 0.2), (0.2, 0.8)));
+    assert!(!offered(&mut h, &partly, false));
+    assert!(!selected_elsewhere(&h.ctx), "the area is the only one");
+
+    range(&mut h, 0.3, 0.5);
+    assert!(selected_elsewhere(&h.ctx), "the range is the only one now");
+    assert!(!selected_elsewhere(&h.ctx), "told once");
+
+    range(&mut h, 0.6, 0.8);
+    assert!(!selected_elsewhere(&h.ctx), "there was no area since");
 }
 
 #[test]

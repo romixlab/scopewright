@@ -92,6 +92,8 @@ struct Offered {
 struct Board {
     offered: Option<Offered>,
     sole: Option<Sole>,
+    /// Whether a timeline's selection ended the app's area, until the app took it.
+    has_ended_area: bool,
     host: HostOffer,
     agent: Option<(SessionId, HandOver)>,
     area: Option<AreaWanted>,
@@ -134,9 +136,16 @@ pub fn drawing_taken(ctx: &egui::Context) -> Option<bool> {
         board.offered = None;
         if !is_taken {
             board.sole = Some(Sole::Area);
+            board.has_ended_area = false;
         }
     });
     Some(is_taken)
+}
+
+/// Whether a selection on a timeline of any window became the only one since the app's area was drawn, once: the area is
+/// to go.
+pub fn selected_elsewhere(ctx: &egui::Context) -> bool {
+    Across::of(ctx).show(ctx, |board: &mut Board| core::mem::take(&mut board.has_ended_area))
 }
 
 /// Says what the app does with a selection of a timeline; the entries it cannot follow are off with the reason. Called
@@ -288,7 +297,10 @@ fn claim(ctx: &egui::Context, drawn: &mut Drawn) {
     let is_new = drawn.own.before.as_ref().is_some_and(|before| before != selection);
     let (across, mine) = (Across::of(ctx), Some(Sole::Timelines(drawn.view.clock().key())));
     if is_new && !selection.is_empty() && across.with(|board: &mut Board| board.sole != mine) {
-        across.change(|board: &mut Board| board.sole = mine);
+        across.change(|board: &mut Board| {
+            board.has_ended_area |= board.sole == Some(Sole::Area);
+            board.sole = mine;
+        });
     }
     drawn.own.before = Some(selection.clone());
 }
