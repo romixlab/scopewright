@@ -4,6 +4,8 @@
 //! nobody recorded is `missing`, never zero. The layout comes from the chunk heads alone, so a shape's counts are exact
 //! before a sample is read.
 
+mod grid;
+
 use crate::about::{self, text};
 use crate::{OpenError, Opened, Origin};
 use core::ops::{Range, RangeInclusive};
@@ -13,6 +15,7 @@ use eventfull_export_host::api::{
 use eventfull_export_host::{Source, SourceError};
 use eventfull_store::{ChainReader, HeldRun, ProjectPieces};
 use eventfull_time::{Tick, TickSpan};
+use grid::Grid;
 use sw_api_types::{RunId, TrackId};
 use sw_capture::Captures;
 use sw_session_api::{ExportRefused, SeriesExportOwned};
@@ -270,52 +273,6 @@ fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[
         span,
         frames,
     })
-}
-
-/// The grid of frames: where frame 0 stands and how far apart they are.
-struct Grid {
-    first: i64,
-    /// From a frame to the next: so many ticks, over so many frames.
-    period: (i128, i128),
-}
-
-impl Grid {
-    /// The grid of `period` through the sample at `tick`, its frame 0 the first one at or after `start`, else `tick`.
-    fn of(period: Ratio64, start: Option<i64>, tick: i64) -> Option<Self> {
-        let (num, den) = period.parts();
-        let (num, den) = (i128::from(num), i128::from(den));
-        if num == 0 {
-            return None;
-        }
-        // A sample's tick is its place rounded down: it stands before `tick + 1`.
-        let before = start.map_or(0, |start| ((i128::from(tick) + 1 - i128::from(start)) * den - 1).div_euclid(num));
-        let first = i64::try_from(i128::from(tick) - before * num / den).ok()?;
-        Some(Self { first, period: (num, den) })
-    }
-
-    /// Sets the frame of each of `pieces`, which are in time's order; the frames up to the end of the last.
-    fn place(&self, pieces: &mut [Piece]) -> Count<Frame, u64> {
-        let (num, den) = self.period;
-        let mut end = 0;
-        for piece in pieces {
-            let ticks = i128::from(piece.tick) - i128::from(self.first);
-            let nearest = (ticks * den * 2 + num).div_euclid(num * 2);
-            // A grid that drifted by under a frame never takes a sample's place from another.
-            piece.at = u64::try_from(nearest).unwrap_or(0).max(end);
-            end = piece.at.saturating_add(piece.len);
-        }
-        Count::new(end)
-    }
-
-    /// How many frames stand before `tick`, each at its place rounded down, as a sample's tick is.
-    fn frames_before(&self, tick: i64) -> Count<Frame, u64> {
-        let (num, den) = self.period;
-        let last = i128::from(tick) - 1 - i128::from(self.first);
-        if last < 0 {
-            return Count::new(0);
-        }
-        Count::new(u64::try_from((last * den).div_euclid(num) + 1).unwrap_or(u64::MAX))
-    }
 }
 
 /// How the samples of `pieces` of `runs` go out: as stored with one exact scale, else scaled to doubles.
