@@ -74,6 +74,7 @@ fn config_show_names_the_origin_of_each_value() {
         "mcp.remote_port = 47290  # default".to_owned(),
         "agents.read_anywhere = true  # default".to_owned(),
         "agents.write_anywhere = false  # default".to_owned(),
+        "agents.data_asks = []  # default".to_owned(),
         r#"scripts.confirm = "when_new"  # default"#.to_owned(),
         r#"scripts.at_end = "list_left_on"  # default"#.to_owned(),
         concat!(
@@ -146,6 +147,10 @@ fn config_show_names_the_origin_of_each_value() {
         r#"record.level_to = "-6 dB"  # default"#.to_owned(),
         r#"record.level_window = "30 s"  # default"#.to_owned(),
         r#"record.level_hold = "3 s"  # default"#.to_owned(),
+        "data.ask_above = 10737418240  # default".to_owned(),
+        "data.keep_free = 10737418240  # default".to_owned(),
+        r#"data.paths_max = "off"  # default"#.to_owned(),
+        "undo.step_over = []  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

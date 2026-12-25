@@ -1,4 +1,4 @@
-//! The four pages (PLAT-2): each shows from its icon on the left panel's rail, the View menu's keys and the command palette,
+//! The four pages (PLAT-2, DATA-1): each shows from its icon on the left panel's rail, the View menu's keys and the command palette,
 //! with its panel or its empty state; the timeline offers the ways to start while nothing is recorded.
 
 use egui::{Key, Modifiers};
@@ -18,12 +18,12 @@ use crate::ui::{app, app_on, held_app};
 /// What the Devices panel says in a session without the device list.
 const NO_DEVICES: &str = "This session reaches no devices";
 
-/// The title of `page`'s empty state: shown only while that page is; the Timeline and Devices pages have none.
+/// The title of `page`'s empty state: shown only while that page is; the pages that hold a panel have none.
 fn empty_title(page: Page) -> &'static str {
     match page {
         Page::Timeline => unreachable!("the Timeline page always holds the timeline"),
         Page::Devices => unreachable!("the Devices page always holds the device list"),
-        Page::Library => "The library is empty",
+        Page::Data => sw_data_ui::EMPTY_TITLE,
         Page::Captures => "No captures yet",
     }
 }
@@ -103,15 +103,46 @@ fn the_empty_timeline_offers_the_ways_to_start() {
     assert_alone(&h, Page::Timeline);
 }
 
-/// The other pages say what will appear there and name the feature that brings it.
+/// The Captures page says what will appear there and names the feature that brings it.
 #[test]
-fn the_other_pages_say_what_will_appear() {
+fn the_captures_page_says_what_will_appear() {
     let mut h = app();
-    for (page, feature) in [(Page::Library, "PLAT-12"), (Page::Captures, "PLAT-11")] {
-        h.state_mut().app_mut().show_page(page);
-        h.run_steps(4);
-        assert!(h.query_by_label_contains(feature).is_some(), "{page:?} names {feature}");
-    }
+    h.state_mut().app_mut().show_page(Page::Captures);
+    h.run_steps(4);
+    h.get_by_label_contains("PLAT-11");
+}
+
+/// The rail reads Timeline, Data, Devices, Captures; the Data page took the place of the empty Library page, so a layout
+/// saved on that one opens Data.
+#[test]
+fn the_data_page_stands_after_the_timeline_and_keeps_the_key_of_the_library() {
+    assert_eq!(Page::ALL.map(Page::title), ["Timeline", "Data", "Devices", "Captures"]);
+    assert_eq!(Page::of("library"), Some(Page::Data));
+}
+
+/// The Data page always holds its list: closed, it opens again.
+#[test]
+fn the_data_page_opens_its_list_again() {
+    let mut h = app();
+    crate::ui::rail_button(&h, Page::Data.title()).click();
+    h.run_steps(4);
+    h.get_by_label("Close").click();
+    h.run_steps(4);
+    assert_alone(&h, Page::Data);
+}
+
+/// A file dropped on the Data page goes to the project's data, which says why it is not kept; the timeline stays empty.
+#[test]
+fn a_file_dropped_on_the_data_page_goes_to_the_projects_data() {
+    let mut h = held_app();
+    h.state_mut().app_mut().show_page(Page::Data);
+    h.run_steps(4);
+    let pos = h.get_by_label(sw_data_ui::EMPTY_TITLE).rect().center();
+    crate::open::drop_at(&mut h, pos, "/nowhere/setup photo.jpg".into());
+    until(&mut h, "the answer shows", |h| {
+        h.query_by_label_contains("setup photo.jpg was not taken in").is_some()
+    });
+    assert_alone(&h, Page::Data);
 }
 
 /// A fresh layout keeps the Record panel closed; the bottom bar's record button opens it, its header above the word of an
@@ -224,11 +255,12 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     assert!(open.contains(&("View/Open widget/session", "Spectrum")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
+    assert!(open.contains(&("View/Open widget", sw_data_ui::DATA_TITLE)), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Decoders")), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Farm")), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Agent")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == "Script"), "{open:?}");
-    assert_eq!(open.len(), 8, "{open:?}");
+    assert_eq!(open.len(), 9, "{open:?}");
 }
 
 #[test]

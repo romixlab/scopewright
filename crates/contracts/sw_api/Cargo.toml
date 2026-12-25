@@ -29,6 +29,7 @@ std = [
     "sw_picture_api/std",
     "sw_areas_api/std",
     "sw_report_api/std",
+    "sw_data_api/std",
     "sw_session_api/std",
     "sw_updates_api/std",
     "sw_view_api/std",
@@ -50,6 +51,7 @@ local = [
     "sw_picture_api/local",
     "sw_areas_api/local",
     "sw_report_api/local",
+    "sw_data_api/local",
     "sw_session_api/local",
     "sw_updates_api/local",
     "sw_view_api/local",
@@ -69,6 +71,7 @@ sw_script_api = { workspace = true }
 sw_picture_api = { workspace = true }
 sw_areas_api = { workspace = true }
 sw_report_api = { workspace = true }
+sw_data_api = { workspace = true }
 sw_session_api = { workspace = true }
 sw_updates_api = { workspace = true }
 sw_view_api = { workspace = true }

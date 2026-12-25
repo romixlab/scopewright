@@ -1,5 +1,6 @@
 //! How far an agent's or a tool's file paths reach (AI-9).
 
+use crate::DataAsks;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -16,15 +17,27 @@ pub struct AgentsSettings {
     /// Whether an agent writes any file the user can write: a project saved as, a layout exported. Off, it writes
     /// only inside the app's folders, which no link and no `..` leave.
     pub write_anywhere: bool,
+    /// What an agent asks the person about before it does it with data a project keeps, as a list: `"remove"` before it
+    /// removes or replaces something a person put in, `"take_out"` before it writes to disk, `"read_file"` before it reads
+    /// a file. The default is none.
+    pub data_asks: DataAsks,
 }
 
 impl Default for AgentsSettings {
     fn default() -> Self {
-        Self { read_anywhere: true, write_anywhere: false }
+        Self {
+            read_anywhere: true,
+            write_anywhere: false,
+            data_asks: DataAsks::NONE,
+        }
     }
 }
 
 impl AgentsSettings {
-    /// The reach of a section that is held: inside the app's folders, for reads and writes.
-    pub const HELD: Self = Self { read_anywhere: false, write_anywhere: false };
+    /// The reach of a section that is held: inside the app's folders, for reads and writes, and every act on data asks.
+    pub const HELD: Self = Self {
+        read_anywhere: false,
+        write_anywhere: false,
+        data_asks: DataAsks::ALL,
+    };
 }

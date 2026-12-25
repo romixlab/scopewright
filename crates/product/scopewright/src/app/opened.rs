@@ -143,9 +143,9 @@ impl App {
     /// else of the agent that opened it, else of the one in front: a tile of the demo does not land among those of the project the person went back to
     /// meanwhile.
     pub(super) fn open_gained(&mut self, opened: Opened) {
-        let Opened { named, widget, run, placement } = opened;
+        let Opened { named, widget, run, session, placement } = opened;
         scene::note_opened(&self.host.main, widget.as_ref(), named);
-        let shown = run.and_then(|run| self.main.session_with(run));
+        let shown = session.or_else(|| run.and_then(|run| self.main.session_with(run)));
         let spot = placement.map(|placement| self.spot_of(placement));
         let (at, spot) = spot.map_or((None, None), |(at, spot)| (at, Some(spot)));
         // a tile named is where it is, whatever the widget shows

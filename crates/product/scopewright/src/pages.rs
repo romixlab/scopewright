@@ -1,9 +1,9 @@
-//! The four pages on the left panel's rail (`vhrd_egui` CHR-36): Timeline, Devices, Library and Captures; the
+//! The four pages on the left panel's rail (`vhrd_egui` CHR-36): Timeline, Data, Devices and Captures; the
 //! Record panel, docked in the left panel's lower split (`vhrd_egui` CHR-37) by the bottom bar's record button.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). The Timeline page always holds the timeline, which offers the
-//! ways to start while nothing is recorded, and the Devices page the device list; the app opens either again where a
-//! layout lacks it. Another page with no widget open shows its empty state: what will appear there.
+//! ways to start while nothing is recorded, the Data page the list of the project's data and the Devices page the device
+//! list; the app opens each again where a layout lacks it. Another page with no widget open shows its empty state: what will appear there.
 
 use egui::Ui;
 use ve_app::ve_shell::{PaletteItem, Tab};
@@ -26,25 +26,26 @@ pub(crate) const RECORD_TOOL: &str = "sources";
 pub enum Page {
     /// What is happening now: the timeline, with the item table and the control widgets beside it.
     Timeline,
+    /// What is in the project beside its recordings: tables, pictures, files, scripts, settings.
+    Data,
     /// What is connected and what it is.
     Devices,
-    /// What the app knows: decoders, register maps, DBC files, command lists, layout presets.
-    Library,
     /// What was recorded before: saved sessions and imports.
     Captures,
 }
 
 impl Page {
     /// Every page, in the rail's order; the first is the default.
-    pub const ALL: [Self; 4] = [Self::Timeline, Self::Devices, Self::Library, Self::Captures];
+    pub const ALL: [Self; 4] = [Self::Timeline, Self::Data, Self::Devices, Self::Captures];
 
     /// The page's id: the place's on the rail and in the saved layout, its desk's in `ve_app`. The Timeline page
     /// keeps `session`, its id from before it was renamed, so a saved layout opens it with its tiles.
+    /// The Data page keeps `library`, the id of the empty page it took the place of.
     pub const fn key(self) -> &'static str {
         match self {
             Self::Timeline => "session",
+            Self::Data => "library",
             Self::Devices => "devices",
-            Self::Library => "library",
             Self::Captures => "captures",
         }
     }
@@ -58,8 +59,8 @@ impl Page {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Timeline => "Timeline",
+            Self::Data => sw_data_ui::DATA_TITLE,
             Self::Devices => "Devices",
-            Self::Library => "Library",
             Self::Captures => "Captures",
         }
     }
@@ -68,8 +69,8 @@ impl Page {
     pub const fn icon(self) -> &'static str {
         match self {
             Self::Timeline => ph::WAVEFORM,
+            Self::Data => ph::TABLE,
             Self::Devices => ph::CPU,
-            Self::Library => ph::BOOKS,
             Self::Captures => ph::ARCHIVE,
         }
     }
@@ -78,8 +79,8 @@ impl Page {
     pub const fn about(self) -> &'static str {
         match self {
             Self::Timeline => "What is happening now: the session's tracks on one time axis, tables and controls beside",
+            Self::Data => "What is in this project beside its recordings: tables, pictures, files, scripts, settings",
             Self::Devices => "What is connected and what it is: label, firmware, settings, its interface tree",
-            Self::Library => "What the app knows: decoders, register maps, DBC files, command lists, layouts",
             Self::Captures => "What was recorded before: saved sessions and imports to open, compare, export",
         }
     }
@@ -88,8 +89,8 @@ impl Page {
     pub const fn action_id(self) -> &'static str {
         match self {
             Self::Timeline => "page.timeline",
+            Self::Data => "page.data",
             Self::Devices => "page.devices",
-            Self::Library => "page.library",
             Self::Captures => "page.captures",
         }
     }
@@ -103,8 +104,8 @@ impl Page {
     pub const fn action(self) -> Action {
         let (keys, order): (&'static [&'static str], i32) = match self {
             Self::Timeline => (&["Ctrl+1"], 1),
-            Self::Devices => (&["Ctrl+2"], 2),
-            Self::Library => (&["Ctrl+3"], 3),
+            Self::Data => (&["Ctrl+2"], 2),
+            Self::Devices => (&["Ctrl+3"], 3),
             Self::Captures => (&["Ctrl+4"], 4),
         };
         Action::new(self.action_id(), self.title())
@@ -117,17 +118,13 @@ impl Page {
 
     /// Whether the page always holds a widget of its own, so it never shows an empty state.
     pub const fn is_anchored(self) -> bool {
-        matches!(self, Self::Timeline | Self::Devices)
+        matches!(self, Self::Timeline | Self::Data | Self::Devices)
     }
 
     /// What the page says while it has no widget open; nothing for a page that always holds one.
     fn empty(self) -> Option<EmptyState> {
         Some(match self {
-            Self::Timeline | Self::Devices => return None,
-            Self::Library => EmptyState::new("The library is empty").text(
-                "Decoders, register maps, DBC files, saved command lists and layout presets show here, \
-                 once the library (PLAT-12) is built.",
-            ),
+            Self::Timeline | Self::Data | Self::Devices => return None,
             Self::Captures => EmptyState::new("No captures yet").text(
                 "Saved sessions and imported files show here to open, compare and export, once captures \
                  (PLAT-11) are built.",

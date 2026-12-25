@@ -20,6 +20,7 @@ use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
+use sw_session_host::ProjectSettings;
 use sw_session_host::lock::locked;
 use sw_session_host::recorders::Recorders;
 use sw_session_host::sessions::Sessions;
@@ -41,6 +42,8 @@ pub(crate) struct Process {
     pub(crate) analysis: Arc<Mutex<sw_settings::AnalysisSettings>>,
     /// The program's settings of an export, below a project's own (FILE-15).
     pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
+    /// The app's settings, with a project's on top in its own session (DATA-1).
+    pub(crate) settings: Mutex<ProjectSettings>,
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
     /// The version of the app that exported files name.
@@ -128,6 +131,7 @@ impl Process {
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
             exports: Mutex::default(),
+            settings: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
@@ -383,6 +387,7 @@ impl Process {
             self.counts.shown.fetch_add(1, Ordering::Release);
         }
         if let Some(session) = &removed {
+            locked(&self.settings).use_project(id, Vec::new());
             crate::tabs::end(self, id);
             crate::page_files::forget(self, session);
             session.feed.wake();

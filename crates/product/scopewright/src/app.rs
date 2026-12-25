@@ -409,6 +409,7 @@ impl App {
             self.bursts_told = start::give_bursts(commands, &settings, &self.main.shell);
             self.bursts_given = settings.bursts.clone();
         }
+        commands.use_settings(start::base(&self.host.settings.layered()));
         commands.use_session_settings(settings.session);
         commands.use_analysis_settings(settings.analysis);
         commands.use_export_settings(&settings.exports);

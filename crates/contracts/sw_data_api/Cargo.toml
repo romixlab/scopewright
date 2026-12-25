@@ -1,0 +1,34 @@
+[package]
+name = "sw_data_api"
+description = "Data commands: what a project keeps beside its recordings, tables, grids, files, scripts and settings, listed, read, made and taken out"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["sw_api_types/std", "sw_layouts_api/std", "sw_script_api/std", "sw_session_api/std", "ww_api/std", "ww_si/std"]
+# The area as a local trait, `Data`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver"]
+
+[dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+sw_api_types = { workspace = true }
+sw_layouts_api = { workspace = true }
+sw_script_api = { workspace = true }
+sw_session_api = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["time", "counting", "information", "dimensionless"] }
+
+[lints]
+workspace = true

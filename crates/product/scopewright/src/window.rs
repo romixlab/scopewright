@@ -48,7 +48,8 @@ pub(crate) struct Anchor {
     pub(crate) new: fn() -> Box<dyn Widget>,
 }
 
-/// The widget `page` always holds: the timeline on the Timeline page, the device list on the Devices page.
+/// The widget `page` always holds: the timeline on the Timeline page, the list of the project's data on the
+/// Data page, the device list on the Devices page.
 pub(crate) fn anchor(page: Page) -> Option<Anchor> {
     match page {
         Page::Timeline => Some(Anchor {
@@ -59,7 +60,11 @@ pub(crate) fn anchor(page: Page) -> Option<Anchor> {
             is: sw_devices_ui::is_devices,
             new: || Box::new(sw_devices_ui::DevicesWidget::default()),
         }),
-        Page::Library | Page::Captures => None,
+        Page::Data => Some(Anchor {
+            is: sw_data_ui::is_data,
+            new: || Box::new(sw_data_ui::DataWidget::default()),
+        }),
+        Page::Captures => None,
     }
 }
 
@@ -105,6 +110,8 @@ pub(crate) struct Window {
     pub(crate) tabs: ProjectTabs,
     /// The Record panel the record button opens (REC-21).
     record: RecordTool,
+    /// The files dropped on the Data page (DATA-1).
+    ways: sw_data_ui::Ways,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
     /// frame in two passes, and both see the click.
     record_pressed: Option<u64>,
@@ -159,6 +166,7 @@ impl Window {
             files: Files::new(caller.clone(), dialogs),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
+            ways: sw_data_ui::Ways::new(caller.clone()),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
             tiler: Tiler::new(caller.clone()),
@@ -190,6 +198,9 @@ impl Window {
         self.projects.poll(ctx);
         self.poll_record(ctx);
         for why in self.starts.poll(ctx) {
+            self.warn(why);
+        }
+        for why in self.ways.poll() {
             self.warn(why);
         }
         let tabbed = self.tabs.poll(ctx);
@@ -394,7 +405,7 @@ impl Window {
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
         self.follow_bar(&out.bottom);
         let closes = self.follow_fired(ui.ctx(), &out.fired);
-        self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
+        self.take_drops(ui.ctx());
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
         asked.extend(closes);
         asked.extend(goes_on);
@@ -414,6 +425,18 @@ impl Window {
             ui.ctx().request_repaint();
         }
         (out, asked)
+    }
+
+    /// Takes the files dropped on the window: on the Data page into the project's data, but for those
+    /// that open as anywhere else: a project, a sound, a bug report.
+    fn take_drops(&mut self, ctx: &egui::Context) {
+        if self.page() == Page::Data {
+            let dropped = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
+            let (opened, kept): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| sw_session_ui::opens(file.path()));
+            self.ways.take(kept.into_iter().map(|file| file.path().to_path_buf()));
+            ctx.input_mut(|input| input.raw.dropped_files = opened);
+        }
+        self.files.take_drops(ctx, |pos| drop_at(ctx, pos));
     }
 
     /// Follows a click or a choice on the bottom bar.

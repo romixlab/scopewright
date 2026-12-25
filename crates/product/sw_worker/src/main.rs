@@ -1,4 +1,6 @@
-//! The program of the decoder worker and of a script's process. It serves its host until that is done or goes.
+//! The program of the decoder worker, of a script's process and of an import's. It serves its host until that is done or goes.
+
+mod import;
 
 use std::error::Error;
 use std::io;
@@ -8,8 +10,12 @@ use sw_script_process::Leash;
 use sw_script_rhai::Rhai;
 
 fn main() -> ExitCode {
-    let is_script = std::env::args_os().nth(1).is_some_and(|arg| arg == sw_script_process::SCRIPT_ARG);
-    match if is_script { script() } else { decoders() } {
+    let served = match std::env::args_os().nth(1) {
+        Some(arg) if arg == sw_script_process::SCRIPT_ARG => script(),
+        Some(arg) if arg == sw_data::import::IMPORT_ARG => import::run(),
+        _ => decoders(),
+    };
+    match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");

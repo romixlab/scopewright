@@ -18,6 +18,8 @@ schemars = { workspace = true }
 serde = { workspace = true }
 # the settings of export modules, whose fields only the modules know
 serde_json = { workspace = true }
+# the value of one setting as a project holds it
+toml = { workspace = true, features = ["parse"] }
 # The layers: defaults, files, environment and flags, with the origin of every value (PLAT-18)
 vc_settings = { workspace = true }
 

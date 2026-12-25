@@ -16,12 +16,18 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     }
     let settings = layered.settings();
     let told = give_bursts(commands, settings, shell);
+    commands.use_settings(base(layered));
     commands.use_session_settings(settings.session);
     commands.use_analysis_settings(settings.analysis);
     commands.use_export_settings(&settings.exports);
     commands.use_agents_settings(settings.agents());
     give_scripts(commands, settings);
     told
+}
+
+/// The settings of `layered`, for those of a project to lie on.
+pub(super) fn base(layered: &Layered) -> sw_settings::project_keys::Base {
+    sw_settings::project_keys::Base::new(layered.settings().clone(), layered.entries())
 }
 
 /// Gives `commands` the bursts presets of `settings`. Each one left out is a warning in the bottom bar of `shell`; they

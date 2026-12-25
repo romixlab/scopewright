@@ -882,6 +882,66 @@
       "description": "Where the view's cursors stand; `None` for a cursor not placed.",
       "title": "Cursors"
     },
+    "DataPath": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "The path of an entry in its place: `data/sweeps/efficiency`, `files/photos/setup.jpg`, `scripts/burn-in`, `settings/timeline.fold_lanes`. A root, then folders and a name with `/` between; [DataRoot::split] checks a text. At most 1024 bytes of UTF-8.",
+      "title": "DataPath"
+    },
+    "DataPlace": {
+      "oneOf": [
+        {
+          "const": "Project",
+          "description": "In the project of the caller's session."
+        },
+        {
+          "const": "Pc",
+          "description": "On this PC, for every project."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Attached": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Attached"
+          ],
+          "additionalProperties": false,
+          "description": "In a place attached from elsewhere, by its name: a folder on another drive, the data of another project. It is only read."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where an entry is kept.",
+      "title": "DataPlace"
+    },
+    "DataRef": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "$ref": "#/$defs/DataPlace",
+          "description": "Where it is kept."
+        },
+        "path": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Its path there."
+        }
+      },
+      "required": [
+        "place",
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "One entry, wherever it is kept.",
+      "title": "DataRef"
+    },
     "Decision": {
       "oneOf": [
         {
@@ -2926,6 +2986,19 @@
           ],
           "additionalProperties": false,
           "description": "Two series tracks on one clock: the XY view of one against the other (TL-262)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Data": {
+              "$ref": "#/$defs/DataRef"
+            }
+          },
+          "required": [
+            "Data"
+          ],
+          "additionalProperties": false,
+          "description": "Data without a place in time: a table's rows or plot, a picture, a text (DATA-1). One in the project is of the project whose window shows the widget."
         },
         {
           "type": "string",

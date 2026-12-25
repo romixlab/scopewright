@@ -74,6 +74,7 @@ sw_picture_api = { workspace = true, features = ["local"] }
 # the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
 sw_areas = { workspace = true }
 sw_areas_api = { workspace = true, features = ["local"] }
+sw_data_api = { workspace = true, features = ["local"] }
 sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)

@@ -311,6 +311,8 @@ sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
 sw_audio_in = { path = "crates/domain/sw_audio_in" }
 sw_devices = { path = "crates/domain/sw_devices" }
 sw_devices_api = { path = "crates/contracts/sw_devices_api", default-features = false }
+sw_data = { path = "crates/domain/sw_data" }
+sw_data_ui = { path = "crates/ui/sw_data_ui" }
 sw_devices_ui = { path = "crates/ui/sw_devices_ui" }
 sw_dfu = { path = "crates/domain/sw_dfu" }
 sw_fake_device = { path = "crates/tests/sw_fake_device" }
@@ -340,6 +342,7 @@ sw_areas = { path = "crates/domain/sw_areas" }
 sw_areas_api = { path = "crates/contracts/sw_areas_api", default-features = false }
 sw_areas_ui = { path = "crates/ui/sw_areas_ui" }
 sw_report = { path = "crates/domain/sw_report" }
+sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }

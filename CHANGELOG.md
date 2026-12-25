@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Added
+
+- The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
+- `data`: commands for a project's files, tables and settings; only `list` and `settings` answer yet (DATA-1, DATA-9).
+- Settings `data.ask_above`, `data.keep_free`, `data.paths_max`, `undo.step_over` and `agents.data_asks`, which nothing reads yet (DATA-9, DATA-12).
+- `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
+
 ### Fixed
 
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).

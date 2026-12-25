@@ -19,6 +19,7 @@ mod held_tasks;
 pub mod host;
 pub mod latest;
 pub mod lock;
+pub mod project_settings;
 pub mod recorders;
 pub mod sessions;
 mod tasks;
@@ -30,4 +31,5 @@ pub use clock_web::SystemClock;
 #[cfg(feature = "test-support")]
 pub use held_tasks::HeldTasks;
 pub use host::{Clock, Tasks};
+pub use project_settings::ProjectSettings;
 pub use tasks::Threads;

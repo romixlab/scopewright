@@ -9,6 +9,7 @@
 
 mod actors;
 mod area;
+mod data;
 mod errors;
 mod ids;
 mod picture;
@@ -18,6 +19,7 @@ mod view;
 
 pub use actors::*;
 pub use area::*;
+pub use data::*;
 pub use errors::*;
 /// The crate of the shared ids: a local trait's generated code names them by this path.
 pub use eventfull_core;

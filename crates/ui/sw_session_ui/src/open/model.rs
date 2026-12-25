@@ -144,6 +144,15 @@ pub(crate) fn is_report(file: &std::path::Path) -> bool {
     file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
 }
 
+/// The endings of the files a session opens: a project, and the sounds of [PickKind::Audio].
+const OPENED: [&str; 3] = ["wwt", "wav", "flac"];
+
+/// Whether a drop of `file` opens it, by its name: a project, a sound file or a bug report.
+pub fn opens(file: &std::path::Path) -> bool {
+    let is_opened = |extension: &std::ffi::OsStr| OPENED.iter().any(|known| extension.eq_ignore_ascii_case(known));
+    is_report(file) || file.extension().is_some_and(is_opened)
+}
+
 /// Asks for sound files to import, then reads the tracks each can go onto.
 pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
     let mut files = picker.pick(PickKind::Audio, folders.of(PickKind::Audio)).await;
