@@ -6956,7 +6956,7 @@ dependencies = [
 
 [[package]]
 name = "sw_hub_testkit_api"
-version = "0.36.0"
+version = "0.35.0"
 dependencies = [
  "ww_api",
  "ww_board_info",
