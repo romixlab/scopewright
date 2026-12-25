@@ -30,7 +30,6 @@ mod devices;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
-#[cfg(not(target_arch = "wasm32"))]
 mod export_programs;
 mod extent;
 mod extract;

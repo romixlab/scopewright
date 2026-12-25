@@ -1,15 +1,45 @@
-//! The export programs of this PC as the app uses them (FILE-15). Neither is a command.
+//! The modules in use as the app uses them, and the programs of this PC they come from (FILE-15, DATA-14). None of it is a
+//! command.
 
 use crate::Commands;
+use crate::process::Process;
+#[cfg(not(target_arch = "wasm32"))]
 use eventfull_module_host::Relay;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
-use sw_export_programs::{ExportModules, Process};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_export_programs::{ExportModules, Programs};
+use sw_modules::InUse;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::ChangeKind;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
 
+impl Process {
+    /// The modules of steps and readers in use now: the app's own, then the programs the person allowed.
+    pub(crate) fn modules_in_use(&self) -> InUse {
+        self.export_modules.programs().in_use()
+    }
+}
+
 impl Commands {
-    /// Uses the export programs of this PC, each started through `relay`. Called once, at the app's start; nothing where
-    /// the process has no folders.
+    /// The modules of steps and readers in use now: the app's own, then the programs the person allowed, each marked where
+    /// it has the network.
+    pub fn modules_in_use(&self) -> InUse {
+        self.process.modules_in_use()
+    }
+
+    /// Puts `modules` in the place of those in use, for a test.
+    #[cfg(feature = "test-support")]
+    pub fn use_modules(&self, modules: InUse) {
+        self.process.export_modules.programs().use_instead(modules);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Commands {
+    /// Uses the module programs of this PC, of every contract, each started through `relay`. Called once, at the app's
+    /// start; nothing where the process has no folders.
     pub fn use_export_programs(&self, relay: Relay) {
         let Some(folders) = locked(&self.process.folders).clone() else {
             return;
@@ -20,7 +50,7 @@ impl Commands {
                 process.note(ChangeKind::Sessions);
             }
         };
-        let process = Process {
+        let process = sw_export_programs::Process {
             tasks: Arc::clone(&self.process.tasks),
             clock: Arc::clone(&self.process.clock),
             changed: Arc::new(changed),
@@ -28,8 +58,13 @@ impl Commands {
         self.process.export_modules.use_programs(&folders, relay, process);
     }
 
-    /// The export modules, for the app's window: it alone allows a program.
+    /// The modules that write files.
     pub fn export_modules(&self) -> &Arc<ExportModules> {
         &self.process.export_modules
+    }
+
+    /// The module programs of this PC, for the app's window: it alone allows one.
+    pub fn module_programs(&self) -> &Arc<Programs> {
+        self.process.export_modules.programs()
     }
 }

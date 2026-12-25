@@ -182,6 +182,9 @@ rustix = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
+# programs of steps and of readers, for the Settings page that allows them (DATA-14)
+eventfull_reader_module = { workspace = true }
+eventfull_step_module = { workspace = true }
 # the tiles of examples/windows_apart.rs and tiles_apart.rs, which count their frames (PLAT-8)
 typetag = { workspace = true }
 ve_widget = { workspace = true }

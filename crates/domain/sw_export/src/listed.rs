@@ -8,7 +8,7 @@ use sw_session_api::{ExportGroupOwned, ExportModuleInfoOwned, ExportModuleState,
 use ww_api::prelude::MaxLen;
 
 /// Why a program the person never allowed is not used.
-const NOT_ALLOWED: &str = "New, not started: you allow it in the Settings window, page Export programs.";
+const NOT_ALLOWED: &str = "New, not started: you allow it in the Settings window, page Module programs.";
 /// Why a program that changed is not used.
 const CHANGED: &str = "Its files are not those you allowed. It is not started until you allow them in the Settings window.";
 /// Why a program that lacks a permission is not used.

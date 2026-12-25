@@ -38,6 +38,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
 - The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).

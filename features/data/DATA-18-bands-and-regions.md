@@ -2,7 +2,7 @@
 id: DATA-18
 title: Bands and regions in a plot
 status: done
-summary: Places, regions and bands are drawn on the axis across of a plot: added, moved, resized, removed, undone.
+summary: Places, regions and bands are drawn on the axis across of a plot, moved, resized and removed, with undo.
 code:
   - crates/ui/sw_data_ui/src/plot/drawn
 tests:

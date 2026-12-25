@@ -12,7 +12,7 @@ publish = false
 [features]
 # SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
-test-support = ["sw_tiling/test-support"]
+test-support = ["sw_tiling/test-support", "sw_export_programs/test-support"]
 
 [dependencies]
 # what a sound card tells about itself, and what a running take holds (REC-17, REC-23)

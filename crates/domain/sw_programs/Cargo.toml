@@ -9,13 +9,45 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# a list of modules a test puts in the place of the one in use
+test-support = []
+
 [dependencies]
+# the characters that would show a program's words as something else, and what a module says about itself
+eventfull_module_api = { workspace = true, features = ["std"] }
 sw_modules = { workspace = true }
+sw_paths = { workspace = true }
+# the clock and the background work of the process
+sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# a program of steps or readers as a module, and the way every program starts
+# the terms of the contract of exports
+eventfull_export_host = { workspace = true }
+# programs found, allowed and confined
 eventfull_module_host = { workspace = true }
+eventfull_reader_api = { workspace = true, features = ["local"] }
+eventfull_step_api = { workspace = true, features = ["local"] }
+eventfull_table_api = { workspace = true, features = ["std"] }
+# a program of steps or readers as a module
 eventfull_table_client = { workspace = true }
+futures-lite = { workspace = true }
+# what a module says about itself, read as its contract checks it
+shrink_wrap = { workspace = true, features = ["std"] }
+# whether a path lies in a folder, by any spelling
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the runtime the calls of a program run on
+tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# modules of each contract that describe themselves
+eventfull_export_module = { workspace = true }
+eventfull_reader_module = { workspace = true }
+eventfull_step_module = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
