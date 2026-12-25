@@ -7,6 +7,7 @@
 //! clock and no transport.
 
 mod approvals;
+mod data;
 mod grants;
 mod paths;
 mod places;
@@ -21,6 +22,7 @@ mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
+pub use data::{DataCall, DataReason, DataRules, asks};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file};

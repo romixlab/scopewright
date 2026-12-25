@@ -13,5 +13,25 @@ publish = false
 # names no file may have, and projects with data, for the tests of the crates over this one
 test-support = []
 
+[dependencies]
+# the columns and rows an import makes
+eventfull_dataset = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the choices, the preview and the errors of an import
+sw_data_api = { workspace = true, features = ["std"] }
+sw_import_csv = { workspace = true }
+# the frames between the app and the process of an import
+sw_link = { workspace = true }
+sw_process = { workspace = true }
+# the messages in these frames
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+eventfull_dataset = { workspace = true, features = ["fakes"] }
+sw_data = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

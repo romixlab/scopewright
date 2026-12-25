@@ -99,6 +99,16 @@ eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-feature
 eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The store of every tape's runs and tracks, and its time types
 eventfull_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# tables and grids without time: what the Data page reads, plots, compares and checks (DATA-1)
+eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_dataset_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# pictures kept in a project, decoded within bounds, pure Rust
+eventfull_image = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_picture = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# the rows of a table, laid out in view alone; the version eventfull_table uses
+egui_tabular = { git = "https://github.com/romixlab/egui_tabular", default-features = false }
+# Markdown of notes into events; what is shown of it is decided in sw_data_ui
+pulldown-cmark = { version = "0.13", default-features = false }
 eventfull_time = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The questions of an agent over the open project (AI-36)

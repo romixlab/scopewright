@@ -8,5 +8,6 @@ mod map;
 mod page;
 mod plot;
 mod table;
+mod tiles;
 mod viewers;
 mod ways;

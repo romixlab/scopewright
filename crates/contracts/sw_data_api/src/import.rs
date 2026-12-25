@@ -26,6 +26,10 @@ pub const PREVIEW_COLUMNS_MAX: usize = 64;
 pub const PREVIEW_CELL_MAX: usize = 64;
 /// Longest reason for a guess, in bytes.
 pub const GUESS_WHY_MAX: usize = 128;
+/// Most reasons a preview answers: those of the text, and of each column shown its kind and its role.
+// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
+pub const GUESSES_MAX: usize = 134;
+const _: () = assert!(GUESSES_MAX == 6 + 2 * PREVIEW_COLUMNS_MAX, "a kind and a role for each column shown");
 
 /// What stands between two cells.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
@@ -198,6 +202,51 @@ pub struct TimesColumn<'i> {
     pub first: Option<WallTime>,
 }
 
+/// A choice of an import, for the reason it was made.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32)]
+pub enum GuessOf {
+    /// How the bytes are text.
+    Encoding,
+    /// What stands between two cells.
+    Separator,
+    /// What a cell may stand in.
+    Quote,
+    /// What stands before the decimals, and what groups the digits before them.
+    Decimal,
+    /// Which line has the names, or that none has.
+    Head,
+    /// Where the units are from.
+    Units,
+    /// What the cells of this column are, 0 the first.
+    Kind(Index<Item, u32>),
+    /// What this column is to the others, 0 the first.
+    Role(Index<Item, u32>),
+}
+
+/// How sure a guess is.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum GuessSure {
+    /// The first bytes show it, and nothing else fits them.
+    Sure,
+    /// It is the usual reading; a later line or a person may know better.
+    Likely,
+    /// Another reading fits as well and gives other values: a person has to choose.
+    Open,
+}
+
+/// Why a choice was guessed as it was.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct GuessWhy<'i> {
+    /// The choice.
+    pub of: GuessOf,
+    /// The reason: `3 cells in each of 4 lines`.
+    pub why: MaxLen<&'i str, GUESS_WHY_MAX>,
+    /// How sure it is.
+    pub sure: GuessSure,
+    /// The other reading that fits, where there is one: `"1,234" is 1234 with a comma between thousands`.
+    pub other: Option<MaxLen<&'i str, GUESS_WHY_MAX>>,
+}
+
 /// How a text reads as a table.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ImportPreview<'i> {
@@ -207,6 +256,8 @@ pub struct ImportPreview<'i> {
     pub rows: MaxLen<RefVec<'i, PreviewRow<'i>>, PREVIEW_ROWS_MAX>,
     /// How many columns of the text lie right of the cells shown.
     pub left_out: Count<Item, u32>,
+    /// Why each choice was guessed; none for choices that were given.
+    pub guesses: MaxLen<RefVec<'i, GuessWhy<'i>>, GUESSES_MAX>,
     /// The column of times, where there is one.
     pub times: Option<TimesColumn<'i>>,
 }
