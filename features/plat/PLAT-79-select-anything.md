@@ -23,6 +23,7 @@ tests:
   while something holds it: the selection, an agent's link, a comment being written, a report.
 - `areas.list` and `areas.look` show an agent the areas given to it. `areas.give` is a person's call whatever the policy
   says; `areas.drop` lets an agent go of its own link.
+- An agent gets an area without the tiles it does not see by itself (AI-34): blank in the picture, absent from the text.
 - At most 32 areas and 32 MiB of pictures are kept. The oldest that nothing but agents' links hold go first.
 - One set of tools is in the window's bottom bar, also for the timelines in it. A drawing that lies whole on a timeline's
   lanes is its selection; any other is an area of the window. One selection exists at a time over all windows.

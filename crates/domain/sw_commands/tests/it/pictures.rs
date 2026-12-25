@@ -7,11 +7,13 @@ use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    AreaId, AreaOwned, AreaTool, PictureAboutOwned, PictureRect, SessionId, SessionTime, TargetOwned, TimeRange, TimelineSeenOwned,
-    TrackSeenOwned,
+    AreaId, AreaOwned, AreaTool, Holds, PictureAboutOwned, PictureRect, SessionId, SessionTime, TargetOwned, TimeRange, TimelineSeenOwned,
+    TrackSeenOwned, WidgetContextOwned, cut_list, cut_text,
 };
 use sw_areas_api::{AREAS_MAX, Areas as _, AreasError};
-use sw_commands::{AREA_BYTES_MAX, AreaHold, AreaNoRoom, AreaPictures, FakePhotographer, Framed, ReportPngs, Terminal, TileSeen, Viewer};
+use sw_commands::{
+    AREA_BYTES_MAX, AreaHold, AreaNoRoom, AreaPictures, FakePhotographer, ForAgents, Framed, ReportPngs, Terminal, TileSeen, Viewer,
+};
 use sw_picture_api::{PICTURE_BYTES_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, Subject, TileNumber};
 use sw_view_api::{LinkId, View as _};
 use wire_weaver::ConnectionId;
@@ -307,6 +309,55 @@ async fn an_area_goes_to_one_agent_with_a_line_on_its_prompt() {
     assert!(pictures.take(&Bench::person(), area(others), FULL).await.is_ok());
 }
 
+/// An area over the terminal of [OTHER]: that agent gets all of it, the others get it without the terminal.
+#[tokio::test(start_paused = true)]
+async fn an_agent_gets_an_area_without_the_tiles_closed_to_it() {
+    let bench = Bench::new();
+    let told = Arc::new(Told::default());
+    let _own = seated(&bench, OWN, told.clone());
+    let _other = seated(&bench, OTHER, Arc::default());
+    let session = bench.commands.focused();
+    let under = |number: u32, line: &str| WidgetContextOwned {
+        tile: Some(TileNumber(number)),
+        kind: cut_text("a tile"),
+        title: cut_text(""),
+        source: None,
+        holds: Holds::Terminal,
+        line: cut_text(line),
+        fields: cut_list([]),
+        cells: None,
+    };
+    let (mut area_of, mut shown) = drawn(&bench, 4);
+    shown.about.title = cut_text("Claude 6");
+    area_of.about = shown.about.clone();
+    area_of.widgets = cut_list([under(4, "the other's text"), under(1, "the timeline")]);
+    let closed: Vec<TileSeen> = tiles(session).into_iter().filter(|tile| tile.tile == TileNumber(4)).collect();
+    let for_agents = Some(ForAgents { closed, picture: Arc::new(picture("Timeline", 3)) });
+    let held = bench.commands.keep_area(area_of, AreaPictures { for_agents, ..Arc::new(shown).into() });
+    let id = held.as_ref().expect("room for it").id();
+    let link = bench.commands.give_area(id, OWN).expect("the agent runs");
+    bench.commands.give_area(id, OTHER).expect("it runs too");
+
+    assert_eq!(
+        *told.0.lock().expect("no test panicked"),
+        ["[sw:1 area on Timeline]"],
+        "the line names no other agent"
+    );
+    let (cx, areas, pictures) = (Bench::agent(), bench.served.areas(), bench.served.picture());
+    assert_eq!(pictures.take(&cx, area(id), FULL).await.expect("its own").png.len(), 3, "the picture without it");
+    let looked = areas.look(&cx, id).await.expect("its own");
+    let lines = |area: &AreaOwned| area.widgets.iter().map(|widget| widget.line.as_str().to_owned()).collect::<Vec<_>>();
+    assert_eq!((looked.about.title.as_str(), lines(&looked)), ("Timeline", vec!["the timeline".to_owned()]));
+    let linked = bench.served.view().linked(&cx, link).await.expect("made").area.expect("its own");
+    assert_eq!(lines(&linked), ["the timeline"]);
+    assert_eq!(areas.list(&cx).await.expect("readable")[0].title.as_str(), "Timeline");
+
+    let person = areas.look(&Bench::person(), id).await.expect("the person's own");
+    assert_eq!(lines(&person).len(), 2, "the person sees all of it");
+    let all = held.expect("held").kept().picture.png.len();
+    assert_eq!(all, 4);
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_agent_lists_looks_at_and_drops_its_own_areas_alone() {
     let bench = Bench::new();
@@ -409,7 +460,7 @@ async fn a_refused_area_costs_no_agent_its_own() {
     let (area, shown) = drawn(&bench, 4);
     let png = || vec![1; PICTURE_BYTES_MAX];
     let for_report = ReportPngs { recorded: png(), neither: png(), terminals: png(), both: png() };
-    let pictures = AreaPictures { shown: Arc::new(shown), for_report: Some(Arc::new(for_report)) };
+    let pictures = AreaPictures { for_report: Some(Arc::new(for_report)), ..Arc::new(shown).into() };
     assert_eq!(bench.commands.keep_area(area, pictures).err(), Some(AreaNoRoom));
     assert!(bench.commands.keeps_area(bench.commands.focused(), link));
 }
@@ -454,7 +505,7 @@ async fn the_pictures_for_a_report_count_and_stay_in_the_app() {
             terminals: png(3),
             both: png(4),
         };
-        let pictures = AreaPictures { shown: Arc::new(shown), for_report: Some(Arc::new(for_report)) };
+        let pictures = AreaPictures { for_report: Some(Arc::new(for_report)), ..Arc::new(shown).into() };
         bench.commands.keep_area(area, pictures)
     };
     let small = with_report(8).expect("room for it");

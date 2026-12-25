@@ -9,13 +9,17 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::path::Path;
+use sw_actors::{Connection, Joining};
 use sw_agent_ui::AgentWidget;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{AreaId, PictureAboutOwned, PictureRect, SelectionOwned, SessionTime, TargetOwned, TimeRange, cut_list};
+use sw_api::sw_api_types::{
+    ActorKind, AreaId, AreaOwned, Face, PictureAboutOwned, PictureRect, SelectionOwned, SessionTime, TargetOwned, TimeRange, cut_list,
+};
+use sw_api::sw_areas_api::Areas as _;
 use sw_api::sw_picture_api::{PictureOwned, Pictures as _, Subject, TileInfoOwned};
 use sw_api::sw_session_api::{Session as _, Threads as _};
 use sw_api::sw_view_api::{LinkId, View as _};
-use wire_weaver::CallContext;
+use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Nanos, Percent};
 
 use crate::keep::{until, while_drawn};
@@ -291,6 +295,51 @@ fn the_person_picks_one_of_two_agents() {
     assert!(names(&kept(&session, 1)).contains(&"File"), "what lay under it: {:?}", names(&kept(&session, 1)));
     h.key_press(Key::Enter);
     until(&mut h, "the outline goes with the message", |h| h.query_by_label("sw:1").is_none());
+}
+
+/// Draws over the one terminal shown, whose text says [READY], and gives that to agent `of`; what this agent reads
+/// there, with its number of colours.
+fn over_terminal(h: &mut App, session: &TestSession, of: u32) -> (AreaOwned, usize) {
+    let seat = session.commands().agents().seats()[of as usize].clone();
+    let screen = h.get_by_label("Terminal").rect();
+    lasso(h, screen.shrink(20.0));
+    until(h, "the menu", |h| h.query_by_label("Copy picture").is_some());
+    h.run_steps(3);
+    h.get_by_label_contains(SEND).click();
+    h.run_steps(4);
+    choice(h, &seat.name).click();
+    let (connection, commands) = (ConnectionId(of + 1), session.commands());
+    let joining = Joining {
+        name: "agent",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    commands.actors().join(Connection(connection.0), &joining, commands.now()).expect("the agent joins");
+    commands.take_seat(connection, &seat).expect("its project is open");
+    let cx = CallContext::local().with_connection(connection);
+    until(h, "the area is given", |_| {
+        block_on(session.served().areas().list(&cx)).is_ok_and(|areas| !areas.is_empty())
+    });
+    let area = block_on(session.served().areas().list(&cx)).expect("readable")[0].area;
+    let picture = block_on(session.served().picture().take(&cx, Subject::Area(area), FULL)).expect("its own");
+    let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
+    let colours: std::collections::HashSet<&[u8]> = image.rgba.chunks(4).collect();
+    (block_on(session.served().areas().look(&cx, area)).expect("its own"), colours.len())
+}
+
+#[test]
+fn an_area_over_a_terminal_shows_it_to_its_own_agent_alone() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h) = app(folder.path(), 2);
+    // the terminal shown is that of the second, which started last; the tile of an agent that gets an area comes to the front
+    let (area, colours) = over_terminal(&mut h, &session, 1);
+    assert!(format!("{area:?}").contains(READY), "its own text: {area:?}");
+    assert!(colours > 1, "its own terminal shows");
+    let (area, colours) = over_terminal(&mut h, &session, 0);
+    assert!(!format!("{area:?}").contains(READY), "no text of the other agent: {area:?}");
+    assert!(area.widgets.is_empty(), "nor what its tile told: {:?}", area.widgets);
+    assert_eq!(colours, 1, "all of it is blank");
 }
 
 #[test]

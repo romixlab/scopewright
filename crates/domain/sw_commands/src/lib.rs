@@ -149,7 +149,7 @@ pub use settled_tasks::SettledTasks;
 pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_areas::{
-    AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ReportPngs, Terminal, TileSeen, Viewer,
+    AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs, Terminal, TileSeen, Viewer,
 };
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;

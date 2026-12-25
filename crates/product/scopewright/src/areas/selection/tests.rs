@@ -61,7 +61,7 @@ impl Bench {
     /// A drawing whose picture is on its way.
     fn drawn(&self, areas: &mut Areas) -> Selection {
         let ask = asks::want_told(&self.ctx, WindowId::of(&self.ctx), outline());
-        areas.selected(&self.around(), &[], (WindowId::of(&self.ctx), outline(), ask))
+        areas.selected(&self.around(), &[], (WindowId::of(&self.ctx), outline(), ask), None)
     }
 
     /// How many notices the person gets.
@@ -90,7 +90,7 @@ fn taken() -> Photo {
         length: Bytes::new(3),
     };
     let shown = Arc::new(PictureOwned { size, about, png: cut_list([1, 2, 3]) });
-    Photo::Taken(AreaPictures { shown, for_report: None })
+    Photo::Taken(AreaPictures { shown, for_report: None, for_agents: None })
 }
 
 /// The selection of a timeline.

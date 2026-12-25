@@ -3,11 +3,11 @@
 //! What takes an area holds it ([AreaHold]): the selection, a comment being written, a report. An agent's link holds it
 //! too, as long as that program runs. The last hold gone, the area is forgotten.
 
-use crate::viewer::Viewer;
+use crate::viewer::{TileSeen, Viewer};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use sw_agent::{AgentRun, TileId};
-use sw_api_types::{AreaId, AreaOwned, SessionId, TimeRange, TrackRef, cut_list, cut_text};
+use sw_api_types::{AreaId, AreaOwned, SessionId, TileNumber, TimeRange, TrackRef, cut_list, cut_text};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned};
 use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
@@ -31,10 +31,21 @@ impl core::error::Error for AreaNoRoom {}
 /// The pictures of an area, all of one frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AreaPictures {
-    /// As the person saw it, passwords blank: for an agent the person gives it to, and for a comment.
+    /// As the person saw it, passwords blank: for a comment, and for an agent that sees every tile on it.
     pub shown: Arc<PictureOwned>,
+    /// For any other agent; `None` when no tile on it is closed to one.
+    pub for_agents: Option<ForAgents>,
     /// For a bug report; `None` where the app made none.
     pub for_report: Option<Arc<ReportPngs>>,
+}
+
+/// What an agent gets of an area that shows a tile it does not see by itself: a terminal, or a tile of another project.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ForAgents {
+    /// The tiles closed to some agent of the project.
+    pub closed: Vec<TileSeen>,
+    /// The picture with all of them blank and nothing of them in its texts.
+    pub picture: Arc<PictureOwned>,
 }
 
 /// The pictures a report of an area may show, as PNG files: one for each setting of its two switches (PLAT-80). A widget
@@ -53,7 +64,7 @@ pub struct ReportPngs {
 
 impl From<Arc<PictureOwned>> for AreaPictures {
     fn from(shown: Arc<PictureOwned>) -> Self {
-        Self { shown, for_report: None }
+        Self { shown, for_agents: None, for_report: None }
     }
 }
 
@@ -64,7 +75,8 @@ impl AreaPictures {
             let all = [&pngs.recorded, &pngs.neither, &pngs.terminals, &pngs.both];
             all.iter().map(|png| png.len()).sum()
         });
-        self.shown.png.len() + for_report
+        let for_agents = self.for_agents.as_ref().map_or(0, |some| some.picture.png.len());
+        self.shown.png.len() + for_agents + for_report
     }
 }
 
@@ -79,6 +91,29 @@ pub struct AreaKept {
     pub for_report: Option<Arc<ReportPngs>>,
 }
 
+/// The part of an area an agent gets that does not see every tile on it.
+struct Reduced {
+    closed: Vec<TileSeen>,
+    kept: Arc<AreaKept>,
+}
+
+impl Reduced {
+    /// `whole` with nothing of the tiles closed to an agent. What is in no known tile stays out too.
+    fn of(whole: &AreaKept, ForAgents { closed, picture }: ForAgents) -> Self {
+        let is_open = |tile: &Option<TileNumber>| tile.is_some_and(|tile| closed.iter().all(|seen| seen.tile != tile));
+        let widgets: Vec<_> = whole.area.widgets.iter().filter(|widget| is_open(&widget.tile)).cloned().collect();
+        let area = AreaOwned {
+            about: picture.about.clone(),
+            widgets: cut_list(widgets),
+            // a table of a closed tile may have told it
+            time: None,
+            ..whole.area.clone()
+        };
+        let kept = Arc::new(AreaKept { area, picture, for_report: None });
+        Self { closed, kept }
+    }
+}
+
 /// An agent that got an area.
 #[derive(Debug, Clone)]
 struct Given {
@@ -91,6 +126,8 @@ struct Given {
 /// An area with those that hold it.
 struct Held {
     kept: Arc<AreaKept>,
+    /// What an agent gets that does not see all of it; `None` when each agent of the project does.
+    reduced: Option<Reduced>,
     /// How large its pictures are.
     bytes: usize,
     given: Vec<Given>,
@@ -106,6 +143,12 @@ impl Held {
     /// Whether something holds it: the app, or an agent that still runs.
     fn is_held(&self) -> bool {
         self.holds > 0 || self.given.iter().any(|given| given.run.is_running())
+    }
+
+    /// It as `viewer` sees it.
+    fn for_viewer(&self, viewer: &Viewer) -> &Arc<AreaKept> {
+        let reduced = self.reduced.as_ref().filter(|reduced| !reduced.closed.iter().all(|tile| viewer.sees(tile)));
+        reduced.map_or(&self.kept, |reduced| &reduced.kept)
     }
 
     /// Whether `viewer` may see it.
@@ -156,9 +199,16 @@ impl Areas {
         }
         self.drawn = self.drawn.checked_add(1).expect("no person draws four billion areas");
         area.id = AreaId(self.drawn);
-        let AreaPictures { shown, for_report } = pictures;
+        let AreaPictures { shown, for_agents, for_report } = pictures;
         let kept = Arc::new(AreaKept { area, picture: shown, for_report });
-        self.kept.push_back(Held { kept: Arc::clone(&kept), bytes, given: Vec::new(), holds: 1 });
+        let reduced = for_agents.map(|for_agents| Reduced::of(&kept, for_agents));
+        self.kept.push_back(Held {
+            kept: Arc::clone(&kept),
+            reduced,
+            bytes,
+            given: Vec::new(),
+            holds: 1,
+        });
         Ok(kept)
     }
 
@@ -202,6 +252,11 @@ impl Areas {
         self.get(id).map(|held| Arc::clone(&held.kept))
     }
 
+    /// Area `id` as `viewer` would see it once it is given to them.
+    pub fn as_given(&self, id: AreaId, viewer: &Viewer) -> Option<Arc<AreaKept>> {
+        self.get(id).map(|held| Arc::clone(held.for_viewer(viewer)))
+    }
+
     /// Whether area `id` of the project of `session` is kept.
     pub fn has(&self, session: SessionId, id: AreaId) -> bool {
         self.get(id).is_some_and(|held| held.kept.area.project == Some(session))
@@ -211,7 +266,7 @@ impl Areas {
     pub fn seen(&self, id: AreaId, viewer: &Viewer) -> Seen {
         match self.get(id) {
             None => Seen::Gone,
-            Some(held) if held.is_open_to(viewer) => Seen::Open(Arc::clone(&held.kept)),
+            Some(held) if held.is_open_to(viewer) => Seen::Open(Arc::clone(held.for_viewer(viewer))),
             Some(_) => Seen::Refused,
         }
     }
@@ -220,7 +275,7 @@ impl Areas {
     pub fn list(&self, viewer: &Viewer) -> Vec<AreaInfoOwned> {
         let open = self.kept.iter().rev().filter(|held| held.is_held() && held.is_open_to(viewer));
         open.map(|held| {
-            let area = &held.kept.area;
+            let area = &held.for_viewer(viewer).area;
             let is_shown = |given: &&Given| {
                 let is_theirs = match viewer {
                     Viewer::Allowed => true,

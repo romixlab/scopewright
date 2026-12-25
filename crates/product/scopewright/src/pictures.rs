@@ -23,7 +23,7 @@ use wire_weaver::call::BoxFuture;
 use ww_si::{Millis, Percent};
 
 use crate::scene::{self, Shown, Tile};
-use develop::{Cut, develop, develop_area};
+use develop::{Closed, Cut, develop, develop_area};
 
 /// Most asks waiting for a frame.
 const ASKS_MAX: usize = 8;
@@ -58,6 +58,7 @@ struct Exposed {
     looked: Vec<Looked>,
     title: String,
     scale: Percent<u8>,
+    closed: Closed,
 }
 
 impl Answer {
@@ -76,8 +77,8 @@ impl Answer {
                 let _unheard = answer.send(work);
             }
             Self::Area(answer) => {
-                let work =
-                    exposed.map(|of| Box::new(move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale))) as DevelopArea);
+                let work = exposed
+                    .map(|of| Box::new(move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale), of.closed)) as DevelopArea);
                 let _unheard = answer.send(work);
             }
         }
@@ -98,7 +99,15 @@ enum Order {
     /// What the session wants.
     Of(Wanted),
     /// What the person drew a lasso around.
-    Lasso((WindowId, Outline)),
+    Lasso(Lasso),
+}
+
+/// What the person drew.
+pub(crate) struct Lasso {
+    pub(crate) window: WindowId,
+    pub(crate) outline: Outline,
+    /// The project its area is of.
+    pub(crate) project: SessionId,
 }
 
 /// Where an order's picture is to be cut out.
@@ -111,6 +120,8 @@ struct Aim {
     lane: Option<(SessionId, TrackId)>,
     title: String,
     scale: Percent<u8>,
+    /// The tiles on it that some agent of its project does not see.
+    closed: Closed,
 }
 
 /// An order for the window that shows what it is of.
@@ -154,7 +165,7 @@ impl Pictures {
     }
 
     /// The pictures of what `outline`, drawn in `window`, goes around, from the frames to come.
-    pub(crate) fn lasso(&self, ctx: &egui::Context, lasso: (WindowId, Outline)) -> oneshot::Receiver<AreaTaken> {
+    pub(crate) fn lasso(&self, ctx: &egui::Context, lasso: Lasso) -> oneshot::Receiver<AreaTaken> {
         let (answer, answered) = oneshot::channel();
         order(&self.shared, ctx, (Order::Lasso(lasso), Answer::Area(answer)));
         answered
@@ -272,7 +283,15 @@ impl Here<'_> {
         let exposed = match shot.map_err(develop::why).and_then(|shot| Ok((shot, now?))) {
             // between the ask and the pixels it stood still: they show it and nothing else
             Ok((shot, now)) if aim.stayed(&now) => {
-                aim.narrowed(&seen).map(|(cut, title)| Exposed { shot, cut, looked: seen, title, scale: aim.scale })
+                aim.narrowed(&seen).map(|(cut, title)| Exposed {
+                    shot,
+                    cut,
+                    looked: seen,
+                    title,
+                    scale: aim.scale,
+                    // where they were at the ask and where they are now: the pixels are of a frame between
+                    closed: aim.closed.and(now.closed),
+                })
             }
             Ok(_) if sent.tries < TRIES_MAX => return self.start(Sent { tries: sent.tries + 1, ..sent }),
             Ok(_) => Err(PictureError::Late),
@@ -292,8 +311,9 @@ impl Scene<'_> {
     /// Where `order` is now, when the one who asks may see it.
     fn aim(&self, order: &Order) -> Result<Aim, PictureError> {
         match order {
-            Order::Lasso((window, outline)) => {
-                let under = self.windows.iter().find(|shown| shown.id == *window).and_then(|shown| shown.under(outline));
+            Order::Lasso(Lasso { window, outline, project }) => {
+                let shown = self.windows.iter().find(|shown| shown.id == *window);
+                let under = shown.and_then(|shown| shown.under(outline));
                 Ok(Aim {
                     window: *window,
                     viewport: outline.window,
@@ -301,6 +321,7 @@ impl Scene<'_> {
                     lane: None,
                     title: under.map_or("Window", |tile| &tile.seen.title).to_owned(),
                     scale: Percent::new(100),
+                    closed: shown.map(|shown| Closed::on(shown, outline, *project)).unwrap_or_default(),
                 })
             }
             Order::Of(wanted) => match &wanted.view {
@@ -322,6 +343,7 @@ impl Scene<'_> {
             lane: None,
             title: "Window".to_owned(),
             scale: wanted.scale,
+            closed: Closed::default(),
         })
     }
 
@@ -364,6 +386,7 @@ fn aim_at(shown: &Shown, tile: &Tile, wanted: &Wanted) -> Result<Aim, PictureErr
         lane: None,
         title: tile.seen.title.clone(),
         scale: wanted.scale,
+        closed: Closed::default(),
     })
 }
 

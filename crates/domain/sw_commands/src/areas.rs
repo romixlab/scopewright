@@ -10,7 +10,7 @@ use crate::process::Process;
 use std::sync::Arc;
 use sw_agent::{TellError, TileId};
 use sw_api_types::{AreaId, AreaOwned, PictureAboutOwned, SessionId, TargetOwned, TileNumber, cut_list};
-use sw_areas::{AreaHold, AreaNoRoom, AreaPictures, Seen, Terminal};
+use sw_areas::{AreaHold, AreaNoRoom, AreaPictures, Seen, Terminal, Viewer};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned, AreasError};
 use sw_session_host::lock::locked;
 use sw_view_api::{LinkId, ViewError};
@@ -65,8 +65,13 @@ impl Commands {
     pub fn give_area(&self, id: AreaId, tile: TileId) -> Result<LinkId, HandOverError> {
         let kept = locked(&self.process.areas).kept(id).ok_or(HandOverError::Link(crate::links::UNKNOWN))?;
         let session = kept.area.project.ok_or(HandOverError::Elsewhere)?;
-        let name = format!("area on {}", kept.area.about.title.as_str());
-        let what = words(&name, &kept.area.about);
+        // the line says no more than the agent sees
+        let viewer = Viewer::Agent { session, own: Some(tile) };
+        let given = locked(&self.process.areas)
+            .as_given(id, &viewer)
+            .ok_or(HandOverError::Link(crate::links::UNKNOWN))?;
+        let name = format!("area on {}", given.area.about.title.as_str());
+        let what = words(&name, &given.area.about);
         let target = TargetOwned::Area { area: id, at: None };
         // taken before the line goes out: a program that takes the place meanwhile gets no more than the line
         let run = self.agents().run(tile).ok_or(HandOverError::Tell(TellError::Ended))?;

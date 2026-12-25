@@ -90,6 +90,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
 - The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).

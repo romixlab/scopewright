@@ -21,7 +21,7 @@ use super::drawing::{Photo, Selection, is_shown, text};
 use super::made::MadeList;
 use super::offers;
 use super::wait::{self, Next, Seen, WAITS_MAX, Wait, WaitId, Watch, What};
-use crate::pictures::Pictures;
+use crate::pictures::{Lasso, Pictures};
 use crate::scene::{self, Shown, Tile};
 
 /// The title of the notice about a selection no agent got.
@@ -129,7 +129,7 @@ impl Areas {
             for drawing in &mut self.acting {
                 drawing.is_left = true;
             }
-            let selected = self.selected(around, windows, (window, outline, ask));
+            let selected = self.selected(around, windows, (window, outline, ask), None);
             self.selection = Some(Selection { has_menu: is_first, ..selected });
         }
     }
@@ -178,9 +178,9 @@ impl Areas {
     fn on_timeline(&mut self, around: &Around<'_>, windows: &[Shown], of: (SessionId, WindowId, Outline)) -> Selection {
         let (session, window, outline) = of;
         let ask = asks::want_told(around.ctx, window, outline.clone());
-        let selected = self.selected(around, windows, (window, outline, ask));
+        let selected = self.selected(around, windows, (window, outline, ask), Some(session));
         // the timeline has the selection: it never comes back as the app's
-        Selection { session, is_area: true, is_left: true, ..selected }
+        Selection { is_area: true, is_left: true, ..selected }
     }
 
     /// The next number of a drawing or a wait.
@@ -189,16 +189,18 @@ impl Areas {
         self.last
     }
 
-    /// The drawing `outline` in the project its `window` shows, its picture on the way. Its widgets tell on `ask`.
-    fn selected(&mut self, around: &Around<'_>, windows: &[Shown], drawn: (WindowId, Outline, AskId)) -> Selection {
+    /// The drawing `outline` in the project `of`, else in the one its `window` shows, its picture on the way. Its widgets
+    /// tell on `ask`.
+    fn selected(&mut self, around: &Around<'_>, windows: &[Shown], drawn: (WindowId, Outline, AskId), of: Option<SessionId>) -> Selection {
         let (window, outline, ask) = drawn;
         let shown = windows.iter().find(|shown| shown.id == window);
         let under = shown.and_then(|shown| shown.under(&outline));
         // a window of tiles shows the project of its tile
-        let session = shown.and_then(|shown| shown.session.or_else(|| shown.tiles.iter().find_map(|tile| tile.seen.project)));
+        let of_window = || shown.and_then(|shown| shown.session.or_else(|| shown.tiles.iter().find_map(|tile| tile.seen.project)));
+        let session = of.or_else(of_window).unwrap_or_else(|| around.commands.focused());
         let ground = under.and_then(Tile::ground).or(shown.map(|shown| shown.page));
         let commands = around.commands.clone();
-        let pixels = around.pictures.lasso(around.ctx, (window, outline.clone()));
+        let pixels = around.pictures.lasso(around.ctx, Lasso { window, outline: outline.clone(), project: session });
         let picture = Promise::spawn(around.calls, "area", async move {
             // the app went away with the drawing
             let develop = pixels.await.unwrap_or(Err(PictureError::Late)).map_err(|why| why.to_string())?;
@@ -207,7 +209,7 @@ impl Areas {
         });
         Selection {
             id: DrawingId(self.number()),
-            session: session.unwrap_or_else(|| around.commands.focused()),
+            session,
             head: under.map_or_else(|| "Selection".to_owned(), |tile| tile.seen.title.clone()),
             spot: Spot { window, outline, ground: ground.unwrap_or(Id::NULL) },
             photo: Photo::Coming(picture),

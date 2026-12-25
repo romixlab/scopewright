@@ -19,6 +19,8 @@ tests:
 - With several agents the menu lists them. With none it starts one, and the area waits for its prompt.
 - The link keeps the picture of the area and what lay under it at that moment (AI-33). `view.linked` answers the text,
   `picture.take` the picture. Only the agent that got it and the person see it.
+- A tile the agent does not see by itself, such as another agent's terminal or a tile of another project, is blank in what
+  it gets, and nothing of it is in the text or on the prompt. The person's own picture is whole.
 - The outline stays with the link's number until the message is sent, the area is dropped in its menu, or the agent ends.
   It hides while the tile it was drawn on is hidden or elsewhere. The pointer over the outline or the link lights both.
 - What was drawn is kept as an area (PLAT-79), which holds the limits.
