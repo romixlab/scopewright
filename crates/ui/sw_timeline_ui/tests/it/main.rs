@@ -199,6 +199,8 @@ struct State {
     side: Option<Side>,
     /// The app's bottom bar with the transport of the window's timeline under the timeline, if the test shows one.
     bar: bool,
+    /// The window's drawing tools in a bar of their own under it, if the test shows them.
+    tools: bool,
     /// What of the page is drawn.
     page: Page,
     /// Lets a thread wake the window, as the shell of the app does.
@@ -294,6 +296,7 @@ fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([
             tasks,
             side: None,
             bar: false,
+            tools: false,
             page: Page::Whole,
             repaint: None,
             twice: false,
@@ -321,6 +324,10 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
         drop(sw_timeline_ui::app_bar(ui.ctx()));
         let bar = sw_timeline_ui::transport(ui.ctx(), record_key());
         egui::Panel::bottom("bar").exact_size(BAR_PX).show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui)));
+    }
+    if s.tools {
+        let tools = sw_timeline_ui::window_tools(ui.ctx());
+        egui::Panel::bottom("tools").exact_size(BAR_PX).show(ui, |ui| tools.ui(ui));
     }
     if s.page == Page::Away {
         return;
