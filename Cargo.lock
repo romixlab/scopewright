@@ -8684,6 +8684,7 @@ dependencies = [
  "eventfull_dataset",
  "eventfull_step_module",
  "eventfull_table_testkit",
+ "exact_units",
  "shrink_wrap",
  "sw_data",
  "ww_api",

@@ -12,9 +12,10 @@ use sw_module_form::{ModuleForm, Refused};
 const GROUP: &str = "tech.vhrd.scopewright-steps.baseline";
 
 fn form() -> ModuleForm {
-    let steps = sw_steps::built_in();
-    let shape = steps.shape().expect("the module describes itself");
-    let ids = &steps.steps().steps[0].settings;
+    let module = sw_steps::built_in();
+    let shape = module.shape().expect("the module describes itself");
+    let steps = module.steps().steps;
+    let ids = &steps.iter().find(|step| step.id == "baseline").expect("the step").settings;
     ModuleForm::new(&shape.groups, ids).drawn(GROUP, "left_out")
 }
 
@@ -31,11 +32,12 @@ fn a_value_written_reaches_the_step_and_the_reset_takes_it_back() {
     });
     harness.run();
     assert!(harness.query_by_label_contains("Left out").is_none(), "what is drawn has no row");
-    let field = harness.get_by_role(Role::TextInput);
+    let field = harness.get_all_by_role(Role::TextInput).next().expect("the stiffness");
     field.focus();
+    harness.run();
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.run();
-    harness.get_by_role(Role::TextInput).type_text("5000");
+    harness.get_all_by_role(Role::TextInput).next().expect("the stiffness").type_text("5000");
     harness.run();
     let values = form.borrow().values().expect("a value");
     assert_ne!(values, defaults());
