@@ -55,7 +55,7 @@ to it as to an agent. Its actor is a tool.
 - What happens to the device when a script stops or fails is a setting. The default: the script's `on_end` runs, then
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
-- Scripts live in the project, with copies in a folder of the person's library.
+- Scripts live in the project, on its Data page (DATA-1), with copies kept on this PC (DATA-8).
 - On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
   its scripts.
 

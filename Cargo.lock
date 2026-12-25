@@ -7399,6 +7399,8 @@ dependencies = [
 name = "sw_import_csv"
 version = "0.36.1"
 dependencies = [
+ "exact_units",
+ "jiff",
  "sw_capture",
  "sw_items",
 ]

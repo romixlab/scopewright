@@ -17,3 +17,4 @@ They load through vhrd_cli's `vc_settings`; `sw_settings` declares them, each wi
   its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off
   with the reason; the rows are vhrd_egui's `ve_settings` (`scopewright/src/settings.rs`). A change to `mcp`
   opens the agents' socket again.
+- Planned: a layer in the project file itself, over the person's settings (DATA-11).
