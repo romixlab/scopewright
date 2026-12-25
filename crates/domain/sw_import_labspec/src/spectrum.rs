@@ -2,7 +2,7 @@
 
 use exact_units::Bytes;
 
-use crate::cursor::{Cursor, agrees, known, size};
+use crate::cursor::{Cursor, agrees, size};
 use crate::{CodePage, Field, LabspecError, Settings, Step, Table, history, settings};
 
 /// The largest file read. A curve takes 64 KiB at most; the rest is room for blocks nobody knows yet.
@@ -104,18 +104,11 @@ pub fn read(file: &[u8], page: CodePage) -> Result<Spectrum, LabspecError> {
     }
     let mut from = Cursor::new(file, page);
     from.take(MAGIC.len(), "the head")?;
-    for what in ["the first number of the version", "the second number of the version"] {
-        known(from.at(), what, from.u32(what)?, 1, "1")?;
-    }
+    from.known_u32("the first number of the version", 1, "1")?;
+    from.known_u32("the second number of the version", 1, "1")?;
     let mut unknown = Vec::new();
     let (name, x, y, children) = curve(&mut from, &mut unknown)?;
-    let (mut tables, mut blocks) = (Vec::new(), Vec::new());
-    for _ in 0..children {
-        match child(&mut from)? {
-            Child::Table(table) => tables.push(table),
-            Child::Other(block) => blocks.push(block),
-        }
-    }
+    let (tables, blocks) = behind(&mut from, children)?;
     from.end("the last block")?;
     Ok(Spectrum {
         name,
@@ -128,6 +121,18 @@ pub fn read(file: &[u8], page: CodePage) -> Result<Spectrum, LabspecError> {
         unknown,
         undecided: from.undecided,
     })
+}
+
+/// The blocks behind the curve: the tables, and the others.
+fn behind(from: &mut Cursor<'_>, blocks: usize) -> Result<(Vec<Table>, Vec<Block>), LabspecError> {
+    let (mut tables, mut others) = (Vec::new(), Vec::new());
+    for _ in 0..blocks {
+        match child(from)? {
+            Child::Table(table) => tables.push(table),
+            Child::Other(block) => others.push(block),
+        }
+    }
+    Ok((tables, others))
 }
 
 /// Class, kind and name of a block, and the length of the rest of it.
@@ -156,32 +161,40 @@ fn curve(from: &mut Cursor<'_>, unknown: &mut Vec<Unknown>) -> Result<(String, C
     is_named(at, "the class of the first block", &class, "DataMatrix")?;
     is_named(at, "the kind of the first block", &kind, "Spectrum")?;
     let behind = from.enter(len, "the first block")?;
-    let mut keep = |from: &mut Cursor<'_>, len: usize, part: &'static str| {
-        let at = from.at();
-        from.take(len, part).map(|bytes| unknown.push(Unknown { part, at, bytes: bytes.to_vec() }))
-    };
-
-    keep(from, 4, "the start of the curve")?;
-    known(from.at(), "the kind of the curve's values", from.u32("the kind of the curve's values")?, 8, "8")?;
-    keep(from, 4, "the kind of the curve's values")?;
-    let values = values(from)?;
+    let values = start(from, unknown)?;
     let [x, y] = axes(from)?;
-    let ends = ends(from)?;
-    keep(from, 8, "the ends of the y axis")?;
-    known(from.at(), "the last list of the axes", from.u16("the last list of the axes")?.into(), 2, "2")?;
-    keep(from, 8, "the last list of the axes")?;
-
-    let at = from.at();
-    let children = from.u32("the number of blocks")? as usize;
-    if children > BLOCKS_MAX {
-        let met = children.to_string();
-        return Err(LabspecError::Unseen { at, what: "the number of blocks", met, known: "64 at most" });
-    }
+    let places = places(ends(from, unknown)?, values.len());
+    let children = children(from)?;
     from.leave(behind, "the first block")?;
-    let places = places(ends, values.len());
     let x = Curve { name: x.0, unit: x.1, values: places };
     let y = Curve { name: y.0, unit: y.1, values };
     Ok((name, x, y, children))
+}
+
+/// Keeps `len` bytes whose meaning is not known.
+fn keep(from: &mut Cursor<'_>, unknown: &mut Vec<Unknown>, len: usize, part: &'static str) -> Result<(), LabspecError> {
+    let at = from.at();
+    let bytes = from.take(len, part)?.to_vec();
+    unknown.push(Unknown { part, at, bytes });
+    Ok(())
+}
+
+/// The start of the first block, up to the values of the points.
+fn start(from: &mut Cursor<'_>, unknown: &mut Vec<Unknown>) -> Result<Vec<f32>, LabspecError> {
+    keep(from, unknown, 4, "the start of the curve")?;
+    from.known_u32("the kind of the curve's values", 8, "8")?;
+    keep(from, unknown, 4, "the kind of the curve's values")?;
+    values(from)
+}
+
+/// The number of blocks behind the curve.
+fn children(from: &mut Cursor<'_>) -> Result<usize, LabspecError> {
+    let (at, what) = (from.at(), "the number of blocks");
+    let children = from.u32(what)? as usize;
+    if children > BLOCKS_MAX {
+        return Err(LabspecError::Unseen { at, what, met: children.to_string(), known: "64 at most" });
+    }
+    Ok(children)
 }
 
 /// The values of the points.
@@ -192,8 +205,7 @@ fn values(from: &mut Cursor<'_>) -> Result<Vec<f32>, LabspecError> {
     if !(2..=POINTS_MAX).contains(&points) {
         return Err(LabspecError::Unseen { at, what, met: points.to_string(), known: "2 to 16383" });
     }
-    let what = "the number of curves";
-    known(from.at(), what, from.u16(what)?.into(), 1, "1")?;
+    from.known_u16("the number of curves", 1, "1")?;
     let (at, what) = (from.at(), "the number of points of the curve");
     let again = from.u32(what)? as usize;
     agrees(at, what, again, points)?;
@@ -204,43 +216,42 @@ fn values(from: &mut Cursor<'_>) -> Result<Vec<f32>, LabspecError> {
     Ok(values.iter().map(|v| f32::from_le_bytes(*v)).collect())
 }
 
+/// A text for the x and one for the y axis.
+fn pair(from: &mut Cursor<'_>, what: &'static str) -> Result<[String; 2], LabspecError> {
+    let at = from.at();
+    let mut texts = from.texts(what)?.into_iter();
+    match (texts.len(), texts.next(), texts.next()) {
+        (2, Some(x), Some(y)) => Ok([x, y]),
+        (met, ..) => Err(LabspecError::Unseen { at, what, met: format!("a list of {met}"), known: "a list of 2" }),
+    }
+}
+
 /// Name and unit of the x and the y axis.
 fn axes(from: &mut Cursor<'_>) -> Result<[(String, String); 2], LabspecError> {
-    let mut pair = |what: &'static str| {
-        let at = from.at();
-        let mut texts = from.texts(what)?.into_iter();
-        match (texts.len(), texts.next(), texts.next()) {
-            (2, Some(x), Some(y)) => Ok([x, y]),
-            (met, ..) => Err(LabspecError::Unseen { at, what, met: format!("a list of {met}"), known: "a list of 2" }),
-        }
-    };
-    let [x, y] = pair("the names of the axes")?;
-    let [x_unit, y_unit] = pair("the units of the axes")?;
-    let what = "the number of axis kinds";
-    known(from.at(), what, from.u16(what)?.into(), 2, "2")?;
-    let what = "the kind of the x axis";
-    known(from.at(), what, from.u32(what)?, 0x2_0000, "131072, evenly spaced")?;
-    let what = "the kind of the y axis";
-    known(from.at(), what, from.u32(what)?, 0, "0")?;
+    let [x, y] = pair(from, "the names of the axes")?;
+    let [x_unit, y_unit] = pair(from, "the units of the axes")?;
+    from.known_u16("the number of axis kinds", 2, "2")?;
+    from.known_u32("the kind of the x axis", 0x2_0000, "131072, evenly spaced")?;
+    from.known_u32("the kind of the y axis", 0, "0")?;
     Ok([(x, x_unit), (y, y_unit)])
 }
 
-/// The first and the last place on the x axis.
-fn ends(from: &mut Cursor<'_>) -> Result<[f32; 2], LabspecError> {
-    let what = "the number before the ends of the axes";
-    known(from.at(), what, from.u32(what)?, 1, "1")?;
-    let what = "the number of ends of the axes";
-    known(from.at(), what, from.u16(what)?.into(), 4, "4")?;
+/// The first and the last place on the x axis, up to the end of the first block's body.
+fn ends(from: &mut Cursor<'_>, unknown: &mut Vec<Unknown>) -> Result<[f32; 2], LabspecError> {
+    from.known_u32("the number before the ends of the axes", 1, "1")?;
+    from.known_u16("the number of ends of the axes", 4, "4")?;
     let at = from.at();
     let ends = [
         from.f32("the first place on the x axis")?,
         from.f32("the last place on the x axis")?,
     ];
-    if ends.iter().all(|v| v.is_finite()) {
-        Ok(ends)
-    } else {
-        Err(LabspecError::Axis { at })
+    if ends.iter().any(|v| !v.is_finite()) {
+        return Err(LabspecError::Axis { at });
     }
+    keep(from, unknown, 8, "the ends of the y axis")?;
+    from.known_u16("the last list of the axes", 2, "2")?;
+    keep(from, unknown, 8, "the last list of the axes")?;
+    Ok(ends)
 }
 
 /// `points` places evenly spaced from the first to the last, rounded as LabSpec does when it writes them as text.
@@ -267,8 +278,7 @@ fn child(from: &mut Cursor<'_>) -> Result<Child, LabspecError> {
         let bytes = from.take(body, "a block")?.to_vec();
         Child::Other(Block { class, kind, name, at, bytes })
     };
-    let what = "the number of blocks inside a block";
-    known(from.at(), what, from.u32(what)?, 0, "0")?;
+    from.known_u32("the number of blocks inside a block", 0, "0")?;
     from.leave(behind, "a block")?;
     Ok(child)
 }

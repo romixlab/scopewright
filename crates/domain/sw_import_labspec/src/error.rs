@@ -68,9 +68,9 @@ impl fmt::Display for LabspecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotLabspec => f.write_str("the file is no .ngs file of LabSpec"),
-            Self::TooLarge { size } => write!(f, "the file has {} bytes, more than an .ngs file may have", size.get()),
+            Self::TooLarge { size } => write!(f, "the file has {size}, more than an .ngs file may have"),
             Self::Short { at, what, needs, left } => {
-                write!(f, "byte {}: {what} needs {} bytes, and {} are left", at.get(), needs.get(), left.get())
+                write!(f, "byte {}: {what} needs {needs}, and {left} are left", at.get())
             }
             Self::Unseen { at, what, met, known } => {
                 write!(f, "byte {}: {what} is {met}, which is not known; known is {known}", at.get())
@@ -78,7 +78,7 @@ impl fmt::Display for LabspecError {
             Self::Disagree { at, what, says, expected } => {
                 write!(f, "byte {}: {what} is {says}, and {expected} fits the part before", at.get())
             }
-            Self::Left { at, what, left } => write!(f, "byte {}: {} bytes follow the end of {what}", at.get(), left.get()),
+            Self::Left { at, what, left } => write!(f, "byte {}: {left} follow the end of {what}", at.get()),
             Self::Axis { at } => write!(f, "byte {}: the x axis has no finite first and last place", at.get()),
         }
     }

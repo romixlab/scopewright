@@ -1,6 +1,6 @@
 //! Blocks of class `Table`.
 
-use exact_units::{Nanos, Secs};
+use exact_units::{Bytes, Nanos, Secs};
 
 use crate::cursor::{Cursor, agrees};
 use crate::{Date, LabspecError};
@@ -61,51 +61,73 @@ pub struct Table {
 }
 
 impl Table {
-    /// The cells of the column of texts named `name`.
-    pub(crate) fn texts(&self, name: &str) -> Option<&[String]> {
-        self.columns.iter().find_map(|c| match &c.cells {
-            Cells::Texts(texts) if c.name == name => Some(texts.as_slice()),
-            _ => None,
-        })
+    fn cells(&self, name: &str) -> Option<&Cells> {
+        self.columns.iter().find(|column| column.name == name).map(|column| &column.cells)
     }
 
-    /// The cells of the column of times named `name`.
+    /// The cells of the column named `name`, if they are texts.
+    pub(crate) fn texts(&self, name: &str) -> Option<&[String]> {
+        if let Cells::Texts(texts) = self.cells(name)? {
+            Some(texts)
+        } else {
+            None
+        }
+    }
+
+    /// The cells of the column named `name`, if they are times.
     pub(crate) fn dates(&self, name: &str) -> Option<&[Date]> {
-        self.columns.iter().find_map(|c| match &c.cells {
-            Cells::Dates(dates) if c.name == name => Some(dates.as_slice()),
-            _ => None,
-        })
+        if let Cells::Dates(dates) = self.cells(name)? {
+            Some(dates)
+        } else {
+            None
+        }
     }
 
     /// Reads the body of a table.
     pub(crate) fn read(from: &mut Cursor<'_>, kind: String, name: String) -> Result<Self, LabspecError> {
         let rows = from.texts("the names of a table's rows")?;
         let names = from.texts("the names of a table's columns")?;
-        let at = from.at();
-        let what = "the number of a table's column kinds";
-        let len = from.list(4, what)?;
-        agrees(at, what, len, names.len())?;
-        let mut kinds = Vec::with_capacity(len);
-        for _ in 0..len {
-            kinds.push((from.at(), from.u32("the kind of a table's column")?));
-        }
-        let mut columns = Vec::with_capacity(len);
-        for (name, (kind_at, kind)) in names.into_iter().zip(kinds) {
+        let kinds = kinds(from, names.len())?;
+        let mut columns = Vec::with_capacity(names.len());
+        for (name, kind) in names.into_iter().zip(kinds) {
             let at = from.at();
-            let cells = match kind {
-                TEXTS | TEXTS_MARKED => Cells::Texts(from.texts("a table's cells")?),
-                TIMES => Cells::Dates(dates(from)?),
-                _ => {
-                    let (what, met) = ("the kind of a table's column", format!("{kind:#x}"));
-                    return Err(LabspecError::Unseen { at: kind_at, what, met, known: "0x0, 0x4000 and 0x203" });
-                }
-            };
+            let cells = cells(from, &kind)?;
             if cells.len() > rows.len() {
                 agrees(at, "the number of a column's cells", cells.len(), rows.len())?;
             }
-            columns.push(TableColumn { name, kind, cells });
+            columns.push(TableColumn { name, kind: kind.kind, cells });
         }
         Ok(Self { kind, name, rows, columns })
+    }
+}
+
+/// The kind of a column, and where the file has it.
+struct ColumnKind {
+    at: Bytes<u64>,
+    kind: u32,
+}
+
+/// The kinds of a table's columns, of which there are `columns`.
+fn kinds(from: &mut Cursor<'_>, columns: usize) -> Result<Vec<ColumnKind>, LabspecError> {
+    let (at, what) = (from.at(), "the number of a table's column kinds");
+    let len = from.list(4, what)?;
+    agrees(at, what, len, columns)?;
+    let mut kinds = Vec::with_capacity(len);
+    for _ in 0..len {
+        kinds.push(ColumnKind { at: from.at(), kind: from.u32("the kind of a table's column")? });
+    }
+    Ok(kinds)
+}
+
+/// The cells of a column of `kind`.
+fn cells(from: &mut Cursor<'_>, kind: &ColumnKind) -> Result<Cells, LabspecError> {
+    match kind.kind {
+        TEXTS | TEXTS_MARKED => from.texts("a table's cells").map(Cells::Texts),
+        TIMES => dates(from).map(Cells::Dates),
+        other => {
+            let (what, met) = ("the kind of a table's column", format!("{other:#x}"));
+            Err(LabspecError::Unseen { at: kind.at, what, met, known: "0x0, 0x4000 and 0x203" })
+        }
     }
 }
 

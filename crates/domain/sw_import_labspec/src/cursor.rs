@@ -84,6 +84,18 @@ impl<'a> Cursor<'a> {
         self.array(what).map(f32::from_le_bytes)
     }
 
+    /// A `u32` that has to be `all`, as in all known files; `shown` is that for a person.
+    pub(crate) fn known_u32(&mut self, what: &'static str, all: u32, shown: &'static str) -> Result<(), LabspecError> {
+        let at = self.at;
+        self.u32(what).and_then(|met| known(at, what, met, all, shown))
+    }
+
+    /// A `u16` that has to be `all`, as in all known files; `shown` is that for a person.
+    pub(crate) fn known_u16(&mut self, what: &'static str, all: u16, shown: &'static str) -> Result<(), LabspecError> {
+        let at = self.at;
+        self.u16(what).and_then(|met| known(at, what, met.into(), all.into(), shown))
+    }
+
     /// A length in a `u32`, no longer than what is left.
     pub(crate) fn len(&mut self, what: &'static str) -> Result<usize, LabspecError> {
         let len = self.u32(what)? as usize;
@@ -165,7 +177,7 @@ impl<'a> Cursor<'a> {
 }
 
 /// Refuses a number that is not the one all known files have there.
-pub(crate) fn known(at: Bytes<u64>, what: &'static str, met: u32, all: u32, known: &'static str) -> Result<(), LabspecError> {
+fn known(at: Bytes<u64>, what: &'static str, met: u32, all: u32, known: &'static str) -> Result<(), LabspecError> {
     if met == all {
         Ok(())
     } else {
