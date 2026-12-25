@@ -1,0 +1,119 @@
+//! `data.steps`: the steps and readers in use, and a step tried on a table given with the call (AI-41).
+//!
+//! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](Process::modules_in_use) has those the
+//! person allowed, and of the others their number alone. What a module says goes through [text] before anyone reads it.
+
+mod entries;
+mod given;
+mod made;
+mod options;
+mod text;
+mod tries;
+
+pub(crate) use tries::Tries;
+
+use crate::process::Process;
+use std::sync::Arc;
+use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
+use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
+use sw_modules::{InUse, StartedBy};
+use sw_session_api::JobId;
+use sw_session_host::calls::connection;
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_si::Index;
+use ww_si::units::Item;
+
+/// What a command on steps answers.
+type Reply<T> = Result<T, CallError<StepsErrorOwned>>;
+
+/// The command that runs a step, the only one here that starts a program.
+pub(crate) const TRYING: &str = "data.steps.try_step";
+
+/// The area `data.steps` of a caller.
+pub struct StepsLevel<'a> {
+    process: &'a Arc<Process>,
+}
+
+impl<'a> StepsLevel<'a> {
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
+    }
+
+    /// Who the caller of `cx` is.
+    fn me(&self, cx: &CallContext) -> Reply<ActorInfoOwned> {
+        let me = self.process.actors.me(connection(cx));
+        Ok(me.map_err(|unknown| Error::denied(unknown.to_string()))?)
+    }
+}
+
+impl sw_data_api::Steps for StepsLevel<'_> {
+    async fn list(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<StepPageOwned> {
+        Ok(entries::steps(&self.process.modules_in_use(), from))
+    }
+
+    async fn readers(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<ReaderPageOwned> {
+        Ok(entries::readers(&self.process.modules_in_use(), from))
+    }
+
+    async fn settings(&self, _cx: &CallContext, of: StepRefOwned, from: Option<Index<Item, u32>>) -> Reply<StepSettingPageOwned> {
+        let modules = self.process.modules_in_use();
+        let groups = entries::groups_of(&modules, &of).map_err(CallError::Api)?;
+        let rows = options::rows(&groups).map_err(CallError::Api)?;
+        let page = text::page(rows, from);
+        Ok(StepSettingPageOwned { settings: page.items, left_out: page.left_out, next: page.next })
+    }
+
+    async fn try_step(&self, cx: &CallContext, new: NewTryOwned) -> Reply<TryAnswerOwned> {
+        let me = self.me(cx)?;
+        let session = self.process.session(cx)?;
+        let by = if me.kind == ActorKind::Person {
+            StartedBy::Person
+        } else {
+            StartedBy::Other
+        };
+        let work = work(&self.process.modules_in_use(), new, by).map_err(CallError::Api)?;
+        tries::begin(self.process, &session, me.id, work).await
+    }
+
+    async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
+        let me = self.me(cx)?;
+        let session = self.process.session(cx)?;
+        self.process.tries.answer(&session, job, &me).map_err(CallError::Api)
+    }
+}
+
+/// What `new` asks for, checked as far as it goes without the module.
+fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work, StepsErrorOwned> {
+    let NewTryOwned { step, inputs, settings, rows } = new;
+    let (module, info) = entries::step(modules, &step)?;
+    let settings = options::chosen(&entries::groups(module, &info.settings)?, &settings)?;
+    let given = given::Given::new(inputs.into_inner())?;
+    Ok(tries::Work {
+        module: module.clone(),
+        info: info.clone(),
+        step,
+        given,
+        settings,
+        rows: usize::from(rows.get()).min(sw_data_api::TRY_ROWS_SHOWN_MAX),
+        by,
+    })
+}
+
+/// The effects the call at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data to a
+/// program that can open connections. `args` are its arguments as text, none where they are not known whole.
+pub(crate) fn judged<'a>(process: &Process, effects: Effects, path: &str, args: impl FnOnce() -> Option<&'a str>) -> Effects {
+    if path == TRYING && sends(&process.modules_in_use(), args()) {
+        effects.union(Effects::OUTBOUND)
+    } else {
+        effects
+    }
+}
+
+/// Whether a try with `args` may run a step of a program with the network. One that does not say its module may run any.
+fn sends(modules: &InUse, args: Option<&str>) -> bool {
+    let args = args.and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
+    let named = args.as_ref().and_then(|args| args.get("new")?.get("step")?.get("module")?.as_str());
+    let mut modules = modules.steps.iter().filter(|module| module.has_network);
+    modules.any(|module| named.is_none_or(|named| module.id == named))
+}

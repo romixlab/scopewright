@@ -16,7 +16,7 @@ use crate::table::{ColumnNameOwned, ConditionOwned, NewColumnOwned, NewRowOwned}
 use sw_api_types::DataRef;
 #[cfg(feature = "std")]
 use sw_api_types::DataRefOwned;
-use sw_session_api::{JobId, SessionError};
+use sw_session_api::JobId;
 use ww_api::prelude::*;
 use ww_si::units::{Item, Row};
 use ww_si::{Count, Index, Permille};
@@ -173,6 +173,8 @@ pub struct StepPage<'i> {
     /// How many programs of steps or readers wait for the person to allow them in the Settings window. Nothing else is told
     /// of them.
     pub waiting: Count<Item, u32>,
+    /// How many more are not listed, as their module gives them no plain id or describes them with more than a page holds.
+    pub unfit: Count<Item, u32>,
     /// How many steps come after this page.
     pub left_out: Count<Item, u32>,
     /// What `from` takes for them; `None` after the last.
@@ -203,6 +205,8 @@ pub struct ReaderPage<'i> {
     pub readers: MaxLen<RefVec<'i, ReaderEntry<'i>>, STEPS_PAGE_MAX>,
     /// As [StepPage::waiting].
     pub waiting: Count<Item, u32>,
+    /// As [StepPage::unfit].
+    pub unfit: Count<Item, u32>,
     /// How many readers come after this page.
     pub left_out: Count<Item, u32>,
     /// What `from` takes for them; `None` after the last.
@@ -223,7 +227,7 @@ pub enum SettingTakes<'i> {
     },
     /// A number, a quantity, a text or a list, written as the default is.
     Value {
-        /// The unit a plain number is in; empty for none.
+        /// The unit it is in, written with the number as the default has it; empty for none.
         says_unit: MaxLen<&'i str, UNIT_MAX>,
         /// The values it takes: `1 to 5000 ms`; empty where its type sets no limit.
         says_range: MaxLen<&'i str, DATA_NAME_MAX>,
@@ -340,7 +344,7 @@ pub enum StepsError<'i> {
         group: MaxLen<&'i str, STEP_ID_MAX>,
         /// Its name; empty for the whole group.
         field: MaxLen<&'i str, STEP_FIELD_MAX>,
-        /// Why.
+        /// Why. It may hold words of the module.
         says_reason: MaxLen<&'i str, STEP_SENTENCE_MAX>,
     },
     /// A table of the project cannot be tried by this version: give its cells with the call.
@@ -368,11 +372,6 @@ pub enum StepsError<'i> {
     Stopped,
     /// As many jobs or tries as a session holds are running: wait for one to end.
     Busy,
-    /// The caller has no session, or it cannot be used.
-    Session {
-        /// Why.
-        why: SessionError,
-    },
 }
 ww_api::api_error!(StepsError<'i>);
 #[cfg(feature = "std")]
@@ -386,10 +385,10 @@ impl core::fmt::Display for StepsErrorOwned {
             Self::NoSuchStep => f.write_str("no such step or reader is in use: `data.steps.list` and `data.steps.readers` name them"),
             Self::Settings { why } => write!(f, "the settings cannot be read: {}", **why),
             Self::Setting { group, field, says_reason } if field.is_empty() => {
-                write!(f, "the settings {} cannot be used; the module says: \"{}\"", **group, **says_reason)
+                write!(f, "the settings {} cannot be used: \"{}\"", **group, **says_reason)
             }
             Self::Setting { group, field, says_reason } => {
-                write!(f, "the setting {} of {} cannot be used; the module says: \"{}\"", **field, **group, **says_reason)
+                write!(f, "the setting {} of {} cannot be used: \"{}\"", **field, **group, **says_reason)
             }
             Self::KeptTable => {
                 f.write_str("a table of the project cannot be tried by this version: give its columns and rows with the call, as `Given`")
@@ -400,7 +399,6 @@ impl core::fmt::Display for StepsErrorOwned {
             Self::UnknownTry => f.write_str("no such try of the caller is kept: start it again"),
             Self::Stopped => f.write_str("the try was stopped"),
             Self::Busy => f.write_str("too much runs now: ask again once a job ended"),
-            Self::Session { why } => write!(f, "{why}"),
             Self::Unknown(_) => f.write_str("refused, for a reason this program does not know"),
         }
     }
