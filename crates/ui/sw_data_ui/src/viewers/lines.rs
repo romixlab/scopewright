@@ -38,7 +38,7 @@ pub(super) struct Part {
     pub(super) at: Index<Chunk, u64>,
     /// Some bytes are no UTF-8; they stand as `\x{e9}`.
     pub(super) has_other_bytes: bool,
-    /// Its first line began in a part before.
+    /// No line begins in it: what it shows is the rest of one that began in a part before.
     pub(super) goes_on: bool,
     text: String,
     lines: Vec<Kept>,
@@ -52,7 +52,7 @@ impl Part {
         let begun = if own_from == 0 {
             Some(0)
         } else {
-            next_line(bytes, 0).filter(|start| *start < own_to)
+            next_line(bytes, 0).filter(|start| *start < own_to.min(bytes.len()))
         };
         let mut part = Self {
             at,
@@ -185,6 +185,18 @@ mod tests {
         let middle = part(&text, 1);
         assert!(middle.goes_on);
         assert_eq!(middle.total(), Count::new(1));
+    }
+
+    #[test]
+    fn a_last_part_that_holds_only_the_end_of_a_line_shows_it() {
+        for end in ["", "\n"] {
+            let mut text = format!("{}\n", "a".repeat(99)).repeat(5_242);
+            text.push_str(&"b".repeat(200));
+            text.push_str(end);
+            let last = part(text.as_bytes(), 1);
+            assert!(last.goes_on);
+            assert_eq!(all(&last), ["b".repeat(text.len() - end.len() - PART_BYTES.get() as usize)]);
+        }
     }
 
     #[test]

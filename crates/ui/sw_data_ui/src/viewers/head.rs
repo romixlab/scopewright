@@ -59,26 +59,64 @@ fn png(head: &[u8]) -> Option<Sides> {
 /// A JPEG is a row of segments, and one of them, the frame header, says the sides. A decoder may take a later one, so
 /// the largest before the pixels counts.
 fn jpeg(head: &[u8]) -> Option<Sides> {
-    let mut largest: Option<Sides> = None;
+    let of_frame = |(marker, data): (u8, &[u8])| {
+        let is_frame = matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc);
+        let (width, height) = is_frame.then(|| two(data, 3).zip(two(data, 1))).flatten()?;
+        Sides::new(width, height)
+    };
+    segments(head).filter_map(of_frame).max_by_key(|sides| sides.memory())
+}
+
+/// The segments of a JPEG before its pixels: the marker of each, and what it holds as far as `head` goes.
+fn segments(head: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
     let mut at = JPEG.len();
-    while let Some(marker) = marker_at(head, &mut at) {
-        match marker {
-            // no length follows these
-            0x01 | 0xd0..=0xd7 => continue,
-            // the end, or the pixels
-            0xd9 | 0xda => break,
-            0xc4 | 0xc8 | 0xcc => {}
-            0xc0..=0xcf => {
-                let sides = two(head, at + 5).zip(two(head, at + 3)).and_then(|(width, height)| Sides::new(width, height));
-                largest = [largest, sides].into_iter().flatten().max_by_key(|sides| sides.memory());
+    core::iter::from_fn(move || {
+        loop {
+            let marker = marker_at(head, &mut at)?;
+            match marker {
+                // no length follows these
+                0x01 | 0xd0..=0xd7 => {}
+                // the end, or the pixels
+                0xd9 | 0xda => return None,
+                _ => {
+                    // the length counts itself, so each turn moves on
+                    let length = (two(head, at)? as usize).max(2);
+                    let data = head.get(at + 2..head.len().min(at + length)).unwrap_or_default();
+                    at += length;
+                    return Some((marker, data));
+                }
             }
-            _ => {}
         }
-        let Some(length) = two(head, at) else { break };
-        // the length counts itself, so each turn moves on
-        at += (length as usize).max(2);
-    }
-    largest
+    })
+}
+
+/// Whether the camera noted in `file`, a JPEG, that the picture is to be turned or mirrored to stand as it was taken.
+pub(super) fn is_turned(file: &[u8]) -> bool {
+    let notes = |(marker, data): (u8, &'_ [u8])| (marker == 0xe1).then(|| orientation(data)).flatten();
+    file.starts_with(JPEG) && segments(file).find_map(notes).is_some_and(|orientation| matches!(orientation, 2..=8))
+}
+
+/// The orientation that `data`, the notes of a camera in the form of Exif, says: 1 for a picture that stands already.
+fn orientation(data: &[u8]) -> Option<u16> {
+    /// The number the orientation goes by.
+    const ORIENTATION: u16 = 0x0112;
+    /// How long an entry of the list is, in bytes.
+    const ENTRY_BYTES: usize = 12;
+    let notes = data.strip_prefix(b"Exif\0\0")?;
+    let is_little = match notes.first_chunk::<2>()? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let short = |bytes: &[u8]| -> Option<u16> {
+        let bytes = *bytes.first_chunk::<2>()?;
+        Some(if is_little { u16::from_le_bytes(bytes) } else { u16::from_be_bytes(bytes) })
+    };
+    let first = *notes.get(4..)?.first_chunk::<4>()?;
+    let first = if is_little { u32::from_le_bytes(first) } else { u32::from_be_bytes(first) };
+    let list = notes.get(first as usize..)?;
+    let entries = list.get(2..)?.chunks_exact(ENTRY_BYTES).take(usize::from(short(list)?));
+    entries.filter(|entry| short(entry) == Some(ORIENTATION)).find_map(|entry| short(entry.get(8..)?))
 }
 
 /// The marker at `at`, which then stands behind it; `None` at the end, and where no marker is.
@@ -138,6 +176,33 @@ mod tests {
         assert_eq!(sides_of(&head), sides(640, 480), "a small picture inside another segment does not count");
         head.extend(frame(5_000, 4_000));
         assert_eq!(sides_of(&head), sides(5_000, 4_000), "the largest counts");
+    }
+
+    #[test]
+    fn a_camera_says_that_its_picture_is_to_be_turned() {
+        let noted = |orientation: u8, little: bool| {
+            let mut notes = b"Exif\0\0".to_vec();
+            if little {
+                notes.extend(b"II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0");
+                notes.extend([orientation, 0, 0, 0]);
+            } else {
+                notes.extend(b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01");
+                notes.extend([0, orientation, 0, 0]);
+            }
+            let mut file = JPEG.to_vec();
+            file.extend([0xff, 0xe1, 0, notes.len() as u8 + 2]);
+            file.extend(&notes);
+            file.extend(frame(40, 30));
+            file
+        };
+        for little in [true, false] {
+            assert!(is_turned(&noted(6, little)));
+            assert!(!is_turned(&noted(1, little)));
+            assert!(!is_turned(&noted(200, little)), "no orientation there is");
+            assert_eq!(sides_of(&noted(6, little)), sides(40, 30));
+        }
+        assert!(!is_turned(b"\xff\xd8\xff\xe1\0\x0aExif\0\0II"), "cut");
+        assert!(!is_turned(PNG));
     }
 
     #[test]

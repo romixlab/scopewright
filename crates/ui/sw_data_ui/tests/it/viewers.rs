@@ -230,6 +230,18 @@ fn a_picture_past_8192_px_a_side_never_opens_and_says_why() {
 }
 
 #[test]
+fn a_photo_that_is_to_be_turned_says_so() {
+    let mut photo = jpeg(40, 30);
+    let notes = b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    photo.splice(2..2, notes.iter().copied());
+    let h = open(Fake::of(photo).open("setup.jpg", "image/jpeg").0);
+    h.get_by_label("setup.jpg");
+    h.get_by_label_contains("The camera noted that this picture is to be turned.");
+    let h = open(Fake::of(jpeg(40, 30)).open("setup.jpg", "image/jpeg").0);
+    assert!(!has(&h, "to be turned"));
+}
+
+#[test]
 fn a_picture_that_is_damaged_is_a_sentence() {
     let h = open(Fake::of(png_head(20, 10)).open("cut.png", "image/png").0);
     h.get_by_label_contains("cut.png can't be shown");
@@ -350,6 +362,16 @@ fn a_long_text_is_read_part_by_part_and_its_keys_reach_both_ends() {
     h.get_by_label_contains("Part 1 of 2");
 }
 
+#[test]
+fn the_end_of_a_text_is_never_an_empty_page() {
+    let text = format!("{}{}\n", format!("{}\n", "a".repeat(99)).repeat(5_242), "b".repeat(200));
+    let mut h = open(Fake::of(text).open("log.txt", "text/plain").0);
+    press(&mut h, "Text of log.txt", Key::End);
+    h.get_by_label_contains("Part 2 of 2");
+    h.get_by_label_contains("bbbb");
+    h.get_by_label_contains("No line begins in this part.");
+}
+
 /// A note with one of each thing it can hold.
 const NOTE: &str = "# Sweep\n\nTaken *twice*, **checked** once, see [the sheet](https://example.com/sheet?a=1).\n\n\
     - first\n  1. inner\n- [x] done\n\n> a quote\n\n```\nlet a = 1;\n```\n\n| gain | phase |\n|---|---|\n| 3 dB | 45° |\n\n\
@@ -395,12 +417,14 @@ fn a_picture_of_a_note_comes_from_beside_it() {
 
 #[test]
 fn a_picture_from_the_web_is_not_loaded_nor_looked_up() {
-    let note = "![a](https://example.com/a.png)\n\n![b](//example.com/b.png)\n\n![c](file:///c.png)\n";
+    let note = "![a](https://example.com/a.png)\n\n![b](//example.com/b.png)\n\n![c](file:///c.png)\n\n\
+        ![d](%5C%5Chost%5Cd.png)\n\n![e](%2F%2Fhost/e.png)\n\n![f](https%3A//host/f.png)\n";
     let (file, source) = Fake::of(note).open("note.md", "text/markdown");
     let h = open(file);
     h.get_by_label_contains("https://example.com/a.png");
     h.get_by_label_contains("//example.com/b.png");
     h.get_by_label_contains("file:///c.png");
+    h.get_by_label_contains("https%3A//host/f.png");
     assert!(source.looked_up().is_empty());
 }
 
@@ -441,6 +465,26 @@ fn the_end_of_a_note_stays_in_view_when_a_picture_near_it_comes_in() {
     assert!(words.bottom() <= 600.0, "the end is still in view: {words:?}");
 }
 
+/// Each frame lays out what is in view and a few blocks more, never all of a long note.
+#[test]
+fn no_frame_lays_out_a_whole_note() {
+    let note: String = (0..2_000).map(|number| format!("paragraph {number}.\n\n")).collect();
+    let file = Fake::of(note).open("file", "text/markdown").0;
+    let most = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = std::rc::Rc::clone(&most);
+    let mut h = shown(
+        |reader| FileView::new(reader, file),
+        move |view, ui| {
+            let before = ui.ctx().fonts(|fonts| fonts.num_galleys_in_cache());
+            view.ui(ui);
+            let after = ui.ctx().fonts(|fonts| fonts.num_galleys_in_cache());
+            seen.set(seen.get().max(after.saturating_sub(before)));
+        },
+    );
+    h.run_steps(30);
+    assert!((1..400).contains(&most.get()), "{} texts laid out in one frame", most.get());
+}
+
 #[test]
 fn the_end_of_a_note_is_reached_after_its_text_grew() {
     let note: String = (0..300).map(|number| format!("paragraph {number}.\n\n")).collect();
@@ -457,6 +501,7 @@ fn the_end_of_a_note_is_reached_after_its_text_grew() {
 fn the_keys_reach_both_ends_of_a_note_and_only_what_is_in_view_is_drawn() {
     let note: String = (0..300).map(|number| format!("paragraph {number}.\n\n")).collect();
     let mut h = open_text(note, "text/markdown");
+    h.run_steps(10);
     h.get_by_label("paragraph 0.");
     assert!(!has(&h, "paragraph 299."));
     press(&mut h, "Note file", Key::End);

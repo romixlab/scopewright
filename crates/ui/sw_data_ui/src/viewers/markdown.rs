@@ -4,14 +4,30 @@
 //! the note. HTML is text like any other.
 
 use super::words::{visible, words};
+use core::mem;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use std::sync::Arc;
 
 /// Most blocks of a note that is drawn: paragraphs, rows of tables, pictures.
 const BLOCKS_MAX: usize = 3_000;
 /// Most links and pieces of text in a style of their own in a note that is drawn.
 const PIECES_MAX: usize = 20_000;
-/// Most cells of a table that is drawn.
-const CELLS_MAX: usize = 1_000;
+/// Most cells in all tables of a note that is drawn, and in one of them: a table is laid out whole.
+const CELLS_MAX: usize = 4_000;
+const TABLE_CELLS_MAX: usize = 1_000;
+/// Most pieces, and most bytes of text once it is written out, of a paragraph or a table: what is laid out at once.
+const BLOCK_PIECES_MAX: usize = 1_500;
+const BLOCK_BYTES_MAX: usize = 16 << 10;
+/// Most bytes of a whole note once it is written out: a byte that does not show takes up to ten.
+const NOTE_WRITTEN_MAX: usize = 1 << 20;
+/// The longest address of a link or a picture. A longer one is left out, and the note says so.
+const ADDRESS_BYTES_MAX: usize = 2_048;
+/// The bytes of code in one block; longer code goes on in the next.
+const CODE_BYTES_MAX: usize = 4_096;
+/// What a piece or a cell weighs beside the bytes of its text.
+const PIECE_WEIGHT: usize = 100;
+/// How many bytes of text a line is guessed to hold before it is laid out.
+const LINE_BYTES_GUESSED: usize = 80;
 /// The deepest a list or a quote moves to the right; one inside it stands below it.
 const DEPTH_MAX: u8 = 8;
 
@@ -34,7 +50,7 @@ pub(super) struct Piece {
     pub(super) text: String,
     pub(super) style: Style,
     /// The address of the link it belongs to, as it stands in the note.
-    pub(super) link: Option<String>,
+    pub(super) link: Option<Arc<str>>,
 }
 
 /// What a block is.
@@ -65,6 +81,10 @@ pub(super) struct Block {
     /// What stands before it where it begins an entry of a list: `•`, `3.`, `[x]`.
     pub(super) marker: Option<String>,
     pub(super) what: What,
+    /// How much work it is to lay out, about one for each byte.
+    pub(super) weight: usize,
+    /// How many lines it may have, a guess until it is laid out.
+    pub(super) lines_guessed: u16,
 }
 
 /// The blocks of `note`, or a sentence that says why it is not drawn as a note.
@@ -72,8 +92,7 @@ pub(super) fn blocks_of(note: &str) -> Result<Vec<Block>, String> {
     let mut making = Making::default();
     for event in Parser::new_ext(note, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS) {
         making.take(event);
-        let cells = making.table.as_ref().map_or(0, |table| table.cells);
-        if making.blocks.len() > BLOCKS_MAX || making.pieces_made > PIECES_MAX || cells > CELLS_MAX {
+        if making.is_too_much() {
             return Err("This note has more parts than can be drawn as a note. It is shown as text.".to_owned());
         }
     }
@@ -109,13 +128,34 @@ struct Making {
     emphasis: u32,
     strong: u32,
     struck: u32,
-    link: Option<String>,
+    /// How many cells there were in all.
+    cells_made: usize,
+    /// How many bytes of text there were in all, written out.
+    written: usize,
+    /// How many pieces, and how many bytes, the paragraph or the table being made has.
+    block_pieces: usize,
+    block_bytes: usize,
+    link: Option<Arc<str>>,
+    /// The link that is open has an address too long to keep.
+    is_link_left_out: bool,
     picture: Option<MakingPicture>,
     code: Option<String>,
     table: Option<MakingTable>,
 }
 
 impl Making {
+    /// Whether the note passes a limit of what is drawn.
+    fn is_too_much(&self) -> bool {
+        let table_cells = self.table.as_ref().map_or(0, |table| table.cells);
+        self.blocks.len() > BLOCKS_MAX
+            || self.pieces_made > PIECES_MAX
+            || self.cells_made > CELLS_MAX
+            || self.written > NOTE_WRITTEN_MAX
+            || table_cells > TABLE_CELLS_MAX
+            || self.block_pieces > BLOCK_PIECES_MAX
+            || self.block_bytes > BLOCK_BYTES_MAX
+    }
+
     fn take(&mut self, event: Event<'_>) {
         match event {
             Event::Start(tag) => self.start(tag),
@@ -173,7 +213,10 @@ impl Making {
             Tag::Emphasis => self.emphasis += 1,
             Tag::Strong => self.strong += 1,
             Tag::Strikethrough => self.struck += 1,
-            Tag::Link { dest_url, .. } => self.link = Some(dest_url.into_string()),
+            Tag::Link { dest_url, .. } => {
+                self.is_link_left_out = dest_url.len() > ADDRESS_BYTES_MAX;
+                self.link = (!self.is_link_left_out).then(|| Arc::from(&*dest_url));
+            }
             Tag::Image { dest_url, .. } => self.picture = Some(MakingPicture { address: dest_url.into_string(), name: String::new() }),
             _ => {}
         }
@@ -182,7 +225,7 @@ impl Making {
     fn end(&mut self, tag: TagEnd) {
         match tag {
             TagEnd::Heading(level) => {
-                let pieces = core::mem::take(&mut self.pieces);
+                let pieces = mem::take(&mut self.pieces);
                 self.push(What::Heading(level, pieces));
             }
             TagEnd::BlockQuote(_) => {
@@ -191,7 +234,7 @@ impl Making {
             }
             TagEnd::CodeBlock | TagEnd::HtmlBlock => {
                 if let Some(code) = self.code.take() {
-                    self.push(What::Code(code.trim_end().to_owned()));
+                    self.push_code(code.trim_end());
                 }
             }
             TagEnd::List(_) => {
@@ -223,12 +266,14 @@ impl Making {
 
     fn text(&mut self, text: &str, is_code: bool) {
         if let Some(code) = &mut self.code {
+            let before = code.len();
             for line in text.split_inclusive('\n') {
                 code.push_str(&visible(line.trim_end_matches(['\n', '\r'])));
                 if line.ends_with('\n') {
                     code.push('\n');
                 }
             }
+            self.written += code.len() - before;
         } else if let Some(picture) = &mut self.picture {
             picture.name.push_str(text);
         } else {
@@ -245,6 +290,8 @@ impl Making {
 
     /// Adds `text`, safe to show, to the last piece where that is written the same way.
     fn piece(&mut self, text: String, is_code: bool) {
+        self.written += text.len();
+        self.block_bytes += text.len();
         let style = Style {
             is_emphasis: self.emphasis > 0,
             is_strong: self.strong > 0,
@@ -255,6 +302,7 @@ impl Making {
             Some(last) if last.style == style && last.link == self.link => last.text.push_str(&text),
             _ => {
                 self.pieces_made += 1;
+                self.block_pieces += 1;
                 self.pieces.push(Piece { text, style, link: self.link.clone() });
             }
         }
@@ -262,6 +310,9 @@ impl Making {
 
     /// A link without words shows its address, so that there is something to click.
     fn end_link(&mut self) {
+        if mem::take(&mut self.is_link_left_out) {
+            self.piece(format!(" (the address of this link is longer than {ADDRESS_BYTES_MAX} bytes and is left out)"), false);
+        }
         if let Some(address) = self.link.clone() {
             let has_words = self.pieces.last().is_some_and(|last| last.link == self.link);
             if !has_words {
@@ -277,6 +328,11 @@ impl Making {
             return;
         };
         let name = words(if name.trim().is_empty() { &address } else { &name });
+        if address.len() > ADDRESS_BYTES_MAX {
+            let why = format!("(picture: {name}, whose address is longer than {ADDRESS_BYTES_MAX} bytes and is left out)");
+            self.piece(why, false);
+            return;
+        }
         if self.table.is_some() {
             self.piece(format!("(picture: {name})"), false);
             return;
@@ -286,7 +342,8 @@ impl Making {
     }
 
     fn end_cell(&mut self) {
-        let cell = core::mem::take(&mut self.pieces);
+        let cell = mem::take(&mut self.pieces);
+        self.cells_made += 1;
         if let Some(table) = &mut self.table {
             table.cells += 1;
             if let Some(row) = table.rows.last_mut() {
@@ -298,7 +355,7 @@ impl Making {
     /// The text of an entry of a list comes without a paragraph, so this is called wherever one can end.
     fn end_paragraph(&mut self) {
         if !self.pieces.is_empty() {
-            let pieces = core::mem::take(&mut self.pieces);
+            let pieces = mem::take(&mut self.pieces);
             self.push(What::Paragraph(pieces));
         }
     }
@@ -314,10 +371,36 @@ impl Making {
         }
     }
 
+    /// Code as blocks that are each laid out quickly, cut at the end of a line where one is near.
+    fn push_code(&mut self, code: &str) {
+        let mut rest = code;
+        while rest.len() > CODE_BYTES_MAX {
+            let most = rest.floor_char_boundary(CODE_BYTES_MAX);
+            let (head, _) = rest.split_at(most);
+            let (part, after) = rest.split_at(head.rfind('\n').map_or(most, |end| end + 1));
+            self.push(What::Code(part.strip_suffix('\n').unwrap_or(part).to_owned()));
+            rest = after;
+        }
+        self.push(What::Code(rest.to_owned()));
+    }
+
     fn push(&mut self, what: What) {
+        let (pieces, bytes) = (mem::take(&mut self.block_pieces), mem::take(&mut self.block_bytes));
+        let (weight, lines) = match &what {
+            What::Code(code) => (code.len(), code.lines().count()),
+            What::Table(rows) => (bytes + (pieces + rows.iter().map(Vec::len).sum::<usize>()) * PIECE_WEIGHT, rows.len()),
+            _ => (bytes + pieces * PIECE_WEIGHT, 1 + bytes / LINE_BYTES_GUESSED),
+        };
         let lists = u8::try_from(self.lists.len()).unwrap_or(DEPTH_MAX).min(DEPTH_MAX);
         let quotes = u8::try_from(self.quotes).unwrap_or(DEPTH_MAX).min(DEPTH_MAX);
-        self.blocks.push(Block { lists, quotes, marker: self.marker.take(), what });
+        self.blocks.push(Block {
+            lists,
+            quotes,
+            marker: self.marker.take(),
+            what,
+            weight: weight + PIECE_WEIGHT,
+            lines_guessed: u16::try_from(lines.max(1)).unwrap_or(u16::MAX),
+        });
     }
 }
 
@@ -394,6 +477,39 @@ mod tests {
         };
         assert_eq!(text_of(pieces), r"a\u{202e}b");
         assert_eq!(made[1].what, What::Code(r"c\u{202e}    d".to_owned()));
+    }
+
+    #[test]
+    fn a_long_address_is_kept_once_or_left_out() {
+        let many = |address: &str| format!("[{}]({address})", "`a`b".repeat(500));
+        let made = blocks(&many("https://a.example"));
+        let What::Paragraph(pieces) = &made[0].what else { panic!("a paragraph: {made:?}") };
+        let first = pieces[0].link.as_ref().expect("a link");
+        assert!(pieces.iter().all(|piece| piece.link.as_ref().is_some_and(|link| Arc::ptr_eq(link, first))));
+        let made = blocks(&many(&"x".repeat(200_000)));
+        let What::Paragraph(pieces) = &made[0].what else { panic!("a paragraph: {made:?}") };
+        assert!(pieces.iter().all(|piece| piece.link.is_none()));
+        assert!(text_of(pieces).contains("longer than 2048 bytes"));
+        let made = blocks(&format!("![a]({})", "x".repeat(200_000)));
+        assert!(!made.iter().any(|block| matches!(block.what, What::Picture { .. })));
+    }
+
+    #[test]
+    fn what_is_laid_out_at_once_is_bounded() {
+        let made = blocks(&format!("```\n{}\n```\n", "some code\n".repeat(5_000)));
+        assert!(made.iter().all(|block| block.weight <= CODE_BYTES_MAX + PIECE_WEIGHT));
+        let code: usize = made.iter().map(|block| if let What::Code(code) = &block.what { code.lines().count() } else { 0 }).sum();
+        assert_eq!(code, 5_000, "no line is lost");
+        let gap = format!("```\n{}\n\n\nb\n```\n", "a".repeat(CODE_BYTES_MAX - 3));
+        let What::Code(first) = &blocks(&gap)[0].what else { panic!("code") };
+        assert!(first.ends_with("a\n\n"), "the empty lines at the cut stay");
+        assert!(blocks_of(&format!("```\n{}\n```\n", "\u{1}".repeat(250_000))).is_err(), "too long once written out");
+        assert!(blocks_of(&"word ".repeat(10_000)).is_err(), "one paragraph");
+        let links: String = (0..2_000).map(|number| format!("[a](b{number}) ")).collect();
+        assert!(blocks_of(&links).is_err(), "links of one paragraph");
+        let table = format!("|{0}\n|{1}\n{2}\n", "a|".repeat(10), "-|".repeat(10), format!("|{}\n", " |".repeat(10)).repeat(90));
+        assert!(blocks_of(&table).is_ok());
+        assert!(blocks_of(&table.repeat(5)).is_err(), "the empty cells of all tables count");
     }
 
     #[test]

@@ -87,7 +87,7 @@ impl TextView {
             );
         }
         if part.goes_on {
-            hint(ui, "This part lies inside one long line. The bytes of the file show all of it.");
+            hint(ui, "No line begins in this part. It shows the rest of one that began in a part before.");
         }
         let rows = Rows { name: &self.name, total: Count::new(part.total().get()) };
         let aside = self.strip.aside();
