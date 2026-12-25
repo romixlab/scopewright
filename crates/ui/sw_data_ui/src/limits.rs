@@ -4,15 +4,19 @@ use crate::open::OpenTable;
 use crate::reading::{Reader, Reading};
 use egui::{Align2, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use eventfull_dataset::{Columns, RowCount, RowIndex, RowSet, TableSource, Unit};
-use eventfull_dataset_view::{ColumnLimit, Limits, Mask, Outside, Plot, PlotAxis, ValueAxis, ViewError};
+use eventfull_dataset_view::{ColumnLimit, Limits, Mask, Outside, Plot, PlotAxis, Scale, ValueAxis, ViewError};
 use std::fmt::Display;
 use ve_theme::Tokens;
 
 /// The most limits, and the most masks, that are drawn and that say why a row is outside. A table may carry any number;
-/// the count of rows outside takes all of them.
+/// the count of rows outside takes all of them, and a plot says where it draws only these.
 const LIMITS_MAX: usize = 64;
-/// The most points of a mask's line that are drawn.
-const MASK_POINTS_MAX: usize = 4096;
+/// A line of a mask with more points than this in the range shown is thinned to the first, lowest, highest and last of
+/// each column of pixels.
+const MASK_THIN_ABOVE: usize = 4096;
+/// The length across of a piece of a mask's line on a log axis, in points, and the most pieces of one segment.
+const PIECE: f64 = 4.0;
+const PIECES_MAX: f64 = 512.0;
 /// The most characters of an error that is shown.
 const ERROR_CHARS_MAX: usize = 200;
 /// The dash and the gap of a lower line, in points; an upper one is solid.
@@ -60,7 +64,9 @@ enum Stands<'a> {
 ///
 /// An upper limit is a solid line, a lower one dashed, each labelled `max 6 dB` or `min 4 dB`; the column's name comes
 /// first where its axis holds several. A limit beyond the range shown is an arrow at that edge with the same label; one
-/// at or below 0 has no place on a log axis. A mask is drawn only over its own across column.
+/// at or below 0 has no place on a log axis. A mask is drawn only over its own across column, straight in values as it
+/// is checked, so it bends on a log axis. Of more than 64 limits, or masks, the first 64 are drawn, and the plot says
+/// so.
 ///
 /// A limit is in the unit of its column in `columns`, which its label writes, and is converted into the unit of its
 /// axis. One of a column that is not in `columns`, or whose unit does not go with the axis', is not drawn.
@@ -68,16 +74,22 @@ pub fn lines(painter: &Painter, area: Rect, plot: &Plot, columns: &Columns, limi
     let ctx = painter.ctx();
     let tokens = Tokens::of(ctx, ctx.theme());
     let painter = painter.with_clip_rect(area);
-    let draw = Draw { painter, area, columns, ink: tokens.colors.warn, tokens: &tokens };
+    let left = held(&plot.left, columns);
+    let right = plot.right.as_ref().map_or_else(Vec::new, |right| held(right, columns));
+    let draw = Draw { painter, area, columns, left, right, ink: tokens.colors.warn, tokens: &tokens };
     for limit in limits.columns.iter().take(LIMITS_MAX) {
         draw.column(plot, limit);
     }
     for mask in limits.masks.iter().take(LIMITS_MAX) {
         draw.mask(plot, mask);
     }
+    if limits.columns.len() > LIMITS_MAX || limits.masks.len() > LIMITS_MAX {
+        let at = pos2(area.center().x, area.top() + GAP);
+        draw.label(at, Align2::CENTER_TOP, &format!("only the first {LIMITS_MAX} limits are drawn"));
+    }
 }
 
-/// The names an axis' title holds: `gain, phase (°)` holds `gain` and `phase`.
+/// The names an axis' title holds, without its unit: `gain, phase` of `gain, phase (°)`.
 fn names(axis: &PlotAxis) -> &str {
     let unit = format!(" ({})", axis.unit);
     match axis.title.strip_suffix(&unit) {
@@ -86,10 +98,34 @@ fn names(axis: &PlotAxis) -> &str {
     }
 }
 
-/// Whether `column` stands on `axis`.
-fn holds(axis: &PlotAxis, column: &str) -> bool {
-    let names = names(axis);
-    names == column || names.split(", ").any(|name| name == column)
+/// The columns that stand on a side axis. Its title joins their names with `, `, which a name may hold too, so the
+/// title is taken apart into names that `columns` has, the longest first.
+fn held<'a>(axis: &PlotAxis, columns: &'a Columns) -> Vec<&'a str> {
+    let title = names(axis);
+    let mut starts = vec![0];
+    starts.extend(title.match_indices(", ").map(|(at, comma)| at + comma.len()));
+    // for each start from which the rest is names, the first of them; the last start first
+    let mut found: Vec<(usize, &str)> = Vec::new();
+    for &start in starts.iter().rev() {
+        let rest = title.get(start..).unwrap_or_default();
+        let fits = |name: &&str| match rest.strip_prefix(name) {
+            Some("") => true,
+            Some(after) if after.starts_with(", ") => {
+                let next = start + name.len() + 2;
+                found.iter().any(|(at, _)| *at == next)
+            }
+            _ => false,
+        };
+        let longest = columns.iter().map(|column| column.name.as_str()).filter(fits).max_by_key(|name| name.len());
+        found.extend(longest.map(|name| (start, name)));
+    }
+    let mut held = Vec::new();
+    let mut at = 0;
+    while let Some((_, name)) = found.iter().find(|(start, _)| *start == at) {
+        held.push(*name);
+        at += name.len() + 2;
+    }
+    held
 }
 
 /// `value` with its unit: `6 dB`, `2.5e-7 A`.
@@ -109,6 +145,9 @@ struct Draw<'a> {
     painter: Painter,
     area: Rect,
     columns: &'a Columns,
+    /// The names of the columns at the left and at the right.
+    left: Vec<&'a str>,
+    right: Vec<&'a str>,
     ink: Color32,
     tokens: &'a Tokens,
 }
@@ -127,14 +166,14 @@ impl Draw<'_> {
 
     fn column(&self, plot: &Plot, limit: &ColumnLimit) {
         let mut stands = Vec::new();
-        if holds(&plot.left, limit.column()) {
+        if self.left.contains(&limit.column()) {
             stands.push(Stands::Left(&plot.left));
         }
-        if let Some(right) = plot.right.as_ref().filter(|right| holds(right, limit.column())) {
+        if let Some(right) = plot.right.as_ref().filter(|_| self.right.contains(&limit.column())) {
             stands.push(Stands::Right(right));
         }
-        // where the rows lie across, the bottom axis has no title and holds no column
-        if !plot.bottom.title.is_empty() && holds(&plot.bottom, limit.column()) {
+        // where the rows lie across, the bottom axis has no title; else it is of one column
+        if !plot.bottom.title.is_empty() && names(&plot.bottom) == limit.column() {
             stands.push(Stands::Across(&plot.bottom));
         }
         for stand in stands {
@@ -154,7 +193,11 @@ impl Draw<'_> {
         let Some(along) = axis.values.px(value * factor) else {
             return;
         };
-        let several = names(axis) != column;
+        let several = match stand {
+            Stands::Left(_) => self.left.len() > 1,
+            Stands::Right(_) => self.right.len() > 1,
+            Stands::Across(_) => false,
+        };
         let name = if several {
             format!("{} ", sw_panels::shown_name(column))
         } else {
@@ -199,6 +242,8 @@ impl Draw<'_> {
             End::Upper => {
                 if let [from, to] = points {
                     self.painter.line_segment([*from, *to], self.stroke());
+                } else {
+                    self.painter.add(Shape::line(points.to_vec(), self.stroke()));
                 }
             }
             End::Lower => {
@@ -255,11 +300,11 @@ impl Draw<'_> {
 
     fn mask(&self, plot: &Plot, mask: &Mask) {
         let (across, column) = mask.columns();
-        if plot.bottom.title.is_empty() || !holds(&plot.bottom, across) {
+        if plot.bottom.title.is_empty() || names(&plot.bottom) != across {
             return;
         }
-        let left = holds(&plot.left, column).then_some((&plot.left, true));
-        let right = plot.right.as_ref().filter(|right| holds(right, column)).map(|right| (right, false));
+        let left = self.left.contains(&column).then_some((&plot.left, true));
+        let right = plot.right.as_ref().filter(|_| self.right.contains(&column)).map(|right| (right, false));
         let Some((_, across_factor)) = self.unit(across, &plot.bottom) else {
             return;
         };
@@ -270,48 +315,30 @@ impl Draw<'_> {
             for (end, points) in [(End::Lower, mask.lower()), (End::Upper, mask.upper())] {
                 let factors = (across_factor, up_factor);
                 let edge = Edge { across: &plot.bottom.values, up: &axis.values, factors, points };
-                self.edge(&edge, (end, at_left), &plot.bottom, axis);
+                self.edge(edge.run(), (end, at_left), axis);
             }
         }
     }
 
-    fn edge(&self, edge: &Edge<'_>, (end, at_left): (End, bool), bottom: &PlotAxis, axis: &PlotAxis) {
-        let (width, height) = (bottom.values.len_px, axis.values.len_px);
+    fn edge(&self, run: Run, (end, at_left): (End, bool), axis: &PlotAxis) {
+        let label = format!("mask {}", end.short());
         let mut first = None;
-        let (mut below, mut above, mut drawn) = (false, false, false);
-        for pair in edge.points.windows(2).take(MASK_POINTS_MAX) {
-            let [from, to] = pair else { continue };
-            let (Some(from), Some(to)) = (edge.place(*from), edge.place(*to)) else {
-                continue;
-            };
-            let Some([from, to]) = clipped([from, to], (width, height)) else {
-                // beside the range across is no sign of being above or below it
-                let inside = from.0.max(to.0) >= 0.0 && from.0.min(to.0) <= width;
-                below |= inside && from.1 < 0.0;
-                above |= inside && from.1 > height;
-                continue;
-            };
-            let on_screen = |(x, y): (f64, f64)| {
-                #[expect(clippy::cast_possible_truncation, reason = "clipped to the plot")]
+        for path in &run.paths {
+            let on_screen = |&(x, y): &(f64, f64)| {
+                #[expect(clippy::cast_possible_truncation, reason = "within the plot")]
                 let place = pos2(self.area.left() + x as f32, self.area.bottom() - y as f32);
                 place
             };
-            let ends = [on_screen(from), on_screen(to)];
-            self.line(&ends, end);
-            first.get_or_insert(ends[0]);
-            drawn = true;
+            let points: Vec<_> = path.iter().map(on_screen).collect();
+            self.line(&points, end);
+            first = first.or(points.first().copied());
         }
-        let label = format!("mask {}", end.short());
-        match first {
-            Some(at) => {
-                let align = if end == End::Upper { Align2::LEFT_BOTTOM } else { Align2::LEFT_TOP };
-                self.label(at, align, &label);
-            }
-            None if !drawn && below != above => {
-                let stand = if at_left { Stands::Left(axis) } else { Stands::Right(axis) };
-                self.arrow(stand, (end, below), &label);
-            }
-            None => {}
+        if let Some(at) = first {
+            let align = if end == End::Upper { Align2::LEFT_BOTTOM } else { Align2::LEFT_TOP };
+            self.label(at, align, &label);
+        } else if run.below != run.above {
+            let stand = if at_left { Stands::Left(axis) } else { Stands::Right(axis) };
+            self.arrow(stand, (end, run.below), &label);
         }
     }
 }
@@ -325,20 +352,108 @@ struct Edge<'a> {
     points: &'a [(f64, f64)],
 }
 
+/// The parts of a line of a mask that are seen, in points from the low ends of the axes, and on which side of the range
+/// shown the rest lies.
+#[derive(Default)]
+struct Run {
+    paths: Vec<Vec<(f64, f64)>>,
+    below: bool,
+    above: bool,
+}
+
 impl Edge<'_> {
-    /// Where a point is, in points from the low ends of the axes; `None` where an axis has no place for it.
-    fn place(&self, (x, y): (f64, f64)) -> Option<(f64, f64)> {
-        let place = (self.across.px(x * self.factors.0)?, self.up.px(y * self.factors.1)?);
-        (place.0.is_finite() && place.1.is_finite()).then_some(place)
+    fn run(&self) -> Run {
+        let across = (self.across.range.lo, self.across.range.hi);
+        let up = (self.up.range.lo, self.up.range.hi);
+        let every = (f64::NEG_INFINITY, f64::INFINITY);
+        let mut run = Run::default();
+        // the end of the last piece in values, where the next one goes on
+        let mut last = None;
+        for pair in self.near(across).windows(2) {
+            let [from, to] = pair else { continue };
+            if let Some(seen) = clipped([*from, *to], (across, up)) {
+                if last != Some(seen[0]) {
+                    run.paths.push(Vec::new());
+                }
+                last = Some(seen[1]);
+                if let Some(path) = run.paths.last_mut() {
+                    self.pieces(seen, path);
+                }
+            } else if let Some([(_, a), (_, b)]) = clipped([*from, *to], (across, every)) {
+                let has_place = self.up.share(a.max(b)).is_some();
+                run.below |= has_place && a.max(b) < up.0;
+                run.above |= a.min(b) > up.1;
+            }
+        }
+        run
+    }
+
+    /// The points in the range `across` shows and one beyond each end, in the units of the axes; thinned if many.
+    fn near(&self, across: (f64, f64)) -> Vec<(f64, f64)> {
+        let (fx, fy) = self.factors;
+        let from = self.points.partition_point(|point| point.0 * fx < across.0).saturating_sub(1);
+        let to = self.points.partition_point(|point| point.0 * fx <= across.1).saturating_add(1);
+        let near = self.points.get(from..to.min(self.points.len())).unwrap_or_default();
+        let scaled = near.iter().map(|point| (point.0 * fx, point.1 * fy));
+        if near.len() <= MASK_THIN_ABOVE {
+            return scaled.collect();
+        }
+        self.thinned(&scaled.collect::<Vec<_>>())
+    }
+
+    /// The first, lowest, highest and last point of each column of pixels, in their order.
+    fn thinned(&self, points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+        let column = |point: &(f64, f64)| self.across.px(point.0).map(f64::floor);
+        let mut kept = Vec::new();
+        for of_one in points.chunk_by(|a, b| column(a) == column(b)) {
+            let by_height = |a: &(usize, &(f64, f64)), b: &(usize, &(f64, f64))| a.1.1.total_cmp(&b.1.1);
+            let lowest = of_one.iter().enumerate().min_by(by_height).map_or(0, |(at, _)| at);
+            let highest = of_one.iter().enumerate().max_by(by_height).map_or(0, |(at, _)| at);
+            let mut places = [0, lowest, highest, of_one.len().saturating_sub(1)];
+            places.sort_unstable();
+            for (at, place) in places.iter().enumerate() {
+                if at == 0 || places.get(at - 1) != Some(place) {
+                    kept.extend(of_one.get(*place));
+                }
+            }
+        }
+        kept
+    }
+
+    /// Adds to `path` the places of a segment that is within both ranges. It is straight in values, as the check takes
+    /// it, so on a log axis it is cut into pieces.
+    fn pieces(&self, [from, to]: [(f64, f64); 2], path: &mut Vec<(f64, f64)>) {
+        let (Some(start), Some(end)) = (self.across.px(from.0), self.across.px(to.0)) else {
+            return;
+        };
+        let straight = self.across.scale == Scale::Linear && self.up.scale == Scale::Linear;
+        let count = if straight { 1.0 } else { ((end - start).abs() / PIECE).ceil().clamp(1.0, PIECES_MAX) };
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "1 to PIECES_MAX")]
+        let count = count as u32;
+        let first = u32::from(!path.is_empty());
+        for step in first..=count {
+            let share = f64::from(step) / f64::from(count);
+            let (x, share) = match step {
+                0 => (from.0, 0.0),
+                _ if step == count => (to.0, 1.0),
+                _ => {
+                    let x = self.across.value(start + (end - start) * share);
+                    let along = (x - from.0) / (to.0 - from.0);
+                    (x, if along.is_finite() { along } else { share })
+                }
+            };
+            let y = from.1 + (to.1 - from.1) * share;
+            path.extend(self.across.px(x).zip(self.up.px(y)));
+        }
     }
 }
 
-/// The part of the segment `ends` within 0 to `size`, `None` where it has none.
-fn clipped(ends: [(f64, f64); 2], (width, height): (f64, f64)) -> Option<[(f64, f64); 2]> {
+/// The part of the segment `ends` within the two ranges, `None` where it has none. An end within them stays as it is.
+fn clipped(ends: [(f64, f64); 2], (across, up): ((f64, f64), (f64, f64))) -> Option<[(f64, f64); 2]> {
     let [(x0, y0), (x1, y1)] = ends;
     let (dx, dy) = (x1 - x0, y1 - y0);
     let (mut from, mut to) = (0.0_f64, 1.0_f64);
-    for (rate, room) in [(-dx, x0), (dx, width - x0), (-dy, y0), (dy, height - y0)] {
+    for (rate, room) in [(-dx, x0 - across.0), (dx, across.1 - x0), (-dy, y0 - up.0), (dy, up.1 - y0)] {
         if rate == 0.0 {
             if room < 0.0 {
                 return None;
@@ -349,7 +464,16 @@ fn clipped(ends: [(f64, f64); 2], (width, height): (f64, f64)) -> Option<[(f64, 
             to = to.min(room / rate);
         }
     }
-    (from <= to).then(|| [(x0 + from * dx, y0 + from * dy), (x0 + to * dx, y0 + to * dy)])
+    // rounding must not take a cut end out of the ranges: a log axis has no place below its low end at 0
+    let at = |share: f64| {
+        let point = match share {
+            _ if share <= 0.0 => (x0, y0),
+            _ if share >= 1.0 => (x1, y1),
+            _ => (x0 + share * dx, y0 + share * dy),
+        };
+        (point.0.clamp(across.0, across.1), point.1.clamp(up.0, up.1))
+    };
+    (from <= to).then(|| [at(from), at(to)])
 }
 
 /// What one check of a table found.
@@ -386,54 +510,69 @@ fn failed(error: ViewError) -> String {
     sw_panels::shown(&text)
 }
 
-/// Checks `limits` against `table`; it waits for a disk. One more read for each side that has rows outside says which.
-fn check(table: &dyn TableSource, limits: &Limits) -> Result<Found, String> {
-    let outside = limits.outside(table).map_err(failed)?;
-    let mut why = Why::new();
-    if !outside.outside.is_empty() {
-        let out = |index: usize| outside.found.get(index).is_some_and(|found| found.outside.get() > 0);
-        for (_, limit) in limits.columns.iter().enumerate().take(LIMITS_MAX).filter(|(at, _)| out(*at)) {
-            column_why(table, limit, &mut why)?;
-        }
-        let masks = limits.masks.iter().enumerate().take(LIMITS_MAX);
-        for (_, mask) in masks.filter(|(at, _)| out(limits.columns.len() + at)) {
-            mask_why(table, mask, &mut why)?;
-        }
-    }
-    Ok(Found { outside, why })
+/// One side of one limit or mask: the words for a row outside it, and that side as limits of its own.
+struct OneSide {
+    words: String,
+    limits: Limits,
 }
 
-/// Adds the rows below and above `limit`. Each side is checked as a limit of its own, so the rules are those of
-/// [Limits::outside].
-fn column_why(table: &dyn TableSource, limit: &ColumnLimit, why: &mut Why) -> Result<(), String> {
+/// Each side of each limit, the columns first and then the masks, the order of [Outside::found].
+fn sides(table: &dyn TableSource, limits: &Limits) -> Result<Vec<OneSide>, String> {
     let columns = table.columns();
-    let column = columns.find(limit.column()).and_then(|at| columns.get(at));
-    let unit = column.map_err(|error| failed(error.into()))?.unit.clone();
-    let name = sw_panels::shown_name(limit.column());
-    for (end, lower, upper) in [(End::Lower, limit.lower(), None), (End::Upper, None, limit.upper())] {
-        let Some(value) = lower.or(upper) else { continue };
-        let one = ColumnLimit::new(limit.column(), lower, upper).map_err(failed)?;
-        let one = Limits { columns: vec![one], masks: Vec::new() };
-        let rows = one.outside(table).map_err(failed)?.outside;
-        why.push((format!("{name} {} {}", end.outside(), amount(value, &unit)), rows));
+    let mut sides = Vec::new();
+    for limit in &limits.columns {
+        let column = columns.find(limit.column()).and_then(|at| columns.get(at));
+        let unit = column.map_err(|error| failed(error.into()))?.unit.clone();
+        let name = sw_panels::shown_name(limit.column());
+        for (end, lower, upper) in [(End::Lower, limit.lower(), None), (End::Upper, None, limit.upper())] {
+            let Some(value) = lower.or(upper) else { continue };
+            let one = ColumnLimit::new(limit.column(), lower, upper).map_err(failed)?;
+            let words = format!("{name} {} {}", end.outside(), amount(value, &unit));
+            sides.push(OneSide { words, limits: Limits { columns: vec![one], masks: Vec::new() } });
+        }
     }
-    Ok(())
+    for mask in &limits.masks {
+        let (across, column) = mask.columns();
+        let name = sw_panels::shown_name(column);
+        for (end, lower, upper) in [(End::Lower, mask.lower(), &[][..]), (End::Upper, &[][..], mask.upper())] {
+            if lower.is_empty() && upper.is_empty() {
+                continue;
+            }
+            let one = Mask::new(across, column, lower.to_vec(), upper.to_vec()).map_err(failed)?;
+            let words = format!("{name} {} the mask", end.outside());
+            sides.push(OneSide { words, limits: Limits { columns: Vec::new(), masks: vec![one] } });
+        }
+    }
+    Ok(sides)
 }
 
-/// [column_why] for the two lines of a mask.
-fn mask_why(table: &dyn TableSource, mask: &Mask, why: &mut Why) -> Result<(), String> {
-    let (across, column) = mask.columns();
-    let name = sw_panels::shown_name(column);
-    for (end, lower, upper) in [(End::Lower, mask.lower(), &[][..]), (End::Upper, &[][..], mask.upper())] {
-        if lower.is_empty() && upper.is_empty() {
-            continue;
+/// Checks `limits` against `table`; it waits for a disk. One read counts every side of every limit as a limit of its
+/// own, so the rules are those of [Limits::outside]. Where several sides have rows outside, one more read each says
+/// which rows are whose.
+fn check(table: &dyn TableSource, limits: &Limits) -> Result<Found, String> {
+    let sides = sides(table, limits)?;
+    let all = Limits {
+        columns: sides.iter().flat_map(|side| side.limits.columns.iter().cloned()).collect(),
+        masks: sides.iter().flat_map(|side| side.limits.masks.iter().cloned()).collect(),
+    };
+    let outside = all.outside(table).map_err(failed)?;
+    let out: Vec<_> = sides
+        .into_iter()
+        .zip(&outside.found)
+        .filter(|(_, found)| found.outside.get() > 0)
+        .map(|(side, _)| side)
+        .take(LIMITS_MAX * 2)
+        .collect();
+    let why = match out.as_slice() {
+        [only] => vec![(only.words.clone(), outside.outside.clone())],
+        several => {
+            let rows = |side: &OneSide| -> Result<(String, RowSet), String> {
+                Ok((side.words.clone(), side.limits.outside(table).map_err(failed)?.outside))
+            };
+            several.iter().map(rows).collect::<Result<_, _>>()?
         }
-        let one = Mask::new(across, column, lower.to_vec(), upper.to_vec()).map_err(failed)?;
-        let one = Limits { columns: Vec::new(), masks: vec![one] };
-        let rows = one.outside(table).map_err(failed)?.outside;
-        why.push((format!("{name} {} the mask", end.outside()), rows));
-    }
-    Ok(())
+    };
+    Ok(Found { outside, why })
 }
 
 /// The limits of a table checked against its rows, and again as it grows.

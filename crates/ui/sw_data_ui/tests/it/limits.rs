@@ -7,7 +7,8 @@ use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{Cell, Column, Columns, Conditions, DatasetError, MemoryTable, Page, Role, RowCount, RowIndex};
 use eventfull_dataset::{ColumnIndex, TableSource};
 use eventfull_dataset_view::{
-    Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Limits, Mask, Plot, PlotData, PlotSpec, Scale, Side, Size, Table, ValueRange,
+    Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Limits, Mask, Plot, PlotData, PlotSpec, Scale, Side, Size, Table,
+    ValueRange,
 };
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
@@ -82,6 +83,7 @@ impl Drawing {
             Shape::Vec(shapes) => shapes.iter().for_each(|shape| self.add(shape)),
             Shape::Text(text) => self.texts.push((text.galley.text().to_owned(), text.pos)),
             Shape::LineSegment { points, .. } => self.lines.push(*points),
+            Shape::Path(path) => self.lines.extend(path.points.windows(2).map(|two| [two[0], two[1]])),
             _ => {}
         }
     }
@@ -202,6 +204,65 @@ fn a_mask_is_drawn_as_its_edges_over_its_across_column_alone() {
     drawing.text("mask max");
     let drawing = drawn(&spec(), mask("phase"));
     assert!(drawing.lines.is_empty() && drawing.texts.is_empty(), "{drawing:?}");
+}
+
+fn upper_mask(points: Vec<(f64, f64)>) -> Limits {
+    let mask = Mask::new("frequency", "gain", Vec::new(), points).expect("a mask");
+    Limits { columns: Vec::new(), masks: vec![mask] }
+}
+
+#[test]
+fn a_mask_is_straight_in_values_on_a_log_axis_and_starts_where_the_axis_does() {
+    let mut log = spec();
+    log.bottom = look(Scale::Log, 1.0, 100.0);
+    let drawing = drawn(&log, upper_mask(vec![(0.0, 0.0), (100.0, 10.0)]));
+    let middle = area().center().x;
+    let near = drawing.lines.iter().flatten().find(|point| (point.x - middle).abs() < 4.0);
+    let at = near.unwrap_or_else(|| panic!("no point near 10 Hz: {:?}", drawing.lines));
+    // at 10 Hz the mask allows 1 dB, and a straight line on the screen would stand near 5 dB
+    assert!((at.y - height(1.0, 10.0)).abs() < 3.0, "{at:?}");
+}
+
+#[test]
+fn a_lower_mask_of_many_close_points_is_dashed() {
+    let points: Vec<_> = (0..=1_000).map(|at| (f64::from(at) / 10.0, 4.0)).collect();
+    let mask = Mask::new("frequency", "gain", points, Vec::new()).expect("a mask");
+    let drawing = drawn(&spec(), Limits { columns: Vec::new(), masks: vec![mask] });
+    let y = height(4.0, 10.0);
+    let at_y = drawing.lines.iter().filter(|[a, _]| (a.y - y).abs() < 0.5);
+    let covered: f32 = at_y.map(|[a, b]| (b.x - a.x).abs()).sum();
+    assert!(covered > 300.0 && covered < 650.0, "dashes and gaps over 800 points: {covered}");
+}
+
+#[test]
+fn a_column_whose_name_holds_a_comma_is_found_on_its_axis() {
+    let source = numbers(&[("t", "s"), ("Vout, load", "V"), ("load", "V")], &[&[0.0, 1.0, 1.0], &[1.0, 2.0, 2.0]]);
+    let spec = PlotSpec {
+        across: Across::Column("t".to_owned()),
+        curves: vec![curve("Vout, load", Side::Left)],
+        left: look(Scale::Linear, 0.0, 4.0),
+        ..PlotSpec::default()
+    };
+    let columns = source.columns().clone();
+    let drawing = drawn_as(&source, &spec, column("Vout, load", None, Some(2.0)), columns.clone());
+    drawing.text("max 2 V");
+    let drawing = drawn_as(&source, &spec, column("load", None, Some(2.0)), columns);
+    assert!(drawing.lines.is_empty(), "`load` is on no axis: {drawing:?}");
+}
+
+#[test]
+fn a_plot_says_that_it_draws_the_first_limits_alone() {
+    let many = (0..65).map(|_| ColumnLimit::new("gain", None, Some(6.0)).expect("a limit")).collect();
+    let drawing = drawn(&spec(), Limits { columns: many, masks: Vec::new() });
+    drawing.text("only the first 64 limits are drawn");
+}
+
+#[test]
+fn rows_outside_different_sides_each_say_their_own() {
+    let h = checked(table("g", gains(&[7.0, 0.0, 3.0])).with_limits(column("gain", Some(1.0), Some(6.0))));
+    h.get_by_label("row 0: gain above 6 dB");
+    h.get_by_label("row 1: gain below 1 dB");
+    h.get_by_label("row 2: -");
 }
 
 /// A table that grows while it is open.
