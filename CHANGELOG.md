@@ -13,6 +13,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A stopped or broken update download goes on where it was, after a restart too (PLAT-48).
 - `updates.pause`, `resume` and `follow`; `updates.status` tells the newest release, a held one, speed and time left (PLAT-48).
 - `updates.download` starts the newest release's download before its planned time (PLAT-48).
+- Agents work in every open project: a call names its `project`, and the answer says which it was (AI-27).
+- The card of an agent's light lists the projects the agent worked in (AI-30).
+- A question about what all projects share, such as a device's name, is asked once per agent program (AI-3).
 - `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
 - `just web-publish` takes only a release signed with a release key (PLAT-6).
 - The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
@@ -36,6 +39,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script that waits for an approval says so in its state, naming the command (SCR-1).
 - A script check finds a call that no text has, such as `text.remove(0)` (SCR-1).
 - `sw_import_csv` guesses how a CSV file reads, previews it and reads it in columns; no window uses it yet (DATA-6).
+- `sw_import_csv` reads UTF-16 and Windows-1252; bytes that are no text are counted and shown (DATA-6).
+- `sw_import_csv` reads grouped digits, AM/PM times and Unix times, and finds columns of errors (DATA-6).
+- Each guess about a CSV file says how sure it is, and the other reading where two fit (DATA-6).
 - `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
 - A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
 - `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).
@@ -94,6 +100,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Agent and shell tiles belong to the app: closing or switching a project leaves them in place, running (AI-25).
+- An agent's light says "Connected to Scopewright" instead of naming one project (AI-30).
+- A call without `project` never moves to another project when its default closed: it is refused, naming those open (AI-27).
+- Grants and waiting calls belong to their project and end with it, not with an agent's move (AI-3).
 - Send a drawn area to an agent from its menu, or start one and it waits for the prompt (PLAT-79).
 - The drawing tools are one set in the window's bottom bar, no longer one per timeline (PLAT-79).
 - `capture.create_tracks` takes kind `Series` only with a period and channels; values with times are Points or State (SCR-1).
@@ -124,8 +134,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A switch to a kept release during an update's download takes effect at once, and no update undoes it (PLAT-48).
+- A save, recording, decoder, script start or wait ends with its project, never going on in the next (AI-27).
+- An agent on another PC reads file names without their folders on this PC (AI-32).
+- Agents rename or pin a device, or set how all projects record an input, only after the person's yes (AI-3).
+- A click on an agent's link opens the project the link was made in, whichever is in front (AI-28).
 - The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
-- An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
+- An agent gets a drawn area with other agents' terminals blank, and nothing about them (PLAT-79).
 - The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
 - Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
 - An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).

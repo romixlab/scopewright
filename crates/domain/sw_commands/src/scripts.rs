@@ -15,6 +15,7 @@
 mod drafts;
 mod ending;
 mod listing;
+mod output;
 mod texts;
 
 pub use drafts::ScriptDraft;
@@ -28,15 +29,17 @@ pub(crate) use texts::project_changed;
 
 use crate::process::Process;
 use crate::state::Session;
+use crate::working::Program;
 use crate::{Commands, Served};
 use listing::{is_new, listed, trust, writer_of};
+use output::Reader;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use sw_actors::{Connection, Trust};
+use sw_actors::{Connection, ProjectKey, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId, SessionTime};
 use sw_script::{
-    Api, Checked, CleansUp, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, store,
+    Api, Checked, CleansUp, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, store,
 };
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
@@ -202,6 +205,8 @@ struct Read {
 struct Ready {
     /// The caller's when the run was asked for. The caller may attach to another one while the script is checked.
     session: Arc<Session>,
+    /// The project it held then.
+    project: ProjectKey,
     text: ScriptTextOwned,
     table: Table,
     trust: Trust,
@@ -239,7 +244,7 @@ impl<'a> ScriptsArea<'a> {
     /// The same without a language too: a project keeps its scripts in an app that runs none.
     async fn read(&self, cx: &CallContext) -> Result<Arc<Session>, Error> {
         texts::read_lists(self.process).await?;
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         texts::follow(self.process, &session);
         Ok(session)
     }
@@ -273,9 +278,8 @@ impl<'a> ScriptsArea<'a> {
         Ok(made)
     }
 
-    fn session(&self, cx: &CallContext) -> SessionId {
-        let connection = connection(cx);
-        self.process.with_sessions(|sessions| sessions.id_of(connection))
+    fn session(&self, cx: &CallContext) -> Result<SessionId, Error> {
+        self.process.session(cx).map(|session| session.id)
     }
 
     fn caller(&self, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
@@ -288,7 +292,7 @@ impl<'a> ScriptsArea<'a> {
 
     /// `run`, when it is one of the caller's session that the caller sees.
     fn run_of(&self, cx: &CallContext, run: ScriptRunId) -> Reply<ScriptRunId> {
-        let session = self.session(cx);
+        let session = self.session(cx)?;
         let seen = self.process.actors.seen_by(connection(cx));
         let is_here = self.process.scripts.runs.of(run).is_some_and(|of| of.session == session && seen.has(of.started_by));
         if is_here {
@@ -300,15 +304,23 @@ impl<'a> ScriptsArea<'a> {
 
     /// The commands there are for the caller, and what a check finds in `text` with them.
     async fn checked(&self, cx: &CallContext, language: &Arc<dyn Language>, text: &ScriptTextOwned) -> Result<(Table, Checked), Error> {
-        let commands = Commands { process: self.process.clone(), caller: connection(cx) };
+        let commands = Commands {
+            process: self.process.clone(),
+            caller: connection(cx),
+            project: None,
+        };
         let table = commands.script_api().table().await?;
-        checked(self.process, language, text, table).await
+        let checked = checked(self.process, language, text, table).await?;
+        // the project may have closed while its script was checked
+        self.process.session(cx)?;
+        Ok(checked)
     }
 
     /// The program `spec` names, checked, with what its starter lets it do.
     async fn ready(&self, cx: &CallContext, spec: &ScriptRunSpec) -> Reply<Ready> {
         let (language, settings) = self.language()?;
         let session = self.here(cx).await?;
+        let project = session.key();
         let Read { text, .. } = self.text(&session, spec.script)?;
         if text.info.revision != spec.revision {
             return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
@@ -323,7 +335,7 @@ impl<'a> ScriptsArea<'a> {
         }
         let seen = self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls))?;
         let trust = trust(settings.confirm, &checked.calls);
-        Ok(Ready { session, text, table, trust, language, settings, seen })
+        Ok(Ready { session, project, text, table, trust, language, settings, seen })
     }
 
     /// Whether the person who starts the script `text` saw what it does, `listed`; refuses while they did not. A list
@@ -378,8 +390,8 @@ impl<'a> ScriptsArea<'a> {
         Ok(())
     }
 
-    /// Joins the script `name` as an actor of its own on `session`, for the caller of `cx`.
-    fn join(&self, cx: &CallContext, session: SessionId, (name, trust): (&str, Trust)) -> Result<(ScriptConnection, ActorId), Error> {
+    /// Joins the script `name` as an actor of its own that works in `project`, for the caller of `cx`.
+    fn join(&self, cx: &CallContext, project: ProjectKey, (name, trust): (&str, Trust)) -> Result<(ScriptConnection, ActorId), Error> {
         let of = connection(cx);
         let taken = self.process.actors.connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
@@ -389,11 +401,12 @@ impl<'a> ScriptsArea<'a> {
         let now = self.process.clock.now();
         let joined = self.process.actors.join_script(connection, of, (name, trust), now);
         let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
-        let commands = Commands { process: self.process.clone(), caller: connection };
+        let commands = Commands { process: self.process.clone(), caller: connection, project: None };
         let held = ScriptConnection(commands);
         locked(&self.process.seats).take_as(connection, seat);
-        let bound = self.process.with_sessions(|sessions| sessions.bind(connection, session, false));
-        bound.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
+        let project = self.process.open_project(project.session).filter(|(open, _)| *open == project);
+        let (project, _) = project.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
+        locked(&self.process.works).join_script((connection, Program::Actor(actor)), of, project);
         Ok((held, actor))
     }
 }
@@ -471,7 +484,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
         let session = ready.session;
-        let (held, actor) = self.join(cx, session.id, (actor_name(&ready.text.info.name), ready.trust))?;
+        let (held, actor) = self.join(cx, ready.project, (actor_name(&ready.text.info.name), ready.trust))?;
         let new = NewRun {
             of: RunOf {
                 session: session.id,
@@ -511,7 +524,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
 
     async fn runs(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX>> {
         let seen = self.process.actors.seen_by(connection(cx));
-        let mut runs = self.process.scripts.runs.list(self.session(cx)).into_inner();
+        let mut runs = self.process.scripts.runs.list(self.session(cx)?).into_inner();
         runs.retain(|run| seen.has(run.started_by));
         Ok(MaxLen::new(runs).expect("no more than were listed"))
     }
@@ -533,7 +546,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
 
     async fn output(&self, cx: &CallContext, run: ScriptRunId, from: Index<Line, u32>, limit: u16) -> Reply<OutputPageOwned> {
         let run = self.run_of(cx, run)?;
-        self.process.scripts.runs.output(run, from, limit).ok_or(CallError::Api(ScriptsError::UnknownRun))
+        let page = self.process.scripts.runs.output(run, from, limit);
+        page.map(|page| Reader::to(self.process, cx).page(page))
+            .ok_or(CallError::Api(ScriptsError::UnknownRun))
     }
 
     async fn follow(
@@ -542,27 +557,21 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         run: ScriptRunId,
     ) -> Result<Result<((), ItemStream<ScriptRunEventOwned>), ScriptsError>, Error> {
         let followed = self.run_of(cx, run).ok().and_then(|run| self.process.scripts.runs.follow(run));
-        Ok(followed.map(|follow| ((), events(follow))).ok_or(ScriptsError::UnknownRun))
+        Ok(followed
+            .map(|follow| ((), Reader::to(self.process, cx).events(follow)))
+            .ok_or(ScriptsError::UnknownRun))
     }
 
     async fn leave_on(&self, cx: &CallContext, path: MaxLen<String, PATH_MAX>) -> Reply<()> {
         if self.caller(cx)?.kind != ActorKind::Person {
             return Err(Error::denied("only the person says that something may stay on").into());
         }
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         if self.process.scripts.runs.leave_on(session.id, &path) {
             session.note(ChangeKind::Scripts);
         }
         Ok(())
     }
-}
-
-/// The events of `follow` as a stream.
-fn events(follow: Follow) -> ItemStream<ScriptRunEventOwned> {
-    Box::pin(futures_lite::stream::unfold(follow, |mut follow| async move {
-        let event = follow.next().await?;
-        Some((Ok(event), follow))
-    }))
 }
 
 fn known(is_known: bool) -> Reply<()> {

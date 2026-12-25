@@ -14,7 +14,7 @@ const NO_PROJECT: &str = "Open or record a project first: a comment is saved in 
 /// What can be done with a drawing in the project `session`: with its picture or the reason there is none, while the
 /// person writes a comment in the project `writing` or none.
 pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, writing): (Result<(), String>, Option<SessionId>)) -> Offer {
-    let agents = commands.agents_in(session);
+    let agents = commands.agents_here();
     let agents = if agents.is_empty() {
         can_start().map(|()| agents)
     } else {

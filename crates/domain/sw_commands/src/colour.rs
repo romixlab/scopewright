@@ -33,8 +33,8 @@ pub(crate) fn default_colour(used: &[Index<Entry, u8>]) -> Index<Entry, u8> {
         .unwrap_or(Index::new(0))
 }
 
-/// Gives session `id` colour `index`, refused past [`PROJECT_COLOURS_MAX`] or for no such session. An agent in a tile
-/// colours its tile's project alone.
+/// Gives session `id` colour `index`, refused past [`PROJECT_COLOURS_MAX`] or for no such session. An agent or a
+/// script colours the project of the call alone.
 pub(crate) fn set_colour(process: &Process, cx: &CallContext, (id, index): (SessionId, Index<Entry, u8>)) -> Reply<()> {
     opening::own_alone(process, cx, id)?;
     if index.get() >= PROJECT_COLOURS_MAX.get() {

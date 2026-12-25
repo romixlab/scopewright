@@ -6,14 +6,27 @@ summary: A CSV file becomes a table. How to read it is guessed with reasons, sho
 code:
   - crates/domain/sw_import_csv/src
 tests:
-  - crates/domain/sw_import_csv/tests/it/main.rs
+  - crates/domain/sw_import_csv/tests/it
+  - fuzz/fuzz_targets/csv.rs
 related: [FILE-1, DATA-2]
 ---
 
 `sw_import_csv` takes bytes in pieces of any size and gives columns of numbers, dates and text, so the import can run in a
 process that has no files.
 
-- Done: a guess of separator, decimal comma, comments, head, units, and each column's kind and role, with a reason each.
+- Done: a guess of encoding, separator, quote, decimal sign, grouped digits, comments, head, units, and each column's kind
+  and role. Each says why, how sure it is, and the other reading where two fit: `"1,234" is 1234 with a comma between
+  thousands`.
+- Done: UTF-8, UTF-16 in both byte orders and Windows-1252. A byte that is no text becomes U+FFFD, and the report counts it.
+- Done: digits grouped by a comma, a point, an apostrophe or a space, thin ones too. Digits grouped other than by three
+  are refused.
+- Done: a column of errors, `Vout_err` or `±`, belongs to the values it names or stands beside. Negative numbers or
+  another unit speak against it.
+- Done: dates with a clock of 12 or 24 hours, and seconds or milliseconds since 1970 where the column's name says time.
+  A date without a zone stays without one unless a person names the clock; the report counts them.
 - Done: a preview under corrected choices, marking each cell that does not fit its column.
-- Done: a report of missing cells, of refused ones with their line, and of short and long rows. Lines and columns are bounded.
-- Left: UTF-16 and Windows-1252, which are refused by name; a fuzz target; the import window and its job.
+- Done: a report of missing cells, of refused ones with their line, and of short and long rows.
+- Done: bounded memory. A line has at most 1 MiB, a table 4096 columns, a sample 1 MiB, a block of rows 262144 cells.
+  How a file is cut into pieces never changes what is read. The fuzz target `csv` looks for both.
+- Left: a file whose rows are far shorter than its head becomes a table far larger than the file, so the import job has
+  to watch the disk; the import window and its job.

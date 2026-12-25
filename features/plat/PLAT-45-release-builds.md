@@ -2,7 +2,7 @@
 id: PLAT-45
 title: Release builds
 status: done
-summary: A tag `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (beta) on a passed `next` builds the packages in `.github/workflows/release.yml`.
+summary: A tag `vX.Y.Z` on a commit with passed CI, or `vX.Y.Z-beta.N` with none needed, builds the packages in `.github/workflows/release.yml`.
 code:
   - crates/product/sw_launch
 ---

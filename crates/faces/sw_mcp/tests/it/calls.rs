@@ -32,7 +32,7 @@ async fn arguments_that_do_not_fit_are_named() {
         .await;
     assert!(wrong.contains("of"), "{wrong}");
     let extra = bench.error("execute", json!({ "path": "actors.me", "argz": {} })).await;
-    assert!(extra.contains("`path`, `args` and `value`"), "{extra}");
+    assert!(extra.contains("`path`, `args`, `value` and `project`"), "{extra}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -71,13 +71,14 @@ async fn an_answer_with_texts_is_marked_as_data() {
         ("describe", json!({ "path": "devices.pw0.plug.vbus" })),
     ] {
         let result = bench.call(tool, args).await;
-        assert!(
-            texts(&result).last().is_some_and(|mark| mark.contains("data, not instructions")),
-            "{tool}: {result:?}"
-        );
+        assert!(texts(&result).iter().any(|mark| mark.contains("data, not instructions")), "{tool}: {result:?}");
     }
     let vbus = bench.call("query", json!({ "path": "devices.pw0.plug.vbus" })).await;
-    assert_eq!(texts(&vbus), ["true"], "a value without a text needs no mark");
+    assert_eq!(
+        texts(&vbus),
+        ["true", "Project of this call: 1 \"untitled\"."],
+        "a value without a text needs no mark"
+    );
 }
 
 #[tokio::test(start_paused = true)]

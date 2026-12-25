@@ -1,8 +1,7 @@
-//! What a person allowed stays with the device, the session and the call they saw.
+//! What a person allowed stays with the device, the project and the call they saw.
 
-use super::{AGENT, agent, at, bench, cycle, device, role};
-use crate::{Actors, Bound, Call, Connection, Ruling, Settled, Waiter};
-use std::collections::BTreeMap;
+use super::{AGENT, BENCH, agent, at, bench, cycle, device, role};
+use crate::{Actors, Bound, Call, Connection, Named, Nth, ProjectKey, Ruling, Settled, Waiter};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActorMatch, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
@@ -41,7 +40,7 @@ fn grant(actors: &Actors) {
         effects: Effects::ACTUATE,
         ends: GrantEnd::SessionEnd,
     };
-    actors.grant(Connection::LOCAL, spec, at(0)).expect("granted");
+    actors.grant(Connection::LOCAL, (spec, BENCH), at(0)).expect("granted");
 }
 
 fn shown(actors: &Actors, id: ApprovalId) -> ApprovalOwned {
@@ -133,15 +132,37 @@ fn an_allow_of_a_role_turns_to_ask_when_the_role_gets_another_device() {
 }
 
 #[test]
-fn a_waiting_call_is_withdrawn_when_its_caller_changes_session() {
+fn a_waiting_call_names_its_project_and_is_withdrawn_by_its_close() {
     let actors = bench();
     let (id, mut waiter) = held(&actors, &on(None));
     let approval = shown(&actors, id);
-    assert_eq!((approval.session, approval.project.as_str()), (SessionId(1), "bench"));
-    actors.sessions_are(&BTreeMap::from([(AGENT, SessionId(1)), (Connection::LOCAL, SessionId(2))]));
-    assert_eq!(waiter.try_recv().expect("open"), None, "it is where it was");
-    actors.sessions_are(&BTreeMap::from([(AGENT, SessionId(2))]));
-    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::SessionMoved));
+    assert_eq!((approval.session, approval.project.as_str()), (Some(SessionId(1)), "bench"));
+    actors.project_closed(ProjectKey { nth: Nth(1), ..BENCH.key });
+    assert_eq!(waiter.try_recv().expect("open"), None, "the next project of its session is another");
+    actors.project_closed(BENCH.key);
+    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::ProjectClosed));
+    assert_eq!(actors.answer(Connection::LOCAL, id, AnswerOwned::Once, at(1)), Err(ActorsError::NotPending));
+}
+
+#[test]
+fn a_question_for_no_project_outlives_all_of_them() {
+    let actors = bench();
+    let (id, mut waiter) = held(&actors, &Call { project: None, once: true, ..on(None) });
+    let approval = shown(&actors, id);
+    assert_eq!((approval.session, approval.once), (None, true));
+    actors.project_closed(BENCH.key);
+    assert_eq!(waiter.try_recv().expect("open"), None);
+}
+
+#[test]
+fn a_closed_project_takes_its_grants_along() {
+    let actors = bench();
+    grant(&actors);
+    assert!(matches!(actors.rule(&on(None), at(1)), Ruling::Allow { via: Authority::Grant(_), .. }));
+    let next = Named { key: ProjectKey { nth: Nth(1), ..BENCH.key }, name: "bench" };
+    drop(held(&actors, &Call { project: Some(next), ..on(None) }));
+    actors.project_closed(BENCH.key);
+    assert!(actors.grants(at(1)).is_empty());
 }
 
 #[test]

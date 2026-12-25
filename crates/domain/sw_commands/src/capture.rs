@@ -1,6 +1,7 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
 use crate::process::Process;
+use crate::working::within;
 use crate::{asked, found};
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
@@ -12,6 +13,7 @@ use sw_capture_api::{
     WaitedOwned,
 };
 use sw_session_api::SessionError;
+use sw_session_host::calls::connection;
 use sw_track_reads as read;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -46,7 +48,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn state(&self, cx: &CallContext) -> Reply<CaptureState> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         Ok(match session.tapes().recording() {
             Some((at, since)) => CaptureState::Recording { at, since },
             None => CaptureState::Idle,
@@ -54,43 +56,43 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn recorded(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let recorded = MaxLen::new(crate::record::recorded(&session));
         Ok(recorded.expect("a session records at most RECORD_SOURCES_MAX sources: a record of more is refused"))
     }
 
     async fn tracks(&self, cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         read::tracks(&*session, &filter, after, limit)
     }
 
     async fn find(&self, cx: &CallContext, sought: SoughtOwned) -> Reply<FoundOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         found::found(self.process, &session, &sought)
     }
 
     async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         read::summary(&*session, track, range)
     }
 
     async fn items(&self, cx: &CallContext, query: ItemQueryOwned) -> Reply<ItemPageOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         read::page(&*session, &query)
     }
 
     async fn item(&self, cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         read::item(&*session, item)
     }
 
     async fn value_at(&self, cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         read::value_at(&*session, track, at)
     }
 
     async fn measure(&self, cx: &CallContext, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         read::measure(&*session, track, range, measure)
     }
 
@@ -100,9 +102,9 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         tracks: MaxLen<Vec<TrackRef>, LIVE_TRACKS_MAX>,
         every: Millis<u32>,
     ) -> Result<Result<((), ItemStream<TrackTick>), CaptureError>, Error> {
-        let session = self.process.session(cx);
-        match read::live(&session, &tracks, every) {
-            Ok(ticks) => Ok(Ok(((), ticks))),
+        let of = self.process.fixed(cx)?;
+        match read::live(&of.1, &tracks, every) {
+            Ok(ticks) => Ok(Ok(((), self.process.items_of(connection(cx), &of, ticks)))),
             Err(error) => error.into_api().map(Err),
         }
     }
@@ -116,7 +118,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn fields(&self, cx: &CallContext, track: TrackRef) -> Reply<MaxLen<Vec<FieldInfoOwned>, EVENT_FIELDS_MAX>> {
-        let fields = sw_jobs::fields::of(&*self.process.session(cx), track).map_err(|error| match error {
+        let fields = sw_jobs::fields::of(&*self.process.session(cx)?, track).map_err(|error| match error {
             CallError::Api(SessionError::Lookup { lookup }) => CallError::Api(CaptureError::Lookup { lookup }),
             CallError::Api(_) => CallError::Api(CaptureError::NotEvents),
             CallError::Common(error) => CallError::Common(error),
@@ -149,7 +151,8 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn wait_item(&self, cx: &CallContext, wait: WaitSpecOwned) -> Reply<WaitedOwned> {
-        sw_track_reads::wait_item(self.process.session(cx), &wait).await
+        let of = self.process.fixed(cx)?;
+        within(&of, sw_track_reads::wait_item(Arc::clone(&of.1), &wait)).await
     }
 
     async fn questions(&self, _cx: &CallContext) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
@@ -157,8 +160,8 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn ask(&self, cx: &CallContext, question: JsonTextOwned) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
-        let session = self.process.session(cx);
-        asked::ask(self.process, &session, &question).await
+        let of = self.process.fixed(cx)?;
+        within(&of, asked::ask(self.process, &of.1, &question)).await
     }
 
     async fn samples(
@@ -166,7 +169,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         cx: &CallContext,
         spec: SamplesSpec,
     ) -> Result<Result<((), ItemStream<SampleBlockOwned>), CaptureError>, Error> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         match read::samples(&*session, spec).await {
             Ok(blocks) => Ok(Ok(((), blocks))),
             Err(error) => error.into_api().map(Err),

@@ -1,11 +1,13 @@
 //! `actors`: who is connected, the policy, grants, approvals, the stop switch and the acts on the Who track.
 
 use crate::process::Process;
+use std::path::Path;
 use std::sync::Arc;
+use sw_actors::Named;
 use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
 use sw_api_types::{
-    ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned, PolicyOwned,
-    TimeRange,
+    ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned,
+    InstructionFileOwned, PolicyOwned, TimeRange,
 };
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
@@ -58,7 +60,11 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
 
     async fn grant(&self, cx: &CallContext, spec: GrantSpecOwned) -> Result<GrantId, CallError<ActorsError>> {
         let now = self.process.clock.now();
-        self.process.actors.grant(connection(cx), spec, now).map_err(CallError::Api)
+        // where the actor's calls go, not where the person looks
+        let project = self.process.project_of(spec.actor, cx).ok_or(CallError::Api(ActorsError::NoProject))?;
+        let name = project.info().name;
+        let named = Named { key: project.key(), name: name.as_str() };
+        self.process.actors.grant(connection(cx), (spec, named), now).map_err(CallError::Api)
     }
 
     async fn revoke(&self, cx: &CallContext, grant: GrantId) -> Result<(), CallError<ActorsError>> {
@@ -69,6 +75,9 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         let seen = self.process.actors.seen_by(connection(cx));
         let mut approvals = self.process.actors.approvals(filter, self.process.clock.now());
         approvals.retain(|approval| seen.has(approval.actor));
+        if crate::reaching::hides_paths(self.process, cx) {
+            approvals.iter_mut().for_each(without_places);
+        }
         Ok(first(approvals))
     }
 
@@ -98,6 +107,16 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         limit: u16,
     ) -> Result<MaxLen<Vec<ActViewOwned>, ACTS_MAX>, CallError<ActorsError>> {
         let limit = usize::from(limit).min(ACTS_MAX);
-        Ok(first(self.process.session(cx).tapes().acts(range, actor, limit)))
+        Ok(first(self.process.session(cx)?.tapes().acts(range, actor, limit)))
     }
+}
+
+/// Leaves of the files `approval` names their names alone, for a caller on another PC.
+fn without_places(approval: &mut ApprovalOwned) {
+    let named = |file: &InstructionFileOwned| {
+        let name = Path::new(file.0.as_str()).file_name().map(|name| name.to_string_lossy().into_owned());
+        InstructionFileOwned(MaxLen::new(name.unwrap_or_default()).unwrap_or_default())
+    };
+    let files = approval.instructions.iter().map(named).collect();
+    approval.instructions = MaxLen::new(files).expect("as many as there were");
 }

@@ -105,7 +105,7 @@ impl ScriptsArea<'_> {
         if !is_person {
             return Ok(());
         }
-        let session = self.session(cx);
+        let session = self.session(cx)?;
         let drafts = &self.process.scripts.drafts;
         for draft in drafts.unsaved(session) {
             let now = self.save_draft(cx, &draft).await.map_err(|why| {

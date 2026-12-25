@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(next(Err(HandOverError::Tell(TellError::Busy))), Next::Wait);
         assert_eq!(next(Err(HandOverError::Tell(TellError::Ended))), Next::Wait);
         assert_eq!(next(Err(HandOverError::Shell)), Next::Refused("a shell is no agent".to_owned()));
-        let elsewhere = "the agent works on another project".to_owned();
-        assert_eq!(next(Err(HandOverError::Elsewhere)), Next::Refused(elsewhere));
+        let none = "the area is of no project, and a link leads into one".to_owned();
+        assert_eq!(next(Err(HandOverError::NoProject)), Next::Refused(none));
     }
 }

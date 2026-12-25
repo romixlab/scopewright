@@ -2,9 +2,11 @@
 
 use exact_units::origins::UnixNanos;
 use exact_units::units::Row;
-use exact_units::{Count, Index};
+use exact_units::{Bytes, Count, Index};
 
-use crate::number::{date, is_missing, number};
+use crate::date::{Moment, date};
+use crate::encoding::Unfit;
+use crate::number::{is_missing, number};
 use crate::split::{Record, Splitter};
 use crate::{Choices, CsvError, Dialect, Kind, LineNumber, UtcOffset};
 
@@ -26,6 +28,9 @@ pub type CellCount = Count<FileCell, u64>;
 
 /// The most refused cells a [Report] names; it counts all.
 pub const REFUSED_KEPT_MAX: usize = 100;
+
+/// The most cells a [Block] of more than one row has. It bounds what rows shorter than their head can take.
+pub const BLOCK_CELLS_MAX: usize = 1 << 18;
 
 /// The cells of one column in a [Block].
 #[derive(Debug, Clone, PartialEq)]
@@ -50,16 +55,16 @@ impl Cells {
 
 impl Cells {
     /// Adds a cell read as this column's kind; one of another kind is missing.
-    fn push(&mut self, read: Read, text: &str) {
+    fn push(&mut self, read: &Read, text: &str) {
         match self {
-            Self::Numbers(numbers) => numbers.push(if let Read::Number(v) = read { v } else { f64::NAN }),
-            Self::Dates(dates) => dates.push(if let Read::Date(v) = read { Some(v) } else { None }),
+            Self::Numbers(numbers) => numbers.push(if let Read::Number(v) = read { *v } else { f64::NAN }),
+            Self::Dates(dates) => dates.push(if let Read::Date(v) = read { Some(v.at) } else { None }),
             Self::Texts(texts) => texts.push(matches!(read, Read::Text).then(|| text.to_owned())),
         }
     }
 }
 
-/// Rows in columns.
+/// Rows in columns, with [BLOCK_CELLS_MAX] cells at most where there are more rows than one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     /// The row of the table its first one is.
@@ -70,12 +75,18 @@ pub struct Block {
 }
 
 impl Block {
-    /// How many rows it has; none where the bytes read completed no row.
+    /// A block without a row, which begins behind the rows of `report`.
+    fn new(choices: &Choices, report: &Report) -> Self {
+        let columns = choices.columns.iter().filter(|c| c.kept).map(|c| Cells::of(c.kind)).collect();
+        Self { first: RowIndex::new(report.rows.get()), columns, len: 0 }
+    }
+
+    /// How many rows it has.
     pub fn len(&self) -> usize {
         self.len
     }
 
-    /// Whether it has no row.
+    /// Whether it has no row. One that is given has one.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -107,10 +118,21 @@ pub struct Report {
     pub short: RowCount,
     /// The rows with more; what is past the last column is not in the table.
     pub long: RowCount,
+    /// The dates that name no zone. [Choices::utc_offset] says how they were read.
+    pub without_zone: CellCount,
+    /// The bytes of the whole file that are no text in the encoding chosen. In a text U+FFFD stands in their place.
+    pub not_text: Bytes<u64>,
+    /// The line of the first such byte.
+    pub first_not_text: Option<LineNumber>,
 }
 
 impl Report {
-    /// Counts a cell that is missing or refused.
+    fn note(&mut self, unfit: Unfit) {
+        self.not_text = unfit.bytes;
+        self.first_not_text = unfit.first;
+    }
+
+    /// Counts a cell that is missing or refused, or a date without a zone.
     fn count(&mut self, read: &Read, line: LineNumber, column: ColumnIndex, text: &str) {
         match read {
             Read::Missing => self.missing += CellCount::new(1),
@@ -120,6 +142,7 @@ impl Report {
                     self.first_refused.push(RefusedCell { line, column, text: text.chars().take(40).collect() });
                 }
             }
+            Read::Date(Moment { zoned: false, .. }) => self.without_zone += CellCount::new(1),
             Read::Number(_) | Read::Date(_) | Read::Text => {}
         }
     }
@@ -136,49 +159,62 @@ pub struct Reader {
 /// What a cell's text is in its column.
 pub(crate) enum Read {
     Number(f64),
-    Date(UnixNanos<i64>),
+    Date(Moment),
     Text,
     Missing,
     Refused,
 }
 
 /// Reads `text` as a cell of `kind`.
-pub(crate) fn read_cell(text: &str, kind: Kind, dialect: &Dialect, offset: UtcOffset) -> Read {
+pub(crate) fn read_cell(text: &str, kind: Kind, dialect: &Dialect, ahead: Option<UtcOffset>) -> Read {
     match kind {
         Kind::Text if text.is_empty() => Read::Missing,
         Kind::Text => Read::Text,
         _ if is_missing(text) => Read::Missing,
         Kind::Number => number(text, dialect).map_or(Read::Refused, Read::Number),
-        Kind::Date(form) => date(text, form, offset).map_or(Read::Refused, Read::Date),
+        Kind::Date(form) => date(text, form, dialect, ahead).map_or(Read::Refused, Read::Date),
     }
 }
 
 impl Reader {
-    /// A reader at the start of a file. An error where [Choices::check] has one, and for an encoding that is not read.
+    /// A reader at the start of a file. An error where [Choices::check] has one.
     pub fn new(choices: Choices) -> Result<Self, CsvError> {
         choices.check()?;
-        let splitter = Splitter::new(choices.dialect)?;
+        let splitter = Splitter::new(choices.dialect);
         Ok(Self { choices, splitter, report: Report::default() })
     }
 
-    /// The rows that `bytes`, the next of the file, complete. A piece may end anywhere, also inside a character.
+    /// Gives `each` the rows that `bytes`, the next of the file, complete, in blocks. A piece may end anywhere, also
+    /// inside a character: the rows and the report never depend on it, only where blocks begin does.
     ///
-    /// The memory it takes grows with `bytes`, so a caller gives pieces of a megabyte or so. After an error the rest
-    /// can't be read, and what was read before is not the whole table.
-    pub fn read(&mut self, bytes: &[u8]) -> Result<Block, CsvError> {
-        let mut block = self.block();
+    /// A block is given as soon as it is full, so the memory taken does not grow with the piece. A table may hold far
+    /// more cells than its file has bytes, as each row has a cell for every column. The rows before an error are given
+    /// too; after it the rest can't be read.
+    pub fn read(&mut self, bytes: &[u8], mut each: impl FnMut(Block)) -> Result<(), CsvError> {
         let Self { choices, splitter, report } = self;
-        splitter.push(bytes, |record| add(choices, report, &mut block, &record))?;
-        Ok(block)
+        let mut block = Block::new(choices, report);
+        let read = splitter.push(bytes, |record| {
+            add(choices, report, &mut block, &record);
+            if (block.len + 1) * block.columns.len() > BLOCK_CELLS_MAX {
+                each(std::mem::replace(&mut block, Block::new(choices, report)));
+            }
+        });
+        report.note(splitter.unfit());
+        if !block.is_empty() {
+            each(block);
+        }
+        read
     }
 
     /// The last row, where no line end follows it, and the report of the whole file. An error where a quote is open.
-    pub fn finish(mut self) -> Result<(Block, Report), CsvError> {
-        let mut block = self.block();
-        if let Some(record) = self.splitter.finish()? {
-            add(&self.choices, &mut self.report, &mut block, &record);
+    pub fn finish(self) -> Result<(Option<Block>, Report), CsvError> {
+        let Self { choices, mut splitter, mut report } = self;
+        let mut block = Block::new(&choices, &report);
+        if let Some(record) = splitter.finish()? {
+            add(&choices, &mut report, &mut block, &record);
         }
-        Ok((block, self.report))
+        report.note(splitter.unfit());
+        Ok((Some(block).filter(|block| !block.is_empty()), report))
     }
 
     /// What was read so far.
@@ -189,11 +225,6 @@ impl Reader {
     /// How the file is read.
     pub fn choices(&self) -> &Choices {
         &self.choices
-    }
-
-    fn block(&self) -> Block {
-        let columns = self.choices.columns.iter().filter(|c| c.kept).map(|c| Cells::of(c.kind)).collect();
-        Block { first: RowIndex::new(self.report.rows.get()), columns, len: 0 }
     }
 }
 
@@ -220,6 +251,6 @@ fn add(choices: &Choices, report: &mut Report, block: &mut Block, record: &Recor
         let text = text.map_or("", String::as_str);
         let read = read_cell(text, column.kind, &choices.dialect, choices.utc_offset);
         report.count(&read, record.line, ColumnIndex::new(at), text);
-        cells.push(read, text);
+        cells.push(&read, text);
     }
 }

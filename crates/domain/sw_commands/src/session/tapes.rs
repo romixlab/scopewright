@@ -34,7 +34,7 @@ impl<'a> TapesLevel<'a> {
 
 impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let tapes = session.tapes();
         let wall_zero = tapes.captures().session().wall_zero();
         let tapes = tapes.list().iter().map(|tape| tape_info(tape, wall_zero)).collect();
@@ -42,7 +42,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     }
 
     async fn rename(&self, cx: &CallContext, tape: TapeId, name: MaxLen<String, TAPE_NAME_MAX>) -> Reply<()> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         if name.trim().is_empty() {
             return Err(invalid(1, "a tape name is not blank"));
         }
@@ -123,11 +123,11 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
         tracks: MaxLen<Vec<TrackRef>, EXTRACT_TRACKS_MAX>,
         name: Option<MaxLen<String, TAPE_NAME_MAX>>,
     ) -> Reply<TapeId> {
-        crate::extract::extract(&self.area.session(cx), cx, &tracks, name)
+        crate::extract::extract(&*self.area.session(cx)?, cx, &tracks, name)
     }
 
     async fn move_runs(&self, cx: &CallContext, runs: MaxLen<Vec<RunId>, MOVE_RUNS_MAX>, start: SessionTime) -> Reply<()> {
-        let moved = self.area.session(cx).change_tapes(|tapes| tapes.move_file_runs(&runs, start));
+        let moved = self.area.session(cx)?.change_tapes(|tapes| tapes.move_file_runs(&runs, start));
         moved.map_err(|error| match error {
             TapeError::Unknown | TapeError::Unmovable => CallError::Api(SessionError::NotFileRun),
             other => tape_error(other),

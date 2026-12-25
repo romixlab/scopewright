@@ -3,9 +3,10 @@
 //!
 //! The window's panels follow the changes on the person's connection, which moves to the session of the tab picked.
 //! The new session's changes start with their `Positioned::Session` item, which tells a reader that it missed
-//! changes and reads everything again.
+//! changes and reads everything again. An agent's feed is of the project its call was for, and ends with that.
 
 use crate::process::Process;
+use crate::working::Fixed;
 use futures_lite::{Stream, stream};
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
@@ -16,14 +17,22 @@ use sw_session_api::Change;
 use wire_weaver::call::{Error, ItemStream, item_stream};
 use wire_weaver::stream::Positioned;
 
-/// `changes` of session `on`, the session of `connection`, then of each session the connection is bound to after.
+/// `changes` of the project `on`; for a window of the person's on `connection` then of each session it shows after.
 pub(crate) fn follow(
     process: &Arc<Process>,
     connection: Connection,
-    on: SessionId,
+    on: &Fixed,
     changes: ItemStream<Positioned<Change>>,
 ) -> ItemStream<Positioned<Change>> {
-    let mut feed = Feed { process: Arc::downgrade(process), connection, on, changes };
+    if !process.is_person(connection) {
+        return process.items_of(connection, on, changes);
+    }
+    let mut feed = Feed {
+        process: Arc::downgrade(process),
+        connection,
+        on: on.1.id,
+        changes,
+    };
     item_stream(stream::poll_fn(move |cx| feed.poll(cx)))
 }
 
@@ -56,7 +65,7 @@ impl Feed {
 
     /// Whether the connection is bound to another session than the one read; `false` once the process is gone.
     fn moved(&self) -> bool {
-        self.process.upgrade().is_some_and(|process| process.session_of(self.connection).id != self.on)
+        self.process.upgrade().is_some_and(|process| process.window_session(self.connection).id != self.on)
     }
 
     /// Reads the changes of the connection's session from now on, when it is another one.
@@ -64,7 +73,7 @@ impl Feed {
         let Some(process) = self.process.upgrade() else {
             return Ok(());
         };
-        let session = process.session_of(self.connection);
+        let session = process.window_session(self.connection);
         if session.id != self.on {
             self.changes = session.feed.changes(None)?;
             self.on = session.id;

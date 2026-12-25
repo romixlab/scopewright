@@ -2,9 +2,16 @@
 
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
+mod corpus;
+mod encodings;
+mod fuzzed;
+mod guesses;
+mod times;
+
+use fuzzed::read;
 use sw_import_csv::{
-    Block, Cells, Choices, CsvError, DateForm, Decimal, Encoding, Kind, LINE_BYTES_MAX, Quote, Reader, Report, Role, Sample, Separator,
-    guess, preview,
+    BLOCK_CELLS_MAX, Choices, CsvError, DateForm, Decimal, Kind, LINE_BYTES_MAX, Quote, Reader, Report, Role, Sample, Separator, guess,
+    preview,
 };
 
 fn whole(text: &str) -> Sample<'_> {
@@ -13,23 +20,8 @@ fn whole(text: &str) -> Sample<'_> {
 
 /// Reads `text` in pieces of `piece` bytes into one list of cells per column.
 fn read_in(text: &str, choices: &Choices, piece: usize) -> Result<(Vec<Vec<String>>, Report), CsvError> {
-    let mut columns = vec![Vec::new(); choices.columns.iter().filter(|c| c.kept).count()];
-    let mut add = |block: Block| {
-        for (all, cells) in columns.iter_mut().zip(block.columns) {
-            match cells {
-                Cells::Numbers(numbers) => all.extend(numbers.iter().map(f64::to_string)),
-                Cells::Dates(dates) => all.extend(dates.iter().map(|d| d.map_or("none".into(), |d| d.to_string()))),
-                Cells::Texts(texts) => all.extend(texts.into_iter().map(|t| t.unwrap_or("none".into()))),
-            }
-        }
-    };
-    let mut reader = Reader::new(choices.clone())?;
-    for bytes in text.as_bytes().chunks(piece) {
-        add(reader.read(bytes)?);
-    }
-    let (last, report) = reader.finish()?;
-    add(last);
-    Ok((columns, report))
+    let table = read(text.as_bytes().chunks(piece), choices);
+    table.end.map(|report| (table.columns, report))
 }
 
 #[test]
@@ -49,7 +41,7 @@ fn an_instrument_file_with_comments_units_and_gaps() {
             ("note; free", "", label)
         ]
     );
-    assert_eq!(guessed.why.columns[1].kind, "\"see note\" is no number");
+    assert_eq!(guessed.why.columns[1].kind.text, "\"see note\" is no number");
     assert_eq!((choices.layout.head.map(|l| l.get()), choices.layout.first.get()), (Some(3), 4));
 
     // corrected: numbers after all, and the note in the last line is refused with its line
@@ -79,7 +71,7 @@ fn units_in_a_row_of_their_own_and_times() {
     let units: Vec<_> = guessed.choices.columns.iter().map(|c| c.unit.as_str()).collect();
     assert_eq!((units, guessed.choices.layout.units.map(|l| l.get())), (vec!["ms", "mV"], Some(2)));
     assert_eq!(
-        guessed.times.map(|t| (t.column.get(), t.why)),
+        guessed.times.map(|t| (t.column.get(), t.why.text)),
         Some((0, "the column is named \"time\" and counts ms".into()))
     );
 
@@ -89,31 +81,22 @@ fn units_in_a_row_of_their_own_and_times() {
         (guessed.choices.layout.head, guessed.choices.columns[0].kind),
         (None, Kind::Date(DateForm::DayFirst))
     );
-    assert_eq!(guessed.times.map(|t| t.why), Some("the column holds dates".into()));
-    let mut reader = Reader::new(guessed.choices).expect("a reader");
-    let block = reader.read(text.as_bytes()).expect("two rows");
-    let Cells::Dates(dates) = &block.columns[0] else {
-        panic!("no dates")
-    };
+    assert_eq!(guessed.times.map(|t| t.why.text), Some("the column holds dates".into()));
     // date -u -d "2026-12-25 14:03" +%s
-    let nanos: Vec<_> = dates.iter().flatten().map(|d| d.raw()).collect();
-    assert_eq!(nanos, [1_798_207_380_000_000_000, 1_798_243_201_500_000_000]);
+    let (columns, _) = read_in(text, &guessed.choices, 100).expect("read");
+    assert_eq!(columns[0], ["1798207380000000000", "1798243201500000000"]);
 }
 
 #[test]
 fn a_date_is_read_by_its_zone_or_the_one_chosen() {
     let text = "2026-12-25T14:03:05.25Z\n2026-12-25 15:03:05.25 +01:00\n2026-12-25 15:03:05.25\n2026-02-30\n26-12-25\n";
     let mut choices = guess(whole("at\n2026-12-25\n")).expect("a table").choices;
-    choices.utc_offset = sw_import_csv::UtcOffset::new(60);
+    choices.utc_offset = Some(sw_import_csv::UtcOffset::new(60));
     choices.layout.first = choices.layout.head.take().expect("a head");
-    let mut reader = Reader::new(choices).expect("a reader");
-    let block = reader.read(text.as_bytes()).expect("five rows");
-    let Cells::Dates(dates) = &block.columns[0] else {
-        panic!("no dates")
-    };
-    let at = Some(1_798_207_385_250_000_000);
-    assert_eq!(dates.iter().map(|d| d.map(|d| d.raw())).collect::<Vec<_>>(), [at, at, at, None, None]);
-    assert_eq!(reader.report().refused.get(), 2);
+    let (columns, report) = read_in(text, &choices, 100).expect("read");
+    let at = "1798207385250000000";
+    assert_eq!(columns, [[at, at, at, "none", "none"]]);
+    assert_eq!((report.refused.get(), report.without_zone.get()), (2, 1));
 }
 
 #[test]
@@ -142,12 +125,74 @@ fn broken_files_are_refused_with_their_line() {
         "line 2 is too long, or a quote in it is never closed"
     );
     assert_eq!(error(&",".repeat(5000)), "line 1 has too many columns");
-    let mut reader = Reader::new(choices.clone()).expect("a reader");
-    assert_eq!(reader.read(b"a,b\n\xff,1\n").expect_err("refused").to_string(), "line 2 is no UTF-8 text");
     assert_eq!(guess(whole("\n\n")), Err(CsvError::Empty));
-    let mut other = choices;
-    other.dialect.encoding = Encoding::Utf16Le;
-    assert_eq!(Reader::new(other).map(|_| ()), Err(CsvError::Encoding(Encoding::Utf16Le)));
+}
+
+#[test]
+fn a_carriage_return_alone_ends_a_line() {
+    let text = "a,b\r1,x\r\r\"2\",\"y\rz\"\r3,w";
+    let choices = guess(whole(text)).expect("a table").choices;
+    let table = read([text.as_bytes()], &choices);
+    assert_eq!(table.columns, [["1", "2", "3"], ["x", "y\rz", "w"]]);
+    // line ends of all three kinds are one each, also where a cut parts a return from its line feed
+    let mixed = "a,b\r\n1,x\r2,y\n\r\n3,z\r";
+    let read_mixed = read([mixed.as_bytes()], &choices);
+    assert_eq!(read_mixed.columns, [["1", "2", "3"], ["x", "y", "z"]]);
+    for cut in 0..=mixed.len() {
+        let (a, b) = mixed.as_bytes().split_at(cut);
+        assert_eq!(read([a, b], &choices), read_mixed, "cut at {cut}");
+    }
+}
+
+#[test]
+fn small_files_read_the_same_cut_at_every_byte() {
+    let files = [
+        "# x\r\nVin (V);\"n;\"\"\"\r\n1,5;\"a\r\nb\"\r\n;\r\n2,5",
+        "'a','b'\n'1,5','x''y'\n'2,5',''\n",
+        "  t   v\n  1   2 \n 3 4\n\n",
+        "a\tb\n\t\n1.234,5\tµ\n1\t2\t3\n",
+        "a,b\n1,2\n\"3,4\n",
+    ];
+    for text in files {
+        let bytes = text.as_bytes();
+        let choices = guess(Sample { bytes, whole: false }).expect("a table").choices;
+        let table = read([bytes], &choices);
+        for first in 0..=bytes.len() {
+            for second in first..=bytes.len() {
+                let pieces = [&bytes[..first], &bytes[first..second], &bytes[second..]];
+                assert_eq!(read(pieces, &choices), table, "{text:?} cut at {first} and {second}");
+            }
+        }
+    }
+}
+
+#[test]
+fn rows_far_shorter_than_their_head_come_in_bounded_blocks() {
+    let head = (0..4096).map(|n| format!("c{n}")).collect::<Vec<_>>().join(",");
+    let row = vec!["1"; 4096].join(",");
+    let choices = guess(whole(&format!("{head}\n{row}\n"))).expect("a table").choices;
+    let mut reader = Reader::new(choices).expect("a reader");
+    reader.read(head.as_bytes(), |_| panic!("the head is no row")).expect("read");
+    let (mut rows, mut blocks) = (0, 0);
+    let rest = "\n".to_owned() + &"1\n".repeat(1000);
+    reader
+        .read(rest.as_bytes(), |block| {
+            assert!(block.len() * block.columns.len() <= BLOCK_CELLS_MAX, "{} rows", block.len());
+            assert_eq!(block.first.get(), rows);
+            rows += block.len() as u64;
+            blocks += 1;
+        })
+        .expect("read");
+    assert_eq!((rows, blocks), (1000, 16));
+    assert_eq!(reader.report().short.get(), 1000);
+}
+
+#[test]
+fn the_rows_before_an_error_are_given() {
+    let choices = guess(whole("a,b\n1,2\n")).expect("a table").choices;
+    let table = read(["a,b\n1,2\n3,4\n\"5".as_bytes()], &choices);
+    assert_eq!(table.columns, [["1", "3"], ["2", "4"]]);
+    assert!(matches!(table.end, Err(CsvError::OpenQuote { .. })));
 }
 
 #[test]
@@ -168,7 +213,16 @@ fn choices_that_contradict_each_other_are_refused() {
         refused(|c| c.columns[1].role = Role::ErrorOf("c".into())),
         "\"b\" is the error of \"c\", which is no other column kept"
     );
+    assert_eq!(refused(|c| c.columns[0].unit = "u".repeat(65)), "the unit of a column has 64 bytes at most");
+    let grouped = |c: &mut Choices| c.dialect.grouping = Some(',');
+    assert_eq!(
+        refused(|c| (c.dialect.grouping, c.dialect.quote) = (Some(','), Quote::Off)),
+        "the digits are grouped by a character of its own"
+    );
     let mut plain = choices.clone();
+    grouped(&mut plain);
+    assert_eq!(plain.check(), Ok(()));
+    plain.dialect.grouping = None;
     plain.dialect.quote = Quote::Off;
     assert_eq!(plain.check(), Ok(()));
 }

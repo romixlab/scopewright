@@ -11,6 +11,7 @@ mod grants;
 mod paths;
 mod places;
 mod policy;
+mod project;
 mod refusals;
 mod registry;
 mod ruling;
@@ -25,6 +26,7 @@ pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
+pub use project::{Named, Nth, ProjectKey};
 pub use registry::{ACTORS_KEPT_MAX, Arrival, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{ArgsShown, Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
@@ -297,15 +299,20 @@ impl Actors {
     }
 
     /// Grants an actor leave to do what the policy would ask; a person only. A grant that names a role is for the
-    /// device the role has now, and ends when the role gets another.
-    pub fn grant(&self, caller: Connection, spec: GrantSpecOwned, now: SessionTime) -> Result<GrantId, ActorsError> {
+    /// device the role has now, and ends when the role gets another. It counts in `project` alone, and ends as that closes.
+    pub fn grant(
+        &self,
+        caller: Connection,
+        (spec, project): (GrantSpecOwned, Named<'_>),
+        now: SessionTime,
+    ) -> Result<GrantId, ActorsError> {
         self.change(|state| {
             let by = person(state, caller)?;
             if state.registry.get(spec.actor).is_none() {
                 return Err(ActorsError::UnknownActor);
             }
             let key = policy::role_of(&spec.device).and_then(|role| state.places.key_of(role)).map(str::to_owned);
-            state.grants.add((spec, key), by, now)
+            state.grants.add((spec, key), project, by, now)
         })
     }
 
@@ -340,6 +347,9 @@ impl Actors {
                     if taken.each_time {
                         return Err(ActorsError::AsksEachTime);
                     }
+                    let Some(key) = taken.project else {
+                        return Err(ActorsError::NoProject);
+                    };
                     state.refusals.approved(&taken.question);
                     let spec = GrantSpecOwned {
                         actor: taken.actor,
@@ -347,7 +357,7 @@ impl Actors {
                         effects: taken.asked,
                         ends,
                     };
-                    let grant = Some(state.grants.add((spec, taken.key), by, now)?);
+                    let grant = Some(state.grants.add((spec, taken.key), Named { key, name: &taken.name }, by, now)?);
                     let approved = ApprovalStateOwned::Approved { by, grant };
                     state.approvals.settle(approval, approved, Settled::Approved { by, grant }).map(|_| ())
                 }

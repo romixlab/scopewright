@@ -109,8 +109,6 @@ enum Order {
 pub(crate) struct Lasso {
     pub(crate) window: WindowId,
     pub(crate) outline: Outline,
-    /// The project its area is of.
-    pub(crate) project: SessionId,
 }
 
 /// Where an order's picture is to be cut out.
@@ -356,7 +354,7 @@ impl Scene<'_> {
     /// Where `order` is now, when the one who asks may see it.
     fn aim(&self, order: &Order) -> Result<Aim, PictureError> {
         match order {
-            Order::Lasso(Lasso { window, outline, project }) => {
+            Order::Lasso(Lasso { window, outline }) => {
                 let shown = self.windows.iter().find(|shown| shown.id == *window);
                 let under = shown.and_then(|shown| shown.under(outline));
                 Ok(Aim {
@@ -366,7 +364,7 @@ impl Scene<'_> {
                     lane: None,
                     title: under.map_or("Window", |tile| &tile.seen.title).to_owned(),
                     scale: Percent::new(100),
-                    closed: shown.map(|shown| Closed::on(shown, outline, *project)).unwrap_or_default(),
+                    closed: shown.map(|shown| Closed::on(shown, outline)).unwrap_or_default(),
                 })
             }
             Order::Of(wanted) => match &wanted.view {

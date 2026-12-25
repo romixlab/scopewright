@@ -3,6 +3,7 @@
 
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::pictures::{self, Reply};
+use crate::projects::{Fixed, PROJECT, Projects};
 use crate::{FaceError, Root, json_text};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
@@ -39,8 +40,8 @@ impl<'a> Request<'a> {
     /// The call in `object`, a tool's arguments or an element of a batch.
     pub(crate) fn of(object: &'a Map<String, Value>) -> Result<Self, FaceError> {
         let path = object.get("path").and_then(Value::as_str).ok_or(FaceError::Request("`path` is a string"))?;
-        if object.keys().any(|key| !["path", "args", "value"].contains(&key.as_str())) {
-            return Err(FaceError::Request("a call takes only `path`, `args` and `value`"));
+        if object.keys().any(|key| !["path", "args", "value", PROJECT].contains(&key.as_str())) {
+            return Err(FaceError::Request("a call takes only `path`, `args`, `value` and `project`"));
         }
         Ok(Self { path, args: object.get("args"), value: object.get("value") })
     }
@@ -92,28 +93,31 @@ pub(crate) async fn call(
     Ok(Reply::of(json))
 }
 
-/// Calls each of `calls` in order as `cx`'s actor, stopping at the first error. `cx_of` gives each call its own
-/// context: a fresh trace.
+/// Calls each of `calls` in order, each for the project it names or that of the batch, stopping at the first error. `cx_of`
+/// gives each call its own context: a fresh trace. The answer names the project of each call beside its result.
 pub(crate) async fn batch(
     root: &Root,
     args: &Map<String, Value>,
     limits: &McpSettings,
+    projects: &Projects<'_>,
     mut cx_of: impl FnMut() -> CallContext,
 ) -> Result<Value, FaceError> {
     let calls = args.get("calls").and_then(Value::as_array).ok_or(FaceError::Request("`calls` is a list"))?;
     if calls.is_empty() || calls.len() > limits.batch_max.get() {
         return Err(FaceError::Count { of: "calls", max: limits.batch_max });
     }
+    if args.keys().any(|key| !["calls", PROJECT].contains(&key.as_str())) {
+        return Err(FaceError::Request("`batch` takes only `calls` and `project`"));
+    }
     let mut results = Vec::with_capacity(calls.len());
+    let mut went = Vec::with_capacity(calls.len());
     let mut size = ReplySize::new(0);
     for (at, call_json) in calls.iter().enumerate() {
         let object = call_json.as_object().ok_or(FaceError::Request("each call is an object"))?;
-        let outcome = match Request::of(object) {
-            Ok(request) if pictures::is_picture(request.path) => {
-                Err(FaceError::Request("a picture is not taken in a `batch`: use `query` or `execute`"))
-            }
-            Ok(request) => {
-                let reply = self::call(root, &cx_of(), Tool::Execute, &request, limits.reply_max).await;
+        let outcome = match in_batch(object, args, projects, &cx_of()) {
+            Ok((request, fixed)) => {
+                went.push(fixed.project.map(|project| project.session().0));
+                let reply = self::call(root, &fixed.cx, Tool::Execute, &request, limits.reply_max).await;
                 reply.map(|reply| reply.json)
             }
             Err(error) => Err(error),
@@ -122,7 +126,7 @@ pub(crate) async fn batch(
             Ok(result) => result,
             Err(error) => {
                 let failed = json!({ "at": at, "error": error.to_string() });
-                return Ok(json!({ "results": results, "failed": failed }));
+                return Ok(json!({ "results": results, "projects": went, "failed": failed }));
             }
         };
         size = size + size_of(&result);
@@ -131,7 +135,24 @@ pub(crate) async fn batch(
         }
         results.push(result);
     }
-    Ok(json!({ "results": results }))
+    Ok(json!({ "results": results, "projects": went }))
+}
+
+/// The call `object` of the batch `args`, for the project it names, else the batch, else the caller's default. That one is looked
+/// up as the call's turn comes: an attach before it counts.
+fn in_batch<'a>(
+    object: &'a Map<String, Value>,
+    args: &Map<String, Value>,
+    projects: &Projects<'_>,
+    cx: &CallContext,
+) -> Result<(Request<'a>, Fixed), FaceError> {
+    let request = Request::of(object)?;
+    if pictures::is_picture(request.path) {
+        return Err(FaceError::Request("a picture is not taken in a `batch`: use `query` or `execute`"));
+    }
+    let names_one = object.get(PROJECT).is_some_and(|project| !project.is_null());
+    let fixed = projects.fix(cx, if names_one { object } else { args })?;
+    Ok((request, fixed))
 }
 
 fn plan(target: &Target, request: &Request<'_>) -> Result<Plan, FaceError> {

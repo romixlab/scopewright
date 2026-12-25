@@ -1,2 +1,4 @@
 # Words typos flags that are right in this project.
 [default.extend-identifiers]
+# the current into a converter, as `Vin` is its voltage
+Iin = "Iin"

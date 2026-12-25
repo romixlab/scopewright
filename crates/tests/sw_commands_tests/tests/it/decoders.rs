@@ -50,7 +50,7 @@ static COPIER: DecoderKind =
 inventory::submit!(sw_decode::Linked(&COPIER));
 
 /// Attaches decoder `id` to the streams of `pw0` at `paths`.
-async fn attach(bench: &Bench, id: &str, paths: &[&str]) -> Result<Attached, CallError<SessionError>> {
+pub(crate) async fn attach(bench: &Bench, id: &str, paths: &[&str]) -> Result<Attached, CallError<SessionError>> {
     let inputs = MaxLen::new(refs("pw0", paths).into_inner()).expect("few inputs");
     let params = COPIER.params();
     let params = DecoderParamsOwned {

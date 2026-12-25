@@ -13,6 +13,8 @@
 //! - `follow`: a stream's items for a while; a counted or reliable one answers a cursor to go on from later.
 //! - `send`: items written into a sink; the tool carries `destructiveHint`.
 //!
+//! A call names the open project it is for with `project`, else it is for the agent's default ([projects]).
+//!
 //! The JSON and the schemas come from the API's model and each mounted device's through `ww_json`, and a call is a
 //! request by path: nothing is written per command. A call the policy holds for a person's approval stays open, with
 //! progress notifications naming the approval, until the person answers, it expires or the client gives up.
@@ -27,6 +29,7 @@ mod json_text;
 mod marks;
 mod path;
 mod pictures;
+mod projects;
 mod server;
 mod short;
 mod streams;

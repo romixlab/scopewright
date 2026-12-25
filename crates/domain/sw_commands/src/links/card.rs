@@ -109,14 +109,14 @@ impl Drop for Looking {
 impl Links {
     /// The link of that number, to change.
     fn get_mut(&mut self, session: SessionId, link: LinkId) -> Option<&mut super::Link> {
-        let at = usize::try_from(link.0.checked_sub(1)?).ok()?;
-        self.made.get_mut(&session)?.get_mut(at)
+        let links = self.made.get_mut(&session)?;
+        let at = links.binary_search_by_key(&link, |(number, _)| *number).ok()?;
+        links.get_mut(at).map(|(_, link)| link)
     }
 
     /// The number of the link to `target`.
     fn find(&self, session: SessionId, target: &TargetOwned) -> Option<LinkId> {
-        let at = self.made.get(&session)?.iter().position(|link| link.target == *target)?;
-        u32::try_from(at.checked_add(1)?).ok().map(LinkId)
+        self.made.get(&session)?.iter().find(|(_, link)| link.target == *target).map(|(number, _)| *number)
     }
 
     /// Marks the link as being looked up; its target, or `None` when it is already.
@@ -174,6 +174,11 @@ fn answer(commands: &Commands, session: SessionId, target: &TargetOwned) -> Opti
 impl Commands {
     /// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
     pub const LINK_TASK: &str = "sw-link-look";
+
+    /// The session that gave out `link`; `None` for a number not given, or once that session closed.
+    pub fn session_of_link(&self, link: LinkId) -> Option<SessionId> {
+        locked(&self.process.links).session_of(link)
+    }
 
     /// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may
     /// ask each frame. `None` for a number not given.

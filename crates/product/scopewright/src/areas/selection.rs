@@ -200,7 +200,7 @@ impl Areas {
         let session = of.or_else(of_window).unwrap_or_else(|| around.commands.focused());
         let ground = under.and_then(Tile::ground).or(shown.map(|shown| shown.page));
         let commands = around.commands.clone();
-        let pixels = around.pictures.lasso(around.ctx, Lasso { window, outline: outline.clone(), project: session });
+        let pixels = around.pictures.lasso(around.ctx, Lasso { window, outline: outline.clone() });
         let picture = Promise::spawn(around.calls, "area", async move {
             // the app went away with the drawing
             let develop = pixels.await.unwrap_or(Err(PictureError::Late)).map_err(|why| why.to_string())?;

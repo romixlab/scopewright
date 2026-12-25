@@ -65,9 +65,9 @@ impl Commands {
     /// [HandOverError] as [Commands::hand_over], and for an area that is not kept or of no project.
     pub fn give_area(&self, id: AreaId, tile: TileId) -> Result<LinkId, HandOverError> {
         let kept = locked(&self.process.areas).kept(id).ok_or(HandOverError::Link(crate::links::UNKNOWN))?;
-        let session = kept.area.project.ok_or(HandOverError::Elsewhere)?;
+        let session = kept.area.project.ok_or(HandOverError::NoProject)?;
         // the line says no more than the agent sees
-        let viewer = Viewer::Agent { session, own: Some(tile) };
+        let viewer = Viewer::Agent { own: Some(tile) };
         let given = locked(&self.process.areas)
             .as_given(id, &viewer)
             .ok_or(HandOverError::Link(crate::links::UNKNOWN))?;
@@ -128,7 +128,7 @@ fn refusal(why: &HandOverError) -> AreasError {
         HandOverError::Link(ViewError::Limit { limit }) => AreasError::Limit { limit: *limit },
         HandOverError::Link(_) => AreasError::UnknownArea,
         HandOverError::Tell(_) | HandOverError::Shell => AreasError::NoAgent,
-        HandOverError::Elsewhere => AreasError::Elsewhere,
+        HandOverError::NoProject => AreasError::NoProject,
     }
 }
 

@@ -9,10 +9,10 @@ use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Index, Percent};
 
-/// The desks that `who` sees, at most [TILE_NODES_MAX] nodes.
+/// The desks as `who` sees them, at most [TILE_NODES_MAX] nodes.
 pub fn list(tiling: &Tiling, who: Who) -> MaxLen<Vec<TileNodeOwned>, TILE_NODES_MAX> {
     let mut listing = Listing { tiling, who, nodes: Vec::new() };
-    for desk in tiling.desks().filter(|desk| who.sees_desk(&desk.key)) {
+    for desk in tiling.desks() {
         listing.desk(desk);
     }
     MaxLen::new(listing.nodes).expect("cut to TILE_NODES_MAX")

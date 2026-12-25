@@ -9,6 +9,7 @@ use sw_api::sw_api_types::{ActorKind, Face, RunId, SeriesChannel, SessionTime, T
 use sw_api::sw_picture_api::{LanePicture, PictureOwned, Pictures as _, Subject, XyPicture};
 use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Session as _};
 use wire_weaver::{CallContext, ConnectionId};
+use ww_api::prelude::MaxLen;
 use ww_si::{Nanos, Percent};
 
 use crate::keep::{until, while_drawn};
@@ -91,6 +92,23 @@ fn an_agent_gets_every_lane_of_the_demo_project() {
         let shown: Vec<_> = timeline.tracks.iter().flat_map(|seen| seen.track.iter()).map(|seen| seen.track).collect();
         assert_eq!(shown, [track], "{name}: its lane alone");
     }
+}
+
+#[test]
+fn an_agent_gets_a_lane_of_its_project_while_the_person_shows_another() {
+    let (mut h, session) = demo();
+    let (track, ..) = lanes(&session).into_iter().find(|(_, _, name)| name == "X out").expect("a filtered output");
+    let name = MaxLen::new("another".to_owned()).expect("short");
+    block_on(session.served().session().new(&CallContext::local(), name)).expect("room for one more");
+    until(&mut h, "the other project in front", |h| focused(h, "another"));
+    let picture = taken(&mut h, &session, lane(track, None));
+    let shown: Vec<_> = picture.about.timelines[0]
+        .tracks
+        .iter()
+        .flat_map(|seen| seen.track.iter())
+        .map(|seen| seen.track)
+        .collect();
+    assert_eq!(shown, [track], "of the project its calls go to");
 }
 
 #[test]

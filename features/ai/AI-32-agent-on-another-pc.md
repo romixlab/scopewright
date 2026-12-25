@@ -2,7 +2,7 @@
 id: AI-32
 title: Agent on another PC
 status: done
-summary: A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
+summary: A tile starts an agent on another PC over ssh; it works in the open projects through the tailnet.
 code:
   - crates/domain/sw_agent/src/proof.rs
   - crates/domain/sw_agent/src/remote.rs
@@ -65,13 +65,14 @@ What guards the port:
 
 What bounds the agent there:
 
-- A script it starts sits in its tile and stays on the tile's project, also after the agent left.
+- A script it starts sits in its tile and ends with the project it started in, also after the agent left.
 - It and its scripts read and write files only inside the app's folders, whatever `agents.*` says (AI-9). A refused path
   has one answer, whether or not a file lies there.
 - Opening or comparing projects asks the person each time, whatever was granted (AI-3).
-- It keeps a tab on its tile's project alone, as every agent in a tile.
-- It sees that its own project is open and no other, with the tiles, script runs, actors, grants and questions that are
-  its own. The recent and unsaved projects are an empty list for it. It stops itself and its scripts alone.
+- It keeps a tab on the project of the call alone, as every agent in a tile.
+- It works in every open project as an agent of this PC does (AI-27). It is told their numbers and names, never the paths of
+  their files. Of terminals, script runs, actors, grants and questions it sees its own alone. The recent and unsaved
+  projects are an empty list for it. A suggested path, the files of an export, its own questions and a script's output name a file without its place on this PC. It stops itself and its scripts alone.
 - When its program ends, its connections, grants, waiting calls, tabs and scripts end too, as for every agent. A new agent
   under its name starts with none of them.
 

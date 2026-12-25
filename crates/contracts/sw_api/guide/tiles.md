@@ -21,7 +21,7 @@ A word in capitals stands for a value of an earlier answer.
    outer one, name a tile in each of its parts. More steps: `{"Front":TILE}`, `{"Enlarge":TILE}` and then `"PutBack"`,
    `{"PopOut":TILE}` for a window of its own; a `Move` brings it back.
 
-3. Open a view where it has room, and get its number: at any tile of your project, over a share of its room.
+3. Open a view where it has room, and get its number: at any tile of the call's project, over a share of its room.
 
 ```json
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"uart-terminal","source":{"Device":{"role":"pw0","path":"uart[0]"}},"place":"Below","at":"TILE","share":"40 %"}}}
@@ -36,5 +36,5 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
 The person sees your name in a notice and can undo it too. They are asked first when you close, cover, shrink much or take
-to another window a terminal that is not yours, and for the tiles of another project (`is_private`). `Dragging` and `Typing`
+to another window a terminal that is not yours (`is_private`). `Dragging` and `Typing`
 mean the person has the tiles in hand: try again later, not at once. `Nothing`: they changed the tiles since; leave them so.

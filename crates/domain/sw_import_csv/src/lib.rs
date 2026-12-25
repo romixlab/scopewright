@@ -12,22 +12,29 @@
 //! let mut guessed = guess(sample)?;
 //! let columns = &guessed.choices.columns;
 //! assert_eq!((columns[0].name.as_str(), columns[0].unit.as_str(), columns[0].role.clone()), ("Iout", "A", Role::Independent));
-//! assert_eq!(guessed.why.separator, "3 cells in each of 4 lines");
+//! assert_eq!(guessed.why.separator.text, "3 cells in each of 4 lines");
 //!
 //! // a person corrects a choice, sees the rows again, and the whole file is read
 //! guessed.choices.columns[2].kind = Kind::Text;
 //! assert_eq!(preview(sample, &guessed.choices)?.rows[1].cells[1].text, "n/a");
 //! let mut reader = Reader::new(guessed.choices)?;
-//! let first = reader.read(&file[..45])?;
-//! let second = reader.read(&file[45..])?;
-//! let (last, report) = reader.finish()?;
-//! assert_eq!((first.len() + second.len() + last.len(), report.rows.get(), report.missing.get()), (3, 3, 3));
-//! assert!(matches!(&second.columns[0], Cells::Numbers(amperes) if amperes.ends_with(&[1.0, 1.5])));
+//! let mut amperes = Vec::new();
+//! for piece in file.chunks(20) {
+//!     reader.read(piece, |block| {
+//!         if let Some(Cells::Numbers(numbers)) = block.columns.first() {
+//!             amperes.extend(numbers);
+//!         }
+//!     })?;
+//! }
+//! let (_, report) = reader.finish()?; // the last row, where no line end follows it
+//! assert_eq!((amperes, report.rows.get(), report.missing.get()), (vec![0.5, 1.0, 1.5], 3, 3));
 //! # Ok(())
 //! # }
 //! ```
 
 mod choices;
+mod date;
+mod encoding;
 mod error;
 mod guess;
 mod number;
@@ -41,12 +48,13 @@ use sw_items as _;
 
 pub use choices::{
     COLUMNS_MAX, Choices, ColumnChoice, DateForm, Decimal, Dialect, Encoding, Kind, Layout, LineNumber, NAME_BYTES_MAX, Quote, Role,
-    Separator, UtcOffset,
+    Separator, UNIT_BYTES_MAX, UtcOffset,
 };
 pub use error::CsvError;
-pub use guess::{ColumnWhy, Guessed, Sample, TimeColumn, Why, guess};
+pub use guess::{ColumnWhy, Guessed, Reason, SAMPLE_BYTES_MAX, Sample, Sureness, TimeColumn, Why, guess};
 pub use preview::{PREVIEW_ROWS_MAX, Preview, PreviewCell, PreviewRow, preview};
 pub use read::{
-    Block, CellCount, Cells, ColumnIndex, FileCell, FileColumn, REFUSED_KEPT_MAX, Reader, RefusedCell, Report, RowCount, RowIndex,
+    BLOCK_CELLS_MAX, Block, CellCount, Cells, ColumnIndex, FileCell, FileColumn, REFUSED_KEPT_MAX, Reader, RefusedCell, Report, RowCount,
+    RowIndex,
 };
 pub use split::LINE_BYTES_MAX;

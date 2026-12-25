@@ -18,6 +18,7 @@ use crate::process::Process;
 use crate::session::tape_name;
 use crate::sources::{Streaming, device_key, streaming};
 use crate::state::Session;
+use crate::working::{Fixed, PROJECT_CLOSED, denied, within};
 use followed::FollowedClock;
 use reopen::Opener;
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,23 +77,34 @@ fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_
 /// does not is logged and left out. While a run records, the sources join it; those it records already are left as
 /// they are.
 pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
-    let session = process.session(cx);
+    let of = process.fixed(cx)?;
+    within(&of, record_in(process, cx, &of, spec)).await
+}
+
+/// [record] in the project `of`.
+async fn record_in(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    of: &Fixed,
+    spec: RecordSpecOwned,
+) -> Result<TapeRun, CallError<CaptureError>> {
+    let session = &of.1;
     let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
     let mut picked = asked_for(&devices, spec.sources.as_ref().map(|sources| sources.as_slice())).map_err(CallError::Api)?;
-    if let Some(at) = left_to_record(&session, &joins, &mut picked).map_err(CallError::Api)? {
+    if let Some(at) = left_to_record(session, &joins, &mut picked).map_err(CallError::Api)? {
         return Ok(at);
     }
-    let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
+    let mut claimed = claim(process, session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
     let roles: BTreeSet<String> = picked.iter().map(|picked| picked.device.role.clone()).collect();
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
     let sounds = open_sounds(process, sounds, spec.sources.is_some())?;
-    let clocks = clocks(&session, cx, &picked).await;
-    let streams = open_all((process, &session, claimed.id), cx, picked, &clocks, spec.sources.is_some()).await?;
-    let tape = start_with_takes(&session, joins, streams, sounds)?;
+    let clocks = clocks(session, cx, &picked).await;
+    let streams = open_all((process, session, claimed.id), cx, picked, &clocks, spec.sources.is_some()).await?;
+    let tape = start_with_takes(of, joins, streams, sounds)?;
     claimed.started = true;
     go_on_when_back(process, &roles);
-    follow(process, cx, &session, &clocks);
+    follow(process, cx, session, &clocks);
     Ok(tape)
 }
 
@@ -147,16 +159,12 @@ fn left_to_record(session: &Session, joins: &Joins, picked: &mut Vec<Picked>) ->
 
 /// Starts the recording of `streams` in `session`, or adds them to the one running, and the takes of `sounds` beside
 /// them; a take that does not begin takes them back. Refused when there is nothing to record.
-fn start_with_takes(
-    session: &Arc<Session>,
-    joins: Joins,
-    streams: Vec<OpenStream>,
-    sounds: Sounds,
-) -> Result<TapeRun, CallError<CaptureError>> {
+fn start_with_takes(of: &Fixed, joins: Joins, streams: Vec<OpenStream>, sounds: Sounds) -> Result<TapeRun, CallError<CaptureError>> {
     if streams.is_empty() && sounds.is_empty() {
         return Err(CallError::Api(CaptureError::NoSources));
     }
-    let (tape, started) = start(session, joins, streams)?;
+    let session = &of.1;
+    let (tape, started) = start(of, joins, streams)?;
     if let Err(error) = begin_takes(session, tape, sounds) {
         session.change_tapes(|tapes| started.undo(tapes, session.clock.now()));
         return Err(error.into());
@@ -280,12 +288,16 @@ impl Started {
 }
 
 /// Starts writing `streams` on a run of `session` on the tape `joins` names, or on the run that records: only
-/// [Joins::Gathering] joins it.
-fn start(session: &Session, joins: Joins, streams: Vec<OpenStream>) -> Result<(TapeRun, Started), CallError<CaptureError>> {
+/// [Joins::Gathering] joins it. Refused once the project closed: its session holds another one then.
+fn start((key, session): &Fixed, joins: Joins, streams: Vec<OpenStream>) -> Result<(TapeRun, Started), CallError<CaptureError>> {
     let clock = session.clock.clone();
     let now: Now = Arc::new(move || Tick(clock.now().raw()));
     let keys: Vec<SourceRefOwned> = streams.iter().map(|stream| source_ref(&stream.source)).collect();
     session.change_tapes(|tapes| {
+        // a project ends before its tapes go, so it stays open while these are held
+        if session.key() != *key {
+            return Err(denied(PROJECT_CLOSED).into());
+        }
         let at = session.clock.now();
         let (tape, work, started) = match (tapes.recording(), joins) {
             (Some(_), Joins::Gathering) => {
@@ -316,7 +328,7 @@ pub(crate) fn stop(
     cx: &CallContext,
     sources: Option<&[SourceRefOwned]>,
 ) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
-    stop_in(process, &process.session(cx), sources)
+    stop_in(process, &*process.session(cx)?, sources)
 }
 
 /// Stops `source` in `session` as its wait for its device ended (REC-19), and the run with its last source.

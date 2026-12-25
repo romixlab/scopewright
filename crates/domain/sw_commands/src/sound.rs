@@ -90,7 +90,10 @@ pub(crate) struct Layer {
 /// tape or on a tape of its own when `own_tape`: a job reads it.
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
     let found = find(process, cx, path)?;
-    let start = Start::undated(start.unwrap_or_else(|| process.session(cx).clock.now()));
+    let start = Start::undated(match start {
+        Some(start) => start,
+        None => process.session(cx)?.clock.now(),
+    });
     let placing = if own_tape { Placing::OwnTape } else { Placing::Gathering };
     read(process, cx, found, (start, placing, Spill::Later), "session.tapes.open_sound")
 }
@@ -115,7 +118,7 @@ pub(crate) fn read(
     (start, placing, spill): (Start, Placing, Spill),
     command: &'static str,
 ) -> Reply<OpenedFile> {
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let rewritten = match &placing {
         Placing::Layer(layer) => layer.rewritten,
         Placing::Gathering | Placing::OwnTape => Bytes::new(0),
@@ -154,12 +157,12 @@ pub(crate) fn read(
 
 /// Where a sound file starts without a time asked: the time its own header says it was made (a Broadcast WAV's
 /// `bext` origination), dated so, else now, undated (FILE-3, FILE-13).
-pub(crate) fn made_or_now(process: &Process, cx: &CallContext, file: &Path) -> Start {
-    let session = process.session(cx);
-    match header_time(file, session.clock.wall_zero()) {
+pub(crate) fn made_or_now(process: &Process, cx: &CallContext, file: &Path) -> Result<Start, Error> {
+    let session = process.session(cx)?;
+    Ok(match header_time(file, session.clock.wall_zero()) {
         Some(at) => Start { at, dated: Some(FileDate::Bext) },
         None => Start::undated(session.clock.now()),
-    }
+    })
 }
 
 /// What dates a run that stands where `source` says its file was made (FILE-13).

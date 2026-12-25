@@ -5,8 +5,8 @@
 //! the error says why. A lane over a span and an XY view at a time are drawn for the picture alone: they need no view on
 //! screen. Password fields are blanked.
 //!
-//! An agent sees its own project's tiles and its own terminal by itself. The whole window, another project's tile and
-//! any other terminal can show what the agent was not given, so those are commands of their own, which ask the person.
+//! An agent sees the tiles of every open project and its own terminal by itself. The whole window, any other terminal and a
+//! tile of no project can show what the agent was not given, so those are commands of their own, which ask the person.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 #[cfg(feature = "std")]
@@ -44,7 +44,7 @@ pub trait PictureApi {
     #[effect(outbound)]
     fn window(scale: Percent<u8>) -> Result<Picture<'i>, PictureError>;
 
-    /// A picture of any tile, also one of another project or a terminal, as it is once the person allows it. `title` is
+    /// A picture of any tile, also a terminal or a tile of no project, as it is once the person allows it. `title` is
     /// the one `tiles` gives for it: the person reads it in the question.
     #[effect(outbound)]
     fn private_tile(title: MaxLen<&'i str, TILE_TITLE_MAX>, tile: TileNumber, scale: Percent<u8>) -> Result<Picture<'i>, PictureError>;
@@ -181,7 +181,7 @@ pub enum PictureError {
     Hidden,
     /// The lane is not on screen: no timeline of the project shows it now.
     LaneNotShown,
-    /// The tile is of another project or a terminal that is not the caller's: `private_tile` asks the person for it.
+    /// The tile is of no project, or a terminal that is not the caller's: `private_tile` asks the person for it.
     Private,
     /// The area was given to another agent, or to none.
     NotYourArea,

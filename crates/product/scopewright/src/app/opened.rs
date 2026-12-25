@@ -97,7 +97,11 @@ impl App {
     /// main window focuses it.
     pub(super) fn back(&mut self, window: ProjectWindow) {
         if let Some(id) = window.session() {
-            let desk = window.link().desk.take();
+            let (desk, agents) = {
+                let mut link = window.link();
+                (link.desk.take(), link.agents.take())
+            };
+            self.main.take_agents(agents);
             if let Err(error) = self.main.lay_out(id, desk.into_iter().collect()) {
                 self.warn(format!("The project's tiles did not move with it: {error}"));
             }
@@ -118,7 +122,7 @@ impl App {
         // the tiles are for the project the main window goes to when the one in front leaves it
         let stays = leaving.contains(&front).then(|| self.main.tabs.other_than(&leaving)).flatten();
         if let Some(shell) = arrange::shell_of(arrangement)
-            && let Err(error) = self.main.lay_out(stays.unwrap_or(front), vec![shell])
+            && let Err(error) = self.main.lay_out_whole(stays.unwrap_or(front), shell)
         {
             self.warn(format!("The layout's tiles could not be restored: {error}"));
         }

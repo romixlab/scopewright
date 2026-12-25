@@ -54,19 +54,17 @@ fn last_argument(h: &mut Harness<'_, AgentWidget>) -> String {
 }
 
 #[test]
-fn the_tile_says_that_its_agent_connected_and_to_which_project() {
+fn the_tile_says_that_its_agent_is_connected_to_the_app() {
     let bench = Bench::new();
     bench.commands.agents().set_window(Some(bench.host.window().number()));
     let mut h = bench.tile();
     let folder = bench.folder.path().display();
     command(&mut h, &format!("env XDG_RUNTIME_DIR={folder} WW_RUNTIME_DIR= {FAKE} --server {FAKE} mcp"));
-    let project = bench.commands.session_info(bench.commands.focused()).expect("it is open").name;
-    let connected = format!("connected to {}", project.as_str());
     until("the connection in the tab", || {
         h.step();
-        light(&h).filter(|(_, words)| words.starts_with(&connected)).map(drop)
+        light(&h).filter(|(_, words)| words.starts_with("Connected to Scopewright")).map(drop)
     });
-    assert!(!tab(&h).contains("connected"), "the light says it: {}", tab(&h));
+    assert!(!tab(&h).to_lowercase().contains("connected"), "the light says it: {}", tab(&h));
     assert!(h.query_by_label("End the program").is_none(), "no line in the tile");
 
     until("its prompt", || {

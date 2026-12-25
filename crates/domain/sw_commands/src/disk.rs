@@ -47,7 +47,9 @@ impl crate::Commands {
     /// Answers `free` for the space left on the disk of the person's project from now on, whatever the disk of the
     /// test says; does nothing for a session in memory, which has no disk.
     pub fn answer_disk_left(&self, free: Count<Byte, u64>) {
-        let session = self.process.session(&wire_weaver::CallContext::local());
+        let Ok(session) = self.process.session(&wire_weaver::CallContext::local()) else {
+            return;
+        };
         if let Some(folder) = folder(&session) {
             let left = DiskLeftOwned::Free { free };
             *locked(&session.disk) = Some(Answered { folder, at: SessionTime::new(Nanos::new(i64::MAX)), left });

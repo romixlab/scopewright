@@ -15,6 +15,7 @@ use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Notice, ProjectTabs, QuitAnswer};
 use ve_native::{WindowCx, WindowHandle, WindowKey, Windows};
 
+use crate::agent_tiles::Lifted;
 use crate::app::Hunt;
 use crate::names::DISPLAY_NAME;
 use crate::project_app::{Parts, ProjectApp};
@@ -81,6 +82,8 @@ pub(crate) struct Link {
     pub(crate) answer: Option<QuitAnswer>,
     /// The project's tiles as they were when the window asked to go back.
     pub(crate) desk: Option<Value>,
+    /// The agents' tiles of the window as it asked to go back, or its project closed: they go on in the main one.
+    pub(crate) agents: Option<Lifted>,
     /// The hunts for a tile that this window ended without one.
     pub(crate) hunts: Vec<Hunt>,
     /// The window laid out the tiles the app sent it: the app's own go.

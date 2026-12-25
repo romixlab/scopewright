@@ -218,7 +218,8 @@ impl Title {
         self.doing().phase()
     }
 
-    /// The light of the tile's frame, with what it means in words: how the program is connected (`line`) and what it does.
+    /// The light of the tile's frame, with what it means in words: how the program is connected (`line`), what it does, and
+    /// the projects it worked in.
     /// `None` while there is nothing to say, as for a shell at rest.
     pub(crate) fn led(&self, line: Option<&Line>) -> Option<(Led, String)> {
         let doing = self.doing();
@@ -231,9 +232,10 @@ impl Title {
             Doing::Idle | Doing::Done => Led::Off,
         };
         let does = doing.words().or_else(|| line.is_joined().then_some("at rest"));
-        let mut text = line.about();
+        let mut text = line.about().to_owned();
         text.extend(does.into_iter().flat_map(|does| [", ", does]));
         text.extend(line.why().into_iter().flat_map(|why| [". ", why]));
+        text.extend(line.worked_in().iter().flat_map(|worked| ["\n", worked]));
         Some((led, text))
     }
 
@@ -310,18 +312,25 @@ mod tests {
 
     #[test]
     fn the_light_tells_the_connection_and_what_the_program_does() {
-        let [joined, never] = [State::Joined, State::Never].map(|state| Line::of(state, "bench"));
+        let [joined, never] = [State::Joined, State::Never].map(|state| Line::of(state, &["bench", "demo"]));
         let light = |phase, line| after([status(Some(phase))]).led(Some(line)).expect("an agent has a light");
-        let said = |led, text: &str| (led, text.to_owned());
-        assert_eq!(light(Phase::Idle, &joined), said(Led::Good, "connected to bench, at rest"));
-        assert_eq!(light(Phase::Working, &joined), said(Led::Info, "connected to bench, working"));
-        assert_eq!(light(Phase::Blocked, &joined), said(Led::Warn, "connected to bench, waiting for you"));
-        assert_eq!(light(Phase::Error, &joined), said(Led::Crit, "connected to bench, failed"));
-        assert_eq!(light(Phase::Idle, &never), said(Led::Off, "not connected to bench"));
-        assert_eq!(light(Phase::Working, &never), said(Led::Info, "not connected to bench, working"));
+        let said = |led, text: &str| (led, format!("{text}\nWorked in: bench, demo"));
+        assert_eq!(light(Phase::Idle, &joined), said(Led::Good, "Connected to Scopewright, at rest"));
+        assert_eq!(light(Phase::Working, &joined), said(Led::Info, "Connected to Scopewright, working"));
+        assert_eq!(light(Phase::Blocked, &joined), said(Led::Warn, "Connected to Scopewright, waiting for you"));
+        assert_eq!(light(Phase::Error, &joined), said(Led::Crit, "Connected to Scopewright, failed"));
+        assert_eq!(light(Phase::Idle, &never), said(Led::Off, "Not connected to Scopewright"));
+        assert_eq!(light(Phase::Working, &never), said(Led::Info, "Not connected to Scopewright, working"));
         let working = after([status(Some(Phase::Working))]);
         assert_eq!(working.text("Claude", Some(&never)), "Claude, working, not connected");
         assert_eq!(working.text("Claude", Some(&joined)), "Claude, working");
+    }
+
+    #[test]
+    fn an_agent_that_did_nothing_yet_names_no_project() {
+        let new = Line::of(State::Joined, &[]);
+        let light = after([status(Some(Phase::Idle))]).led(Some(&new));
+        assert_eq!(light, Some((Led::Good, "Connected to Scopewright, at rest".to_owned())));
     }
 
     #[test]

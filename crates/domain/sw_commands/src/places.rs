@@ -12,6 +12,7 @@ use sw_layouts_api::{LAYOUT_WIDGETS_MAX, WidgetPlace};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
+use wire_weaver::call::Error;
 use ww_si::Percent;
 
 /// Most widgets waiting to come to the front; the oldest is forgotten past it.
@@ -24,6 +25,8 @@ pub struct Placement {
     pub place: WidgetPlace,
     /// The tile it opens at; `None` for all tiles together.
     pub at: Option<Anchor>,
+    /// The project it is opened for: at the caller's own tile, which is of none, it still goes on that one's desk.
+    pub session: SessionId,
     /// The share of that one's room it takes; the usual one when `None`.
     pub share: Option<Percent<u8>>,
 }
@@ -62,27 +65,30 @@ pub(crate) type Asked = (Option<WidgetPlace>, Option<TileNumber>, Option<Percent
 
 /// Notes where `widget`, just opened by the caller of `cx`, goes: at the place asked for of the tile asked for, else
 /// beside the caller's own tile. A caller of no tile that names no place gets a tab, for which nothing is noted.
-pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned, (place, at, share): Asked) {
+pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned, (place, at, share): Asked) -> Result<(), Error> {
     let own = || process.tile_of(connection(cx)).map(Anchor::Agent);
     let at = at.map(Anchor::Tile).or_else(own);
     let Some(place) = place.or_else(|| at.map(|_| WidgetPlace::Beside)) else {
-        return;
+        return Ok(());
     };
+    let session = process.session(cx)?.id;
     let mut places = locked(&process.places);
     if places.opened.len() >= LAYOUT_WIDGETS_MAX {
         places.opened.pop_front();
     }
-    places.opened.push_back((widget.clone(), Placement { place, at, share }));
+    places.opened.push_back((widget.clone(), Placement { place, at, session, share }));
+    Ok(())
 }
 
 /// Asks the app to bring `widget` to the front in the window of the project the caller of `cx` acts on.
-pub(crate) fn reveal(process: &Process, cx: &CallContext, widget: WidgetRefOwned) {
-    let session = process.session(cx).id;
+pub(crate) fn reveal(process: &Process, cx: &CallContext, widget: WidgetRefOwned) -> Result<(), Error> {
+    let session = process.session(cx)?.id;
     let mut places = locked(&process.places);
     if places.reveals.len() >= REVEALS_MAX {
         places.reveals.pop_front();
     }
     places.reveals.push_back(Reveal { widget, session });
+    Ok(())
 }
 
 /// Asks the app to bring the timeline of `session` to the front.

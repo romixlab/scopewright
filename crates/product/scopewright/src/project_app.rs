@@ -247,12 +247,20 @@ impl Runs {
         if std::mem::replace(&mut self.is_leaving, true) {
             return;
         }
-        self.parts.link.lock().desk = self.window.tabs_of(self.session);
+        let (desk, agents) = (self.window.tabs_of(self.session), self.window.lift_agents());
+        let mut link = self.parts.link.lock();
+        (link.desk, link.agents) = (desk, agents);
+        drop(link);
         self.ask(Asked::Back);
     }
 
     /// Tells the app of the window at the end of its frame; `rect` is where it is, where the system says.
     fn tell(&mut self, rect: Option<Placed>) {
+        let agents = if self.window.tabs.ended() {
+            self.window.lift_agents()
+        } else {
+            None
+        };
         let (tabs, keeper) = (&self.window.tabs, &mut self.window.keeper);
         let mut told = Told {
             joined: tabs.joined(),
@@ -267,6 +275,7 @@ impl Runs {
         told.path = told.path.or_else(|| link.told.path.clone());
         let is_news = link.told != told || answer.is_some() || link.has_desk || !link.hunts.is_empty();
         link.told = told;
+        link.agents = agents.or_else(|| link.agents.take());
         link.rect = rect.or(link.rect);
         if answer.is_some() {
             link.answer = answer;

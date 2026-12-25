@@ -138,7 +138,7 @@ impl<'a> LayoutsArea<'a> {
             let widget = current.open_widget(&kind, kept).map_err(|e| api(e, 0))?;
             let opened = WidgetRefOwned { kind, source, instance: widget.instance };
             // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(self.process, cx, &opened, (place, at, share));
+            crate::places::place(self.process, cx, &opened, (place, at, share))?;
             opened
         };
         self.process.note(ChangeKind::Layout);
@@ -366,7 +366,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
             sw_tiling::anchored(&locked(&self.process.tiling), &who, &goes).map_err(CallError::Api)?;
             check_asked(is_approved, sw_tiling::opening_asks(&locked(&self.process.tiling), &who, &goes))?;
         }
-        let opened = self.open_on((cx, &self.process.session(cx)), (kind, source), (place, at, share))?;
+        let opened = self.open_on((cx, &*self.process.session(cx)?), (kind, source), (place, at, share))?;
         // the person's calls come from the app itself, which draws the tile once they are answered
         let tile = if who.is_agent() {
             self.process.told().tile_of(&opened).await
@@ -380,7 +380,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         if !self.current().layout().widgets.iter().filter_map(widget_ref).any(|open| open == widget) {
             return Err(CallError::Api(LayoutError::UnknownWidget));
         }
-        crate::places::reveal(self.process, cx, widget);
+        crate::places::reveal(self.process, cx, widget)?;
         self.process.note(ChangeKind::Layout);
         Ok(())
     }

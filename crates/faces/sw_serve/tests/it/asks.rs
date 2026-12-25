@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_actors::Connection;
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{ActorsError, ApprovalFilter};
-use sw_api::sw_api_types::{ActorKind, AnswerOwned, ApprovalOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
+use sw_api::sw_api_types::{ActorKind, AnswerOwned, ApprovalOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, SessionId};
 use sw_api::sw_capture_api::Capture as _;
 use sw_api::sw_devices_api::{DeviceState, Hub as _};
 use sw_api::sw_session_api::{Project as _, Session as _, Tapes as _};
@@ -39,7 +39,7 @@ async fn granted(bench: &Bench, client: &Client, effects: Effects) {
         let granted = actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Grant { ends }, now);
         assert_eq!(granted, Err(ActorsError::AsksEachTime));
         let spec = GrantSpecOwned { actor: asked.actor, device: DeviceMatchOwned::App, effects, ends };
-        actors.grant(Connection::LOCAL, spec, now).expect("granted");
+        actors.grant(Connection::LOCAL, (spec, bench.in_front()), now).expect("granted");
         actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Once, now).expect("answered");
     };
     tokio::join!(ask(client, "execute", "layouts.load", json!({ "name": "bench" })), answers);
@@ -130,11 +130,13 @@ async fn taped(bench: &Bench) -> u32 {
     served.session().tapes().list(&person).await.expect("listed").first().expect("one").tape.0
 }
 
-/// An agent of this PC in no tile, which the person lets edit and delete on the app for the session.
-async fn deleter(bench: &Bench) -> (Client, McpHost) {
-    bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
-    let host = bench.host();
-    let client = crate::connect(&host).await;
+/// The person lets the agent edit and delete on the app in the project in front.
+fn lets_delete(bench: &Bench) {
+    lets_delete_in(bench, bench.in_front());
+}
+
+/// The person lets the agent edit and delete on the app in `project`.
+fn lets_delete_in(bench: &Bench, project: sw_actors::Named<'_>) {
     let actors = bench.commands.actors();
     let actor = actors.list().iter().find(|actor| actor.kind == ActorKind::Agent).expect("it joined").id;
     let effects = Effects::DESTRUCTIVE | Effects::EDIT;
@@ -144,7 +146,15 @@ async fn deleter(bench: &Bench) -> (Client, McpHost) {
         effects,
         ends: GrantEnd::SessionEnd,
     };
-    actors.grant(Connection::LOCAL, spec, bench.commands.now()).expect("granted");
+    actors.grant(Connection::LOCAL, (spec, project), bench.commands.now()).expect("granted");
+}
+
+/// An agent of this PC in no tile, which the person lets edit and delete on the app in the project in front.
+async fn deleter(bench: &Bench) -> (Client, McpHost) {
+    bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
+    let host = bench.host();
+    let client = crate::connect(&host).await;
+    lets_delete(bench);
     (client, host)
 }
 
@@ -155,6 +165,17 @@ async fn runs(bench: &Bench, client: &Client, (path, args): (&str, Value)) {
         (is_error, answer) = ask(client, "execute", path, args) => assert!(!is_error, "{path}: {answer}"),
         () = asked => panic!("{path} asks"),
     }
+}
+
+/// `client` makes a project and goes there, where the person lets it delete too.
+async fn makes(bench: &Bench, client: &Client) -> SessionId {
+    runs(bench, client, ("session.new", json!({ "name": "scratch" }))).await;
+    let open = bench.commands.clone().served().session().list(&CallContext::local()).await.expect("listed");
+    let made = open.last().expect("the newest is last").id;
+    runs(bench, client, ("session.attach", json!({ "session": made.0 }))).await;
+    let key = sw_actors::ProjectKey { session: made, nth: sw_actors::Nth(0) };
+    lets_delete_in(bench, sw_actors::Named { key, name: "scratch" });
+    made
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -184,9 +205,10 @@ async fn an_agent_in_no_tile_deletes_unasked_only_in_a_project_it_made() {
     assert_eq!(served.session().tapes().list(&person).await.expect("listed").len(), 1, "the tape stays");
 
     let open = served.session().list(&person).await.expect("listed").len();
-    runs(&bench, &client, ("session.new", json!({ "name": "scratch" }))).await;
+    makes(&bench, &client).await;
     runs(&bench, &client, ("session.project.discard_and_close", json!({}))).await;
     assert_eq!(served.session().list(&person).await.expect("listed").len(), open, "its own closed");
+    runs(&bench, &client, ("session.attach", json!({ "session": theirs.0 }))).await;
     is_asked(&bench, &client, ("session.project.discard_and_close", json!({}))).await;
 }
 
@@ -213,9 +235,8 @@ async fn a_project_the_person_changed_is_not_the_agents_own_any_more() {
     let (person, served) = (CallContext::local(), bench.commands.clone().served());
     let theirs = served.session().list(&person).await.expect("listed").first().expect("one").id;
     let (client, _host) = deleter(&bench).await;
-    runs(&bench, &client, ("session.new", json!({ "name": "scratch" }))).await;
-    let open = served.session().list(&person).await.expect("listed");
-    let made = open.iter().find(|session| session.id != theirs).expect("made").id;
+    let made = makes(&bench, &client).await;
+    assert_ne!(made, theirs);
     served.session().attach(&person, made).await.expect("open");
     let tape = taped(&bench).await;
     is_asked(&bench, &client, ("session.tapes.remove", json!({ "tape": tape }))).await;

@@ -1,4 +1,4 @@
-//! How an agent's tile knows whether its agent is connected, and to which project (AI-30). The app says it from the
+//! How an agent's tile knows whether its agent is connected to the app, and which projects it worked in (AI-30). The app says it from the
 //! connection itself; the agent is not asked. The light and the words of the tab show it (`title.rs`); a line comes only
 //! for a connection that failed, with what to do.
 
@@ -24,7 +24,7 @@ const ASLEEP: &str = "this just appeared. The buttons wake after half a second, 
 /// How an agent is connected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
-    /// It joined the project.
+    /// It joined the app.
     Joined,
     /// It may still come.
     Connecting,
@@ -38,8 +38,8 @@ pub(crate) enum State {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Line {
     state: State,
-    /// The name of the project the agent works on.
-    project: String,
+    /// The names of the open projects it worked in.
+    projects: Vec<String>,
     /// Why there is no connection and what to do, once it failed.
     why: Option<String>,
 }
@@ -59,15 +59,19 @@ impl Line {
         }
     }
 
-    /// The connection with its project, for the card of the light.
-    pub(crate) fn about(&self) -> String {
-        let project = &self.project;
+    /// The connection, for the card of the light: it is to the app, whichever projects the agent works in.
+    pub(crate) const fn about(&self) -> &'static str {
         match self.state {
-            State::Joined => format!("connected to {project}"),
-            State::Connecting => format!("connecting to {project}"),
-            State::Never => format!("not connected to {project}"),
-            State::Lost => format!("not connected to {project} any more"),
+            State::Joined => "Connected to Scopewright",
+            State::Connecting => "Connecting to Scopewright",
+            State::Never => "Not connected to Scopewright",
+            State::Lost => "Not connected to Scopewright any more",
         }
+    }
+
+    /// The open projects the agent worked in, the second line of the card; `None` before its first call for one.
+    pub(crate) fn worked_in(&self) -> Option<String> {
+        (!self.projects.is_empty()).then(|| format!("Worked in: {}", self.projects.join(", ")))
     }
 
     /// Why there is no connection and what to do, once it failed.
@@ -75,10 +79,14 @@ impl Line {
         self.why.as_deref()
     }
 
-    /// An agent of `project` whose connection is `state`.
+    /// An agent that worked in `projects` and whose connection is `state`.
     #[cfg(test)]
-    pub(crate) fn of(state: State, project: &str) -> Self {
-        Self { state, project: project.to_owned(), why: None }
+    pub(crate) fn of(state: State, projects: &[&str]) -> Self {
+        Self {
+            state,
+            projects: projects.iter().map(|name| (*name).to_owned()).collect(),
+            why: None,
+        }
     }
 }
 
@@ -114,9 +122,8 @@ impl Linked {
         if let Some(rest) = rest(link, now) {
             ctx.request_repaint_after(rest);
         }
-        let info = commands.session_info(seat.session);
-        let project = info.map_or_else(|| "a project that closed".to_owned(), |info| info.name.as_str().to_owned());
-        Some(Line { state, project, why })
+        let projects = commands.worked_in(seat.tile);
+        Some(Line { state, projects, why })
     }
 
     /// How the agent is connected; `None` where there is nothing to say.

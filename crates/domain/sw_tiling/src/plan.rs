@@ -52,21 +52,14 @@ pub struct Who {
     pub viewer: Viewer,
     /// Its number.
     pub actor: ActorId,
-    /// The project it is on.
+    /// The project its call is for.
     pub session: SessionId,
-    /// The one project it sees, for an agent on another PC.
-    pub only: Option<SessionId>,
 }
 
 impl Who {
     /// Whether it is an agent or a script.
     pub fn is_agent(&self) -> bool {
         matches!(self.viewer, Viewer::Agent { .. })
-    }
-
-    /// Whether it may know of the desk `key`.
-    pub fn sees_desk(&self, key: &DeskKey) -> bool {
-        self.only.is_none_or(|own| own == key.session)
     }
 
     /// Whether it sees what `tile` shows; not for one its window has not told.
@@ -178,7 +171,7 @@ fn desk_of<'a>(tiling: &'a Tiling, who: &Who, steps: &[TileStepOwned]) -> Result
         return own.find(|desk| tiling.enlarged(&desk.key).is_some()).ok_or(TilesError::Nothing);
     };
     let holding = |tile: TileNumber| {
-        let mut desks = tiling.desks().filter(|desk| who.sees_desk(&desk.key));
+        let mut desks = tiling.desks();
         desks.find(|desk| desk.tiles.all().contains(&tile)).ok_or(TilesError::UnknownTile)
     };
     let desk = holding(*first)?;

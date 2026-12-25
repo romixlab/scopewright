@@ -9,6 +9,7 @@ use crate::marks;
 use crate::process::Process;
 use crate::session::Reply;
 use crate::state::Session;
+use crate::working::{Fixed, PROJECT_CLOSED, denied};
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -116,7 +117,8 @@ async fn try_out(decoders: &Decoders, session: &Session, recipe: Recipe) -> Repl
 }
 
 /// Attaches the decoder `asked` names in `session` for `actor`.
-pub(super) async fn attach(process: &Arc<Process>, session: &Arc<Session>, (actor, asked): (ActorId, Asked)) -> Reply<Attached> {
+pub(super) async fn attach(process: &Arc<Process>, of: &Fixed, (actor, asked): (ActorId, Asked)) -> Reply<Attached> {
+    let session = &of.1;
     let decoders = &process.decoders;
     let script = Script::of(process, session.id, &asked.decoder).map(Arc::new);
     let halt = Halt::default();
@@ -153,7 +155,7 @@ pub(super) async fn attach(process: &Arc<Process>, session: &Arc<Session>, (acto
         (following, first)
     })
     .await?;
-    begin((decoders, session), following, first.or(Err(too_many(JOBS_MAX)))?)
+    begin((decoders, of), following, first.or(Err(too_many(JOBS_MAX)))?)
 }
 
 impl Decoders {
@@ -179,9 +181,15 @@ impl Decoders {
     }
 }
 
-/// Starts the task of `following`, on the run `first` when one is stored.
-fn begin((decoders, session): (&Decoders, &Arc<Session>), following: Following, first: Option<Turn>) -> Reply<Attached> {
+/// Starts the task of `following`, on the run `first` when one is stored. Refused once the project closed.
+fn begin((decoders, (key, session)): (&Decoders, &Fixed), following: Following, first: Option<Turn>) -> Reply<Attached> {
     let job = first.as_ref().map(Turn::job);
+    if session.key() != *key {
+        if let Some(job) = job {
+            session.work.jobs().end(job, Ended::Failed(PROJECT_CLOSED));
+        }
+        return Err(denied(PROJECT_CLOSED).into());
+    }
     let plan = following.plan();
     let id = plan.id;
     let (stop, stopped) = oneshot::channel();

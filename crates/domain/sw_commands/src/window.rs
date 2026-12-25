@@ -9,7 +9,7 @@ use crate::Commands;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_actors::{Connection, JoinError};
+use sw_actors::{Connection, JoinError, ProjectKey};
 use sw_api::Caller;
 use sw_api_types::{RunId, SessionId};
 use sw_capture::Captures;
@@ -88,7 +88,19 @@ impl Commands {
     /// ([Self::captures], [Self::stores] and the like) take the session it is bound to.
     #[must_use]
     pub fn on(&self, connection: ConnectionId) -> Self {
-        Self { process: self.process.clone(), caller: Connection(connection.0) }
+        Self {
+            process: self.process.clone(),
+            caller: Connection(connection.0),
+            project: None,
+        }
+    }
+
+    /// These commands as the caller on `connection`, whose reads of track data take `project`, whatever its window shows;
+    /// `None` once that closed.
+    #[must_use]
+    pub fn of_project(&self, connection: ConnectionId, project: ProjectKey) -> Option<Self> {
+        self.process.project(project)?;
+        Some(Self { project: Some(project), ..self.on(connection) })
     }
 
     /// The command API behind its gate as this handle's caller: on its connection ([Self::on]), at first
@@ -116,7 +128,8 @@ impl Commands {
 
     /// The session this handle's caller acts on.
     pub(crate) fn shown(&self) -> Arc<Session> {
-        self.process.session_of(self.caller)
+        let own = self.project.and_then(|key| self.process.project(key));
+        own.unwrap_or_else(|| self.process.window_session(self.caller))
     }
 
     /// The project a view of `run`'s tracks reads: session `own` while its store holds the run, else the session this

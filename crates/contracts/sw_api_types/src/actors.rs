@@ -213,6 +213,10 @@ pub struct Grant<'i> {
     /// The hub's key of the device a grant for a role covers: the one the role had. Another device under the same role
     /// is not covered. `None` for a grant that names no role, and for a device not from the hub.
     pub device: Option<DeviceKey<'i>>,
+    /// The session whose project it counts in; it ends when that project closes.
+    pub session: SessionId,
+    /// The name of that project when it was granted.
+    pub project: MaxLen<&'i str, SESSION_NAME_MAX>,
 }
 
 /// An approval, numbered by the session.
@@ -240,7 +244,7 @@ pub enum ApprovalState<'i> {
     },
     /// Nobody answered in time.
     Expired,
-    /// The asking call went away, its caller moved to another session, or its role got another device.
+    /// The asking call went away, its project closed, or its role got another device.
     Withdrawn,
 }
 
@@ -268,9 +272,9 @@ pub struct Approval<'i> {
     /// The hub's key of the device the call is for; it runs on that one or not at all. `None` for a command that
     /// reaches no device, and for a device not from the hub.
     pub device: Option<DeviceKey<'i>>,
-    /// The session the call is for; it runs there or not at all.
-    pub session: SessionId,
-    /// The name of that session's project when the call asked.
+    /// The session the call is for; it runs there or not at all. `None` for a call for no project.
+    pub session: Option<SessionId>,
+    /// The name of that session's project when the call asked; empty without a session.
     pub project: MaxLen<&'i str, SESSION_NAME_MAX>,
     /// When the call asked.
     pub asked: SessionTime,
@@ -284,6 +288,8 @@ pub struct Approval<'i> {
     /// The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an
     /// agent started in such a folder will follow the file. Such a call asks each time.
     pub instructions: MaxLen<RefVec<'i, InstructionFile<'i>>, INSTRUCTION_FILES_MAX>,
+    /// A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again.
+    pub once: bool,
 }
 
 /// A person's answer to an approval.

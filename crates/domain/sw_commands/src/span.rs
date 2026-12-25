@@ -61,7 +61,7 @@ impl Made for Clip {
 /// Copies what lies in `span` onto a tape of its own, as one entry of the caller of `cx`.
 pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSpecOwned) -> Reply<TapeRun> {
     check(span)?;
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     // the project the call is about: another may open in the session while the copy runs
     let store = Arc::clone(session.tapes().captures().store());

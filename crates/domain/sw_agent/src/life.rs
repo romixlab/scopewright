@@ -15,7 +15,6 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
-use sw_api_types::SessionId;
 use ww_si::Millis;
 
 /// Most agents one app runs at once.
@@ -61,8 +60,6 @@ pub enum SitError {
     Full,
     /// The app quits: nobody would end the program ([Agents::end_all]).
     Quits,
-    /// A tile of another project with the same number runs a program, which goes on: this one is a copy of that tile.
-    Elsewhere,
 }
 
 impl core::fmt::Display for SitError {
@@ -70,7 +67,6 @@ impl core::fmt::Display for SitError {
         match self {
             Self::Full => write!(f, "{AGENTS_MAX} agents run already"),
             Self::Quits => f.write_str("the app quits"),
-            Self::Elsewhere => f.write_str("the tile this one was copied from runs a program in another project"),
         }
     }
 }
@@ -403,15 +399,11 @@ impl Agents {
     ///
     /// # Errors
     ///
-    /// [SitError] when [AGENTS_MAX] run in other tiles, the app quits, or the tile has a program in another project.
+    /// [SitError] when [AGENTS_MAX] run in other tiles, or the app quits.
     pub fn sit(&self, mut seat: Seat, token: Token) -> Result<Shown, SitError> {
         let mut table = locked(&self.table);
         if table.is_quitting {
             return Err(SitError::Quits);
-        }
-        let is_elsewhere = |entry: &Entry| entry.seat.tile == seat.tile && entry.seat.session != seat.session;
-        if table.entries.iter().any(is_elsewhere) {
-            return Err(SitError::Elsewhere);
         }
         let others = table.entries.iter().filter(|entry| !entry.is_over && entry.seat.tile != seat.tile);
         if others.count() >= AGENTS_MAX {
@@ -460,7 +452,7 @@ impl Agents {
             entry.over = Some(over);
             number = Some(entry.number);
         } else {
-            table.ends(over); // its project closed meanwhile: it starts and ends at once
+            table.ends(over); // its tile closed meanwhile: it starts and ends at once
         }
         drop(table);
         // weak: the program's thread holds this, and the table holds the program
@@ -478,16 +470,15 @@ impl Agents {
         }
     }
 
-    /// The session whose project `tile` has a program in, also one that is over; `None` when the tile has none.
-    pub fn session_of(&self, tile: TileId) -> Option<SessionId> {
-        self.at(tile, |entry| entry.seat.session)
-    }
-
-    /// The program of `tile` in the project of `session`, for a tile that shows it from now on, also one that is over and
-    /// left its text; `None` when the tile has none there. A layout or a copy of a project brings the number of a tile to
-    /// another project, whose tile gets nothing of this one.
-    pub fn show(&self, tile: TileId, session: SessionId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
-        self.show_if(tile, |entry| entry.seat.session == session)
+    /// The program of `tile`, for a tile that shows it from now on, also one that is over and left its text; `None` when the
+    /// tile has none.
+    pub fn show(&self, tile: TileId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+        let (number, seat, program) = self.at(tile, |entry| {
+            let program = entry.program.clone()?;
+            entry.shown += 1;
+            Some((entry.number, entry.seat.clone(), program))
+        })??;
+        Some((Shown { agents: self.clone(), number }, seat, program))
     }
 
     /// Whether one tile alone shows the program of `tile`.
@@ -495,37 +486,10 @@ impl Agents {
         self.at(tile, |entry| entry.shown == 1).unwrap_or_default()
     }
 
-    /// As [Self::show], for a tile built anew that does not know its project yet: the program only while no other tile
-    /// shows it, as after the tile it was built from is gone.
-    pub fn show_left(&self, tile: TileId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
-        self.show_if(tile, |entry| entry.shown == 0)
-    }
-
-    /// The program of `tile` when `is_its`, for a tile that shows it from now on.
-    fn show_if(&self, tile: TileId, is_its: impl FnOnce(&Entry) -> bool) -> Option<(Shown, Seat, Arc<dyn Program>)> {
-        let (number, seat, program) = self.at(tile, |entry| {
-            let program = entry.program.clone().filter(|_| is_its(entry))?;
-            entry.shown += 1;
-            Some((entry.number, entry.seat.clone(), program))
-        })??;
-        Some((Shown { agents: self.clone(), number }, seat, program))
-    }
-
     /// Takes the program of `tile` out: its token is refused from now on, its connections end, and it is asked to end.
     pub fn end(&self, tile: TileId) {
         let gone = locked(&self.table).take(|entry| entry.seat.tile == tile);
         end(gone); // outside the lock
-    }
-
-    /// Ends every program of the project of `session`, which closes.
-    pub fn end_session(&self, session: SessionId) {
-        loop {
-            let gone = locked(&self.table).take(|entry| entry.seat.session == session);
-            if gone.is_none() {
-                return;
-            }
-            end(gone);
-        }
     }
 
     /// Asks every program to end, as the app does, and lets no other start; [Ends::wait] waits for them and for those
@@ -584,12 +548,11 @@ impl Agents {
         running.map(|entry| entry.seat.clone()).collect()
     }
 
-    /// The agents that work or wait in the project of `session`, or in all of them: closing it asks once about them all.
-    pub fn working(&self, session: Option<SessionId>) -> Vec<Working> {
+    /// The agents that work or wait: what closes asks once about them all.
+    pub fn working(&self) -> Vec<Working> {
         let table = locked(&self.table);
         let busy = table.entries.iter().filter(|entry| matches!(entry.phase, Phase::Working | Phase::Waiting));
-        let here = busy.filter(|entry| session.is_none_or(|session| entry.seat.session == session));
-        here.map(|entry| Working { seat: entry.seat.clone(), phase: entry.phase }).collect()
+        busy.map(|entry| Working { seat: entry.seat.clone(), phase: entry.phase }).collect()
     }
 
     /// The agents that work or wait and lost their last tile, each once per loss: the app shows them again before their

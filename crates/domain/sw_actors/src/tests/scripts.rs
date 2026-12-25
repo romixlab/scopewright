@@ -1,6 +1,6 @@
 //! What a script may do: the rights of whoever started it, never more.
 
-use super::{AGENT, agent, at, bench, cycle, device, refusal, role};
+use super::{AGENT, BENCH, agent, at, bench, cycle, device, refusal, role};
 use crate::{Actors, Call, Connection, Device, JoinError, Joining, Reach, Refusal, Rights, Ruling, Settled, Tile, Trust};
 use sw_actors_api::ActorsError;
 use sw_api_types::{ActorKind, AnswerOwned, DeviceMatchOwned, Effects, Face, GrantEnd, GrantSpecOwned};
@@ -57,7 +57,7 @@ fn an_agents_script_has_the_agents_rights_and_grants() {
         effects: Effects::ACTUATE,
         ends: GrantEnd::SessionEnd,
     };
-    actors.grant(Connection::LOCAL, spec, at(3)).expect("granted");
+    actors.grant(Connection::LOCAL, (spec, BENCH), at(3)).expect("granted");
     assert!(allowed(&actors.rule(&cycle(SCRIPT), at(4))), "the agent's grant covers its script");
     actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
     assert_eq!(refusal(actors.rule(&cycle(SCRIPT), at(5))), Refusal::Stopped, "it stops with its agent");
@@ -100,7 +100,7 @@ fn a_call_past_its_own_project_asks_for_every_agent_and_script() {
         effects: Effects::EDIT,
         ends: GrantEnd::SessionEnd,
     };
-    actors.grant(Connection::LOCAL, spec, at(3)).expect("granted");
+    actors.grant(Connection::LOCAL, (spec, BENCH), at(3)).expect("granted");
     assert!(held(&actors.rule(&edit(AGENT, Rights::Asks), at(4))), "a yes to its edits is none to this");
 }
 
@@ -124,7 +124,7 @@ fn the_next_agent_of_a_name_has_nothing_of_the_one_before() {
         effects: Effects::EDIT,
         ends: GrantEnd::SessionEnd,
     };
-    actors.grant(Connection::LOCAL, spec, at(2)).expect("a departed one is still known");
+    actors.grant(Connection::LOCAL, (spec, BENCH), at(2)).expect("a departed one is still known");
     assert_eq!(actors.join_named(own, (&joining, Tile::here(4)), at(3)), Ok(id));
     assert!(actors.grants(at(3)).is_empty(), "granted to the one before");
     let edit = Call { effects: Effects::EDIT, device: Device::App, ..cycle(SCRIPT) };
@@ -168,7 +168,7 @@ fn an_agent_of_another_pc_stops_itself_and_its_scripts_alone() {
         effects: Effects::ACTUATE,
         ends: GrantEnd::SessionEnd,
     };
-    let granted = |actor| actors.grant(Connection::LOCAL, spec(actor), at(2)).expect("granted");
+    let granted = |actor| actors.grant(Connection::LOCAL, (spec(actor), BENCH), at(2)).expect("granted");
     let (theirs, mine) = (granted(agent().id), granted(own_script));
     for caller in [far, SCRIPT] {
         let seen = actors.seen_by(caller);
@@ -240,7 +240,7 @@ fn an_agents_grant_covers_its_script_no_wider_than_the_agent() {
         effects: Effects::ACTUATE,
         ends: GrantEnd::Calls(2),
     };
-    actors.grant(Connection::LOCAL, spec, at(1)).expect("granted");
+    actors.grant(Connection::LOCAL, (spec, BENCH), at(1)).expect("granted");
     let wider = Call { effects: Effects::ACTUATE.union(Effects::RESET), ..on("usb:a") };
     assert!(held(&actors.rule(&wider, at(2))), "an effect the grant does not name");
     let elsewhere = Call { device: device("pw1", Some("usb:a")), ..on("usb:a") };

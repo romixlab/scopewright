@@ -240,3 +240,27 @@ async fn the_samples_a_script_made_are_exported_exactly() {
     let values: Vec<_> = shown.rows.iter().filter_map(last).collect();
     assert_eq!(values, ["1", "3.25", "2"], "{shown:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_on_another_pc_is_told_targets_within_the_projects_folder() {
+    let bench = Bench::on_files();
+    let what = spectrum(&bench).await;
+    let far = crate::ended::far(&bench);
+    std::fs::create_dir_all(bench.root.path().join("projects/sub")).expect("a folder");
+    let session = bench.served.session();
+    let targets = session.exports().targets(&far, what.clone(), id("csv"), settings(""), path("sub/out")).await;
+    let targets = targets.expect("told");
+    let named: Vec<_> = targets.iter().map(|file| PathBuf::from(&*file.path.0)).collect();
+    assert_eq!(named, [PathBuf::from("sub").join("out.csv")]);
+
+    // what it was told is what it agrees to
+    let served = Arc::clone(&bench.served);
+    let call = tokio::spawn(async move {
+        let exports = served.session();
+        exports.exports().start(&far, what, id("csv"), settings(""), path("sub/out"), targets).await
+    });
+    bench.approve_next().await;
+    let job = call.await.expect("the task ends").expect("begun");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    assert!(bench.root.path().join("projects/sub/out.csv").is_file());
+}
