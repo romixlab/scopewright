@@ -131,6 +131,23 @@ fn the_history_and_further_texts_are_notes() {
 }
 
 #[test]
+fn of_columns_of_one_name_the_later_ones_are_notes() {
+    let rows: [&[u8]; 1] = [b"Laser"];
+    let (first, second): ([&[u8]; 1], [&[u8]; 1]) = ([b"532"], [b"633"]);
+    let twice = [(&b"Value"[..], Cells::Texts(0, &first)), (&b"Value"[..], Cells::Texts(0, &second))];
+    let (found, _, _) = whole(&Made::new(vec![table(b"Acq", &rows, &twice)]));
+    assert_eq!(found.parts[0].conditions.len(), 1);
+    let says = "Table \"Acq\", column \"Value\": Laser: 633";
+    assert!(found.notes.iter().any(|note| note.text == says), "{:?}", found.notes);
+
+    // the first holds times, so no field is read
+    let times = [(&b"Value"[..], Cells::Times(&[60])), (&b"Value"[..], Cells::Texts(0, &second))];
+    let (found, _, _) = whole(&Made::new(vec![table(b"Acq", &rows, &times)]));
+    assert!(found.parts[0].conditions.is_empty(), "{found:?}");
+    assert!(found.notes.iter().any(|note| note.text == says), "{:?}", found.notes);
+}
+
+#[test]
 fn settings_with_more_text_than_an_answer_holds_are_refused() {
     let names: Vec<String> = (0..3500).map(|row| format!("{row:0250}")).collect();
     let rows: Vec<&[u8]> = names.iter().map(String::as_bytes).collect();

@@ -1,5 +1,7 @@
 //! What a file says beside its curve: notes, and what is left out.
 
+use std::collections::BTreeSet;
+
 use eventfull_reader_module::api::{Extent, LeftOutOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, SENTENCE_MAX, sentence};
 use sw_import_labspec::{Cells, CodePage, Date, Spectrum, Step, Table, TableColumn};
@@ -120,9 +122,14 @@ fn tables(tables: &[Table]) -> (Vec<NoteOwned>, Vec<LeftOutOwned>) {
     let (mut notes, mut left_out) = (Vec::new(), Vec::new());
     for (at, table) in tables.iter().enumerate() {
         let is_history = history == Some(at);
-        let has_fields = table.columns.iter().any(|c| c.name == "Value" && matches!(c.cells, Cells::Texts(_)));
+        let values = table.columns.iter().find(|c| c.name == "Value");
+        let has_fields = values.is_some_and(|c| matches!(c.cells, Cells::Texts(_)));
+        let is_read = |c: &TableColumn| is_history && is_read_as_history(c) || has_fields && is_read_as_field(c);
+        let mut names = BTreeSet::new();
         for column in &table.columns {
-            if is_history && is_read_as_history(column) || has_fields && is_read_as_field(column) {
+            // of several columns of one name the first is read
+            let is_first = names.insert(column.name.as_str());
+            if is_first && is_read(column) {
                 continue;
             }
             match &column.cells {
