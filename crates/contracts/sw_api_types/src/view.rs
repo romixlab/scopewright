@@ -81,6 +81,13 @@ pub struct WidgetRef<'i> {
     pub instance: u16,
 }
 
+/// Longest title of a tile, in bytes.
+pub const TILE_TITLE_MAX: usize = 96;
+
+/// The number of an open tile of the app's windows. It goes with the tile, also to another window, and no other gets it.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash))]
+pub struct TileNumber(pub u32);
+
 /// The whole shared view of a session.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ViewState<'i> {

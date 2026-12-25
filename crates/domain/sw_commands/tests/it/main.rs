@@ -77,6 +77,7 @@ mod tabs;
 mod tapes;
 mod threads;
 mod threads_area;
+mod tiles;
 mod tree;
 mod uart;
 mod updates;

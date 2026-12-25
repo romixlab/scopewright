@@ -24,6 +24,8 @@ sw_picture_api = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true }
 sw_session_host = { workspace = true }
+# who sees which tile
+sw_tiling = { workspace = true }
 sw_view_api = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }

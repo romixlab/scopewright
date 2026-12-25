@@ -8,13 +8,12 @@
 use crate::Commands;
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::{ActorKind, AreaId, AreaOwned, SessionId, SessionSpan, TrackId};
-use sw_areas::{Seen, TileSeen, Viewer};
-use sw_picture_api::{
-    PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILE_TITLE_MAX, TILES_MAX, TileInfoOwned, TileNumber,
-};
+use sw_api_types::{ActorKind, AreaId, AreaOwned, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
+use sw_areas::Seen;
+use sw_picture_api::{PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILES_MAX, TileInfoOwned};
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
+use sw_tiling::{TileSeen, Viewer};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -81,6 +80,18 @@ impl Commands {
     }
 }
 
+/// The caller of `cx`, as one who asked nobody.
+pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Error> {
+    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    Ok(match me.kind {
+        ActorKind::Person => Viewer::Allowed,
+        _ => Viewer::Agent {
+            session: process.session(cx).id,
+            own: process.tile_of(connection(cx)),
+        },
+    })
+}
+
 /// The `picture` area, as [Commands] serves it.
 pub struct PictureArea<'a> {
     process: &'a Arc<Process>,
@@ -97,14 +108,7 @@ impl<'a> PictureArea<'a> {
 
     /// The caller, as one who asked nobody.
     pub(crate) fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
-        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-        Ok(match me.kind {
-            ActorKind::Person => Viewer::Allowed,
-            _ => Viewer::Agent {
-                session: self.process.session(cx).id,
-                own: self.process.tile_of(connection(cx)),
-            },
-        })
+        viewer(self.process, cx)
     }
 
     /// The picture of `view` for `viewer`, argument `at` of the call being its scale.

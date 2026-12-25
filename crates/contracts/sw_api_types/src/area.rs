@@ -11,9 +11,9 @@ use crate::picture::PictureAbout;
 #[cfg(feature = "std")]
 use crate::picture::PictureAboutOwned;
 use crate::time::{SessionTime, TimeRange};
-use crate::view::WidgetSource;
 #[cfg(feature = "std")]
 use crate::view::WidgetSourceOwned;
+use crate::view::{TileNumber, WidgetSource};
 use crate::{SessionId, TrackRef};
 #[cfg(feature = "std")]
 use eventfull_core::ShapeOwned;
@@ -41,10 +41,6 @@ pub const SHAPE_POINTS_MAX: usize = 1024;
 /// An area, as the app numbers them from 1. No other gets its number.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash))]
 pub struct AreaId(pub u32);
-
-/// The number of an open tile. It goes with the tile, and no other gets it.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
-pub struct TileNumber(pub u32);
 
 /// What the person drew an area with.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]

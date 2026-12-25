@@ -7,14 +7,14 @@ use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    AreaId, AreaOwned, AreaTool, Holds, PictureAboutOwned, PictureRect, SessionId, SessionTime, TargetOwned, TimeRange, TimelineSeenOwned,
-    TrackSeenOwned, WidgetContextOwned, cut_list, cut_text,
+    AreaId, AreaOwned, AreaTool, Holds, PictureAboutOwned, PictureRect, SessionId, SessionTime, TargetOwned, TileNumber, TimeRange,
+    TimelineSeenOwned, TrackSeenOwned, WidgetContextOwned, cut_list, cut_text,
 };
 use sw_areas_api::{AREAS_MAX, Areas as _, AreasError};
 use sw_commands::{
     AREA_BYTES_MAX, AreaHold, AreaNoRoom, AreaPictures, FakePhotographer, ForAgents, Framed, ReportPngs, Terminal, TileSeen, Viewer,
 };
-use sw_picture_api::{PICTURE_BYTES_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, Subject, TileNumber};
+use sw_picture_api::{PICTURE_BYTES_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, Subject};
 use sw_view_api::{LinkId, View as _};
 use wire_weaver::ConnectionId;
 use wire_weaver::call::ErrorKind;
@@ -22,8 +22,8 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Nanos, Percent};
 
 /// The agent's own tile, and another agent's.
-const OWN: TileId = TileId(5);
-const OTHER: TileId = TileId(6);
+pub(crate) const OWN: TileId = TileId(5);
+pub(crate) const OTHER: TileId = TileId(6);
 
 /// Where a thing of the test's pictures is.
 const RECT: PictureRect = PictureRect { x: 0, y: 0, width: 2, height: 1 };
@@ -32,7 +32,7 @@ const FULL: Percent<u8> = Percent::new(100);
 
 /// A program that keeps the lines it is told.
 #[derive(Default)]
-struct Told(Mutex<Vec<String>>);
+pub(crate) struct Told(Mutex<Vec<String>>);
 
 impl Program for Told {
     fn end(&self) {}
@@ -44,7 +44,7 @@ impl Program for Told {
 }
 
 /// Seats an agent in `tile`; the bench's own agent takes the place in [OWN].
-fn seated(bench: &Bench, tile: TileId, program: Arc<Told>) -> Shown {
+pub(crate) fn seated(bench: &Bench, tile: TileId, program: Arc<Told>) -> Shown {
     let seat = Seat {
         tile,
         session: bench.commands.focused(),

@@ -244,7 +244,7 @@ fn open_device(process: &Process, cx: &CallContext, role: RoleOwned) -> Result<(
         if open.is_none() {
             let widget = current.open_widget(Commands::DEVICE_VIEW, Some(of)).map_err(not_opened)?;
             // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(process, cx, &named(widget.instance), None);
+            crate::places::place(process, cx, &named(widget.instance), (None, None, None));
         }
         open
     };

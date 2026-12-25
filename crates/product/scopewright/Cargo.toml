@@ -76,6 +76,8 @@ sw_gpio_ui = { workspace = true }
 sw_i2c_ui = { workspace = true }
 sw_import_ui = { workspace = true }
 sw_inspector_ui = { workspace = true }
+# the desks as values, which the commands arrange (PLAT-9)
+sw_layouts = { workspace = true }
 sw_log_ui = { workspace = true }
 sw_net_ui = { workspace = true }
 sw_portwright_ui = { workspace = true }

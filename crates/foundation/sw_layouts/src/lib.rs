@@ -5,11 +5,14 @@
 //! loaded now. The [Shelf] keeps the saved layouts, one file each in the folder of saved layouts
 //! ([sw_paths::Folders::saved_layouts]); the web has no folder for one. A [LayoutName] is a file name and never names
 //! another path.
+//!
+//! [tiles] is where the open tiles are, as values: what a step of an arrangement makes of them, and which tiles it reaches.
 
 mod current;
 mod layout;
 mod name;
 mod shelf;
+pub mod tiles;
 
 pub use current::Current;
 pub use layout::{

@@ -1,8 +1,7 @@
-//! Who looks at what the app shows, and which tiles they see without asking the person (AI-33).
+//! An open tile and who looks at it: what one sees without asking the person.
 
 use sw_agent::TileId;
-use sw_api_types::{SessionId, TileNumber};
-use sw_picture_api::TILE_TITLE_MAX;
+use sw_api_types::{SessionId, TILE_TITLE_MAX, TileNumber};
 use sw_session_host::calls::cut;
 
 /// An open tile, as the app has it.

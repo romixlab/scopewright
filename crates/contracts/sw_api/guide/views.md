@@ -49,7 +49,7 @@ A word in capitals stands for a value of an earlier answer.
 
    `session.history.undo` takes back your own last entry.
 
-5. Open a view beside your tile. `place` is `Beside`, `Below` or `Tab`.
+5. Open a view beside your tile. `place` is `Beside`, `Left`, `Below`, `Above` or `Tab`; topic `tiles`: at another tile, how large.
 
 ```json
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"event-table","source":{"Track":"TRACK"},"place":"Below"}}}

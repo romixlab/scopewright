@@ -42,6 +42,7 @@ mod sound;
 mod starts;
 #[cfg(unix)]
 mod stop;
+mod tiler;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
 mod window;

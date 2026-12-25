@@ -84,7 +84,7 @@ impl Cards {
                 let Some(kind) = tiles.kind(note) else { return };
                 let source = note.source.as_ref().and_then(source_of);
                 let open = move |api: sw_api::Caller| async move {
-                    let opened = api.layouts().open_widget(&api.cx(), cut_text(kind), source, None).await;
+                    let opened = api.layouts().open_widget(&api.cx(), cut_text(kind), source, None, None, None).await;
                     opened.map(|_| ()).map_err(Failed::from)
                 };
                 let api = &self.api;

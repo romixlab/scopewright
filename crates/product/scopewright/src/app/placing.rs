@@ -5,26 +5,38 @@ use sw_agent::TileId;
 use sw_agent_ui::tile_of;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_items::area_note::AreaNoteOwned;
-use sw_commands::{Placement, Reveal};
+use sw_commands::{Anchor, Placement, Reveal};
 use sw_panels::Finder;
 use ve_app::prelude::Widget;
 
 use super::App;
 use crate::context;
-use crate::own_tabs;
+use crate::own_tabs::{self, BESIDE_SHARE, Beside, Spot};
 use crate::pages::Page;
+use crate::scene;
 use crate::window::Window;
 
 impl App {
-    /// The project of the agent whose tile `placement` names.
-    pub(super) fn session_of(&self, placement: Option<Placement>) -> Option<SessionId> {
-        let tile = placement?.at?;
-        let seats = self.session.commands().agents().seats();
-        seats.into_iter().find(|seat| seat.tile == tile).map(|seat| seat.session)
+    /// Where `placement` is on the desks, with the project whose desk has the tile it names.
+    pub(super) fn spot_of(&self, placement: Placement) -> (Option<SessionId>, Spot) {
+        let Placement { place, at, share } = placement;
+        let of = |tile: TileId| {
+            let seats = self.session.commands().agents().seats();
+            seats.into_iter().find(|seat| seat.tile == tile).map(|seat| seat.session)
+        };
+        let (session, at) = match at {
+            Some(Anchor::Agent(tile)) => (of(tile), Some(Beside::Agent(tile))),
+            Some(Anchor::Tile(number)) => {
+                scene::tile(&self.host.main, number).map_or((None, None), |(key, session)| (Some(session), Some(Beside::Tile(key))))
+            }
+            None => (None, None),
+        };
+        let share = share.map_or(BESIDE_SHARE, |share| f32::from(share.get()) / 100.0);
+        (session, Spot { place, at, share })
     }
 
     /// Opens `widget` on the desk of session `of` in the window that shows it; `None` is the one in front in the main window.
-    pub(super) fn open_in(&mut self, of: Option<SessionId>, widget: (Box<dyn Widget>, Option<Placement>)) {
+    pub(super) fn open_in(&mut self, of: Option<SessionId>, widget: (Box<dyn Widget>, Option<Spot>)) {
         self.run_in(of, move |window| window.open_widget(of, widget));
     }
 

@@ -36,6 +36,8 @@ mod extract;
 mod fake_photographer;
 #[cfg(feature = "test-support")]
 mod fake_report_desk;
+#[cfg(feature = "test-support")]
+mod fake_tiler;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 mod following;
@@ -101,6 +103,7 @@ mod suggest;
 mod tabs;
 mod take_layout;
 mod threads_area;
+mod tiling;
 mod unbuilt;
 mod updates;
 mod view;
@@ -130,7 +133,7 @@ pub use links::{Followed, LinkCard};
 pub use memory::Limits;
 pub use page_files::{PageFile, PageFiles};
 pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Wanted};
-pub use places::{Placement, REVEALS_MAX, Reveal};
+pub use places::{Anchor, Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
@@ -148,13 +151,17 @@ pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
-pub use sw_areas::{
-    AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs, Terminal, TileSeen, Viewer,
-};
+pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
+#[cfg(feature = "test-support")]
+pub use sw_tiling::FakeTiler;
+pub use sw_tiling::{
+    Desk, DeskKey, HANDS_WAIT_MAX, HandsOn, Order, RUN_PAUSE_MAX, RUNS_MAX, TILES_WAIT_MAX, Teller, Terminal, TileHere, TileSeen, Tiler,
+    TilesTold, Viewer,
+};
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;

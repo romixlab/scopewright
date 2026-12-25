@@ -79,6 +79,12 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         "picture.tiles" => {
             known.insert("TILE", ok[0]["tile"].clone());
         }
+        "layouts.tiles.get" => {
+            let nodes = ok.as_array().expect("the nodes").iter();
+            let tiles: Vec<&Value> = nodes.map(|node| &node["is"]["Tile"]["tile"]).filter(|tile| !tile.is_null()).collect();
+            known.insert("TILE", tiles[0].clone());
+            known.insert("OTHER", tiles[1].clone());
+        }
         "session.analyses.start" => {
             known.insert("JOB", ok.clone());
         }
@@ -110,6 +116,7 @@ async fn example_bench() -> Bench {
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
     bench.commands.use_report_desk(FakeReportDesk::new());
+    crate::pictures::tiled(&bench);
     bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
     let device = bench.device.clone();
     tokio::spawn(async move {

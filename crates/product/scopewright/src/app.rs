@@ -42,6 +42,7 @@ use crate::scene::Teller;
 use crate::session::Session;
 use crate::settings::{self, Layered};
 use crate::shells::Shells;
+use crate::tiler::Orders;
 use crate::window::{Window, anchored};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
@@ -117,6 +118,8 @@ pub struct App {
     windows: Vec<ProjectWindow>,
     /// Transient: the arrangements a layout or a project saves and restores.
     arrangements: Arrangements,
+    /// Transient: the arrangements of the tiles agents ask for (AI-28).
+    tiler: Orders,
     /// Transient: the pictures agents ask for (AI-33).
     pictures: Pictures,
     /// Transient: what the person drew around, until something took it (PLAT-79).
@@ -303,6 +306,7 @@ impl App {
             main,
             windows: Vec::new(),
             arrangements,
+            tiler: Orders::new(&cc.egui_ctx, session.commands()),
             pictures,
             areas: crate::areas::Areas::default(),
             reports,
@@ -365,7 +369,11 @@ impl App {
             sw_devices_ui::show_problem(ctx, format!("The page's device did not open: {error}"));
             self.show_page(Page::Devices);
         }
+        crate::scene::note_layout(ctx, self.opener.shown());
         self.reveal_asked();
+        for arranged in self.tiler.take(ctx) {
+            self.run_in(Some(arranged.order.desk.session), move |window| window.arrange(arranged));
+        }
     }
 
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.
@@ -511,6 +519,7 @@ impl WindowApp for App {
             commands: self.session.commands(),
         };
         crate::scene::tell(&ctx, &teller, &self.main);
+        self.main.tiler.answer(&ctx);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

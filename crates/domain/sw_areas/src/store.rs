@@ -3,7 +3,6 @@
 //! What takes an area holds it ([AreaHold]): the selection, a comment being written, a report. An agent's link holds it
 //! too, as long as that program runs. The last hold gone, the area is forgotten.
 
-use crate::viewer::{TileSeen, Viewer};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use sw_agent::{AgentRun, TileId};
@@ -11,6 +10,7 @@ use sw_api_types::{AreaId, AreaOwned, SessionId, TileNumber, TimeRange, TrackRef
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned};
 use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
+use sw_tiling::{TileSeen, Viewer};
 use sw_view_api::LinkId;
 
 /// Most bytes the pictures of the kept areas have together: past it the oldest that agents alone hold go.

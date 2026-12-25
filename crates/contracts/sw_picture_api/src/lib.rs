@@ -10,8 +10,7 @@
 
 #[cfg(feature = "std")]
 use sw_api_types::PictureAboutOwned;
-pub use sw_api_types::TileNumber;
-use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, TrackId};
+use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, TILE_TITLE_MAX, TileNumber, TrackId};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Percent};
 
@@ -21,8 +20,6 @@ pub const PICTURE_BYTES_MAX: usize = 1_048_576;
 pub const PICTURE_PIXELS_MAX: usize = 2_400_000;
 /// Most tiles listed.
 pub const TILES_MAX: usize = 256;
-/// Longest title of a tile, in bytes.
-pub const TILE_TITLE_MAX: usize = 96;
 /// Longest path of a picture's file, in bytes.
 pub const PICTURE_PATH_MAX: usize = 1024;
 

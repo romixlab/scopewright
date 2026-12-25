@@ -182,7 +182,8 @@ fn a_device_api_view_waits_for_its_device() {
         role: sw_api::sw_api_types::RoleOwned(wire_weaver::ww_api::prelude::MaxLen::new(ROLE.to_owned()).expect("short")),
         path: wire_weaver::ww_api::prelude::MaxLen::new(String::new()).expect("short"),
     };
-    block_on(layouts.open_widget(&cx, kind, Some(sw_api::sw_api_types::WidgetSourceOwned::Device(source)), None)).expect("a known kind");
+    block_on(layouts.open_widget(&cx, kind, Some(sw_api::sw_api_types::WidgetSourceOwned::Device(source)), None, None, None))
+        .expect("a known kind");
     h.run_steps(8);
     h.get_by_label("portwright0 API");
     h.get_by_label("No device connected as portwright0, waiting");

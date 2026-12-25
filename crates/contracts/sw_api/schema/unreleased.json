@@ -6842,7 +6842,7 @@
       }
     },
     "layouts.open_widget": {
-      "description": "Opens a widget in the current layout, bound to a source of a device or to a track of the session, at `place` of the caller's own tile. Without a `place` an agent that runs in a tile gets it beside its tile, any other caller as a tab.",
+      "description": "Opens a widget in the current layout, bound to a source of a device or to a track of the session, at `place` of the tile `at`, over `share` of its room: 5 to 95 %, 45 % when left out. Without `at` that is the caller's own tile. Without a `place` an agent that runs in a tile, or a caller that names one, gets it beside that tile, any other caller as a tab.",
       "effects": [
         "edit"
       ],
@@ -6874,6 +6874,30 @@
                 "$ref": "#/$defs/WidgetPlace"
               }
             ]
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/TileNumber"
+              }
+            ]
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+                "x-quantity": "fixed",
+                "x-unit": "%",
+                "x-storage": "u8"
+              }
+            ]
           }
         },
         "required": []
@@ -6884,7 +6908,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "$ref": "#/$defs/WidgetRef"
+                "$ref": "#/$defs/OpenedWidget"
               }
             },
             "required": [
@@ -6955,7 +6979,7 @@
       }
     },
     "layouts.close_widget": {
-      "description": "Closes a widget of the current layout.",
+      "description": "Closes a widget of the current layout, and its tile.",
       "effects": [
         "edit"
       ],
@@ -7255,6 +7279,140 @@
             "properties": {
               "Err": {
                 "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.tiles.get": {
+      "description": "The windows with their splits, tabs and tiles, each node after the one it is in, at most [TILE_NODES_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TileNode"
+                },
+                "maxItems": 1024
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/TilesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.tiles.arrange": {
+      "description": "Does `steps` in their order as one change of the screen, or none of them. All name tiles of one project and page. Waits a moment while the person drags a tile or types in one that would move. An agent's change shows the person a notice with Undo.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TileStep"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/TilesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.tiles.undo": {
+      "description": "Puts the tiles back as they were before an agent arranged them last; changes it made in a row go together. The person takes back any agent's, an agent its own in its project, while nobody changed the tiles since.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/TilesError"
               }
             },
             "required": [
@@ -16481,6 +16639,14 @@
           "description": "The path lies outside the folders the caller may use."
         },
         {
+          "const": "UnknownTile",
+          "description": "No open tile has the number of `at`; `layouts.tiles.get` lists them."
+        },
+        {
+          "const": "TakesNoOther",
+          "description": "The tile floats or is alone in its window: nothing opens at it."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -17408,6 +17574,32 @@
       "additionalProperties": false,
       "description": "A file being read into the session: its job, and the run it fills.",
       "title": "OpenedFile"
+    },
+    "OpenedWidget": {
+      "type": "object",
+      "properties": {
+        "widget": {
+          "$ref": "#/$defs/WidgetRef",
+          "description": "The widget, to reveal or close it."
+        },
+        "tile": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TileNumber"
+            }
+          ],
+          "description": "Its tile, for `picture.take` and `layouts.tiles`; `None` for a person's call, without an app, or while the app has not drawn it."
+        }
+      },
+      "required": [
+        "widget"
+      ],
+      "additionalProperties": false,
+      "description": "A widget just opened.",
+      "title": "OpenedWidget"
     },
     "Operator": {
       "oneOf": [
@@ -21985,12 +22177,414 @@
       "description": "An open tile.",
       "title": "TileInfo"
     },
+    "TileNode": {
+      "type": "object",
+      "properties": {
+        "within": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "Which node of the list it is in, from 0; `None` for a window."
+        },
+        "share": {
+          "type": "string",
+          "description": "Its share of the split it is in; 100 % in no split. A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+          "x-quantity": "fixed",
+          "x-unit": "%",
+          "x-storage": "u8"
+        },
+        "is": {
+          "$ref": "#/$defs/TileNodeIs",
+          "description": "What it is."
+        }
+      },
+      "required": [
+        "share",
+        "is"
+      ],
+      "additionalProperties": false,
+      "description": "A window, a split, tabs or a tile.",
+      "title": "TileNode"
+    },
+    "TileNodeIs": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Window": {
+              "$ref": "#/$defs/TileWindow"
+            }
+          },
+          "required": [
+            "Window"
+          ],
+          "additionalProperties": false,
+          "description": "The tiles of one project and page in one window of the desktop."
+        },
+        {
+          "const": "Row",
+          "description": "A split: what it holds stands side by side, left to right."
+        },
+        {
+          "const": "Column",
+          "description": "A split: what it holds stands one above the other, top to bottom."
+        },
+        {
+          "const": "Tabs",
+          "description": "Tabs: one of the tiles it holds is in front."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Tile": {
+              "$ref": "#/$defs/TilePlace"
+            }
+          },
+          "required": [
+            "Tile"
+          ],
+          "additionalProperties": false,
+          "description": "A tile."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a node of the arrangement is.",
+      "title": "TileNodeIs"
+    },
     "TileNumber": {
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295,
-      "description": "The number of an open tile. It goes with the tile, and no other gets it.",
+      "description": "The number of an open tile of the app's windows. It goes with the tile, also to another window, and no other gets it.",
       "title": "TileNumber"
+    },
+    "TilePlace": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "$ref": "#/$defs/TileNumber",
+          "description": "Its number."
+        },
+        "widget": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/WidgetRef"
+            }
+          ],
+          "description": "The widget of the layout it shows; `None` for one the person opened from a menu."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "What it is headed. At most 96 bytes of UTF-8."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TileSize"
+            }
+          ],
+          "description": "How large it was drawn last, with its tab bar; `None` for one not drawn yet."
+        },
+        "is_front": {
+          "type": "boolean",
+          "description": "Whether it is in front of the other tabs."
+        },
+        "is_floating": {
+          "type": "boolean",
+          "description": "Whether it floats over the others."
+        },
+        "is_private": {
+          "type": "boolean",
+          "description": "Whether the person is asked before it is closed, covered or taken to another window."
+        }
+      },
+      "required": [
+        "tile",
+        "title",
+        "is_front",
+        "is_floating",
+        "is_private"
+      ],
+      "additionalProperties": false,
+      "description": "A tile where it is.",
+      "title": "TilePlace"
+    },
+    "TileShare": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "$ref": "#/$defs/TileNumber",
+          "description": "The tile, or one of the part of the split that gets the share."
+        },
+        "share": {
+          "type": "string",
+          "description": "Of the split's width or height, at least 5 %. A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+          "x-quantity": "fixed",
+          "x-unit": "%",
+          "x-storage": "u8"
+        }
+      },
+      "required": [
+        "tile",
+        "share"
+      ],
+      "additionalProperties": false,
+      "description": "The share of a split a tile gets.",
+      "title": "TileShare"
+    },
+    "TileSize": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "From left to right."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "From top to bottom."
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "description": "The size of a tile in points: at a scale of 1, pixels.",
+      "title": "TileSize"
+    },
+    "TileStep": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Move": {
+              "type": "object",
+              "properties": {
+                "tile": {
+                  "$ref": "#/$defs/TileNumber",
+                  "description": "The tile that moves."
+                },
+                "place": {
+                  "$ref": "#/$defs/WidgetPlace",
+                  "description": "Where it goes."
+                },
+                "at": {
+                  "$ref": "#/$defs/TileNumber",
+                  "description": "The tile it goes to."
+                },
+                "share": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+                      "x-quantity": "fixed",
+                      "x-unit": "%",
+                      "x-storage": "u8"
+                    }
+                  ],
+                  "description": "The share of the room of `at` it takes, 5 to 95 %; half when left out. Tabs have none."
+                }
+              },
+              "required": [
+                "tile",
+                "place",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Move"
+          ],
+          "additionalProperties": false,
+          "description": "Moves `tile` to a side of the tile `at`, or into its tabs, also from and to another window of the project."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Shares": {
+              "type": "object",
+              "properties": {
+                "shares": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/TileShare"
+                  },
+                  "maxItems": 32,
+                  "description": "The shares."
+                }
+              },
+              "required": [
+                "shares"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Shares"
+          ],
+          "additionalProperties": false,
+          "description": "Sets the shares of one split. Several tiles name the split that holds them in different parts, one tile the split nearest to it. The parts not named share what is left as they did."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Front": {
+              "$ref": "#/$defs/TileNumber"
+            }
+          },
+          "required": [
+            "Front"
+          ],
+          "additionalProperties": false,
+          "description": "Brings the tile in front of the other tabs."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Enlarge": {
+              "$ref": "#/$defs/TileNumber"
+            }
+          },
+          "required": [
+            "Enlarge"
+          ],
+          "additionalProperties": false,
+          "description": "Gives the tile most of its window, the others the rest; [TileStep::PutBack] ends it."
+        },
+        {
+          "const": "PutBack",
+          "description": "Puts the tiles back as they were before [TileStep::Enlarge]."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "PopOut": {
+              "$ref": "#/$defs/TileNumber"
+            }
+          },
+          "required": [
+            "PopOut"
+          ],
+          "additionalProperties": false,
+          "description": "Gives the tile a window of its own; a [TileStep::Move] brings it back."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "One step of an arrangement.",
+      "title": "TileStep"
+    },
+    "TileWindow": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/SessionId",
+          "description": "The project."
+        },
+        "page": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The page: \"timeline\", \"devices\". At most 32 bytes of UTF-8."
+        },
+        "is_popped_out": {
+          "type": "boolean",
+          "description": "Whether it is a window for tiles popped out, not the one with the project's tabs."
+        },
+        "is_shown": {
+          "type": "boolean",
+          "description": "Whether the page is the one the window shows."
+        }
+      },
+      "required": [
+        "project",
+        "page",
+        "is_popped_out",
+        "is_shown"
+      ],
+      "additionalProperties": false,
+      "description": "The tiles of one project and page in one window.",
+      "title": "TileWindow"
+    },
+    "TilesError": {
+      "oneOf": [
+        {
+          "const": "UnknownTile",
+          "description": "No open tile has that number; `get` lists them."
+        },
+        {
+          "const": "Apart",
+          "description": "The tiles are of several projects or pages: arrange each in a call of its own."
+        },
+        {
+          "const": "TakesNoOther",
+          "description": "The tile floats or is alone in its window: no other goes to it."
+        },
+        {
+          "const": "BadShares",
+          "description": "The shares name no parts of one split, or leave a part less than 5 %."
+        },
+        {
+          "const": "Nothing",
+          "description": "There is nothing to undo or to put back, or the tiles changed since."
+        },
+        {
+          "const": "Dragging",
+          "description": "The person drags a tile or an edge between two: try again later."
+        },
+        {
+          "const": "Typing",
+          "description": "The person types in a tile that would move: try again later."
+        },
+        {
+          "const": "Private",
+          "description": "The tiles changed since the call was let through, and it would now cover or take away a tile that is not the caller's: call again, and the person is asked."
+        },
+        {
+          "const": "StaysInWindow",
+          "description": "One of the tiles cannot leave the project's window."
+        },
+        {
+          "const": "Late",
+          "description": "The window did not arrange its tiles in time."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why the tiles stay as they are.",
+      "title": "TilesError"
     },
     "TimeFrom": {
       "oneOf": [
@@ -23439,12 +24033,20 @@
           "description": "In a tab in front of it."
         },
         {
+          "const": "Left",
+          "description": "Left of it."
+        },
+        {
+          "const": "Above",
+          "description": "Over it."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "Where a widget opens, relative to the caller's own tile; for a caller without a tile, relative to all of them.",
+      "description": "Where a tile goes, seen from another one; for a widget opened by a caller without a tile, from all of them.",
       "title": "WidgetPlace"
     },
     "WidgetRef": {
