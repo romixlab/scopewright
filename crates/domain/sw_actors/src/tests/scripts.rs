@@ -327,6 +327,46 @@ fn a_stopped_script_takes_back_what_it_did_and_no_more() {
 }
 
 #[test]
+fn a_safe_value_that_takes_back_needs_no_question_and_another_no_more_than_the_rights() {
+    let actors = bench();
+    script(&actors, AGENT, Trust::Every);
+    let path = cycle(SCRIPT).path;
+    actors.makes_safe(SCRIPT, path, false);
+    assert!(held(&actors.rule(&cycle(SCRIPT), at(2))), "another value asks as the agent does");
+    actors.makes_safe(SCRIPT, path, true);
+    assert!(allowed(&actors.rule(&cycle(SCRIPT), at(2))), "nobody would answer in time");
+    let other = Call { path: "devices.pw0.plug.vbus_off", ..cycle(SCRIPT) };
+    assert!(held(&actors.rule(&other, at(2))), "only the named call");
+    actors.cleans_up(SCRIPT, None);
+    assert!(held(&actors.rule(&cycle(SCRIPT), at(2))), "it was answered");
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    actors.makes_safe(SCRIPT, path, false);
+    assert_eq!(refusal(actors.rule(&cycle(SCRIPT), at(3))), Refusal::Stopped, "nobody allowed it");
+    actors.makes_safe(SCRIPT, path, true);
+    assert!(allowed(&actors.rule(&cycle(SCRIPT), at(3))));
+}
+
+#[test]
+fn a_persons_safe_value_goes_out_after_a_stop() {
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    actors.stop(Connection::LOCAL, None).expect("stopped");
+    assert_eq!(refusal(actors.rule(&cycle(SCRIPT), at(2))), Refusal::Stopped);
+    actors.makes_safe(SCRIPT, cycle(SCRIPT).path, false);
+    assert!(allowed(&actors.rule(&cycle(SCRIPT), at(2))), "the person declared it before the stop");
+}
+
+#[test]
+fn a_script_may_what_its_starter_may_and_nothing_permanent() {
+    let actors = bench();
+    for of in [Connection::LOCAL, AGENT] {
+        assert!(actors.script_may(of, Device::App, Effects::ACTUATE), "asked first or not");
+        assert!(!actors.script_may(of, Device::App, Effects::PERMANENT));
+    }
+    assert!(!actors.script_may(SCRIPT, Device::App, Effects::READ), "nobody is there");
+}
+
+#[test]
 fn a_persons_script_that_is_stopped_takes_back_what_it_did_too() {
     let actors = bench();
     script(&actors, Connection::LOCAL, Trust::Listed(Vec::new()));

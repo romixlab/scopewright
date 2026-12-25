@@ -282,6 +282,16 @@ fn opening(command: &Command, path: &str, args: &Args) -> Result<Opening, CallFa
     })
 }
 
+/// Whether the property `command` at `path` takes `value`: its type, its unit and its names. Nothing is sent.
+///
+/// # Errors
+///
+/// [CallFailed] with what it takes.
+pub(crate) fn fits(command: &Command, path: &str, value: &Value) -> Result<(), CallFailed> {
+    let call = Call { path: path.to_owned(), op: Op::Write(value.clone()) };
+    plan(command, &call).map(drop)
+}
+
 /// What `call` sends to `command`, and how its answer reads.
 fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> {
     let model = &command.model;

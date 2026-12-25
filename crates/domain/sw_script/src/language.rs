@@ -3,6 +3,7 @@
 use crate::analysis::{MadeTrack, Samples};
 use crate::host::Host;
 use crate::limits::Limits;
+use crate::safe::Safe;
 use crate::table::Table;
 use crate::value::Value;
 use core::fmt;
@@ -84,7 +85,7 @@ pub struct Named {
 }
 
 /// What a language found in a text.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Checked {
     /// Errors and warnings.
     pub findings: Vec<Noted>,
@@ -92,6 +93,8 @@ pub struct Checked {
     pub calls: Vec<Named>,
     /// Whether it gives an `on_end`.
     pub has_on_end: bool,
+    /// The values it declares as safe, in its order.
+    pub safe: Vec<Safe>,
 }
 
 /// What kind of end a [Fault] is.

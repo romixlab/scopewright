@@ -188,7 +188,7 @@ fn seconds(span: SessionSpan) -> Result<DynQuantity, String> {
 }
 
 /// The quantity `text` writes.
-fn quantity(text: &str) -> Result<DynQuantity, String> {
+pub fn quantity(text: &str) -> Result<DynQuantity, String> {
     if text.len() > TEXT_MAX {
         return Err(format!("a quantity is a number and its unit, such as `3.3 V`, not a text of {} bytes", text.len()));
     }

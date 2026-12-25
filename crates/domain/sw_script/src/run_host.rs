@@ -2,12 +2,13 @@
 
 use crate::api::{Api, Items};
 use crate::clean_up::{CleansUp, Done};
-use crate::end::Written;
+use crate::end::{Written, is_off};
 use crate::host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
 use crate::names::Names;
-use crate::run::{Run, Time};
+use crate::run::{AtEnd, Run, Time};
+use crate::safe::Safe;
 use crate::table::Table;
 use crate::value::Value;
 use core::cell::Cell;
@@ -123,16 +124,25 @@ impl RunHost {
             self.api.call(&table, call).await
         });
         match &answer {
-            Ok(Ok(_)) => locked(&self.run.shown).left_on.did(&call.path, &call.op, &table),
-            // a stopped call may have reached the device all the same, or still have waited for the person's yes
-            Err(_) if sent.get() => locked(&self.run.shown).left_on.may_have_done(&call.path, &call.op, &table),
-            // so may one whose answer was lost
-            Ok(Err(error)) if error.may_have_been_done() => {
-                locked(&self.run.shown).left_on.may_have_done(&call.path, &call.op, &table);
+            Ok(Ok(_)) => {
+                let mut shown = locked(&self.run.shown);
+                shown.left_on.did(&call.path, &call.op, &table);
+                shown.safe.did(&call.path, &call.op);
             }
+            // a stopped call may have reached the device all the same, or still have waited for the person's yes
+            Err(_) if sent.get() => self.may_have_done(call, &table),
+            // so may one whose answer was lost
+            Ok(Err(error)) if error.may_have_been_done() => self.may_have_done(call, &table),
             Ok(Err(_)) | Err(_) => {}
         }
         answer?.map_err(failed)
+    }
+
+    /// Notes that `call` may have reached the device.
+    fn may_have_done(&self, call: &Call, table: &Table) {
+        let mut shown = locked(&self.run.shown);
+        shown.left_on.may_have_done(&call.path, &call.op, table);
+        shown.safe.did(&call.path, &call.op);
     }
 
     /// Reads the value of `path` before the run writes it first.
@@ -150,9 +160,55 @@ impl RunHost {
         Ok(())
     }
 
+    /// What the app does once the script is over: the declared safe values first, then `at_end` for the rest.
+    pub(crate) fn clean_up(&self, at_end: AtEnd) {
+        self.make_safe();
+        if at_end == AtEnd::PutBack {
+            self.put_back();
+        }
+        if at_end != AtEnd::Nothing {
+            self.tell_unlisted();
+        }
+    }
+
+    /// Gives each property the run wrote its declared safe value, the last written first, and says in the output which
+    /// it could not. One that has it is neither put back nor listed as left on.
+    fn make_safe(&self) {
+        let safe = locked(&self.run.shown).safe.written();
+        let end = self.end().raw();
+        for (safe, left) in safe.iter().zip((1..=i64::try_from(safe.len()).unwrap_or(i64::MAX)).rev()) {
+            // each has its share of the time left: one that never answers does not keep the others from going out
+            let now = self.time.now().raw();
+            let share = end.saturating_sub(now).max(0) / left;
+            self.run.control.puts_back_until(SessionTime::new(Nanos::new(now.saturating_add(share))));
+            self.show(ScriptRunStateOwned::Ending);
+            match self.set_safe(safe) {
+                Ok(_) => {
+                    locked(&self.run.shown).left_on.forget(&safe.path);
+                }
+                Err(error) => self.print(&format!("`{}` could not be set to its safe value: {}", safe.path, why(error))),
+            }
+        }
+    }
+
+    /// Writes one declared value. The gate asks nobody for one that only takes back what the run did: off, or the value
+    /// from before. Any other goes out as far as the rights of the script go without a question.
+    fn set_safe(&self, Safe { path, value, .. }: &Safe) -> Result<Value, HostError> {
+        let is_before = |before: &Value| before.to_json() == value.to_json();
+        let is_back = is_off(value) || locked(&self.run.shown).left_on.before(path).is_some_and(is_before);
+        if let Some(cleans_up) = &self.cleans_up {
+            cleans_up.makes_safe(path, is_back);
+        }
+        let answer = self.act(&Call { path: path.clone(), op: Op::Write(value.clone()) });
+        if let Some(cleans_up) = &self.cleans_up {
+            cleans_up.cleans_up(None);
+        }
+        answer
+    }
+
     /// Writes each property the run left with another value back to its value from before, the last written first, and
     /// says in the output which it could not.
-    pub(crate) fn put_back(&self) {
+    fn put_back(&self) {
         let (away, is_cut) = {
             let shown = locked(&self.run.shown);
             (shown.left_on.away(), shown.left_on.is_cut())
@@ -167,15 +223,11 @@ impl RunHost {
             let done = match before {
                 Ok(value) => {
                     let call = Call { path: path.clone(), op: Op::Write(value) };
-                    self.act_or_take_back(&call).map(|_| ()).map_err(|error| match error {
-                        HostError::Stopped => "there was no more time".to_owned(),
-                        HostError::Failed(why) => why,
-                    })
+                    self.act_or_take_back(&call).map(|_| ()).map_err(why)
                 }
-                Err(why) => Err(format!("its value before could not be read: {why}")),
+                Err(why) => Err(cut(&format!("its value before could not be read: {why}"))),
             };
             if let Err(why) = done {
-                let why = &why[..why.floor_char_boundary(WHY_MAX)];
                 self.print(&format!("`{path}` could not be put back: {why}"));
             }
         }
@@ -185,7 +237,7 @@ impl RunHost {
     }
 
     /// Says in the output what is left on beside what the list has room for.
-    pub(crate) fn tell_unlisted(&self) {
+    fn tell_unlisted(&self) {
         let unlisted = locked(&self.run.shown).left_on.unlisted();
         if let Some(unlisted) = unlisted {
             self.print(&unlisted);
@@ -209,6 +261,19 @@ impl RunHost {
 /// The state of a run that waits for the answer of `path`.
 fn calling(path: &str) -> ScriptRunStateOwned {
     MaxLen::new(path.to_owned()).map_or(ScriptRunStateOwned::Waiting, |path| ScriptRunStateOwned::Calling { path })
+}
+
+/// Why a write of the app after the script did not happen, in words.
+fn why(error: HostError) -> String {
+    match error {
+        HostError::Stopped => "there was no more time".to_owned(),
+        HostError::Failed(why) => cut(&why),
+    }
+}
+
+/// `why`, at most [WHY_MAX] bytes of it.
+fn cut(why: &str) -> String {
+    why[..why.floor_char_boundary(WHY_MAX)].to_owned()
 }
 
 fn failed(error: impl fmt::Display) -> HostError {

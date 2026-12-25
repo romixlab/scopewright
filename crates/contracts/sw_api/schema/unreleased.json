@@ -14590,6 +14590,14 @@
           "maxItems": 256,
           "description": "The commands it calls, by place."
         },
+        "safe": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SafeValue"
+          },
+          "maxItems": 64,
+          "description": "The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run ends. Nothing sets them when the app or the PC dies."
+        },
         "more": {
           "type": "boolean",
           "description": "Whether there are more findings or calls than the report holds."
@@ -14607,6 +14615,7 @@
         "revision",
         "findings",
         "calls",
+        "safe",
         "more",
         "seen",
         "list"
@@ -25157,6 +25166,33 @@
       "additionalProperties": false,
       "description": "How far a run says it is.",
       "title": "RunProgress"
+    },
+    "SafeValue": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/TextPlace",
+          "description": "Where the script declares it."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The property: `devices.pw0.plug.vbus_mode`. At most 256 bytes of UTF-8."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The value, as a script writes it: `\"ForceOff\"`, `q(\"3.3 V\")`. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "at",
+        "path",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A value a script declares as safe for a property, with `safe(#{ \"PATH\": VALUE })`.",
+      "title": "SafeValue"
     },
     "SampleBlock": {
       "type": "object",

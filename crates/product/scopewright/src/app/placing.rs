@@ -89,6 +89,11 @@ impl App {
             }
             return;
         }
+        self.found_none(&hunt);
+    }
+
+    /// What happens when no window has the tile of `hunt`.
+    fn found_none(&mut self, hunt: &Hunt) {
         match &hunt.of {
             // the layout has it, but its tile did not open or is on its way out
             Of::Widget { kind, .. } => self.warn(format!("No tile shows the {kind} asked for")),

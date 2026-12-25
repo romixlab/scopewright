@@ -11,6 +11,7 @@ mod files;
 mod gate;
 mod limits;
 mod programs;
+mod safe;
 mod table;
 mod tracks;
 mod values;

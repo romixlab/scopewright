@@ -41,7 +41,7 @@ print(pw0.plug.vbus_mode.len());
 pub(crate) struct Bench {
     pub(crate) commands: Commands,
     pub(crate) served: Served,
-    mock: MockPortwright,
+    pub(crate) mock: MockPortwright,
 }
 
 impl Bench {
@@ -137,7 +137,7 @@ impl Bench {
         });
     }
 
-    fn stop(&self, run: ScriptRunId) {
+    pub(crate) fn stop(&self, run: ScriptRunId) {
         block_on(self.served.scripts().stop(&person(), run)).expect("the run is known");
     }
 
@@ -163,7 +163,7 @@ pub(crate) fn person() -> CallContext {
     CallContext::local()
 }
 
-fn agent() -> CallContext {
+pub(crate) fn agent() -> CallContext {
     CallContext::local().with_connection(ConnectionId(AGENT.0))
 }
 
@@ -254,7 +254,7 @@ pub(crate) fn on_and_wait(last: &str) -> String {
 
 impl Bench {
     /// Starts `text` as the agent, says yes to what it asks once, and waits for its first line.
-    fn agent_runs(&self, text: &str) -> ScriptRunId {
+    pub(crate) fn agent_runs(&self, text: &str) -> ScriptRunId {
         let run = self.start(&agent(), text, true).expect("it starts");
         let filter = ApprovalFilter { actor: None, pending: true };
         let asked = self.until(|| {

@@ -53,6 +53,7 @@ mod replaced;
 mod report;
 mod reveal;
 mod script_cli;
+mod script_safe;
 mod scripts_run;
 mod settings;
 mod settled;
