@@ -276,7 +276,7 @@ mod tests {
             scale: Percent::new(100),
             length: Bytes::new(0),
         };
-        commands.keep_area(area, Arc::new(PictureOwned { size, about, png: cut_list([]) }))
+        commands.keep_area(area, Arc::new(PictureOwned { size, about, png: cut_list([]) })).expect("room for it")
     }
 
     fn filled(areas: Vec<AreaHold>) -> ReportFilled {
