@@ -2,15 +2,15 @@
 //!
 //! [ImportWindow] draws and answers what the person wants; it calls nothing itself. The app sends
 //! `data.preview_import` and `data.import` for it, and gives the preview back.
+//!
+//! [FileImportWindow] is the window of a file any reader may take in (DATA-15): which reader, its settings, and what the
+//! file holds. [FileImportWindow::is_for] says which of the two a file opens.
 
 mod window;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
-use eventfull_reader_api as _;
-use eventfull_table_api as _;
 use sw_api as _;
 use sw_import_csv as _;
-use sw_module_form as _;
 use sw_pcap as _;
 
-pub use window::{ImportSource, ImportWindow, ImportWish};
+pub use window::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish, PartTaken};

@@ -7,7 +7,19 @@ use std::sync::Arc;
 /// Why a module did not start.
 pub type StartError = Box<dyn Error + Send + Sync>;
 
-type Start<M> = dyn Fn() -> Result<Box<M>, StartError> + Send + Sync;
+/// For whom a program is started. A part of the programs that run at once is kept for the person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartedBy {
+    /// The person, by hand in the app's window.
+    Person,
+    /// Anyone else: an agent, a script, a command.
+    Other,
+}
+
+/// Whether the one who asked wants it no more. It is asked again and again while a start waits.
+pub type Stopping = Arc<dyn Fn() -> bool + Send + Sync>;
+
+type Start<M> = dyn Fn(StartedBy, Stopping) -> Result<Box<M>, StartError> + Send + Sync;
 
 /// A module of the contract `M` in use: the app's own, or a program the person allowed. `I` is what it says of each of its
 /// steps or readers.
@@ -22,6 +34,8 @@ pub struct Listed<M: ?Sized, I> {
     pub version: String,
     /// Whether it is a program the person allowed, not one of the app's own.
     pub is_program: bool,
+    /// Whether the person gave it the network: what it is sent may leave this PC.
+    pub has_network: bool,
     /// Its steps or readers, in its order.
     pub offers: Vec<I>,
     /// Its settings groups, which the offers name by id.
@@ -36,6 +50,7 @@ impl<M: ?Sized, I: Clone> Clone for Listed<M, I> {
             label: self.label.clone(),
             version: self.version.clone(),
             is_program: self.is_program,
+            has_network: self.has_network,
             offers: self.offers.clone(),
             groups: self.groups.clone(),
             start: Arc::clone(&self.start),
@@ -46,21 +61,45 @@ impl<M: ?Sized, I: Clone> Clone for Listed<M, I> {
 impl<M: ?Sized, I> Listed<M, I> {
     /// The app's own module of this `shape`; `start` makes one.
     pub fn own(shape: ShapeOwned, offers: Vec<I>, start: impl Fn() -> Box<M> + Send + Sync + 'static) -> Self {
-        Self::new(shape, offers, false, Arc::new(move || Ok(start())))
+        Self::new(shape, offers, false, Arc::new(move |_, _| Ok(start())))
     }
 
     /// An allowed program of this `shape`, which was checked; `start` starts one for one piece of work, and dropping it ends
     /// it.
     pub fn program(shape: ShapeOwned, offers: Vec<I>, start: impl Fn() -> Result<Box<M>, StartError> + Send + Sync + 'static) -> Self {
+        Self::new(shape, offers, true, Arc::new(move |_, _| start()))
+    }
+
+    /// As [program](Self::program), where `start` is told for whom it starts and may give up while it waits.
+    pub fn program_for(
+        shape: ShapeOwned,
+        offers: Vec<I>,
+        start: impl Fn(StartedBy, Stopping) -> Result<Box<M>, StartError> + Send + Sync + 'static,
+    ) -> Self {
         Self::new(shape, offers, true, Arc::new(start))
+    }
+
+    /// The same, marked whether the person gave it the network.
+    #[must_use]
+    pub fn with_network(self, has_network: bool) -> Self {
+        Self { has_network, ..self }
     }
 
     fn new(shape: ShapeOwned, offers: Vec<I>, is_program: bool, start: Arc<Start<M>>) -> Self {
         let ShapeOwned { module: id, label, version, groups, .. } = shape;
-        Self { id, label, version, is_program, offers, groups, start }
+        Self {
+            id,
+            label,
+            version,
+            is_program,
+            has_network: false,
+            offers,
+            groups,
+            start,
+        }
     }
 
-    /// Starts one, for one piece of work.
+    /// Starts one, for one piece of work that the person did not ask for by hand.
     ///
     /// It waits for a program: never call it in a frame of the native app.
     ///
@@ -68,6 +107,17 @@ impl<M: ?Sized, I> Listed<M, I> {
     ///
     /// Why it did not start: it was changed since the person allowed it, or it does not run here.
     pub fn start(&self) -> Result<Box<M>, StartError> {
-        (self.start)()
+        self.start_for(StartedBy::Other, Arc::new(|| false))
+    }
+
+    /// Starts one for `by`, for one piece of work, and gives up once `stopping` says so.
+    ///
+    /// It waits for a program: never call it in a frame of the native app.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not start: it was changed since the person allowed it, it does not run here, too many run, or it was stopped.
+    pub fn start_for(&self, by: StartedBy, stopping: Stopping) -> Result<Box<M>, StartError> {
+        (self.start)(by, stopping)
     }
 }

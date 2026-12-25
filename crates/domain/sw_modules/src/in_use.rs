@@ -3,6 +3,8 @@
 use crate::Listed;
 use eventfull_reader_api::{ReaderInfoOwned, ReaderModuleDyn};
 use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// A module of steps in use.
 pub type StepModule = Listed<dyn StepModuleDyn, StepInfoOwned>;
@@ -16,6 +18,8 @@ pub struct InUse {
     pub steps: Vec<StepModule>,
     /// Those of readers, the app's own first.
     pub readers: Vec<ReaderModule>,
+    /// The programs of steps or readers that wait for the person to allow them.
+    pub waiting: Count<Item, u32>,
 }
 
 impl InUse {
@@ -34,6 +38,10 @@ impl InUse {
         let readers = Listed::own(reader_shape, readers.readers().readers.clone(), || -> Box<dyn ReaderModuleDyn> {
             Box::new(sw_readers::built_in())
         });
-        Self { steps: vec![steps], readers: vec![readers] }
+        Self {
+            steps: vec![steps],
+            readers: vec![readers],
+            waiting: Count::new(0),
+        }
     }
 }

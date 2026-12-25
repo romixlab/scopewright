@@ -1,3 +1,4 @@
-//! The import window as a person works with it.
+//! The import windows as a person works with them.
 
+mod file_window;
 mod window;

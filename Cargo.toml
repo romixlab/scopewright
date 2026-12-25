@@ -116,6 +116,7 @@ eventfull_table_api = { git = "https://github.com/vhrdtech/eventfull", default-f
 eventfull_table_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_table_trial = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_table_testkit = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_dataset_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # pictures kept in a project, decoded within bounds, pure Rust

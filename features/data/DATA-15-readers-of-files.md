@@ -5,8 +5,12 @@ status: wip
 summary: A file is taken in by the reader that knows it, one of the app or a module, after a look at what it holds.
 code:
   - crates/domain/sw_readers/src
+  - crates/domain/sw_import_csv/src
+  - crates/ui/sw_import_ui/src/window/file
   - crates/domain/sw_data/src/import
 tests:
+  - crates/domain/sw_readers/tests/it
+  - crates/ui/sw_import_ui/tests/it/file_window.rs
   - crates/domain/sw_data/tests/it
 related: [DATA-6, DATA-13, DATA-14]
 ---
@@ -16,5 +20,5 @@ A reader never opens a file: it asks for bytes at an offset, in a process that h
 - Done: what a reader offers and what a file holds, as types (`import/opened.rs`).
 - Left: who takes a file. The first bytes go before the extension, and where two fit the person chooses.
 - Left: bytes at an offset, progress, cancel and the limit of the disk. A reader that dies leaves nothing half.
-- Left: the window for any reader: its settings as a form, the tables a file holds, what is left out, "Keep as it is".
-- Left: CSV as such a reader, with the same guesses, reasons and corrections.
+- Done: the window for any reader: its settings as a form, the tables a file holds, what is left out, "Keep as it is".
+- Done: CSV as such a reader, with the same guesses, reasons and corrections.

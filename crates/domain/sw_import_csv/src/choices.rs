@@ -119,19 +119,19 @@ pub struct Dialect {
 
 impl Dialect {
     /// Whether no character has two meanings.
-    pub(crate) fn check(&self) -> Result<(), CsvError> {
+    pub(crate) fn check(&self) -> Result<(), Contradiction> {
         let Self { separator, quote, decimal, grouping, comment, .. } = *self;
         if decimal == Decimal::Comma && separator == Separator::Comma {
-            return refused("a comma can't stand between cells and before decimals".into());
+            return refused(ChoicePart::Decimal, "a comma can't stand between cells and before decimals".into());
         }
         // between quotes a separator may group digits: "1,234.5"
         let apart = |g: char| g != separator.char() || quote != Quote::Off;
         if !grouping.is_none_or(|g| decimal.may_group(g) && apart(g)) {
-            return refused("the digits are grouped by a character of its own".into());
+            return refused(ChoicePart::Grouping, "the digits are grouped by a character of its own".into());
         }
         let begins_comment = |c: char| c.is_ascii() && !c.is_ascii_control() && c != separator.char();
         if !comment.is_none_or(begins_comment) {
-            return refused("a comment begins with an ASCII character of its own".into());
+            return refused(ChoicePart::Comment, "a comment begins with an ASCII character of its own".into());
         }
         Ok(())
     }
@@ -219,19 +219,56 @@ pub struct Choices {
     pub utc_offset: Option<UtcOffset>,
 }
 
-fn refused(why: String) -> Result<(), CsvError> {
-    Err(CsvError::Choices(why))
+/// A part of the choices that a refusal is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChoicePart {
+    /// What stands before the decimals, beside what stands between the cells.
+    Decimal,
+    /// What groups the digits.
+    Grouping,
+    /// What begins a comment.
+    Comment,
+    /// The line of the names.
+    Head,
+    /// The line of the units.
+    Units,
+    /// The columns.
+    Columns,
+}
+
+/// Why no file can be read with some choices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contradiction {
+    /// The part to change.
+    pub part: ChoicePart,
+    /// What is wrong with it: `two columns are named "gain"`.
+    pub why: String,
+}
+
+impl From<Contradiction> for CsvError {
+    fn from(contradiction: Contradiction) -> Self {
+        Self::Choices(contradiction.why)
+    }
+}
+
+fn refused(part: ChoicePart, why: String) -> Result<(), Contradiction> {
+    Err(Contradiction { part, why })
 }
 
 /// The names of the columns `kept`, each once and none empty.
-fn names_of<'a>(kept: &[&'a ColumnChoice]) -> Result<HashSet<&'a str>, CsvError> {
+fn names_of<'a>(kept: &[&'a ColumnChoice]) -> Result<HashSet<&'a str>, Contradiction> {
+    let part = ChoicePart::Columns;
     let mut names = HashSet::new();
     for column in kept {
         if column.name.trim().is_empty() || column.name.len() > NAME_BYTES_MAX {
-            return Err(CsvError::Choices(format!("a column's name has 1 to {NAME_BYTES_MAX} bytes")));
+            return Err(Contradiction {
+                part,
+                why: format!("a column's name has 1 to {NAME_BYTES_MAX} bytes"),
+            });
         }
         if !names.insert(column.name.as_str()) {
-            return Err(CsvError::Choices(format!("two columns are named {:?}", column.name)));
+            return Err(Contradiction { part, why: format!("two columns are named {:?}", column.name) });
         }
     }
     Ok(names)
@@ -240,36 +277,49 @@ fn names_of<'a>(kept: &[&'a ColumnChoice]) -> Result<HashSet<&'a str>, CsvError>
 impl Choices {
     /// Whether a file can be read so. [Reader::new](crate::Reader::new) checks it too; a window asks after each change.
     pub fn check(&self) -> Result<(), CsvError> {
+        Ok(self.fit()?)
+    }
+
+    /// What [Self::check] refuses, with the part of the choices it is about.
+    pub fn contradiction(&self) -> Option<Contradiction> {
+        self.fit().err()
+    }
+
+    fn fit(&self) -> Result<(), Contradiction> {
         self.dialect.check()?;
         self.check_layout()?;
         self.check_columns()
     }
 
-    fn check_layout(&self) -> Result<(), CsvError> {
-        let above = |line: Option<LineNumber>| line.is_none_or(|line| line.get() < self.layout.first.get());
-        if !above(self.layout.head) || !above(self.layout.units) {
-            return refused("the head and the units stand above the first row".into());
+    fn check_layout(&self) -> Result<(), Contradiction> {
+        for (part, line) in [(ChoicePart::Head, self.layout.head), (ChoicePart::Units, self.layout.units)] {
+            if line.is_some_and(|line| line.get() >= self.layout.first.get()) {
+                return refused(part, "the head and the units stand above the first row".into());
+            }
         }
         Ok(())
     }
 
-    fn check_columns(&self) -> Result<(), CsvError> {
+    fn check_columns(&self) -> Result<(), Contradiction> {
         if self.columns.len() > COLUMNS_MAX {
-            return refused(format!("a table has {COLUMNS_MAX} columns at most"));
+            return refused(ChoicePart::Columns, format!("a table has {COLUMNS_MAX} columns at most"));
         }
         let kept: Vec<_> = self.columns.iter().filter(|c| c.kept).collect();
         if kept.is_empty() {
-            return refused("no column is kept".into());
+            return refused(ChoicePart::Columns, "no column is kept".into());
         }
         let names = names_of(&kept)?;
         for column in kept {
             if column.unit.len() > UNIT_BYTES_MAX {
-                return refused(format!("the unit of a column has {UNIT_BYTES_MAX} bytes at most"));
+                return refused(ChoicePart::Columns, format!("the unit of a column has {UNIT_BYTES_MAX} bytes at most"));
             }
             if let Role::ErrorOf(of) = &column.role
                 && (!names.contains(of.as_str()) || *of == column.name)
             {
-                return refused(format!("{:?} is the error of {of:?}, which is no other column kept", column.name));
+                return refused(
+                    ChoicePart::Columns,
+                    format!("{:?} is the error of {of:?}, which is no other column kept", column.name),
+                );
             }
         }
         Ok(())

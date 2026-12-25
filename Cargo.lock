@@ -7803,8 +7803,11 @@ dependencies = [
  "egui",
  "egui_kittest",
  "eventfull_dataset",
+ "eventfull_module_api",
+ "eventfull_module_trial_api",
  "eventfull_reader_api",
  "eventfull_table_api",
+ "shrink_wrap",
  "sw_api",
  "sw_api_types",
  "sw_data",
@@ -8051,6 +8054,7 @@ dependencies = [
  "eventfull_step_api",
  "sw_readers",
  "sw_steps",
+ "ww_si",
 ]
 
 [[package]]
@@ -8300,6 +8304,7 @@ dependencies = [
  "sw_import_labspec",
  "wire_weaver",
  "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -8683,6 +8688,7 @@ dependencies = [
  "eventfull_dataset",
  "eventfull_step_module",
  "eventfull_table_testkit",
+ "exact_units",
  "shrink_wrap",
  "sw_data",
  "ww_api",
