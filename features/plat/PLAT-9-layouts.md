@@ -51,4 +51,6 @@ files with their widgets, saved, loaded, exported and imported through the `layo
   steps as one change of the screen or none: move, set shares, bring to the front, enlarge and put back, pop out. `undo`
   puts the tiles back. The decisions are in `sw_tiling` on the values of `sw_layouts::tiles`; the app tells
   its tiles at each frame and shows the desk it is given (`scopewright/src/scene.rs`, `tiler.rs`).
+- Done: `layouts.close_widget` closes the widget's tile and answers once it is gone; where an agent works in it, the
+  person is asked (`scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/tiles.rs`.
 - Missing: the panels in the arrangement; closing a tab closes its layout widget; the menu and palette entries.

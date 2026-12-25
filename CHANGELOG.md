@@ -80,6 +80,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `layouts.close_widget` closes the widget's tile, which stayed open and in `picture.tiles` before (PLAT-9).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
 - The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).

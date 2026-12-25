@@ -10,6 +10,7 @@ use sw_api::sw_layouts_api::{
     LayoutError, Layouts as _, OpenedWidgetOwned, TileNodeIsOwned, TilePlaceOwned, TileShare, TileStepOwned, Tiles as _, TilesError,
     WidgetPlace,
 };
+use sw_api::sw_picture_api::Pictures as _;
 use sw_api::sw_session_api::Session as _;
 use wire_weaver::call::CallError;
 use wire_weaver::prelude::MaxLen;
@@ -230,4 +231,20 @@ fn a_project_in_its_own_window_is_arranged_there() {
     let before = width(&tiles(&mut h, &session), tile);
     arrange(&mut h, &session, vec![share(tile, 60)]).expect("it fits");
     assert!(width(&tiles(&mut h, &session), tile) > 1.5 * before);
+}
+
+#[test]
+fn a_tile_closed_by_a_command_is_gone_as_it_answers() {
+    let (session, mut h) = app();
+    let lanes = timeline(&tiles(&mut h, &session));
+    let (tile, widget) = open(&mut h, &session, "pw0", Some((WidgetPlace::Beside, lanes, 30)));
+    let (twin, _) = open(&mut h, &session, "pw0", Some((WidgetPlace::Beside, lanes, 30)));
+    assert_ne!(tile, twin);
+
+    let cx = agent();
+    while_drawn(&mut h, session.served().layouts().close_widget(&cx, widget)).expect("open");
+    let listed = while_drawn(&mut h, session.served().picture().tiles(&cx)).expect("readable");
+    let numbers: Vec<TileNumber> = listed.iter().map(|info| info.tile).collect();
+    assert!(!numbers.contains(&tile) && numbers.contains(&twin), "{numbers:?}");
+    assert!(is_drawn(&h, "pw0"), "the other one stays");
 }

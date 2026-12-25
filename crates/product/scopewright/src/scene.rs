@@ -241,6 +241,15 @@ pub(crate) fn note_layout(ctx: &Context, layout: &[WidgetRefOwned]) {
     Across::of(ctx).with(|scene: &mut Scene| scene.names.set_layout(layout));
 }
 
+/// Where in memory the tile of `widget` of the layout is held, and the agent in it; `None` when no tile shows it.
+pub(crate) fn showing(ctx: &Context, widget: &WidgetRefOwned) -> Option<(usize, Option<TileId>)> {
+    Across::of(ctx).with(|scene: &mut Scene| {
+        let mut tiles = scene.windows.iter().flat_map(|window| &window.tiles);
+        let shown = tiles.find(|tile| scene.names.widget(tile.key) == Some(widget));
+        shown.map(|tile| (tile.held, tile.agent())).or_else(|| Some((scene.names.opening(widget)?, None)))
+    })
+}
+
 /// The tiles of `order` as the shell of its window takes them.
 pub(crate) fn grids(ctx: &Context, order: &Order) -> Vec<Grid> {
     Across::of(ctx).with(|scene: &mut Scene| desks::grids_of(&order.tiles, &|number| scene.names.tile(number).map(|key| key.slot)))

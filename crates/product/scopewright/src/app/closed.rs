@@ -16,6 +16,7 @@ use ve_app::prelude::Widget;
 
 use super::App;
 use crate::own_tabs::{Beside, Spot};
+use crate::scene;
 use crate::window::Window;
 
 /// A close that waits for the person's answer about the agents that would end with it.
@@ -67,6 +68,7 @@ impl App {
     /// open question, and an agent without a tile by then has lost it.
     pub(super) fn close_asked(&mut self, ctx: &Context) {
         let asked = sw_panels::take_closing(ctx);
+        self.close_by_command(ctx);
         if !asked.is_empty() {
             let working = self.working_agents(None);
             let (mut free, mut held) = (Vec::new(), Vec::new());
@@ -91,6 +93,28 @@ impl App {
         }
         self.bring_back(ctx);
         self.follow_ending(ctx);
+    }
+
+    /// Closes the tiles of the widgets that `layouts.close_widget` took out of the layout since the last frame, first asking
+    /// about an agent that works in one.
+    fn close_by_command(&mut self, ctx: &Context) {
+        let closed = self.session.commands().take_closed();
+        let shown: Vec<_> = closed.iter().filter_map(|widget| scene::showing(ctx, widget)).collect();
+        if shown.is_empty() {
+            return;
+        }
+        let working = self.working_agents(None);
+        let is_held = |agent: Option<TileId>| agent.is_some_and(|tile| working.iter().any(|working| working.seat.tile == tile));
+        let (held, free): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, agent)| is_held(*agent));
+        if !free.is_empty() {
+            self.close_tiles(Arc::new(move |widget| free.iter().any(|(at, _)| *at == sw_panels::tile::held(widget))));
+            ctx.request_repaint(); // this frame drew them
+        }
+        let tiles: Vec<TileId> = held.into_iter().filter_map(|(_, agent)| agent).collect();
+        let of_held = working.into_iter().filter(|agent| tiles.contains(&agent.seat.tile));
+        if let Some(question) = EndQuestion::new(of_held.collect()) {
+            self.ask_first(ctx, Ending { question, what: Closes::Tiles { tiles, closings: Vec::new() } });
+        }
     }
 
     /// Opens the tile of each agent that works and lost it again, beside the others of its project, and asks whether the
