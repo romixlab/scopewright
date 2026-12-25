@@ -90,8 +90,12 @@ fn asks_for_device(file: &ModuleFile) -> bool {
 ///
 /// # Errors
 ///
-/// The list does not take it. It must not be kept then.
+/// The list does not take it, or `file` writes exports and they are not among `works`: each entry is an agreement to them, in
+/// every version. The list must not be kept then.
 pub(crate) fn agree(list: &mut AllowList, file: &ModuleFile, works: &[Work]) -> Result<(), String> {
+    if Work::of(&file.shape).contains(&Work::Export) && !works.contains(&Work::Export) {
+        return Err("the person was not asked about its exports".to_owned());
+    }
     let first = first_line(file);
     let mut text = String::new();
     for kept in list.to_text().lines() {

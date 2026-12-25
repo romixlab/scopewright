@@ -14,7 +14,7 @@ use eventfull_module_host::{Grants, Relay, Standing, closes_files, read_module};
 use eventfull_reader_module::Reader;
 use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned as ReadRequest, RestOwned, Sure};
 use eventfull_step_module::api::{FindingsOwned, InputInfoOwned, PlanOwned, RequestOwned as StepRequest, RoleNeeded, StepInfoOwned};
-use eventfull_step_module::{Step, Work, need};
+use eventfull_step_module::{Result as Worked, Step, Work, failed as not_worked, need};
 use std::path::{Path, PathBuf};
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned as _;
 
@@ -72,12 +72,12 @@ impl Step for Quieter {
         }
     }
 
-    fn check(&self, _request: &StepRequest) -> Answered<PlanOwned> {
-        Err(failed("it is only listed"))
+    fn check(&self, _request: &StepRequest) -> Worked<PlanOwned> {
+        Err(not_worked("it is only listed"))
     }
 
-    fn run(&self, _request: StepRequest, _desk: eventfull_step_module::Desk) -> Work<Answered<FindingsOwned>> {
-        Box::pin(async { Err(failed("it is only listed")) })
+    fn run(&self, _request: StepRequest, _desk: eventfull_step_module::Desk) -> Work<Worked<FindingsOwned>> {
+        Box::pin(async { Err(not_worked("it is only listed")) })
     }
 }
 
@@ -100,8 +100,8 @@ impl Reader for Recorded {
         None
     }
 
-    fn read(&self, _request: ReadRequest, _desk: eventfull_reader_module::Desk) -> Work<Answered<RestOwned>> {
-        Box::pin(async { Err(failed("it is only listed")) })
+    fn read(&self, _request: ReadRequest, _desk: eventfull_reader_module::Desk) -> Work<Worked<RestOwned>> {
+        Box::pin(async { Err(not_worked("it is only listed")) })
     }
 }
 
@@ -330,9 +330,29 @@ fn a_program_allowed_before_is_asked_about_what_it_does_beside_exports() {
     assert_eq!(used_for(&session), ["Export"], "a question alone allows nothing");
     click(&mut h, "Allow…");
     click(&mut h, "Allow");
-    until(&mut h, "it is asked about all", |h| h.query_by_label("New, not used").is_none());
+    until(&mut h, "it is asked about all", |h| h.query_all_by_label("New, not used").next().is_none());
     assert_eq!(used_for(&session), ["Export", "Read", "Step"]);
     assert_eq!(standing(&session), before, "with the same grants");
+}
+
+/// The list of what is allowed can't leave exports out, so the question names them also where they are of no use now.
+#[test]
+fn the_question_names_what_can_not_be_used_now() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let mut shape = shape_of_all();
+    // the first is that of exports: its formats no longer read
+    shape.serves[0].about.clear();
+    install_with(root.path(), &shape);
+    let (mut h, session) = page(root.path());
+    h.get_by_label("Not usable for this");
+    click(&mut h, "Allow…");
+    h.get_by_label_contains("• Writes export formats");
+    h.get_by_label("Not usable now");
+    click(&mut h, NETWORK);
+    accept_the_unprotected(&mut h);
+    click(&mut h, "Allow");
+    until(&mut h, "it is allowed", |h| h.query_by_label("Allowed").is_some());
+    assert_eq!(used_for(&session), ["Read", "Step"]);
 }
 
 #[test]

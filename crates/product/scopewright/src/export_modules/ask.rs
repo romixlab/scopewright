@@ -4,7 +4,7 @@
 use eventfull_module_api::{PermissionKindOwned, PermissionOwned};
 use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Place, Standing, closes_files, stays_open};
 use std::path::PathBuf;
-use sw_export_programs::{ProgramRow, Work};
+use sw_export_programs::{ProgramRow, Work, WorkRow};
 use ve_theme::props::Switch;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Bytes;
@@ -31,8 +31,8 @@ pub(super) struct Asking {
     file: ModuleFile,
     /// Whose folder it is in.
     place: Place,
-    /// What it does, all of which the answer is about.
-    works: Vec<Work>,
+    /// What it does, all of which the answer is about: also what it can't be used for now.
+    works: Vec<WorkRow>,
     /// Those of [Self::works] the person was not asked about when they allowed these files.
     new_works: Vec<Work>,
     /// Whether its id begins like that of a module of the app.
@@ -88,6 +88,7 @@ impl Asking {
         };
         let mut asks: Vec<Ask> = file.shape.needs.permissions.iter().map(ask).collect();
         asks.sort_by_key(|ask| !ask.is_new);
+        let not_asked = row.works.iter().filter(|work| !work.is_asked).map(|work| work.work);
         let mut asking = Self {
             asks,
             like: like.to_vec(),
@@ -96,8 +97,8 @@ impl Asking {
             open: Vec::new(),
             is_closed: closes_files(),
             place: row.place,
-            works: row.usable(),
-            new_works: if is_allowed { row.not_asked() } else { Vec::new() },
+            new_works: if is_allowed { not_asked.collect() } else { Vec::new() },
+            works: row.works.clone(),
             is_like_own: row.is_like_own,
             file: file.clone(),
         };
@@ -105,14 +106,14 @@ impl Asking {
         Some(asking)
     }
 
-    /// Whether it is about the program of `row`, these very files and all they are used for.
+    /// Whether it is about the program of `row`, these very files and all they do.
     pub(super) fn is_about(&self, row: &ProgramRow) -> bool {
-        row.module.as_ref().is_ok_and(|(file, _)| *file == self.file) && row.usable() == self.works
+        row.module.as_ref().is_ok_and(|(file, _)| *file == self.file) && row.works == self.works
     }
 
     /// The program, what the person allows it and what for.
     pub(super) fn answered(self) -> (ModuleFile, Grants, Vec<Work>) {
-        (self.file, self.grants, self.works)
+        (self.file, self.grants, self.works.iter().map(|row| row.work).collect())
     }
 
     fn look_what_is_open(&mut self) {
@@ -161,11 +162,15 @@ impl Asking {
         ui.label(facts);
         ui.muted_label("The name, the version and the reasons below are the program's own words. Nobody checked them.");
         ui.section_header("It does", "You allow all of this together");
-        for work in &self.works {
+        for WorkRow { work, refusal, .. } in &self.works {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("• {}: {}", does(*work), gets(*work)));
                 if self.new_works.contains(work) {
                     ui.badge("New", Tone::Accent, "You were not asked about this when you allowed these files");
+                }
+                if let Some(why) = refusal {
+                    ui.badge("Not usable now", Tone::Off, "Your answer holds for it too, once Scopewright can use it");
+                    ui.muted_label(why);
                 }
             });
         }

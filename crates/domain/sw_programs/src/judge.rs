@@ -61,6 +61,12 @@ pub struct WorkRow {
 }
 
 impl ProgramRow {
+    /// All it does for Scopewright, also what it cannot be used for now. The person is asked about all of it: an entry of the
+    /// list is an agreement to exports, and what stands in the way of them now may go.
+    pub fn serves(&self) -> Vec<Work> {
+        self.works.iter().map(|row| row.work).collect()
+    }
+
     /// What the program can be used for once the person allows it.
     pub fn usable(&self) -> Vec<Work> {
         let usable = self.works.iter().filter(|row| self.refusal.is_none() && row.refusal.is_none());

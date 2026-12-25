@@ -131,14 +131,28 @@ fn an_agreement_is_for_these_very_files_and_touches_no_other_entry() {
     for file in [&first, &second, &other] {
         allowed(&mut list, file);
     }
-    agree(&mut list, &other, &[Work::Read]).expect("the list takes it");
-    agree(&mut list, &second, &[Work::Step]).expect("the list takes it");
+    agree(&mut list, &other, &[Work::Export, Work::Read]).expect("the list takes it");
+    agree(&mut list, &second, &[Work::Export, Work::Step]).expect("the list takes it");
     let list = older(&list);
     assert_eq!(works(&list, &first), [Work::Export]);
     assert_eq!(works(&list, &second), [Work::Export, Work::Step]);
     assert_eq!(works(&list, &other), [Work::Export, Work::Read]);
     let changed = file(root.path(), "a third one", &says);
     assert_eq!(works(&list, &changed), [], "nothing is carried over to other files");
+}
+
+/// Each entry is an agreement to exports, for older versions too: so none is made without the question about them.
+#[test]
+fn a_program_is_not_allowed_without_the_question_about_its_exports() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let both = file(root.path(), "a program", &shape(MODULE, &[Work::Export, Work::Step]));
+    let mut list = AllowList::default();
+    allowed(&mut list, &both);
+    agree(&mut list, &both, &[Work::Step]).expect_err("its exports would be allowed with it");
+
+    let steps = file(root.path(), "another one", &shape("org.example.other", &[Work::Step]));
+    allowed(&mut list, &steps);
+    agree(&mut list, &steps, &[Work::Step]).expect("it writes none");
 }
 
 /// The list notes a device each program asked for. One that asks for the device whose id stands for a contract has that
@@ -162,7 +176,7 @@ fn a_program_makes_no_agreement_by_what_it_asks_for() {
         "it wrote the lines of an agreement: {text}"
     );
     assert_eq!(works(&list, &file), [Work::Export]);
-    let refused = agree(&mut list, &file, &[Work::Read]);
+    let refused = agree(&mut list, &file, &[Work::Export, Work::Read]);
     assert!(refused.is_err(), "nor can such a program be agreed to: {refused:?}");
     assert_eq!(list.to_text(), text, "and the list stays as it was");
 }
