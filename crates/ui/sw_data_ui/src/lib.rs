@@ -28,6 +28,7 @@ mod ways;
 use egui_tabular as _;
 use eventfull_image as _;
 use eventfull_picture as _;
+use eventfull_view as _;
 use pulldown_cmark as _;
 
 pub use empty::EMPTY_TITLE;

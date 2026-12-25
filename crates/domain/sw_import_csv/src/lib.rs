@@ -51,7 +51,7 @@ pub use choices::{
     Separator, UNIT_BYTES_MAX, UtcOffset,
 };
 pub use error::CsvError;
-pub use guess::{ColumnWhy, Guessed, Reason, SAMPLE_BYTES_MAX, Sample, Sureness, TimeColumn, Why, guess};
+pub use guess::{ColumnWhy, Guessed, Reason, SAMPLE_BYTES_MAX, Sample, Sureness, TimeColumn, Why, guess, guess_columns};
 pub use preview::{PREVIEW_ROWS_MAX, Preview, PreviewCell, PreviewRow, preview};
 pub use read::{
     BLOCK_CELLS_MAX, Block, CellCount, Cells, ColumnIndex, FileCell, FileColumn, REFUSED_KEPT_MAX, Reader, RefusedCell, Report, RowCount,

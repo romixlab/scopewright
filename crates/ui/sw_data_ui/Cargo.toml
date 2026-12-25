@@ -16,6 +16,8 @@ egui_tabular = { workspace = true }
 # a table or a grid to read, and what it looks like as a plot, a map, a family
 eventfull_dataset = { workspace = true }
 eventfull_dataset_view = { workspace = true }
+# the palettes of a map
+eventfull_view = { workspace = true }
 # the picture viewer: PNG and JPEG within bounds
 eventfull_image = { workspace = true }
 eventfull_picture = { workspace = true }

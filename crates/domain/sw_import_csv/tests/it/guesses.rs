@@ -1,7 +1,7 @@
 //! What is guessed, how sure it is, and what else fits.
 
 use crate::fuzzed::read;
-use sw_import_csv::{Choices, Decimal, Guessed, Kind, Quote, Role, SAMPLE_BYTES_MAX, Sample, Separator, Sureness, guess};
+use sw_import_csv::{Choices, Decimal, Guessed, Kind, Quote, Role, SAMPLE_BYTES_MAX, Sample, Separator, Sureness, guess, guess_columns};
 
 fn guessed(text: &str) -> Guessed {
     guess(Sample { bytes: text.as_bytes(), whole: true }).expect("a table")
@@ -159,4 +159,33 @@ fn a_sample_without_a_whole_row_asks_for_more() {
     // of a sample larger than any, the first bytes are looked at
     let long = "1,2\n".repeat(SAMPLE_BYTES_MAX / 4) + "x";
     assert_eq!(guessed(&long).why.separator.text, format!("2 cells in each of {} lines", SAMPLE_BYTES_MAX / 4));
+}
+
+#[test]
+fn a_corrected_separator_gives_other_columns() {
+    let text = "f (Hz);gain\n1,5;2\n2,5;3\n";
+    let sample = Sample { bytes: text.as_bytes(), whole: true };
+    let first = guessed(text);
+    assert_eq!(first.choices.columns.len(), 2);
+
+    let again = guess_columns(sample, first.choices.dialect, first.choices.layout).expect("the same choices");
+    assert_eq!(again.choices, first.choices);
+    assert_eq!(again.why.columns, first.why.columns);
+    assert_eq!(again.why.separator.text, "", "nobody guessed it");
+
+    let whole_lines = sw_import_csv::Dialect { separator: Separator::Pipe, ..first.choices.dialect };
+    let one = guess_columns(sample, whole_lines, first.choices.layout).expect("one column");
+    assert_eq!(one.choices.columns.len(), 1);
+    assert_eq!(one.choices.columns[0].kind, Kind::Text);
+}
+
+#[test]
+fn columns_are_not_guessed_where_no_line_is_left() {
+    let text = "a,b\n1,2\n";
+    let sample = Sample { bytes: text.as_bytes(), whole: true };
+    let choices = guessed("x\n\n\n\n\n\n1\n").choices;
+    assert!(choices.layout.first.get() > 2);
+    let layout = sw_import_csv::Layout { head: None, ..choices.layout };
+    let error = guess_columns(sample, choices.dialect, layout).expect_err("the text ends before");
+    assert!(error.to_string().contains("nothing is left to read"), "{error}");
 }

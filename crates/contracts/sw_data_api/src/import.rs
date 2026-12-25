@@ -92,6 +92,10 @@ pub enum CsvKind {
     MonthFirstDate,
     /// Text, as it is written.
     Text,
+    /// Dates as seconds since 1970 in UTC.
+    UnixSeconds,
+    /// Dates as milliseconds since 1970 in UTC.
+    UnixMillis,
 }
 
 /// A column of the text, and what becomes of it.
@@ -130,7 +134,8 @@ pub struct CsvChoices<'i> {
     pub units: Option<Index<Line, u64>>,
     /// The line of the first row; what is above it is not read.
     pub first: Index<Line, u64>,
-    /// The columns of the text, from the left, one each.
+    /// The columns of the text, from the left, one each. None in a preview: they are guessed under the other choices, and
+    /// the answer has them. An import without any is refused.
     pub columns: MaxLen<RefVec<'i, CsvColumn<'i>>, COLUMNS_MAX>,
     /// How far the clock of dates that do not say theirs is ahead of UTC.
     pub utc_offset: Minutes<i16>,

@@ -10980,7 +10980,7 @@
       }
     },
     "data.preview_import": {
-      "description": "How a text would read as a table, with the choices given or a guess, before `data.import` takes it in.",
+      "description": "How a text would read as a table, with the choices given or a guess, before `data.import` takes it in. Choices without columns: the columns alone are guessed.",
       "effects": [
         "read"
       ],
@@ -15326,7 +15326,7 @@
             "$ref": "#/$defs/CsvColumn"
           },
           "maxItems": 4096,
-          "description": "The columns of the text, from the left, one each."
+          "description": "The columns of the text, from the left, one each. None in a preview: they are guessed under the other choices, and the answer has them. An import without any is refused."
         },
         "utc_offset": {
           "type": "string",
@@ -15453,6 +15453,14 @@
         {
           "const": "Text",
           "description": "Text, as it is written."
+        },
+        {
+          "const": "UnixSeconds",
+          "description": "Dates as seconds since 1970 in UTC."
+        },
+        {
+          "const": "UnixMillis",
+          "description": "Dates as milliseconds since 1970 in UTC."
         },
         {
           "type": "string",
