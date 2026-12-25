@@ -11,11 +11,12 @@ use super::lane::Lane;
 use super::message::{AnswerOwned, RequestOwned, VERSION};
 use super::sink::TableSink;
 use super::talk::{Talk, check_preview};
+use eventfull_dataset::Columns;
 use std::io::Read;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use sw_data_api::{CsvChoicesOwned, ImportPreviewOwned};
-use sw_import_csv::SAMPLE_BYTES_MAX;
+use sw_import_csv::{Choices, SAMPLE_BYTES_MAX};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Millis};
 
@@ -126,7 +127,7 @@ impl Importer {
     /// no table, which [Self::start] would refuse too, else what went wrong with the process.
     pub fn preview(&self, bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, ImportError> {
         if let Some(choices) = choices.as_ref().filter(|choices| !choices.columns.is_empty()) {
-            columns_of(&choices_in(choices)?).map_err(ImportError::Columns)?;
+            table_of(choices)?;
         }
         let looked_at = bytes.get(..SAMPLE_BYTES_MAX).unwrap_or(bytes);
         let mut talk = self.talk()?;
@@ -136,16 +137,9 @@ impl Importer {
             is_whole: is_whole && looked_at.len() == bytes.len(),
             choices: choices.clone(),
         })?;
-        loop {
-            match talk.hear()? {
-                Some(AnswerOwned::Previewed { preview }) => {
-                    check_preview(&preview, choices.as_ref())?;
-                    return Ok(preview);
-                }
-                Some(_) => return Err(nonsense("it answers a preview with something else")),
-                None => {}
-            }
-        }
+        let preview = previewed(&mut talk)?;
+        check_preview(&preview, choices.as_ref())?;
+        Ok(preview)
     }
 
     /// Begins to take a text in: `source` gives its bytes from the first, `len` is how many there are.
@@ -164,10 +158,27 @@ impl Importer {
         choices: CsvChoicesOwned,
         sink: S,
     ) -> Result<Import<R, S>, ImportError> {
-        let read_as = choices_in(&choices)?;
-        let columns = columns_of(&read_as).map_err(ImportError::Columns)?;
+        let (read_as, columns) = table_of(&choices)?;
         let mut talk = self.talk()?;
         talk.ask(RequestOwned::Start { contract: VERSION, choices })?;
         Ok(Import::new(talk, (source, len), (read_as, columns), sink))
+    }
+}
+
+/// `choices` as the reader has them, and the columns of the table they make.
+fn table_of(choices: &CsvChoicesOwned) -> Result<(Choices, Columns), ImportError> {
+    let read_as = choices_in(choices)?;
+    let columns = columns_of(&read_as).map_err(ImportError::Columns)?;
+    Ok((read_as, columns))
+}
+
+/// Waits for the preview that `talk` was asked for.
+fn previewed(talk: &mut Talk) -> Result<ImportPreviewOwned, ImportError> {
+    loop {
+        match talk.hear()? {
+            Some(AnswerOwned::Previewed { preview }) => return Ok(preview),
+            Some(_) => return Err(nonsense("it answers a preview with something else")),
+            None => {}
+        }
     }
 }

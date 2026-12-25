@@ -123,21 +123,31 @@ impl<R: Read, S: TableSink> Import<R, S> {
             self.read()?;
             return Ok(Step::Goes(self));
         }
-        match (self.phase, self.talk.hear()?) {
-            (_, None) => {}
-            (Phase::Starting, Some(AnswerOwned::Ready)) => {
+        let Some(answer) = self.talk.hear()? else {
+            return Ok(Step::Goes(self));
+        };
+        if let (Phase::Ending, AnswerOwned::Whole { report }) = (self.phase, &answer) {
+            return self.end(report).map(Step::Whole);
+        }
+        self.heard(answer)?;
+        Ok(Step::Goes(self))
+    }
+
+    /// Takes an answer after which the import goes on.
+    fn heard(&mut self, answer: AnswerOwned) -> Result<(), ImportError> {
+        match (self.phase, answer) {
+            (Phase::Starting, AnswerOwned::Ready) => {
                 self.sink.begin(&self.columns)?;
                 self.phase = Phase::Reading;
             }
-            (Phase::Taking | Phase::Ending, Some(AnswerOwned::Block { cells })) => self.take(cells)?,
-            (Phase::Taking, Some(AnswerOwned::Took { total })) if total == self.sent => {
+            (Phase::Taking | Phase::Ending, AnswerOwned::Block { cells }) => self.take(cells)?,
+            (Phase::Taking, AnswerOwned::Took { total }) if total == self.sent => {
                 self.progress.read = total;
                 self.phase = Phase::Reading;
             }
-            (Phase::Ending, Some(AnswerOwned::Whole { report })) => return self.end(&report).map(Step::Whole),
             _ => return Err(nonsense("it answers what it was not asked")),
         }
-        Ok(Step::Goes(self))
+        Ok(())
     }
 
     /// Reads the next piece and asks for its rows; at the end asks for the last.

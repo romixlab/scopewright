@@ -329,14 +329,18 @@ pub(crate) fn failure_out(error: &CsvError) -> FailureOwned {
 ///
 /// [CsvError::Choices] where what it says is no reason of this version.
 pub(crate) fn failure_in(failure: FailureOwned) -> Result<CsvError, CsvError> {
-    Ok(match failure {
-        FailureOwned::Empty => CsvError::Empty,
-        FailureOwned::SampleShort => CsvError::SampleShort,
-        FailureOwned::NotText { line, encoding } => CsvError::NotText { line: line_in(line)?, encoding: encoding_in(encoding)? },
-        FailureOwned::LineTooLong { line } => CsvError::LineTooLong { line: line_in(line)? },
-        FailureOwned::TooManyColumns { line } => CsvError::TooManyColumns { line: line_in(line)? },
-        FailureOwned::OpenQuote { line } => CsvError::OpenQuote { line: line_in(line)? },
-        FailureOwned::Choices { why } => CsvError::Choices(why.into_inner()),
-        FailureOwned::Unknown(_) => return Err(unknown("the reason")),
-    })
+    match failure {
+        FailureOwned::Empty => Ok(CsvError::Empty),
+        FailureOwned::SampleShort => Ok(CsvError::SampleShort),
+        FailureOwned::NotText { line, encoding } => not_text_in(line, encoding),
+        FailureOwned::LineTooLong { line } => line_in(line).map(|line| CsvError::LineTooLong { line }),
+        FailureOwned::TooManyColumns { line } => line_in(line).map(|line| CsvError::TooManyColumns { line }),
+        FailureOwned::OpenQuote { line } => line_in(line).map(|line| CsvError::OpenQuote { line }),
+        FailureOwned::Choices { why } => Ok(CsvError::Choices(why.into_inner())),
+        FailureOwned::Unknown(_) => Err(unknown("the reason")),
+    }
+}
+
+fn not_text_in(line: Index<Line, u64>, encoding: CsvEncoding) -> Result<CsvError, CsvError> {
+    Ok(CsvError::NotText { line: line_in(line)?, encoding: encoding_in(encoding)? })
 }
