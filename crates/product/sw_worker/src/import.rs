@@ -1,4 +1,5 @@
-//! The reader of an import (DATA-6): text comes in from the app, a table goes back.
+//! The reader of an import (DATA-6, DATA-15): text comes in from the app, or the bytes of any file that a reader asks for,
+//! and tables go back.
 
 use std::error::Error;
 use std::io;
