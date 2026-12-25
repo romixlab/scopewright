@@ -31,6 +31,8 @@ mod seen;
 mod served;
 #[cfg(not(target_arch = "wasm32"))]
 mod start;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
 mod words;
 #[cfg(not(target_arch = "wasm32"))]
 mod work;

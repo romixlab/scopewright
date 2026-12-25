@@ -43,6 +43,10 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# modules of each contract that describe themselves
+eventfull_export_module = { workspace = true }
+eventfull_reader_module = { workspace = true }
+eventfull_step_module = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
