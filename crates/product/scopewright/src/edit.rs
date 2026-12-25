@@ -1,11 +1,13 @@
 //! The top bar's Edit menu: the lasso (AI-34), Agents, which shows the Agents panel in a floating window, and Settings,
 //! which opens the shell's Settings window as File, Settings does.
 //!
-//! While calls wait for the person, the bottom bar names how many; a click there opens the Agents window.
+//! While calls wait for the person, the bottom bar names how many; a click there opens the Agents window. Each has a
+//! message there too, whose Answer opens the window at that call.
 
 use egui::Ui;
 use std::borrow::Cow;
 use sw_actors_ui::{AGENTS_TITLE, AgentsPanel};
+use sw_api::sw_api_types::ApprovalId;
 use ve_app::Shell;
 use ve_app::ve_shell;
 use ve_basics::actions::{Action, Source};
@@ -26,6 +28,19 @@ pub(crate) const SETTINGS: &str = "edit.settings";
 
 /// The bottom bar's entry of the calls that wait, while any does.
 pub(crate) const WAITING: &str = "agents.waiting";
+
+/// What the id of a message's action starts with that opens the Agents window at a call: its approval follows.
+const ANSWER: &str = "agents.answer.";
+
+/// The id of the action that opens the Agents window at `call`.
+pub(crate) fn answer_id(call: ApprovalId) -> String {
+    format!("{ANSWER}{}", call.0)
+}
+
+/// The call the action `id` of a message opens the Agents window at; `None` for any other action.
+fn answers(id: &str) -> Option<ApprovalId> {
+    id.strip_prefix(ANSWER)?.parse().ok().map(ApprovalId)
+}
 
 /// Where the Agents window first opens, points: below the top bar, so the Edit menu that closes it stays in reach.
 const AGENTS_POS: egui::Pos2 = egui::pos2(64.0, 48.0);
@@ -84,6 +99,14 @@ impl AgentsWindow {
     /// Opens the window.
     pub(crate) fn open(&mut self) {
         self.open = true;
+    }
+
+    /// Opens the window at the call that the action `id` of a message is about; nothing for any other action.
+    pub(crate) fn open_at(&mut self, id: &str) {
+        if let Some(call) = answers(id) {
+            self.panel.seek(call);
+            self.open = true;
+        }
     }
 
     /// Ticks the Edit menu's entries: Agents while its window is open, Settings while the shell's is.

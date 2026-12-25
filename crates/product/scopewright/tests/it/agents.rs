@@ -5,13 +5,15 @@ use egui_kittest::kittest::Queryable;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use sw_actors::{Connection, Joining};
+use sw_actors::{Actors, Connection, Joining};
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{ActorKind, Face, SessionTime};
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_api::sw_api_types::{ActorKind, AnswerOwned, ApprovalId, Face, SessionTime};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_session_host::Clock;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
+use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
 
 use crate::settled::TestSession;
@@ -54,6 +56,12 @@ fn agent_waits() -> (TestSession, Arc<FakePortwright>, Call) {
     commands.actors().join(Connection(1), &joining, commands.now()).expect("the agent joins");
     let device = Arc::new(FakePortwright::new());
     let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
+    let call = cycles(&session, index);
+    (session, device, call)
+}
+
+/// The agent's `vbus_cycle(500 ms)` on the device at `index` of `session`, held for the person's answer.
+fn cycles(session: &TestSession, index: u32) -> Call {
     let served = session.served().clone();
     let mut call: Call = Box::pin(async move {
         let cx = CallContext::local().with_connection(ConnectionId(1));
@@ -62,7 +70,7 @@ fn agent_waits() -> (TestSession, Arc<FakePortwright>, Call) {
         slot.call(&cx, &vbus_cycle_path(), args).await
     });
     assert!(poll(&mut call).is_none(), "the policy holds an actuate call of an agent");
-    (session, device, call)
+    call
 }
 
 /// Polls an agent's call once: its answer, or `None` while it waits.
@@ -137,8 +145,8 @@ fn agents_rect(h: &Window) -> egui::Rect {
 fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_in_the_window() {
     let (session, device, mut call) = agent_waits();
     let mut h = app_on(session);
-    let notice = "claude-code#1 waits for your answer: devices.pw0.plug.vbus_cycle";
-    assert!(h.query_by_label_contains(notice).is_some(), "the bottom bar names the call");
+    let notice = "claude-code#1 waits for your answer: plug vbus cycle on pw0";
+    h.get_by_label_contains(&format!("Messages: 0 errors, 1 warnings, {notice}"));
 
     h.get_by_label("1 call waits").click();
     h.run_steps(6);
@@ -150,4 +158,62 @@ fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_in_the_window() {
     assert_eq!(device.cycles().len(), 1, "the device cycled once");
     h.get_by_label("Waiting for you (0)");
     assert!(h.query_by_label("1 call waits").is_none(), "the entry goes with the last call");
+    h.get_by_label_contains("Messages: 0 errors, 0 warnings, claude-code#1: plug vbus cycle on pw0, approved");
+}
+
+/// The message of a waiting call, seen in the list, warns until the call is over, however it ends; then it says how,
+/// without its action.
+#[test]
+fn a_waiting_calls_message_ends_with_the_call() {
+    let ends: [(&str, fn(&Actors, ApprovalId)); 3] = [
+        ("refused", |actors, call| {
+            let no = AnswerOwned::Refuse { why: MaxLen::new("no".to_owned()).expect("short") };
+            actors.answer(Connection::LOCAL, call, no, StillClock.now()).expect("the person refuses");
+        }),
+        ("expired without an answer", Actors::expire),
+        ("withdrawn, as its caller left", |actors, _| actors.leave(Connection(1))),
+    ];
+    for (said, end) in ends {
+        let (session, _device, _call) = agent_waits();
+        let actors = session.commands().actors().clone();
+        let mut h = app_on(session);
+        h.get_by_label_contains("Messages: 0 errors, 1 warnings").click();
+        h.run_steps(6);
+        h.get_by_label("Answer");
+        h.get_by_label_contains("Messages: 0 errors, 1 warnings");
+
+        end(&actors, waiting_call(&actors));
+        h.run_steps(6);
+        h.get_by_label_contains("Messages: 0 errors, 0 warnings");
+        h.get_by_label(&format!("claude-code#1: plug vbus cycle on pw0, {said}"));
+        assert!(h.query_by_label("Answer").is_none(), "nothing is left to answer");
+    }
+}
+
+/// The call that waits.
+fn waiting_call(actors: &Actors) -> ApprovalId {
+    let pending = actors.approvals(ApprovalFilter { actor: None, pending: true }, StillClock.now());
+    pending.first().expect("one call waits").id
+}
+
+/// A message's Answer opens the Agents window with its call in view, also when the call lies below the window's edge.
+#[test]
+fn answer_opens_the_agents_window_at_the_call() {
+    let (session, _device, _call) = agent_waits();
+    let index = session.commands().mount("pw1", Arc::new(FakePortwright::new())).expect("pw1 is a role");
+    let _newer = cycles(&session, index);
+    let mut h = app_on(session);
+    h.set_size(egui::vec2(900.0, 330.0));
+    h.run_steps(6);
+    h.get_by_label_contains("Messages: 0 errors, 2 warnings").click();
+    h.run_steps(6);
+    // the list has the newest first: the last Answer is the older call's, whose card lies below the newer one's
+    h.get_all_by_label("Answer").last().expect("an action each").click();
+    h.run_steps(20);
+    let window = agents_rect(&h);
+    let device = h.get_by_label("on pw0").rect();
+    assert!(window.contains_rect(device), "the card of pw0's call at {device} shows in {window}");
+    let newer = h.get_by_label("on pw1").rect();
+    let fixed = h.get_by_label("Stop every agent").rect();
+    assert!(newer.bottom() < fixed.bottom(), "the newer call at {newer} scrolled away under {fixed}");
 }

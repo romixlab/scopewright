@@ -1,5 +1,5 @@
-//! The calls waiting for the person, watched for the app's shell: their count on the bottom bar, its blink, and a
-//! notice for each call that starts to wait.
+//! The calls waiting for the person, watched for the app's shell: their count on the bottom bar, its blink, and the
+//! news of each call that starts to wait and of how it ended.
 //!
 //! Cheap enough for every frame: it reads the actors' waiting generation, an atomic, and lists the approvals only
 //! when that moved. The actors wake the window when a call starts or stops waiting, also while it is idle.
@@ -7,14 +7,14 @@
 //! An agent's tile reads its own agent's calls here too and draws them in the panel's words (AI-29).
 
 use crate::model::Now;
-use crate::{Notice, approvals, text};
+use crate::{News, approvals, text};
 use egui::{RichText, Ui};
 use std::sync::Arc;
 use sw_across::WindowId;
 use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
-use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
-use ve_theme::{Tip, Tone, UiExt as _, motion};
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned};
+use ve_theme::{Tip, UiExt as _, motion};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
 use ww_si::{Count, Millis};
@@ -73,8 +73,8 @@ impl Waiting {
         }
     }
 
-    /// Takes in what changed since the last frame; the notices name each call that started to wait.
-    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
+    /// Takes in what changed since the last frame: the calls that stopped waiting, then those that started, oldest first.
+    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<News> {
         self.stay_woken(ctx);
         let generation = self.actors.waiting_generation();
         if self.seen == Some(generation) {
@@ -83,19 +83,39 @@ impl Waiting {
         self.seen = Some(generation);
         let pending = self.actors.approvals(ApprovalFilter { actor: None, pending: true }, (self.now)());
         let pending: Vec<Held> = pending.into_iter().map(|approval| self.held(approval)).collect();
-        let notices: Vec<Notice> = pending
-            .iter()
-            .filter(|h| !self.pending.iter().any(|known| known.approval.id == h.approval.id))
-            .map(|h| Notice {
-                tone: Tone::Warn,
-                text: format!("{} waits for your answer: {}", h.who, h.approval.path.as_str()),
-            })
-            .collect();
-        if !notices.is_empty() {
+        let known = |held: &[Held], id: ApprovalId| held.iter().any(|h| h.approval.id == id);
+        let over: Vec<&Held> = self.pending.iter().filter(|h| !known(&pending, h.approval.id)).collect();
+        let mut news = self.ended(&over);
+        let started = pending.iter().rev().filter(|h| !known(&self.pending, h.approval.id));
+        let before = news.len();
+        news.extend(started.map(|h| News::Waits {
+            call: h.approval.id,
+            text: format!("{} waits for your answer: {}", h.who, on_device(&h.approval)),
+        }));
+        if news.len() > before {
             self.arrived = Some(ctx.input(|i| i.time));
         }
         self.pending = pending;
-        notices
+        news
+    }
+
+    /// How each call of `over`, which waited, ended.
+    fn ended(&self, over: &[&Held]) -> Vec<News> {
+        if over.is_empty() {
+            return Vec::new();
+        }
+        let settled = self.actors.approvals(ApprovalFilter { actor: None, pending: false }, (self.now)());
+        let connected = self.actors.list();
+        let told = over.iter().map(|h| {
+            let call = h.approval.id;
+            let state = settled.iter().find(|a| a.id == call).map(|a| &a.state);
+            let is_here = connected.iter().any(|actor| actor.id == h.approval.actor);
+            News::Ended {
+                call,
+                text: format!("{}: {}, {}", h.who, on_device(&h.approval), end_in_words(state, is_here)),
+            }
+        });
+        told.collect()
     }
 
     /// The approvals that wait, newest first.
@@ -176,6 +196,28 @@ impl Waiting {
             .get(approval.actor)
             .map_or_else(|| "An agent".to_owned(), |a| sw_panels::shown_name(&a.name));
         Held { approval, who }
+    }
+}
+
+/// How a call that waited ended, by the `state` its approval has now; `None` for one the session no longer lists.
+/// `is_here`: its caller is still connected.
+fn end_in_words(state: Option<&ApprovalStateOwned>, is_here: bool) -> &'static str {
+    match state {
+        Some(ApprovalStateOwned::Approved { .. }) => "approved",
+        Some(ApprovalStateOwned::Refused { .. }) => "refused",
+        Some(ApprovalStateOwned::Expired) => "expired without an answer",
+        Some(ApprovalStateOwned::Withdrawn) if !is_here => "withdrawn, as its caller left",
+        Some(ApprovalStateOwned::Withdrawn) => "withdrawn before an answer",
+        Some(ApprovalStateOwned::Pending | ApprovalStateOwned::Unknown(_)) | None => "no longer waits",
+    }
+}
+
+/// The command of `approval` in words, with its device if it has one: "plug vbus cycle on pw0".
+fn on_device(approval: &ApprovalOwned) -> String {
+    let words = in_words(approval);
+    match &approval.role {
+        Some(role) => format!("{words} on {}", role.0.as_str()),
+        None => words,
     }
 }
 

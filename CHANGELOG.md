@@ -6,6 +6,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Added
+
+- The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
+
+### Changed
+
+- The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
+
+### Fixed
+
+- The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
+- The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).
+
 ## [0.36.0] - 2026-12-25
 
 ### Added

@@ -1,13 +1,12 @@
-//! The shell's watch on the waiting calls: a notice per call that starts to wait, the tab's count and its blink.
+//! The shell's watch on the waiting calls: the news of each call, from its start to how it ended, the count, its blink.
 
-use crate::Bench;
+use crate::{Bench, Call};
 use egui::RawInput;
 use std::sync::Arc;
-use sw_actors_ui::Waiting;
+use sw_actors_ui::{News, Waiting};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::Actors as _;
-use sw_api::sw_api_types::AnswerOwned;
-use ve_theme::Tone;
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId};
 use wire_weaver::CallContext;
 
 /// A frame of `ctx` at `seconds` on the window's clock, running `frame` in it.
@@ -25,7 +24,7 @@ fn waiting(bench: &Bench, ctx: &egui::Context) -> Waiting {
 }
 
 #[test]
-fn a_call_that_starts_to_wait_gives_one_notice_and_the_count() {
+fn a_call_that_starts_to_wait_is_told_once_and_counted() {
     let bench = Bench::new();
     let ctx = egui::Context::default();
     let mut watch = waiting(&bench, &ctx);
@@ -34,21 +33,44 @@ fn a_call_that_starts_to_wait_gives_one_notice_and_the_count() {
 
     let _call = bench.agent_cycles();
     assert!(ctx.has_requested_repaint(), "the actors woke the window");
-    let notices = at(&ctx, 1.0, |ctx| watch.poll(ctx));
-    let [notice] = notices.as_slice() else {
-        panic!("one notice: {notices:?}")
-    };
-    assert_eq!(notice.tone, Tone::Warn);
-    assert!(notice.text.contains("claude-code#1"), "the notice names the agent: {}", notice.text);
-    assert!(notice.text.contains("devices.pw0.plug.vbus_cycle"), "and the call: {}", notice.text);
+    let news = at(&ctx, 1.0, |ctx| watch.poll(ctx));
+    let call = watch.ids().next().expect("one call waits");
+    let text = "claude-code#1 waits for your answer: plug vbus cycle on pw0".to_owned();
+    assert_eq!(news, [News::Waits { call, text }]);
     assert_eq!(watch.ids().count(), 1);
-    assert!(at(&ctx, 1.1, |ctx| watch.poll(ctx)).is_empty(), "the same call is noticed once");
+    assert!(at(&ctx, 1.1, |ctx| watch.poll(ctx)).is_empty(), "the same call is told once");
 
-    let approval = watch.ids().next().expect("one call waits");
-    futures_lite::future::block_on(bench.served.actors().answer(&CallContext::local(), approval, AnswerOwned::Once))
-        .expect("the person answers");
-    assert!(at(&ctx, 2.0, |ctx| watch.poll(ctx)).is_empty(), "an answer is no notice");
+    answer(&bench, call, AnswerOwned::Once);
+    let text = "claude-code#1: plug vbus cycle on pw0, approved".to_owned();
+    assert_eq!(at(&ctx, 2.0, |ctx| watch.poll(ctx)), [News::Ended { call, text }]);
     assert_eq!(watch.ids().count(), 0, "the answered call waits no more");
+    assert!(at(&ctx, 2.1, |ctx| watch.poll(ctx)).is_empty(), "its end is told once");
+}
+
+/// The person's `answer` to `call`.
+fn answer(bench: &Bench, call: ApprovalId, answer: AnswerOwned) {
+    futures_lite::future::block_on(bench.served.actors().answer(&CallContext::local(), call, answer)).expect("the person answers");
+}
+
+#[test]
+fn a_call_that_is_over_says_how_it_ended() {
+    let ends: [(&str, fn(&Bench, ApprovalId, Call)); 4] = [
+        ("refused", |bench, id, _call| answer(bench, id, Waiting::refusal())),
+        ("expired without an answer", |bench, id, _call| bench.commands.actors().expire(id)),
+        ("withdrawn, as its caller left", |bench, _, _call| bench.commands.actors().leave(crate::AGENT)),
+        ("withdrawn before an answer", |_, _, call| drop(call)),
+    ];
+    for (said, end) in ends {
+        let bench = Bench::new();
+        let ctx = egui::Context::default();
+        let mut watch = waiting(&bench, &ctx);
+        let asked = bench.agent_cycles();
+        at(&ctx, 0.0, |ctx| watch.poll(ctx));
+        let call = watch.ids().next().expect("one call waits");
+        end(&bench, call, asked);
+        let text = format!("claude-code#1: plug vbus cycle on pw0, {said}");
+        assert_eq!(at(&ctx, 1.0, |ctx| watch.poll(ctx)), [News::Ended { call, text }]);
+    }
 }
 
 #[test]
