@@ -1,5 +1,6 @@
 //! Why a text was not taken in.
 
+use super::module_error::ModuleError;
 use super::sink::SinkError;
 use core::fmt;
 use eventfull_dataset::DatasetError;
@@ -28,23 +29,20 @@ pub enum ImportError {
     Nonsense(String),
     /// That program does not do this, for this reason: it is of another version.
     Refused(String),
+    /// A module of readers did not read the file.
+    Module(ModuleError),
     /// The text cannot be read as a table, or not with these choices.
     Csv(CsvError),
     /// No table has the columns chosen.
     Columns(DatasetError),
     /// The file could not be read.
     Source(io::Error),
-    /// The file ended early: it changed while it was read.
-    Shorter {
+    /// The file changed while it was read: it ended early, or went on past its end.
+    Resized {
         /// How long it was when the import began.
         expected: Bytes<u64>,
-        /// How much of it came.
-        had: Bytes<u64>,
-    },
-    /// The file went on past its end: it changed while it was read.
-    Longer {
-        /// How long it was when the import began.
-        expected: Bytes<u64>,
+        /// How much of it came, where it ended early.
+        had: Option<Bytes<u64>>,
     },
     /// The table could not be written.
     Sink(SinkError),
@@ -64,14 +62,15 @@ impl fmt::Display for ImportError {
             }
             Self::Nonsense(why) => write!(f, "the program that reads the file spoke nonsense, so it was ended: {why}"),
             Self::Refused(why) => write!(f, "the program that reads the file refused: {why}"),
+            Self::Module(error) => write!(f, "{error}"),
             Self::Csv(error) => write!(f, "{error}"),
             Self::Columns(error) => write!(f, "no table has these columns: {error}"),
             Self::Source(error) => write!(f, "the file could not be read: {error}"),
-            Self::Shorter { expected, had } => {
+            Self::Resized { expected, had: Some(had) } => {
                 let (had, expected) = (had.get(), expected.get());
                 write!(f, "the file changed while it was read: it ended after {had} of {expected} bytes")
             }
-            Self::Longer { expected } => {
+            Self::Resized { expected, had: None } => {
                 write!(f, "the file changed while it was read: it is longer than its {} bytes", expected.get())
             }
             Self::Sink(error) => write!(f, "{error}"),
@@ -84,16 +83,11 @@ impl core::error::Error for ImportError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Start(error) | Self::Source(error) => Some(error),
+            Self::Module(error) => Some(error),
             Self::Csv(error) => Some(error),
             Self::Columns(error) => Some(error),
             Self::Sink(error) => Some(error),
-            Self::Gone { .. }
-            | Self::Hangs { .. }
-            | Self::Nonsense(_)
-            | Self::Refused(_)
-            | Self::Shorter { .. }
-            | Self::Longer { .. }
-            | Self::Cancelled => None,
+            Self::Gone { .. } | Self::Hangs { .. } | Self::Nonsense(_) | Self::Refused(_) | Self::Resized { .. } | Self::Cancelled => None,
         }
     }
 }

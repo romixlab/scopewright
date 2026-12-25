@@ -4,7 +4,18 @@
 //! [Request::Preview] gives [Answer::Previewed]; [Request::Start] gives [Answer::Ready]; [Request::Piece] gives any
 //! number of [Answer::Block], then [Answer::Took]; [Request::End] gives one block at most, then [Answer::Whole].
 //! [Answer::Failed] and [Answer::Refused] may stand in the place of any answer, and end it all.
+//!
+//! A file for any reader goes another way (DATA-15): each [Request::Reader] is one call of the reader contract, and
+//! [Answer::Reader] is what the call gave. The process has no files. Where a reader needs bytes, its step says so as
+//! `Next::Give`, with an offset and a length; the app checks them against the file's size, reads them from the one file
+//! of the job and sends them with [ReaderCall::Give]. One such question is open at a time, of at most [GIVEN_MAX] bytes.
 
+use eventfull_module_api::ID_MAX;
+use eventfull_reader_api::{
+    ASK_BYTES_MAX, FileHead, FileHeadOwned, Recognised, RecognisedOwned, Request as ReadRequest, RequestOwned as ReadRequestOwned,
+    Step as ReadStep, StepOwned as ReadStepOwned,
+};
+use eventfull_table_api::{JobError, JobErrorOwned, JobId, TABLES_MAX};
 use sw_data_api::{CsvChoices, CsvChoicesOwned, CsvEncoding, ImportPreview, ImportPreviewOwned, WallTime};
 use sw_import_csv::{BLOCK_CELLS_MAX, REFUSED_KEPT_MAX, RowCount, SAMPLE_BYTES_MAX};
 use sw_link::REASON_MAX;
@@ -13,9 +24,11 @@ use ww_si::units::{Item, Line, Row};
 use ww_si::{Bytes, Count, Index};
 
 /// The version of these messages. Both sides come from one build; another number is a worker of another version.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// Most bytes of the text in one message.
 pub const PIECE_MAX: usize = 1 << 18;
+/// Most bytes of a file in one message to a reader.
+pub const GIVEN_MAX: usize = ASK_BYTES_MAX as usize;
 /// Longest text of one cell, in bytes. A line has 1 MiB at most, and UTF-8 takes up to three bytes for one.
 pub(crate) const CELL_TEXT_MAX: usize = 4 << 20;
 /// Longest text of a refused cell, in bytes: 40 characters.
@@ -51,6 +64,54 @@ pub enum Request<'i> {
     },
     /// The text is over.
     End,
+    /// A call of a module of readers.
+    Reader {
+        /// [VERSION] of the app.
+        contract: u32,
+        /// The id of the module.
+        module: MaxLen<&'i str, ID_MAX>,
+        /// The call.
+        call: ReaderCall<'i>,
+    },
+}
+
+/// A call of the reader contract, as `eventfull_reader_api` describes it.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
+pub enum ReaderCall<'i> {
+    /// Which readers know this file?
+    Recognise {
+        /// Its name, its size and its first bytes.
+        head: FileHead<'i>,
+    },
+    /// Start to read a file.
+    Begin {
+        /// Which, and how.
+        request: ReadRequest<'i>,
+    },
+    /// Go on.
+    Take {
+        /// The job.
+        job: JobId,
+    },
+    /// The bytes the last step asked for.
+    Give {
+        /// The job.
+        job: JobId,
+        /// All of them.
+        bytes: MaxLen<RefVec<'i, u8>, GIVEN_MAX>,
+    },
+    /// Give the rows of these parts.
+    Read {
+        /// The job.
+        job: JobId,
+        /// Their places in what was found, rising.
+        parts: MaxLen<RefVec<'i, u16>, TABLES_MAX>,
+    },
+    /// Drop the job.
+    Cancel {
+        /// Which.
+        job: JobId,
+    },
 }
 
 /// What the process of an import says to the app.
@@ -88,6 +149,43 @@ pub enum Answer<'i> {
         /// Why.
         why: Failure<'i>,
     },
+    /// What a call of a module of readers gave.
+    Reader {
+        /// It.
+        said: ReaderSaid<'i>,
+    },
+}
+
+/// What a [ReaderCall] gave.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
+pub enum ReaderSaid<'i> {
+    /// What the readers take the file for.
+    Recognised {
+        /// Their guesses.
+        guesses: Recognised<'i>,
+    },
+    /// The job is there.
+    Begun {
+        /// Its number.
+        job: JobId,
+    },
+    /// Rows, and what the app does next: also the question for bytes at an offset.
+    Stepped {
+        /// The step.
+        step: ReadStep<'i>,
+    },
+    /// The module refuses, in its words; the job is gone.
+    Refused {
+        /// Why.
+        error: JobError<'i>,
+    },
+    /// The module did not answer the call.
+    Broken {
+        /// Why.
+        reason: MaxLen<&'i str, REASON_MAX>,
+    },
+    /// The job is gone.
+    Cancelled,
 }
 
 /// Rows of the table. The cells of a kind stand column after column, each with a cell per row; which column is of

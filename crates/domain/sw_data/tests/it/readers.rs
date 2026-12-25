@@ -1,0 +1,863 @@
+//! Files read by modules of readers, honest and hostile (DATA-15).
+//!
+//! The app's own run on a thread over real pipes, or in place; a program of the person's is a module started here. The
+//! worker's program itself is tested in `sw_worker`.
+
+#![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
+
+use core::cell::Cell;
+use core::future::pending;
+use core::ops::ControlFlow;
+use eventfull_dataset::{Columns, Conditions, HeldTable, TableSource, Values};
+use eventfull_reader_api::{
+    ASK_BYTES_MAX, FileHeadOwned, FileInfoOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, ReaderModule as Contract, ReaderModuleDyn,
+    RecognisedOwned, RequestOwned as ReadRequest, RestOwned, SignatureOwned, StepOwned, Sure,
+};
+use eventfull_reader_module::{Desk, Module, Reader, Work, only, value};
+use eventfull_table_api::{
+    CellsOwned, ColumnOwned, ConditionOwned, ConditionValueOwned, JobErrorOwned, JobId, KindOwned, Role, Stored, ValuesOwned,
+};
+use eventfull_table_trial::{CountsSettings, Lie, LyingReaders, counts_file, faulty_readers};
+use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use sw_data::import::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
+use sw_data::import::{
+    FIRST_ROWS_MAX, FileBytes, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report, SinkError,
+    TableSink, serve, serve_module,
+};
+use sw_link::frame;
+use sw_modules::{Listed, ReaderModule};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::*;
+use ww_si::units::Item;
+use ww_si::{Bytes, Index, Millis};
+
+/// Short, so a test of a silent module is over soon. No honest module meets it.
+const SHORT: Millis<u32> = Millis::new(40);
+const TRIAL: &str = "tech.vhrd.trial-readers";
+const FAULTY: &str = "tech.vhrd.faulty-readers";
+
+type Boxed = Box<dyn ReaderModuleDyn>;
+
+fn honest() -> Boxed {
+    Box::new(eventfull_table_trial::readers())
+}
+
+/// The module `make` makes, which says of itself what `like` says, as one of the app's own.
+fn own(like: &Module, make: fn() -> Boxed) -> ReaderModule {
+    Listed::own(like.shape().expect("it describes itself"), like.readers().readers, make)
+}
+
+/// The same as a program of the person's.
+fn program(like: &Module, make: impl Fn() -> Boxed + Send + Sync + 'static) -> ReaderModule {
+    Listed::program(like.shape().expect("it describes itself"), like.readers().readers, move || Ok(make()))
+}
+
+/// The worker's side on a thread, with this module instead of the app's.
+fn worker(id: &'static str, make: fn() -> Boxed) -> Importer {
+    Importer::played_by(move |mut hears, mut says| {
+        serve_module(id, &*make(), &mut hears, &mut says).ok();
+    })
+}
+
+/// Each way a module of readers runs.
+fn ways(id: &'static str, like: &Module, make: fn() -> Boxed) -> [(&'static str, Importer, ReaderModule); 3] {
+    [
+        ("in the worker", worker(id, make), own(like, make)),
+        ("in place", Importer::in_place(), own(like, make)),
+        ("as a program", Importer::in_place(), program(like, make)),
+    ]
+}
+
+/// A file in memory, which notes what it was asked for.
+struct Memory {
+    bytes: Vec<u8>,
+    asked: Vec<(u64, u32)>,
+    /// How many reads go well.
+    reads: usize,
+    then: Then,
+    is_same: bool,
+}
+
+/// What a read gives after the good ones.
+#[derive(Clone, Copy, PartialEq)]
+enum Then {
+    Changed,
+    Short,
+}
+
+impl Memory {
+    fn new(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes,
+            asked: Vec::new(),
+            reads: usize::MAX,
+            then: Then::Changed,
+            is_same: true,
+        }
+    }
+
+    /// The first curve has more counts than fit into one block, the second a few.
+    fn two_curves() -> Self {
+        let long: Vec<u16> = (0..2_500).collect();
+        Self::new(counts_file(&[("long", &long), ("short", &[7, 8, 9])], b""))
+    }
+
+    fn head(&self) -> FileHeadOwned {
+        FileHeadOwned {
+            file: FileInfoOwned { name: "a.cnt".to_owned(), size: self.bytes.len() as u64 },
+            head: self.bytes.clone(),
+        }
+    }
+}
+
+impl FileBytes for Memory {
+    fn name(&self) -> &'static str {
+        "a.cnt"
+    }
+
+    fn size(&self) -> Bytes<u64> {
+        Bytes::new(self.bytes.len() as u64)
+    }
+
+    fn bytes(&mut self, at: Bytes<u64>, len: Bytes<u32>) -> io::Result<Vec<u8>> {
+        self.asked.push((at.get(), len.get()));
+        let from = usize::try_from(at.get()).expect("a small file");
+        let mut bytes = self.bytes[from..from + len.get() as usize].to_vec();
+        if self.asked.len() > self.reads {
+            match self.then {
+                Then::Changed => return Err(io::Error::other("the file is newer")),
+                Then::Short => bytes.truncate(bytes.len() - 1),
+            }
+        }
+        Ok(bytes)
+    }
+
+    fn unchanged(&mut self) -> io::Result<()> {
+        if self.is_same {
+            Ok(())
+        } else {
+            Err(io::Error::other("the file is newer"))
+        }
+    }
+}
+
+/// The tables that are listed, with their names, and what may go wrong with them.
+#[derive(Clone, Default)]
+struct Shelf {
+    listed: Arc<Mutex<Vec<String>>>,
+    /// The bytes there is room for, of each table.
+    room: Option<u64>,
+    /// The table whose end fails.
+    fails: Option<&'static str>,
+}
+
+struct Keeps {
+    shelf: Shelf,
+    name: String,
+    columns: Columns,
+    cells: Vec<Values>,
+}
+
+impl Shelf {
+    fn sink(&self, name: &str) -> Keeps {
+        Keeps {
+            shelf: self.clone(),
+            name: name.to_owned(),
+            columns: Columns::default(),
+            cells: Vec::new(),
+        }
+    }
+
+    fn listed(&self) -> Vec<String> {
+        self.listed.lock().unwrap().clone()
+    }
+}
+
+impl TableSink for Keeps {
+    type Kept = HeldTable;
+
+    fn begin(&mut self, columns: &Columns) -> Result<(), SinkError> {
+        self.columns = columns.clone();
+        self.cells = columns.iter().map(|column| Values::of(&column.kind)).collect();
+        Ok(())
+    }
+
+    fn room(&mut self) -> Result<Option<Bytes<u64>>, SinkError> {
+        let written = 8 * self.cells.iter().map(Values::len).sum::<usize>() as u64;
+        Ok(self.shelf.room.map(|room| Bytes::new(room.saturating_sub(written))))
+    }
+
+    fn append(&mut self, cells: Vec<Values>) -> Result<(), SinkError> {
+        for (all, more) in self.cells.iter_mut().zip(&cells) {
+            assert!(all.extend_from(more, 0..more.len()), "a block of the column's kind");
+        }
+        Ok(())
+    }
+
+    fn rest(&mut self, _rest: &RestOwned) -> Result<(), SinkError> {
+        assert!(self.shelf.listed().is_empty(), "a table is listed before all have their end");
+        if self.shelf.fails == Some(self.name.as_str()) {
+            return Err(SinkError::Failed("the disk is gone".into()));
+        }
+        Ok(())
+    }
+
+    fn whole(self, _report: &Report) -> Result<HeldTable, SinkError> {
+        let table = HeldTable::new(self.columns, Conditions::default(), self.cells)?;
+        self.shelf.listed.lock().unwrap().push(self.name);
+        Ok(table)
+    }
+}
+
+fn numbers(table: &HeldTable) -> Vec<f64> {
+    let place = table.columns().places()[0];
+    table.cells(place).expect("a column").numbers().expect("numbers").to_vec()
+}
+
+fn counts() -> ReadAs {
+    ReadAs {
+        reader: ReaderId { module: TRIAL.to_owned(), reader: "counts".to_owned() },
+        settings: vec![value(&CountsSettings::default()).expect("settings as bytes")],
+    }
+}
+
+fn faulty(reader: &str) -> ReadAs {
+    ReadAs {
+        reader: ReaderId { module: FAULTY.to_owned(), reader: reader.to_owned() },
+        settings: Vec::new(),
+    }
+}
+
+fn parts(places: &[u32]) -> Vec<Index<Item, u32>> {
+    places.iter().copied().map(Index::new).collect()
+}
+
+fn go_on(_: Progress) -> ControlFlow<()> {
+    ControlFlow::Continue(())
+}
+
+/// Takes `places` of `file` in with the reader of counts.
+fn take(
+    (importer, module): (&Importer, &ReaderModule),
+    file: &mut Memory,
+    places: &[u32],
+    shelf: &Shelf,
+    go: &dyn Fn(Progress) -> ControlFlow<()>,
+) -> Result<Vec<Imported<HeldTable>>, ImportError> {
+    let sink = |part: &PartOwned| Ok(shelf.sink(&part.name));
+    importer.read(core::slice::from_ref(module), file, &counts(), &parts(places), sink, go)
+}
+
+/// What is wrong with the module, once the sentence for the person names it as `label`.
+fn fault_of(error: ImportError, label: &str) -> ModuleFault {
+    let told = error.to_string();
+    let ImportError::Module(ModuleError { module, fault }) = error else {
+        panic!("no fault of a module: {told}")
+    };
+    assert_eq!(module, label);
+    assert!(told.contains(label), "it does not name the module: {told}");
+    fault
+}
+
+#[test]
+fn a_file_is_offered_looked_at_and_taken_in_whichever_way_its_reader_runs() {
+    for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
+        let mut file = Memory::two_curves();
+        let in_use = [module];
+        let offered = importer.offers(&in_use, &file.head()).expect("a head");
+        assert_eq!(offered.best, Some(Index::new(0)), "{way}");
+        assert_eq!(offered.readers[0].id, counts().reader, "{way}");
+        assert_eq!(offered.readers[0].sure, Sure::Sure, "{way}");
+        assert_eq!(offered.readers[0].groups.len(), 1, "{way}");
+        assert_eq!(offered.readers[0].reason, "The file starts with CNTS.", "{way}");
+
+        let looked = importer.look(&in_use, &mut file, &counts()).expect("a good file");
+        let names: Vec<_> = looked.found.parts.iter().map(|part| part.name.as_str()).collect();
+        assert_eq!(names, ["long", "short"], "{way}");
+        let first: Vec<_> = looked.first.iter().map(|table| numbers(table.as_ref().expect("a table"))).collect();
+        let long: Vec<_> = (0..FIRST_ROWS_MAX.get()).map(f64::from).collect();
+        assert_eq!(first, [long, vec![7.0, 8.0, 9.0]], "{way}");
+
+        let shelf = Shelf::default();
+        // the order is that of the person, not of the file
+        let taken = take((&importer, &in_use[0]), &mut file, &[1, 0], &shelf, &go_on).expect("a good file");
+        assert_eq!(numbers(&taken[0].kept), [7.0, 8.0, 9.0], "{way}");
+        assert_eq!(taken[0].report.rows.get(), 3, "{way}");
+        assert_eq!(numbers(&taken[1].kept), (0..2_500).map(f64::from).collect::<Vec<_>>(), "{way}");
+        assert_eq!(taken[1].report.missing.get(), 0, "{way}");
+        assert_eq!(shelf.listed(), ["short", "long"], "{way}");
+        let size = file.bytes.len() as u64;
+        let is_in = |(at, len): &(u64, u32)| at + u64::from(*len) <= size && *len <= ASK_BYTES_MAX;
+        assert!(file.asked.iter().all(is_in), "{way}: {:?}", file.asked);
+    }
+}
+
+#[test]
+fn one_part_is_taken_in_alone_and_the_progress_rises_to_its_rows() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let mut file = Memory::two_curves();
+    let size = file.size();
+    let last = Cell::new(Progress { read: Bytes::new(0), of: size, rows: ww_si::Count::new(0) });
+    let go = |progress: Progress| {
+        assert_eq!(progress.of, size);
+        assert!(progress.read <= size, "more than the file is read");
+        assert!(progress.rows >= last.get().rows, "the rows fall");
+        last.set(progress);
+        ControlFlow::Continue(())
+    };
+    let taken = take((&Importer::in_place(), &module), &mut file, &[0], &Shelf::default(), &go).expect("a good file");
+    assert_eq!(taken.len(), 1);
+    assert_eq!(last.get().rows.get(), 2_500);
+}
+
+#[test]
+fn a_look_leaves_a_long_table_after_its_first_rows() {
+    let long: Vec<u16> = (0..60_000).collect();
+    let mut file = Memory::new(counts_file(&[("a", &long), ("b", &long)], b""));
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let looked = Importer::in_place().look(&[module], &mut file, &counts()).expect("a good file");
+    let rows: Vec<_> = looked.first.iter().map(|table| table.as_ref().expect("a table").row_count().get()).collect();
+    assert_eq!(rows, [20, 20]);
+    let asked: u64 = file.asked.iter().map(|(_, len)| u64::from(*len)).sum();
+    assert!(asked < file.bytes.len() as u64 / 2, "{asked} bytes for a look");
+}
+
+#[test]
+fn a_reader_that_lies_ends_its_import_alone_and_lists_nothing() {
+    let lying: [(Lie, fn() -> Boxed); 4] = [
+        (Lie::OtherTable, || Box::new(LyingReaders::new(Lie::OtherTable))),
+        (Lie::DoneEarly, || Box::new(LyingReaders::new(Lie::DoneEarly))),
+        (Lie::NeverDone, || Box::new(LyingReaders::new(Lie::NeverDone))),
+        (Lie::NotThere, || Box::new(LyingReaders::new(Lie::NotThere))),
+    ];
+    for (lie, make) in lying {
+        for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), make) {
+            let shelf = Shelf::default();
+            let mut file = Memory::two_curves();
+            let error = take((&importer, &module), &mut file, &[0, 1], &shelf, &go_on).expect_err("it lies");
+            let fault = fault_of(error, "Trial readers");
+            assert!(matches!(fault, ModuleFault::Broke(_)), "{lie:?} {way}: {fault:?}");
+            assert!(shelf.listed().is_empty(), "{lie:?} {way}");
+            let error = importer.look(&[module], &mut file, &counts()).expect_err("it lies");
+            let fault = fault_of(error, "Trial readers");
+            assert!(matches!(fault, ModuleFault::Broke(_)), "{lie:?} {way}: {fault:?}");
+        }
+    }
+}
+
+#[test]
+fn a_faulty_reader_in_the_worker_is_named_whatever_it_does() {
+    let module = own(&faulty_readers(), || Box::new(faulty_readers()));
+    let importer = worker(FAULTY, || Box::new(faulty_readers()));
+    let look = |importer: &Importer, reader: &str| {
+        let mut file = Memory::two_curves();
+        let error = importer.look(std::slice::from_ref(&module), &mut file, &faulty(reader)).expect_err("no reader");
+        fault_of(error, "Faulty readers")
+    };
+    let hangs = look(&importer.clone().patience(SHORT), "hangs");
+    assert!(matches!(hangs, ModuleFault::Hangs { after } if after == SHORT), "{hangs:?}");
+    let panics = look(&importer, "panics");
+    assert!(matches!(panics, ModuleFault::Died(_)), "{panics:?}");
+    for reader in ["waits", "idle", "greedy"] {
+        // the author's kit sees these before the app does
+        let fault = look(&importer, reader);
+        assert!(matches!(fault, ModuleFault::Refuses(_)), "{reader}: {fault:?}");
+    }
+}
+
+/// A call of the contract.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Call {
+    Begin,
+    Take,
+    Give,
+    Read,
+}
+
+/// The honest readers, but one call never answers.
+struct Stalls {
+    honest: Module,
+    at: Call,
+    is_there: Arc<AtomicBool>,
+    /// The modules that run.
+    alive: Arc<AtomicUsize>,
+}
+
+impl Stalls {
+    async fn stall(&self, call: Call) {
+        if self.at == call {
+            self.is_there.store(true, Ordering::Relaxed);
+            pending::<()>().await;
+        }
+    }
+}
+
+impl Drop for Stalls {
+    fn drop(&mut self) {
+        self.alive.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+type Called<T> = Result<T, CallError<JobErrorOwned>>;
+
+impl Contract for Stalls {
+    type Module<'a> = <Module as Contract>::Module<'a>;
+
+    fn module(&self) -> Self::Module<'_> {
+        Contract::module(&self.honest)
+    }
+
+    async fn recognise(&self, cx: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
+        Contract::recognise(&self.honest, cx, head).await
+    }
+
+    async fn begin(&self, cx: &CallContext, request: ReadRequest) -> Called<JobId> {
+        self.stall(Call::Begin).await;
+        Contract::begin(&self.honest, cx, request).await
+    }
+
+    async fn take(&self, cx: &CallContext, job: JobId) -> Called<StepOwned> {
+        self.stall(Call::Take).await;
+        Contract::take(&self.honest, cx, job).await
+    }
+
+    async fn give(&self, cx: &CallContext, job: JobId, bytes: Vec<u8>) -> Called<StepOwned> {
+        self.stall(Call::Give).await;
+        Contract::give(&self.honest, cx, job, bytes).await
+    }
+
+    async fn read(&self, cx: &CallContext, job: JobId, parts: Vec<u16>) -> Called<StepOwned> {
+        self.stall(Call::Read).await;
+        Contract::read(&self.honest, cx, job, parts).await
+    }
+
+    async fn cancel(&self, cx: &CallContext, job: JobId) -> Result<(), Error> {
+        Contract::cancel(&self.honest, cx, job).await
+    }
+}
+
+#[test]
+fn a_program_that_does_not_answer_is_stopped_or_given_up_in_every_call() {
+    for at in [Call::Begin, Call::Take, Call::Give, Call::Read] {
+        let (is_there, alive) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+        let (stalled, count) = (Arc::clone(&is_there), Arc::clone(&alive));
+        let module = program(&eventfull_table_trial::readers(), move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Box::new(Stalls {
+                honest: eventfull_table_trial::readers(),
+                at,
+                is_there: Arc::clone(&stalled),
+                alive: Arc::clone(&count),
+            })
+        });
+        let shelf = Shelf::default();
+        let stop = |_| {
+            if is_there.load(Ordering::Relaxed) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        let importer = Importer::in_place();
+        let error = take((&importer, &module), &mut Memory::two_curves(), &[0], &shelf, &stop).expect_err("it was stopped");
+        assert!(matches!(error, ImportError::Cancelled), "{at:?}: {error:?}");
+        assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+
+        let short = importer.patience(SHORT);
+        let error = take((&short, &module), &mut Memory::two_curves(), &[0], &shelf, &go_on).expect_err("it is silent");
+        let fault = fault_of(error, "Trial readers");
+        assert!(matches!(fault, ModuleFault::Hangs { .. }), "{at:?}: {fault:?}");
+        assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+        assert!(shelf.listed().is_empty(), "{at:?}");
+    }
+}
+
+#[test]
+fn an_import_stopped_at_any_step_lists_nothing() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    for steps in 0.. {
+        let (shelf, asked) = (Shelf::default(), Cell::new(0));
+        let go = |_| {
+            asked.set(asked.get() + 1);
+            if asked.get() > steps {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        let taken = take((&Importer::in_place(), &module), &mut Memory::two_curves(), &[0, 1], &shelf, &go);
+        match taken {
+            Ok(tables) => {
+                assert_eq!(tables.len(), 2);
+                assert!(steps > 5, "it was asked only {steps} times");
+                return;
+            }
+            Err(error) => {
+                assert!(matches!(error, ImportError::Cancelled), "{error:?}");
+                assert!(shelf.listed().is_empty(), "stopped after {steps}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_start_and_a_silent_worker_can_be_stopped() {
+    let like = eventfull_table_trial::readers();
+    let waits = Listed::program_for(like.shape().unwrap(), like.readers().readers, |_, stopping| {
+        while !stopping() {
+            std::thread::yield_now();
+        }
+        Err("it was stopped".into())
+    });
+    let silent = Importer::played_by(|mut hears, says| {
+        // it takes everything in and says nothing, until the app ends it
+        io::copy(&mut hears, &mut io::sink()).ok();
+        drop(says);
+    });
+    for (importer, module) in [(Importer::in_place(), waits), (silent, own(&like, honest))] {
+        let (shelf, asked) = (Shelf::default(), Cell::new(0));
+        let go = |_| {
+            asked.set(asked.get() + 1);
+            if asked.get() > 3 {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        let error = take((&importer, &module), &mut Memory::two_curves(), &[0], &shelf, &go).expect_err("it was stopped");
+        assert!(matches!(error, ImportError::Cancelled), "{error:?}");
+    }
+}
+
+#[test]
+fn a_full_disk_and_a_table_that_cannot_end_list_no_table_of_the_file() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    // the first block of 1,000 counts fits, the second does not
+    let full = Shelf { room: Some(12_000), ..Shelf::default() };
+    let failing = Shelf { fails: Some("short"), ..Shelf::default() };
+    for shelf in [full, failing] {
+        let taken = take((&Importer::in_place(), &module), &mut Memory::two_curves(), &[0, 1], &shelf, &go_on);
+        let error = taken.expect_err("a table fails");
+        let is_right = match &error {
+            ImportError::Sink(SinkError::Full { needs, room }) => shelf.room.is_some() && needs > room,
+            ImportError::Sink(SinkError::Failed(_)) => shelf.fails.is_some(),
+            _ => false,
+        };
+        assert!(is_right, "{error:?}");
+        assert!(shelf.listed().is_empty(), "half of the file is listed");
+    }
+}
+
+#[test]
+fn a_file_that_changes_while_it_is_read_lists_nothing() {
+    for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
+        let take = |file: &mut Memory| {
+            let shelf = Shelf::default();
+            let error = take((&importer, &module), file, &[0, 1], &shelf, &go_on).expect_err("the file changed");
+            assert!(shelf.listed().is_empty(), "{way}");
+            error
+        };
+        for reads in [0, 3, 6] {
+            let newer = take(&mut Memory { reads, ..Memory::two_curves() });
+            assert!(matches!(newer, ImportError::Source(_)), "{way}: {newer:?}");
+            let short = take(&mut Memory { reads, then: Then::Short, ..Memory::two_curves() });
+            assert!(matches!(short, ImportError::Resized { had: Some(_), .. }), "{way}: {short:?}");
+        }
+        let at_the_end = take(&mut Memory { is_same: false, ..Memory::two_curves() });
+        assert!(matches!(at_the_end, ImportError::Source(_)), "{way}: {at_the_end:?}");
+        let looked = importer.look(std::slice::from_ref(&module), &mut Memory { is_same: false, ..Memory::two_curves() }, &counts());
+        assert!(matches!(looked, Err(ImportError::Source(_))), "{way}: {looked:?}");
+    }
+}
+
+#[test]
+fn a_damaged_file_is_told_in_the_words_of_the_reader() {
+    for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
+        let mut file = Memory::two_curves();
+        file.bytes.pop();
+        let error = importer.look(&[module], &mut file, &counts()).expect_err("it is cut short");
+        assert!(error.to_string().contains("The file is cut short"), "{way}: {error}");
+        assert!(matches!(fault_of(error, "Trial readers"), ModuleFault::Refuses(_)), "{way}");
+    }
+}
+
+#[test]
+fn a_reader_or_a_part_that_is_not_there_is_refused() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    for (id, reader) in [(TRIAL, "other"), ("tech.vhrd.none", "counts")] {
+        let read_as = ReadAs {
+            reader: ReaderId { module: id.to_owned(), reader: reader.to_owned() },
+            settings: Vec::new(),
+        };
+        let error = Importer::in_place()
+            .look(std::slice::from_ref(&module), &mut Memory::two_curves(), &read_as)
+            .expect_err("none");
+        assert!(matches!(fault_of(error, id), ModuleFault::Missing), "{id} {reader}");
+    }
+    for places in [&[][..], &[2], &[0, 0], &[1 << 16]] {
+        let shelf = Shelf::default();
+        let taken = take((&Importer::in_place(), &module), &mut Memory::two_curves(), places, &shelf, &go_on);
+        let fault = fault_of(taken.expect_err("no such parts"), "Trial readers");
+        assert!(matches!(fault, ModuleFault::Asked(_)), "{places:?}: {fault:?}");
+        assert!(shelf.listed().is_empty(), "{places:?}");
+    }
+}
+
+/// A reader known by what a test gives it, which says of every file what it is told.
+struct Takes {
+    id: &'static str,
+    extension: &'static str,
+    signature: &'static [u8],
+    says: Option<Sure>,
+}
+
+impl Reader for Takes {
+    fn info(&self) -> ReaderInfoOwned {
+        let texts = |text: &str| if text.is_empty() { Vec::new() } else { vec![text.to_owned()] };
+        let signature = SignatureOwned { at: 0, bytes: self.signature.to_vec() };
+        ReaderInfoOwned {
+            id: self.id.to_owned(),
+            label: self.id.to_owned(),
+            about: "Takes files in tests.".to_owned(),
+            extensions: texts(self.extension),
+            signatures: if self.signature.is_empty() { Vec::new() } else { vec![signature] },
+            settings: Vec::new(),
+        }
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        self.says.map(|sure| (sure, format!("It says {sure:?}.")))
+    }
+
+    fn read(&self, _request: ReadRequest, _desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        Box::pin(async { Ok(RestOwned::default()) })
+    }
+}
+
+const BY_NAME: Takes = Takes { id: "by-name", extension: "cnt", signature: b"", says: None };
+const BY_BYTES: Takes = Takes {
+    id: "by-bytes",
+    extension: "",
+    signature: b"CNTS",
+    says: Some(Sure::Perhaps),
+};
+const NOT_ITS: Takes = Takes {
+    id: "not-its",
+    extension: "cnt",
+    signature: b"CNTS",
+    says: Some(Sure::No),
+};
+const SURE: Takes = Takes {
+    id: "sure",
+    extension: "",
+    signature: b"",
+    says: Some(Sure::Sure),
+};
+const STRANGE: Takes = Takes { id: "strange", extension: "txt", signature: b"NO", says: None };
+
+/// A part with more conditions than a table of a project may have: whoever makes the tables says what becomes of them.
+struct Described;
+
+/// The conditions of its part.
+const DESCRIBED: u16 = 65;
+
+impl Reader for Described {
+    fn info(&self) -> ReaderInfoOwned {
+        Takes { id: "described", ..BY_NAME }.info()
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        None
+    }
+
+    fn read(&self, _request: ReadRequest, mut desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        Box::pin(async move {
+            let condition = |n: u16| ConditionOwned {
+                name: format!("condition {n}"),
+                value: ConditionValueOwned::Text("as set".to_owned()),
+            };
+            let counts = ColumnOwned {
+                name: "counts".to_owned(),
+                unit: String::new(),
+                role: Role::Measured,
+                kind: KindOwned::Number { stored: Stored::U16 },
+            };
+            let part = PartOwned {
+                name: "described".to_owned(),
+                conditions: (0..DESCRIBED).map(condition).collect(),
+                shape: PartShapeOwned::Table { columns: vec![counts], rows: Some(1) },
+            };
+            desk.choose(only(part)).await;
+            let values = ValuesOwned::U16(vec![7]);
+            desk.give(0, vec![CellsOwned { missing: Vec::new(), values }]).await;
+            Ok(RestOwned::default())
+        })
+    }
+}
+
+#[test]
+fn every_condition_of_a_part_reaches_whoever_makes_its_table() {
+    let made = || Module::new("tech.vhrd.described", "Described", "1.0.0", "MIT").reader(Described);
+    let module = program(&made(), move || Box::new(made()));
+    let read_as = ReadAs {
+        reader: ReaderId { module: module.id.clone(), reader: "described".to_owned() },
+        settings: Vec::new(),
+    };
+    let (shelf, given) = (Shelf::default(), Cell::new(0));
+    let sink = |part: &PartOwned| {
+        given.set(part.conditions.len());
+        Ok(shelf.sink(&part.name))
+    };
+    let mut file = Memory::two_curves();
+    let taken = Importer::in_place().read(&[module], &mut file, &read_as, &parts(&[0]), sink, &go_on);
+    assert_eq!(taken.expect("a good file").len(), 1);
+    assert_eq!(given.get(), usize::from(DESCRIBED));
+}
+
+/// The ids of what is offered for a file of counts, and the place of the best.
+fn offered(takes: Vec<Takes>) -> (Vec<String>, Option<u32>) {
+    let made = || Module::new("tech.vhrd.takes", "Takes", "1.0.0", "MIT");
+    let takes = Arc::new(Mutex::new(Some(takes.into_iter().fold(made(), |module, takes| module.reader(takes)))));
+    let (shape, readers) = {
+        let module = takes.lock().unwrap();
+        let module = module.as_ref().expect("it is not started yet");
+        (module.shape().expect("it describes itself"), module.readers().readers)
+    };
+    let start = move || Box::new(takes.lock().unwrap().take().expect("one start")) as Boxed;
+    let module = Listed::own(shape, readers, start);
+    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head()).expect("a head");
+    let ids = offered.readers.iter().map(|offer| offer.id.reader.clone()).collect();
+    (ids, offered.best.map(Index::get))
+}
+
+#[test]
+fn first_bytes_stand_before_the_extension_and_two_that_fit_leave_the_choice() {
+    let is = |takes, ids: &[&str], best| {
+        let (offered, at) = offered(takes);
+        assert_eq!(offered, ids);
+        assert_eq!(at, best, "{ids:?}");
+    };
+    is(vec![NOT_ITS, STRANGE, BY_NAME, BY_BYTES], &["by-bytes", "by-name", "not-its"], Some(0));
+    is(vec![BY_NAME], &["by-name"], Some(0));
+    is(vec![BY_NAME, Takes { id: "other-name", ..BY_NAME }], &["by-name", "other-name"], None);
+    is(vec![BY_BYTES, Takes { id: "other-bytes", ..BY_BYTES }], &["by-bytes", "other-bytes"], None);
+    is(vec![SURE, BY_NAME, BY_BYTES], &["by-bytes", "sure", "by-name"], None);
+    is(vec![NOT_ITS], &["not-its"], None);
+    is(vec![STRANGE], &[], None);
+}
+
+#[test]
+fn a_module_that_fails_keeps_no_other_from_being_offered() {
+    let like = eventfull_table_trial::readers();
+    let mut gone = Listed::program(like.shape().unwrap(), like.readers().readers, || Err("the program was\u{202e}\n changed".into()));
+    gone.id = "tech.vhrd.gone".to_owned();
+    let mut lying = program(&like, || Box::new(LyingReaders::new(Lie::NotThere)));
+    lying.id = "tech.vhrd.lying".to_owned();
+    let in_use = [gone, lying, program(&like, honest)];
+    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
+    let ids: Vec<_> = offered.readers.iter().map(|offer| offer.id.module.as_str()).collect();
+    assert_eq!(ids, [TRIAL, "tech.vhrd.gone", "tech.vhrd.lying"]);
+    assert_eq!(offered.best, Some(Index::new(0)));
+    let why = &offered.readers[1].reason;
+    assert_eq!(offered.readers[1].sure, Sure::No);
+    assert!(why.contains("changed"), "{why}");
+    assert!(!why.contains(['\u{202e}', '\n']), "{why:?}");
+}
+
+#[test]
+fn a_program_with_the_network_sees_no_file_before_the_person_chose_it() {
+    let started = Arc::new(AtomicBool::new(false));
+    let starts = Arc::clone(&started);
+    let module = program(&eventfull_table_trial::readers(), move || {
+        starts.store(true, Ordering::Relaxed);
+        honest()
+    });
+    let in_use = [module.with_network(true)];
+    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
+    assert_eq!(offered.best, Some(Index::new(0)));
+    assert_eq!(offered.readers[0].sure, Sure::Perhaps);
+    assert!(!started.load(Ordering::Relaxed), "it was asked");
+}
+
+#[test]
+fn a_head_that_is_none_is_refused() {
+    let head = Memory::two_curves().head();
+    let folder = FileInfoOwned { name: "a/b.cnt".to_owned(), ..head.file.clone() };
+    let short = FileHeadOwned { head: b"CNTS".to_vec(), ..head.clone() };
+    for head in [FileHeadOwned { file: folder, ..head.clone() }, short] {
+        let error = Importer::in_place().offers(&[], &head).expect_err("no head");
+        assert!(matches!(error, ImportError::Source(_)), "{error:?}");
+    }
+}
+
+#[test]
+fn a_worker_that_says_nonsense_to_a_reader_is_ended() {
+    let says = |bytes: Vec<u8>| {
+        Importer::played_by(move |mut hears, mut says| {
+            frame::read(&mut hears).ok();
+            frame::write(&mut says, &bytes).ok();
+            // it stays until the app ends it
+            io::copy(&mut hears, &mut io::sink()).ok();
+        })
+    };
+    let answer = |answer: AnswerOwned| says(answer.to_ww_bytes_owned().expect("an answer to send"));
+    let cases = [
+        ("no message", says(vec![0xff; 2])),
+        ("more than a module may say", says(vec![0; (4 << 20) + 1])),
+        ("an answer of a text", answer(AnswerOwned::Ready)),
+        ("an answer to another call", answer(AnswerOwned::Reader { said: ReaderSaidOwned::Cancelled })),
+    ];
+    let module = own(&eventfull_table_trial::readers(), honest);
+    for (what, importer) in cases {
+        let error = importer
+            .look(std::slice::from_ref(&module), &mut Memory::two_curves(), &counts())
+            .expect_err("it is none");
+        let fault = fault_of(error, "Trial readers");
+        assert!(matches!(fault, ModuleFault::Broke(_)), "{what}: {fault:?}");
+    }
+    let ends = Importer::played_by(|mut hears, mut says| {
+        frame::read(&mut hears).ok();
+        // a message of 100 bytes that breaks off after 3
+        says.write_all(&[100, 0, 0, 0, 1, 2, 3]).ok();
+    });
+    let error = ends.look(&[module], &mut Memory::two_curves(), &counts()).expect_err("it ended");
+    assert!(matches!(fault_of(error, "Trial readers"), ModuleFault::Died(_)));
+}
+
+/// What the worker's side answers to `requests`.
+fn served(requests: &[RequestOwned]) -> Vec<AnswerOwned> {
+    let (mut input, mut output) = (Vec::new(), Vec::new());
+    for request in requests {
+        frame::write(&mut input, &request.to_ww_bytes_owned().unwrap()).unwrap();
+    }
+    serve(&mut input.as_slice(), &mut output).expect("the connection is good");
+    let mut output = output.as_slice();
+    let mut answers = Vec::new();
+    while let Some(answer) = frame::read(&mut output).unwrap() {
+        answers.push(AnswerOwned::from_ww_bytes_owned(&answer).unwrap());
+    }
+    answers
+}
+
+#[test]
+fn the_worker_serves_its_own_readers_and_no_other() {
+    let ask = |contract, module: &str| RequestOwned::Reader {
+        contract,
+        module: MaxLen::new(module.to_owned()).unwrap(),
+        call: ReaderCallOwned::Take { job: JobId(7) },
+    };
+    let own = ask(VERSION, sw_readers::MODULE);
+    let answers = served(&[own.clone(), own.clone()]);
+    assert_eq!(answers.len(), 2, "{answers:?}");
+    let no_job = AnswerOwned::Reader { said: ReaderSaidOwned::Refused { error: JobErrorOwned::NoJob } };
+    assert!(answers.iter().all(|answer| *answer == no_job), "{answers:?}");
+    for refused in [ask(VERSION + 1, sw_readers::MODULE), ask(VERSION, TRIAL)] {
+        let answers = served(&[refused, own.clone()]);
+        assert!(matches!(answers.as_slice(), [AnswerOwned::Refused { .. }]), "{answers:?}");
+    }
+    let answers = served(&[own, RequestOwned::End]);
+    assert!(matches!(answers.as_slice(), [_, AnswerOwned::Refused { .. }]), "{answers:?}");
+}

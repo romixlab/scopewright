@@ -1,9 +1,11 @@
 //! The reader at work: it takes one request at a time and gives the answers one by one. The process of an import serves
-//! it over its pipes; the web app calls it in place.
+//! it over its pipes; the web app calls it in place. An import that begins with a call of a reader is served by
+//! `readers_desk` instead.
 
 use super::convert::{cells_out, choices_in, failure_out, outcome_out};
 use super::look::look;
 use super::message::{AnswerOwned, RequestOwned, VERSION, size};
+use super::readers_desk::{Readers, serve_calls};
 use std::collections::VecDeque;
 use std::io::{BufWriter, Read, Write};
 use sw_data_api::CsvChoicesOwned;
@@ -17,6 +19,8 @@ use ww_si::Bytes;
 /// Call it once the process is confined: what it reads comes from a stranger. It holds a piece of the text, a row and
 /// the cells read from a part of the piece, so its memory does not grow with the text.
 ///
+/// The first request decides what it is: a text of the CSV reader, or a file for any reader of the app.
+///
 /// # Errors
 ///
 /// [ServeError] when the connection fails or a message of the app does not read.
@@ -27,7 +31,13 @@ pub fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), Serve
         let Some(message) = frame::read(input)? else {
             return Ok(());
         };
-        desk.ask(RequestOwned::from_ww_bytes_owned(&message).map_err(ServeError::Message)?);
+        let request = RequestOwned::from_ww_bytes_owned(&message).map_err(ServeError::Message)?;
+        if matches!(request, RequestOwned::Reader { .. }) && desk.is_idle() {
+            let module = sw_readers::built_in();
+            let readers = Readers { id: sw_readers::MODULE, module: &module };
+            return serve_calls(&readers, Some(request), input, output.get_mut());
+        }
+        desk.ask(request);
         loop {
             match desk.work() {
                 Work::Said(answer) => {
@@ -108,6 +118,11 @@ impl Reading {
 }
 
 impl Desk {
+    /// Whether no text is at work.
+    fn is_idle(&self) -> bool {
+        self.reading.is_none() && self.said.is_empty() && !self.is_over
+    }
+
     /// Takes a request. Its answers come from [Self::work]; ask again once that waits.
     pub(crate) fn ask(&mut self, request: RequestOwned) {
         match request {
@@ -127,6 +142,7 @@ impl Desk {
             },
             RequestOwned::Piece { bytes } => self.take(bytes.into_inner()),
             RequestOwned::End => self.end(),
+            RequestOwned::Reader { .. } => self.refuse("it reads a text, and the app asks for a reader"),
             RequestOwned::Unknown(_) => self.refuse("the app asks what this version does not know"),
         }
     }

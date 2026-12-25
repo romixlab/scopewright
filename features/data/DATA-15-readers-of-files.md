@@ -12,13 +12,15 @@ tests:
   - crates/domain/sw_readers/tests/it
   - crates/ui/sw_import_ui/tests/it/file_window.rs
   - crates/domain/sw_data/tests/it
+  - crates/product/sw_worker/tests/it/readers.rs
 related: [DATA-6, DATA-13, DATA-14]
 ---
 
 A reader never opens a file: it asks for bytes at an offset, in a process that has no files and no network.
 
 - Done: what a reader offers and what a file holds, as types (`import/opened.rs`).
-- Left: who takes a file. The first bytes go before the extension, and where two fit the person chooses.
-- Left: bytes at an offset, progress, cancel and the limit of the disk. A reader that dies leaves nothing half.
+- Done: who takes a file. The first bytes go before the extension, and where two fit the person chooses.
+- Done: bytes at an offset, progress, cancel and the limit of the disk. A reader that dies leaves nothing half.
+- Left: the app opens the window for any reader and lists what is taken in.
 - Done: the window for any reader: its settings as a form, the tables a file holds, what is left out, "Keep as it is".
 - Done: CSV as such a reader, with the same guesses, reasons and corrections.

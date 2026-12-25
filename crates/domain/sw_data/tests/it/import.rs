@@ -505,9 +505,9 @@ fn a_file_that_changed_while_it_was_read_makes_no_table() {
         error
     };
     let shorter = start(TEXT.len() + 3);
-    assert!(matches!(shorter, ImportError::Shorter { had, .. } if had == len_of(TEXT)), "{shorter:?}");
+    assert!(matches!(shorter, ImportError::Resized { had: Some(had), .. } if had == len_of(TEXT)), "{shorter:?}");
     let longer = start(TEXT.len() - 3);
-    assert!(matches!(longer, ImportError::Longer { .. }), "{longer:?}");
+    assert!(matches!(longer, ImportError::Resized { had: None, .. }), "{longer:?}");
 }
 
 /// Fails once all of it was read, as a source does that sees a newer date of its file.

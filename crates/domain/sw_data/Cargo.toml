@@ -20,6 +20,8 @@ eventfull_dataset = { workspace = true }
 eventfull_dataset_blocks = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_reader_api = { workspace = true, features = ["local"] }
+# the app's own readers in the worker's process, seen as a module here
+eventfull_reader_module = { workspace = true }
 eventfull_step_api = { workspace = true, features = ["local"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
 eventfull_table_host = { workspace = true }
@@ -41,6 +43,8 @@ ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
 eventfull_dataset = { workspace = true, features = ["fakes"] }
+# readers that break the contract
+eventfull_table_trial = { workspace = true }
 sw_data = { workspace = true, features = ["test-support"] }
 
 [lints]

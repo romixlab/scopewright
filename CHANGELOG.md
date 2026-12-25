@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The import can read a file with any reader; one that fails or hangs ends that import alone (DATA-15).
 - Nine steps on curves: spikes, cut, resample, smooth, baseline, ripple, normalise, find and fit bands (DATA-16).
 - CSV files are read behind the contract of a reader; every guess is a setting and a note (DATA-15).
 - LabSpec .ngs files have a reader: settings become conditions, history becomes notes (DATA-13).
