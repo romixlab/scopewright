@@ -179,7 +179,7 @@ impl FamilyView {
         }
     }
 
-    /// Takes the members that can't be read off the plot; the others stay.
+    /// Takes the members that can't be read off the plot; the others stay, and all of them where none can be read.
     fn take_tried(&mut self, tried: Tried) {
         let mut is_changed = false;
         for (member, failed) in self.members.iter_mut().zip(tried.failed) {
@@ -288,7 +288,10 @@ impl FamilyView {
     fn layers(&self) -> Vec<Overlay> {
         match self.mode {
             Mode::Overlay => {
-                let readable = self.members.iter().filter(|member| member.is_ticked && member.failed.is_none());
+                let ticked = || self.members.iter().filter(|member| member.is_ticked);
+                // where none can be read the plot stays: its menus are the way to columns that can
+                let is_none_readable = ticked().all(|member| member.failed.is_some());
+                let readable = ticked().filter(|member| is_none_readable || member.failed.is_none());
                 let layer = |member: &Member| Overlay { legend: member.legend.clone(), table: member.table.clone() };
                 readable.map(layer).collect()
             }
@@ -374,7 +377,6 @@ impl FamilyView {
     /// What stands in the plot's place while there is none.
     fn nothing_drawn(&self) -> &'static str {
         match self.mode {
-            Mode::Overlay if self.members.iter().any(|member| member.is_ticked) => "None of the ticked tables can be read.",
             Mode::Overlay => "Tick a table to draw it.",
             Mode::Difference if self.wanted().next().is_none() => "Tick a table besides the reference to compare it.",
             Mode::Difference if self.comparing.is_reading() => "The differences are being worked out.",

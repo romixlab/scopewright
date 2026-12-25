@@ -76,6 +76,8 @@ fn first_curve(h: &Harness<'_, FamilyView>) -> String {
 struct Drive {
     /// Every read fails.
     is_away: AtomicBool,
+    /// Every read of the column `efficiency` fails.
+    is_torn: AtomicBool,
     /// How many of the last rows are not written yet.
     unwritten: AtomicU64,
     /// How many rows the table says to have beside those it gives.
@@ -110,6 +112,10 @@ impl TableSource for Unsteady {
     fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
         if self.drive.is_away.load(Ordering::Relaxed) {
             return Err(DatasetError::Damaged("the drive is away".to_owned()));
+        }
+        let torn = self.held.columns().find("efficiency")?;
+        if self.drive.is_torn.load(Ordering::Relaxed) && columns.contains(&torn) {
+            return Err(DatasetError::Damaged("the column is torn".to_owned()));
         }
         let end = rows.end.min(RowIndex::new(self.row_count().get()));
         self.held.rows(columns, rows.start..end)
@@ -268,6 +274,23 @@ fn a_table_that_cannot_be_read_says_so_and_the_others_stay() {
     choose(&mut h, "Reference", "Compare to 85 °C");
     h.get_by_label_contains("85 °C, the reference, can't be read: damaged: row 3 can't be read");
     assert!(h.state().plot().is_none());
+}
+
+#[test]
+fn a_column_that_no_table_can_be_read_in_leaves_the_way_to_another_one() {
+    let drive = Arc::new(Drive::default());
+    drive.is_torn.store(true, Ordering::Relaxed);
+    let hot = Unsteady { held: MemoryTable::load_sweep(85.0), drive: Arc::clone(&drive) };
+    let mut h = family(on_drive(25.0, &drive), vec![table("hot", hot)]);
+    click(&mut h, Role::Button, "Across: load current (A)");
+    click(&mut h, Role::Button, "efficiency (%)");
+    h.get_by_label_contains("25 °C can't be read: damaged: the column is torn");
+    h.get_by_label_contains("85 °C can't be read: damaged: the column is torn");
+
+    click(&mut h, Role::Button, "Across: efficiency (%)");
+    click(&mut h, Role::Button, "load current (A)");
+    assert!(h.query_by_label_contains("the column is torn").is_none());
+    assert_eq!(h.state().legends(), ["25 °C", "85 °C"]);
 }
 
 #[test]
