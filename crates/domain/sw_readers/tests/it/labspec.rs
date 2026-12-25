@@ -131,6 +131,25 @@ fn the_history_and_further_texts_are_notes() {
 }
 
 #[test]
+fn a_unit_of_a_field_that_is_no_number_is_told() {
+    let rows: [&[u8]; 3] = [b"Exposition", b"Laser", b"Hole"];
+    let values: [&[u8]; 3] = [b"0,5", b"532", b""];
+    let units: [&[u8]; 3] = [b"sec", b"nm", b"um"];
+    let acq = table(b"Acq", &rows, &[(b"Value", Cells::Texts(0, &values)), (b"Unit", Cells::Texts(0, &units))]);
+    let (found, _, _) = whole(&Made::new(vec![acq]));
+    let told: Vec<_> = found
+        .notes
+        .iter()
+        .filter(|note| note.text.starts_with("The field"))
+        .map(|note| note.text.as_str())
+        .collect();
+    assert_eq!(
+        told,
+        ["The field \"Exposition\" is \"0,5\", which is not read as a number. Its unit in the file is \"sec\"."]
+    );
+}
+
+#[test]
 fn of_columns_of_one_name_the_later_ones_are_notes() {
     let rows: [&[u8]; 1] = [b"Laser"];
     let (first, second): ([&[u8]; 1], [&[u8]; 1]) = ([b"532"], [b"633"]);
