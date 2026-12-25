@@ -344,6 +344,19 @@ impl ImportWindow {
         }
     }
 
+    /// The button that asks for a preview again after one that failed.
+    fn again_ui(&mut self, ui: &mut Ui, is_reading: bool) {
+        if self.failed.is_none() {
+            return;
+        }
+        let again = ActionButton::new("Read again", "Reads the first rows again: as chosen here, or with a new guess while nothing is");
+        let off = is_reading.then_some("The first rows are being read");
+        if ui.add(again.disabled_because(off)).clicked() {
+            let is_guess = self.read.as_ref().is_none_or(|read| read.columns().is_empty() && !read.is_corrected());
+            self.want(if is_guess { Due::Guess } else { Due::Rows });
+        }
+    }
+
     /// How the text is read, its columns and its first rows.
     fn table_ui(&mut self, ui: &mut Ui) {
         if let Some(why) = &self.failed {
@@ -354,14 +367,7 @@ impl ImportWindow {
             );
         }
         let is_reading = self.waiting.is_some() || self.due.is_some();
-        if self.failed.is_some() {
-            let again = ActionButton::new("Read again", "Reads the first rows again: as chosen here, or with a new guess while nothing is");
-            let off = is_reading.then_some("The first rows are being read");
-            if ui.add(again.disabled_because(off)).clicked() {
-                let is_guess = self.read.as_ref().is_none_or(|read| read.columns().is_empty() && !read.is_corrected());
-                self.want(if is_guess { Due::Guess } else { Due::Rows });
-            }
-        }
+        self.again_ui(ui, is_reading);
         let Some(read) = &mut self.read else {
             if is_reading {
                 hint(ui, "Reading the first rows");

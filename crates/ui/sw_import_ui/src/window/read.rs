@@ -42,7 +42,6 @@ impl Part {
     }
 
     fn of(guess: GuessOf) -> Option<Self> {
-        let place = |column: Index<Item, u32>| usize::try_from(column.get()).ok();
         Some(match guess {
             GuessOf::Encoding => Self::Encoding,
             GuessOf::Separator => Self::Separator,
@@ -50,11 +49,18 @@ impl Part {
             GuessOf::Decimal => Self::Decimal,
             GuessOf::Head => Self::Head,
             GuessOf::Units => Self::Units,
-            GuessOf::Kind(column) => Self::Kind(place(column)?),
-            GuessOf::Role(column) => Self::Role(place(column)?),
-            // it is about a choice this version does not have
-            GuessOf::Unknown(_) => return None,
+            GuessOf::Kind(_) | GuessOf::Role(_) | GuessOf::Unknown(_) => return Self::of_column(guess),
         })
+    }
+
+    /// The part of a column `guess` is about; `None` for a choice this version does not have.
+    fn of_column(guess: GuessOf) -> Option<Self> {
+        let place = |column: Index<Item, u32>| usize::try_from(column.get()).ok();
+        match guess {
+            GuessOf::Kind(column) => place(column).map(Self::Kind),
+            GuessOf::Role(column) => place(column).map(Self::Role),
+            _ => None,
+        }
     }
 }
 
@@ -427,12 +433,7 @@ impl Read {
 
     /// About how many bytes a text of `size` takes as a table, going by the rows here; `None` without a row.
     pub fn stored(&self, size: Bytes<u64>) -> Option<Bytes<u64>> {
-        // a file in another encoding has other bytes for the same text
-        let in_file = |text: &str| match self.text.encoding {
-            CsvEncoding::Utf16Le | CsvEncoding::Utf16Be => text.encode_utf16().count().saturating_mul(2),
-            CsvEncoding::Windows1252 => text.chars().count(),
-            CsvEncoding::Utf8 | CsvEncoding::Unknown(_) => text.len(),
-        };
+        let in_file = |text: &str| len_in_file(self.text.encoding, text);
         let (mut read, mut stored) = (0_usize, 0_usize);
         for (cell, column) in self.rows.iter().flat_map(|row| row.cells.iter().zip(&self.columns)) {
             // each cell has a separator or a line end behind it
@@ -450,8 +451,17 @@ impl Read {
             });
         }
         let (read, stored) = (u128::try_from(read).ok()?, u128::try_from(stored).ok()?);
-        let bytes = u128::from(size.get()).checked_mul(stored)?.checked_div(read)?;
-        u64::try_from(bytes).ok().map(Bytes::new)
+        let whole = u128::from(size.get()).checked_mul(stored)?.checked_div(read)?;
+        u64::try_from(whole).ok().map(Bytes::new)
+    }
+}
+
+/// How many bytes `text` has in a file of `encoding`.
+fn len_in_file(encoding: CsvEncoding, text: &str) -> usize {
+    match encoding {
+        CsvEncoding::Utf16Le | CsvEncoding::Utf16Be => text.encode_utf16().count().saturating_mul(2),
+        CsvEncoding::Windows1252 => text.chars().count(),
+        CsvEncoding::Utf8 | CsvEncoding::Unknown(_) => text.len(),
     }
 }
 
