@@ -6,8 +6,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
+mod areas;
 mod closed;
-mod lassoed;
 mod opened;
 mod paged;
 mod placing;
@@ -83,7 +83,7 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
              timeline. Claude, Codex and Gemini are products of their owners; Scopewright is not made or endorsed by \
              them.",
         )
-        .over_windows(crate::lasso::over_tiles)
+        .over_windows(crate::areas::over_tiles)
         .actions(pages::actions())
         .actions([crate::record::action()])
         .actions(crate::edit::actions())
@@ -116,8 +116,8 @@ pub struct App {
     arrangements: Arrangements,
     /// Transient: the pictures agents ask for (AI-33).
     pictures: Pictures,
-    /// Transient: the lasso no agent got yet (AI-34).
-    lassoed: Option<lassoed::Lassoed>,
+    /// Transient: what the person drew around, until something took it (PLAT-79).
+    areas: crate::areas::Areas,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// Transient: what every window is made from, such as the settings from their files, variables and flags (PLAT-18).
@@ -249,7 +249,7 @@ impl App {
         commands.use_arranger(arranger);
         let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
         commands.use_photographer(photographer);
-        crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
+        crate::areas::use_commands(&cc.egui_ctx, commands.clone());
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker: own_picker(),
@@ -274,7 +274,7 @@ impl App {
             windows: Vec::new(),
             arrangements,
             pictures,
-            lassoed: None,
+            areas: crate::areas::Areas::default(),
             opened: Vec::new(),
             host,
             dialogs,
@@ -434,8 +434,8 @@ impl WindowApp for App {
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
         // first: its picture is one of those taken next
-        crate::lasso::follow_drawing(&ctx);
-        self.follow_lasso(&ctx);
+        crate::areas::follow_drawing(&ctx);
+        self.follow_areas(&ctx);
         self.pictures.frame(&ctx);
         crate::pictures::take(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());

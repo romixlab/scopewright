@@ -15,7 +15,6 @@ mod decoders;
 mod drawing;
 mod edit;
 mod inputs;
-mod lasso;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 mod look;
@@ -60,7 +59,6 @@ pub fn build_info() -> ve_basics::BuildInfo {
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;
 use sw_adc as _;
-use sw_areas_ui as _;
 use sw_can_ui as _;
 use sw_decode_dbc as _;
 use sw_decode_ui as _;

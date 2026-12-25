@@ -1,11 +1,13 @@
-//! An area made of what a window drew and of its picture.
+//! An area made of what a window drew, of its picture and of what its widgets told.
 
-use sw_api::sw_api_types::ww_si::Count;
 use sw_api::sw_api_types::{AreaId, AreaOwned, AreaPoint, AreaTool, PictureAboutOwned, ProposedTime, SessionId, TimeFrom, cut_list};
 use ve_picture::{Outline, Tool};
 
-/// The area `outline` goes around in `project`, with what is `about` on its picture. The app numbers it as it is kept.
-pub(crate) fn area_of(outline: &Outline, project: Option<SessionId>, about: &PictureAboutOwned) -> AreaOwned {
+use crate::context::Under;
+
+/// The area `outline` goes around in `project`, with what is `about` on its picture and what the widgets
+/// `under` it told. The app numbers it as it is kept.
+pub(super) fn area_of(outline: &Outline, project: Option<SessionId>, (about, under): (&PictureAboutOwned, Under)) -> AreaOwned {
     let points = outline.points().iter().map(|point| AreaPoint { x: point.x, y: point.y });
     AreaOwned {
         id: AreaId(0),
@@ -16,11 +18,10 @@ pub(crate) fn area_of(outline: &Outline, project: Option<SessionId>, about: &Pic
             Tool::Stroke => AreaTool::Stroke,
         },
         outline: cut_list(points),
-        time: time_drawn(project, about),
+        time: under.time.or_else(|| time_drawn(project, about)),
         about: about.clone(),
-        // TODO(AI-37): what the widgets under it tell
-        widgets: cut_list([]),
-        widgets_left_out: Count::new(0),
+        widgets: cut_list(under.widgets),
+        widgets_left_out: under.left_out,
     }
 }
 
