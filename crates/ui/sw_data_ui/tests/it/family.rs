@@ -73,6 +73,8 @@ struct Drive {
     is_away: AtomicBool,
     /// How many of the last rows are not written yet.
     unwritten: AtomicU64,
+    /// How many rows the table says to have beside those it gives.
+    claimed: AtomicU64,
 }
 
 /// A load sweep on a drive that a test takes away and brings back, or that is still written to.
@@ -96,7 +98,8 @@ impl TableSource for Unsteady {
     }
 
     fn row_count(&self) -> RowCount {
-        RowCount::new(self.held.row_count().get() - self.drive.unwritten.load(Ordering::Relaxed))
+        let written = self.held.row_count().get() - self.drive.unwritten.load(Ordering::Relaxed);
+        RowCount::new(written + self.drive.claimed.load(Ordering::Relaxed))
     }
 
     fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
@@ -258,6 +261,17 @@ fn rows_added_since_a_comparison_are_told_and_read_on_request() {
     assert!(h.query_by_label_contains("Rows were added").is_none());
     assert!(h.query_by_label_contains("beyond the ends").is_none());
     assert_eq!(h.state().legends(), ["85 °C"]);
+}
+
+#[test]
+fn a_table_of_too_many_rows_is_not_compared_and_says_what_to_do() {
+    let drive = Arc::new(Drive::default());
+    drive.claimed.store(8_000_000, Ordering::Relaxed);
+    let mut h = family(at_celsius("a", 25.0), vec![on_drive(85.0, &drive), at_celsius("b", 60.0)]);
+    click(&mut h, Role::RadioButton, "Difference");
+    assert_eq!(h.state().legends(), ["60 °C"]);
+    h.get_by_label_contains("more than 8000000 rows together. Untick some and read again");
+    assert!(!is_off(&h, Role::Button, "Read again"));
 }
 
 #[test]

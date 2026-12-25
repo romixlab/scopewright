@@ -105,7 +105,7 @@ pub(super) fn compare(
         let with_it = RowCount::new(taken.get().saturating_add(table.row_count().get()));
         if with_it > COMPARED_MAX {
             let max = COMPARED_MAX.get();
-            let why = format!("the ticked tables have more than {max} rows together. Take the tick off another");
+            let why = format!("the ticked tables have more than {max} rows together. Untick some and read again");
             each.push((*at, Err(why)));
             continue;
         }
