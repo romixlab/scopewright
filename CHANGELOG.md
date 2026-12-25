@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `areas`: agents list, look at and drop what the person drew around and gave them; only a person gives one (PLAT-79).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
 - Closing the app or a project first ends its scripts with their `on_end` and tells what stays on (SCR-1, PLAT-8).

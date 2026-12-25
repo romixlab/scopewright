@@ -113,7 +113,8 @@ fn malformed(target: &TargetOwned) -> Option<&'static str> {
             Some("the range ends before it starts")
         }
         TargetOwned::Items { count, .. } if count.get() == 0 => Some("no item is named"),
-        TargetOwned::Lasso(_) => Some("the person draws a lasso, no caller makes one"),
+        TargetOwned::Area { .. } => Some("the person draws an area, no caller makes one"),
+        TargetOwned::Shape(_) => Some("a drawn shape is for a comment"),
         TargetOwned::Unknown(_) => Some("a kind of target this version does not know"),
         _ => None,
     }
@@ -149,7 +150,7 @@ pub(crate) fn linked(process: &Process, session: SessionId, link: LinkId) -> Opt
         (known.name.clone(), known.target.clone())
     };
     let is_gone = Look::of(process, session).is_none_or(|look| look.find(&target).is_err());
-    Some(LinkInfoOwned { name, target, is_gone, lasso: None })
+    Some(LinkInfoOwned { name, target, is_gone, area: None })
 }
 
 /// Selects and shows, as `by`, the target of `link`; for a source, opens its device's view or brings the open one to the
@@ -176,7 +177,7 @@ fn lookup(lookup: LookupError) -> CallError<ViewError> {
 /// Selects and shows, as `by`, the place of `target` on the timeline.
 fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (&Look, &TargetOwned)) -> Result<(), CallError<ViewError>> {
     look.find(target).map_err(lookup)?;
-    if matches!(target, TargetOwned::Lasso(_)) && look.spot(target).is_err() {
+    if matches!(target, TargetOwned::Area { .. }) && look.spot(target).is_err() {
         // drawn over no timeline: there is no time to show
         return Ok(());
     }
@@ -339,8 +340,8 @@ impl<'a> Look<'a> {
             TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => self.track(*track),
             TargetOwned::Entry(entry) => self.entry(*entry).map(drop),
             TargetOwned::Source(source) => self.source(source),
-            TargetOwned::Lasso(lasso) => {
-                let is_kept = locked(&self.process.lassos).has(self.session.id, *lasso);
+            TargetOwned::Area { area, .. } => {
+                let is_kept = locked(&self.process.areas).has(self.session.id, *area);
                 is_kept.then_some(()).ok_or(LookupError::UnknownItem)
             }
             others => self.spot(others).map(drop),
@@ -358,8 +359,8 @@ impl<'a> Look<'a> {
             TargetOwned::Items { first, count } => self.items(*first, *count),
             TargetOwned::Entry(entry) => self.entry_spot(*entry),
             TargetOwned::Source(_) => Err(LookupError::UnknownSource),
-            TargetOwned::Lasso(lasso) => locked(&self.process.lassos).spot(*lasso).ok_or(LookupError::UnknownItem),
-            TargetOwned::Unknown(_) => Err(LookupError::UnknownItem),
+            TargetOwned::Area { area, .. } => locked(&self.process.areas).spot(*area).ok_or(LookupError::UnknownItem),
+            TargetOwned::Shape(_) | TargetOwned::Unknown(_) => Err(LookupError::UnknownItem),
         }
     }
 

@@ -10,7 +10,7 @@ use futures_lite::future::block_on;
 use std::path::Path;
 use sw_agent_ui::AgentWidget;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{LassoId, PictureAboutOwned, PictureRect, SessionTime, TargetOwned};
+use sw_api::sw_api_types::{AreaId, PictureAboutOwned, PictureRect, SessionTime, TargetOwned};
 use sw_api::sw_picture_api::{PictureOwned, Pictures as _, Subject, TileInfoOwned};
 use sw_api::sw_view_api::{LinkId, View as _};
 use wire_weaver::CallContext;
@@ -143,8 +143,8 @@ fn taken(h: &mut App, session: &TestSession, what: Subject) -> PictureOwned {
 /// What the lasso `link` keeps, as `view.linked` answers it.
 fn kept(session: &TestSession, link: u32) -> PictureAboutOwned {
     let link = block_on(session.served().view().linked(&CallContext::local(), LinkId(link))).expect("the link is known");
-    assert!(matches!(link.target, TargetOwned::Lasso(LassoId(_))), "{:?}", link.target);
-    link.lasso.expect("a lasso says what lay under it")
+    assert!(matches!(link.target, TargetOwned::Area { area: AreaId(1), at: None }), "{:?}", link.target);
+    link.area.expect("an area says what lay under it").about
 }
 
 /// Names of the widgets `about` tells.
@@ -192,7 +192,7 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
     until(&mut h, "the hum's lane", |h| h.query_by_label(SOUND_LANE).is_some());
     let area = lane(&h);
     lasso(&mut h, area);
-    until(&mut h, "the line on the prompt", |h| screens(h).contains("[sw:1 lasso on "));
+    until(&mut h, "the line on the prompt", |h| screens(h).contains("[sw:1 area on "));
     until(&mut h, "the keyboard at the terminal", |h| {
         h.query_by_label("Terminal").is_some_and(|screen| screen.accesskit_node().is_focused())
     });
@@ -208,13 +208,13 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
         .map(|track| track.name.as_str())
         .collect();
     assert_eq!(tracks, ["Sound"], "what lay under it");
-    let picture = taken(&mut h, &session, Subject::Lasso(LinkId(1)));
+    let picture = taken(&mut h, &session, Subject::Area(AreaId(1)));
     assert!(picture.png.starts_with(b"\x89PNG"), "its picture is kept");
 
     h.key_press(Key::Enter);
     until(&mut h, "the agent got it", |h| screens(h).contains("got "));
     assert!(
-        session.commands().keeps_lasso(session.commands().focused(), LinkId(1)),
+        session.commands().keeps_area(session.commands().focused(), LinkId(1)),
         "the lasso is kept for the answer"
     );
 }
@@ -231,7 +231,7 @@ fn the_person_picks_one_of_two_agents() {
     h.run_steps(3);
     choice(&h, &name).click();
     h.run_steps(20);
-    until(&mut h, "the line on its prompt", |h| screens(h).contains("[sw:1 lasso on "));
+    until(&mut h, "the line on its prompt", |h| screens(h).contains("[sw:1 area on "));
     assert!(h.query_by_label("Give the lasso to").is_none(), "the chooser closed");
     until(&mut h, "the outline with its number", |h| h.query_by_label("sw:1").is_some());
     assert!(names(&kept(&session, 1)).contains(&"File"), "what lay under it: {:?}", names(&kept(&session, 1)));
@@ -266,7 +266,7 @@ fn a_lasso_waits_for_an_agent_and_esc_ends_it() {
     );
     let name = session.commands().agents().seats()[0].name.clone();
     choice(&h, &name).click();
-    until(&mut h, "the line on its prompt", |h| screens(h).contains("[sw:1 lasso on "));
+    until(&mut h, "the line on its prompt", |h| screens(h).contains("[sw:1 area on "));
 }
 
 #[test]

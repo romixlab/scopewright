@@ -36,6 +36,17 @@ const ACTING: Effects = Effects::ACTUATE
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
+/// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
+/// than the actor was given (PLAT-79, PLAT-80).
+const PERSON_ONLY: [(&str, &str); 6] = [
+    ("areas", "give"),
+    ("reports", "set"),
+    ("reports", "save"),
+    ("reports", "issue"),
+    ("reports", "send"),
+    ("reports", "open"),
+];
+
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that
 /// ends the run of a script a person started ([ON_A_RUN]).
 const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];
@@ -509,6 +520,7 @@ fn rights(resource: &Resource<'_>) -> Rights {
     match (area, item) {
         (Some("actors"), Some(item)) if items.len() == 2 && GIVES.contains(&item) => Rights::Gives,
         (Some("actors"), Some(item)) if items.len() == 2 && TAKES_AWAY.contains(&item) => Rights::TakesAway,
+        (Some(area), Some(item)) if items.len() == 2 && PERSON_ONLY.contains(&(area, item)) => Rights::Gives,
         _ => Rights::Policy,
     }
 }

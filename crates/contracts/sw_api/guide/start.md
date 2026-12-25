@@ -14,7 +14,7 @@ of it: no need to read the app's source. What devices, recordings and files hold
 ## Tools
 
 - `guide` has worked calls by topic: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `scripts`,
-  `views`, `streams`. Read the topic before the first job of its kind.
+  `views`, `streams`, `report`. Read the topic before the first job of its kind.
 - `list` names the commands under a `prefix`; `describe` tells one (`path`) or several (`paths`) in short, and every
   field and error with its docs with `"full":true`.
 - `query` reads. `execute` runs any command, or writes a property. `batch` runs several.
@@ -32,6 +32,7 @@ Go on with a `guide` topic, or `list` a prefix:
 - Comments, markers, links: topic `views`, prefix `session.threads`.
 
 "Can Scopewright do this?": read topic `app`, on settings too, then `list` the prefix. If it is not there, say so; never guess.
+If the app itself misbehaves, offer to open a filled-in bug report: topic `report`.
 
 ## Values
 
@@ -39,7 +40,7 @@ Go on with a `guide` topic, or `list` a prefix:
 - A variant is its name, `"Gathering"`; one with data is an object, `{"Time":"1.5 s"}`.
 - The app's commands answer `{"Ok":…}` or `{"Err":…}`, most of a device's the bare value. `means` beside
   an `Err` says what went wrong.
-- `[sw:31 lasso on …]` in a message is what the person drew around: topic `views` says how to look at it.
+- `[sw:31 area on …]` in a message is what the person drew around: topic `views` says how to look at it.
 - Give references (`track`, `item`, `lasting`) back whole and unchanged.
 
 ## Approvals

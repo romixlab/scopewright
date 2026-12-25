@@ -12,6 +12,7 @@
 
 mod acting;
 mod actors;
+mod areas;
 mod asked;
 mod asking;
 mod capture;
@@ -31,6 +32,8 @@ mod extent;
 mod extract;
 #[cfg(feature = "test-support")]
 mod fake_photographer;
+#[cfg(feature = "test-support")]
+mod fake_report_desk;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
@@ -70,6 +73,7 @@ mod record;
 mod recovery;
 mod regmaps;
 mod renaming;
+mod reports;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
@@ -95,6 +99,7 @@ mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
+mod threads_area;
 mod unbuilt;
 mod updates;
 mod view;
@@ -103,6 +108,7 @@ mod window;
 mod xy;
 
 pub use actors::ActorsArea;
+pub use areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreasArea};
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(feature = "test-support")]
@@ -111,6 +117,8 @@ pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
+#[cfg(feature = "test-support")]
+pub use fake_report_desk::FakeReportDesk;
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
@@ -121,15 +129,13 @@ pub use library::LibraryArea;
 pub use links::LinkCard;
 pub use memory::Limits;
 pub use page_files::{PageFile, PageFiles};
-pub use pictures::{
-    Develop, Framed, LASSO_BYTES_MAX, LASSOS_MAX, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer,
-    Wanted,
-};
+pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer, Wanted};
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
+pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use scripts::{ScriptDraft, ScriptsArea, ScriptsEnd, StaysOn};

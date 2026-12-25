@@ -53,6 +53,7 @@ mod reconnect;
 mod record;
 mod recover;
 mod rename;
+mod reports;
 mod resume;
 mod samples;
 mod save_span;

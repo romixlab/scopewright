@@ -68,6 +68,8 @@ sw_uart = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
+sw_areas_api = { workspace = true, features = ["local"] }
+sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
 sw_script = { workspace = true }

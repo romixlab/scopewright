@@ -81,6 +81,7 @@ mod spectrum;
 mod spotlight;
 mod start_page;
 mod table;
+mod table_context;
 #[cfg(not(target_arch = "wasm32"))]
 mod toasts;
 mod transport;
@@ -113,6 +114,9 @@ use sw_panels::{Api, Home};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
+
+// what a drawing offers, in the menus of the selection (PLAT-79)
+use sw_areas_ui as _;
 
 pub use app_bar::{AppBar, app_bar};
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
