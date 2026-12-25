@@ -54,6 +54,7 @@ fn reader(name: &str, sure: Sure) -> ReaderOffer {
         },
         module_label: "Test readers".to_owned(),
         is_program: false,
+        has_network: false,
         groups: Vec::new(),
         sure,
         reason: format!("The first bytes speak of {name}."),
@@ -334,6 +335,33 @@ fn a_program_is_marked_as_from_outside() {
     asked(&mut h);
     assert_eq!(h.query_all_by_label("from outside").count(), 1, "the one of the app is not");
     assert!(says(&h, "of the program Lab tools"));
+}
+
+#[test]
+fn a_program_with_the_network_gets_the_file_only_once_it_is_chosen() {
+    let mut away = program("Lines");
+    away.has_network = true;
+    // an offer that names it the best all the same
+    let mut h = open_named("sweep.dat", offered(vec![away, reader("Magnet", Sure::Perhaps)]));
+    assert!(wishes(&mut h).is_empty(), "no look by itself: that gives it the file");
+    assert!(!is_on(&h, "Lines files") && is_off(&h, "Add the tables"));
+    assert!(says(
+        &h,
+        "2 readers may take this file, and one with the network gets it only if you choose it. Choose one."
+    ));
+    let warned = "This program has the network. Once you choose it, it gets the file and can send it away.";
+    assert_eq!(h.query_all_by_label(warned).count(), 1, "said before the choice, and of no other");
+    click(&mut h, "Lines files");
+    assert_eq!(asked(&mut h).reader, id("Lines"));
+}
+
+#[test]
+fn a_program_with_the_network_is_not_chosen_where_it_is_the_only_one() {
+    let mut away = program("Lines");
+    away.has_network = true;
+    let mut h = open_named("sweep.dat", offered(vec![away]));
+    assert!(wishes(&mut h).is_empty() && !is_on(&h, "Lines files"));
+    assert!(says(&h, "No reader is chosen. Choose one above"));
 }
 
 #[test]

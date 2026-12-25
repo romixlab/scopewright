@@ -110,7 +110,7 @@ pub struct FileImportWindow {
 
 impl FileImportWindow {
     /// The window of `source`, which the readers `offered` may take. Its first frame wishes for a look with the best of
-    /// them; where none is the best, the person chooses first.
+    /// them; where none is the best, or the best has the network, the person chooses first.
     pub fn new(source: ImportSource, offered: Offered) -> Self {
         let readers = Readers::new(offered);
         let mut look = Look::default();

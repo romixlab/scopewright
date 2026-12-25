@@ -53,12 +53,16 @@ pub(super) struct Readers {
 }
 
 impl Readers {
-    /// Those `offered`. The best is chosen; where none is, the person has to.
+    /// Those `offered`. The best is chosen; where none is, the person has to. One with the network is never chosen for the
+    /// person, whatever the offer says: a look gives it the file, and it can send that away.
     pub fn new(offered: Offered) -> Self {
         let all = offered.readers.into_iter().map(|offer| Reader { offer, form: None });
         let mut readers = Self { all: all.collect(), chosen: None };
         if let Some(best) = offered.best.and_then(|at| usize::try_from(at.get()).ok()) {
-            readers.choose(best);
+            let has_network = readers.all.get(best).is_some_and(|reader| reader.offer.has_network);
+            if !has_network {
+                readers.choose(best);
+            }
         }
         readers
     }
@@ -109,8 +113,11 @@ impl Readers {
             notice(ui, Tone::Warn, "No reader takes this file.");
         } else if self.chosen.is_none() {
             let may = counted(length(&takers), "reader");
-            let is_any_sure = self.all.iter().any(|reader| reader.offer.sure == Sure::Sure);
-            let why = if is_any_sure {
+            let mut offers = self.all.iter().filter(|reader| reader.takes()).map(|reader| &reader.offer);
+            let is_any_sure = offers.clone().any(|offer| offer.sure == Sure::Sure);
+            let why = if offers.any(|offer| offer.has_network) {
+                "one with the network gets it only if you choose it"
+            } else if is_any_sure {
                 "more than one fits it well"
             } else {
                 "none is sure to be the right one"
@@ -211,5 +218,12 @@ fn row(ui: &mut Ui, reader: &Reader, is_chosen: bool) -> bool {
         radio.clicked()
     });
     hint(ui, reason);
+    if offer.has_network && reader.takes() {
+        notice(
+            ui,
+            Tone::Warn,
+            "This program has the network. Once you choose it, it gets the file and can send it away.",
+        );
+    }
     is_clicked.inner
 }
