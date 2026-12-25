@@ -1,7 +1,9 @@
 //! The first rows under the choices made so far.
 
+use exact_units::Bytes;
+
+use crate::guess::Sampled;
 use crate::read::{Read, is_row, read_cell};
-use crate::split::Splitter;
 use crate::{Choices, CsvError, LineNumber, Sample};
 
 /// The most rows a preview has.
@@ -12,6 +14,8 @@ pub const PREVIEW_ROWS_MAX: usize = 50;
 pub struct Preview {
     /// The rows, at most [PREVIEW_ROWS_MAX].
     pub rows: Vec<PreviewRow>,
+    /// The bytes of the sample that are no text in the encoding chosen. U+FFFD stands in their place.
+    pub not_text: Bytes<u64>,
 }
 
 /// A row of a preview.
@@ -38,14 +42,18 @@ pub struct PreviewCell {
 /// sample cuts off is not shown.
 pub fn preview(sample: Sample<'_>, choices: &Choices) -> Result<Preview, CsvError> {
     choices.check()?;
-    let rows = sample.records(Splitter::new(choices.dialect)?)?;
-    let rows = rows.into_iter().filter(|record| is_row(choices, record.line)).take(PREVIEW_ROWS_MAX).map(|record| {
-        let texts = record.cells.into_iter().chain(std::iter::repeat_with(String::new));
-        let cells = choices.columns.iter().zip(texts).map(|(column, text)| {
-            let refused = matches!(read_cell(&text, column.kind, &choices.dialect, choices.utc_offset), Read::Refused);
-            PreviewCell { text, refused }
+    let Sampled { records, not_text, .. } = sample.split(choices.dialect)?;
+    let rows = records
+        .into_iter()
+        .filter(|record| is_row(choices, record.line))
+        .take(PREVIEW_ROWS_MAX)
+        .map(|record| {
+            let texts = record.cells.into_iter().chain(std::iter::repeat_with(String::new));
+            let cells = choices.columns.iter().zip(texts).map(|(column, text)| {
+                let refused = matches!(read_cell(&text, column.kind, &choices.dialect, choices.utc_offset), Read::Refused);
+                PreviewCell { text, refused }
+            });
+            PreviewRow { line: record.line, cells: cells.collect() }
         });
-        PreviewRow { line: record.line, cells: cells.collect() }
-    });
-    Ok(Preview { rows: rows.collect() })
+    Ok(Preview { rows: rows.collect(), not_text })
 }

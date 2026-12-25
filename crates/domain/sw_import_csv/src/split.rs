@@ -1,14 +1,12 @@
 //! Bytes into rows of cells, whatever the pieces they come in.
 
-use exact_units::{Index, IndexFrom1};
+use exact_units::{Bytes, Index, IndexFrom1};
 
-use crate::{COLUMNS_MAX, CsvError, Dialect, Encoding, LineNumber, Quote, Separator};
+use crate::encoding::{Decoder, Piece, UNFIT, Unfit};
+use crate::{COLUMNS_MAX, CsvError, Dialect, LineNumber, Quote, Separator};
 
-/// The most bytes a line has, with the lines a quoted cell spans: 1 MiB. It bounds what a broken file can hold.
+/// The most bytes a line has as UTF-8, with the lines a quoted cell spans: 1 MiB. It bounds what a broken file can hold.
 pub const LINE_BYTES_MAX: usize = 1 << 20;
-
-/// The mark a UTF-8 file may begin with.
-const MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
 /// One row as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +14,15 @@ pub(crate) struct Record {
     /// The line it begins at.
     pub(crate) line: LineNumber,
     pub(crate) cells: Vec<String>,
+}
+
+/// How the quotes that open cells went on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Quoting {
+    /// Cells that ended with their quote
+    pub(crate) closed: u64,
+    /// Cells with a text behind it, and one still open
+    pub(crate) broken: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,24 +39,28 @@ enum State {
     Comment,
 }
 
-/// Splits bytes into rows, a byte at a time, so a piece may end anywhere.
+/// Splits bytes into rows, a character at a time, so a piece may end anywhere.
 #[derive(Debug, Clone)]
 pub(crate) struct Splitter {
-    dialect: Dialect,
+    decoder: Decoder,
+    unfit: Unfit,
+    quoting: Quoting,
+    separator: char,
+    /// Whether several separators are one
+    joined: bool,
+    comment: Option<char>,
     /// The quote, if cells may stand in one
-    quote: Option<u8>,
+    quote: Option<char>,
     state: State,
-    cell: Vec<u8>,
+    cell: String,
     cells: Vec<String>,
-    /// Bytes of this row
+    /// Bytes of this row as UTF-8
     bytes: usize,
     /// Lines ended so far, and those before this row
     ended: u64,
     began: u64,
-    /// The last byte was a carriage return, so a line feed belongs to it
+    /// The last character was a carriage return, so a line feed belongs to it
     returned: bool,
-    /// How many bytes of the mark were seen; None once the text began
-    mark: Option<usize>,
 }
 
 /// The line after `before` others.
@@ -59,125 +70,130 @@ pub(crate) fn line_after(before: u64) -> LineNumber {
 }
 
 impl Splitter {
-    /// An error for an encoding that is not read.
-    pub(crate) fn new(dialect: Dialect) -> Result<Self, CsvError> {
-        if dialect.encoding != Encoding::Utf8 {
-            return Err(CsvError::Encoding(dialect.encoding));
-        }
+    pub(crate) fn new(dialect: Dialect) -> Self {
         let quote = match dialect.quote {
-            Quote::Double => Some(b'"'),
-            Quote::Single => Some(b'\''),
+            Quote::Double => Some('"'),
+            Quote::Single => Some('\''),
             Quote::Off => None,
         };
-        Ok(Self {
-            dialect,
+        Self {
+            decoder: Decoder::new(dialect.encoding),
+            unfit: Unfit::default(),
+            quoting: Quoting::default(),
+            separator: dialect.separator.char(),
+            joined: dialect.separator == Separator::Spaces,
+            comment: dialect.comment,
             quote,
             state: State::Start,
-            cell: Vec::new(),
+            cell: String::new(),
             cells: Vec::new(),
             bytes: 0,
             ended: 0,
             began: 0,
             returned: false,
-            mark: Some(0),
-        })
+        }
     }
 
-    /// Gives each row that `bytes` complete to `each`.
+    /// Gives each row that `bytes` complete to `each`, also those before an error.
     pub(crate) fn push(&mut self, bytes: &[u8], mut each: impl FnMut(Record)) -> Result<(), CsvError> {
         for byte in bytes {
-            if let Some(seen) = self.mark {
-                if MARK.get(seen) == Some(byte) {
-                    self.mark = Some(seen + 1).filter(|seen| *seen < MARK.len());
-                    continue;
+            for piece in self.decoder.push(*byte).into_iter().flatten() {
+                if let Some(record) = self.piece(piece)? {
+                    each(record);
                 }
-                self.mark = None;
-                // a part of the mark was text after all, and no UTF-8: the row's check says so
-                self.cell.extend(MARK.iter().take(seen));
-            }
-            if let Some(record) = self.byte(*byte)? {
-                each(record);
             }
         }
         Ok(())
     }
 
-    /// The last row, where the file does not end with a line end.
-    pub(crate) fn finish(mut self) -> Result<Option<Record>, CsvError> {
+    /// The last row, where the file does not end with a line end. Nothing comes after it.
+    pub(crate) fn finish(&mut self) -> Result<Option<Record>, CsvError> {
+        if let Some(piece) = self.decoder.finish() {
+            self.piece(piece)?;
+        }
         if self.state == State::Quoted {
             return Err(CsvError::OpenQuote { line: line_after(self.began) });
         }
         self.end_row()
     }
 
-    fn byte(&mut self, byte: u8) -> Result<Option<Record>, CsvError> {
-        let follows_return = std::mem::replace(&mut self.returned, byte == b'\r');
-        let ends = matches!(byte, b'\n' | b'\r');
-        if byte == b'\n' && follows_return {
+    /// The bytes so far that were no text.
+    pub(crate) fn unfit(&self) -> Unfit {
+        self.unfit
+    }
+
+    /// How the quotes went on so far.
+    pub(crate) fn quoting(&self) -> Quoting {
+        let open = u64::from(self.state == State::Quoted);
+        Quoting { broken: self.quoting.broken + open, ..self.quoting }
+    }
+
+    fn piece(&mut self, piece: Piece) -> Result<Option<Record>, CsvError> {
+        match piece {
+            Piece::Char(c) => self.char(c),
+            Piece::Unfit(len) => {
+                // at most the 4 bytes a decoder holds
+                self.unfit.bytes += Bytes::new(len as u64);
+                self.unfit.first.get_or_insert(line_after(self.ended));
+                self.char(UNFIT)
+            }
+        }
+    }
+
+    fn char(&mut self, c: char) -> Result<Option<Record>, CsvError> {
+        let follows_return = std::mem::replace(&mut self.returned, c == '\r');
+        let ends = matches!(c, '\n' | '\r');
+        if c == '\n' && follows_return {
             // the second half of one line end; between quotes it is kept as written
             if self.state == State::Quoted {
-                self.cell.push(byte);
+                self.cell.push(c);
             }
             return Ok(None);
         }
         self.ended += u64::from(ends);
-        self.bytes += 1;
+        self.bytes += c.len_utf8();
         if self.bytes > LINE_BYTES_MAX {
             return Err(CsvError::LineTooLong { line: line_after(self.began) });
         }
         if ends && !matches!(self.state, State::Quoted) {
             return self.end_row();
         }
-        self.take(byte)?;
+        self.take(c)?;
         Ok(None)
     }
 
-    /// Takes in a byte that ends no row.
-    fn take(&mut self, byte: u8) -> Result<(), CsvError> {
+    /// Takes in a character that ends no row.
+    fn take(&mut self, c: char) -> Result<(), CsvError> {
         match self.state {
-            State::Quoted => self.take_quoted(byte),
-            State::QuoteSeen if Some(byte) == self.quote => {
-                self.cell.push(byte);
+            State::Quoted if Some(c) == self.quote => self.state = State::QuoteSeen,
+            State::Quoted => self.cell.push(c),
+            State::QuoteSeen if Some(c) == self.quote => {
+                self.cell.push(c);
                 self.state = State::Quoted;
             }
             State::Comment => {}
-            State::Start if self.begins_comment(byte) => self.state = State::Comment,
-            State::Start if Some(byte) == self.quote => self.state = State::Quoted,
-            _ if byte == self.dialect.separator.byte() => {
-                // several spaces are one separator
-                if self.dialect.separator != Separator::Spaces || self.state != State::Start {
+            State::Start if self.comment == Some(c) && self.cells.is_empty() => self.state = State::Comment,
+            State::Start if Some(c) == self.quote => self.state = State::Quoted,
+            _ if c == self.separator => {
+                self.quoting.closed += u64::from(self.state == State::QuoteSeen);
+                if !self.joined || self.state != State::Start {
                     self.end_cell()?;
                 }
             }
             _ => {
-                self.cell.push(byte);
+                self.quoting.broken += u64::from(self.state == State::QuoteSeen && !c.is_whitespace());
+                self.cell.push(c);
                 self.state = State::Plain;
             }
         }
         Ok(())
     }
 
-    /// Takes in a byte between quotes.
-    fn take_quoted(&mut self, byte: u8) {
-        if Some(byte) == self.quote {
-            self.state = State::QuoteSeen
-        } else {
-            self.cell.push(byte)
-        }
-    }
-
-    fn begins_comment(&self, byte: u8) -> bool {
-        self.cells.is_empty() && self.cell.is_empty() && self.dialect.comment == Some(char::from(byte))
-    }
-
     fn end_cell(&mut self) -> Result<(), CsvError> {
         if self.cells.len() >= COLUMNS_MAX {
             return Err(CsvError::TooManyColumns { line: line_after(self.began) });
         }
-        let cell = String::from_utf8(std::mem::take(&mut self.cell));
-        let encoding = self.dialect.encoding;
-        self.cells
-            .push(cell.map_err(|_not_utf8| CsvError::NotText { line: line_after(self.began), encoding })?);
+        self.cells.push(std::mem::take(&mut self.cell));
         self.state = State::Start;
         Ok(())
     }
@@ -186,9 +202,10 @@ impl Splitter {
     fn end_row(&mut self) -> Result<Option<Record>, CsvError> {
         let line = line_after(self.began);
         let state = std::mem::replace(&mut self.state, State::Start);
-        let blank = state == State::Start && self.cells.is_empty() && self.cell.is_empty();
+        let blank = state == State::Start && self.cells.is_empty();
+        self.quoting.closed += u64::from(state == State::QuoteSeen);
         // spaces at the end of a line are no cell
-        let trailing = state == State::Start && self.dialect.separator == Separator::Spaces;
+        let trailing = state == State::Start && self.joined;
         if state != State::Comment && !blank && !trailing {
             self.end_cell()?;
         }

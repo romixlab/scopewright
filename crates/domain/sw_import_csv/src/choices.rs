@@ -19,6 +19,8 @@ pub type UtcOffset = Minutes<i16>;
 pub const COLUMNS_MAX: usize = 4096;
 /// The most bytes a column's name has.
 pub const NAME_BYTES_MAX: usize = 255;
+/// The most bytes the symbol of a column's unit has.
+pub const UNIT_BYTES_MAX: usize = 64;
 
 /// What stands between two cells.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,14 +39,14 @@ pub enum Separator {
 }
 
 impl Separator {
-    /// Its byte.
-    pub(crate) fn byte(self) -> u8 {
+    /// Its character.
+    pub(crate) fn char(self) -> char {
         match self {
-            Self::Comma => b',',
-            Self::Semicolon => b';',
-            Self::Tab => b'\t',
-            Self::Pipe => b'|',
-            Self::Spaces => b' ',
+            Self::Comma => ',',
+            Self::Semicolon => ';',
+            Self::Tab => '\t',
+            Self::Pipe => '|',
+            Self::Spaces => ' ',
         }
     }
 }
@@ -71,7 +73,7 @@ pub enum Decimal {
     Comma,
 }
 
-/// How the bytes are text.
+/// How the bytes are text. A mark at the start of a file is no part of the text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Encoding {
     /// UTF-8, with or without its mark at the start.
@@ -108,10 +110,30 @@ pub struct Dialect {
     pub quote: Quote,
     /// What stands before the decimals.
     pub decimal: Decimal,
-    /// What groups the digits before the decimals, `.` in `1.234,5`; None for nothing.
+    /// What stands between each three digits before the decimals, `.` in `1.234,5`; None for nothing. A number
+    /// without it is read as well, one grouped in another way is not.
     pub grouping: Option<char>,
     /// What a line begins with that is no row, `#`; None for no such lines. An ASCII character.
     pub comment: Option<char>,
+}
+
+impl Dialect {
+    /// Whether no character has two meanings.
+    pub(crate) fn check(&self) -> Result<(), CsvError> {
+        let Self { separator, quote, decimal, grouping, comment, .. } = *self;
+        if decimal == Decimal::Comma && separator == Separator::Comma {
+            return refused("a comma can't stand between cells and before decimals".into());
+        }
+        // between quotes a separator may group digits: "1,234.5"
+        let taken = |g: char| g == decimal.char() || g.is_alphanumeric() || matches!(g, '+' | '-');
+        if grouping.is_some_and(|g| taken(g) || (g == separator.char() && quote == Quote::Off)) {
+            return refused("the digits are grouped by a character of its own".into());
+        }
+        if comment.is_some_and(|c| !c.is_ascii() || c.is_ascii_control() || c == separator.char()) {
+            return refused("a comment begins with an ASCII character of its own".into());
+        }
+        Ok(())
+    }
 }
 
 /// Where the parts of the file are. A line without a character is never a row.
@@ -125,15 +147,21 @@ pub struct Layout {
     pub first: LineNumber,
 }
 
-/// How a date is written. A time after it is `14:03`, `14:03:05` or with decimals, after a space or a `T`.
+/// How a date is written. A time after it is `14:03`, `14:03:05` or with decimals, or `2:03 PM`, after a space or a `T`.
+///
+/// A zone may stand behind the time: `Z`, `UTC`, `GMT` or `+01:00`. A date finer than a nanosecond is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DateForm {
-    /// `2026-12-25 14:03:05.25`, also with `Z` or `+01:00` behind.
+    /// `2026-12-25 14:03:05.25`.
     Iso,
     /// `25.12.2026` or `25/12/2026`.
     DayFirst,
     /// `12/25/2026`.
     MonthFirst,
+    /// `1798207385.25`: seconds since 1970 in UTC, written as the numbers of the file are.
+    UnixSeconds,
+    /// `1798207385250`: milliseconds since 1970 in UTC.
+    UnixMillis,
 }
 
 /// What the cells of a column are.
@@ -166,7 +194,7 @@ pub enum Role {
 pub struct ColumnChoice {
     /// Its name in the table, without the unit: `Vin` for a head of `Vin (V)`.
     pub name: String,
-    /// The symbol of its unit as the file writes it, `V`; empty for none. Whoever makes the table reads it.
+    /// The symbol of its unit as the file writes it, `V`, at most [UNIT_BYTES_MAX] bytes; empty for none. Whoever makes the table reads it.
     pub unit: String,
     /// What its cells are.
     pub kind: Kind,
@@ -185,8 +213,9 @@ pub struct Choices {
     pub layout: Layout,
     /// A choice per column of the file, from the left.
     pub columns: Vec<ColumnChoice>,
-    /// The clock of dates that do not say theirs.
-    pub utc_offset: UtcOffset,
+    /// The clock of dates that name no zone. None where nobody knows it: such a date stays without a zone, and its
+    /// number counts from the start of 1970 on that clock, whichever it was. The report says how many there are.
+    pub utc_offset: Option<UtcOffset>,
 }
 
 fn refused(why: String) -> Result<(), CsvError> {
@@ -210,7 +239,7 @@ fn names_of<'a>(kept: &[&'a ColumnChoice]) -> Result<HashSet<&'a str>, CsvError>
 impl Choices {
     /// Whether a file can be read so. [Reader::new](crate::Reader::new) checks it too; a window asks after each change.
     pub fn check(&self) -> Result<(), CsvError> {
-        self.check_dialect()?;
+        self.dialect.check()?;
         self.check_layout()?;
         self.check_columns()
     }
@@ -233,26 +262,14 @@ impl Choices {
         }
         let names = names_of(&kept)?;
         for column in kept {
+            if column.unit.len() > UNIT_BYTES_MAX {
+                return refused(format!("the unit of a column has {UNIT_BYTES_MAX} bytes at most"));
+            }
             if let Role::ErrorOf(of) = &column.role
                 && (!names.contains(of.as_str()) || *of == column.name)
             {
                 return refused(format!("{:?} is the error of {of:?}, which is no other column kept", column.name));
             }
-        }
-        Ok(())
-    }
-
-    fn check_dialect(&self) -> Result<(), CsvError> {
-        let Dialect { separator, decimal, grouping, comment, .. } = self.dialect;
-        let mark = if decimal == Decimal::Comma { ',' } else { '.' };
-        if decimal == Decimal::Comma && separator == Separator::Comma {
-            return Err(CsvError::Choices("a comma can't stand between cells and before decimals".into()));
-        }
-        if grouping.is_some_and(|g| g == mark || g.is_ascii_digit() || g == char::from(separator.byte())) {
-            return Err(CsvError::Choices("the digits are grouped by a character of its own".into()));
-        }
-        if comment.is_some_and(|c| !c.is_ascii() || c.is_ascii_control() || c == char::from(separator.byte())) {
-            return Err(CsvError::Choices("a comment begins with an ASCII character of its own".into()));
         }
         Ok(())
     }
