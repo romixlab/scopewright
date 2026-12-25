@@ -49,6 +49,7 @@ sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_decode = { workspace = true }
+sw_data_api = { workspace = true, features = ["local"] }
 sw_decode_api = { workspace = true }
 sw_demo = { workspace = true }
 # the demo's pretend dongle, as the app gives it

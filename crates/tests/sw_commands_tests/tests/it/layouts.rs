@@ -6,7 +6,10 @@ use crate::hub::{key, plug, role};
 use crate::project::{at, reach};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{RoleOwned, RunId, SeriesChannel, SessionId, SourceRefOwned, TrackId, TrackPair, TrackRef, WidgetSourceOwned};
+use sw_api::sw_api_types::{
+    DataPathOwned, DataPlaceOwned, DataRefOwned, RoleOwned, RunId, SeriesChannel, SessionId, SourceRefOwned, TrackId, TrackPair, TrackRef,
+    WidgetSourceOwned,
+};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_session_api::{Project as _, Session as _};
@@ -100,6 +103,14 @@ async fn a_widget_on_two_channels_keeps_both_through_a_save_and_a_load() {
     };
     let pair = TrackPair { x: side(9, 0), y: side(10, 1) };
     keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Pair(pair)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_widget_on_an_entry_of_data_keeps_it_through_a_save_and_a_load() {
+    for place in [DataPlaceOwned::Project, DataPlaceOwned::Pc, DataPlaceOwned::Attached(text("lab"))] {
+        let at = DataRefOwned { place, path: DataPathOwned(text("data/sweeps/efficiency")) };
+        keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Data(at)).await;
+    }
 }
 
 /// Opens a widget on `source`, saves the layout, closes the widget and loads the layout: the widget is back on `source`.

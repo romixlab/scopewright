@@ -6616,6 +6616,7 @@ dependencies = [
  "sw_api_types",
  "sw_areas_api",
  "sw_capture_api",
+ "sw_data_api",
  "sw_devices_api",
  "sw_items",
  "sw_layouts_api",
@@ -6868,6 +6869,7 @@ dependencies = [
  "sw_can",
  "sw_capture",
  "sw_capture_api",
+ "sw_data_api",
  "sw_decode",
  "sw_decode_api",
  "sw_demo",
@@ -6944,6 +6946,7 @@ dependencies = [
  "sw_capture",
  "sw_capture_api",
  "sw_commands",
+ "sw_data_api",
  "sw_decode",
  "sw_decode_api",
  "sw_demo",
@@ -6987,6 +6990,19 @@ dependencies = [
  "ww_snapshots",
  "ww_tape",
  "ww_uart",
+]
+
+[[package]]
+name = "sw_data_api"
+version = "0.36.1"
+dependencies = [
+ "sw_api_types",
+ "sw_layouts_api",
+ "sw_script_api",
+ "sw_session_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -8204,6 +8220,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sw_paths",
+ "toml",
  "vc_settings",
 ]
 

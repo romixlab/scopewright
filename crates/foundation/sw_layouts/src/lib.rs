@@ -16,7 +16,7 @@ pub mod tiles;
 
 pub use current::Current;
 pub use layout::{
-    Arrangement, Channel, FILE_MAX, FormatError, Layout, NamedRole, ROLES_MAX, SERIAL_MAX, Source, WIDGETS_MAX, Widget, readable,
+    Arrangement, Channel, FILE_MAX, FormatError, Kept, Layout, NamedRole, ROLES_MAX, SERIAL_MAX, Source, WIDGETS_MAX, Widget, readable,
 };
 pub use name::{LayoutName, NameError};
 pub use shelf::{EXTENSION, Shelf};

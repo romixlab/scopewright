@@ -100,6 +100,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_api_types`](crates/contracts/sw_api_types) | contracts | Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors |
 | [`sw_areas_api`](crates/contracts/sw_areas_api) | contracts | Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go |
 | [`sw_capture_api`](crates/contracts/sw_capture_api) | contracts | Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements |
+| [`sw_data_api`](crates/contracts/sw_data_api) | contracts | Data commands: what a project keeps beside its recordings, tables, grids, files, scripts and settings, listed, read, made and taken out |
 | [`sw_decode_api`](crates/contracts/sw_decode_api) | contracts | The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker |
 | [`sw_devices_api`](crates/contracts/sw_devices_api) | contracts | Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role |
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |

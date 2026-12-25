@@ -21,7 +21,7 @@ const FORMAT: &str = "scopewright-layout";
 const VERSION: u32 = 1;
 
 /// Where a widget takes its data from: a path in the API of the device or tape under a role, a track of the session's
-/// store, or two tracks of one run.
+/// store, two tracks of one run, or data without a place in time.
 ///
 /// Written without a tag: a file of either kind reads by its fields, and one written before tracks reads as a device's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +50,25 @@ pub enum Source {
         /// The channel drawn up.
         y: Channel,
     },
+    /// An entry without a place in time (DATA-1): a table, a picture.
+    Data {
+        /// Where it is kept.
+        kept: Kept,
+        /// Its path there: "data/sweeps/efficiency".
+        data: String,
+    },
+}
+
+/// Where an entry is kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kept {
+    /// In the project whose window shows the widget.
+    Project,
+    /// On this PC.
+    Pc,
+    /// In a place attached under this name.
+    Attached(String),
 }
 
 /// One channel of a series track of the session's store.

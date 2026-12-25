@@ -2,6 +2,9 @@
 
 use ww_api::prelude::*;
 
+use crate::data::DataRef;
+#[cfg(feature = "std")]
+use crate::data::DataRefOwned;
 #[cfg(feature = "std")]
 use crate::ids::SourceRefOwned;
 use crate::ids::{SourceRef, TrackPair, TrackRef};
@@ -68,6 +71,9 @@ pub enum WidgetSource<'i> {
     Track(TrackRef),
     /// Two series tracks on one clock: the XY view of one against the other (TL-262).
     Pair(TrackPair),
+    /// Data without a place in time: a table's rows or plot, a picture, a text (DATA-1). One in the project is of the
+    /// project whose window shows the widget.
+    Data(DataRef<'i>),
 }
 
 /// A widget of the layout.
