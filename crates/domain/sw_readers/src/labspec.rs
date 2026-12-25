@@ -1,11 +1,185 @@
 //! The reader of LabSpec files (DATA-13).
+//!
+//! `sw_import_labspec` reads the bytes; this says what a file holds: the curve as a table of two columns with the settings it
+//! was measured with as conditions, its history and further texts as notes, and what nobody knows the meaning of as left out.
 
-// It goes once the reader is written.
-use sw_import_labspec as _;
+mod notes;
 
-use eventfull_reader_module::Module;
+use std::collections::BTreeSet;
+use std::fmt::Display;
+
+use eventfull_dataset::{DatasetError, TableSource as _};
+use eventfull_dataset_blocks::{sent_columns, sent_conditions};
+use eventfull_reader_module::api::{
+    FileHeadOwned, FoundOwned, LeftOutOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, RequestOwned, RestOwned, SignatureOwned, Sure,
+};
+use eventfull_reader_module::tables::{
+    CellsOwned, ColumnOwned, ConditionOwned, ConditionValueOwned, JobErrorOwned, Place, ValuesOwned, name, sentence,
+};
+use eventfull_reader_module::{Desk, Group, Module, Reader, Result, Work, settings, unfit};
+use shrink_wrap::prelude::*;
+use sw_import_labspec::{CodePage, FILE_MAX, Spectrum, read};
+
+/// What every `.ngs` file begins with.
+const MAGIC: &[u8] = b"NGSNextGen";
+/// The part's name where the file has none that can be shown.
+const NAMELESS: &str = "Spectrum";
 
 /// `module` with this reader and its settings.
-pub(crate) const fn add(module: Module) -> Module {
-    module
+pub(crate) fn add(module: Module) -> Module {
+    module.reader(Labspec).group::<LabspecSettings>()
+}
+
+/// Settings of the reader of LabSpec files.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default))]
+pub struct LabspecSettings {
+    /// The code page of the texts. The file does not name it: it is that of the PC which wrote it.
+    pub code_page: TextCodePage,
+}
+
+/// A Windows code page.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default), ww_repr = unib32)]
+pub enum TextCodePage {
+    /// Windows-1252, Western European.
+    #[default]
+    Windows1252,
+    /// Windows-1251, Cyrillic.
+    Windows1251,
+}
+
+impl Group for LabspecSettings {
+    const ID: &'static str = "tech.vhrd.scopewright-readers.labspec";
+    const LABEL: &'static str = "LabSpec";
+    const MODEL: &'static [u8] = ww_api::type_bundle!(crate::labspec::LabspecSettings);
+
+    fn check(&self) -> core::result::Result<(), (&'static str, String)> {
+        match self.code_page {
+            TextCodePage::Windows1251 | TextCodePage::Windows1252 => Ok(()),
+            TextCodePage::Unknown(_) => Err(("code_page", "This version does not know the choice.".to_owned())),
+        }
+    }
+}
+
+/// Reads `.ngs` files.
+struct Labspec;
+
+impl Reader for Labspec {
+    fn info(&self) -> ReaderInfoOwned {
+        ReaderInfoOwned {
+            id: "labspec-ngs".to_owned(),
+            label: "LabSpec spectrum".to_owned(),
+            about: "Reads a spectrum from an .ngs file of LabSpec, with its settings as conditions and its history as notes. \
+                    Maps, series and curves of more than 16383 points are not read."
+                .to_owned(),
+            extensions: vec!["ngs".to_owned()],
+            signatures: vec![SignatureOwned { at: 0, bytes: MAGIC.to_vec() }],
+            settings: vec![LabspecSettings::ID.to_owned()],
+        }
+    }
+
+    fn recognise(&self, file: &FileHeadOwned) -> Option<(Sure, String)> {
+        let rest = file.head.strip_prefix(MAGIC)?;
+        let Some((&[a, b, c, d, e, f, g, h], _)) = rest.split_first_chunk::<8>() else {
+            return Some((Sure::No, "The file starts as LabSpec files do, and is cut short before its version.".to_owned()));
+        };
+        let version = [u32::from_le_bytes([a, b, c, d]), u32::from_le_bytes([e, f, g, h])];
+        Some(if version == [1, 1] {
+            (Sure::Sure, "The file starts as the .ngs files of LabSpec do, version 1.1.".to_owned())
+        } else {
+            let [major, minor] = version;
+            (
+                Sure::No,
+                format!("The file is a LabSpec file of version {major}.{minor}, and this reader reads version 1.1 only."),
+            )
+        })
+    }
+
+    fn read(&self, request: RequestOwned, mut desk: Desk) -> Work<Result<RestOwned>> {
+        Box::pin(async move {
+            let chosen = settings::<LabspecSettings>(&request.settings)?.code_page;
+            let page = match chosen {
+                TextCodePage::Windows1251 => CodePage::Windows1251,
+                TextCodePage::Windows1252 | TextCodePage::Unknown(_) => CodePage::Windows1252,
+            };
+            let file = desk.all(FILE_MAX.get()).await?;
+            let spectrum = read(&file, page).map_err(refused)?;
+            let found = found(&spectrum, page)?;
+            if desk.choose(found).await.contains(&0) {
+                let cells = |values: Vec<f32>| CellsOwned { missing: Vec::new(), values: ValuesOwned::F32(values) };
+                desk.give(0, vec![cells(spectrum.x.values), cells(spectrum.y.values)]).await;
+            }
+            Ok(RestOwned::default())
+        })
+    }
+}
+
+/// An error of the file, with the words of its cause.
+fn refused(error: impl Display) -> JobErrorOwned {
+    unfit(Place::All, error.to_string())
+}
+
+/// What the file holds.
+fn found(spectrum: &Spectrum, page: CodePage) -> Result<FoundOwned> {
+    let (columns, conditions, blank) = table(spectrum)?;
+    let (notes, left_out) = notes::said(spectrum, page, blank);
+    let title = name(&spectrum.name);
+    let title = if title.trim().is_empty() { NAMELESS.to_owned() } else { title };
+    let rows = Some(spectrum.y.values.len() as u64);
+    let part = PartOwned {
+        name: title,
+        conditions,
+        shape: PartShapeOwned::Table { columns, rows },
+    };
+    Ok(FoundOwned { parts: vec![part], notes, left_out })
+}
+
+/// The columns and conditions of the spectrum's table, their texts fit to be shown, and the fields left out for having none.
+fn table(spectrum: &Spectrum) -> Result<(Vec<ColumnOwned>, Vec<ConditionOwned>, Vec<LeftOutOwned>)> {
+    let held = spectrum.table().map_err(refused)?;
+    let mut columns = sent_columns(held.columns()).map_err(refused)?;
+    for column in &mut columns {
+        column.name = name(&column.name);
+        column.unit = unit(&column.unit);
+    }
+    unique(columns.iter().map(|column| column.name.as_str()))?;
+    let mut blank = Vec::new();
+    let mut conditions = sent_conditions(held.conditions());
+    for condition in &mut conditions {
+        condition.name = name(&condition.name);
+        match &mut condition.value {
+            ConditionValueOwned::Number { unit: symbol, .. } => *symbol = unit(symbol),
+            ConditionValueOwned::Text(text) => *text = sentence(text),
+            ConditionValueOwned::Unknown(_) => {}
+        }
+    }
+    unique(conditions.iter().map(|condition| condition.name.as_str()))?;
+    conditions.retain(|condition| {
+        let empty = matches!(&condition.value, ConditionValueOwned::Text(text) if text.trim().is_empty());
+        if empty {
+            let text = sentence(&format!("The field {} holds nothing that can be shown.", condition.name));
+            blank.push(LeftOutOwned { text, at: None });
+        }
+        !empty
+    });
+    Ok((columns, conditions, blank))
+}
+
+/// A unit fit to be shown; empty for none.
+fn unit(symbol: &str) -> String {
+    name(symbol).trim().to_owned()
+}
+
+/// Refuses names that no table may have once cleaned: a blank one, or one that is there twice. The words are those of the
+/// table's own refusal.
+fn unique<'a>(names: impl Iterator<Item = &'a str>) -> Result<()> {
+    let mut seen = BTreeSet::new();
+    for one in names {
+        if one.trim().is_empty() {
+            return Err(refused(DatasetError::Text { text: one.to_owned(), why: "it is empty" }));
+        }
+        if !seen.insert(one) {
+            return Err(refused(DatasetError::Twice(one.to_owned())));
+        }
+    }
+    Ok(())
 }
