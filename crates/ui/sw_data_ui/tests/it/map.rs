@@ -10,7 +10,8 @@ use eventfull_dataset::{Axis, Conditions, MemoryGrid, PlaceIndex, Quantity, Unit
 use eventfull_dataset_view::{HeldPlace, MapSpec, Scale, Shown, ValueRange};
 use eventfull_view::heatmap::ColourMap;
 use std::sync::Arc;
-use sw_data_ui::{MapView, OpenGrid};
+use sw_data_ui::{MapView, OpenGrid, Picked};
+use ww_si::Index;
 
 /// Frames enough for a read, for a menu and for a click that waits for a second one.
 const SETTLED: usize = 8;
@@ -377,6 +378,40 @@ fn a_cut_is_made_and_moved_by_keys() {
     h.key_press(Key::ArrowRight);
     h.run_steps(SETTLED);
     h.get_by_label("Cut along load current at input voltage 9 V");
+}
+
+#[test]
+fn a_cut_that_moves_keeps_its_points_until_the_next_are_read() {
+    let mut h = tile(MemoryGrid::efficiency());
+    h.get_by_label("Cut").click();
+    h.run_steps(SETTLED);
+    h.get_by_label("Cut at input voltage").focus();
+    h.step();
+    h.key_down(Key::ArrowRight);
+    for frame in 0..SETTLED {
+        h.step();
+        assert!(!has(&h, "Reading the table."), "frame {frame}");
+    }
+    h.key_up(Key::ArrowRight);
+    h.run_steps(2);
+    h.get_by_label("Cut along load current at input voltage 9 V");
+}
+
+#[test]
+fn the_places_picked_in_a_cut_are_dropped_with_its_axis_alone() {
+    let mut h = tile(MemoryGrid::efficiency());
+    h.get_by_label("Cut").click();
+    h.run_steps(SETTLED);
+    let table = at("data/efficiency");
+    let mut picked = Picked::default();
+    picked.add_rows(Index::new(2)..Index::new(5));
+    picked.clone().give(&h.ctx, &table);
+    h.get_by_label("Cut at input voltage").focus();
+    h.key_press(Key::ArrowRight);
+    h.run_steps(SETTLED);
+    assert_eq!(Picked::of(&h.ctx, &table), picked, "the same places of the next cut");
+    choose(&mut h, "Cut along", "input voltage");
+    assert!(Picked::of(&h.ctx, &table).rows().is_empty(), "no place of the other axis was picked");
 }
 
 #[test]
