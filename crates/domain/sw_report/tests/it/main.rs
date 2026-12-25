@@ -1,7 +1,7 @@
 //! What enters a bug report and what never does.
 
 use sw_api_types::ww_si::Count;
-use sw_api_types::{ContextCellsOwned, ContextFieldOwned, ContextRowOwned, Holds, WidgetContextOwned};
+use sw_api_types::{AREA_WIDGETS_MAX, CONTEXT_ROWS_MAX, ContextCellsOwned, ContextFieldOwned, ContextRowOwned, Holds, WidgetContextOwned};
 use sw_report::{LOG_BYTES_MAX, LOG_LINES_MAX, NameError, Names, Versions, context, log, values, versions};
 use ve_report::{App, Kind, Part, Report, UtcSeconds, pack, read};
 use ww_api::prelude::MaxLen;
@@ -106,7 +106,7 @@ fn values_start_off_and_nothing_of_a_terminal_is_in_either_part() {
         widget("terminal", "secret title", Holds::Terminal),
         widget("new view", "secret too", Holds::Unknown(9)),
     ];
-    let context = context(&widgets, &names()).expect("there are tiles");
+    let context = context(&widgets, Count::new(0), &names()).expect("there are tiles");
     assert_eq!((context.on, context.kind), (true, Kind::Plain));
     assert_eq!(
         text(&context),
@@ -122,9 +122,37 @@ fn values_start_off_and_nothing_of_a_terminal_is_in_either_part() {
 }
 
 #[test]
+fn an_area_over_too_many_widgets_says_how_many_are_missing() {
+    let widgets = [widget("event table", "Sensor", Holds::Recorded)];
+    let context = context(&widgets, Count::new(3), &names()).expect("there are tiles");
+    assert_eq!(text(&context), "event table: Sensor\n3 more widgets were not kept\n");
+}
+
+/// Full tables of short rows have more rows than a part of a report may.
+#[test]
+fn the_values_of_many_full_tables_fit_a_report() {
+    let mut table = widget("event table", "Sensor", Holds::Recorded);
+    let cells = table.cells.as_mut().expect("it has cells");
+    let row = ContextRowOwned { cells: few(vec![short("1"), short("2")]) };
+    cells.rows = few(vec![row; CONTEXT_ROWS_MAX]);
+    let values = values(&vec![table; AREA_WIDGETS_MAX], &names()).expect("there are values");
+    assert!(text(&values).trim_end().ends_with("more lines did not fit"));
+    let app = App {
+        id: "scopewright".into(),
+        version: "1.0.0".into(),
+        commit: "unknown".into(),
+    };
+    let parts = vec![Part { on: true, ..values }];
+    pack(&Report { app, time: UtcSeconds(0), parts }).expect("it fits");
+}
+
+#[test]
 fn a_part_that_is_off_is_not_in_the_file() {
     let widgets = [widget("event table", "Sensor", Holds::Recorded)];
-    let parts = [context(&widgets, &names()), values(&widgets, &names())].into_iter().flatten().collect();
+    let parts = [context(&widgets, Count::new(0), &names()), values(&widgets, &names())]
+        .into_iter()
+        .flatten()
+        .collect();
     let app = App {
         id: "scopewright".into(),
         version: "1.0.0".into(),

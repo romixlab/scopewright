@@ -189,10 +189,12 @@ fn tell_noted(ctx: &Context, is_here: impl Fn(&AreaNoteOwned) -> bool) {
 /// Tells the others of the tiles in the window `ctx` draws, one of tiles alone, at the end of its frame.
 pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
     let named = |tile| name_of(commands, tile);
+    // taken once a frame: a second call finds none
+    let told = tiles_told(ctx);
     tiles::use_tiles(ctx, commands);
     tell_noted(ctx, |note| {
-        let mut told = tiles_told(ctx).into_iter();
-        told.any(|told| context::is_noted(note, (told.kind, &told.title, told.base_title), || told.saved.clone()))
+        let shows = |told: &Told| context::is_noted(note, (told.kind, &told.title, told.base_title), || told.saved.clone());
+        told.iter().any(shows)
     });
     let shown = Shown {
         id: WindowId::of(ctx),
@@ -201,7 +203,7 @@ pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
         is_main: false,
         page: Id::new(("sw.tiles", WindowId::of(ctx))),
         kinds: Vec::new(),
-        tiles: tiles_told(ctx).into_iter().map(|told| of_told(ctx, told, &named)).collect(),
+        tiles: told.into_iter().map(|told| of_told(ctx, told, &named)).collect(),
     };
     Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown));
 }
@@ -278,5 +280,56 @@ fn of_told(ctx: &Context, told: Told, named: &dyn Fn(TileId) -> Option<String>) 
         is_timeline,
         key: Id::new((told.place.window, told.place.root, told.kind)),
         kind: told.kind,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::RawInput;
+    use std::sync::Arc;
+    use sw_api::sw_api_types::cut_text;
+    use sw_areas_ui::comment::Tiles;
+    use sw_devices_ui::DevicesWidget;
+
+    /// A frame of a window that shows the tile of `widget` alone.
+    fn frame(ctx: &Context, commands: &Commands, widget: &dyn Widget) {
+        let mut drawn = ctx.run_ui(RawInput::default(), |ui| {
+            sw_panels::tile::tell(ui, widget, Is::Panel);
+            tell_tiles(ui.ctx(), commands);
+        });
+        drawn.textures_delta.clear();
+    }
+
+    /// A note about `widget`, which names no source.
+    fn note(widget: &dyn Widget, kind: &str) -> AreaNoteOwned {
+        AreaNoteOwned {
+            kind: cut_text(kind),
+            title: cut_text(widget.widget_text().text()),
+            source: None,
+            context: cut_text(""),
+        }
+    }
+
+    #[test]
+    fn a_window_of_tiles_tells_its_tile_while_comments_ask() {
+        let (ctx, widget) = (Context::default(), DevicesWidget::default());
+        let session = crate::session::Session::new("roman", [1; 16]);
+        let draw = || frame(&ctx, session.commands(), &widget);
+        // the first frame has the tiles told from the next one on
+        draw();
+        draw();
+        let tiles = || own(&ctx).expect("the window told").tiles.len();
+        assert_eq!(tiles(), 1, "no comment asks");
+
+        let cards = egui::Id::new("sw_areas_ui.comment.tiles");
+        let asks: Arc<dyn Tiles> = ctx.data(|data| data.get_temp(cards)).expect("the cards of the window ask the app");
+        let notes = [note(&widget, "decoders"), note(&widget, "devices"), note(&widget, "devices of old")];
+        for note in &notes {
+            assert!(!asks.is_open(note), "the window did not answer yet");
+        }
+        draw();
+        assert_eq!(notes.each_ref().map(|note| asks.is_open(note)), [false, true, false], "past the first note too");
+        assert_eq!(tiles(), 1, "the tile is told to the lassos too");
     }
 }
