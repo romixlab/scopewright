@@ -138,11 +138,11 @@ struct Window {
 
 impl Window {
     /// A window whose runs and reads wait for [Self::end].
-    fn new(module: StepModule) -> Self {
+    fn new(module: StepModule, step: usize) -> Self {
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let held = Arc::new(HeldTasks::new("sw-data-read", Arc::new(Threads)));
         let reader = Reader::new(runtime, held.clone());
-        let view = StepView::new(curve(), module, 0).expect("the module has a step");
+        let view = StepView::new(curve(), module, step).expect("the module has the step");
         let tile = Tile { view, reader, wishes: Vec::new() };
         let ui = |tile: &mut Tile, ui: &mut egui::Ui| tile.wishes.extend(tile.view.ui(ui, &tile.reader));
         let mut h = sw_ui_testkit::settled(vec2(1200.0, 1000.0), manual, ui, tile);
@@ -151,8 +151,25 @@ impl Window {
         Self { h, held }
     }
 
+    /// The app's own baseline.
+    fn baseline() -> Self {
+        let module = InUse::own().steps.remove(0);
+        let step = module.offers.iter().position(|step| step.id == "baseline").expect("the app has a baseline");
+        Self::new(module, step)
+    }
+
+    /// Writes `text` over the stiffness, the first field of the baseline.
+    fn write_stiffness(&mut self, text: &str) {
+        self.h.get_all_by_role(Widget::TextInput).next().expect("the stiffness").focus();
+        self.h.run_steps(2);
+        self.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        self.h.run_steps(2);
+        self.h.get_all_by_role(Widget::TextInput).next().expect("the stiffness").type_text(text);
+        self.h.run_steps(4);
+    }
+
     fn of(plan: Plan) -> Self {
-        Self::new(module(plan))
+        Self::new(module(plan), 0)
     }
 
     /// Ends every run and read, and those that follow them.
@@ -282,14 +299,10 @@ fn a_refusal_stands_at_its_column_and_the_plot_stays() {
 
 #[test]
 fn a_refused_setting_keeps_the_last_result() {
-    let mut window = Window::new(InUse::own().steps.remove(0));
+    let mut window = Window::baseline();
     window.end();
     window.h.get_by_label("Done.");
-    window.h.get_by_role(Widget::TextInput).focus();
-    window.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    window.h.run_steps(2);
-    window.h.get_by_role(Widget::TextInput).type_text("0");
-    window.h.run_steps(4);
+    window.write_stiffness("0");
     window.end();
     window.h.get_by_label("The step made nothing of what is set.");
     assert!(window.has(OLDER));
@@ -298,18 +311,26 @@ fn a_refused_setting_keeps_the_last_result() {
 
 #[test]
 fn the_app_s_own_baseline_follows_its_setting() {
-    let mut window = Window::new(InUse::own().steps.remove(0));
+    let mut window = Window::baseline();
     window.end();
     window.h.get_by_label("Show Taken away: counts baseline");
     assert!(window.has("0 drawn"), "the regions left out have a row of their own");
-    window.h.get_by_role(Widget::TextInput).focus();
-    window.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    window.h.run_steps(2);
-    window.h.get_by_role(Widget::TextInput).type_text("5000");
-    window.h.run_steps(4);
+    window.write_stiffness("5000");
     assert!(window.has(OLDER));
     window.end();
     window.h.get_by_label("Done.");
+}
+
+#[test]
+fn a_region_drawn_in_the_plot_is_a_setting_of_the_next_run() {
+    let mut window = Window::baseline();
+    window.end();
+    window.click("Add region");
+    assert!(window.has("1 drawn"), "the settings have what the plot gave");
+    assert!(window.has(OLDER), "and it is another run");
+    window.end();
+    window.h.get_by_label("Done.");
+    assert!(!window.has(OLDER));
 }
 
 fn doubtful() -> NoteOwned {
