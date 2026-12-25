@@ -71,6 +71,7 @@ impl Held {
             asked: self.asked,
             each_time: self.approval.grants.is_none(),
             question: self.question.clone(),
+            put: self.approval.asked,
         }
     }
 }
@@ -98,6 +99,8 @@ pub(crate) struct Taken {
     /// No grant can be made from it: such a call asks each time.
     pub(crate) each_time: bool,
     pub(crate) question: Question,
+    /// When the person was asked.
+    pub(crate) put: SessionTime,
 }
 
 /// The pending approvals and the last [APPROVALS_MAX] settled ones.
@@ -178,22 +181,21 @@ impl Approvals {
         self.settle(id, ApprovalStateOwned::Expired, Settled::Expired).ok();
     }
 
-    /// Settles the approval as withdrawn if it is still pending: its caller gave up.
-    pub(crate) fn withdraw(&mut self, id: ApprovalId) {
-        self.settle(id, ApprovalStateOwned::Withdrawn, Settled::Stopped).ok();
+    /// Settles the approval as withdrawn if it is still pending: its caller gave up. Gives its question and when it was put.
+    pub(crate) fn withdraw(&mut self, id: ApprovalId) -> Option<(Question, SessionTime)> {
+        let taken = self.settle(id, ApprovalStateOwned::Withdrawn, Settled::Stopped).ok()?;
+        Some((taken.question, taken.put))
     }
 
-    /// Ends every pending approval of `actor`: it was stopped or left.
+    /// The pending approvals of the calls that came on `connection`, or that `actors` made.
+    pub(crate) fn pending_of(&self, connection: Connection, actors: &[ActorId]) -> Vec<ApprovalId> {
+        let is_meant = |h: &&Held| h.connection == connection || actors.contains(&h.approval.actor);
+        self.pending().filter(is_meant).map(|h| h.approval.id).collect()
+    }
+
+    /// Ends every pending approval of `actor`: it was stopped or silenced.
     pub(crate) fn end_actor(&mut self, actor: ActorId, state: &ApprovalStateOwned) {
         let ids: Vec<ApprovalId> = self.pending().filter(|h| h.approval.actor == actor).map(|h| h.approval.id).collect();
-        for id in ids {
-            self.settle(id, state.clone(), Settled::Stopped).ok();
-        }
-    }
-
-    /// Settles every pending approval of a call that came on `connection` as `state`: the caller went away.
-    pub(crate) fn end_connection(&mut self, connection: Connection, state: &ApprovalStateOwned) {
-        let ids: Vec<ApprovalId> = self.pending().filter(|h| h.connection == connection).map(|h| h.approval.id).collect();
         for id in ids {
             self.settle(id, state.clone(), Settled::Stopped).ok();
         }
@@ -274,6 +276,7 @@ fn shorten(approval: &mut ApprovalOwned) {
 #[cfg(test)]
 mod tests {
     use super::{Approvals, Connection, Opening, Question, Settled};
+    use crate::refusals::Asker;
     use crate::tests::{agent, at, person, role};
     use sw_actors_api::ActorsError;
     use sw_api_types::{APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, SessionId};
@@ -307,8 +310,7 @@ mod tests {
             key: None,
             asked: Effects::ACTUATE,
             question: Question {
-                of: agent().id,
-                tile: None,
+                asker: Asker::NoTile,
                 path: "devices.pw0.plug.vbus_cycle".to_owned(),
             },
         }

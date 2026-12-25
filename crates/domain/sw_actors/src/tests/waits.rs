@@ -1,7 +1,7 @@
 //! Whom the wait of a refused question and the silence reach.
 
-use super::{AGENT, agent, at, bench, cycle, person};
-use crate::{Actors, Connection, Joining, Ruling, Tile, Trust};
+use super::{AGENT, agent, at, bench, cycle, person, refusal};
+use crate::{Actors, Connection, Joining, Refusal, Ruling, Tile, Trust};
 use sw_actors_api::ActorsError;
 use sw_api_types::{ActorKind, AnswerOwned, Face};
 use ww_api::prelude::MaxLen;
@@ -120,4 +120,74 @@ fn resume_on_a_script_lets_its_agent_ask_again() {
     actors.resume(Connection::LOCAL, script).expect("the person lets it");
     assert!(held(&actors.rule(&cycle(AGENT), at(3))), "the agent asks again");
     assert!(held(&actors.rule(&cycle(SCRIPT), at(3))), "so does its script");
+}
+
+/// An agent in no tile that gives itself the name `name`.
+fn loose(name: &str) -> Joining<'_> {
+    Joining { name, kind: ActorKind::Agent, face: Face::Mcp, client: None }
+}
+
+#[test]
+fn an_agent_in_no_tile_waits_for_a_refusal_under_another_name_too() {
+    let actors = bench();
+    refused(&actors, AGENT, 1);
+    actors.leave(AGENT);
+    let next = Connection(20);
+    actors.join(next, &loose("other"), at(2)).expect("it joins");
+    assert!(matches!(refusal(actors.rule(&cycle(next), at(3))), Refusal::RefusedBefore { .. }));
+    assert!(held(&actors.rule(&cycle(next), at(11))), "the wait is over");
+}
+
+#[test]
+fn an_agent_in_no_tile_arrives_silenced_and_stopped_as_the_one_before() {
+    let actors = bench();
+    actors.silence(Connection::LOCAL, agent().id).expect("silenced");
+    actors.leave(AGENT);
+    let (next, third, tile) = (Connection(20), Connection(21), Connection(22));
+    let id = actors.join(next, &loose("other"), at(2)).expect("it joins");
+    assert_eq!(refusal(actors.rule(&cycle(next), at(3))), Refusal::Silenced);
+    actors.stop(Connection::LOCAL, Some(id)).expect("stopped");
+    actors.leave(next);
+    let id = actors.join(third, &loose("third"), at(4)).expect("it joins");
+    assert_eq!(refusal(actors.rule(&cycle(third), at(5))), Refusal::Stopped);
+    actors.join_named(tile, (&loose("Claude"), Tile::here(1)), at(5)).expect("it joins");
+    assert!(held(&actors.rule(&cycle(tile), at(5))), "the agent of a tile is known to be another one");
+    actors.resume(Connection::LOCAL, id).expect("the person lets it");
+    assert!(held(&actors.rule(&cycle(third), at(6))), "it asks and acts again");
+    actors.leave(third);
+    actors.join(next, &loose("fourth"), at(7)).expect("it joins");
+    assert!(held(&actors.rule(&cycle(next), at(20))), "so does the next one");
+}
+
+#[test]
+fn a_stop_reaches_no_other_agent_that_is_here() {
+    let actors = bench();
+    let other = Connection(20);
+    actors.join(other, &loose("other"), at(1)).expect("it joins");
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    assert!(held(&actors.rule(&cycle(other), at(2))), "the person sees both, and stopped one");
+}
+
+#[test]
+fn a_question_taken_back_is_put_once_in_ten_seconds() {
+    let actors = bench();
+    let put = |on, seconds| match actors.rule(&cycle(on), at(seconds)) {
+        Ruling::Held { approval, .. } => Ok(approval),
+        other => Err(refusal(other)),
+    };
+    actors.withdraw(put(AGENT, 1).expect("held"));
+    assert!(matches!(put(AGENT, 2), Err(Refusal::TakenBack { .. })));
+    let stood = put(AGENT, 11).expect("ten seconds after it was put");
+    actors.withdraw(stood);
+    let stood = put(AGENT, 30).expect("held");
+    // a client that gave up after a minute may ask again at once
+    actors.withdraw(stood);
+    put(AGENT, 90).expect("held");
+    actors.leave(AGENT);
+    let next = Connection(20);
+    actors.join(next, &loose("other"), at(91)).expect("it joins");
+    assert!(
+        matches!(put(next, 91), Err(Refusal::TakenBack { .. })),
+        "a new connection makes it no other question"
+    );
 }

@@ -151,6 +151,11 @@ pub enum Refusal {
         /// How long it still waits.
         wait: SessionSpan,
     },
+    /// The same question was put and taken back; it may be put again after this long.
+    TakenBack {
+        /// How long it still waits.
+        wait: SessionSpan,
+    },
     /// The policy refuses these effects.
     Policy {
         /// The effects the call counts as.
@@ -174,6 +179,10 @@ impl core::fmt::Display for Refusal {
             Self::RefusedBefore { wait } => {
                 let seconds = wait.get() / 1_000_000_000 + 1;
                 write!(f, "the person refused this call; it may ask again in {seconds} s")
+            }
+            Self::TakenBack { wait } => {
+                let seconds = wait.get() / 1_000_000_000 + 1;
+                write!(f, "this call just asked the person and was given up; it may ask again in {seconds} s")
             }
             Self::Policy { effects } => write!(f, "the policy refuses {effects:?}"),
             Self::Overloaded => write!(f, "{} approvals are open already", sw_api_types::APPROVALS_OPEN_MAX),
@@ -257,9 +266,9 @@ impl Actors {
         self.change(|state| state.approvals.expire(approval));
     }
 
-    /// Settles a held call as withdrawn: its caller gave up waiting.
+    /// Settles a held call as withdrawn: its caller gave up waiting. The same question is put at most once in 10 s.
     pub fn withdraw(&self, approval: ApprovalId) {
-        self.change(|state| state.approvals.withdraw(approval));
+        self.change(|state| crate::withdraw(state, &[approval]));
     }
 }
 
@@ -278,23 +287,29 @@ fn ask(
     {
         return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
     }
-    let question = Question { of, tile: state.registry.tile(of), path: call.path.to_owned() };
-    match unheard(state, actor, &question, now) {
+    let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
+    match unheard(state, (actor, of), &question, now) {
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, actor.id, effects, asked), now, wait),
     }
 }
 
-/// Why the person is not asked `question` of `actor` at `now`; `None` when they are, as always about their own call.
-fn unheard(state: &State, actor: &ActorInfoOwned, question: &Question, now: SessionTime) -> Option<Refusal> {
+/// Why the person is not asked `question` of `actor`, made for `of`, at `now`; `None` when they are, as always about their
+/// own call.
+fn unheard(state: &State, (actor, of): (&ActorInfoOwned, ActorId), question: &Question, now: SessionTime) -> Option<Refusal> {
     if actor.kind == ActorKind::Person {
         return None;
     }
-    if actor.silenced || state.registry.get(question.of).is_some_and(|of| of.silenced) {
+    if actor.silenced || state.registry.get(of).is_some_and(|of| of.silenced) {
         return Some(Refusal::Silenced);
     }
-    let until = state.refusals.waits(question, now)?;
-    Some(Refusal::RefusedBefore { wait: until.coord.saturating_sub(now.coord) })
+    let waits = state.refusals.waits(question, now)?;
+    let wait = waits.until.coord.saturating_sub(now.coord);
+    Some(if waits.is_refused {
+        Refusal::RefusedBefore { wait }
+    } else {
+        Refusal::TakenBack { wait }
+    })
 }
 
 /// Opens an approval for the call of `actor`, which asks `question`, counting as `effects`, of which `asked` asked.

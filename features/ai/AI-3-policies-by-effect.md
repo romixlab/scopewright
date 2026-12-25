@@ -46,6 +46,11 @@ A person may approve one action, grant a device for the session, or let an agent
   refusal, at most about 21 minutes (`sw_actors/src/refusals.rs`). It is the same question whatever its arguments, and a
   script's counts as its starter's. An approval or Resume ends the wait. A person's own script never waits, nor does the
   agent of a new tile for what an earlier one of its name was refused.
+- A question that its caller takes back, or that ends as its caller leaves, is put at most once in 10 s. A person's
+  own never waits.
+- Agents and tools in no tile count as one: nothing but the name they give themselves tells them apart. A refusal of
+  one makes all of them wait. The next one to join is stopped or silenced as the last one was, until the person lets
+  one of them go on. A stop or Silence leaves the others that are connected alone.
 - Silence on a waiting call lets an agent or a tool ask nothing, with its scripts, also when a script made the
   call: what would ask is refused, what the policy or a grant allows runs. Let it ask, in its row, undoes it. As a stop,
   it holds for the tile and the name.

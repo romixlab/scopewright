@@ -1,5 +1,6 @@
 //! The actors of the process and the connections they call on.
 
+use crate::refusals::Asker;
 use crate::tile::{Tile, kept_name};
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorInfoOwned, ActorKind, CLIENT_MAX, Effects, Face, SessionTime};
 use ww_api::prelude::MaxLen;
@@ -102,6 +103,18 @@ struct Entry {
     asking: Vec<(Connection, Effects)>,
 }
 
+impl Entry {
+    /// Whether this is an agent or a tool that came by itself, in no tile. A script is its starter's.
+    fn is_loose(&self) -> bool {
+        self.tile.is_none() && is_loose(self.info.kind, self.info.face)
+    }
+}
+
+/// Whether an actor in no tile is one that came by itself: neither a person nor a script.
+fn is_loose(kind: ActorKind, face: Face) -> bool {
+    kind != ActorKind::Person && face != Face::Script
+}
+
 /// The actors known to the process, connected or departed.
 #[derive(Default)]
 pub(crate) struct Registry {
@@ -179,9 +192,13 @@ impl Registry {
         self.connected().find(|e| e.info.id == id || e.info.name.as_str() == name)
     }
 
-    /// The tile the actor `id` runs in; `None` for one in no tile.
-    pub(crate) fn tile(&self, id: ActorId) -> Option<Tile> {
-        self.entries.iter().find(|e| e.info.id == id)?.tile
+    /// Whose the questions of the actor `id` are, which is no script.
+    pub(crate) fn asker(&self, id: ActorId) -> Asker {
+        match self.entries.iter().find(|e| e.info.id == id) {
+            Some(Entry { info, .. }) if info.kind == ActorKind::Person => Asker::Person,
+            Some(Entry { tile: Some(tile), .. }) => Asker::Tile(id, *tile),
+            Some(_) | None => Asker::NoTile,
+        }
     }
 
     /// The name a project keeps of the actor `id`.
@@ -202,6 +219,9 @@ impl Registry {
     }
 
     /// Adds the actor `joining` under `name`, of a tile when it runs in one.
+    ///
+    /// An agent in no tile that the person stopped or silenced may come back under any name, so the next one in no tile
+    /// arrives stopped or silenced too, until the person resumes it.
     fn enter(
         &mut self,
         connection: Connection,
@@ -211,6 +231,8 @@ impl Registry {
         let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
         let id = actor_id(&kept_name(&name, tile));
         let name = MaxLen::new(name).map_err(|_| JoinError::BadName)?;
+        let is_loose = tile.is_none() && is_loose(joining.kind, joining.face);
+        let loose = || self.entries.iter().filter(|e| is_loose && e.is_loose());
         let info = ActorInfoOwned {
             id,
             name,
@@ -218,8 +240,8 @@ impl Registry {
             face: joining.face,
             client,
             since: now,
-            stopped: false,
-            silenced: false,
+            stopped: loose().any(|e| e.info.stopped),
+            silenced: loose().any(|e| e.info.silenced),
         };
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
@@ -373,20 +395,32 @@ impl Registry {
         self.connected().any(|e| e.info.id == id)
     }
 
-    /// Stops `id`, or lets it go on; `None` for an actor not known.
+    /// Stops `id`, or lets it go on; `None` for an actor not known. One in no tile goes on with those that left.
     pub(crate) fn set_stopped(&mut self, id: ActorId, stopped: bool) -> Option<()> {
+        if !stopped {
+            self.departed_with(id).for_each(|e| e.info.stopped = false);
+        }
         let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
         self.moved |= entry.info.stopped != stopped;
         entry.info.stopped = stopped;
         Some(())
     }
 
-    /// Silences `id`, or lets it ask again; `None` for an actor not known.
+    /// Silences `id`, or lets it ask again; `None` for an actor not known. One in no tile asks again with those that left.
     pub(crate) fn set_silenced(&mut self, id: ActorId, silenced: bool) -> Option<()> {
+        if !silenced {
+            self.departed_with(id).for_each(|e| e.info.silenced = false);
+        }
         let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
         self.moved |= entry.info.silenced != silenced;
         entry.info.silenced = silenced;
         Some(())
+    }
+
+    /// The agents in no tile that left, when `id` is one in no tile: it may be any of them.
+    fn departed_with(&mut self, id: ActorId) -> impl Iterator<Item = &mut Entry> {
+        let is_one = self.entries.iter().any(|e| e.info.id == id && e.is_loose());
+        self.entries.iter_mut().filter(move |e| is_one && e.is_loose() && e.connections.is_empty())
     }
 
     /// Whether the connected actors, or what one may do, changed since the last call.
