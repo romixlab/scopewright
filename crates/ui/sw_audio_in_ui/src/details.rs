@@ -74,7 +74,7 @@ const WHILE_RECORDING: &str = "measured while recording";
 const NOT_TOLD: &str = "not told";
 /// The button that asks every format again.
 const ASK_AGAIN: &str = "Ask the device again";
-const ASK_AGAIN_TIP: &str = "Asks the device every format again. Takes about 4 s.";
+const ASK_AGAIN_TIP: &str = "Asks the device every format again. Takes about 4 s and may open the device meanwhile.";
 /// The button that gives the input's name and setup to another device.
 const USE_ANOTHER: &str = "Use another device as this input…";
 const USE_ANOTHER_TIP: &str = "Gives this name and setup to another device, for example after a repair";

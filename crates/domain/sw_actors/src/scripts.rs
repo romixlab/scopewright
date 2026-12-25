@@ -140,7 +140,7 @@ impl Scripts {
 /// How `state` rules a call of `actor` with `effects` at `path` of `device`; `None` when `actor` is no script.
 pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Device<'_>, &str), effects: Effects) -> Option<Ruled> {
     let behalf = state.scripts.of(actor.id)?;
-    let refused = Decided { decision: Decision::Refuse, asked: Effects::NONE };
+    let refused = Decided::REFUSED;
     let Some(starter) = state.registry.get(behalf.of) else {
         return Some(Ruled { decided: refused, of: behalf.of, stopped: true });
     };
@@ -149,7 +149,7 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     } else if starter.kind == ActorKind::Person {
         let own = policy::decide(&state.rules, starter, device, effects);
         match own.decision {
-            Decision::Allow | Decision::Ask if behalf.covers(device, path) => Decided { decision: Decision::Allow, asked: Effects::NONE },
+            Decision::Allow | Decision::Ask if behalf.covers(device, path) => Decided::ALLOWED,
             Decision::Allow | Decision::Ask => policy::decide(&state.rules, actor, device, effects),
             Decision::Refuse | Decision::Unknown(_) => own,
         }
@@ -173,8 +173,7 @@ impl Behalf {
             AtEnd::Safe => decided.decision == Decision::Allow,
         });
         if goes {
-            let decided = Decided { decision: Decision::Allow, asked: Effects::NONE };
-            return Ruled { decided, of: self.of, stopped: false };
+            return Ruled { decided: Decided::ALLOWED, of: self.of, stopped: false };
         }
         Ruled { decided, of: self.of, stopped }
     }

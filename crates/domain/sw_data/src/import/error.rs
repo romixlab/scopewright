@@ -1,0 +1,116 @@
+//! Why a text was not taken in.
+
+use super::sink::SinkError;
+use core::fmt;
+use eventfull_dataset::DatasetError;
+use std::io;
+use sw_import_csv::CsvError;
+use ww_si::{Bytes, Millis};
+
+/// Why a text was not taken in. Nothing of it is listed then.
+///
+/// Its text is for a person. What it quotes comes from the file or from the process: show it as such.
+#[derive(Debug)]
+pub enum ImportError {
+    /// The program that reads it did not start.
+    Start(io::Error),
+    /// That program ended before it was done, and why.
+    Gone {
+        /// Why, as the system says it.
+        why: String,
+    },
+    /// That program gave no answer for so long.
+    Hangs {
+        /// How long it was waited for.
+        after: Millis<u32>,
+    },
+    /// That program said what cannot be, so the app ended it.
+    Nonsense(String),
+    /// That program does not do this, for this reason: it is of another version.
+    Refused(String),
+    /// The text cannot be read as a table, or not with these choices.
+    Csv(CsvError),
+    /// No table has the columns chosen.
+    Columns(DatasetError),
+    /// The file could not be read.
+    Source(io::Error),
+    /// The file ended early: it changed while it was read.
+    Shorter {
+        /// How long it was when the import began.
+        expected: Bytes<u64>,
+        /// How much of it came.
+        had: Bytes<u64>,
+    },
+    /// The file went on past its end: it changed while it was read.
+    Longer {
+        /// How long it was when the import began.
+        expected: Bytes<u64>,
+    },
+    /// The table could not be written.
+    Sink(SinkError),
+    /// It was stopped.
+    Cancelled,
+}
+
+impl fmt::Display for ImportError {
+    // spirit-level: allow(function-complexity) one sentence per variant, a split would scatter them
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Start(error) => write!(f, "the program that reads the file did not start: {error}"),
+            Self::Gone { why } => write!(f, "the program that reads the file is gone: {why}"),
+            Self::Hangs { after } => {
+                let after = core::time::Duration::from(*after);
+                write!(f, "the program that reads the file gave no answer for {after:?}")
+            }
+            Self::Nonsense(why) => write!(f, "the program that reads the file spoke nonsense, so it was ended: {why}"),
+            Self::Refused(why) => write!(f, "the program that reads the file refused: {why}"),
+            Self::Csv(error) => write!(f, "{error}"),
+            Self::Columns(error) => write!(f, "no table has these columns: {error}"),
+            Self::Source(error) => write!(f, "the file could not be read: {error}"),
+            Self::Shorter { expected, had } => {
+                let (had, expected) = (had.get(), expected.get());
+                write!(f, "the file changed while it was read: it ended after {had} of {expected} bytes")
+            }
+            Self::Longer { expected } => {
+                write!(f, "the file changed while it was read: it is longer than its {} bytes", expected.get())
+            }
+            Self::Sink(error) => write!(f, "{error}"),
+            Self::Cancelled => f.write_str("the import was stopped"),
+        }
+    }
+}
+
+impl core::error::Error for ImportError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Start(error) | Self::Source(error) => Some(error),
+            Self::Csv(error) => Some(error),
+            Self::Columns(error) => Some(error),
+            Self::Sink(error) => Some(error),
+            Self::Gone { .. }
+            | Self::Hangs { .. }
+            | Self::Nonsense(_)
+            | Self::Refused(_)
+            | Self::Shorter { .. }
+            | Self::Longer { .. }
+            | Self::Cancelled => None,
+        }
+    }
+}
+
+impl From<CsvError> for ImportError {
+    fn from(error: CsvError) -> Self {
+        Self::Csv(error)
+    }
+}
+
+impl From<SinkError> for ImportError {
+    fn from(error: SinkError) -> Self {
+        Self::Sink(error)
+    }
+}
+
+/// The error of a process that said what cannot be.
+pub(crate) fn nonsense(why: impl fmt::Display) -> ImportError {
+    ImportError::Nonsense(why.to_string())
+}

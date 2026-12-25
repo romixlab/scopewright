@@ -59,7 +59,7 @@ pub enum DataAsk {
     Remove,
     /// It writes a file or a table to disk or to This PC.
     TakeOut,
-    /// It reads the content of a file.
+    /// It reads the content of a file, or opens one in a tile, where a picture of the screen shows it.
     ReadFile,
 }
 
@@ -109,7 +109,8 @@ impl From<DataAsks> for Vec<DataAsk> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bytes, DataAsks, PathsMax};
+    use super::{Bytes, DataAsk, DataAsks, PathsMax};
+    use crate::project_keys::{Base, Became, NotForProjects, ProjectValue};
     use crate::{AgentsSettings, tool};
     use vc_settings::Layer;
 
@@ -120,6 +121,47 @@ mod tests {
         assert_eq!(agents.data_asks, DataAsks { remove: true, take_out: false, read_file: true });
         assert!(agents.read_anywhere, "the rest stays");
         assert_eq!(of(Layer::User, "").settings.agents().data_asks, DataAsks::NONE);
+    }
+
+    #[test]
+    fn each_act_asks_alone_and_with_the_others() {
+        let acts = [
+            (DataAsk::Remove, "\"remove\""),
+            (DataAsk::TakeOut, "\"take_out\""),
+            (DataAsk::ReadFile, "\"read_file\""),
+        ];
+        for chosen in 0..1_u8 << acts.len() {
+            let is_chosen = |at: usize| chosen & (1 << at) != 0;
+            let listed: Vec<&str> = acts.iter().enumerate().filter(|(at, _)| is_chosen(*at)).map(|(_, (_, name))| *name).collect();
+            let file = format!("[agents]\ndata_asks = [{}]\n", listed.join(", "));
+            let loaded = tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", &file).load().expect("it loads");
+            assert!(loaded.problems.is_empty(), "{file}: {:?}", loaded.problems);
+            let asks = loaded.settings.agents().data_asks;
+            for (at, (act, name)) in acts.iter().enumerate() {
+                assert_eq!(asks.has(*act), is_chosen(at), "{name} in {file}");
+            }
+            assert_eq!(DataAsks::from(Vec::from(asks)), asks, "it is saved as it was read");
+        }
+    }
+
+    #[test]
+    fn a_project_neither_lifts_nor_adds_a_question() {
+        let file = "[agents]\ndata_asks = [\"remove\"]\n";
+        let loaded = tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        let base = Base::new(loaded.settings, &loaded.entries);
+        for (key, value) in [
+            ("agents.data_asks", "[]"),
+            ("agents.data_asks", "[\"read_file\"]"),
+            ("agents", "{ data_asks = [] }"),
+        ] {
+            let held = ProjectValue { key: key.to_owned(), value: value.to_owned() };
+            let (settings, became) = base.with(&[held]);
+            assert!(
+                matches!(became[..], [Became::NotForProjects(NotForProjects::Never | NotForProjects::Unknown)]),
+                "{key}: {became:?}"
+            );
+            assert_eq!(settings.agents(), base.settings().agents(), "{key} = {value}");
+        }
     }
 
     #[test]

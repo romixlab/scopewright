@@ -2465,7 +2465,7 @@
       }
     },
     "session.inputs.readings": {
-      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader.",
+      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader. A sound card that is closed is connected as the stream starts, and not again once somebody disconnects it.",
       "effects": [
         "actuate"
       ],
@@ -10980,7 +10980,7 @@
       }
     },
     "data.preview_import": {
-      "description": "How a text would read as a table, with the choices given or a guess, before `data.import` takes it in.",
+      "description": "How a text would read as a table, with the choices given or a guess, before `data.import` takes it in. Choices without columns: the columns alone are guessed.",
       "effects": [
         "read"
       ],
@@ -15335,7 +15335,7 @@
             "$ref": "#/$defs/CsvColumn"
           },
           "maxItems": 4096,
-          "description": "The columns of the text, from the left, one each."
+          "description": "The columns of the text, from the left, one each. None in a preview: they are guessed under the other choices, and the answer has them. An import without any is refused."
         },
         "utc_offset": {
           "type": "string",
@@ -15462,6 +15462,14 @@
         {
           "const": "Text",
           "description": "Text, as it is written."
+        },
+        {
+          "const": "UnixSeconds",
+          "description": "Dates as seconds since 1970 in UTC."
+        },
+        {
+          "const": "UnixMillis",
+          "description": "Dates as milliseconds since 1970 in UTC."
         },
         {
           "type": "string",
@@ -19305,6 +19313,135 @@
       "description": "What a person asks to grant.",
       "title": "GrantSpec"
     },
+    "GuessOf": {
+      "oneOf": [
+        {
+          "const": "Encoding",
+          "description": "How the bytes are text."
+        },
+        {
+          "const": "Separator",
+          "description": "What stands between two cells."
+        },
+        {
+          "const": "Quote",
+          "description": "What a cell may stand in."
+        },
+        {
+          "const": "Decimal",
+          "description": "What stands before the decimals, and what groups the digits before them."
+        },
+        {
+          "const": "Head",
+          "description": "Which line has the names, or that none has."
+        },
+        {
+          "const": "Units",
+          "description": "Where the units are from."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Kind": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          },
+          "required": [
+            "Kind"
+          ],
+          "additionalProperties": false,
+          "description": "What the cells of this column are, 0 the first."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Role": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          },
+          "required": [
+            "Role"
+          ],
+          "additionalProperties": false,
+          "description": "What this column is to the others, 0 the first."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A choice of an import, for the reason it was made.",
+      "title": "GuessOf"
+    },
+    "GuessSure": {
+      "oneOf": [
+        {
+          "const": "Sure",
+          "description": "The first bytes show it, and nothing else fits them."
+        },
+        {
+          "const": "Likely",
+          "description": "It is the usual reading; a later line or a person may know better."
+        },
+        {
+          "const": "Open",
+          "description": "Another reading fits as well and gives other values: a person has to choose."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How sure a guess is.",
+      "title": "GuessSure"
+    },
+    "GuessWhy": {
+      "type": "object",
+      "properties": {
+        "of": {
+          "$ref": "#/$defs/GuessOf",
+          "description": "The choice."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The reason: `3 cells in each of 4 lines`. At most 128 bytes of UTF-8."
+        },
+        "sure": {
+          "$ref": "#/$defs/GuessSure",
+          "description": "How sure it is."
+        },
+        "other": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The other reading that fits, where there is one: `\"1,234\" is 1234 with a comma between thousands`."
+        }
+      },
+      "required": [
+        "of",
+        "why",
+        "sure"
+      ],
+      "additionalProperties": false,
+      "description": "Why a choice was guessed as it was.",
+      "title": "GuessWhy"
+    },
     "HeatMapInfo": {
       "type": "object",
       "properties": {
@@ -19904,6 +20041,14 @@
           "x-unit": "item",
           "x-storage": "u32"
         },
+        "guesses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GuessWhy"
+          },
+          "maxItems": 134,
+          "description": "Why each choice was guessed; none for choices that were given."
+        },
         "times": {
           "anyOf": [
             {
@@ -19919,7 +20064,8 @@
       "required": [
         "choices",
         "rows",
-        "left_out"
+        "left_out",
+        "guesses"
       ],
       "additionalProperties": false,
       "description": "How a text reads as a table.",
@@ -20125,6 +20271,10 @@
             }
           ],
           "description": "Its recording that runs, or its last one in the project."
+        },
+        "listening_takes": {
+          "type": "boolean",
+          "description": "Whether listening to it takes it from the other programs of the computer, as it does a sound card that is opened alone: a panel then listens only once a person asked for the level (REC-13). `false` for the input of a dongle."
         }
       },
       "required": [
@@ -20133,7 +20283,8 @@
         "users",
         "scale",
         "choices",
-        "when_back"
+        "when_back",
+        "listening_takes"
       ],
       "additionalProperties": false,
       "description": "What an input tells beside its row in `session.sources.list`.",

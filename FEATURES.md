@@ -162,7 +162,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-10 Gain and mute of a sound card](features/rec/REC-10-sound-card-gain.md): The gain in the computer and the mute of a sound card are set in the panel, before a recording and while listening.
 - ✅ [REC-11 Technical details of a sound card](features/rec/REC-11-sound-card-details.md): A fold holds what an engineer asks of a sound card: block, clock, counters, formats tried, driver and ids.
 - ✅ [REC-12 Trouble of a sound card](features/rec/REC-12-sound-card-trouble.md): A sound card adds lines for a thread that is not realtime, system effects, a shared clock and a quirk that applies.
-- ✅ [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card while it is visible and no other program uses the card, and lets it go after.
+- ✅ [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card only after Show level or while it records, and lets it go once it is hidden.
 - ✅ [REC-14 Rate and bits chosen by the app](features/rec/REC-14-default-format.md): A sound card nobody has set yet records at 48 kHz and the most bits it takes, afterwards at what was used last.
 - ✅ [REC-15 Level of ADCs, power channels and buses](features/rec/REC-15-stream-readings.md): The streams of a device give a level without a recording: a value with its unit, or items a second for a bus.
 - ✅ [REC-16 Levels over the command API](features/rec/REC-16-readings-commands.md): An agent reads the level of any input, as a stream or once over a time, without recording it.
@@ -331,14 +331,14 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 🚧 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
 - 📋 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
-- 📋 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Text, tables and pictures open in the app; any other file shows its size and opens outside.
-- 📋 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
-- 📋 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
+- 🚧 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Pictures, text and Markdown open in the app; any other file shows its bytes.
+- 🚧 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
+- 🚧 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
 - 🚧 [DATA-6 Import of tables](features/data/DATA-6-import-tables.md): A CSV file becomes a table. How to read it is guessed with reasons, shown, corrected and then done.
 - 📋 [DATA-7 Selection to table](features/data/DATA-7-selection-to-table.md): What is selected on the timeline becomes a table that names its run and span.
 - 📋 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
-- 📋 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
-- 📋 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
+- 🚧 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
+- 🚧 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
 - 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
 - 📋 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo takes back work on data and can step over changes of settings, which it leaves as they are.
 - 🚧 [DATA-13 Spectra of LabSpec](features/data/DATA-13-labspec-spectra.md): An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. Nothing opens it yet.

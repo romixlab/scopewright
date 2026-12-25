@@ -244,7 +244,7 @@ fn connection(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks
 /// Record of a sound card: connects it unless it is open, and asks the app for the Record panel at its input. It starts
 /// no recording (REC-20).
 fn record(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks: &mut Asks) {
-    let help = "Connects it and opens the Record panel at its input. Nothing records until you press Record there";
+    let help = "Connects it, which may open the card for a moment to ask its rates, and opens the Record panel at its input. Nothing records until you press Record there";
     if !button(ui, "Record", help, why_not).clicked() {
         return;
     }

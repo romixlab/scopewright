@@ -8,18 +8,35 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A table of any length shows its rows; rows are picked, copied and followed as they come (DATA-4).
+- Tables plot any column against others: zoom, log axes, a second axis, error bars, rows picked by a box (DATA-5).
+- A grid shows as a map of colours with a scale, zoom and cuts plotted beneath it (DATA-10).
+- Tables that differ in conditions share one plot, or show as differences to a chosen reference (DATA-10).
+- A table's limits show as lines in its plot, marks on rows and a count (DATA-10).
+- Viewers for pictures, text, Markdown and bytes; large pictures wait for a click, nothing loads from the web (DATA-3).
+- The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
 - `data`: commands for a project's files, tables and settings; only `list` and `settings` answer yet (DATA-1, DATA-9).
-- Settings `data.ask_above`, `data.keep_free`, `data.paths_max`, `undo.step_over` and `agents.data_asks`, which nothing reads yet (DATA-9, DATA-12).
+- Settings `data.ask_above`, `data.keep_free`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
+- Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
 - The card before a run and `script check` show the declared safe values (SCR-9).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
 - `sw_import_labspec` reads spectra from LabSpec's `.ngs` files with settings and history; no window uses it yet (DATA-13).
 
+### Changed
+
+- The Record panel listens to a sound card only after Show level or while it records (REC-13).
+- `session.inputs.list` tells per input whether listening takes it from other programs: `listening_takes` (REC-16).
+
 ### Fixed
 
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
+- A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
+- On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
+- Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

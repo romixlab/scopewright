@@ -13,7 +13,7 @@ pub use reason::{Reason, Sureness};
 use crate::number::number;
 use crate::read::ColumnIndex;
 use crate::split::{Quoting, Record, Splitter, line_after};
-use crate::{Choices, CsvError, Dialect, Layout};
+use crate::{Choices, CsvError, Dialect, Layout, LineNumber};
 use columns::{columns_of, times_of};
 use dates::is_date;
 use encoding::encoding_of;
@@ -21,6 +21,7 @@ use exact_units::Bytes;
 use names::{are_units, names_of};
 use numbers::numbers_of;
 use split::{Split, split_of};
+use std::collections::BTreeMap;
 
 /// The most bytes of a file a guess and a preview look at: 1 MiB. What is behind them in a [Sample] is not read.
 pub const SAMPLE_BYTES_MAX: usize = 1 << 20;
@@ -150,6 +151,40 @@ pub fn guess(sample: Sample<'_>) -> Result<Guessed, CsvError> {
     let layout = Layout { head: head.map(|r| r.line), units: units.map(|r| r.line), first };
     let choices = Choices { dialect, layout, columns, utc_offset: None };
     Ok(Guessed { choices, why, times })
+}
+
+/// Guesses the columns alone, where a person or a script has said how the text is cut and where its rows begin: a
+/// corrected separator gives other columns than the first [guess].
+///
+/// [Why] has reasons for the columns; those of the other choices are empty, as nobody guessed them. An error where the
+/// sample can't be read so, where no line is left to read, and where the choices contradict each other
+/// ([Choices::check]). [CsvError::SampleShort] where the file goes on and the sample ends before its first row does.
+pub fn guess_columns(sample: Sample<'_>, dialect: Dialect, layout: Layout) -> Result<Guessed, CsvError> {
+    let Sampled { records, .. } = sample.split(dialect)?;
+    let rows: Vec<&Record> = records.iter().filter(|r| r.line.get() >= layout.first.get()).collect();
+    let at = |line: Option<LineNumber>| line.and_then(|line| records.iter().find(|r| r.line == line));
+    let (head, units) = (at(layout.head), at(layout.units));
+    let mut widths = BTreeMap::new();
+    for row in &rows {
+        *widths.entry(row.cells.len()).or_insert(0_usize) += 1;
+    }
+    let usual = widths.into_iter().max_by_key(|&(width, rows)| (rows, width)).map(|(width, _)| width);
+    if rows.is_empty() && !sample.whole {
+        return Err(CsvError::SampleShort);
+    }
+    let width = usual.max(head.map(|r| r.cells.len())).ok_or_else(|| {
+        let first = layout.first.get();
+        CsvError::Choices(format!("nothing is left to read from line {first} on"))
+    })?;
+    let (columns, columns_why) = columns_of(&names_of(head, units, width), &rows, &dialect);
+    let choices = Choices { dialect, layout, columns, utc_offset: None };
+    choices.check()?;
+    let times = times_of(&choices.columns);
+    Ok(Guessed {
+        choices,
+        why: Why { columns: columns_why, ..Why::default() },
+        times,
+    })
 }
 
 /// The lines of a table by what they are.

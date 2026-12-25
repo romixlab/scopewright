@@ -9,10 +9,11 @@ use crate::parts::{InputParts, Parts};
 use crate::ticks::{Kept, Ticks};
 use crate::verdict::Heard;
 use crate::{empty, header, list, missing, model, wide};
-use egui::{ScrollArea, Ui};
+use egui::{Align, ScrollArea, Ui, vec2};
 use std::collections::BTreeSet;
+use std::time::Duration;
 use sw_api::sw_api_types::SourceRefOwned;
-use sw_api::sw_session_api::InputState;
+use sw_api::sw_session_api::{InputInfoOwned, InputState};
 use sw_panels::{Api, Changes, Failed};
 use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
@@ -36,6 +37,15 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// How often the panel reads the free space again while something records, which no change tells.
 const DISK_EVERY: Millis<u32> = Millis::new(10_000);
 
+/// How often the panel looks at the inputs it does not listen to while it is drawn: no change tells that another program
+/// starts or stops to use one.
+const UNHEARD_EVERY: Millis<u32> = Millis::new(2_000);
+
+/// Below this height Record and Stop scroll with the list: pinned, they would leave no room for a row.
+const LOW: f32 = 160.0;
+/// The least height the message of the empty panel is centered in.
+const EMPTY_HEIGHT_MIN: f32 = 160.0;
+
 /// The button that puts a failure away.
 const DISMISS: &str = "Dismiss";
 /// What it does.
@@ -48,6 +58,9 @@ pub struct RecordPanel {
     parts: Parts,
     feed: Feed<Done, Failed, Changes>,
     follow: Follow,
+    /// Whether the panel was hidden since `shown` was read: a card may have been disconnected meanwhile, so none is
+    /// listened to before the next read.
+    is_stale: bool,
     shown: Option<Shown>,
     /// The tracks and formats asked for that `shown` would not hold yet.
     laid: Laid,
@@ -68,6 +81,8 @@ struct Failure {
     what: String,
     /// The line that tells it.
     text: String,
+    /// Whether it was not drawn yet: it scrolls into view once.
+    is_new: bool,
 }
 
 /// A command whose answer has not come.
@@ -86,6 +101,7 @@ impl RecordPanel {
             settings: RecordSettings::default(),
             parts: Parts::new(parts),
             follow: Follow::default(),
+            is_stale: false,
             shown: None,
             laid: Laid::default(),
             view: View::default(),
@@ -148,11 +164,15 @@ impl RecordPanel {
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll(ui.ctx());
         self.hear(ui.ctx());
-        self.notices(ui);
         let busy = self.feed.commands_waiting() > 0;
         let stopping = self.under_way.iter().any(|command| command.is_stop);
+        let lines = self.unread();
+        let mut told = Notices { failures: &mut self.failures, lines };
         let Some(shown) = &self.shown else {
-            ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The inputs of the session"));
+            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                told.draw(ui);
+                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The inputs of the session"));
+            });
             return;
         };
         let mut drawn = Drawn {
@@ -163,12 +183,11 @@ impl RecordPanel {
             busy,
             stopping,
         };
-        missing::notices(ui, shown);
         let ask = if shown.sources.is_empty() {
-            self.way = empty::empty(ui, &shown.nothing).or(self.way);
+            self.way = nothing(ui, shown, &mut told).or(self.way);
             None
         } else {
-            inputs(ui, &mut drawn)
+            inputs(ui, &mut drawn, &mut told)
         };
         self.ticks.follow(&self.view.ticked);
         for ask in self.view.renamed.take().into_iter().chain(ask) {
@@ -176,14 +195,26 @@ impl RecordPanel {
         }
     }
 
-    /// Follows the inputs and keeps what was heard.
+    /// Follows the inputs the panel may listen to ([View::hears]) and keeps what was heard.
     fn hear(&mut self, ctx: &egui::Context) {
         let sources = self.shown.as_ref().map_or(&[][..], |shown| &shown.sources);
         self.parts.poll(ctx, sources);
-        let inputs: BTreeSet<Key> = self.shown.iter().flat_map(|shown| shown.inputs.keys().cloned()).collect();
-        self.view.heard.retain(|key, _| inputs.contains(key));
-        for reading in self.follow.poll(ctx, &self.api, inputs, &mut self.view.take_over) {
-            self.view.heard.entry(Key::of(&reading.source)).or_default().take(reading);
+        if self.follow.ran_out() {
+            self.is_stale = true;
+            self.feed.read_within(ctx, Duration::ZERO);
+        }
+        let followed = self.followed();
+        if self.shown.as_ref().is_some_and(|shown| followed.len() < shown.inputs.len()) {
+            self.feed.read_within(ctx, UNHEARD_EVERY.into());
+        }
+        self.view.heard.retain(|key, _| followed.contains(key));
+        for reading in self.follow.poll(ctx, &self.api, followed, &self.view.take_over) {
+            let key = Key::of(&reading.source);
+            // found and not open: it did not connect, or was disconnected
+            if reading.state == InputState::Absent && self.shown.as_ref().is_some_and(|shown| shown.is_closed(&key.role)) {
+                self.view.take_over.remove(&key);
+            }
+            self.view.heard.entry(key).or_default().take(reading);
         }
         for info in self.shown.iter().flat_map(|shown| shown.inputs.values()) {
             let heard = self.view.heard.entry(Key::of(&info.source)).or_default();
@@ -191,19 +222,24 @@ impl RecordPanel {
         }
     }
 
-    /// What went wrong with the panel's own calls.
-    fn notices(&mut self, ui: &mut Ui) {
-        self.failures.retain(|failure| {
-            ve_theme::props::notice(ui, Tone::Crit, failure.text.as_str());
-            !ui.push_id(&failure.what, |ui| ui.add(ActionButton::new(DISMISS, DISMISS_TIP)).clicked()).inner
-        });
-        if let Some(error) = &self.read_error {
-            ve_theme::props::notice(ui, Tone::Crit, format!("The inputs could not be read: {error}"));
-        }
-        if let Some(why) = self.feed.trigger().refused() {
+    /// The inputs the panel listens to in this frame.
+    fn followed(&self) -> BTreeSet<Key> {
+        let Some(shown) = &self.shown else {
+            return BTreeSet::new();
+        };
+        let waits = |info: &InputInfoOwned| self.is_stale && info.listening_takes;
+        let heard = shown.inputs.iter().filter(|(_, info)| self.view.hears(shown, info) && !waits(info));
+        heard.map(|(key, _)| key.clone()).collect()
+    }
+
+    /// Why what the panel shows may not be how things are.
+    fn unread(&self) -> Vec<(Tone, String)> {
+        let read = self.read_error.as_ref().map(|error| (Tone::Crit, format!("The inputs could not be read: {error}")));
+        let followed = self.feed.trigger().refused().map(|why| {
             let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
-            ve_theme::props::notice(ui, Tone::Warn, text);
-        }
+            (Tone::Warn, text)
+        });
+        read.into_iter().chain(followed).collect()
     }
 
     /// Sends what the person asked; tracks and a format are shown at once and wait for an older ask of the same.
@@ -239,6 +275,8 @@ impl RecordPanel {
                 if let Some(before) = &self.shown {
                     shown.keep_away(before);
                 }
+                self.view.follow(self.shown.as_ref(), &shown);
+                self.is_stale = false;
                 self.ticks.read(&shown, &mut self.view.ticked);
                 self.shown = Some(shown);
             }
@@ -278,28 +316,75 @@ impl RecordPanel {
         if self.failures.len() == FAILURES_MAX {
             self.failures.remove(0);
         }
-        self.failures.push(Failure { what: what.to_owned(), text });
+        self.failures.push(Failure { what: what.to_owned(), text, is_new: true });
     }
 
     /// Notes that a recording of `input` alone was refused. While another program has it, that program was asked and did
-    /// not give it up, as after Show level.
+    /// not give it up, as after Show level. Its level is not asked for by that.
     fn take_refusal(&mut self, input: Option<Key>) {
         let Some(key) = input else { return };
         let told = self.shown.as_ref().and_then(|shown| shown.inputs.get(&key)).map(|info| info.state);
         let heard = self.view.heard.get(&key).and_then(Heard::last).map(|reading| reading.state);
         if heard.or(told) == Some(InputState::Held) {
-            self.view.take_over.insert(key);
+            self.view.refused.insert(key);
         }
     }
 }
 
-/// The panel with inputs: Record and Stop, which never scroll away, then the inputs, narrow or wide.
-fn inputs(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
+/// What went wrong with the panel's own calls. It scrolls with the list, so it never pushes the inputs out of reach.
+struct Notices<'a> {
+    failures: &'a mut Vec<Failure>,
+    lines: Vec<(Tone, String)>,
+}
+
+impl Notices<'_> {
+    /// Draws each failure with the button that puts it away, a new one scrolled into view, then the other lines.
+    fn draw(&mut self, ui: &mut Ui) {
+        self.failures.retain_mut(|failure| {
+            if std::mem::take(&mut failure.is_new) {
+                ui.scroll_to_cursor(Some(Align::Min));
+            }
+            ve_theme::props::notice(ui, Tone::Crit, failure.text.as_str());
+            !ui.push_id(&failure.what, |ui| ui.add(ActionButton::new(DISMISS, DISMISS_TIP)).clicked()).inner
+        });
+        for (tone, text) in &self.lines {
+            ve_theme::props::notice(ui, *tone, text.as_str());
+        }
+    }
+}
+
+/// The panel without an input: what went wrong, what the session lacks, and why there is none; where a click leads.
+fn nothing(ui: &mut Ui, shown: &Shown, told: &mut Notices<'_>) -> Option<Way> {
+    let room = ui.available_height();
+    let scrolled = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let top = ui.cursor().top();
+        told.draw(ui);
+        missing::notices(ui, shown);
+        let left = (room - (ui.cursor().top() - top)).max(EMPTY_HEIGHT_MIN);
+        ui.allocate_ui(vec2(ui.available_width(), left), |ui| empty::empty(ui, &shown.nothing)).inner
+    });
+    scrolled.inner
+}
+
+/// The panel with inputs: Record and Stop, which scroll away only in a very low panel, then the inputs, narrow or wide.
+fn inputs(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<Ask> {
+    if ui.available_height() < LOW {
+        let all = |ui: &mut Ui| header::header(ui, drawn).or(listed(ui, drawn, told));
+        return ScrollArea::vertical().auto_shrink(false).show(ui, all).inner;
+    }
     let ask = header::header(ui, drawn);
     let below = if ui.available_width() >= wide::WIDE_FROM {
-        wide::wide(ui, drawn)
+        wide::wide(ui, drawn, |ui, drawn| listed(ui, drawn, told))
     } else {
-        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| list::list(ui, drawn)).inner
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| listed(ui, drawn, told)).inner
     };
     ask.or(below)
+}
+
+/// What scrolls: what went wrong, the inputs, and at the end what the session lacks.
+fn listed(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<Ask> {
+    told.draw(ui);
+    let ask = list::list(ui, drawn);
+    missing::notices(ui, drawn.shown);
+    ask
 }

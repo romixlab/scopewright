@@ -78,6 +78,24 @@ pub(crate) struct Decided {
     pub(crate) decision: Decision,
     /// The effects whose rule said Ask.
     pub(crate) asked: Effects,
+    /// Those of `asked` whose rule is none of [default_policy]'s: a person wrote it.
+    pub(crate) written: Effects,
+}
+
+impl Decided {
+    /// Allowed, with nothing to ask.
+    pub(crate) const ALLOWED: Self = Self {
+        decision: Decision::Allow,
+        asked: Effects::NONE,
+        written: Effects::NONE,
+    };
+    /// Refused.
+    pub(crate) const REFUSED: Self = Self { decision: Decision::Refuse, ..Self::ALLOWED };
+}
+
+/// Whether `rule` stands in the built-in policy too, word for word.
+fn is_built_in(rule: &RuleOwned) -> bool {
+    default_policy().rules.iter().any(|own| own == rule)
 }
 
 /// The policy in force, and for each rule that names a role the device the role had when the rule was set.
@@ -148,16 +166,20 @@ pub(crate) fn role_of(device: &DeviceMatchOwned) -> Option<&str> {
 /// The decision of `rules` for `actor` calling on `device` with `effects` (already [counted]). An effect no rule
 /// matches is refused.
 pub(crate) fn decide(rules: &Rules, actor: &ActorInfoOwned, device: Device<'_>, effects: Effects) -> Decided {
-    let mut decided = Decided { decision: Decision::Allow, asked: Effects::NONE };
+    let mut decided = Decided::ALLOWED;
     for (bit, _) in Effects::NAMED.iter().filter(|(bit, _)| effects.contains(*bit)) {
         let mut each = rules.policy.rules.iter().zip(&rules.keys);
-        let decision = each.find_map(|(rule, key)| {
+        let ruled = each.find_map(|(rule, key)| {
             let concerns = rule.effects.contains(*bit) && actor_matches(rule.actor, actor);
-            concerns.then(|| says(rule, key.as_deref(), device)).flatten()
+            let decision = concerns.then(|| says(rule, key.as_deref(), device)).flatten()?;
+            Some((rule, decision))
         });
-        let decision = decision.unwrap_or(Decision::Refuse);
-        if decision == Decision::Ask {
+        let decision = ruled.map_or(Decision::Refuse, |(_, decision)| decision);
+        if let Some((rule, Decision::Ask)) = ruled {
             decided.asked = decided.asked.union(*bit);
+            if !is_built_in(rule) {
+                decided.written = decided.written.union(*bit);
+            }
         }
         decided.decision = strictest(decided.decision, decision);
     }

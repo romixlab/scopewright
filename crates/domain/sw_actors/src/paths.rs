@@ -144,6 +144,38 @@ pub fn confine_file(
     Ok(file)
 }
 
+/// The path a command of `kind` may use to `access` a file of any format: what [confine] gives. Of one written by any but a
+/// person no part begins with a dot, nor of what its links lead to: programs run such files unasked, however far `reach`
+/// goes.
+///
+/// # Errors
+///
+/// [PathRefused], [PathRefused::is_name] when the name is at fault.
+pub fn confine_unhidden(kind: ActorKind, (reach, access): (Reach, Access), folder: &Path, path: &str) -> Result<PathBuf, PathRefused> {
+    let file = confine(kind, (reach, access), folder, path)?;
+    if kind != ActorKind::Person && matches!(access, Access::Write) {
+        unhidden(Path::new(path), &file, folder)?;
+    }
+    Ok(file)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn unhidden(_named: &Path, _file: &Path, _folder: &Path) -> Result<PathBuf, PathRefused> {
+    Err(PathRefused::NoFiles)
+}
+
+/// What the links of `file` lead to; refused where a part of that or of `named`, as an agent or a script gave it, is
+/// hidden. The folders `folder` itself lies in may be.
+#[cfg(not(target_arch = "wasm32"))]
+fn unhidden(named: &Path, file: &Path, folder: &Path) -> Result<PathBuf, PathRefused> {
+    let (real, real_folder) = (resolved(file)?, resolved(folder)?);
+    let inside = [(named, folder), (&real, &real_folder)].map(|(path, folder)| path.strip_prefix(folder).unwrap_or(path));
+    if inside.into_iter().any(is_hidden) {
+        return Err(PathRefused::Hidden);
+    }
+    Ok(real)
+}
+
 #[cfg(target_arch = "wasm32")]
 fn check_written(_named: &Path, _file: &Path, _folder: &Path, _extension: &str) -> Result<(), PathRefused> {
     Err(PathRefused::NoFiles)
@@ -153,11 +185,7 @@ fn check_written(_named: &Path, _file: &Path, _folder: &Path, _extension: &str) 
 /// `extension` and are hidden nowhere. The folders `folder` itself lies in may be hidden.
 #[cfg(not(target_arch = "wasm32"))]
 fn check_written(named: &Path, file: &Path, folder: &Path, extension: &str) -> Result<(), PathRefused> {
-    let (real, real_folder) = (resolved(file)?, resolved(folder)?);
-    let inside = [(named, folder), (&real, &real_folder)].map(|(path, folder)| path.strip_prefix(folder).unwrap_or(path));
-    if inside.into_iter().any(is_hidden) {
-        return Err(PathRefused::Hidden);
-    }
+    let real = unhidden(named, file, folder)?;
     let is_of_format = |file: &Path| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(extension));
     if is_of_format(named) && is_of_format(&real) {
         Ok(())
@@ -262,7 +290,7 @@ fn present(path: &Path) -> Result<bool, PathRefused> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Access, PathRefused, Reach, confine, confine_file, lies_in};
+    use super::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden, lies_in};
     use std::path::{Path, PathBuf};
     use sw_api_types::ActorKind;
 
@@ -303,6 +331,31 @@ mod tests {
             let given = confine_file(ActorKind::Person, (Reach::NONE, Access::Write), &folder, (path, "csv")).expect("a person's path");
             assert_eq!(given, PathBuf::from(path));
         }
+    }
+
+    #[test]
+    fn only_a_person_writes_a_hidden_file() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let folder = dir.path().canonicalize().expect("exists");
+        for reach in [Reach::NONE, Reach { read_anywhere: true, write_anywhere: true }] {
+            let written = |path| confine_unhidden(ActorKind::Agent, (reach, Access::Write), &folder, path);
+            assert_eq!(written("notes/run.py").expect("a file of any kind"), folder.join("notes").join("run.py"));
+            for path in [".mcp.json", ".git/hooks/pre-commit", "a/.b/run.csv"] {
+                assert!(matches!(written(path), Err(PathRefused::Hidden)), "{path}");
+            }
+        }
+        let persons = confine_unhidden(ActorKind::Person, (Reach::NONE, Access::Write), &folder, ".mcp.json");
+        assert_eq!(persons.expect("a person's path"), PathBuf::from(".mcp.json"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_hidden_folder_is_not_written_through() {
+        let dir = tempfile::tempdir().expect("scratch");
+        std::fs::create_dir(dir.path().join(".git")).expect("a folder");
+        std::os::unix::fs::symlink(".git", dir.path().join("out")).expect("a link");
+        let written = confine_unhidden(ActorKind::Agent, (Reach::NONE, Access::Write), dir.path(), "out/config");
+        assert!(matches!(written, Err(PathRefused::Hidden)), "{written:?}");
     }
 
     #[cfg(unix)]

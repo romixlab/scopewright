@@ -72,7 +72,7 @@ impl<'a> InputsLevel<'a> {
             }
             followed.push(source.clone());
             let mut follower = Follower::new(self.process, *cx, source, ask);
-            match follower.start(self.process, cx).await {
+            match follower.begin(self.process, cx).await {
                 Ok(()) => {}
                 // no such input: the caller asked for the wrong thing
                 Err(error @ CallError::Api(SessionError::Lookup { .. } | SessionError::NoReading)) => return Err(error),
@@ -293,6 +293,7 @@ fn silent(source: SourceRefOwned, (state, scale): (InputState, InputScaleOwned),
         second: None,
         when_back,
         recording: None,
+        listening_takes: false,
     }
 }
 
@@ -300,20 +301,22 @@ fn silent(source: SourceRefOwned, (state, scale): (InputState, InputScaleOwned),
 fn closed_card(process: &Process, card: &ClosedCard) -> (InputInfoOwned, Kept) {
     let stands = (InputState::Closed, InputScaleOwned::FullScale);
     let info = silent(source_ref(&card.role, &samples()), stands, process.inputs.when_back(&card.key));
-    (info, Kept::Takes(None))
+    (InputInfoOwned { listening_takes: true, ..info }, Kept::Takes(None))
 }
 
 /// The input `away`, whose recording waits for its device.
 fn waiting_input(process: &Process, away: Away) -> (InputInfoOwned, Kept) {
     let source = away.info.source;
-    let (scale, kept) = if source.path.as_str() == SOUND_SOURCE {
+    let is_card = source.path.as_str() == SOUND_SOURCE;
+    let (scale, kept) = if is_card {
         (InputScaleOwned::FullScale, Kept::Takes(None))
     } else {
         (InputScaleOwned::Open, Kept::Tracks)
     };
     let when_back = process.inputs.when_back(&device_key(process, source.role.0.as_str()));
     let info = silent(source, (InputState::Waiting, scale), when_back);
-    (InputInfoOwned { format: away.format, ..info }, kept)
+    let info = InputInfoOwned { format: away.format, listening_takes: is_card, ..info };
+    (info, kept)
 }
 
 /// `info` with its recording: the one that runs in any session, or the last one of `own`. Reads the store.
@@ -344,8 +347,6 @@ struct Follower {
     ask: Ask,
     /// The readings of the device; `None` while it is away.
     readings: Option<ItemStream<SourceReadingOwned>>,
-    /// Whether its device is still to be connected: once it was read, one that is closed stays so.
-    connects: bool,
     /// Why it was not read last, so that this is logged once.
     not_read: Option<String>,
     /// The connection the readings come from.
@@ -370,7 +371,6 @@ impl Follower {
             source,
             ask,
             readings: None,
-            connects: true,
             not_read: None,
             connection: None,
             kept: Kept::Tracks,
@@ -380,11 +380,15 @@ impl Follower {
         }
     }
 
-    /// Reads its device from now on, a found card that is closed connected first; does nothing while it is away.
+    /// Reads its device from now on, a found card that is closed connected first. The only place that connects one: a
+    /// card somebody disconnects later stays closed, however often its reader looks for it.
+    async fn begin(&mut self, process: &Arc<Process>, cx: &CallContext) -> Reply<()> {
+        connect_closed(process, cx, &self.source.role).await?;
+        self.start(process, cx).await
+    }
+
+    /// Reads its device from now on; does nothing while it is away.
     async fn start(&mut self, process: &Arc<Process>, cx: &CallContext) -> Reply<()> {
-        if self.connects {
-            connect_closed(process, cx, &self.source.role).await?;
-        }
         match input(process, cx, &self.source).await? {
             Some(input) => self.join(input).await.map_err(refused),
             None => Ok(()),
@@ -406,7 +410,6 @@ impl Follower {
         self.connection = input.connection;
         self.kept = input.kept;
         self.ask.take_over = false;
-        self.connects = false;
         self.not_read = None;
         Ok(())
     }

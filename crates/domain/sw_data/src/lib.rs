@@ -3,6 +3,10 @@
 //! `sw_commands` answers the area `data` with it. A name from outside passes [names::check] before it is a part of a path
 //! or of a file on disk.
 
+// The edges of the crate map; each `as _` goes once code names the crate.
+use sw_api_types as _;
+use ww_self as _;
+
 pub mod boxes;
 pub mod derive;
 pub mod describe;

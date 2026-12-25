@@ -38,6 +38,12 @@ fn fed<S>(h: &mut Harness<'_, S>, what: &str, mut feed: impl FnMut(), done: impl
     panic!("{what}: not within {FED_FRAMES_MAX} frames; the panel shows {:#?}", h.root());
 }
 
+/// Asks for the level of the card, as nothing listens to it by itself.
+fn show_level<S>(h: &mut Harness<'_, S>) {
+    fed(h, "the button that shows the level", || {}, |h| h.query_by_label("Show level").is_some());
+    h.get_by_label("Show level").click_accesskit();
+}
+
 /// The sound card's input.
 fn sound() -> SourceRefOwned {
     source(SOUND, "samples")
@@ -64,6 +70,7 @@ fn a_sound_shows_decibels_and_a_verdict_for_its_channels() {
     let bench = Bench::new();
     bench.set_card_format(AT_48K);
     let mut h = panel(&bench);
+    show_level(&mut h);
     fed(&mut h, "the level in decibels", || bench.release(2), |h| shows(h, " dB"));
 
     // the fake card's noise comes near full scale; at 24 bits none of these samples is at it
@@ -120,6 +127,7 @@ fn a_hidden_panel_lets_the_inputs_go() {
     };
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, bench.tasks.clone()), app, (shown, true));
 
+    show_level(&mut h);
     let feed = || {
         bench.release(2);
         bench.power.plug().measure(Fixed::new(120));

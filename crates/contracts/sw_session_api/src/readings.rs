@@ -166,6 +166,9 @@ pub struct InputInfo<'i> {
     pub when_back: WhenBack,
     /// Its recording that runs, or its last one in the project.
     pub recording: Option<InputRecording>,
+    /// Whether listening to it takes it from the other programs of the computer, as it does a sound card that is opened
+    /// alone: a panel then listens only once a person asked for the level (REC-13). `false` for the input of a dongle.
+    pub listening_takes: bool,
 }
 
 /// What one channel gave over a reading's time.

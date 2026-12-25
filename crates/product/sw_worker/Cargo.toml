@@ -22,6 +22,7 @@ sw_script_process = { workspace = true }
 sw_script_rhai = { workspace = true }
 
 [dev-dependencies]
+eventfull_dataset = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_script = { workspace = true, features = ["test-support"] }

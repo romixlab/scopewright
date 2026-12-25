@@ -126,9 +126,31 @@ fn a_part_without_a_definition_says_so_and_the_rest_works() {
     let device = FakePortwright::with_model(|model| sw_fake_device::leave_out(model, "plug"));
     let bench = Bench::with(true, device);
     let mut h = bench.view();
-    h.get_by_label_contains("does not know the definition of acme_api::PlugApi of acme_api 0.3.1");
+    h.get_by_label("closed: not known to this app");
+    h.get_by_label("This device: 1 part of its API is not known to this app");
     h.get_by_label("Watch ticks");
     h.snapshot_options("tree_hole", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn many_parts_without_a_definition_share_one_line() {
+    let device = FakePortwright::with_model(|model| {
+        sw_fake_device::leave_out(model, "plug");
+        let plug = model.root.items.iter().find(|item| item.ident == "plug").expect("the part").clone();
+        for at in 0..2_u32 {
+            let mut part = plug.clone();
+            part.ident = format!("part{at}");
+            part.id.0 = 100 + at;
+            model.root.items.push(part);
+        }
+    });
+    let bench = Bench::with(true, device);
+    let mut h = bench.view();
+    let reason = "A newer Scopewright may know them";
+    assert!(h.query_by_label_contains(reason).is_none(), "folded");
+    h.get_by_label("This device: 3 parts of its API are not known to this app").click_accesskit();
+    h.run_steps(6);
+    assert_eq!(h.query_all_by_label_contains(reason).count(), 1, "the reason stands once");
 }
 
 #[test]
