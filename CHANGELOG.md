@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-12-25
+
 ### Changed
 
 - 0.36.0 has no packages; this version is the first of 0.36 to install and holds all of it (PLAT-5).
