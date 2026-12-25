@@ -103,20 +103,32 @@ pub(crate) fn values_of(cells: CellsOwned, kinds: &[Kind], had: RowCount, sent: 
 /// [ImportError::Nonsense].
 pub(crate) fn check_preview(preview: &ImportPreviewOwned, given: Option<&CsvChoicesOwned>) -> Result<(), ImportError> {
     let choices = &preview.choices;
-    let is_asked = given.is_none_or(|given| {
-        let columns = if given.columns.is_empty() {
-            &given.columns
-        } else {
-            &choices.columns
-        };
-        CsvChoicesOwned { columns: columns.clone(), ..choices.clone() } == *given
-    });
-    if !is_asked {
+    if given.is_some_and(|given| !is_as_given(choices, given)) {
         return Err(nonsense("it reads the file with other choices"));
     }
     if let Err(error) = choices_in(choices) {
         return Err(nonsense(format_args!("its choices are none: {error}")));
     }
+    if is_consistent(preview) {
+        Ok(())
+    } else {
+        Err(nonsense("its preview contradicts itself"))
+    }
+}
+
+/// Whether `choices` are those `given`; where these have no columns, any columns were asked for.
+fn is_as_given(choices: &CsvChoicesOwned, given: &CsvChoicesOwned) -> bool {
+    let columns = if given.columns.is_empty() {
+        &given.columns
+    } else {
+        &choices.columns
+    };
+    CsvChoicesOwned { columns: columns.clone(), ..choices.clone() } == *given
+}
+
+/// Whether the rows, the reasons and the column of times of `preview` fit the columns of its choices.
+fn is_consistent(preview: &ImportPreviewOwned) -> bool {
+    let choices = &preview.choices;
     let columns = choices.columns.len();
     let shown = columns.min(PREVIEW_COLUMNS_MAX);
     let is_column = |at: ww_si::Index<Item, u32>| u64::from(at.get()) < columns as u64;
@@ -125,13 +137,8 @@ pub(crate) fn check_preview(preview: &ImportPreviewOwned, given: Option<&CsvChoi
         GuessOf::Unknown(_) => false,
         _ => true,
     };
-    let is_right = preview.rows.iter().all(|row| row.cells.len() == shown && row.line >= choices.first)
+    preview.rows.iter().all(|row| row.cells.len() == shown && row.line >= choices.first)
         && u64::from(preview.left_out.get()) == (columns - shown) as u64
         && preview.guesses.iter().all(|guess| is_known(guess.of))
-        && preview.times.as_ref().is_none_or(|times| is_column(times.column));
-    if is_right {
-        Ok(())
-    } else {
-        Err(nonsense("its preview contradicts itself"))
-    }
+        && preview.times.as_ref().is_none_or(|times| is_column(times.column))
 }
