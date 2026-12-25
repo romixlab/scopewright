@@ -365,6 +365,7 @@ async fn a_project_opened_during_the_copy_gets_no_clip() {
     assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
 
     bench.served.session().project().discard_and_close(&Bench::person()).await.expect("discarded");
+    bench.agent_to_front().await;
     port_and_text(&bench).await;
     let before = tapes(&bench).await;
     let answer = loop {

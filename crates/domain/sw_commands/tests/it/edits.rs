@@ -138,9 +138,11 @@ async fn a_save_keeps_the_comments_and_a_discard_drops_the_later_ones() {
         .expect("an item of before the save");
     assert!(wrong_state(&session.project().close(&cx).await), "a close waits for a save");
     session.project().discard_and_close(&cx).await.expect("discarded");
+    bench.agent_to_front().await;
     assert!(said(&bench).await.is_empty(), "the new project has none");
 
     session.open(&cx, at(&file)).await.expect("opened");
+    bench.agent_to_front().await;
     assert_eq!(said(&bench).await, [("kept".to_owned(), Bench::person_id())]);
     assert!(!session.current(&cx).await.expect("the one session").unsaved);
 }

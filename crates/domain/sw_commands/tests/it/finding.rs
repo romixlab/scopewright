@@ -146,6 +146,7 @@ async fn an_opened_project_is_found_in_as_the_one_saved() {
     drop(bench);
     let bench = Bench::on_files_at([8; 16], crate::WALL_ZERO);
     bench.served.session().open(&cx, at(&file)).await.expect("opened");
+    bench.agent_to_front().await;
     assert_eq!(listed(&bench, everything()).await.len(), 1);
     assert_eq!(tracks(&named(&bench, "pw0 received").await), [text]);
     let found = selected(&bench, &items, None, &[]).await;
