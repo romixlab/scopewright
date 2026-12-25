@@ -306,7 +306,8 @@ impl FamilyView {
                 let layer = |(at, member): (usize, &Member)| {
                     let apart = self.apart(at)?.as_ref().ok()?;
                     let source = Arc::clone(&apart.table) as Arc<dyn TableSource>;
-                    // Its rows are those of the member, so what is picked in one is picked in the other.
+                    // Its rows are those of the member, so what is picked in one is picked in the other. Its columns are
+                    // not: those picked are places in the member's table, and a plot leaves them alone.
                     let table = OpenTable::new(member.table.at.clone(), source);
                     Some(Overlay { legend: member.legend.clone(), table })
                 };

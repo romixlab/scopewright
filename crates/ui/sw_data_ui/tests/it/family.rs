@@ -1,19 +1,21 @@
 //! Tables overlaid.
 
-use crate::tiles::{shown, sweep, table};
+use crate::tiles::{at, shown, sweep, table};
 use egui::accesskit::Role;
+use egui::{Event, Modifiers, MouseWheelUnit, TouchPhase, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{
     Column, ColumnIndex, Columns, Condition, Conditions, DatasetError, HeldTable, MemoryTable, Page, RowCount, RowIndex, TableSource,
     TableState, Values,
 };
+use eventfull_dataset_view::Across;
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use sw_api::sw_api_types::DataPlaceOwned;
-use sw_data_ui::{FamilyView, OpenTable, PlotView};
+use sw_data_ui::{FamilyView, OpenTable, Picked, PlotView};
 use ww_api::prelude::MaxLen;
 
 /// The load sweep at `celsius`, its last `without` rows cut off, with `conditions` added to its own.
@@ -250,6 +252,85 @@ fn each_other_table_is_shown_as_its_difference_to_the_one_chosen() {
     click(&mut h, Role::RadioButton, "Overlay");
     assert_eq!(h.state().legends(), ["-20 °C", "9 °C", "100 °C"]);
     assert_eq!(first_curve(&h), "output voltage", "the overlay looks as it did");
+}
+
+/// What lies across.
+fn across(h: &Harness<'_, FamilyView>) -> Across {
+    h.state().plot().and_then(PlotView::spec).expect("a plot").across.clone()
+}
+
+#[test]
+fn each_mode_looks_as_it_did_also_with_another_table_first() {
+    let mut h = three();
+    let load = Across::Column("load current".to_owned());
+    click(&mut h, Role::Button, "Across: load current (A)");
+    click(&mut h, Role::Button, "Rows in order");
+    assert_eq!(across(&h), Across::Rows);
+    // the first of the legend is the table the plot is made for
+    click(&mut h, Role::CheckBox, "-20 °C");
+    assert_eq!(across(&h), Across::Rows);
+
+    click(&mut h, Role::RadioButton, "Difference");
+    assert_eq!(across(&h), load, "it has a look of its own");
+    click(&mut h, Role::RadioButton, "Overlay");
+    assert_eq!(across(&h), Across::Rows);
+
+    click(&mut h, Role::RadioButton, "Difference");
+    click(&mut h, Role::Button, "Across: load current (A)");
+    click(&mut h, Role::Button, "Rows in order");
+    choose(&mut h, "Reference", "Compare to 100 °C");
+    assert_eq!(h.state().legends(), ["9 °C"]);
+    assert_eq!(across(&h), Across::Rows);
+}
+
+#[test]
+fn a_zoom_stays_with_another_table_first_only_where_the_units_are_the_same() {
+    let made = |name: &str, celsius: f64, unit: &str| {
+        let set = Column::number("load current", unit).role(eventfull_dataset::Role::Independent);
+        let columns = Columns::new(vec![set, Column::number("loss", "W")]).expect("two columns");
+        let conditions = Conditions::new(vec![Condition::number("temperature", celsius, "°C")]).expect("a condition");
+        let cells = vec![Values::Numbers(vec![1.0, 2.0, 3.0]), Values::Numbers(vec![1.0, 4.0, 9.0])];
+        table(name, HeldTable::new(columns, conditions, cells).expect("three rows"))
+    };
+    let mut h = family(made("a", -20.0, "mA"), vec![made("b", 25.0, "A"), made("c", 85.0, "A")]);
+    let range = |h: &Harness<'_, FamilyView>| h.state().plot().and_then(PlotView::spec).expect("a plot").bottom.range;
+    zoom_across(&mut h);
+    assert!(range(&h).is_some());
+    click(&mut h, Role::CheckBox, "-20 °C");
+    assert_eq!(range(&h), None, "a range in mA is not one in A");
+
+    zoom_across(&mut h);
+    let zoomed = range(&h);
+    assert!(zoomed.is_some());
+    click(&mut h, Role::CheckBox, "25 °C");
+    assert_eq!(range(&h), zoomed);
+}
+
+/// Turns the wheel over the axis across.
+fn zoom_across(h: &mut Harness<'_, FamilyView>) {
+    let strip = h.get_by_label("Bottom axis").rect().center();
+    h.hover_at(strip);
+    h.run_steps(4);
+    h.event(Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, 120.0),
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(20);
+}
+
+#[test]
+fn a_difference_shares_the_rows_picked_in_its_table_and_leaves_the_columns() {
+    let mut h = three();
+    let mut picked = Picked::default();
+    picked.add_rows(RowIndex::new(3)..RowIndex::new(4));
+    // the loss, which stands at another place in a difference
+    picked.columns.push(ww_si::Index::new(2));
+    picked.clone().give(&h.ctx, &at("data/c"));
+    click(&mut h, Role::RadioButton, "Difference");
+    h.get_by_label("1 row picked.");
+    assert_eq!(Picked::of(&h.ctx, &at("data/c")), picked);
 }
 
 #[test]
