@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_jobs/src/offers.rs
   - crates/ui/sw_timeline_ui/src/analyse.rs
 tests:
-  - crates/domain/sw_commands/tests/it/span.rs
+  - crates/tests/sw_commands_tests/tests/it/span.rs
   - crates/ui/sw_timeline_ui/tests/it/span.rs
 ---
 
@@ -22,5 +22,5 @@ outside the span, and the relation line has a colour of its own (eventfull's TL-
   `lane.rs`). The producer's settings hold the span, so the run's record and the recipe keep it; each info names its
   span. A head names it as the ruler reads (TL-361). The selection's menu offers Analyse
   span per track it covers, off where the span holds no run of it (`sw_jobs/src/offers.rs` `span_offers`,
-  `sw_timeline_ui/src/analyse.rs` `span_actions`). Tests: `sw_commands/tests/it/span.rs`, `sw_jobs/src/heads.rs`,
+  `sw_timeline_ui/src/analyse.rs` `span_actions`). Tests: `sw_commands_tests/tests/it/span.rs`, `sw_jobs/src/heads.rs`,
   `words.rs`, `sw_timeline_ui/tests/it/span.rs` with the snapshot `span_spectrogram_hover`.

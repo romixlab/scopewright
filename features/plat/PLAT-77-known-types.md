@@ -11,7 +11,7 @@ code:
   - crates/domain/sw_reader/src/decoders.rs
   - crates/product/scopewright/src/session.rs
 tests:
-  - crates/domain/sw_commands/tests/it/defined.rs
+  - crates/tests/sw_commands_tests/tests/it/defined.rs
   - crates/product/scopewright/src/session.rs
   - crates/product/scopewright/src/decoders.rs
 related: [TL-345]

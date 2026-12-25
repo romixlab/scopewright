@@ -6,9 +6,9 @@ summary: A stream recorded twice in one session draws every recording, not only 
 code:
   - crates/domain/sw_session/src/tapes.rs
 tests:
-  - crates/domain/sw_commands/tests/it/record.rs
+  - crates/tests/sw_commands_tests/tests/it/record.rs
 ---
 
 Every recording of a stream draws (bug, fixed): a stream recorded twice in one session drew only its first recording,
 since no recording showed over its track. A stopped recording now shows over its tracks from its start to the stop
-(`sw_session/src/tapes.rs` `stop_recording`). Test: `sw_commands/tests/it/record.rs`.
+(`sw_session/src/tapes.rs` `stop_recording`). Test: `sw_commands_tests/tests/it/record.rs`.

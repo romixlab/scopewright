@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_commands/src/opening.rs
   - crates/ui/sw_session_ui/src/recover
 tests:
-  - crates/domain/sw_commands/tests/it/recover.rs
+  - crates/tests/sw_commands_tests/tests/it/recover.rs
   - crates/product/scopewright/tests/it/recover.rs
 related: [PLAT-67]
 ---
@@ -22,5 +22,5 @@ At start, `recovery::scan` removes those without tapes or user items and those l
   list; `session.discard_untitled` removes one unopened (`sw_commands/src/session.rs`, `opening.rs`).
 - The bottom bar's `session.untitled` item names how many; a click opens a popover listing each with its name,
   size and age, Open and Discard (`sw_session_ui/src/recover`).
-- Tests: `sw_commands/src/recovery.rs` (empty, old, not-a-project), `sw_commands/tests/it/recover.rs`,
+- Tests: `sw_commands/src/recovery.rs` (empty, old, not-a-project), `sw_commands_tests/tests/it/recover.rs`,
   `scopewright/tests/it/recover.rs` (kittest: opens one back from the bar).

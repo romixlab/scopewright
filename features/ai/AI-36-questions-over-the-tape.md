@@ -9,7 +9,7 @@ code:
   - crates/faces/sw_mcp/src/json_text.rs
   - crates/contracts/sw_api/guide/questions.md
 tests:
-  - crates/domain/sw_commands/tests/it/asked.rs
+  - crates/tests/sw_commands_tests/tests/it/asked.rs
   - crates/faces/sw_mcp/tests/it/questions.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
 related: [AI-31, AI-35, TL-7]

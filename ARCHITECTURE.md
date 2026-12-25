@@ -194,6 +194,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
 | [`sw_benchmarks`](crates/tests/sw_benchmarks) | tests | Benchmarks of the session's commands beside a window that draws |
+| [`sw_commands_tests`](crates/tests/sw_commands_tests) | tests | The integration tests of the command API: every area of sw_commands through its gate, against fakes, and the export program they start |
 | [`sw_fake_agent`](crates/tests/sw_fake_agent) | tests | A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |

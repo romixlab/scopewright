@@ -11,7 +11,7 @@ code:
   - crates/domain/sw_jobs/src/analysis/mod.rs
   - crates/domain/sw_jobs/src/recipes.rs
 tests:
-  - crates/domain/sw_commands/tests/it/lanes.rs
+  - crates/tests/sw_commands_tests/tests/it/lanes.rs
 related: [FILE-4]
 ---
 
@@ -27,4 +27,4 @@ span, so the gap between two files stays a gap. All parts show on one result lan
   an opened project computes the parts it lacks (`sw_jobs/src/recipes.rs`, `resume`). Contract v37.
 - The parts lie by where they are placed, then by the order they were begun, never by run id: eventfull orders
   the unsaved runs' layers so (CORE-188).
-- Tests: `sw_commands/tests/it/lanes.rs`, swept over process records so the runs' ids come in either order.
+- Tests: `sw_commands_tests/tests/it/lanes.rs`, swept over process records so the runs' ids come in either order.

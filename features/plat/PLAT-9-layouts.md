@@ -14,13 +14,13 @@ code:
   - crates/product/scopewright/src/tiler.rs
   - crates/product/scopewright/src/scene.rs
 tests:
-  - crates/domain/sw_commands/tests/it/layouts.rs
+  - crates/tests/sw_commands_tests/tests/it/layouts.rs
   - crates/domain/sw_devices/tests/it/main.rs
   - crates/product/scopewright/tests/it/layouts.rs
   - crates/product/scopewright/tests/it/windows.rs
   - crates/product/scopewright/tests/it/desks.rs
   - crates/foundation/sw_layouts/src/tiles/tests.rs
-  - crates/domain/sw_commands/tests/it/tiles.rs
+  - crates/tests/sw_commands_tests/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/tiles.rs
 ---
 
@@ -29,14 +29,14 @@ files with their widgets, saved, loaded, exported and imported through the `layo
 
 - Done: a layout keeps the roles a person named or pinned. A load takes them back; a pinned role waits for its
   device (`sw_layouts::NamedRole`, `Roles::want` in `sw_devices`, `sw_commands/src/layouts.rs`). Tests:
-  `sw_commands/tests/it/layouts.rs`, `sw_devices/tests/it/main.rs`.
+  `sw_commands_tests/tests/it/layouts.rs`, `sw_devices/tests/it/main.rs`.
 - Done: a save asks the shell's `Arranger` for its arrangement, waiting at most 2 s; a load hands the layout's
-  over (`sw_commands/src/layouts.rs`). Tests: `sw_commands/tests/it/layouts.rs`.
+  over (`sw_commands/src/layouts.rs`). Tests: `sw_commands_tests/tests/it/layouts.rs`.
 - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::on_files`). Test:
   `scopewright/tests/it/layouts.rs`.
 - Done: `layouts.widgets` lists the current layout's widgets; the app opens a tab for each one it gains, built
   from the kinds the `_ui` crates submit (`sw_panels::WidgetKind`, `sw_panels::Opener`). Tests:
-  `sw_panels/src/opener.rs`, `sw_commands/tests/it/layouts.rs`.
+  `sw_panels/src/opener.rs`, `sw_commands_tests/tests/it/layouts.rs`.
 - Done: the app's arranger keeps the projects in OS windows of their own, by saved path, with where each window
   was; a load opens each one in a window again (`scopewright/src/arrange.rs`). Test:
   `scopewright/tests/it/windows.rs`.

@@ -18,7 +18,7 @@ tests:
   - crates/domain/sw_decode/tests/it/stopped.rs
   - crates/domain/sw_link/tests/it/main.rs
   - crates/domain/sw_link/tests/it/worker.rs
-  - crates/domain/sw_commands/tests/it/decoders.rs
+  - crates/tests/sw_commands_tests/tests/it/decoders.rs
   - crates/product/sw_worker/tests/it/main.rs
   - crates/ui/sw_decode_ui/tests/it/decoders.rs
 ---

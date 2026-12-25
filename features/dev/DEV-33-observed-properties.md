@@ -11,7 +11,7 @@ code:
   - crates/ui/sw_tree_ui/src/stream.rs
 tests:
   - crates/domain/sw_devices/tests/it/streams.rs
-  - crates/domain/sw_commands/tests/it/observed.rs
+  - crates/tests/sw_commands_tests/tests/it/observed.rs
   - crates/ui/sw_tree_ui/tests/it/requests.rs
 related: [DEV-5, DEV-30, PWR-2]
 ---

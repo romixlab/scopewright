@@ -14,7 +14,7 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/warning.rs
   - crates/domain/sw_sound/tests/it/spectrogram.rs
-  - crates/domain/sw_commands/tests/it/spectrogram.rs
+  - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
 ---
 
 - Done: the job reads the samples the recording has not sealed yet, and its time steps show without a seal (eventfull's

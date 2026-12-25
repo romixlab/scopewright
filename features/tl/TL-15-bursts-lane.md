@@ -9,7 +9,7 @@ code:
   - crates/ui/sw_timeline_ui/src/bursts.rs
   - crates/domain/sw_jobs/src/describe.rs
 tests:
-  - crates/domain/sw_commands/tests/it/bursts.rs
+  - crates/tests/sw_commands_tests/tests/it/bursts.rs
   - crates/ui/sw_timeline_ui/tests/it/bursts.rs
 ---
 
@@ -22,7 +22,7 @@ burst detector (its AX-21), as an events lane under it: one span per burst with 
   opened again, and `drop_bursts` drops them (`sw_jobs/src/producer/bursts.rs`, `sw_jobs/src/bursts.rs`).
 - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
   and levels written with their unit ("250 us", "12 dB"); `session.analyses.presets` lists them, and a preset refused
-  is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
+  is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands_tests/tests/it/bursts.rs`.
 - Done: a series lane's menu offers Analyse ▸ Bursts; the bursts lane's menu ticks the ratio's on and off, the
   short and long windows, the gap and the channel, applies a preset and removes it. An entry the session would
   refuse stays, off, saying why. A burst reads as its peak in dBFS and its centroid, its tooltip every feature

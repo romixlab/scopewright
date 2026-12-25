@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_jobs/src/heads.rs
   - crates/ui/sw_timeline_ui/src/lib.rs
 tests:
-  - crates/domain/sw_commands/tests/it/spectrogram.rs
+  - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
 ---
 
@@ -23,4 +23,4 @@ most ("FFT 1024", "over -70 dBFS", "per 1 s").
   lane is eventfull's result instance (its AX-28), so each has a track of its own and its recipe brings it back on
   open (`sw_jobs/src/analysis/lane.rs`, `start`). Analyse ▸ stays on for a track that has one; the head text is
   `sw_jobs/src/heads.rs`, on the head's facts line (TL-320).
-- Tests: `sw_commands/tests/it/spectrogram.rs`, `sw_timeline_ui/tests/it/spectrogram.rs`, `sw_jobs/src/heads.rs`.
+- Tests: `sw_commands_tests/tests/it/spectrogram.rs`, `sw_timeline_ui/tests/it/spectrogram.rs`, `sw_jobs/src/heads.rs`.

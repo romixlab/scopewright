@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_areas/src/store.rs
 tests:
   - crates/product/scopewright/tests/it/lasso.rs
-  - crates/domain/sw_commands/tests/it/pictures.rs
+  - crates/tests/sw_commands_tests/tests/it/pictures.rs
 ---
 
 - The lasso of the window's tools (PLAT-79), `Ctrl+Shift+L` or the command palette draws in any OS window of the app. The

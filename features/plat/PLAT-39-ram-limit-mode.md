@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/memory.rs
   - crates/ui/sw_session_ui/src/keep/ram.rs
 tests:
-  - crates/domain/sw_commands/tests/it/memory.rs
+  - crates/tests/sw_commands_tests/tests/it/memory.rs
   - crates/product/scopewright/tests/it/keep.rs
 ---
 
@@ -22,5 +22,5 @@ forecast from the fill rate of the last half minute of a recording tells when th
 - Done: the bottom bar's readout shows how full the limit is ("RAM 45%"). An item on the bar's left says what
   happens at the limit, when it is due, or how much was dropped; its popover offers Save as and Spill to disk. A
   notice tells the forecast and the first drop (`sw_session_ui/src/keep/ram.rs`).
-- Tests: `sw_commands/tests/it/memory.rs` (both modes at the limit, a spill and save after drops, the forecast,
+- Tests: `sw_commands_tests/tests/it/memory.rs` (both modes at the limit, a spill and save after drops, the forecast,
   defaults off), `fill.rs`, `ram.rs`, `scopewright/tests/it/keep.rs`.

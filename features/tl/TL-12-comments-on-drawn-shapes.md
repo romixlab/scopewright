@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_session/src/items/mod.rs
 tests:
   - crates/ui/sw_timeline_ui/src/comments.rs
-  - crates/domain/sw_commands/tests/it/threads.rs
+  - crates/tests/sw_commands_tests/tests/it/threads.rs
 ---
 
 - `Target::Shape` of `session.threads.comment` carries the outline, a piece per lane with its time and values.

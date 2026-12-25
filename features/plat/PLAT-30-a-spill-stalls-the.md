@@ -6,7 +6,7 @@ summary: A spill to the untitled folder held the project's lock while writing, s
 code:
   - crates/domain/sw_commands/src/spilling.rs
 tests:
-  - crates/domain/sw_commands/tests/it/spilling.rs
+  - crates/tests/sw_commands_tests/tests/it/spilling.rs
   - crates/product/scopewright/tests/it/keep.rs
 ---
 
@@ -14,4 +14,4 @@ A spill to the untitled folder wrote the store with the project's lock held, and
 (`session.current`) waited on that lock, so frames stopped until the spill ended.
 
 - Done: the spill copies on a task of its own and takes the project's lock only to pick its folder and to settle
-  there (`sw_commands/src/spilling.rs`). Tests: `sw_commands/tests/it/spilling.rs`, `scopewright/tests/it/keep.rs`.
+  there (`sw_commands/src/spilling.rs`). Tests: `sw_commands_tests/tests/it/spilling.rs`, `scopewright/tests/it/keep.rs`.

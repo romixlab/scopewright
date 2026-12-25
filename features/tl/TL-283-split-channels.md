@@ -10,8 +10,8 @@ code:
   - crates/ui/sw_timeline_ui/src/operators.rs
 tests:
   - crates/domain/sw_jobs/src/operator.rs
-  - crates/domain/sw_commands/tests/it/split.rs
-  - crates/domain/sw_commands/tests/it/sound_card.rs
+  - crates/tests/sw_commands_tests/tests/it/split.rs
+  - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/split.rs
 ---
 

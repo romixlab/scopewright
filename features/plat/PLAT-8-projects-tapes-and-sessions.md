@@ -54,7 +54,7 @@ code:
   - crates/domain/sw_session/src/compare.rs
   - crates/ui/sw_timeline_ui/src/compared.rs
 tests:
-  - crates/domain/sw_commands/tests/it/quitting.rs
+  - crates/tests/sw_commands_tests/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/quit_ask.rs
   - crates/product/scopewright/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/stop.rs
@@ -63,16 +63,16 @@ tests:
   - crates/product/scopewright/tests/it/opens_still.rs
   - crates/product/scopewright/tests/it/windows.rs
   - crates/product/scopewright/tests/it/apart.rs
-  - crates/domain/sw_commands/tests/it/windows.rs
-  - crates/domain/sw_commands/tests/it/sessions.rs
-  - crates/domain/sw_commands/tests/it/layouts.rs
+  - crates/tests/sw_commands_tests/tests/it/windows.rs
+  - crates/tests/sw_commands_tests/tests/it/sessions.rs
+  - crates/tests/sw_commands_tests/tests/it/layouts.rs
   - crates/product/scopewright/tests/it/project_layout.rs
   - crates/product/scopewright/tests/it/desks.rs
-  - crates/domain/sw_commands/tests/it/project.rs
+  - crates/tests/sw_commands_tests/tests/it/project.rs
   - crates/product/scopewright/tests/it/layouts.rs
   - crates/ui/sw_timeline_ui/tests/it/main.rs
   - crates/ui/sw_timeline_ui/tests/it/lane_order.rs
-  - crates/domain/sw_commands/tests/it/compare.rs
+  - crates/tests/sw_commands_tests/tests/it/compare.rs
 related: [PLAT-73, PLAT-39, PLAT-46, PLAT-67, FILE-12, PLAT-32, TL-11, PLAT-26, PLAT-27, PLAT-28]
 ---
 
@@ -161,7 +161,7 @@ time or by a marker (`sw_session`).
   (`Commands::window`, up to `WINDOWS_MAX`), so its panels draw its session while the main window shows another
   (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
   (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
-  `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
+  `scopewright/tests/it/windows.rs`, `sw_commands_tests/tests/it/windows.rs`.
 - Done: on Wayland each OS window, a project's or a popped-out tile's, runs on a thread of its own with an egui context
   of its own (vhrd_egui PLT-25, WID-24), so a slow or hidden one holds no other up. X11, Windows, macOS and the web draw
   all windows on one thread. What the windows show alike is one object (`sw_across`): the linked view,
@@ -192,7 +192,7 @@ time or by a marker (`sw_session`).
   new session's default is picked among the colours the sessions open hold the fewest, lowest index first
   (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's
   menu change it; the colour bands the tab, with a menu entry per colour (`sw_session_ui/src/tabs/`). Tests:
-  `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`, `sw_commands/tests/it/sessions.rs`.
+  `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`, `sw_commands_tests/tests/it/sessions.rs`.
 - Done: through eventfull's project colours (TRK-22), the colour bands a comparison's lane heads and source
   badges too, read by `Commands::project_colour` across the open sessions (`sw_commands/src/colour.rs`,
   `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
@@ -231,12 +231,12 @@ time or by a marker (`sw_session`).
   (`arrange::of_this_version`).
 - Done: an opened project is laid out as it was saved, in the main window or its own; other projects' tiles stay. The
   main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
-  `scopewright/src/app/opened.rs`). Tests: `sw_commands/tests/it/layouts.rs`,
+  `scopewright/src/app/opened.rs`). Tests: `sw_commands_tests/tests/it/layouts.rs`,
   `scopewright/tests/it/project_layout.rs` and `desks.rs`, on projects 0.35.0 wrote (`tests/fixtures/`).
 - Done: a project keeps its timeline's layout as a user item: the lanes' order, groups and sizes as the person left
   them (`sw_items::timeline`, eventfull TL-18). `session.set_layout` puts it once a change settles; a timeline nobody
   changed keeps none, and such a change alone does not mark the project unsaved.
-- Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
+- Tests: `sw_commands_tests/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
   `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
   and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
 - Missing: the end of a Windows session, which still leaves the files as after a crash: its messages need a window hook

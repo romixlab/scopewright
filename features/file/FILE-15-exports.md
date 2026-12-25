@@ -21,9 +21,9 @@ code:
   - crates/ui/sw_timeline_ui/src/spectrum/export.rs
 tests:
   - crates/domain/sw_export/tests/it/main.rs
-  - crates/domain/sw_commands/tests/it/exports.rs
-  - crates/domain/sw_commands/tests/it/exports_spectrogram.rs
-  - crates/domain/sw_commands/tests/it/export_modules.rs
+  - crates/tests/sw_commands_tests/tests/it/exports.rs
+  - crates/tests/sw_commands_tests/tests/it/exports_spectrogram.rs
+  - crates/tests/sw_commands_tests/tests/it/export_modules.rs
   - crates/domain/sw_tree/tests/it/form.rs
   - crates/product/scopewright/tests/it/export_modules.rs
   - crates/ui/sw_export_ui/src/settings/tests.rs

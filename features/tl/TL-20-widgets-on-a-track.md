@@ -8,7 +8,7 @@ code:
   - crates/foundation/sw_layouts/src/layout.rs
   - crates/domain/sw_commands/src/layouts.rs
 tests:
-  - crates/domain/sw_commands/tests/it/layouts.rs
+  - crates/tests/sw_commands_tests/tests/it/layouts.rs
 related: [TL-18, TL-19]
 ---
 
@@ -18,4 +18,4 @@ the histogram of an events track (TL-18, TL-19).
 - Done: `layouts.open_widget` takes a `WidgetSource`, a device's source or a track; a layout file keeps the track by
   its run and id, and one written before reads as before (`sw_api_types/src/view.rs`, `sw_layouts/src/layout.rs`,
   `sw_commands/src/layouts.rs`). A widget kind takes either (`sw_panels::WidgetKind`, `device_source`). Tests:
-  `sw_layouts/src/layout.rs`, `sw_commands/tests/it/layouts.rs`.
+  `sw_layouts/src/layout.rs`, `sw_commands_tests/tests/it/layouts.rs`.

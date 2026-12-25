@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_commands/src/hub.rs
   - crates/ui/sw_tree_ui/src/panel.rs
 tests:
-  - crates/domain/sw_commands/tests/it/changes.rs
+  - crates/tests/sw_commands_tests/tests/it/changes.rs
   - crates/ui/sw_tree_ui/tests/it/tree.rs
   - crates/product/scopewright/tests/it/devices.rs
 ---
@@ -20,4 +20,4 @@ ROLE, waiting" and opens the device by itself once it is connected.
   (`sw_commands/src/hub.rs`).
 - A device that goes ends its watches; its open places stay for its return, forgotten only for another API
   (`sw_tree_ui/src/panel.rs`).
-- Tests: `sw_commands/tests/it/changes.rs`, `sw_tree_ui/tests/it/tree.rs`, `scopewright/tests/it/devices.rs`.
+- Tests: `sw_commands_tests/tests/it/changes.rs`, `sw_tree_ui/tests/it/tree.rs`, `scopewright/tests/it/devices.rs`.

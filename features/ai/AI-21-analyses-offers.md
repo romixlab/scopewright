@@ -8,7 +8,7 @@ code:
   - crates/contracts/sw_session_api/src/analyses.rs
   - crates/domain/sw_commands/src/session/analyses.rs
 tests:
-  - crates/domain/sw_commands/tests/it/analyses.rs
+  - crates/tests/sw_commands_tests/tests/it/analyses.rs
 related: [AI-22]
 ---
 
@@ -19,5 +19,5 @@ it holds a result, and Analyse ▸ Spectrogram, Bursts, Table and Histogram wher
   (`sw_jobs/src/offers.rs`, `bursts.rs`, `rate.rs`, `spectrogram.rs`); the panel and the command both call it.
 - Done: the wire type `AnalysisOffer` and the command sit in `sw_session_api/src/analyses.rs` and
   `sw_commands/src/session/analyses.rs`; `capture.analyses` moved there (AI-22).
-- Test: `sw_commands/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
+- Test: `sw_commands_tests/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
   the lane menu.

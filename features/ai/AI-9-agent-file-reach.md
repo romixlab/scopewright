@@ -34,5 +34,5 @@ of this PC reaches (`sw_settings/src/agents.rs`); one on another PC, and its scr
   not open for an agent. The untitled projects stay out of an agent's reach whatever the settings: they hold other
   sessions' unsaved data (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
 - Tests: `sw_actors/src/paths.rs`, `sw_settings/src/lib.rs`,
-  `sw_commands/tests/it/{project,sound,layouts,files}.rs`,
-  `sw_commands/tests/it/export_modules/named.rs`.
+  `sw_commands_tests/tests/it/{project,sound,layouts,files}.rs`,
+  `sw_commands_tests/tests/it/export_modules/named.rs`.

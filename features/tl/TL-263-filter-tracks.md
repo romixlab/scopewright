@@ -8,8 +8,8 @@ code:
   - crates/domain/sw_jobs/src/follow.rs
   - crates/ui/sw_timeline_ui/src/analyse.rs
 tests:
-  - crates/domain/sw_commands/tests/it/filter.rs
-  - crates/domain/sw_commands/tests/it/made/fields.rs
+  - crates/tests/sw_commands_tests/tests/it/filter.rs
+  - crates/tests/sw_commands_tests/tests/it/made/fields.rs
 ---
 
 A child events track of the events whose field passes a filter, such as CAN frames of an ID range, as a lane under its
@@ -24,5 +24,5 @@ source.
 - Done: an events lane's menu shows Analyse ▸ Filter, off, saying that the command sets field and range; the filter
   lane's menu says what it passes, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
 - Done: the field takes the name `capture.items` shows, as well as its path; `capture.fields` lists the fields
-  a track has, and a refusal names them (`sw_commands/tests/it/made/fields.rs`).
-- Tests: `sw_commands/tests/it/filter.rs`.
+  a track has, and a refusal names them (`sw_commands_tests/tests/it/made/fields.rs`).
+- Tests: `sw_commands_tests/tests/it/filter.rs`.

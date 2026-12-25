@@ -14,8 +14,8 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/xy.rs
   - crates/ui/sw_timeline_ui/tests/it/live.rs
-  - crates/domain/sw_commands/tests/it/analyses.rs
-  - crates/domain/sw_commands/tests/it/xy.rs
+  - crates/tests/sw_commands_tests/tests/it/analyses.rs
+  - crates/tests/sw_commands_tests/tests/it/xy.rs
 ---
 
 A widget beside the timeline that draws two series channels as x and y, on eventfull's `XyView`, linked to the timeline's
@@ -51,4 +51,4 @@ cursor and selection; opened and closed by command.
 - Missing: two values of a device, such as two channels of its converter: they are recorded as events, and the view reads
   series alone.
 - Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor, the look comes back, commands
-  change it), `src/xy_look.rs` (what is saved), `sw_commands/tests/it/xy.rs`, `analyses.rs` and `layouts.rs`.
+  change it), `src/xy_look.rs` (what is saved), `sw_commands_tests/tests/it/xy.rs`, `analyses.rs` and `layouts.rs`.

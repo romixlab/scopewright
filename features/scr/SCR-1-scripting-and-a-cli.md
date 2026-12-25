@@ -25,14 +25,14 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/files.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_script_rhai/tests/it/ends.rs
-  - crates/domain/sw_commands/tests/it/script_ends.rs
-  - crates/domain/sw_commands/tests/it/made/mod.rs
-  - crates/domain/sw_commands/tests/it/made/lanes.rs
-  - crates/domain/sw_commands/tests/it/made/samples.rs
-  - crates/domain/sw_commands/tests/it/made/fields.rs
+  - crates/tests/sw_commands_tests/tests/it/script_ends.rs
+  - crates/tests/sw_commands_tests/tests/it/made/mod.rs
+  - crates/tests/sw_commands_tests/tests/it/made/lanes.rs
+  - crates/tests/sw_commands_tests/tests/it/made/samples.rs
+  - crates/tests/sw_commands_tests/tests/it/made/fields.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
-  - crates/domain/sw_commands/tests/it/save_span.rs
-  - crates/domain/sw_commands/tests/it/wait_item.rs
+  - crates/tests/sw_commands_tests/tests/it/save_span.rs
+  - crates/tests/sw_commands_tests/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
   - crates/ui/sw_script_ui/tests/it/keeps.rs
   - crates/ui/sw_script_ui/tests/it/manages.rs

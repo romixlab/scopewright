@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_session/src/why.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/not_recording.rs
-  - crates/domain/sw_commands/tests/it/memory.rs
+  - crates/tests/sw_commands_tests/tests/it/memory.rs
 ---
 
 Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits:

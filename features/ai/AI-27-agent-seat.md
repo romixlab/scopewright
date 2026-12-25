@@ -16,7 +16,7 @@ tests:
   - crates/faces/sw_serve/tests/it/bridge.rs
   - crates/tests/sw_fake_agent/tests/it/binding.rs
   - crates/faces/sw_mcp/tests/it/opening.rs
-  - crates/domain/sw_commands/tests/it/agents.rs
+  - crates/tests/sw_commands_tests/tests/it/agents.rs
 ---
 
 - `SCOPEWRIGHT_WINDOW` and `SCOPEWRIGHT_TILE` reach `scopewright mcp` through the agent's environment. The token is 128

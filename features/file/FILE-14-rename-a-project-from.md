@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_commands/src/renaming.rs
   - crates/ui/sw_session_ui/src/tabs
 tests:
-  - crates/domain/sw_commands/tests/it/rename.rs
+  - crates/tests/sw_commands_tests/tests/it/rename.rs
   - crates/product/scopewright/tests/it/projects.rs
 ---
 
@@ -16,4 +16,4 @@ a path separator, the project is read-only, a comparison, or open in another ses
 
 - Done: `session.project.rename` (`sw_session_api`, `sw_commands/src/renaming.rs`); the tab's `renamable` edit
   (vhrd_egui CHR-59, `sw_session_ui/src/tabs/`); `Timeline` title follows `session_name`. Tests:
-  `sw_commands/tests/it/rename.rs`, `scopewright/tests/it/projects.rs`.
+  `sw_commands_tests/tests/it/rename.rs`, `scopewright/tests/it/projects.rs`.
