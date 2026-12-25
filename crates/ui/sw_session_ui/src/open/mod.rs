@@ -167,15 +167,6 @@ pub trait Picker: Send + Sync {
         self.save(suggested)
     }
 
-    /// Shows `folder` in the system's file manager; nothing where there is none.
-    ///
-    /// # Errors
-    ///
-    /// When the file manager does not start.
-    fn show_folder(&self, _folder: &std::path::Path) -> std::io::Result<()> {
-        Ok(())
-    }
-
     /// How a save reaches the person's files: where it is a download there is no dialog, and [Self::save] is not asked.
     fn saves(&self) -> Saves {
         Saves::Disk

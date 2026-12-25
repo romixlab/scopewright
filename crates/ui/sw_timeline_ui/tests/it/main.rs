@@ -29,6 +29,7 @@ mod recompute;
 mod record;
 mod respan;
 mod runs;
+mod selected;
 mod session;
 mod shown;
 mod sound;
@@ -44,6 +45,7 @@ mod two_timelines;
 mod uart;
 mod views;
 mod warning;
+mod window_tools;
 mod xy;
 
 use egui::vec2;

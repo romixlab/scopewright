@@ -7,10 +7,3 @@
 pub mod comment;
 pub mod menu;
 pub mod tools;
-
-// what the menu's and the comment's drawing take (PLAT-79, TL-364)
-use egui as _;
-use sw_api as _;
-use sw_commands as _;
-use sw_panels as _;
-use ve_theme as _;

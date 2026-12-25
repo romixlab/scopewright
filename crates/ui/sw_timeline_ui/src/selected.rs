@@ -5,7 +5,7 @@
 use crate::ask::{grabbed, hand, handed, own_lanes, shown_of, tell};
 use crate::drawn::Drawn;
 use crate::spans::session_span;
-use egui::{Key, Modifiers, Pos2, Rect, Ui};
+use egui::{Pos2, Rect, Ui};
 use eventfull_timeline::widget::{LaneAction, PathOver, Timeline};
 use eventfull_view::shape::{Shape, ShapeKind};
 use eventfull_view::{Orientation, Selection, ViewState, Viewport, Window};

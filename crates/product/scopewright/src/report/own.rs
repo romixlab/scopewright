@@ -1,6 +1,5 @@
 //! The report the person writes, alone or over an agent's draft: what stands in it, and its areas.
 
-use sw_api::sw_api_types::ww_si::{Index, units::Entry};
 use sw_api::sw_report_api::{DraftId, REPORT_AREAS_MAX};
 use sw_commands::{AreaHold, AreaKept, ReportFilled};
 use sw_report::{CONTEXT, LOG, NameError, Names, VALUES};
@@ -111,7 +110,7 @@ impl Own {
                 }
                 continue;
             };
-            self.draft.set_picture(at.id(PICTURE), at.title("Picture"), switches());
+            self.draft.set_picture(&at.id(PICTURE), at.title("Picture"), switches());
             self.set_texts(&at, area.kept());
         }
         self.areas = areas;
@@ -163,28 +162,28 @@ impl Own {
     }
 }
 
-/// Which of the areas a part is of.
-struct Place(Index<Entry, usize>);
+/// What tells the parts of one area from those of the others: nothing for the first area.
+struct Place {
+    id: String,
+    title: String,
+}
 
 impl Place {
     fn new(index: usize) -> Self {
-        Self(Index::new(index))
+        match index {
+            0 => Self { id: String::new(), title: String::new() },
+            index => Self { id: format!("-{}", index + 1), title: format!(" {}", index + 1) },
+        }
     }
 
     /// The id of its part `id`: `picture`, then `picture-2`.
     fn id(&self, id: &str) -> String {
-        match self.0.get() {
-            0 => id.to_owned(),
-            index => format!("{id}-{}", index + 1),
-        }
+        format!("{id}{}", self.id)
     }
 
     /// The title of a part: `Picture`, then `Picture 2`.
     fn title(&self, title: &str) -> String {
-        match self.0.get() {
-            0 => title.to_owned(),
-            index => format!("{title} {}", index + 1),
-        }
+        format!("{title}{}", self.title)
     }
 }
 

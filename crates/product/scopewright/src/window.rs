@@ -34,6 +34,8 @@ use crate::starts::Starts;
 const TIMELINE_READOUT: &str = "timeline.readout";
 /// The bottom bar's slot of the only timeline's selection tools and width (TL-233).
 const TIMELINE_TOOLS: &str = "timeline.tools";
+/// The bottom bar's slot of the window's drawing tools.
+const WINDOW_TOOLS: &str = "window.tools";
 
 /// The widget a page always holds ([Page::is_anchored]).
 pub(crate) struct Anchor {
@@ -404,11 +406,13 @@ impl Window {
                 self.record_at(ctx, None);
                 continue;
             }
-            if fired.id == edit::LASSO {
-                if let Err(why) = sw_areas_ui::tools::take_last(ctx) {
-                    sw_panels::notice::raise(ctx, "The tool cannot be used", why);
+            match sw_areas_ui::tools::fire(ctx, fired.id, sw_timeline_ui::has_timeline(ctx)) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(why) => {
+                    sw_panels::notice::raise(ctx, "The tool was not taken", why);
+                    continue;
                 }
-                continue;
             }
             if fired.id == edit::REPORT {
                 crate::report::open(ctx, None);
@@ -509,6 +513,7 @@ impl Window {
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
+        sw_areas_ui::tools::tell(ui.ctx(), self.shell.actions_mut(), sw_timeline_ui::has_timeline(ui.ctx()));
         let ctx = ui.ctx().clone();
         let slots = Slots::new()
             .documents(self.tabs.strip(ui))
@@ -620,14 +625,16 @@ fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, 
     }
 }
 
-/// `slots` with the readout bar of the window's only timeline (TL-233): its cursor readout on the bottom
-/// bar's left after the transport, its selection tools and width first on the right; `slots` as they are while the window shows
-/// none or several.
+/// Puts the window's drawing tools at the right of the bottom bar, on every page (PLAT-79), and beside them the parts of the
+/// only timeline shown, `bar`: its selection's chip and width, its readout at the left.
 fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, ctx: &egui::Context) -> Slots<'a> {
+    let tools = sw_timeline_ui::window_tools(ctx);
+    let item = Item::slot(WINDOW_TOOLS, "Drawing tools", tools.width(ctx)).flush();
+    let slots = slots.bottom_right(item).bottom_content(WINDOW_TOOLS, move |ui| tools.ui(ui));
     let Some(bar) = bar else { return slots };
-    let tools = bar.clone();
-    let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx)).flush();
-    let slots = slots.bottom_right(item).bottom_content(TIMELINE_TOOLS, move |ui| tools.tools_ui(ui));
+    let selection = bar.clone();
+    let item = Item::slot(TIMELINE_TOOLS, "Timeline selection", bar.tools_width(ctx)).flush();
+    let slots = slots.bottom_right(item).bottom_content(TIMELINE_TOOLS, move |ui| selection.tools_ui(ui));
     match bar.readout_width(ctx) {
         Some(width) => slots
             .bottom_left(Item::slot(TIMELINE_READOUT, "Timeline readout", width))

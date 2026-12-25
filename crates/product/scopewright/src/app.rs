@@ -88,6 +88,7 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
         .over_windows(crate::areas::over_tiles)
         .actions(pages::actions())
         .actions([crate::record::action()])
+        .actions(sw_areas_ui::tools::actions())
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
@@ -199,16 +200,18 @@ impl App {
         layered: Layered,
         data: Option<PathBuf>,
     ) -> std::io::Result<Self> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let reports = data.clone().map(|data| sw_paths::Folders::under(data).reports());
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(data, limits, layered.settings().session.threads, calls)?;
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
-        let reports = data.clone().map(|data| sw_paths::Folders::under(data).reports());
         let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(folder) = reports {
-            app.use_report_folder(folder);
+            app.use_report_folder(folder, sw_commands::show_folder);
         }
         if let Some(error) = no_project {
             app.warn(error);

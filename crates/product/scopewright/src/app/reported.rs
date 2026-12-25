@@ -3,7 +3,7 @@
 use super::App;
 use crate::report::{ReportFacts, With};
 use eframe::egui;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl App {
     /// Reads what each report says of the app and this PC from `facts`, such as a test's.
@@ -11,9 +11,9 @@ impl App {
         self.reports.use_facts(facts);
     }
 
-    /// Keeps the file of each public issue in `folder`, for the person to drop into it.
-    pub fn use_report_folder(&mut self, folder: PathBuf) {
-        self.reports.use_folder(folder);
+    /// Keeps the file of each public issue in `folder`, for the person to drop into it; `show` shows them the folder.
+    pub fn use_report_folder(&mut self, folder: PathBuf, show: impl Fn(&Path) -> std::io::Result<()> + 'static) {
+        self.reports.use_folder(folder, show);
     }
 
     /// Opens `path` as a drop on the window does: a project, a sound file, or a saved bug report to look at.

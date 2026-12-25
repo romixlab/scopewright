@@ -258,6 +258,11 @@ impl ProjectWindow {
         self.session
     }
 
+    /// The commands of its connection.
+    pub(crate) fn commands(&self) -> &Commands {
+        &self.commands
+    }
+
     /// Whether the window shows session `id`, or opened its project and reads it now.
     pub(crate) fn shows(&self, id: SessionId) -> bool {
         // Until its caller joined the session it was made for, the window is bound to another.

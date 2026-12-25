@@ -37,10 +37,6 @@ impl Picker for Dialog {
             Ok(save(dialog, &suggested).await)
         })
     }
-
-    fn show_folder(&self, folder: &Path) -> std::io::Result<()> {
-        sw_commands::show_folder(folder)
-    }
 }
 
 /// The file the person picks in `dialog`, which opens on `suggested`.

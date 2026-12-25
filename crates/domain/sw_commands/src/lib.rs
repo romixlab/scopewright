@@ -151,6 +151,7 @@ pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
+pub use threads_area::{AreaPixels, AreaShown};
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;

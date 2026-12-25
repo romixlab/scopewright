@@ -123,7 +123,11 @@ impl Commands {
     }
 
     /// Puts `what` of the project of `session` with a link to it on the prompt of the agent in `tile`; the link's number.
-    pub(crate) fn hand_to(&self, session: SessionId, tile: TileId, what: HandOver) -> Result<LinkId, HandOverError> {
+    ///
+    /// # Errors
+    ///
+    /// When the agent ended, or its project is another one.
+    pub fn hand_to(&self, session: SessionId, tile: TileId, what: HandOver) -> Result<LinkId, HandOverError> {
         let seat = self.agents().seats().into_iter().find(|seat| seat.tile == tile);
         let seat = seat.ok_or(HandOverError::Tell(TellError::Ended))?;
         if seat.preset == Preset::Shell {

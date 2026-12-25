@@ -28,10 +28,7 @@ pub(crate) fn run(analyses: Option<&mut Analyses>, (ctx, commands): (&egui::Cont
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
-        match ask::chosen(commands, (id, *range), &drawn.timeline) {
-            Some(asked) => ask::tell(ctx, asked),
-            None => analyses.analyse_span(id, *range, store),
-        }
+        analyses.analyse_span(id, *range, store);
     }
     // The store says nothing to the panel while a spectrogram grows.
     if analyses.computing() {

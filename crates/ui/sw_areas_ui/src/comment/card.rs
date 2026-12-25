@@ -7,7 +7,7 @@
 use egui::{ColorImage, CursorIcon, Image, Label, RichText, ScrollArea, Sense, TextureHandle, TextureOptions, Ui, Vec2, vec2};
 use sw_api_types::{EntryRef, SessionId, is_hidden};
 use sw_commands::{AreaPixels, AreaShown, Commands};
-use sw_items::area_note::AreaNoteOwned;
+use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_panels::{Api, Failed, Started};
 use ve_theme::{ActionButton, Tip, UiExt as _};
 

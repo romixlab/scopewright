@@ -2,7 +2,6 @@
 //! the person chose is done with it. There is one selection over all windows. What took it, such as a comment, a report,
 //! an agent's link or a wait, holds the area itself.
 
-use std::sync::Arc;
 
 use eframe::egui;
 use egui::{ColorImage, Context, Id, Rect};
@@ -10,9 +9,9 @@ use im_promise::{Failure, Promise, Runtime};
 use sw_across::WindowId;
 use sw_agent::TileId;
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_picture_api::{PictureError, PictureOwned};
+use sw_api::sw_picture_api::PictureError;
 use sw_areas_ui::menu::{Choice, Offer};
-use sw_commands::{AreaHold, Commands, PICTURE_TASK};
+use sw_commands::{AreaHold, AreaPictures, Commands, PICTURE_TASK};
 use sw_timeline_ui::{AreaWanted, HostOffer};
 use ve_picture::Outline;
 
@@ -63,9 +62,9 @@ pub(crate) struct Commented {
 /// The picture of a drawing.
 enum Photo {
     /// It is on its way.
-    Coming(Promise<PictureOwned, String>),
+    Coming(Promise<AreaPictures, String>),
     /// It is there; what the widgets tell is still to come.
-    Taken(PictureOwned),
+    Taken(AreaPictures),
     /// The area is kept.
     Kept(AreaHold),
     /// There is none, and why.
@@ -400,7 +399,7 @@ impl Selection {
             && let Some(taken) = coming.take()
         {
             self.photo = match taken {
-                Ok(picture) => Photo::Taken(picture),
+                Ok(pictures) => Photo::Taken(pictures),
                 Err(why) => Photo::Failed(text(why)),
             };
         }
@@ -409,15 +408,15 @@ impl Selection {
     /// Keeps the area with its picture and with what lay `under` it.
     fn keep(&mut self, commands: &Commands, under: Under) {
         let photo = core::mem::replace(&mut self.photo, Photo::Failed(String::new()));
-        let Photo::Taken(picture) = photo else {
+        let Photo::Taken(pictures) = photo else {
             self.photo = photo;
             return;
         };
         if let Some(head) = head_of(&under) {
             self.head = head;
         }
-        let area = area_of(&self.spot.outline, Some(self.session), (&picture.about, under));
-        self.photo = Photo::Kept(commands.keep_area(area, Arc::new(picture)));
+        let area = area_of(&self.spot.outline, Some(self.session), (&pictures.shown.about, under));
+        self.photo = Photo::Kept(commands.keep_area(area, pictures));
     }
 }
 

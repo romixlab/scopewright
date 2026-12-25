@@ -15,7 +15,7 @@ mod own;
 
 use eframe::egui;
 use egui::{Align, CentralPanel, Context, Frame, Layout, Ui, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_across::Across;
 use sw_api::sw_report_api::{DraftOutcome, ReportError};
@@ -92,12 +92,18 @@ pub(crate) struct With<'a> {
     pub(crate) picker: Option<Arc<dyn Picker>>,
 }
 
+/// The folder the files of issues go to, and what shows it to the person.
+pub(super) struct Folder {
+    pub(super) path: PathBuf,
+    pub(super) show: Box<dyn Fn(&Path) -> std::io::Result<()>>,
+}
+
 /// The app's end of the reports.
 pub(crate) struct Reports {
     inbox: Inbox,
     facts: Box<dyn Fn() -> ReportFacts>,
     /// Where the file of an issue goes; none without a data folder.
-    folder: Option<PathBuf>,
+    folder: Option<Folder>,
     shown: Option<Shown>,
     /// What the person wrote and closed without a way out.
     put_away: Option<Box<Own>>,
@@ -135,9 +141,9 @@ impl Reports {
         self.facts = Box::new(facts);
     }
 
-    /// Keeps the file of an issue in `folder`.
-    pub(crate) fn use_folder(&mut self, folder: PathBuf) {
-        self.folder = Some(folder);
+    /// Keeps the file of an issue in the folder `path`, which `show` shows the person then.
+    pub(crate) fn use_folder(&mut self, path: PathBuf, show: impl Fn(&Path) -> std::io::Result<()> + 'static) {
+        self.folder = Some(Folder { path, show: Box::new(show) });
     }
 
     /// Takes what was asked and what is done, and draws the window while a report is open. Called at the end of the main
@@ -200,8 +206,7 @@ impl Reports {
         let now = match asked {
             ReportAsked::Fill(filled) => self.fill(*filled),
             ReportAsked::Set { part, on } => match &mut self.shown {
-                Some(Shown::Own(own)) if own.draft.switch(&part, on) => Ok(ReportAnswer::Done),
-                Some(Shown::Own(_)) => Err(ReportError::UnknownPart),
+                Some(Shown::Own(own)) => own.draft.switch(&part, on).then_some(ReportAnswer::Done).ok_or(ReportError::UnknownPart),
                 Some(Shown::Saved(..)) | None => Err(ReportError::NoneOpen),
             },
             ReportAsked::Save(path) => return self.leave((Way::Save, Some(path.into())), Some(answer), with),

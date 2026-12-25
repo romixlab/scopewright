@@ -232,6 +232,8 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 close_fds = { version = "0.3.2", default-features = false }
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
+# a picture's head and pixels, for a comment on an area (TL-364)
+png = { version = "0.18", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
 # The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
 job-limits = { version = "=0.1.0", default-features = false }

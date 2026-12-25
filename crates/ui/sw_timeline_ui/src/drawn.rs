@@ -212,6 +212,9 @@ impl Drawn {
         } else {
             commands.session_name()
         };
+        let rect = ui.available_rect_before_wrap();
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::selected::prepare(ui, commands, self);
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,
@@ -219,9 +222,6 @@ impl Drawn {
             run: self.run(now),
             narrow_ruler: NarrowRuler::AsSet,
         };
-        let rect = ui.available_rect_before_wrap();
-        #[cfg(not(target_arch = "wasm32"))]
-        crate::selected::prepare(ui, commands, self);
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
         let mut switched = None;
         let mut named = |track: LaneTrack, ui: &mut egui::Ui| {

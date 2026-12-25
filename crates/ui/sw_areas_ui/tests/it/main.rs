@@ -1,6 +1,7 @@
 //! The tools of a window and the menu beside a drawing, headless through `egui_kittest`: widgets found by their label, keys
 //! and pointer as a person's.
 
+mod comment;
 mod menu;
 mod tools;
 

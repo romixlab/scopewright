@@ -112,11 +112,15 @@ impl Bench {
     /// Comments on `target` as the window does.
     fn comment(&self, target: TargetOwned) -> EntryRef {
         let caller = self.commands.caller();
-        let call = caller
-            .session()
-            .threads()
-            .comment(&caller.cx(), cut_list([target]), cut_text("a spike"), cut_list([]));
-        block_on(call).expect("put")
+        let put = async {
+            let cx = caller.cx();
+            caller
+                .session()
+                .threads()
+                .comment(&cx, cut_list([target]), cut_text("a spike"), cut_list([]))
+                .await
+        };
+        block_on(put).expect("put")
     }
 
     /// The composer on `area` in a window of its own.

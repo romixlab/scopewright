@@ -89,6 +89,9 @@ ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
 
+# the size of an area's picture and its outline in it (TL-364)
+png = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's take: its run read back for its span (DEV-19)
 eventfull_audio_record = { workspace = true }

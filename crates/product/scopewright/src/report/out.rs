@@ -52,25 +52,25 @@ enum Doing {
 impl Reports {
     /// The ways out there are now.
     pub(super) fn ways(&self, with: &With<'_>) -> Ways {
-        let because = |why: &str| Err(Off::Because(why.to_owned()));
+        let because = |why: &str| Off::Because(why.to_owned());
         if cfg!(target_arch = "wasm32") {
             let why = "a browser page saves no report yet. Use the app on a PC";
             return Ways {
-                issue: because(why),
+                issue: Err(because(why)),
                 private: Err(Off::NoInbox),
-                file: because(why),
+                file: Err(because(why)),
             };
         }
         Ways {
             issue: match self.folder {
                 Some(_) => Ok(REPOSITORY.to_owned()),
-                None => because("this run has no data folder to keep the file in. Save it as a file"),
+                None => Err(because("this run has no data folder to keep the file in. Save it as a file")),
             },
             // going live needs the inbox and the person's own yes (PLAT-80)
             private: Err(Off::NoInbox),
             file: match with.picker {
                 Some(_) => Ok(()),
-                None => because("this build has no dialog that asks for a file"),
+                None => Err(because("this build has no dialog that asks for a file")),
             },
         }
     }
@@ -93,7 +93,7 @@ impl Reports {
             }
             #[cfg(not(target_arch = "wasm32"))]
             (Request::Issue { report, address }, true) => {
-                let saved = write(report, (None, self.folder.clone()), with);
+                let saved = write(report, (None, self.folder.as_ref().map(|folder| folder.path.clone())), with);
                 let doing = Doing::Save { saved, of, issue: Some(address) };
                 return self.works.push(Work { doing, heard });
             }
@@ -184,8 +184,8 @@ impl Reports {
         let outcome = match issue {
             None => DraftOutcome::Saved,
             Some(address) => {
-                if let (Some(picker), Some(folder)) = (&with.picker, path.parent())
-                    && let Err(why) = picker.show_folder(folder)
+                if let Some(folder) = &self.folder
+                    && let Err(why) = (folder.show)(&folder.path)
                 {
                     notices.push(Notice::new(Tone::Warn, format!("The folder of the report did not open: {why}")));
                 }
