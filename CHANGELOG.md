@@ -8,8 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- LabSpec .ngs files have a reader: settings become conditions, history becomes notes (DATA-13).
 - The settings of any module are one form, with units, ranges and a reset per value (DATA-19).
-- A step of a module runs on a table in memory, tells how far it is and can be stopped (DATA-16).
+- A step of a module runs on a table in memory, with progress and a stop (DATA-16).
 - A table of any length shows its rows; rows are picked, copied and followed as they come (DATA-4).
 - Tables plot any column against others: zoom, log axes, a second axis, error bars, rows picked by a box (DATA-5).
 - A grid shows as a map of colours with a scale, zoom and cuts plotted beneath it (DATA-10).

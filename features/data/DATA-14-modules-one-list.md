@@ -4,9 +4,10 @@ title: Modules in one list
 status: wip
 summary: Module programs of every contract stand in one list, and one dialog of the app allows them.
 code:
+  - crates/domain/sw_modules/src
   - crates/domain/sw_programs/src
 tests:
-  - crates/domain/sw_programs/tests/it
+  - crates/domain/sw_modules/tests/it
 related: [FILE-15, DATA-15, DATA-16]
 ---
 

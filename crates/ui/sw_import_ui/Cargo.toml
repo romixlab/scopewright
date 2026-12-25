@@ -13,6 +13,9 @@ publish = false
 egui = { workspace = true }
 # whether the unit of an error column goes with that of its column
 eventfull_dataset = { workspace = true }
+# what a reader says of itself and of a file
+eventfull_reader_api = { workspace = true, features = ["std"] }
+eventfull_table_api = { workspace = true, features = ["std"] }
 sw_api = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # which name an entry may have
@@ -20,6 +23,8 @@ sw_data = { workspace = true }
 # the choices and the preview the window shows
 sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
+# the settings of a reader
+sw_module_form = { workspace = true }
 sw_panels = { workspace = true }
 sw_pcap = { workspace = true }
 ve_basics = { workspace = true }

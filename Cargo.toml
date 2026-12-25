@@ -107,6 +107,7 @@ eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-fea
 # the programs of others
 eventfull_curve = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_dataset_blocks = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_program_testkit = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_step_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -396,6 +397,7 @@ sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_export_programs = { path = "crates/domain/sw_export_programs" }
+sw_modules = { path = "crates/domain/sw_modules" }
 sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
 sw_steps = { path = "crates/domain/sw_steps" }

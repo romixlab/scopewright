@@ -10,6 +10,8 @@ use eventfull_reader_module::Module;
 pub const MODULE: &str = "tech.vhrd.scopewright-readers";
 
 /// The app's own readers.
+pub use labspec::{LabspecSettings, TextCodePage};
+
 pub fn built_in() -> Module {
     labspec::add(csv::add(empty(MODULE, "Files")))
 }

@@ -10,17 +10,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# what a module of any contract says about itself
-eventfull_module_api = { workspace = true, features = ["std"] }
-# the contracts whose modules are listed, and the app's own of each
-eventfull_reader_api = { workspace = true, features = ["local"] }
-eventfull_step_api = { workspace = true, features = ["local"] }
-sw_readers = { workspace = true }
-sw_steps = { workspace = true }
-
+sw_modules = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# a program of steps or readers as a module
+# a program of steps or readers as a module, and the way every program starts
+eventfull_module_host = { workspace = true }
 eventfull_table_client = { workspace = true }
 
 [lints]

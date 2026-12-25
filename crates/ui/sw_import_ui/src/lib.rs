@@ -6,8 +6,11 @@
 mod window;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
+use eventfull_reader_api as _;
+use eventfull_table_api as _;
 use sw_api as _;
 use sw_import_csv as _;
+use sw_module_form as _;
 use sw_pcap as _;
 
 pub use window::{ImportSource, ImportWindow, ImportWish};
