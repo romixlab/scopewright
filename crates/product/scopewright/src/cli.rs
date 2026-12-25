@@ -413,6 +413,7 @@ mod tests {
             "mcp.remote_port",
             "agents.read_anywhere",
             "agents.write_anywhere",
+            "agents.data_asks",
             "scripts.confirm",
             "scripts.at_end",
             "bursts.presets",
@@ -478,6 +479,10 @@ mod tests {
             "record.level_to",
             "record.level_window",
             "record.level_hold",
+            "data.ask_above",
+            "data.keep_free",
+            "data.paths_max",
+            "undo.step_over",
         ];
         let sections = [
             "mcp",
@@ -499,6 +504,8 @@ mod tests {
             "timeline",
             "exports",
             "record",
+            "data",
+            "undo",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
