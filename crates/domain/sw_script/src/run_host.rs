@@ -78,6 +78,11 @@ impl RunHost {
 
     /// Waits for `future` on this thread, shown as `state`, unless the script is to end first.
     fn wait<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>) -> Result<T, HostError> {
+        self.wait_or(state, future, || {})
+    }
+
+    /// [Self::wait], which calls `at_stop` when the script is to end before `future` is ready, while that still stands.
+    fn wait_or<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>, at_stop: impl FnOnce()) -> Result<T, HostError> {
         self.run.control.hold();
         if self.run.control.is_over(&*self.time) {
             return Err(HostError::Stopped);
@@ -86,6 +91,7 @@ impl RunHost {
         let done = async { Some(future.await) };
         let over = async {
             self.run.control.over(&*self.time).await;
+            at_stop();
             None
         };
         let done = futures_lite::future::block_on(futures_lite::future::or(done, over));
@@ -108,29 +114,30 @@ impl RunHost {
         if let Some(cleans_up) = cleans_up {
             cleans_up.cleans_up(None);
         }
-        if answer.is_ok() {
-            let table = self.table();
-            locked(&self.done).did(&call.path, &call.op, &table);
-        }
         answer
     }
 
-    /// Does `call`, and notes what it leaves on.
+    /// Does `call`, and notes what it did and what it leaves on.
     fn act(&self, call: &Call) -> Result<Value, HostError> {
         let table = self.table();
-        let sent = Cell::new(false);
-        let answer = self.wait(calling(&call.path), async {
+        // whether the call went on its way, and whether it still waited for the person's yes when the run was stopped
+        let (sent, asked) = (Cell::new(false), Cell::new(false));
+        let calls = async {
             sent.set(true);
             self.api.call(&table, call).await
-        });
+        };
+        let is_asking = || matches!(locked(&self.run.shown).state, ScriptRunStateOwned::Asking { .. });
+        let answer = self.wait_or(calling(&call.path), calls, || asked.set(is_asking()));
         match &answer {
             Ok(Ok(_)) => {
                 let mut shown = locked(&self.run.shown);
                 shown.left_on.did(&call.path, &call.op, &table);
                 shown.safe.did(&call.path, &call.op);
+                drop(shown);
+                locked(&self.done).did(&call.path, &call.op, &table);
             }
-            // a stopped call may have reached the device all the same, or still have waited for the person's yes
-            Err(_) if sent.get() => self.may_have_done(call, &table),
+            // a stopped call may have reached the device all the same, but for one that nobody had allowed yet
+            Err(_) if sent.get() && !asked.get() => self.may_have_done(call, &table),
             // so may one whose answer was lost
             Ok(Err(error)) if error.may_have_been_done() => self.may_have_done(call, &table),
             Ok(Err(_)) | Err(_) => {}
@@ -143,6 +150,8 @@ impl RunHost {
         let mut shown = locked(&self.run.shown);
         shown.left_on.may_have_done(&call.path, &call.op, table);
         shown.safe.did(&call.path, &call.op);
+        drop(shown);
+        locked(&self.done).may_have_done(&call.path, &call.op, table);
     }
 
     /// Reads the value of `path` before the run writes it first.

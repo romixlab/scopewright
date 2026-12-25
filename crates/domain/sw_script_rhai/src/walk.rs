@@ -15,7 +15,7 @@ mod waits;
 mod words;
 mod written;
 
-use crate::engine::{engine, place};
+use crate::engine::{engine, place, read};
 use crate::{analyse, decode};
 use scan::Scan;
 use sw_script::{Checked, Limits, Noted, Table, check as checks};
@@ -25,11 +25,10 @@ use text::Lines;
 /// Checks `text` as `used_as` against `table`.
 pub fn check(text: &str, used_as: ScriptUse, table: &Table) -> Checked {
     let mut checked = Checked::default();
-    let ast = match engine(&Limits::default()).compile(text) {
+    let ast = match read(&engine(&Limits::default()), text) {
         Ok(ast) => ast,
-        Err(error) => {
-            let message = words::absent(error.err_type().to_string());
-            checked.findings.push(error_at(place(error.position()), message));
+        Err(fault) => {
+            checked.findings.push(error_at(fault.at, words::absent(fault.message)));
             return checked;
         }
     };

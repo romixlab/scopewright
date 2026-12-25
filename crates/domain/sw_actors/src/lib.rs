@@ -423,7 +423,7 @@ impl Actors {
             person(state, caller)?;
             let asks = asker(state, who);
             state.registry.set_silenced(asks, false).ok_or(ActorsError::UnknownActor)?;
-            state.refusals.forget(asks);
+            state.refusals.forget(state.registry.asker(asks));
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
     }
@@ -442,15 +442,25 @@ fn fit<const MAX: usize>(text: &str) -> Option<MaxLen<String, MAX>> {
 
 /// Unbinds `connection`, and withdraws what [Actors::leave] says.
 fn unbind(state: &mut State, connection: Connection) {
-    state.approvals.end_connection(connection, &ApprovalStateOwned::Withdrawn);
+    withdraw(state, &state.approvals.pending_of(connection, &[]));
     let Some(id) = state.registry.leave(connection) else { return };
+    let mut of = state.scripts.started_by(id);
+    of.push(id);
+    withdraw(state, &state.approvals.pending_of(connection, &of));
     if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
         end_allowed(state, id, &ApprovalStateOwned::Withdrawn);
         state.scripts.left(id);
-    } else {
-        state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
     }
     state.scripts.ended(id);
+}
+
+/// Withdraws `approvals`, whose callers gave them up.
+fn withdraw(state: &mut State, approvals: &[ApprovalId]) {
+    for approval in approvals {
+        if let Some((question, asked)) = state.approvals.withdraw(*approval) {
+            state.refusals.taken_back(question, asked);
+        }
+    }
 }
 
 /// Ends the grants of the agent or tool `id` and of the scripts it started, and settles their open
@@ -486,9 +496,7 @@ fn refuse(
     let name = state.registry.get(by).map(|a| a.name.as_str().to_owned()).unwrap_or_default();
     let settled = Settled::Refused { by, name, why: why.as_str().to_owned() };
     let taken = state.approvals.settle(approval, ApprovalStateOwned::Refused { by, why }, settled)?;
-    if state.registry.get(taken.question.of).is_some_and(|of| of.kind != ActorKind::Person) {
-        state.refusals.refused(taken.question, now);
-    }
+    state.refusals.refused(taken.question, now);
     Ok(())
 }
 
