@@ -1,8 +1,31 @@
 //! What a person draws on the axis across: places, regions and bands (DATA-18).
 //!
-//! Values apart from the drawing: the handles change them, and whatever paints a plot reads them.
+//! The values stand apart from the drawing: [item] is one of them, [place] says where they lie and what a move makes of
+//! them, [history] is their undo, and [state] holds them for a plot. [hands] takes the pointer and the keyboard, [bar]
+//! has the buttons and the fields, and [paint] alone draws.
+//!
+//! Which gesture is whose: the handles lie along the upper edge of the area, and the height of the chosen band has one
+//! at its middle. A press on a handle is the handle's. Everywhere else, also on the lines and the shades, the plot has
+//! its pan, its box with Shift, its click on a row and its double-click, and the wheel zooms over a handle too.
 
+mod bar;
+mod hands;
+mod history;
+mod item;
+mod paint;
+mod place;
+mod say;
+mod state;
+
+use super::PlotView;
+use super::read::Scene;
+use egui::{Rect, Response, Ui};
 use eventfull_table_api::{DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned};
+pub(super) use state::Drawing;
+use ve_theme::Tokens;
+
+/// What the line under a plot says of the handles, after what it says of the plot.
+const HINT: &str = " The handles at the upper edge move what is drawn.";
 
 /// A setting drawn in a plot. Each knows the unit of the axis it was drawn on.
 #[derive(Debug, Clone, PartialEq)]
@@ -13,6 +36,22 @@ pub enum Drawn {
     Regions(DrawnRegionsOwned),
     /// Bands, such as those a fit starts from.
     Bands(DrawnBandsOwned),
+}
+
+/// What of the drawing is painted: the shades under the curves, or the handles over them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Layer {
+    Under,
+    Over,
+}
+
+/// What is drawn on a plot, and how many there may be.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrawnOn {
+    /// What is drawn now.
+    pub value: Drawn,
+    /// The most that may be drawn; the contract's own limit holds beside it.
+    pub items_max: u16,
 }
 
 impl Drawn {
@@ -37,5 +76,64 @@ impl Drawn {
             Self::Regions(drawn) => &drawn.unit,
             Self::Bands(drawn) => &drawn.unit,
         }
+    }
+}
+
+impl PlotView {
+    /// Lets a person draw `on` on the axis across: handles, buttons, fields and the keyboard change it, and
+    /// [Self::drawn] gives what came of it. With `None` nothing is drawn.
+    ///
+    /// Giving the same one again costs nothing, so a caller may do it each frame. The caller gives back what it took
+    /// from [Self::drawn]. Another value takes the place of what is drawn, ends the steps that could be undone, and
+    /// waits for a hand that is dragging to let go.
+    pub fn draw_on(&mut self, on: Option<DrawnOn>) {
+        match (on, &mut self.drawing) {
+            (Some(on), Some(drawing)) => drawing.set(on),
+            (Some(on), none) => *none = Some(Drawing::new(on)),
+            (None, drawing) => *drawing = None,
+        }
+    }
+
+    /// The row over the plot with the buttons and the fields. The axes are those of the last frame until
+    /// [Self::draw_hands] has new ones.
+    pub(super) fn draw_bar(&mut self, ui: &mut Ui) {
+        if let Some(drawing) = &mut self.drawing {
+            drawing.bar(ui);
+            drawing.forget_axes();
+        }
+    }
+
+    /// The handles over `area`, after the parts of the plot: what lies on top gets the pointer.
+    pub(super) fn draw_hands(&mut self, ui: &Ui, area: &Response, scene: &Scene) {
+        if let Some(drawing) = &mut self.drawing {
+            drawing.hands(ui, area, scene);
+        }
+    }
+
+    /// Paints what is drawn, that of `layer`.
+    pub(super) fn paint_drawn(&self, ui: &Ui, area: Rect, layer: Layer) {
+        let Some(drawing) = &self.drawing else {
+            return;
+        };
+        let tokens = Tokens::of_ui(ui);
+        match layer {
+            Layer::Under => drawing.paint_under(ui.painter(), area, &tokens),
+            Layer::Over => drawing.paint_over(ui.painter(), area, &tokens),
+        }
+    }
+
+    /// The numbers of the one that is held or pointed at, for the line under the plot.
+    pub(super) fn drawn_says(&self) -> Option<String> {
+        self.drawing.as_ref()?.says()
+    }
+
+    /// What the line under the plot says of the handles while there may be any.
+    pub(super) fn drawn_hint(&self) -> &'static str {
+        if self.drawing.is_some() { HINT } else { "" }
+    }
+
+    /// What is drawn, once after it changed; while a handle is dragged, in each frame that moved it.
+    pub fn drawn(&mut self) -> Option<Drawn> {
+        self.drawing.as_mut()?.take()
     }
 }

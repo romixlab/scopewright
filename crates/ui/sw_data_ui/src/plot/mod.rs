@@ -18,13 +18,14 @@ mod words;
 mod zoom;
 
 pub use convert::{plot_from_kept, plot_to_keep};
-pub use drawn::Drawn;
+pub use drawn::{Drawn, DrawnOn};
 pub use pointed::{point_at_row, pointed_row};
 
 use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
+use drawn::{Drawing, Layer};
 use edit::{AxisName, Change};
 use egui::{Popup, Rect, Sense, Ui, vec2};
 use eventfull_dataset::{RowCount, RowIndex, RowSet, TableState};
@@ -115,6 +116,8 @@ pub struct PlotView {
     pointed: Pins,
     picked: Pins,
     dragged: Option<Dragged>,
+    /// What a person draws on the axis across; `None` where nothing is to be drawn.
+    drawing: Option<Drawing>,
     /// The room the labels took in the last frame, and how many lines the notes.
     gutters: Gutters,
     notes: usize,
@@ -140,6 +143,7 @@ impl PlotView {
             pointed: Pins::new(reader.clone()),
             picked: Pins::new(reader),
             dragged: None,
+            drawing: None,
             gutters: Gutters::default(),
             notes: 0,
         }
@@ -240,6 +244,7 @@ impl PlotView {
         }
         let mut changes = Vec::new();
         self.head(ui, &spec, &mut changes);
+        self.draw_bar(ui);
         if self.tables.all().all(|table| table.source.row_count().get() == 0) {
             let is_growing = self.table.source.state() == TableState::Growing;
             ui.label(if is_growing { words::NO_ROWS_YET } else { words::NO_ROWS });
@@ -374,6 +379,7 @@ impl PlotView {
         }
         let dropped = parts.dropped(ui, (&self.table.at, self.table.source.columns()), spec, changes);
 
+        self.draw_hands(ui, &parts.area, &scene);
         let gutters = ticks::draw(ui, &tokens, room, area, &scene);
         if gutters != self.gutters {
             self.gutters = gutters;
@@ -381,6 +387,7 @@ impl PlotView {
         }
         let canvas = Canvas::new(ui.painter(), area, &scene, &tokens);
         canvas.grid();
+        self.paint_drawn(ui, area, Layer::Under);
         canvas.curves();
         limits::lines(ui.painter(), area, &scene.plot, self.table.source.columns(), &self.table.limits);
         let picked = self.mark_picked(ui, &scene, &canvas);
@@ -388,9 +395,10 @@ impl PlotView {
         if let Some(dragged) = parts.box_shown(ui, self.dragged) {
             canvas.picking(dragged);
         }
+        self.paint_drawn(ui, area, Layer::Over);
         let boxing = self.dragged.map(|_| "Drag a box over points. Their rows are picked when you let go.".to_owned());
-        let hint = || "Point at a curve to see its row. Shift and drag picks rows.".to_owned();
-        ui.label(dropped.or(boxing).or(pointed).or(picked).unwrap_or_else(hint));
+        let hint = || format!("Point at a curve to see its row. Shift and drag picks rows.{}", self.drawn_hint());
+        ui.label(dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked).unwrap_or_else(hint));
         self.notes_of(&scene)
     }
 
