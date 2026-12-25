@@ -36,7 +36,11 @@ async fn selected(bench: &Bench, items: &[ItemRef], range: Option<TimeRange>, tr
 async fn linked(bench: &Bench, target: TargetOwned) -> FoundOwned {
     let name = MaxLen::new("here".to_owned()).expect("short");
     let link = bench.served.view().link(&Bench::agent(), target, name).await.expect("a link");
-    let number = link.strip_prefix("sw:").and_then(|number| number.parse().ok()).expect("sw:N");
+    let number = link
+        .strip_prefix("sw:")
+        .and_then(|link| link.strip_suffix("/here"))
+        .and_then(|number| number.parse().ok());
+    let number = number.expect("sw:N/here");
     find(bench, SoughtOwned::Link(number)).await.expect("where it leads")
 }
 

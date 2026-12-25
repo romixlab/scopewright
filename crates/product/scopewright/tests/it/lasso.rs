@@ -22,7 +22,7 @@ use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, hum};
 use crate::ui::{Settled, app_on, rail_button};
 
-type App = Harness<'static, Settled>;
+pub(crate) type App = Harness<'static, Settled>;
 
 const FULL: Percent<u8> = Percent::new(100);
 
@@ -33,7 +33,7 @@ const READY: &str = "ready";
 const NO_AGENT: &str = "No agent works in this project";
 
 /// What the terminals show, without the line breaks of a narrow tile.
-fn screens(h: &App) -> String {
+pub(crate) fn screens(h: &App) -> String {
     let screens = h.query_all_by_label("Terminal").filter_map(|screen| screen.accesskit_node().value());
     screens.collect::<String>().replace('\n', "")
 }
@@ -59,6 +59,12 @@ fn start(h: &mut App, folder: &Path) {
     let file = folder.join("reads.sh");
     let script = format!("printf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n");
     std::fs::write(&file, script).expect("the scratch folder takes it");
+    run_script(h, &file);
+    until(h, "the script reads", |h| screens(h).contains(READY));
+}
+
+/// Starts the shell script `file` as the agent of the start page shown.
+pub(crate) fn run_script(h: &mut App, file: &Path) {
     until(h, "the start page looked at this PC", |h| {
         h.query_by_label("Command line").is_some() && h.query_all_by_label_contains("looking for the programs").next().is_none()
     });
@@ -69,7 +75,6 @@ fn start(h: &mut App, folder: &Path) {
     command(h).scroll_to_me();
     h.run_steps(4);
     command(h).click();
-    until(h, "the script reads", |h| screens(h).contains(READY));
 }
 
 /// The app with a sound lane on its timeline and `agents` agents, each in a tile of its own.

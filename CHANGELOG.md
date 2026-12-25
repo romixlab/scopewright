@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
+- An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
 - A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
 - Export any numeric series to CSV, Excel or tab-separated text, exactly (FILE-16).
@@ -52,6 +54,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
 - Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
 - The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
@@ -73,6 +76,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
 - The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).
 - An agent can export several files, or over one that is there, in the projects folder (FILE-15).
