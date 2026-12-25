@@ -94,44 +94,22 @@ pub(super) enum Change {
 /// An axis whose curves change fits them again: another first curve may give it another unit.
 pub(super) fn apply(spec: &mut PlotSpec, change: Change) {
     match change {
-        Change::Across(across) => {
-            if spec.across != across {
-                spec.across = across;
-                spec.bottom = AxisLook::default();
-            }
-        }
-        Change::Stand(column, side) => match spec.curves.iter().position(|curve| curve.column == column) {
-            Some(at) => go(spec, at, side),
-            None if spec.curves.len() < CURVES_MAX => {
-                let drawn = spec.curves.first().map(|curve| curve.drawn).unwrap_or_default();
-                changed(spec, side);
-                spec.curves.push(CurveSpec { column, side, drawn });
-            }
-            None => {}
-        },
+        Change::Across(across) => lay_across(spec, across),
+        Change::Stand(column, side) => stand(spec, column, side),
         Change::Move(at, side) => go(spec, at, side),
         Change::Look(at, drawn) => {
             if let Some(curve) = spec.curves.get_mut(at) {
                 curve.drawn = drawn;
             }
         }
-        Change::Remove(at) => {
-            if spec.curves.len() > 1 && at < spec.curves.len() {
-                let side = spec.curves.remove(at).side;
-                changed(spec, side);
-            }
-        }
+        Change::Remove(at) => remove(spec, at),
         Change::Scale(axis, scale) => {
             let look = axis.look_mut(spec);
             look.scale = scale;
             look.range = look.range.filter(|range| scale == Scale::Linear || range.lo > 0.0);
         }
         Change::Range(axis, range) => axis.look_mut(spec).range = range,
-        Change::FitAll => {
-            for axis in AxisName::ALL {
-                axis.look_mut(spec).range = None;
-            }
-        }
+        Change::FitAll => fit_all(spec),
     }
     sane(spec);
 }
@@ -140,6 +118,39 @@ pub(super) fn apply(spec: &mut PlotSpec, change: Change) {
 pub(super) fn sane(spec: &mut PlotSpec) {
     if spec.across == Across::Rows {
         spec.bottom.scale = Scale::Linear;
+    }
+}
+
+/// Every axis fits what is drawn.
+pub(super) fn fit_all(spec: &mut PlotSpec) {
+    for axis in AxisName::ALL {
+        axis.look_mut(spec).range = None;
+    }
+}
+
+fn lay_across(spec: &mut PlotSpec, across: Across) {
+    if spec.across != across {
+        spec.across = across;
+        spec.bottom = AxisLook::default();
+    }
+}
+
+/// `column` stands on `side`: moved where it is drawn already, else as a new curve while there is room for one.
+fn stand(spec: &mut PlotSpec, column: String, side: Side) {
+    if let Some(at) = spec.curves.iter().position(|curve| curve.column == column) {
+        go(spec, at, side);
+    } else if spec.curves.len() < CURVES_MAX {
+        let drawn = spec.curves.first().map(|curve| curve.drawn).unwrap_or_default();
+        changed(spec, side);
+        spec.curves.push(CurveSpec { column, side, drawn });
+    }
+}
+
+/// The curve `at` leaves, unless it is the last one.
+fn remove(spec: &mut PlotSpec, at: usize) {
+    if spec.curves.len() > 1 && at < spec.curves.len() {
+        let side = spec.curves.remove(at).side;
+        changed(spec, side);
     }
 }
 

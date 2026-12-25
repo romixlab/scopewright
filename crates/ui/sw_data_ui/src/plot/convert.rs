@@ -43,22 +43,7 @@ pub fn plot_to_keep(spec: &PlotSpec, overlay: Vec<DataRefOwned>) -> Result<PlotO
         Across::Rows => PlotAcrossOwned::Rows,
         Across::Column(name) => PlotAcrossOwned::Column(name_to_keep(name)?),
     };
-    let curves = spec.curves.iter().map(|curve| {
-        Ok(PlotCurveOwned {
-            column: name_to_keep(&curve.column)?,
-            side: match curve.side {
-                Side::Left => PlotSide::Left,
-                Side::Right => PlotSide::Right,
-            },
-            look: match curve.drawn {
-                Drawn::Line => CurveLook::Line,
-                Drawn::Points => CurveLook::Points,
-                Drawn::LineAndPoints => CurveLook::LineAndPoints,
-                Drawn::Bars => CurveLook::Bars,
-            },
-        })
-    });
-    let curves = curves.collect::<Result<Vec<_>, String>>()?;
+    let curves = spec.curves.iter().map(curve_to_keep).collect::<Result<Vec<_>, String>>()?;
     let curves = MaxLen::new(curves).ok();
     let overlay = MaxLen::new(overlay).ok();
     Ok(PlotOwned {
@@ -74,6 +59,22 @@ pub fn plot_to_keep(spec: &PlotSpec, overlay: Vec<DataRefOwned>) -> Result<PlotO
 fn name_to_keep(name: &str) -> Result<ColumnNameOwned, String> {
     let kept = MaxLen::new(name.to_owned()).ok().map(ColumnNameOwned);
     kept.ok_or_else(|| format!("The name of the column {} is too long to keep.", sw_panels::shown_name(name)))
+}
+
+fn curve_to_keep(curve: &CurveSpec) -> Result<PlotCurveOwned, String> {
+    Ok(PlotCurveOwned {
+        column: name_to_keep(&curve.column)?,
+        side: match curve.side {
+            Side::Left => PlotSide::Left,
+            Side::Right => PlotSide::Right,
+        },
+        look: match curve.drawn {
+            Drawn::Line => CurveLook::Line,
+            Drawn::Points => CurveLook::Points,
+            Drawn::LineAndPoints => CurveLook::LineAndPoints,
+            Drawn::Bars => CurveLook::Bars,
+        },
+    })
 }
 
 fn curve_from_kept(kept: PlotCurveOwned) -> Result<CurveSpec, String> {
