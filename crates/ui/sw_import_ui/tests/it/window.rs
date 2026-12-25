@@ -386,6 +386,31 @@ fn lines_are_shown_from_1_and_sent_from_0() {
 }
 
 #[test]
+fn the_first_row_and_what_few_texts_need_are_corrected() {
+    let mut h = open("sweep.csv", sweep());
+    type_in(&mut h, "First row line", "9");
+    enter(&mut h);
+    assert_eq!(asked(&mut h).first, Index::new(8));
+    answer(&mut h, Ok(sweep()));
+    click(&mut h, "Quotes, comments, a line of units and the clock of dates");
+    click(&mut h, "Single");
+    assert_eq!(asked(&mut h).quote, CsvQuote::Single);
+    answer(&mut h, Ok(sweep()));
+    type_in(&mut h, "Comment sign", "#");
+    enter(&mut h);
+    assert_eq!(asked(&mut h).comment.expect("a comment sign").as_str(), "#");
+    answer(&mut h, Ok(sweep()));
+    type_in(&mut h, "Units line", "5");
+    enter(&mut h);
+    assert_eq!(asked(&mut h).units, Some(Index::new(4)));
+    answer(&mut h, Ok(sweep()));
+    type_in(&mut h, "Clock offset in minutes", "60");
+    enter(&mut h);
+    let choices = asked(&mut h);
+    assert_eq!((choices.utc_offset, choices.columns.len()), (Minutes::new(60), 3), "the columns stay as they are");
+}
+
+#[test]
 fn a_line_that_can_not_be_is_said_and_nothing_is_asked() {
     let mut h = open("sweep.csv", sweep());
     type_in(&mut h, "Head line", "x");
