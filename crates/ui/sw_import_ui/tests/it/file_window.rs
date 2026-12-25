@@ -462,7 +462,8 @@ fn a_look_shows_how_far_it_is_and_can_be_stopped() {
     assert_eq!(wish(&mut h), FileImportWish::StopLook);
     assert!(is_off(&h, "Stop looking"));
     answer(&mut h, Err("It was stopped."));
-    assert!(says(&h, "It was stopped") && wishes(&mut h).is_empty());
+    assert!(says(&h, "The look at the file was stopped.") && wishes(&mut h).is_empty());
+    assert!(!says(&h, "can't be read"), "nothing is wrong with the file");
     click(&mut h, "Look again");
     asked(&mut h);
 }

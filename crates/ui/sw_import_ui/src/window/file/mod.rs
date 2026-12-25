@@ -144,6 +144,7 @@ impl FileImportWindow {
     /// Takes the answer to the last [FileImportWish::Look]; the error is a sentence. It is thrown away where a newer look
     /// is due.
     pub fn looked(&mut self, looked: Result<Looked, String>) {
+        let is_stopped = self.look.is_stopping();
         if !self.look.ended() {
             return;
         }
@@ -153,6 +154,8 @@ impl FileImportWindow {
                 self.holds = Some(Holds::new(looked, &stem, self.holds.take()));
                 self.is_stale = false;
             }
+            // the person ended it: nothing is wrong with the file
+            Err(_) if is_stopped => {}
             Err(why) => self.look.failed = Some(clause(&why)),
         }
     }
