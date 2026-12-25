@@ -80,7 +80,7 @@ sw_view_api = { layer = "contracts", no_std = true, wasm = true, desc = "The sha
 sw_layouts_api = { layer = "contracts", no_std = true, wasm = true, desc = "Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role", deps = ["sw_api_types"] }
 sw_library_api = { layer = "contracts", no_std = true, wasm = true, desc = "Library commands: decoders, register maps, DBC files and command lists the app knows", deps = ["sw_api_types"] }
 sw_actors_api = { layer = "contracts", no_std = true, wasm = true, desc = "Actors, policies by effect, grants and approvals: who may do what without asking", deps = ["sw_api_types"] }
-sw_updates_api = { layer = "contracts", no_std = true, wasm = true, desc = "Update commands: the running and kept releases, check, download, switch and restart", deps = [] }
+sw_updates_api = { layer = "contracts", no_std = true, wasm = true, desc = "Update commands: the running and kept releases, check, download, pause, switch, follow and restart", deps = [] }
 sw_script_api = { layer = "contracts", no_std = true, wasm = true, desc = "Script commands: the scripts of a project, their check, their runs and what a run printed", deps = ["sw_api_types"] }
 sw_picture_api = { layer = "contracts", no_std = true, wasm = true, desc = "Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text", deps = ["sw_api_types"] }
 sw_areas_api = { layer = "contracts", no_std = true, wasm = true, desc = "Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go", deps = ["sw_api_types", "sw_view_api"] }

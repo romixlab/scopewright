@@ -114,6 +114,8 @@ pub fn settings_of(settings: &UpdatesSettings) -> Settings {
         connect_timeout: Secs(settings.connect_timeout.get()),
         manifest_timeout: Secs(settings.manifest_timeout.get()),
         stall_timeout: Secs(settings.stall_timeout.get()),
+        // how often a broken download is tried again: the library's own numbers
+        ..Settings::default()
     }
 }
 

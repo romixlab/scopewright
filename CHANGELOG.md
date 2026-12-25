@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The build badge shows an update's download speed and time left, with Pause and Resume (PLAT-48).
+- The badge's menu says what happens to the newest release, with Download now (PLAT-48).
+- A stopped or broken update download goes on where it was, after a restart too (PLAT-48).
+- `updates.pause`, `resume` and `follow`; `updates.status` tells the newest release, a held one, speed and time left (PLAT-48).
+- `updates.download` starts the newest release's download before its planned time (PLAT-48).
 - `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
 - `just web-publish` takes only a release signed with a release key (PLAT-6).
 - The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
@@ -118,6 +123,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A switch to a kept release during an update's download takes effect at once, and no update undoes it (PLAT-48).
 - The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
 - An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
 - The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).

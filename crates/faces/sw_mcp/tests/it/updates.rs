@@ -1,5 +1,5 @@
-//! `updates` over MCP: an agent reads what runs, is told why a check cannot run, and restarts the app once the
-//! person approves (PLAT-48).
+//! `updates` over MCP: an agent reads what runs, is told why a check cannot run, and pauses a download,
+//! follows updates or restarts the app only once the person approves (PLAT-48).
 
 use crate::{Bench, params};
 use serde_json::json;
@@ -21,19 +21,27 @@ async fn an_agent_is_told_why_this_session_checks_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_checks_and_restarts_once_the_person_approves() {
+async fn an_agent_acts_on_updates_once_the_person_approves() {
     let mut bench = Bench::new().await;
     let updater = Arc::new(CountingUpdater::default());
     bench.commands.use_updater(updater.clone());
     let status = bench.ok("query", json!({ "path": "updates.status" })).await;
     assert_eq!(status["Ok"]["restart_offered"], json!(true), "{status}");
 
-    for (path, args) in [("updates.check", json!({})), ("updates.restart", json!({ "anyway": false }))] {
+    for (path, args) in [
+        ("updates.check", json!({})),
+        ("updates.pause", json!({})),
+        ("updates.follow", json!({})),
+        ("updates.restart", json!({ "anyway": false })),
+    ] {
+        let before = updater.checks() + updater.pauses() + updater.follows() + updater.restarts();
         let peer = bench.client.peer().clone();
         let call = tokio::spawn(async move { peer.call_tool(params("execute", json!({ "path": path, "args": args }))).await });
         bench.notes.recv().await.expect("a progress notification");
         let approval = bench.pending().await.remove(0);
         assert_eq!(approval.path.as_str(), path);
+        let acted = updater.checks() + updater.pauses() + updater.follows() + updater.restarts();
+        assert_eq!(acted, before, "{path} waits for the answer");
         let actors = bench.served.actors();
         actors
             .answer(&CallContext::local(), approval.id, AnswerOwned::Once)
@@ -42,5 +50,5 @@ async fn an_agent_checks_and_restarts_once_the_person_approves() {
         let result = call.await.expect("the call's task").expect("the tool answers");
         assert_ne!(result.is_error, Some(true), "{path}: {result:?}");
     }
-    assert_eq!((updater.checks(), updater.restarts()), (1, 1));
+    assert_eq!((updater.checks(), updater.pauses(), updater.follows(), updater.restarts()), (1, 1, 1, 1));
 }
