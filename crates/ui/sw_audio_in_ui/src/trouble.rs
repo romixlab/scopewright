@@ -152,7 +152,7 @@ fn effects(card: &Card, stream: &CountersOwned) -> Option<Trouble> {
 mod tests {
     use super::*;
     use eventfull_audio_in::{
-        AudioInput as _, Container, EffectOwned, FakeEndpoint, FakeInput, Format, HolderOwned, Period, SessionOwned, SessionState,
+        AudioInput as _, Container, EffectOwned, FakeEndpoint, FakeInput, Format, HolderOwned, Mode, Period, SessionOwned, SessionState,
         SetupOwned, StreamInfoOwned, UMC202HD_ID,
     };
     use exact_units::{Count, Nanos};
@@ -189,6 +189,7 @@ mod tests {
     fn streaming(card: Card, backend: &str, realtime: bool) -> View {
         let counters = CountersOwned {
             info: StreamInfoOwned {
+                mode: Mode::Exclusive,
                 endpoint: UMC202HD_ID.to_owned(),
                 format: AT_96K,
                 period: Nanos::new(10_000_000),

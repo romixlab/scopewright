@@ -1,5 +1,5 @@
 //! What the app remembers of each device over restarts and projects (REC-22): the person's name of it, how its
-//! recordings are laid out on tracks (TL-296), the inputs ticked, a sound card's format, gain knob and set-up. Held by
+//! recordings are laid out on tracks (TL-296), the inputs ticked, a sound card's format, gain knob, set-up and whether it is recorded shared. Held by
 //! the device's key and, natively, kept in a file.
 //!
 //! A change counts at once ([KeptInputs::change]) and is written by [KeptInputs::save], which may block.
@@ -68,6 +68,8 @@ pub struct KeptInput {
     pub ticked: BTreeSet<String>,
     /// The rate, bits and blocks it was used at last.
     pub format: Option<InputFormat>,
+    /// Whether its recordings share it with other programs (REC-23).
+    pub is_shared: bool,
     /// Whether it has a gain knob, as the person said.
     pub has_knob: Option<bool>,
     /// How the person set its channels up on the hardware.

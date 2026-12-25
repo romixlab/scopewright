@@ -53,9 +53,8 @@ pub(crate) struct View {
     pub(crate) set_up: BTreeSet<Key>,
     /// The inputs whose Technical details are open.
     pub(crate) details: BTreeSet<Key>,
-    /// The inputs whose level the person asked for with Show level, which takes them from the programs that use them.
-    /// Kept while the panel lives, until the input's device is disconnected.
-    pub(crate) take_over: BTreeSet<Key>,
+    /// The inputs whose Preview is on. Off again once the panel is hidden and once the input's device is disconnected.
+    pub(crate) previews: BTreeSet<Key>,
     /// The inputs whose program did not give them up to a recording, while it has them.
     pub(crate) refused: BTreeSet<Key>,
     /// What was heard of each input since the panel follows it.
@@ -67,18 +66,18 @@ pub(crate) struct View {
 }
 
 impl View {
-    /// Whether the panel listens to the input of `info`: by itself where that takes it from nobody, which the input tells;
-    /// else once the person asked for its level, and while it records, unless its device was closed meanwhile (REC-13).
+    /// Whether the panel listens to the input of `info`: to a sound card only while its Preview is on, and while it
+    /// records, unless its device was closed meanwhile (REC-13); to an input of a dongle by itself.
     pub(crate) fn hears(&self, shown: &Shown, info: &InputInfoOwned) -> bool {
         let records = || shown.records(&info.source) && !shown.is_closed(info.source.role.0.as_str());
-        !info.listening_takes || self.take_over.contains(&Key::of(&info.source)) || records()
+        !info.listens_when_asked || self.previews.contains(&Key::of(&info.source)) || records()
     }
 
     /// Takes what the read `shown` tells after `before`: a device that was disconnected in between is not listened to
-    /// until the person asks again, and a program that let go of an input is no longer in the way.
+    /// until its Preview is turned on again, and a program that let go of an input is no longer in the way.
     pub(crate) fn follow(&mut self, before: Option<&Shown>, shown: &Shown) {
         let was_open = |role: &str| before.is_some_and(|before| before.is_open(role));
-        self.take_over.retain(|key| !(was_open(&key.role) && shown.is_closed(&key.role)));
+        self.previews.retain(|key| !(was_open(&key.role) && shown.is_closed(&key.role)));
         let is_held = |key: &Key| shown.inputs.get(key).is_some_and(|info| info.state == InputState::Held);
         self.refused.retain(is_held);
     }

@@ -7,7 +7,7 @@ use crate::hub::{key, role};
 use crate::record::{record, sources};
 use eventfull_audio_in::{
     AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakeStep, FakeStream, Format, MissingOwned,
-    NOTICES_MAX, NoBackend, NoticeOwned, Period, ProbeOwned, RefusalOwned, SourceOwned, StateOwned, StreamInfoOwned, TakeOwned,
+    Mode, NOTICES_MAX, NoBackend, NoticeOwned, Period, ProbeOwned, RefusalOwned, SourceOwned, StateOwned, StreamInfoOwned, TakeOwned,
     UMC202HD_ID,
 };
 use eventfull_audio_record::Recording;
@@ -20,11 +20,13 @@ use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwne
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, SoundCardsOwned};
 use sw_session_api::{
-    Analyses as _, RunKind, Session as _, SessionError, SourceTakesOwned, Sources as _, TakeLayoutOwned, TakeOnto, TakeSpread, Tapes as _,
+    Analyses as _, InputMode, Inputs as _, RunKind, Session as _, SessionError, SourceTakesOwned, Sources as _, TakeLayoutOwned, TakeOnto,
+    TakeSpread, Tapes as _,
 };
 use wire_weaver::call::CallError;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
+use ww_si::Count;
 use ww_si::exact_units::Index;
 
 /// Item ids of `AudioInputApi`.
@@ -332,6 +334,35 @@ async fn a_cards_second_take_draws_live_and_leaves_the_first() {
 }
 
 /// The card's samples as a source.
+/// A shared recording says so in its details for good, an exclusive one nothing (REC-23).
+#[tokio::test]
+async fn a_shared_take_says_in_its_details_that_it_was_shared() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd()).await;
+    let mut seen = Vec::new();
+    for (number, mode) in [(1, InputMode::Exclusive), (2, InputMode::Shared)] {
+        let session = bench.served.session();
+        session.inputs().set_mode(&Bench::person(), samples(), mode).await.expect("offered");
+        labels_of_take(&bench, index, number).await;
+        let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+        let mut runs = tapes.iter().flat_map(|tape| tape.runs.iter()).filter(|run| run.kind == RunKind::File);
+        let run = runs.find(|run| !seen.contains(&run.run)).expect("the new take").run;
+        seen.push(run);
+        let captures = bench.commands.captures();
+        let recording = Recording::open(captures.store(), run).expect("the take's run");
+        let was_shared = recording.source().stream.mode == Mode::Shared;
+        assert_eq!(was_shared, mode == InputMode::Shared, "take {number}");
+        let name = sw_sound::TakeName { role: ROLE.to_owned(), number: Count::new(number) };
+        let said = sw_sound::card_source(recording.source(), &name, Count::new(2)).expect("a known sample kind");
+        let tag = said.tags.iter().find(|tag| tag.name.as_str() == "recorded");
+        assert_eq!(
+            tag.is_some_and(|tag| tag.value.as_str().starts_with("shared")),
+            was_shared,
+            "take {number}: {tag:?}"
+        );
+    }
+}
+
 fn samples() -> sw_api_types::SourceRefOwned {
     sources(ROLE, &["samples"]).remove(0)
 }

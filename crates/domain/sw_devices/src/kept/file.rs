@@ -55,6 +55,9 @@ struct Kept {
     ticked: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     records_at: Option<KeptFormat>,
+    /// Its recordings share it with other programs.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    shared: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     gain_knob: Option<bool>,
     /// The set-up of each channel, from the first.
@@ -119,6 +122,7 @@ impl Kept {
             channels_off: layout.off.iter().map(|channel| channel.get()).collect(),
             ticked: input.ticked.clone(),
             records_at: input.format.as_ref().map(KeptFormat::of),
+            shared: input.is_shared,
             gain_knob: input.has_knob,
             set_up: input.setup.channels.iter().map(KeptChannel::of).collect(),
         }
@@ -140,6 +144,7 @@ impl Kept {
             layout,
             ticked: self.ticked,
             format: self.records_at.map(KeptFormat::format),
+            is_shared: self.shared,
             has_knob: self.gain_knob,
             setup,
         })

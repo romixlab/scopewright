@@ -2465,7 +2465,7 @@
       }
     },
     "session.inputs.readings": {
-      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader. A sound card that is closed is connected as the stream starts, and not again once somebody disconnects it.",
+      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader. A sound card that is closed is connected as the stream starts, and not again once somebody disconnects it. A sound card the system shares is listened to together with the other programs, also with `take_over`.",
       "effects": [
         "actuate"
       ],
@@ -2654,6 +2654,104 @@
         "required": [
           "source",
           "then"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.inputs.set_mode": {
+      "description": "Sets how the next recordings of `source` use it (REC-23): alone, or shared with other programs where `list` tells its `sharing`. Kept with the source's device. Refused with [SessionError::Records] while it records, and with [SessionError::NoReading] where it does not offer `mode`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "mode": {
+            "$ref": "#/$defs/InputMode"
+          }
+        },
+        "required": [
+          "source",
+          "mode"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.inputs.ask_rates": {
+      "description": "Asks `source` for its rates and bits, which `list` tells from then on, where it `asks_rates`. Opens a sound card alone for a moment. Refused with [SessionError::InUse] while another program uses it.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
         ]
       },
       "result": {
@@ -20272,9 +20370,28 @@
           ],
           "description": "Its recording that runs, or its last one in the project."
         },
-        "listening_takes": {
+        "listens_when_asked": {
           "type": "boolean",
-          "description": "Whether listening to it takes it from the other programs of the computer, as it does a sound card that is opened alone: a panel then listens only once a person asked for the level (REC-13). `false` for the input of a dongle."
+          "description": "Whether it is listened to only once a person or an agent asks: a sound card, so that nobody is heard unasked (REC-13). `false` for the input of a dongle."
+        },
+        "mode": {
+          "$ref": "#/$defs/InputMode",
+          "description": "How its next recording uses it."
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/InputSharing"
+            }
+          ],
+          "description": "How the system shares a sound card among programs; `None` where it does not, and for every other input."
+        },
+        "asks_rates": {
+          "type": "boolean",
+          "description": "Whether it tells its rates and bits only once it is asked for them, because that opens a sound card alone for a moment: `choices` is empty until then."
         }
       },
       "required": [
@@ -20284,11 +20401,32 @@
         "scale",
         "choices",
         "when_back",
-        "listening_takes"
+        "listens_when_asked",
+        "mode",
+        "asks_rates"
       ],
       "additionalProperties": false,
       "description": "What an input tells beside its row in `session.sources.list`.",
       "title": "InputInfo"
+    },
+    "InputMode": {
+      "oneOf": [
+        {
+          "const": "Exclusive",
+          "description": "Alone: the samples are kept exactly as the device gives them, and no other program has it meanwhile."
+        },
+        {
+          "const": "Shared",
+          "description": "Together with other programs, through the system: it may resample and change the gain, so the samples are not exact. The rate is the system's."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a recording uses its input.",
+      "title": "InputMode"
     },
     "InputRecording": {
       "type": "object",
@@ -20422,6 +20560,60 @@
       ],
       "description": "The scale an input's values stand on.",
       "title": "InputScale"
+    },
+    "InputSharing": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What shares it, as it names itself. At most 64 bytes of UTF-8."
+        },
+        "rate": {
+          "type": "string",
+          "description": "The rate it runs the card at. A quantity of Hertz, written as text with its unit: `5 mHz`, in whole mHz (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as mHz.",
+          "x-quantity": "fixed",
+          "x-unit": "mHz",
+          "x-storage": "u64"
+        },
+        "gain": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Decibel, written as text with its unit: `5 ddB`, in whole ddB (stored as i16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ddB.",
+              "x-quantity": "fixed",
+              "x-unit": "ddB",
+              "x-storage": "i16"
+            }
+          ],
+          "description": "The gain the system's sound settings apply to what programs hear of it; `None` while it is not told."
+        },
+        "is_muted": {
+          "type": "boolean",
+          "description": "Whether the system's sound settings mute it: programs that share it hear silence. An exclusive recording is not changed by that."
+        },
+        "switches_profile": {
+          "type": "boolean",
+          "description": "Whether its device changes how it plays while it is listened to, as a Bluetooth headset that goes to its call profile."
+        },
+        "is_only": {
+          "type": "boolean",
+          "description": "Whether it can only be shared: an input of the system without a card a program could have alone."
+        }
+      },
+      "required": [
+        "engine",
+        "rate",
+        "is_muted",
+        "switches_profile",
+        "is_only"
+      ],
+      "additionalProperties": false,
+      "description": "A sound card as the system shares it among programs.",
+      "title": "InputSharing"
     },
     "InputState": {
       "oneOf": [

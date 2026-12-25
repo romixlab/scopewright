@@ -6,17 +6,19 @@
 //! A device on another port is a new input. While a recording waits, each one that may be the missing device is offered
 //! in its place (REC-19).
 
-mod show;
+mod held;
+mod shared;
 mod split;
 
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::offer::{Offer, offers};
 use crate::parts::{Input, Trouble};
+use crate::preview;
 use crate::verdict::Heard;
-use egui::{Id, Ui};
+use egui::Ui;
 use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned, TimeRange};
-use sw_api::sw_session_api::{InputInfoOwned, InputRecording, InputState, SourceInfoOwned, WhenBack};
+use sw_api::sw_session_api::{InputInfoOwned, InputMode, InputRecording, InputSharingOwned, InputState, SourceInfoOwned, WhenBack};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::exact_units::Rounding;
 use ww_si::prefix::{Centi, Milli, One};
@@ -50,24 +52,16 @@ struct Told {
     recording: Option<InputRecording>,
     /// Whether [Self::recording] has not ended.
     runs: bool,
-    taking: Taking,
-    /// Whether its level waits for Show level: listening takes it from others, and nobody asked for it.
-    unasked: bool,
+    /// Whether the programs that use it were asked to give it up and did not.
+    is_tried: bool,
+    /// How its recordings use it.
+    mode: InputMode,
+    /// How the system shares it.
+    sharing: Option<InputSharingOwned>,
     /// What the panel calls its device.
     name: String,
     /// The devices that may be the missing one, while it waits.
     offers: Vec<Offer>,
-}
-
-/// Where taking an input from the program that uses it stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Taking {
-    /// The person did not ask for it.
-    No,
-    /// Asked for; no reading came since, so the program may still let go.
-    Asked,
-    /// Tried: what the last reading says is the answer.
-    Tried,
 }
 
 /// A common line.
@@ -83,16 +77,8 @@ struct Line {
 struct Button {
     label: String,
     tip: String,
-    does: Does,
-}
-
-/// What a [Button] does.
-#[derive(Debug, Clone, PartialEq)]
-enum Does {
-    /// Asks the session.
-    Ask(Ask),
-    /// Listens to the input, taking it from the programs that use it, as long as the panel is open.
-    TakeOver,
+    /// What a click asks of the session.
+    asks: Ask,
 }
 
 /// Draws the trouble of `source`: the common lines, then those its part adds.
@@ -103,16 +89,7 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
             Tip::new(NO_GAPS).text(NO_GAPS_TIP).show(ui.muted_label(NO_GAPS));
         }
         for line in common(&told) {
-            match draw(ui, line) {
-                Some(Does::Ask(asked)) => ask = Some(asked),
-                Some(Does::TakeOver) => {
-                    let key = Key::of(&source.source);
-                    let last = last_reading(drawn, &key);
-                    ui.data_mut(|data| data.insert_temp(asked_at(&key), last));
-                    drawn.view.take_over.insert(key);
-                }
-                None => {}
-            }
+            ask = draw(ui, line).or(ask);
         }
     }
     let input = Input {
@@ -130,10 +107,10 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
 }
 
 /// A common line and its button; what a click asks for.
-fn draw(ui: &mut Ui, line: Line) -> Option<Does> {
+fn draw(ui: &mut Ui, line: Line) -> Option<Ask> {
     ve_theme::props::notice(ui, line.tone, line.text);
     let help = line.help?;
-    ui.add(ActionButton::new(help.label.as_str(), help.tip)).clicked().then_some(help.does)
+    ui.add(ActionButton::new(help.label.as_str(), help.tip)).clicked().then_some(help.asks)
 }
 
 /// A line a part adds and its button, which says why when it is off; the action when it was clicked.
@@ -161,37 +138,12 @@ fn told(ui: &Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Told> {
         recording,
         // the session may not list one that waits among those it records
         runs: runs || state == InputState::Waiting,
-        taking: taking(ui, drawn, &key),
-        unasked: !drawn.view.hears(drawn.shown, info),
+        is_tried: preview::is_tried(ui, drawn, info),
+        mode: info.mode,
+        sharing: info.sharing.clone(),
         name: drawn.shown.called(&key.role).to_owned(),
         offers: offers(drawn.shown, &key.role),
     })
-}
-
-/// Where taking the input `key` over stands: the stream that takes it answers with the first reading after the click.
-fn taking(ui: &Ui, drawn: &Drawn<'_>, key: &Key) -> Taking {
-    if drawn.view.refused.contains(key) {
-        return Taking::Tried;
-    }
-    if !drawn.view.take_over.contains(key) {
-        return Taking::No;
-    }
-    let asked: Option<Option<SessionTime>> = ui.data(|data| data.get_temp(asked_at(key)));
-    if asked == Some(last_reading(drawn, key)) {
-        Taking::Asked
-    } else {
-        Taking::Tried
-    }
-}
-
-/// The time of the last reading of the input `key`; `None` before the first.
-fn last_reading(drawn: &Drawn<'_>, key: &Key) -> Option<SessionTime> {
-    drawn.view.heard.get(key).and_then(Heard::last).map(|reading| reading.at)
-}
-
-/// Where the time of the last reading before the click that takes the input `key` over is kept.
-fn asked_at(key: &Key) -> Id {
-    Id::new(("record.take_over", key.role.as_str(), key.path.as_str()))
 }
 
 /// The names of the programs that use the input, each once.
@@ -217,15 +169,25 @@ fn common(told: &Told) -> Vec<Line> {
         InputState::Waiting => Some(away(told, told.when_back)),
         // away in the middle of a recording that does not go on by itself
         InputState::Absent if told.runs => Some(away(told, WhenBack::Wait)),
-        InputState::Held => Some(show::held(told)),
-        InputState::Closed if told.unasked && !told.runs => Some(show::unheard()),
-        InputState::Absent | InputState::Closed | InputState::Listening | InputState::Recording | InputState::Unknown(_) => None,
+        InputState::Held if told.sharing.is_none() || told.is_tried => Some(held::held(told)),
+        InputState::Absent
+        | InputState::Held
+        | InputState::Closed
+        | InputState::Listening
+        | InputState::Recording
+        | InputState::Unknown(_) => None,
     };
     let waits = told.state == InputState::Waiting;
     let offers = told.offers.iter().filter(|_| waits).map(|offer| offered(told, offer));
     let recording = told.recording.as_ref();
     let split = recording.and_then(split::line);
-    state.into_iter().chain(offers).chain(recording.and_then(gap)).chain(split).collect()
+    state
+        .into_iter()
+        .chain(offers)
+        .chain(recording.and_then(gap))
+        .chain(split)
+        .chain(shared::lines(told))
+        .collect()
 }
 
 /// A device that may be the missing one: a click records on from it.
@@ -236,10 +198,10 @@ fn offered(told: &Told, offer: &Offer) -> Line {
         help: Some(Button {
             label: format!("Use as {}", told.name),
             tip: format!("Goes on recording {} from this device, onto the same tracks", told.name),
-            does: Does::Ask(Ask::UseAs {
+            asks: Ask::UseAs {
                 role: told.source.role.0.as_str().to_owned(),
                 device: offer.device.clone(),
-            }),
+            },
         }),
     }
 }
@@ -261,7 +223,7 @@ fn away(told: &Told, then: WhenBack) -> Line {
         help: Some(Button {
             label: STOP_WAITING.to_owned(),
             tip: STOP_WAITING_TIP.to_owned(),
-            does: Does::Ask(Ask::WhenBack(told.source.clone(), WhenBack::Wait)),
+            asks: Ask::WhenBack(told.source.clone(), WhenBack::Wait),
         }),
     }
 }
@@ -290,7 +252,7 @@ fn gap(recording: &InputRecording) -> Option<Line> {
     let help = since_start.zip(range).map(|(at, range)| Button {
         label: SHOW.to_owned(),
         tip: format!("Moves the timeline to {at}"),
-        does: Does::Ask(Ask::Show(range)),
+        asks: Ask::Show(range),
     });
     Some(Line {
         tone: Tone::Warn,
@@ -345,12 +307,11 @@ fn amount(lost: SessionSpan) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::show::SHOW_LEVEL;
-    use super::{Does, Offer, SHOW, STOP_WAITING, Taking, Told, amount, common, is_whole};
+    use super::{Offer, SHOW, STOP_WAITING, Told, amount, common, is_whole};
     use crate::model::Ask;
     use crate::offer::tests::device;
     use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned, TimeRange};
-    use sw_api::sw_session_api::{InputRecording, InputState, WhenBack};
+    use sw_api::sw_session_api::{InputMode, InputRecording, InputState, WhenBack};
     use ve_theme::Tone;
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Nanos};
@@ -370,7 +331,7 @@ mod tests {
     }
 
     /// An input in `state` with nothing wrong.
-    fn told(state: InputState) -> Told {
+    pub(super) fn told(state: InputState) -> Told {
         Told {
             source: source(),
             state,
@@ -378,8 +339,9 @@ mod tests {
             when_back: WhenBack::Resume,
             recording: None,
             runs: matches!(state, InputState::Recording | InputState::Waiting),
-            taking: Taking::No,
-            unasked: false,
+            is_tried: false,
+            mode: InputMode::Exclusive,
+            sharing: None,
             name: "Ice mic".to_owned(),
             offers: Vec::new(),
         }
@@ -413,19 +375,6 @@ mod tests {
     }
 
     #[test]
-    fn a_level_nobody_asked_for_says_what_showing_it_takes() {
-        let quiet = Told { unasked: true, ..told(InputState::Closed) };
-        let lines = common(&quiet);
-        let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
-        assert!(line.text.contains("takes the card from other programs while it is shown"), "{}", line.text);
-        assert_eq!(line.tone, Tone::Neutral, "it is no fault");
-        let help = line.help.as_ref().expect("a button");
-        assert_eq!((help.label.as_str(), &help.does), (SHOW_LEVEL, &Does::TakeOver));
-        let asked = Told { unasked: false, ..quiet };
-        assert_eq!(common(&asked), [], "the level is on its way");
-    }
-
-    #[test]
     fn a_gap_says_its_place_in_the_recording_and_shows_it() {
         let gap = Told {
             recording: Some(recording(300, 1, 10 * MILLI)),
@@ -439,7 +388,7 @@ mod tests {
         let help = line.help.as_ref().expect("a button");
         assert_eq!((help.label.as_str(), help.tip.as_str()), (SHOW, "Moves the timeline to 4:00.00"));
         let range = TimeRange::new(at(249 * SECOND), at(251 * SECOND + 10 * MILLI)).expect("in order");
-        assert_eq!(help.does, Does::Ask(Ask::Show(range)), "a second around the gap");
+        assert_eq!(help.asks, Ask::Show(range), "a second around the gap");
     }
 
     #[test]
@@ -498,7 +447,7 @@ mod tests {
         );
         let help = line.help.as_ref().expect("a button");
         assert_eq!(help.label, STOP_WAITING);
-        assert_eq!(help.does, Does::Ask(Ask::WhenBack(source(), WhenBack::Wait)), "it ends the wait");
+        assert_eq!(help.asks, Ask::WhenBack(source(), WhenBack::Wait), "it ends the wait");
     }
 
     #[test]
@@ -526,50 +475,36 @@ mod tests {
         let help = offer.help.as_ref().expect("a button");
         assert_eq!(help.label, "Use as Ice mic");
         let ask = Ask::UseAs { role: "audio0".to_owned(), device: card.key };
-        assert_eq!(help.does, Does::Ask(ask), "it takes the role that waits");
+        assert_eq!(help.asks, ask, "it takes the role that waits");
 
         let runs = Told { state: InputState::Recording, ..waits };
         assert_eq!(common(&runs), [], "nothing is missing");
     }
 
     #[test]
-    fn a_program_that_uses_the_input_is_named_and_gives_it_up_on_a_click() {
+    fn a_program_that_uses_the_input_is_named() {
         let used = Told { users: vec!["Discord".to_owned()], ..told(InputState::Held) };
         let lines = common(&used);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
         assert_eq!(
             line.text,
-            "Discord uses this input. Measuring or recording takes it over; Discord hears silence meanwhile."
+            "Discord uses this input. Preview or recording takes it over; Discord hears silence meanwhile."
         );
         assert_eq!(line.tone, Tone::Neutral, "it is no fault");
-        let help = line.help.as_ref().expect("a button");
-        assert_eq!((help.label.as_str(), &help.does), (SHOW_LEVEL, &Does::TakeOver));
+        assert_eq!(line.help, None, "Preview stands in the row");
     }
 
     #[test]
     fn a_program_that_does_not_let_go_is_to_be_closed_by_hand() {
         let held = Told {
             users: vec!["Reaper".to_owned()],
-            taking: Taking::Tried,
+            is_tried: true,
             ..told(InputState::Held)
         };
         let lines = common(&held);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
         assert_eq!(line.text, "Held by Reaper, which does not share it. Close the input there; this clears by itself.");
         assert_eq!(line.help, None, "taking it over was tried");
-    }
-
-    #[test]
-    fn a_program_is_not_called_unwilling_before_it_was_tried() {
-        let asked = Told {
-            users: vec!["Discord".to_owned()],
-            taking: Taking::Asked,
-            ..told(InputState::Held)
-        };
-        let lines = common(&asked);
-        let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
-        assert!(line.text.starts_with("Discord uses this input."), "{}", line.text);
-        assert_eq!(line.help, None, "it was clicked already");
     }
 
     #[test]

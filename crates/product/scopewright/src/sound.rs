@@ -6,10 +6,11 @@ use std::sync::Arc;
 use sw_commands::Commands;
 use sw_devices::{DefaultRate, HubPort, KeptInput, SOUND_KEY_PREFIX, SoundPort};
 
-/// `hub` with the sound cards' capture endpoints of this PC beside its devices (DEV-19). On Windows each is held in
-/// WASAPI exclusive mode while connected; on Linux a recording takes the card's `hw:` device from PipeWire and gives
-/// it back. Where no backend serves the sound cards (macOS, the web) the port lists none and says why, so the Devices
-/// page and the Record panel show it.
+/// `hub` with the sound cards' capture endpoints of this PC beside its devices (DEV-19). A recording has the
+/// card alone, in WASAPI exclusive mode on Windows and through the card's `hw:` device on Linux, and gives it back;
+/// Preview, and a recording a person set to Shared, go through the system's audio engine or sound server (REC-23).
+/// Where no backend serves the sound cards (macOS, the web) the port lists none and says why, so the Devices page and
+/// the Record panel show it.
 ///
 /// What `commands` remember of each card goes into the port and every change back; a card nobody has set records at
 /// `rate`.
@@ -29,13 +30,13 @@ pub(crate) fn with_sound(hub: Arc<dyn HubPort>, commands: &Commands, rate: &Defa
     Arc::new(remembering(port, commands))
 }
 
-/// `port` with the format and the set-up of each card as `commands` remember them, which hear of every change.
+/// `port` with the format, the set-up and the use of each card as `commands` remember them, which hear of every change.
 pub(crate) fn remembering<I>(port: SoundPort<I>, commands: &Commands) -> SoundPort<I>
 where
     I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,
 {
-    let (formats, set_ups) = (commands.keeper(), commands.keeper());
+    let (formats, set_ups, modes) = (commands.keeper(), commands.keeper(), commands.keeper());
     port.with_formats(of_cards(commands, |kept| kept.format), move |id, format| {
         let format = *format;
         formats.change(&key(id), move |kept| kept.format = Some(format));
@@ -44,6 +45,12 @@ where
         let setup = setup.clone();
         set_ups.change(&key(id), move |kept| kept.setup = setup.clone());
     })
+    .with_shared(
+        of_cards(commands, |kept| kept.is_shared.then_some(())).into_keys().collect(),
+        move |id, is_shared| {
+            modes.change(&key(id), move |kept| kept.is_shared = is_shared);
+        },
+    )
 }
 
 /// What `commands` remember of each sound card, as `part` takes it, by the endpoint's id.
@@ -66,7 +73,7 @@ mod tests {
     use std::sync::Arc;
     use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned};
     use sw_api::sw_devices_api::Hub as _;
-    use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, Inputs as _, Session as _};
+    use sw_api::sw_session_api::{InputBlock, InputFormat, InputMode, InputRate, Inputs as _, Session as _};
     use sw_audio_in::read::SAMPLES;
     use sw_devices::{FakeHub, SoundPort};
     use wire_weaver::CallContext;
@@ -90,7 +97,7 @@ mod tests {
     }
 
     #[test]
-    fn a_card_starts_with_the_format_set_before() {
+    fn a_card_starts_with_the_format_and_the_use_set_before() {
         let root = tempfile::tempdir().expect("a scratch folder");
         let folders = || sw_paths::Folders::under(root.path().to_owned());
         let before = Session::new("roman", [1; 16]);
@@ -114,5 +121,14 @@ mod tests {
         let inputs = block_on(api.session().inputs().list(&CallContext::local())).expect("listed");
         let card = inputs.iter().find(|input| input.source == source).expect("the card is an input");
         assert_eq!(card.format, Some(chosen), "a card listed anew starts with it");
+        assert_eq!(card.mode, InputMode::Exclusive, "nobody chose to share it");
+
+        // the choice to share it is kept the same way (REC-23)
+        block_on(api.session().inputs().set_mode(&CallContext::local(), source.clone(), InputMode::Shared)).expect("the system shares it");
+        start(&before);
+        let api = before.commands().caller();
+        let inputs = block_on(api.session().inputs().list(&CallContext::local())).expect("listed");
+        let card = inputs.iter().find(|input| input.source == source).expect("the card is an input");
+        assert_eq!(card.mode, InputMode::Shared, "a card listed anew is shared as before");
     }
 }

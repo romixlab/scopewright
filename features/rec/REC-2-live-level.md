@@ -17,4 +17,4 @@ related: [REC-1, REC-16, TL-301]
 - The bars move every frame. The numbers redraw 4 times a second at a fixed width.
 - The number is the peak held for 3 s. The time is a setting.
 - An input that does not listen shows an empty scale, never a zero.
-- An input of a dongle shows its level by itself. A sound card shows it after Show level or while it records (REC-13).
+- An input of a dongle shows its level by itself. A sound card shows it while its Preview is on or while it records (REC-13).

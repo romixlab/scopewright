@@ -4,6 +4,7 @@ use crate::{TALL, panel, power};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use eventfull_audio_in::FakeEndpoint;
 use futures_lite::future::block_on;
 use std::time::Duration;
 use sw_api::sw_api_types::SourceRefOwned;
@@ -39,9 +40,9 @@ fn fed<S>(h: &mut Harness<'_, S>, what: &str, mut feed: impl FnMut(), done: impl
 }
 
 /// Asks for the level of the card, as nothing listens to it by itself.
-fn show_level<S>(h: &mut Harness<'_, S>) {
-    fed(h, "the button that shows the level", || {}, |h| h.query_by_label("Show level").is_some());
-    h.get_by_label("Show level").click_accesskit();
+fn preview<S>(h: &mut Harness<'_, S>) {
+    fed(h, "the button that shows the level", || {}, |h| h.query_by_label("Preview").is_some());
+    h.get_by_label("Preview").click_accesskit();
 }
 
 /// The sound card's input.
@@ -67,10 +68,10 @@ fn an_input_nobody_hears_shows_no_number() {
 
 #[test]
 fn a_sound_shows_decibels_and_a_verdict_for_its_channels() {
-    let bench = Bench::new();
+    let bench = Bench::with_card(FakeEndpoint::umc202hd().exclusive_only());
     bench.set_card_format(AT_48K);
     let mut h = panel(&bench);
-    show_level(&mut h);
+    preview(&mut h);
     fed(&mut h, "the level in decibels", || bench.release(2), |h| shows(h, " dB"));
 
     // the fake card's noise comes near full scale; at 24 bits none of these samples is at it
@@ -127,7 +128,7 @@ fn a_hidden_panel_lets_the_inputs_go() {
     };
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, bench.tasks.clone()), app, (shown, true));
 
-    show_level(&mut h);
+    preview(&mut h);
     let feed = || {
         bench.release(2);
         bench.power.plug().measure(Fixed::new(120));
@@ -140,7 +141,6 @@ fn a_hidden_panel_lets_the_inputs_go() {
         [sound(), power()].iter().all(|input| state(&bench, input) == InputState::Closed)
     });
     h.state_mut().1 = true;
-    fed(&mut h, "both are heard again", feed, |_| {
-        [sound(), power()].iter().all(|input| state(&bench, input) == InputState::Listening)
-    });
+    fed(&mut h, "the dongle's is heard again", feed, |_| state(&bench, &power()) == InputState::Listening);
+    assert_eq!(state(&bench, &sound()), InputState::Closed, "Preview is off again");
 }

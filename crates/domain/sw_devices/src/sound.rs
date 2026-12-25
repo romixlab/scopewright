@@ -9,18 +9,20 @@ mod listen;
 mod recording;
 mod remembered;
 mod set_ups;
+mod sharing;
 
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
 use crate::readings::InputReadings;
 use card::{Card, write};
 use eventfull_audio_in::{
-    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
-    RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
+    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, Mode, NoticeOwned, Presence as EndpointPresence,
+    ProbeOwned, RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
 };
 pub use format::DefaultRate;
 use remembered::Remembered;
-use set_ups::{Mounted, SetUps};
+use set_ups::{Mounted, PerCard};
+pub use sharing::sharing;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api::sw_api_types::{PRODUCT_MAX, SessionTime, SourceRefOwned};
@@ -42,6 +44,7 @@ pub const SOUND_ENDPOINTS_MAX: usize = 64;
 const FORMAT_ITEM: u32 = 4;
 const BLOCK_ITEM: u32 = 5;
 const SETUP_ITEM: u32 = 6;
+const MODE_ITEM: u32 = 21;
 
 /// The session's clock, as an input reads the time of its readings.
 pub type SessionNow = Arc<dyn Fn() -> SessionTime + Send + Sync>;
@@ -86,7 +89,8 @@ impl core::error::Error for SoundError {}
 /// A sound card's capture endpoint as a mounted device serves it to a recording.
 pub trait SoundInput: Send + Sync {
     /// The format its next recording takes: the one chosen, else the one it was used at last (REC-22), else the first
-    /// for the default rate (REC-14); `None` when the card tells or takes none.
+    /// for the default rate (REC-14); the system's while its recordings share it (REC-23). `None` when the card tells or
+    /// takes none, and before it was asked where that opens it.
     fn format(&self) -> Option<Format>;
 
     /// [Self::format] and the length of its blocks, as an input tells what it records at.
@@ -156,7 +160,9 @@ pub struct SoundPort<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     /// What each card was used at last.
     remembered: Arc<Remembered>,
     /// How each card is set up on the hardware.
-    set_ups: Arc<SetUps>,
+    set_ups: Arc<PerCard<SetupOwned>>,
+    /// Whether the recordings of each card share it.
+    modes: Arc<PerCard<Mode>>,
     /// Whether a card is probed again by itself as the system tells a change of it.
     probes_changes: bool,
 }
@@ -191,6 +197,7 @@ where
             default_rate: DefaultRate::default(),
             remembered: Arc::default(),
             set_ups: Arc::default(),
+            modes: Arc::default(),
             probes_changes: true,
         }
     }
@@ -212,7 +219,16 @@ where
     /// endpoint's id and set-up each time a client writes another (REC-22).
     #[must_use]
     pub fn with_set_ups(mut self, cards: BTreeMap<String, SetupOwned>, told: impl Fn(&str, &SetupOwned) + Send + Sync + 'static) -> Self {
-        self.set_ups = Arc::new(SetUps::new(cards, Box::new(told)));
+        self.set_ups = Arc::new(PerCard::new(cards, Box::new(told)));
+        self
+    }
+
+    /// The port with the cards whose recordings share them with other programs, by endpoint id; `told` hears an
+    /// endpoint's id and whether it is recorded shared each time that changes (REC-23).
+    #[must_use]
+    pub fn with_shared(mut self, cards: BTreeSet<String>, told: impl Fn(&str, bool) + Send + Sync + 'static) -> Self {
+        let modes = cards.into_iter().map(|id| (id, Mode::Shared)).collect();
+        self.modes = Arc::new(PerCard::new(modes, Box::new(move |id, mode| told(id, *mode == Mode::Shared))));
         self
     }
 
@@ -243,17 +259,21 @@ where
         if let Some((_, server, _)) = held.servers.iter().find(|(known, ..)| known == key) {
             return Some(Arc::clone(server));
         }
-        let listed = self.shared.input.endpoints().ok()?.iter().any(|endpoint| endpoint.id == id);
-        listed.then(|| {
-            let server = Arc::new(AudioInputServer::new(Arc::clone(&self.shared.input), id));
-            if let Some(setup) = self.set_ups.of(id)
-                && let Err(error) = write(&server, SETUP_ITEM, &setup)
-            {
-                not_set_up(&error);
-            }
-            held.servers.push((key.to_owned(), Arc::clone(&server), None));
-            server
-        })
+        let endpoint = self.shared.input.endpoints().ok()?.into_iter().find(|endpoint| endpoint.id == id)?;
+        let server = Arc::new(AudioInputServer::new(Arc::clone(&self.shared.input), id));
+        if let Err(error) = self.set_as_before(&server, &endpoint) {
+            not_set_up(&error);
+        }
+        held.servers.push((key.to_owned(), Arc::clone(&server), None));
+        Some(server)
+    }
+
+    /// Sets `server` of `endpoint` as was kept of it; an endpoint nobody can have alone is recorded shared.
+    fn set_as_before(&self, server: &AudioInputServer<I>, endpoint: &EndpointOwned) -> Result<(), Error> {
+        if self.modes.of(&endpoint.id) == Some(Mode::Shared) || !endpoint.offers(Mode::Exclusive) {
+            write(server, MODE_ITEM, &Mode::Shared)?;
+        }
+        self.set_ups.of(&endpoint.id).map_or(Ok(()), |setup| write(server, SETUP_ITEM, &setup))
     }
 
     /// Notes that the endpoint of `key` is open, and has it probed again as the system tells changes until it is closed.
@@ -409,7 +429,8 @@ where
             let server = self.server(key).ok_or(PortError::UnknownDevice)?;
             self.opened(key);
             beside::tell(self.shared.as_ref());
-            Ok(Arc::new(Mounted { server, set_ups: Arc::clone(&self.set_ups) }) as Arc<dyn MountBackend>)
+            let (set_ups, modes) = (Arc::clone(&self.set_ups), Arc::clone(&self.modes));
+            Ok(Arc::new(Mounted { server, set_ups, modes }) as Arc<dyn MountBackend>)
         })
     }
 
@@ -455,8 +476,17 @@ where
             return None;
         }
         let server = self.server(key)?;
-        let (default_rate, remembered) = (self.default_rate.clone(), Arc::clone(&self.remembered));
-        Some(Arc::new(Card { server, default_rate, remembered }))
+        Some(Arc::new(Card {
+            server,
+            default_rate: self.default_rate.clone(),
+            remembered: Arc::clone(&self.remembered),
+            modes: Arc::clone(&self.modes),
+            opens_to_probe: !self.probes_changes,
+        }))
+    }
+
+    fn sound_endpoints(&self) -> Vec<EndpointOwned> {
+        self.shared.endpoints().0
     }
 }
 
