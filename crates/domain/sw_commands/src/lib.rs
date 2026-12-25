@@ -110,7 +110,7 @@ mod window;
 mod xy;
 
 pub use actors::ActorsArea;
-pub use areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaPictures, AreasArea, ReportPngs};
+pub use areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreasArea, ReportPngs};
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(feature = "test-support")]

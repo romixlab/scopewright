@@ -217,7 +217,7 @@ impl Areas {
         let area = match &selection.photo {
             Photo::Kept(area) => area.clone(),
             Photo::Failed(why) => {
-                let title = "The selection has no picture";
+                let title = "The selection was not kept";
                 board::tell(around.ctx, selection.spot.window, Note { title, why: why.clone() });
                 return None;
             }
@@ -420,7 +420,10 @@ impl Selection {
             self.head = head;
         }
         let area = area_of(&self.spot.outline, Some(self.session), (&pictures.shown.about, under));
-        self.photo = Photo::Kept(commands.keep_area(area, pictures));
+        self.photo = match commands.keep_area(area, pictures) {
+            Ok(area) => Photo::Kept(area),
+            Err(why) => Photo::Failed(why.to_string()),
+        };
     }
 }
 
@@ -444,7 +447,7 @@ fn head_of(under: &Under) -> Option<String> {
 /// What can be done with `selection` now.
 fn offer(around: &Around<'_>, selection: &Selection) -> Offer {
     let has_picture = match &selection.photo {
-        Photo::Failed(why) => Err(format!("There is no picture of it: {why}")),
+        Photo::Failed(why) => Err(format!("It was not kept: {why}")),
         // what needs it waits
         Photo::Coming(_) | Photo::Taken(_) | Photo::Kept(_) => Ok(()),
     };

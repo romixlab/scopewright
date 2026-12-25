@@ -5,7 +5,7 @@
 
 mod store;
 
-pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaPictures, ReportPngs};
+pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, ReportPngs};
 pub(crate) use store::{Areas, Seen};
 
 use crate::Commands;
@@ -13,7 +13,7 @@ use crate::hand_over::{HandOver, HandOverError, names, span_text};
 use crate::pictures::{PictureArea, Terminal};
 use crate::process::Process;
 use std::sync::Arc;
-use sw_agent::TileId;
+use sw_agent::{TellError, TileId};
 use sw_api_types::{AreaId, AreaOwned, PictureAboutOwned, SessionId, TargetOwned, TileNumber, cut_list};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned, AreasError};
 use sw_session_host::lock::locked;
@@ -45,8 +45,12 @@ fn words(name: &str, about: &PictureAboutOwned) -> String {
 
 impl Commands {
     /// Keeps `area` with its `pictures` as long as the answer or a copy of it lives, or an agent has a link to it. The
-    /// area gets a number of its own, whatever it had.
-    pub fn keep_area(&self, area: AreaOwned, pictures: impl Into<AreaPictures>) -> AreaHold {
+    /// area gets a number of its own, whatever it had. The oldest areas that agents alone have go for it when room is short.
+    ///
+    /// # Errors
+    ///
+    /// [AreaNoRoom] when what the app holds itself takes all the room.
+    pub fn keep_area(&self, area: AreaOwned, pictures: impl Into<AreaPictures>) -> Result<AreaHold, AreaNoRoom> {
         AreaHold::new(&self.process.areas, area, pictures.into())
     }
 
@@ -56,7 +60,8 @@ impl Commands {
     }
 
     /// Gives area `id` to the agent in `tile`: a line with its link goes on the agent's prompt, with what it was drawn
-    /// on, the lanes and the span under it. The person presses Enter.
+    /// on, the lanes and the span under it. The person presses Enter. It is given to the program that runs there now: one
+    /// started in the tile later sees nothing of it.
     ///
     /// # Errors
     ///
@@ -67,8 +72,10 @@ impl Commands {
         let name = format!("area on {}", kept.area.about.title.as_str());
         let what = words(&name, &kept.area.about);
         let target = TargetOwned::Area { area: id, at: None };
+        // taken before the line goes out: a program that takes the place meanwhile gets no more than the line
+        let run = self.agents().run(tile).ok_or(HandOverError::Tell(TellError::Ended))?;
         let link = self.hand_to(session, tile, HandOver { target, name, what })?;
-        locked(&self.process.areas).given(id, (tile, link));
+        locked(&self.process.areas).given(id, (tile, run), link);
         Ok(link)
     }
 

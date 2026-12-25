@@ -1,21 +1,35 @@
 //! The areas kept (PLAT-79): each with its picture, who holds it and the agents that got it.
 //!
 //! What takes an area holds it ([AreaHold]): the selection, a comment being written, a report. An agent's link holds it
-//! too. The last hold gone, the area is forgotten.
+//! too, as long as that program runs. The last hold gone, the area is forgotten.
 
 use crate::links::Spot;
 use crate::pictures::Viewer;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use sw_agent::TileId;
+use sw_agent::{AgentRun, TileId};
 use sw_api_types::{AreaId, AreaOwned, SessionId, cut_list, cut_text};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned};
 use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
 use sw_view_api::LinkId;
 
-/// Most bytes the pictures of the kept areas have together: past it the oldest that agents alone hold go first.
+/// Most bytes the pictures of the kept areas have together: past it the oldest that agents alone hold go.
 pub const AREA_BYTES_MAX: usize = 32 * 1024 * 1024;
+
+/// There is no room for one more area: what the app itself holds takes it all, and none of that is dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AreaNoRoom;
+
+impl core::fmt::Display for AreaNoRoom {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(
+            "the areas in use take all the room: finish the comment or the report on one, or stop one that waits for an agent",
+        )
+    }
+}
+
+impl core::error::Error for AreaNoRoom {}
 
 /// The pictures of an area, all of one frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,9 +83,11 @@ pub struct AreaKept {
 }
 
 /// An agent that got an area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 struct Given {
     tile: TileId,
+    /// The program that got it. The next one in the same tile did not.
+    run: AgentRun,
     link: LinkId,
 }
 
@@ -92,12 +108,17 @@ impl Held {
         self.kept.area.id
     }
 
+    /// Whether something holds it: the app, or an agent that still runs.
+    fn is_held(&self) -> bool {
+        self.holds > 0 || self.given.iter().any(|given| given.run.is_running())
+    }
+
     /// Whether `viewer` may see it.
     fn is_open_to(&self, viewer: &Viewer) -> bool {
         match viewer {
             Viewer::Allowed => true,
             Viewer::Agent { session, own } => {
-                self.kept.area.project == Some(*session) && self.given.iter().any(|given| Some(given.tile) == *own)
+                self.kept.area.project == Some(*session) && self.given.iter().any(|given| Some(given.tile) == *own && given.run.is_running())
             }
         }
     }
@@ -123,24 +144,31 @@ pub(crate) struct Areas {
 }
 
 impl Areas {
-    /// Keeps `area` with its `pictures` under a number of its own, held once.
-    fn keep(&mut self, mut area: AreaOwned, pictures: AreaPictures) -> AreaId {
+    /// Keeps `area` with its `pictures` under a number of its own, held once. The oldest that agents alone hold make room.
+    fn keep(&mut self, mut area: AreaOwned, pictures: AreaPictures) -> Result<Arc<AreaKept>, AreaNoRoom> {
+        let bytes = pictures.bytes();
+        self.sweep();
+        // looked at first: a refused area costs no agent its own
+        let in_use = self.kept.iter().filter(|held| held.holds > 0);
+        let (count, used) = in_use.fold((0_usize, 0_usize), |(count, used), held| (count + 1, used + held.bytes));
+        if count >= AREAS_MAX || used.saturating_add(bytes) > AREA_BYTES_MAX {
+            return Err(AreaNoRoom);
+        }
+        while self.kept.len() >= AREAS_MAX || self.bytes().saturating_add(bytes) > AREA_BYTES_MAX {
+            let oldest = self.kept.iter().position(|held| held.holds == 0).ok_or(AreaNoRoom)?;
+            self.kept.remove(oldest);
+        }
         self.drawn = self.drawn.checked_add(1).expect("no person draws four billion areas");
         area.id = AreaId(self.drawn);
-        let id = area.id;
-        let bytes = pictures.bytes();
         let AreaPictures { shown, for_report } = pictures;
+        let kept = Arc::new(AreaKept { area, picture: shown, for_report });
         self.kept.push_back(Held {
-            kept: Arc::new(AreaKept { area, picture: shown, for_report }),
+            kept: Arc::clone(&kept),
             bytes,
             given: Vec::new(),
             holds: 1,
         });
-        while self.kept.len() > AREAS_MAX || self.bytes() > AREA_BYTES_MAX {
-            let oldest = self.kept.iter().position(|held| held.holds == 0).unwrap_or(0);
-            self.kept.remove(oldest);
-        }
-        id
+        Ok(kept)
     }
 
     /// How many bytes the pictures have together.
@@ -149,16 +177,19 @@ impl Areas {
     }
 
     fn get(&self, id: AreaId) -> Option<&Held> {
-        self.kept.iter().find(|held| held.id() == id)
+        self.kept.iter().find(|held| held.id() == id && held.is_held())
     }
 
     fn get_mut(&mut self, id: AreaId) -> Option<&mut Held> {
-        self.kept.iter_mut().find(|held| held.id() == id)
+        self.kept.iter_mut().find(|held| held.id() == id && held.is_held())
     }
 
-    /// Forgets the areas nothing holds.
+    /// Forgets the agents that ended, and the areas nothing holds.
     fn sweep(&mut self) {
-        self.kept.retain(|held| held.holds > 0 || !held.given.is_empty());
+        self.kept.retain_mut(|held| {
+            held.given.retain(|given| given.run.is_running());
+            held.is_held()
+        });
     }
 
     /// One more hold on area `id`; whether it is kept.
@@ -196,12 +227,15 @@ impl Areas {
 
     /// The areas `viewer` may see, the newest first.
     pub(crate) fn list(&self, viewer: &Viewer) -> Vec<AreaInfoOwned> {
-        let open = self.kept.iter().rev().filter(|held| held.is_open_to(viewer));
+        let open = self.kept.iter().rev().filter(|held| held.is_held() && held.is_open_to(viewer));
         open.map(|held| {
             let area = &held.kept.area;
-            let is_shown = |given: &&Given| match viewer {
-                Viewer::Allowed => true,
-                Viewer::Agent { own, .. } => Some(given.tile) == *own,
+            let is_shown = |given: &&Given| {
+                let is_theirs = match viewer {
+                    Viewer::Allowed => true,
+                    Viewer::Agent { own, .. } => Some(given.tile) == *own,
+                };
+                is_theirs && given.run.is_running()
             };
             AreaInfoOwned {
                 area: area.id,
@@ -215,11 +249,11 @@ impl Areas {
         .collect()
     }
 
-    /// Notes that the agent in `tile` got area `id` as `link`, which holds it from now on.
-    pub(crate) fn given(&mut self, id: AreaId, (tile, link): (TileId, LinkId)) {
+    /// Notes that the program `run` in `tile` got area `id` as `link`, which holds it as long as that program runs.
+    pub(crate) fn given(&mut self, id: AreaId, (tile, run): (TileId, AgentRun), link: LinkId) {
         if let Some(held) = self.get_mut(id) {
             held.given.retain(|given| given.tile != tile);
-            held.given.push(Given { tile, link });
+            held.given.push(Given { tile, run, link });
         }
     }
 
@@ -254,12 +288,9 @@ pub struct AreaHold {
 
 impl AreaHold {
     /// Keeps `area` with its `pictures`: `area` gets a number of its own.
-    pub(super) fn new(areas: &Arc<Mutex<Areas>>, area: AreaOwned, pictures: AreaPictures) -> Self {
-        let mut all = locked(areas);
-        let id = all.keep(area, pictures);
-        let kept = all.kept(id).expect("the newest is never the one that goes");
-        drop(all);
-        Self { areas: Arc::clone(areas), kept }
+    pub(super) fn new(areas: &Arc<Mutex<Areas>>, area: AreaOwned, pictures: AreaPictures) -> Result<Self, AreaNoRoom> {
+        let kept = locked(areas).keep(area, pictures)?;
+        Ok(Self { areas: Arc::clone(areas), kept })
     }
 
     /// Holds area `id`; `None` when it is not kept.

@@ -70,7 +70,7 @@ fn drawn(bench: &Bench, png: Vec<u8>, change: impl FnOnce(&mut AreaOwned)) -> Ar
         png: MaxLen::new(png).expect("within a megabyte"),
         ..(*model.kept().picture).clone()
     };
-    bench.commands.keep_area(area, Arc::new(picture))
+    bench.commands.keep_area(area, Arc::new(picture)).expect("room for it")
 }
 
 /// `cx` comments on `targets`.
