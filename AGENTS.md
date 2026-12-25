@@ -133,7 +133,7 @@ Conventional Commits with a scope: `feat(devices): list devices from the hub (DE
 the colon, at most 60 characters. The body says what and why in at most 5 lines and ends with a `Tested:` line.
 One logical change per commit; a move is never edited in the same commit.
 
-Work happens on a branch off `next`, the integration branch; `main` moves only by fast-forward to `next`.
+Work happens on a branch off `nightly` and lands there. `beta` and `main` (stable): [BUILDING.md](BUILDING.md#branches).
 
 ## Versions
 

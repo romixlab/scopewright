@@ -241,7 +241,11 @@ mod tests {
     #[test]
     fn a_command_tells_its_arguments_and_what_it_does() {
         let new = told("session.new");
-        assert_eq!(new.docs.lines().next(), Some("Opens a new, empty session and binds the caller to it."));
+        let table = fake_table();
+        let docs = &table.command("session.new").expect("a command").item.docs;
+        assert!(docs.len() > 1, "more than a line");
+        let said = docs.iter().map(|line| line.trim_start());
+        assert!(new.docs.lines().map(str::trim_start).eq(said), "all of its docs: {}", new.docs);
         let [name] = &new.arguments[..] else {
             panic!("one argument: {new:?}")
         };
