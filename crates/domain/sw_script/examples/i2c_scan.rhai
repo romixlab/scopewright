@@ -1,4 +1,4 @@
-// scopewright 46
+// scopewright 47
 // Scans the I2C bus of the plug and prints the address of each chip that answers.
 
 on_end(|| {

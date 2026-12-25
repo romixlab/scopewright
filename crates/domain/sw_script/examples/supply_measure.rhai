@@ -1,4 +1,4 @@
-// scopewright 46
+// scopewright 47
 // Switches the supply of the plug on, waits until it settled, and prints voltage and current.
 
 // The supply goes off however the script ends.

@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+## [0.37.0-beta.1] - 2026-12-25
+
 ### Added
 
 - The build badge shows an update's download speed and time left, with Pause and Resume (PLAT-48).

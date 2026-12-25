@@ -1,4 +1,4 @@
-// scopewright 46
+// scopewright 47
 // Reads the temperature register of a sensor at 0x48 every 100 ms for 10 s, into a track.
 // Before the first run: VIO is on, and i2c[0] is a master.
 

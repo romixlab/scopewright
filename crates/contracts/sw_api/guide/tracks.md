@@ -9,7 +9,7 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 1. A program that makes two series and a track of events. SCRIPT is the answer.
 
 ```json
-{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"tones","used_as":"Program","text":"// scopewright 46\n// Makes two tones, half a second at 8 kHz, and marks their middle.\nlet start = now();\nlet pace = #{ start: start, period: q(\"8 kHz\"), channels: 1 };\nlet made = capture.create_tracks(#{ tracks: [\n    #{ name: \"x\", kind: \"Series\", unit: \"V\", sampled: pace },\n    #{ name: \"y\", kind: \"Series\", unit: \"V\", sampled: pace },\n    #{ name: \"marks\", kind: \"Points\", unit: \"\" },\n] });\nlet x = []; let y = [];\nfor n in 0..4000 {\n    let turn = 0.05 * n;\n    x.push(sin(turn)); y.push(cos(turn));\n}\ncapture.append_samples(made[0], x, ());\ncapture.append_samples(made[1], y, ());\ncapture.append(made[2], [#{ at: start + q(\"250 ms\"), end: (), value: #{ Text: \"middle\" } }]);\n"}}}}
+{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"tones","used_as":"Program","text":"// scopewright 47\n// Makes two tones, half a second at 8 kHz, and marks their middle.\nlet start = now();\nlet pace = #{ start: start, period: q(\"8 kHz\"), channels: 1 };\nlet made = capture.create_tracks(#{ tracks: [\n    #{ name: \"x\", kind: \"Series\", unit: \"V\", sampled: pace },\n    #{ name: \"y\", kind: \"Series\", unit: \"V\", sampled: pace },\n    #{ name: \"marks\", kind: \"Points\", unit: \"\" },\n] });\nlet x = []; let y = [];\nfor n in 0..4000 {\n    let turn = 0.05 * n;\n    x.push(sin(turn)); y.push(cos(turn));\n}\ncapture.append_samples(made[0], x, ());\ncapture.append_samples(made[1], y, ());\ncapture.append(made[2], [#{ at: start + q(\"250 ms\"), end: (), value: #{ Text: \"middle\" } }]);\n"}}}}
 ```
 
 ```json
@@ -43,7 +43,7 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
    values on, `track(name)` one for `item(from, to, title, #{ .. })`. `fn settings()` gives defaults.
 
 ```json
-{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"means","used_as":"Analysis","text":"// scopewright 46\n// The mean of each 100 ms.\nfn analyse(input, settings) {\n    let means = track(\"mean\", input.unit);\n    if input.start == () { return; }\n    let from = input.start;\n    while from < input.end {\n        let to = from + q(\"100 ms\");\n        try { means.put(from, input.mean(from, to)); } catch { }\n        from = to;\n    }\n}\n"}}}}
+{"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"means","used_as":"Analysis","text":"// scopewright 47\n// The mean of each 100 ms.\nfn analyse(input, settings) {\n    let means = track(\"mean\", input.unit);\n    if input.start == () { return; }\n    let from = input.start;\n    while from < input.end {\n        let to = from + q(\"100 ms\");\n        try { means.put(from, input.mean(from, to)); } catch { }\n        from = to;\n    }\n}\n"}}}}
 ```
 
 ```json

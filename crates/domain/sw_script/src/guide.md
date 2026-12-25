@@ -4,7 +4,7 @@ A script is a program that calls the commands of the app, an analysis of a track
 which reads like JavaScript or Rust. This is a whole program:
 
 ```rust
-// scopewright 46
+// scopewright 47
 // Switches the supply of the plug on, waits until it settled, and prints the current.
 on_end(|| { pw0.plug.vbus_mode = "ForceOff"; });
 pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };
@@ -95,7 +95,7 @@ capture.append_samples(tone, [0.0, 0.5, 1.0, 0.5], ());
 An analysis reads one series and makes tracks. It has no commands and cannot wait.
 
 ```rust
-// scopewright 46
+// scopewright 47
 // Makes a track with the time of each pulse, and marks the long ones.
 fn settings() { #{ level: "1.65 V", longest: "10 ms" } }
 fn analyse(input, settings) {
@@ -124,7 +124,7 @@ and fail when it has no sample. Never loop over samples. An edge in a gap of the
 A decoder gets the items of a track one by one, keeps its state in `this`, and puts items on a track of its own.
 
 ```rust
-// scopewright 46
+// scopewright 47
 // Decodes the lines of a UART, and marks those with an error.
 fn start() { this.rest = blob(); }
 fn gap(lost, out) { this.rest = blob(); }     // data was lost: what is held does not go on

@@ -1,4 +1,4 @@
-// scopewright 46
+// scopewright 47
 // Logs the current for a day: a reading each minute, and a line with the lowest and the highest each hour.
 
 let minutes = 24 * 60;

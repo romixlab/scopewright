@@ -1,0 +1,3071 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_items",
+  "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
+  "version": 15,
+  "wire": "w1.17",
+  "items": {
+    "sw_items::act::Act": {
+      "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
+      "ends": "spans",
+      "dimensions": [
+        "actor"
+      ],
+      "value": {
+        "$ref": "#/$defs/Act"
+      }
+    },
+    "sw_items::derived::Derived": {
+      "description": "The recipe of a derived track: the producer, its settings and the input that make it again, and whether the project holds its data. A user item of the project without anchors, one per result of an analysis.",
+      "value": {
+        "$ref": "#/$defs/Derived"
+      }
+    },
+    "sw_items::i2c::I2cCall": {
+      "description": "One I2C transaction the app sent: a span item of a bus's track, from the call's start to its answer. One track per bus, labelled I2C, with the dimensions device and bus.",
+      "ends": "spans",
+      "dimensions": [
+        "device",
+        "bus"
+      ],
+      "value": {
+        "$ref": "#/$defs/I2cCall"
+      }
+    },
+    "sw_items::tape::Tape": {
+      "description": "One tape of a project: a named group of runs with its own number. A user item of the project without anchors, one per tape.",
+      "value": {
+        "$ref": "#/$defs/Tape"
+      }
+    },
+    "sw_items::sound::SoundSource": {
+      "description": "What a sound file said of itself when it was read onto a run: its rate, channels, sample format and length, its container and codec, and its tags. The application item of the record of the run the file was read onto, a run of a File tape.",
+      "value": {
+        "$ref": "#/$defs/SoundSource"
+      }
+    },
+    "sw_items::layout::ProjectLayout": {
+      "description": "A project's own layout: the layout file of the window that showed it at its last save. A user item of the project without anchors, one per project.",
+      "value": {
+        "$ref": "#/$defs/ProjectLayout"
+      }
+    },
+    "sw_items::pd::PdMessage": {
+      "description": "One USB Power Delivery message or reset: a span item of a port's PD track, from its first frame to its end.",
+      "ends": "spans",
+      "value": {
+        "$ref": "#/$defs/PdMessage"
+      }
+    },
+    "sw_items::registers::RegisterAccess": {
+      "description": "One access of a chip's registers, or a command sent to it, as a register decoder writes it.",
+      "value": {
+        "$ref": "#/$defs/RegisterAccess"
+      }
+    },
+    "sw_items::script::ScriptItem": {
+      "description": "One item a script wrote, as a decoder or an analysis: a title, named values with their units, bytes and what a check of it said.",
+      "value": {
+        "$ref": "#/$defs/ScriptItem"
+      }
+    },
+    "sw_items::project_script::ProjectScript": {
+      "description": "A script of a project: its text and what it is for. A user item of the project without anchors, one per script.",
+      "value": {
+        "$ref": "#/$defs/ProjectScript"
+      }
+    },
+    "sw_items::export::ExportGroups": {
+      "description": "How a project's data is exported: a user item of the project.",
+      "value": {
+        "$ref": "#/$defs/ExportGroups"
+      }
+    },
+    "sw_items::export::ExportSettings": {
+      "description": "How a project's data is exported, each setting going before the program's own. A user item of the project without anchors, one per project.",
+      "value": {
+        "$ref": "#/$defs/ExportSettings"
+      }
+    },
+    "sw_items::area_note::AreaNote": {
+      "description": "What a comment on an area of a window is about. A user item, the child of the comment, with a PNG as its only attachment.",
+      "value": {
+        "$ref": "#/$defs/AreaNote"
+      }
+    }
+  },
+  "$defs": {
+    "Act": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When the call started, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When its answer came, in ns from the session's zero."
+        },
+        "actor": {
+          "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActorId",
+          "description": "Who called."
+        },
+        "approver": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActorId"
+            }
+          ],
+          "description": "Who approved, when a person did."
+        },
+        "via": {
+          "$ref": "#/$defs/Authority",
+          "description": "What allowed it."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 32
+            }
+          ],
+          "description": "The device's role. At most 32 bytes of UTF-8."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The command's path. At most 256 bytes of UTF-8."
+        },
+        "args": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The arguments as text. At most 1024 bytes of UTF-8."
+        },
+        "effects": {
+          "$ref": "../../sw_api_types/schema/v1.json#/$defs/Effects",
+          "description": "The command's declared effects, the bits of ww_self::Effects."
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "actor",
+        "approver",
+        "via",
+        "role",
+        "path",
+        "args",
+        "effects",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "title": "Act"
+    },
+    "Derived": {
+      "type": "object",
+      "properties": {
+        "producer": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The eventfull producer that computes it, as its run's record names it. At most 64 bytes of UTF-8."
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 1024,
+          "description": "The producer's settings in shrink_wrap bytes, as its run's record holds them. At most 1024."
+        },
+        "input_run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The run of the track it reads."
+        },
+        "input_track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track it reads."
+        },
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The run it was written to."
+        },
+        "data": {
+          "$ref": "#/$defs/DerivedData",
+          "description": "How much of it the project holds."
+        }
+      },
+      "required": [
+        "producer",
+        "settings",
+        "input_run",
+        "input_track",
+        "run",
+        "data"
+      ],
+      "additionalProperties": false,
+      "title": "Derived",
+      "description": "The recipe of one derived track, as the project stores it. Since w1.6."
+    },
+    "DerivedData": {
+      "oneOf": [
+        {
+          "const": "Whole",
+          "description": "All of it: its run was whole when saved."
+        },
+        {
+          "const": "Part",
+          "description": "What was computed before the save: its job still ran. Opened again, it is computed anew."
+        },
+        {
+          "const": "NotSaved",
+          "description": "None: its kind's save setting left it out. Opened again, it is computed anew."
+        }
+      ],
+      "description": "How much of a derived track's data the project holds. Since w1.6.",
+      "title": "DerivedData"
+    },
+    "Authority": {
+      "oneOf": [
+        {
+          "const": "Policy",
+          "description": "The policy allowed it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Grant": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "Grant"
+          ],
+          "additionalProperties": false,
+          "description": "A grant allowed it, by its number."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Approval": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "Approval"
+          ],
+          "additionalProperties": false,
+          "description": "A person approved it, by the approval's number."
+        }
+      ],
+      "description": "What allowed an act.",
+      "title": "Authority"
+    },
+    "I2cCall": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When the call started, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When its answer came, in ns from the session's zero."
+        },
+        "addr": {
+          "$ref": "#/$defs/I2cAddress",
+          "description": "The chip addressed."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/I2cPart"
+          },
+          "maxItems": 16,
+          "description": "The parts in bus order, a repeated start between two. At most 16."
+        },
+        "outcome": {
+          "$ref": "#/$defs/I2cOutcome",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "addr",
+        "parts",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "title": "I2cCall"
+    },
+    "I2cAddress": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Seven": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          },
+          "required": [
+            "Seven"
+          ],
+          "additionalProperties": false,
+          "description": "A 7-bit address."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ten": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            }
+          },
+          "required": [
+            "Ten"
+          ],
+          "additionalProperties": false,
+          "description": "A 10-bit address."
+        }
+      ],
+      "description": "An I2C address, ww_i2c::I2cAddress.",
+      "title": "I2cAddress"
+    },
+    "I2cPart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Write": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/$defs/PartBytes",
+                  "description": "The bytes, as sent."
+                }
+              },
+              "required": [
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Write"
+          ],
+          "additionalProperties": false,
+          "description": "Bytes written to the chip."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Read": {
+              "type": "object",
+              "properties": {
+                "len": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "How many bytes were asked for."
+                },
+                "data": {
+                  "$ref": "#/$defs/PartBytes",
+                  "description": "What came back; empty when the transaction failed."
+                }
+              },
+              "required": [
+                "len",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Read"
+          ],
+          "additionalProperties": false,
+          "description": "Bytes read from the chip."
+        }
+      ],
+      "description": "One part of a transaction: what went one way between two starts.",
+      "title": "I2cPart"
+    },
+    "PartBytes": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "maxItems": 512,
+      "description": "The bytes of one part. At most 512.",
+      "title": "PartBytes"
+    },
+    "I2cOutcome": {
+      "oneOf": [
+        {
+          "const": "Done",
+          "description": "Every byte was acknowledged."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Nack": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The part it happened in, from 0."
+                },
+                "byte": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    }
+                  ],
+                  "description": "The byte on the bus within that part: 0 the address, n the n-th data byte; null when the device cannot tell."
+                }
+              },
+              "required": [
+                "part",
+                "byte"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Nack"
+          ],
+          "additionalProperties": false,
+          "description": "The chip did not acknowledge."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The error's text. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "The bus or the device failed it, with this error."
+        }
+      ],
+      "description": "How an I2C transaction ended.",
+      "title": "I2cOutcome"
+    },
+    "Outcome": {
+      "oneOf": [
+        {
+          "const": "Ok",
+          "description": "It succeeded."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The error's text. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "It failed with this error."
+        },
+        {
+          "const": "Denied",
+          "description": "The gate refused it."
+        },
+        {
+          "const": "Cancelled",
+          "description": "The caller cancelled it."
+        },
+        {
+          "const": "TimedOut",
+          "description": "It ran out of time."
+        }
+      ],
+      "description": "How an act ended.",
+      "title": "Outcome"
+    },
+    "RunFile": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The run."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "The file's name, without its folder. At most 255 bytes of UTF-8."
+        },
+        "dated": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FileDate"
+            }
+          ],
+          "description": "What dated the run where it stands: null for a run placed by hand, or written before w1.10. Since w1.10."
+        }
+      },
+      "required": [
+        "run",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "The name of the file a run of a tape read. Since w1.7.",
+      "title": "RunFile"
+    },
+    "FileDate": {
+      "oneOf": [
+        {
+          "const": "Bext",
+          "description": "A Broadcast WAV's bext origination date and time."
+        },
+        {
+          "const": "ListInfo",
+          "description": "A WAV's LIST INFO creation date (ICRD)."
+        },
+        {
+          "const": "FlacTag",
+          "description": "A FLAC file's DATE tag."
+        },
+        {
+          "const": "Modified",
+          "description": "The time the file was last modified, which a copy or an edit changes."
+        }
+      ],
+      "description": "What says when a file was made, which dates the run that stands there. Since w1.10.",
+      "title": "FileDate"
+    },
+    "Tape": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "Its first run; up to w1.3 the run that holds all its tracks."
+        },
+        "kind": {
+          "$ref": "#/$defs/TapeKind",
+          "description": "How its first run began."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "start": {
+          "type": "integer",
+          "description": "When it began, in ns from the zero of the session that wrote it."
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "When its last run stopped, in ns from the same zero; null while a run was written."
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "Its number in the project, which no other tape of it takes; null up to w1.3, whose tapes the session numbers in the order of their start. Since w1.4."
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TapeRun"
+          },
+          "maxItems": 256,
+          "description": "Its runs, oldest first; empty up to w1.3, whose tape is the one run `run`. At most 256. Since w1.4."
+        },
+        "gathers": {
+          "type": "boolean",
+          "description": "New runs of the session join it: the session's first tape, not one a heavy source or an extract made. Since w1.4."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunFile"
+          },
+          "maxItems": 256,
+          "description": "The names of the files its runs of kind File read, so several on one track are told apart; empty up to w1.6. At most 256. Since w1.7."
+        }
+      },
+      "required": [
+        "run",
+        "kind",
+        "name",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "title": "Tape"
+    },
+    "TapeKind": {
+      "oneOf": [
+        {
+          "const": "Recording",
+          "description": "A recording started it."
+        },
+        {
+          "const": "Bench",
+          "description": "An act on hardware while nothing recorded."
+        },
+        {
+          "const": "File",
+          "description": "A file opened into the session, such as a sound file. Since w1.2."
+        }
+      ],
+      "description": "How a run of a tape began.",
+      "title": "TapeKind"
+    },
+    "TapeRun": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The run."
+        },
+        "kind": {
+          "$ref": "#/$defs/TapeKind",
+          "description": "How it began."
+        },
+        "start": {
+          "type": "integer",
+          "description": "When it began, in ns from the zero of the session that wrote it."
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "When it stopped, in ns from the same zero; null while it was written."
+        }
+      },
+      "required": [
+        "run",
+        "kind",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "title": "TapeRun",
+      "description": "One run of a tape: a recording, the acts of a bench, a file opened."
+    },
+    "SoundSource": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Samples a second, each with every channel, in Hz."
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its channels."
+        },
+        "format": {
+          "$ref": "#/$defs/SampleFormat",
+          "description": "How it stores a sample."
+        },
+        "bits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ],
+          "description": "Bits a sample as the file says, which may be fewer than its format holds (20 in 24); null where it does not say."
+        },
+        "samples": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "Its samples, each with every channel, as its header counts them; null where it does not say."
+        },
+        "container": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its container by symphonia's short name: wave, flac. At most 32 bytes of UTF-8."
+        },
+        "codec": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its codec by symphonia's short name: pcm_s24le, flac. At most 32 bytes of UTF-8."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoundTag"
+          },
+          "maxItems": 64,
+          "description": "Its tags, in the file's order. At most 64."
+        }
+      },
+      "required": [
+        "rate",
+        "channels",
+        "format",
+        "bits",
+        "samples",
+        "container",
+        "codec",
+        "tags"
+      ],
+      "additionalProperties": false,
+      "description": "What a sound file said of itself. Since w1.8.",
+      "title": "SoundSource"
+    },
+    "SampleFormat": {
+      "oneOf": [
+        {
+          "const": "Int8",
+          "description": "A signed integer of 8 bits."
+        },
+        {
+          "const": "Int16",
+          "description": "A signed integer of 16 bits."
+        },
+        {
+          "const": "Int24",
+          "description": "A signed integer of 24 bits."
+        },
+        {
+          "const": "Int32",
+          "description": "A signed integer of 32 bits."
+        },
+        {
+          "const": "Float32",
+          "description": "A float of 32 bits."
+        },
+        {
+          "const": "Float64",
+          "description": "A float of 64 bits."
+        }
+      ],
+      "description": "How a sound file stores a sample. Since w1.8.",
+      "title": "SampleFormat"
+    },
+    "SoundTag": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its value. At most 1024 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A tag of a sound file: a plain name where one fits (title, date, originator), else the file's own key. Since w1.8.",
+      "title": "SoundTag"
+    },
+    "ProjectLayout": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 1048576,
+          "description": "The layout file's bytes. At most 1048576."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "title": "ProjectLayout",
+      "description": "A project's layout, as it stores it. Since w1.11."
+    },
+    "PdMessage": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When its first frame was logged, from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When it ended, from the session's zero; never before start."
+        },
+        "port": {
+          "$ref": "#/$defs/PdPort",
+          "description": "The connector of the device it was on."
+        },
+        "direction": {
+          "$ref": "#/$defs/PdDirection",
+          "description": "Which way it went."
+        },
+        "packet": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PdPacket"
+            }
+          ],
+          "description": "Whom the packet was for; null for a reset and for a frame that arrived broken."
+        },
+        "kind": {
+          "$ref": "#/$defs/PdKind",
+          "description": "What it is."
+        },
+        "header": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PdHeader"
+            }
+          ],
+          "description": "The header; null for a reset and for a frame too short for one."
+        },
+        "receipt": {
+          "$ref": "#/$defs/PdReceipt",
+          "description": "Whether the other side confirmed it."
+        },
+        "body": {
+          "$ref": "#/$defs/PdBody",
+          "description": "What it says."
+        },
+        "bytes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 30,
+          "description": "The frame as on the wire: header, then objects; of a message in parts, the frame of this part. At most 30."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "port",
+        "direction",
+        "packet",
+        "kind",
+        "header",
+        "receipt",
+        "body",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "One message of USB Power Delivery, or a reset, as a port's PD track stores it. Since w1.14.",
+      "title": "PdMessage"
+    },
+    "PdPort": {
+      "oneOf": [
+        {
+          "const": "Plug",
+          "description": "The plug, where the board under test is."
+        },
+        {
+          "const": "Host",
+          "description": "The connector to the PC."
+        },
+        {
+          "const": "Other",
+          "description": "One this version has no name for."
+        }
+      ],
+      "description": "A connector of the device. Since w1.14.",
+      "title": "PdPort"
+    },
+    "PdDirection": {
+      "oneOf": [
+        {
+          "const": "Received",
+          "description": "The device heard it."
+        },
+        {
+          "const": "Sent",
+          "description": "The device sent it."
+        }
+      ],
+      "description": "Which way a message went, seen from the device that logged it. Since w1.14.",
+      "title": "PdDirection"
+    },
+    "PdPacket": {
+      "oneOf": [
+        {
+          "const": "Sop",
+          "description": "The port at the other end."
+        },
+        {
+          "const": "SopPrime",
+          "description": "The near plug of the cable."
+        },
+        {
+          "const": "SopDoublePrime",
+          "description": "The far plug of the cable."
+        },
+        {
+          "const": "SopPrimeDebug",
+          "description": "The near plug, for debugging."
+        },
+        {
+          "const": "SopDoublePrimeDebug",
+          "description": "The far plug, for debugging."
+        },
+        {
+          "const": "Other",
+          "description": "One this version has no name for."
+        }
+      ],
+      "description": "Whom a packet is for: the start of packet, SOP, it begins with. Since w1.14.",
+      "title": "PdPacket"
+    },
+    "PdKind": {
+      "oneOf": [
+        {
+          "const": "Unread",
+          "description": "A frame that says no type: broken on the way or too short."
+        },
+        {
+          "const": "Reserved",
+          "description": "A type the specification keeps for later."
+        },
+        {
+          "const": "HardReset",
+          "description": "A hard reset: both ends start over and VBUS goes off."
+        },
+        {
+          "const": "CableReset",
+          "description": "A cable reset: the plugs of the cable start over."
+        },
+        {
+          "const": "GoodCrc",
+          "description": "The receipt of a message; an item of its own only when the message it answers was not heard."
+        },
+        {
+          "const": "GotoMin",
+          "description": "The source asks for less power."
+        },
+        {
+          "const": "Accept",
+          "description": "Yes to a request."
+        },
+        {
+          "const": "Reject",
+          "description": "No to a request."
+        },
+        {
+          "const": "Ping",
+          "description": "The source is still there; of the first revisions."
+        },
+        {
+          "const": "PsRdy",
+          "description": "The power is as agreed."
+        },
+        {
+          "const": "GetSourceCap",
+          "description": "Asks what the source offers."
+        },
+        {
+          "const": "GetSinkCap",
+          "description": "Asks what the sink needs."
+        },
+        {
+          "const": "DrSwap",
+          "description": "Asks to swap who is the USB host."
+        },
+        {
+          "const": "PrSwap",
+          "description": "Asks to swap who gives the power."
+        },
+        {
+          "const": "VconnSwap",
+          "description": "Asks to swap who feeds the cable."
+        },
+        {
+          "const": "Wait",
+          "description": "Not now; ask again later."
+        },
+        {
+          "const": "SoftReset",
+          "description": "Both ends start the talk over, the power stays."
+        },
+        {
+          "const": "DataReset",
+          "description": "Asks to reset the USB data connection."
+        },
+        {
+          "const": "DataResetComplete",
+          "description": "The reset of the data connection is done."
+        },
+        {
+          "const": "NotSupported",
+          "description": "The other side does not know the message."
+        },
+        {
+          "const": "GetSourceCapExtended",
+          "description": "Asks for the source's details."
+        },
+        {
+          "const": "GetStatus",
+          "description": "Asks for the status."
+        },
+        {
+          "const": "FrSwap",
+          "description": "The fast swap of who gives the power."
+        },
+        {
+          "const": "GetPpsStatus",
+          "description": "Asks for the state of a programmable supply."
+        },
+        {
+          "const": "GetCountryCodes",
+          "description": "Asks for the country codes."
+        },
+        {
+          "const": "GetSinkCapExtended",
+          "description": "Asks for the sink's details."
+        },
+        {
+          "const": "GetSourceInfo",
+          "description": "Asks how much power the source really has."
+        },
+        {
+          "const": "GetRevision",
+          "description": "Asks which revision the other side speaks."
+        },
+        {
+          "const": "SourceCapabilities",
+          "description": "What the source offers."
+        },
+        {
+          "const": "Request",
+          "description": "The sink takes one of the offers."
+        },
+        {
+          "const": "Bist",
+          "description": "A test of the wire."
+        },
+        {
+          "const": "SinkCapabilities",
+          "description": "What the sink needs."
+        },
+        {
+          "const": "BatteryStatus",
+          "description": "The state of a battery."
+        },
+        {
+          "const": "Alert",
+          "description": "Something changed at the other side."
+        },
+        {
+          "const": "GetCountryInfo",
+          "description": "Asks for what a country requires."
+        },
+        {
+          "const": "EnterUsb",
+          "description": "The host enters a USB mode."
+        },
+        {
+          "const": "EprRequest",
+          "description": "The sink takes an offer of the extended power range."
+        },
+        {
+          "const": "EprMode",
+          "description": "Enters or leaves the extended power range."
+        },
+        {
+          "const": "SourceInfo",
+          "description": "How much power the source really has."
+        },
+        {
+          "const": "Revision",
+          "description": "Which revision the sender speaks."
+        },
+        {
+          "const": "VendorDefined",
+          "description": "A message a vendor or a mode defines, and the cable's identity."
+        },
+        {
+          "const": "SourceCapabilitiesExtended",
+          "description": "The source's details."
+        },
+        {
+          "const": "Status",
+          "description": "The status."
+        },
+        {
+          "const": "GetBatteryCap",
+          "description": "Asks for a battery's details."
+        },
+        {
+          "const": "GetBatteryStatus",
+          "description": "Asks for a battery's state."
+        },
+        {
+          "const": "BatteryCapabilities",
+          "description": "A battery's details."
+        },
+        {
+          "const": "GetManufacturerInfo",
+          "description": "Asks who made it."
+        },
+        {
+          "const": "ManufacturerInfo",
+          "description": "Who made it."
+        },
+        {
+          "const": "SecurityRequest",
+          "description": "A question of the authentication."
+        },
+        {
+          "const": "SecurityResponse",
+          "description": "An answer of the authentication."
+        },
+        {
+          "const": "FirmwareUpdateRequest",
+          "description": "A step of a firmware update, asked."
+        },
+        {
+          "const": "FirmwareUpdateResponse",
+          "description": "A step of a firmware update, answered."
+        },
+        {
+          "const": "PpsStatus",
+          "description": "The state of a programmable supply."
+        },
+        {
+          "const": "CountryInfo",
+          "description": "What a country requires."
+        },
+        {
+          "const": "CountryCodes",
+          "description": "The countries it is made for."
+        },
+        {
+          "const": "SinkCapabilitiesExtended",
+          "description": "The sink's details."
+        },
+        {
+          "const": "ExtendedControl",
+          "description": "A control message of the extended power range."
+        },
+        {
+          "const": "EprSourceCapabilities",
+          "description": "What the source offers, with the extended power range."
+        },
+        {
+          "const": "EprSinkCapabilities",
+          "description": "What the sink needs, with the extended power range."
+        },
+        {
+          "const": "VendorDefinedExtended",
+          "description": "A long message a vendor defines."
+        }
+      ],
+      "description": "What a message is, by the name the specification gives it. Since w1.14.",
+      "title": "PdKind"
+    },
+    "PdHeader": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/PdRevision",
+          "description": "The revision of the specification its sender speaks."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The message's number, 0 to 7: its receipt carries the same."
+        },
+        "sender": {
+          "$ref": "#/$defs/PdSender",
+          "description": "Who sent it."
+        }
+      },
+      "required": [
+        "revision",
+        "number",
+        "sender"
+      ],
+      "additionalProperties": false,
+      "description": "The header of a message. Since w1.14.",
+      "title": "PdHeader"
+    },
+    "PdRevision": {
+      "oneOf": [
+        {
+          "const": "R1",
+          "description": "Revision 1.0."
+        },
+        {
+          "const": "R2",
+          "description": "Revision 2.0."
+        },
+        {
+          "const": "R3",
+          "description": "Revision 3.0 or later."
+        },
+        {
+          "const": "Reserved",
+          "description": "The code the specification keeps for later."
+        }
+      ],
+      "description": "A revision of the specification. Since w1.14.",
+      "title": "PdRevision"
+    },
+    "PdSender": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Port": {
+              "type": "object",
+              "properties": {
+                "power": {
+                  "$ref": "#/$defs/PdPowerRole",
+                  "description": "Whether it gives or takes the power."
+                },
+                "data": {
+                  "$ref": "#/$defs/PdDataRole",
+                  "description": "Whether it is the USB host."
+                }
+              },
+              "required": [
+                "power",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Port"
+          ],
+          "additionalProperties": false,
+          "description": "A port, to the port at the other end."
+        },
+        {
+          "const": "PortToCable",
+          "description": "A port, to a plug of the cable."
+        },
+        {
+          "const": "CablePlug",
+          "description": "A plug of the cable."
+        }
+      ],
+      "description": "Who sent a message. Since w1.14.",
+      "title": "PdSender"
+    },
+    "PdPowerRole": {
+      "oneOf": [
+        {
+          "const": "Sink",
+          "description": "It takes the power."
+        },
+        {
+          "const": "Source",
+          "description": "It gives the power."
+        }
+      ],
+      "description": "Whether a port gives or takes the power. Since w1.14.",
+      "title": "PdPowerRole"
+    },
+    "PdDataRole": {
+      "oneOf": [
+        {
+          "const": "Device",
+          "description": "The USB device: UFP."
+        },
+        {
+          "const": "Host",
+          "description": "The USB host: DFP."
+        }
+      ],
+      "description": "The side of the USB data connection a port is on. Since w1.14.",
+      "title": "PdDataRole"
+    },
+    "PdReceipt": {
+      "oneOf": [
+        {
+          "const": "NotExpected",
+          "description": "There is none to expect: a reset, a receipt itself, a broken frame."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Came": {
+              "type": "object",
+              "properties": {
+                "after": {
+                  "type": "integer",
+                  "description": "How long after the message was logged."
+                }
+              },
+              "required": [
+                "after"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Came"
+          ],
+          "additionalProperties": false,
+          "description": "It came."
+        },
+        {
+          "const": "Missing",
+          "description": "None came: the sender repeats the message or gives up."
+        },
+        {
+          "const": "Unseen",
+          "description": "The log broke off before it could come."
+        },
+        {
+          "const": "NotSent",
+          "description": "The message itself never went out whole."
+        }
+      ],
+      "description": "Whether the other side confirmed a message with a GoodCRC. Since w1.14.",
+      "title": "PdReceipt"
+    },
+    "PdBody": {
+      "oneOf": [
+        {
+          "const": "Nothing",
+          "description": "Its kind says it all."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Offer": {
+              "type": "object",
+              "properties": {
+                "supplies": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PdSupply"
+                  },
+                  "maxItems": 11,
+                  "description": "The supplies in their order; a request names one by its place, from 1. At most 11."
+                },
+                "abilities": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PdAbility"
+                  },
+                  "maxItems": 12,
+                  "description": "What else the source can do. At most 12."
+                }
+              },
+              "required": [
+                "supplies",
+                "abilities"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Offer"
+          ],
+          "additionalProperties": false,
+          "description": "The supplies a source offers."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Need": {
+              "type": "object",
+              "properties": {
+                "supplies": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PdSupply"
+                  },
+                  "maxItems": 11,
+                  "description": "The supplies in their order. At most 11."
+                },
+                "abilities": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PdAbility"
+                  },
+                  "maxItems": 12,
+                  "description": "What else the sink can do. At most 12."
+                }
+              },
+              "required": [
+                "supplies",
+                "abilities"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Need"
+          ],
+          "additionalProperties": false,
+          "description": "The supplies a sink can work with."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Take": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The place of the offer in the source's list, from 1."
+                },
+                "offer": {
+                  "$ref": "#/$defs/PdTaken",
+                  "description": "The offer at that place."
+                },
+                "asked": {
+                  "$ref": "#/$defs/PdAsked",
+                  "description": "How much of it."
+                },
+                "wishes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PdWish"
+                  },
+                  "maxItems": 8,
+                  "description": "What else the request says. At most 8."
+                }
+              },
+              "required": [
+                "place",
+                "offer",
+                "asked",
+                "wishes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Take"
+          ],
+          "additionalProperties": false,
+          "description": "The offer a sink takes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Vendor": {
+              "type": "object",
+              "properties": {
+                "vendor": {
+                  "$ref": "#/$defs/PdVendor",
+                  "description": "Its first object."
+                },
+                "objects": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "maxItems": 7,
+                  "description": "The objects after it, as on the wire. At most 7."
+                }
+              },
+              "required": [
+                "vendor",
+                "objects"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Vendor"
+          ],
+          "additionalProperties": false,
+          "description": "A message of a vendor or a mode."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Objects": {
+              "type": "object",
+              "properties": {
+                "objects": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "maxItems": 7,
+                  "description": "The objects, as on the wire. At most 7."
+                }
+              },
+              "required": [
+                "objects"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Objects"
+          ],
+          "additionalProperties": false,
+          "description": "Objects this version does not take apart."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Data": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "maxItems": 260,
+                  "description": "The data. At most 260."
+                }
+              },
+              "required": [
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Data"
+          ],
+          "additionalProperties": false,
+          "description": "The data of an extended message, all parts together."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Part": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "Which part, from 0."
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "How long the whole message is. In bytes."
+                }
+              },
+              "required": [
+                "part",
+                "size"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Part"
+          ],
+          "additionalProperties": false,
+          "description": "A part of an extended message; the item of the last part holds the whole message."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "PartAsked": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "Which part, from 0."
+                }
+              },
+              "required": [
+                "part"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "PartAsked"
+          ],
+          "additionalProperties": false,
+          "description": "Asks for the next part of an extended message."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unreadable": {
+              "type": "object",
+              "properties": {
+                "trouble": {
+                  "$ref": "#/$defs/PdTrouble",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "trouble"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unreadable"
+          ],
+          "additionalProperties": false,
+          "description": "The frame could not be read."
+        }
+      ],
+      "description": "What a message says. Since w1.14.",
+      "title": "PdBody"
+    },
+    "PdSupply": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Fixed": {
+              "type": "object",
+              "properties": {
+                "voltage": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The voltage. In mV."
+                },
+                "current": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most current; of a sink, what it runs with. In mA."
+                }
+              },
+              "required": [
+                "voltage",
+                "current"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Fixed"
+          ],
+          "additionalProperties": false,
+          "description": "One voltage."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Battery": {
+              "type": "object",
+              "properties": {
+                "lowest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The lowest voltage. In mV."
+                },
+                "highest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The highest voltage. In mV."
+                },
+                "power": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most power; of a sink, what it runs with. In mW."
+                }
+              },
+              "required": [
+                "lowest",
+                "highest",
+                "power"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Battery"
+          ],
+          "additionalProperties": false,
+          "description": "A battery."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Variable": {
+              "type": "object",
+              "properties": {
+                "lowest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The lowest voltage. In mV."
+                },
+                "highest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The highest voltage. In mV."
+                },
+                "current": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most current; of a sink, what it runs with. In mA."
+                }
+              },
+              "required": [
+                "lowest",
+                "highest",
+                "current"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Variable"
+          ],
+          "additionalProperties": false,
+          "description": "A voltage anywhere in a range, not adjustable."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Programmable": {
+              "type": "object",
+              "properties": {
+                "lowest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The lowest voltage. In mV."
+                },
+                "highest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The highest voltage. In mV."
+                },
+                "current": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most current. In mA."
+                },
+                "limited": {
+                  "type": "boolean",
+                  "description": "The source may give less than this current at high voltage."
+                }
+              },
+              "required": [
+                "lowest",
+                "highest",
+                "current",
+                "limited"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Programmable"
+          ],
+          "additionalProperties": false,
+          "description": "A programmable supply (PPS): the sink sets voltage and current limit in small steps."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "AdjustableEpr": {
+              "type": "object",
+              "properties": {
+                "lowest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The lowest voltage. In mV."
+                },
+                "highest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The highest voltage. In mV."
+                },
+                "power": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most power. In mW."
+                }
+              },
+              "required": [
+                "lowest",
+                "highest",
+                "power"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "AdjustableEpr"
+          ],
+          "additionalProperties": false,
+          "description": "An adjustable supply of the extended power range (EPR AVS)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "AdjustableSpr": {
+              "type": "object",
+              "properties": {
+                "low": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most current up to 15 V. In mA."
+                },
+                "high": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most current up to 20 V; none when it ends at 15 V. In mA."
+                }
+              },
+              "required": [
+                "low",
+                "high"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "AdjustableSpr"
+          ],
+          "additionalProperties": false,
+          "description": "An adjustable supply of the standard power range (SPR AVS), from 9 V."
+        },
+        {
+          "const": "Empty",
+          "description": "A place left empty."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Reserved": {
+              "type": "object",
+              "properties": {
+                "object": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The object, as on the wire."
+                }
+              },
+              "required": [
+                "object"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Reserved"
+          ],
+          "additionalProperties": false,
+          "description": "A kind of supply the specification keeps for later."
+        }
+      ],
+      "description": "One supply of a list. Since w1.14.",
+      "title": "PdSupply"
+    },
+    "PdAbility": {
+      "oneOf": [
+        {
+          "const": "DualRolePower",
+          "description": "It can give and take power."
+        },
+        {
+          "const": "UsbSuspend",
+          "description": "The sink must follow the rules of USB suspend."
+        },
+        {
+          "const": "Unconstrained",
+          "description": "It has power from outside, enough for all it does."
+        },
+        {
+          "const": "UsbData",
+          "description": "It has USB data."
+        },
+        {
+          "const": "DualRoleData",
+          "description": "It can be USB host and device."
+        },
+        {
+          "const": "LongMessages",
+          "description": "It takes long messages in one piece."
+        },
+        {
+          "const": "ExtendedRange",
+          "description": "It has the extended power range (EPR), above 20 V."
+        },
+        {
+          "const": "NeedsMore",
+          "description": "The sink needs more than 5 V to work fully."
+        },
+        {
+          "const": "FastSwapDefault",
+          "description": "It takes over the supply in a fast swap, at the USB default current."
+        },
+        {
+          "const": "FastSwap1500",
+          "description": "It takes over the supply in a fast swap, at 1.5 A."
+        },
+        {
+          "const": "FastSwap3000",
+          "description": "It takes over the supply in a fast swap, at 3 A."
+        }
+      ],
+      "description": "What the first supply of a list says about its port. Since w1.14.",
+      "title": "PdAbility"
+    },
+    "PdTaken": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Offer": {
+              "type": "object",
+              "properties": {
+                "supply": {
+                  "$ref": "#/$defs/PdSupply",
+                  "description": "The supply."
+                }
+              },
+              "required": [
+                "supply"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Offer"
+          ],
+          "additionalProperties": false,
+          "description": "This one."
+        },
+        {
+          "const": "NotHeard",
+          "description": "The source's list was not heard, so the request cannot be read in full."
+        },
+        {
+          "const": "NoSuchOffer",
+          "description": "The source's list has no offer at this place."
+        }
+      ],
+      "description": "The offer a request names. Since w1.14.",
+      "title": "PdTaken"
+    },
+    "PdAsked": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Current": {
+              "type": "object",
+              "properties": {
+                "now": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "What the sink runs with. In mA."
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most it could use; with CanGiveBack the least it can go down to. In mA."
+                }
+              },
+              "required": [
+                "now",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Current"
+          ],
+          "additionalProperties": false,
+          "description": "A current, of a supply with one voltage or a range."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Power": {
+              "type": "object",
+              "properties": {
+                "now": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "What the sink runs with. In mW."
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most it could use; with CanGiveBack the least it can go down to. In mW."
+                }
+              },
+              "required": [
+                "now",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Power"
+          ],
+          "additionalProperties": false,
+          "description": "A power, of a battery."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Adjusted": {
+              "type": "object",
+              "properties": {
+                "voltage": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The voltage to set. In mV."
+                },
+                "current": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most current it takes. In mA."
+                }
+              },
+              "required": [
+                "voltage",
+                "current"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Adjusted"
+          ],
+          "additionalProperties": false,
+          "description": "A voltage and a current, of an adjustable supply."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unread": {
+              "type": "object",
+              "properties": {
+                "object": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The object, as on the wire."
+                }
+              },
+              "required": [
+                "object"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unread"
+          ],
+          "additionalProperties": false,
+          "description": "What the numbers mean depends on the offer, which is not known."
+        }
+      ],
+      "description": "How much a request asks for. Since w1.14.",
+      "title": "PdAsked"
+    },
+    "PdWish": {
+      "oneOf": [
+        {
+          "const": "CanGiveBack",
+          "description": "It goes down to its least on GotoMin."
+        },
+        {
+          "const": "Mismatch",
+          "description": "No offer gives all it needs."
+        },
+        {
+          "const": "UsbData",
+          "description": "It has USB data."
+        },
+        {
+          "const": "NoUsbSuspend",
+          "description": "It asks to keep the power in USB suspend."
+        },
+        {
+          "const": "LongMessages",
+          "description": "It takes long messages in one piece."
+        },
+        {
+          "const": "ExtendedRange",
+          "description": "It has the extended power range (EPR), above 20 V."
+        }
+      ],
+      "description": "What a request says beside its numbers. Since w1.14.",
+      "title": "PdWish"
+    },
+    "PdVendor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Structured": {
+              "type": "object",
+              "properties": {
+                "svid": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Who defines the command: a USB vendor or standard ID, 0xFF00 for the specification itself."
+                },
+                "command": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The command's code."
+                },
+                "step": {
+                  "$ref": "#/$defs/PdStep",
+                  "description": "Whether it asks or answers."
+                },
+                "place": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The place of the mode it is about, from 1; 0 for none."
+                }
+              },
+              "required": [
+                "svid",
+                "command",
+                "step",
+                "place"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Structured"
+          ],
+          "additionalProperties": false,
+          "description": "The commands the specification defines, and those of modes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unstructured": {
+              "type": "object",
+              "properties": {
+                "svid": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "The vendor's USB ID."
+                },
+                "word": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "The 15 bits the vendor uses as it likes."
+                }
+              },
+              "required": [
+                "svid",
+                "word"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unstructured"
+          ],
+          "additionalProperties": false,
+          "description": "A format of the vendor's own."
+        }
+      ],
+      "description": "The first object of a vendor's message. Since w1.14.",
+      "title": "PdVendor"
+    },
+    "PdStep": {
+      "oneOf": [
+        {
+          "const": "Ask",
+          "description": "It asks."
+        },
+        {
+          "const": "Ack",
+          "description": "It answers yes: ACK."
+        },
+        {
+          "const": "Nak",
+          "description": "It answers no: NAK."
+        },
+        {
+          "const": "Busy",
+          "description": "It has no time now: BUSY."
+        }
+      ],
+      "description": "Whether a vendor's command asks or answers. Since w1.14.",
+      "title": "PdStep"
+    },
+    "PdTrouble": {
+      "oneOf": [
+        {
+          "const": "Broken",
+          "description": "It arrived broken: a wrong checksum, or too fast for the receiver."
+        },
+        {
+          "const": "TooShort",
+          "description": "It is too short for a header."
+        },
+        {
+          "const": "WrongLength",
+          "description": "Its length is not what its header says."
+        },
+        {
+          "const": "ReservedRevision",
+          "description": "Its header names a revision that does not exist."
+        },
+        {
+          "const": "ReservedType",
+          "description": "Its header names a type that does not exist."
+        },
+        {
+          "const": "TooLong",
+          "description": "It says it is longer than a message can be."
+        },
+        {
+          "const": "PartMissing",
+          "description": "An earlier part of the message was not heard."
+        }
+      ],
+      "description": "Why a frame could not be read. Since w1.14.",
+      "title": "PdTrouble"
+    },
+    "RegisterAccess": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/Direction",
+          "description": "Which way the bytes went."
+        },
+        "space": {
+          "$ref": "#/$defs/Space",
+          "description": "What address counts."
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          ],
+          "description": "The register's address or the command's number; null when the bus did not show it."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64
+            }
+          ],
+          "description": "Its name in the chip's register map; null for what the map does not know. At most 64 bytes of UTF-8."
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "The bytes moved, in bus order, without the address; empty for a command alone or an access that failed. At most 512."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256
+            }
+          ],
+          "description": "What the bytes say, for a person: \"3.700 V\"; null when the map does not tell. At most 256 bytes of UTF-8."
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128
+            }
+          ],
+          "description": "What was wrong with the access; null when nothing was. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "direction",
+        "space",
+        "address",
+        "name",
+        "data",
+        "text",
+        "problem"
+      ],
+      "additionalProperties": false,
+      "description": "One access of a chip's registers, or a command sent to it. Since w1.14.",
+      "title": "RegisterAccess"
+    },
+    "Direction": {
+      "oneOf": [
+        {
+          "const": "Read",
+          "description": "From the chip."
+        },
+        {
+          "const": "Write",
+          "description": "To the chip."
+        }
+      ],
+      "description": "Which way the bytes of an access went. Since w1.14.",
+      "title": "Direction"
+    },
+    "Space": {
+      "oneOf": [
+        {
+          "const": "Register",
+          "description": "The chip's registers."
+        },
+        {
+          "const": "Command",
+          "description": "The chip's commands, reached through a few of its registers."
+        }
+      ],
+      "description": "What the address of an access counts. Since w1.14.",
+      "title": "Space"
+    },
+    "ScriptItem": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What it is, in a word or a few: GPGGA. At most 128 bytes of UTF-8."
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict",
+          "description": "What a check of it said, a checksum for one."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScriptField"
+          },
+          "maxItems": 32,
+          "description": "Its values, in the order the script named them. At most 32."
+        },
+        "bytes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "The bytes it was read from; empty when the script gave none. At most 512."
+        }
+      },
+      "required": [
+        "title",
+        "verdict",
+        "values",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "One item a script wrote. Since w1.16.",
+      "title": "ScriptItem"
+    },
+    "Verdict": {
+      "oneOf": [
+        {
+          "const": "Unchecked",
+          "description": "The script checked nothing."
+        },
+        {
+          "const": "Ok",
+          "description": "It is as it should be."
+        },
+        {
+          "const": "Bad",
+          "description": "It is not: a wrong checksum, a value out of its range."
+        }
+      ],
+      "description": "What a check of an item said. Since w1.16.",
+      "title": "Verdict"
+    },
+    "ScriptField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Its name: latitude. At most 48 bytes of UTF-8."
+        },
+        "value": {
+          "$ref": "#/$defs/FieldValue",
+          "description": "Its value."
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One named value of an item. Since w1.16.",
+      "title": "ScriptField"
+    },
+    "FieldValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Flag": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Flag"
+          ],
+          "additionalProperties": false,
+          "description": "Yes or no."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Integer": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "description": "The number."
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 24,
+                  "description": "Its unit: B. At most 24 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Integer"
+          ],
+          "additionalProperties": false,
+          "description": "A whole number, with its unit; an empty one for a plain number."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Number": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "description": "The number."
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 24,
+                  "description": "Its unit: V. At most 24 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Number"
+          ],
+          "additionalProperties": false,
+          "description": "A number, with its unit; an empty one for a ratio."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Text": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "additionalProperties": false,
+          "description": "A text. At most 256 bytes of UTF-8."
+        }
+      ],
+      "description": "The value of a ScriptField. Since w1.16.",
+      "title": "FieldValue"
+    },
+    "ProjectScript": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number in the project, which its analyses and decoders name."
+        },
+        "given": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The greatest number the project had given when this item was put: a new script gets a greater one than any item says, so no other script takes the number of a removed one."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptPurpose",
+          "description": "What it is for."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The revision of its text."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "Its text. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "id",
+        "given",
+        "name",
+        "used_as",
+        "revision",
+        "text"
+      ],
+      "additionalProperties": false,
+      "title": "ProjectScript",
+      "description": "One script, as the project stores it. Since w1.16."
+    },
+    "ScriptPurpose": {
+      "oneOf": [
+        {
+          "const": "Program",
+          "description": "A program that calls commands, run by hand."
+        },
+        {
+          "const": "Analysis",
+          "description": "An analysis: it reads a track and writes others."
+        },
+        {
+          "const": "Decoder",
+          "description": "A decoder: it reads items and writes others."
+        }
+      ],
+      "description": "What a stored script is for. Since w1.16.",
+      "title": "ScriptPurpose"
+    },
+    "ExportSeparator": {
+      "oneOf": [
+        {
+          "const": "Comma",
+          "description": "A comma."
+        },
+        {
+          "const": "Semicolon",
+          "description": "A semicolon, which spreadsheets of countries with a decimal comma read."
+        },
+        {
+          "const": "Tab",
+          "description": "A tab."
+        }
+      ],
+      "description": "What stands between two values of a text table. Since w1.16.",
+      "title": "ExportSeparator"
+    },
+    "ExportDecimal": {
+      "oneOf": [
+        {
+          "const": "Point",
+          "description": "1.5"
+        },
+        {
+          "const": "Comma",
+          "description": "1,5"
+        }
+      ],
+      "description": "The sign before a number's decimals. Since w1.16.",
+      "title": "ExportDecimal"
+    },
+    "ExportLineEnd": {
+      "oneOf": [
+        {
+          "const": "Lf",
+          "description": "Line feed: Linux, macOS and most programs."
+        },
+        {
+          "const": "CrLf",
+          "description": "Carriage return and line feed: Windows."
+        }
+      ],
+      "description": "How a line of a text file ends. Since w1.16.",
+      "title": "ExportLineEnd"
+    },
+    "ExportUnits": {
+      "oneOf": [
+        {
+          "const": "Header",
+          "description": "With the name, in brackets."
+        },
+        {
+          "const": "Row",
+          "description": "In a row of its own under the names."
+        },
+        {
+          "const": "None",
+          "description": "Nowhere."
+        }
+      ],
+      "description": "Where a column's unit is written. Since w1.16.",
+      "title": "ExportUnits"
+    },
+    "ExportTime": {
+      "oneOf": [
+        {
+          "const": "Relative",
+          "description": "Seconds from the start of what is exported."
+        },
+        {
+          "const": "Absolute",
+          "description": "Date and time in UTC."
+        },
+        {
+          "const": "Ticks",
+          "description": "Ticks of the clock, as recorded."
+        }
+      ],
+      "description": "How a time is written. Since w1.16.",
+      "title": "ExportTime"
+    },
+    "ExportDigits": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "As many as the value has: it reads back the same."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Fixed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "Fixed"
+          ],
+          "additionalProperties": false,
+          "description": "So many, rounded."
+        }
+      ],
+      "description": "Decimals of a number that is not whole. Since w1.16.",
+      "title": "ExportDigits"
+    },
+    "ExportGroups": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "A JSON object by the id of a settings group, each an object of the fields set: `{\"eventfull.values\": {\"decimals\": 3}}`. A field left out is the program's; a group of a module this version does not have is kept."
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false,
+      "description": "How a project's data is exported. Since w1.17.",
+      "title": "ExportGroups"
+    },
+    "ExportSettings": {
+      "type": "object",
+      "properties": {
+        "separator": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportSeparator"
+            }
+          ],
+          "description": "What stands between two values."
+        },
+        "decimal": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportDecimal"
+            }
+          ],
+          "description": "The sign before a number's decimals."
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportLineEnd"
+            }
+          ],
+          "description": "How a line ends."
+        },
+        "units": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportUnits"
+            }
+          ],
+          "description": "Where a column's unit is written."
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportTime"
+            }
+          ],
+          "description": "How a time is written."
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportDigits"
+            }
+          ],
+          "description": "Decimals of a number."
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the file says where its data comes from: project, track, parameters, version of the app."
+        }
+      },
+      "required": [
+        "separator",
+        "decimal",
+        "line_end",
+        "units",
+        "time",
+        "digits",
+        "provenance"
+      ],
+      "additionalProperties": false,
+      "description": "How 0.36 kept what a project's exports are like; nothing writes or reads it any more. Since w1.16.",
+      "title": "ExportSettings"
+    },
+    "AreaNote": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The kind of the tile the area was drawn on; empty for the window itself. At most 64 bytes of UTF-8."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What the tile was headed. At most 256 bytes of UTF-8."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/AreaSource"
+            }
+          ],
+          "description": "What the tile showed, to open it again."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 16384,
+          "description": "What lay under the area, as text; cut to its limit. At most 16384 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "source",
+        "context"
+      ],
+      "additionalProperties": false,
+      "description": "What a comment on an area is about. Since w1.17.",
+      "title": "AreaNote"
+    },
+    "AreaSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Device": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The device's role. At most 64 bytes of UTF-8."
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The path in the device's API. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "role",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Device"
+          ],
+          "additionalProperties": false,
+          "description": "A source of a device."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Track": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+                  "description": "Its run."
+                },
+                "track": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+                  "description": "The track in it."
+                }
+              },
+              "required": [
+                "run",
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Track"
+          ],
+          "additionalProperties": false,
+          "description": "A track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Pair": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+                  "description": "Their run."
+                },
+                "x": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+                  "description": "The track across."
+                },
+                "y": {
+                  "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+                  "description": "The track up."
+                }
+              },
+              "required": [
+                "run",
+                "x",
+                "y"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Pair"
+          ],
+          "additionalProperties": false,
+          "description": "Two series tracks of one run, one against the other."
+        }
+      ],
+      "description": "What a tile showed. Since w1.17.",
+      "title": "AreaSource"
+    }
+  }
+}

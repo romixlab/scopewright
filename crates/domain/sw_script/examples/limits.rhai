@@ -1,4 +1,4 @@
-// scopewright 46
+// scopewright 47
 // Tests a powered device against limits: prints a line for each value, and fails when one is outside.
 
 on_end(|| { pw0.plug.vbus_mode = "ForceOff"; });

@@ -1,4 +1,4 @@
-// scopewright 46
+// scopewright 47
 // Draws the track "current" against the track "VIO" in an XY view.
 
 // The channel of the last series in the list called `name`.
