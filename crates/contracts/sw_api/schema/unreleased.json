@@ -14428,7 +14428,7 @@
         "most"
       ],
       "additionalProperties": false,
-      "description": "The samples of one part of the span, in 127ths of the largest magnitude any channel reaches in it.",
+      "description": "The samples of one part of the span, in steps of 1/127 of the largest magnitude any channel reaches in it.",
       "title": "ExportWavePoint"
     },
     "ExportWhat": {

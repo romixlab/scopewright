@@ -34,7 +34,7 @@ pub struct ExportWave<'i> {
     pub points: MaxLen<RefVec<'i, ExportWavePoint>, EXPORT_WAVE_POINTS_MAX>,
 }
 
-/// The samples of one part of the span, in 127ths of the largest magnitude any channel reaches in it.
+/// The samples of one part of the span, in steps of 1/127 of the largest magnitude any channel reaches in it.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, Default, PartialEq, Eq))]
 pub struct ExportWavePoint {
     /// The least sample; 0 with `most` 0 where nothing is recorded.

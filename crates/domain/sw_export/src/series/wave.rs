@@ -39,7 +39,7 @@ pub(crate) fn waves(
     Ok(first(waves))
 }
 
-/// `point` in 127ths of `largest`.
+/// `point` in steps of 1/127 of `largest`.
 fn scaled(point: Option<(f64, f64)>, largest: f64) -> ExportWavePoint {
     let part = |value: f64| {
         let part = if largest > 0.0 { value / largest * FULL } else { 0.0 };
