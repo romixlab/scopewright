@@ -1,5 +1,7 @@
 //! What a picture of the app shows of its timelines, as text (AI-33, AI-34): the app asks with [look_at] for an area of
 //! a window, and each timeline drawn there answers at the end of every frame until [looked] takes the answers.
+//!
+//! A timeline also tells what an area drawn over it holds, as every widget does (AI-37): its lanes and their time.
 
 use crate::drawn::Drawn;
 use crate::names::lane_name;
@@ -10,12 +12,17 @@ use std::sync::Arc;
 use sw_across::{Across, WindowId};
 use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{
-    ItemRef, ItemSeenOwned, PICTURE_CHANNELS_MAX, PICTURE_ITEMS_MAX, PICTURE_TRACKS_MAX, PictureRect, RunId, SessionId, SessionTime,
-    TimeRange, TimelineSeenOwned, TrackId, TrackRef, TrackSeenOwned, ValueRange, ValuesSeenOwned, cut_list, cut_text,
+    ItemRef, ItemSeenOwned, PICTURE_CHANNELS_MAX, PICTURE_ITEMS_MAX, PICTURE_TRACKS_MAX, PictureRect, ProposedTime, RunId, SessionId,
+    SessionTime, TimeFrom, TimeRange, TimelineSeenOwned, TrackId, TrackRef, TrackSeenOwned, ValueRange, ValuesSeenOwned,
+    WidgetSourceOwned, cut_list, cut_text,
 };
 use sw_capture::eventfull_store::describe;
 use sw_capture::{ClockKey, Tick};
 use sw_commands::Commands;
+use ve_picture::{Holds, Told};
+
+/// What the timeline is, as an area over it names it.
+const KIND: &str = "timeline";
 
 /// Most looks on their way at once; the oldest goes.
 const LOOKS_MAX: usize = 8;
@@ -69,6 +76,15 @@ struct LookedTrack {
     seen: TrackSeenOwned,
 }
 
+/// What a widget of recorded data tells beside its texts, as the value of its [Told] (AI-37).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shows {
+    /// What it is bound to; `None` for the timeline, which shows its whole project.
+    pub source: Option<WidgetSourceOwned>,
+    /// When what the area covers begins.
+    pub time: Option<ProposedTime>,
+}
+
 /// A look waiting for its answers.
 #[derive(Clone)]
 struct Asked {
@@ -106,6 +122,7 @@ pub fn looked(ctx: &egui::Context, key: Id) -> Vec<Looked> {
 
 /// Answers each look at the window `ui` is in from `drawn`, just drawn there.
 pub(crate) fn answer(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
+    tell(ui, commands, drawn);
     let (across, window) = (Across::of(ui.ctx()), WindowId::of(ui.ctx()));
     let looks: Vec<(Id, Look)> = across.with(|Looks(all)| {
         let here = all.iter().filter(|asked| asked.look.window == window);
@@ -122,6 +139,15 @@ pub(crate) fn answer(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
             asked.answers.extend(answer.map(|answer| (id, answer)));
         });
     }
+}
+
+/// Tells what an area over the timeline `drawn` in `ui` holds; nothing of one that touches no lane.
+fn tell(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
+    ve_picture::tell(ui, ui.max_rect(), Holds::Recorded, |region| {
+        let inside = region.clone();
+        let look = Look::new(WindowId::of(ui.ctx()), region.bounds()).inside(move |rect| inside.touches(rect));
+        of(commands, drawn, &look).map(|looked| looked.summed_up())
+    });
 }
 
 /// Whether `look` is at `ui`: it is on the layer asked for, else not all under windows over it.
@@ -242,6 +268,16 @@ fn values(under: &UnderValues) -> ValuesSeenOwned {
 }
 
 impl Looked {
+    /// Its lanes by name and the start of their time. What each holds is with the picture of the area.
+    fn summed_up(&self) -> Told {
+        let names: Vec<&str> = self.tracks.iter().map(|track| track.seen.name.as_str()).collect();
+        let lanes = if names.len() == 1 { "lane" } else { "lanes" };
+        let time = self.range.map(|range| ProposedTime { at: range.start, from: TimeFrom::Drawing });
+        Told::new(KIND, "Timeline")
+            .with_line(format!("{} {lanes}: {}", names.len(), names.join(", ")))
+            .with_value(Shows { source: None, time })
+    }
+
     /// Where the lane of `track` is, with its head, in the window's points, and what it is called; `None` when it is not
     /// on screen.
     pub fn lane(&self, track: TrackId) -> Option<(Rect, &str)> {
