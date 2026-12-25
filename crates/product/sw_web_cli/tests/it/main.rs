@@ -1,6 +1,7 @@
 //! The folder and its server, with a stand-in for the app: the build itself takes minutes and has its own CI job.
 
 mod browsers;
+mod framed;
 mod renderer;
 mod saving;
 

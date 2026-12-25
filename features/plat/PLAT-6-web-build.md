@@ -57,7 +57,8 @@ code:
   access. Without that permission the connection closes, and the app says what to allow.
 - The release workflow builds the bundle beside the packages, attests it and puts it on the draft as
   `scopewright-VERSION-web.tar.gz`. `just release-sign` uploads it after the release is published, `just web-publish VERSION`
-  later or to go back (vhrd_egui CHR-70). Only the owner's upload key can write to the site; no workflow can.
+  later or to go back (vhrd_egui CHR-70). Both take only the build of the
+  commit that the signed manifest names. Only the owner's upload key can write to the site; no workflow can.
 - Each file of `app/VERSION/` has `.br` and `.gz` files beside it where they are smaller. Start pages have none, so each
   moves with one rename. The manifest names the locked `portwright_api`; `/ui/portwright-X.Y/` needs it at X.Y or newer.
 - Left: the first upload to the site; the demo's pretend dongle, project files dropped on the page.

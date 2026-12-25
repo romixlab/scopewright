@@ -56,6 +56,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
 - A script can be an analysis: its tracks follow the lane, even during recording, its settings and its text (SCR-4).
 - `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
+- `just web-publish` takes only a release signed with a release key (PLAT-6).
+- The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
 - `just web` writes `.br` and `.gz` files beside the app's files and names the locked `portwright_api` (PLAT-6).
 
 ### Changed

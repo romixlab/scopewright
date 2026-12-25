@@ -58,7 +58,8 @@ second part alone. Use it in two cases:
 Both commands need `rsync` and `ssh`. They ask before they change anything, and with `--dry-run` they only say what
 would change. They follow these rules:
 
-1. The archive must have the build attestation of the release workflow, and every file must match the manifest.
+1. The release must be signed with a release key. The archive must have the build attestation of the release workflow,
+   for the commit that the signed manifest names. Every file must match the manifest of the archive.
 2. The files under `app/VERSION/` go first. If the site has another file under one of these names, the command stops.
 3. The start page and the modules under `ui/` move last, each in one step. A visitor gets the old version or the
    new one.
@@ -68,6 +69,12 @@ would change. They follow these rules:
 The upload key is an ssh key that you keep outside the repository. Set `SCOPEWRIGHT_WEB_KEY` to its path, or name it
 for the host in your ssh config. Without a key, the release is still signed and published, and the command says what
 is missing. A beta release does not change the site.
+
+The ssh key of the web server must be in your `known_hosts` file before the first upload. Take it from the server
+itself. The commands stop at a server with an unknown or a changed key, and never ask whether to trust it.
+
+A move to an older version changes only the addresses which that version has. A newer path under `ui/` stays at the
+version it is at, and the commands say so.
 
 ## How a device's page starts the app
 
@@ -86,7 +93,11 @@ security policy. That policy must allow scripts and connections from the server 
 
 ## The address of the page
 
-The app's own site takes three keys in its address:
+The app's own site starts only in a tab of its own. Inside another page it says so and loads nothing, because that
+page could trick a person into a click that changes a device. A server should also send the header
+`Content-Security-Policy: frame-ancestors 'none'`.
+
+The site takes three keys in its address:
 
 | Key | Meaning |
 |---|---|

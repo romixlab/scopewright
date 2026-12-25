@@ -13,12 +13,17 @@ p{margin:3em auto;max-width:40em;padding:0 1em}
 <noscript><p>Scopewright needs JavaScript and WebAssembly.</p></noscript>
 <script type="module">
 const loading = document.getElementById("loading");
-try {
-  const app = await import("./{app}");
-  await app.default();
-  loading.remove();
-} catch (e) {
-  loading.textContent = "Scopewright could not be loaded: " + e.message;
+// Devices take orders from this site: another page must not lay it under its own buttons.
+if (window.top !== window.self) {
+  loading.textContent = "Scopewright does not run inside another page. Open it in a tab of its own: " + location.href;
+} else {
+  try {
+    const app = await import("./{app}");
+    await app.default();
+    loading.remove();
+  } catch (e) {
+    loading.textContent = "Scopewright could not be loaded: " + e.message;
+  }
 }
 </script>
 </html>
