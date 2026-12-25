@@ -1,7 +1,7 @@
 //! The engine every script runs in: its limits, what it leaves out, and its errors as faults.
 
 use crate::meter::Meter;
-use crate::{nested, value};
+use crate::{nested, value, work};
 use rhai::grain::{Compiler, Program};
 use rhai::{AST, Engine, EvalAltResult, OptimizationLevel, Position, Token, TokenizeState};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,13 +65,27 @@ pub fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token 
     }
 }
 
-/// `text` read and compiled to bytecode.
-pub fn compile(engine: &Engine, text: &str) -> Result<(AST, Program<'static>), Fault> {
+/// What is said of a text that costs too much before it runs.
+const TOO_MUCH: &str = "this text has too many constants, names or cases, so it cannot run: shorten it, or split it into several scripts";
+
+/// The syntax tree of `text`, one whose check and compilation take a bounded time.
+pub fn read(engine: &Engine, text: &str) -> Result<AST, Fault> {
     let ast = engine.compile(text).map_err(|error| Fault {
         kind: FaultKind::Script,
         at: place(error.position()),
         message: error.err_type().to_string(),
     })?;
+    work::is_bounded(&ast).map_err(|at| Fault {
+        kind: FaultKind::Limit,
+        at: place(at),
+        message: TOO_MUCH.to_owned(),
+    })?;
+    Ok(ast)
+}
+
+/// `text` read and compiled to bytecode.
+pub fn compile(engine: &Engine, text: &str) -> Result<(AST, Program<'static>), Fault> {
+    let ast = read(engine, text)?;
     let program = Compiler::new().compile(&ast);
     Ok((ast, program))
 }

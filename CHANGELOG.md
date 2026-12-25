@@ -41,6 +41,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent tile's name from a project file shows its control characters and is cut at 64 characters (AI-25).
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
+- Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).
+- A question that its caller takes back is put at most once in 10 s (AI-3).
+- A script takes back what its run did also where its agent may ask nothing; a refusal still holds (SCR-1).
+- A stopped agent's script also takes back a call that the device had not answered yet (SCR-1).
+- An agent asks before it closes a project where a person's script runs (SCR-1).
+- The check refuses a script text with too many constants, names or cases, as a run does (SCR-1).
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).

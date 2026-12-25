@@ -151,6 +151,11 @@ pub enum Refusal {
         /// How long it still waits.
         wait: SessionSpan,
     },
+    /// The same question was put and taken back; it may be put again after this long.
+    TakenBack {
+        /// How long it still waits.
+        wait: SessionSpan,
+    },
     /// The policy refuses these effects.
     Policy {
         /// The effects the call counts as.
@@ -174,6 +179,10 @@ impl core::fmt::Display for Refusal {
             Self::RefusedBefore { wait } => {
                 let seconds = wait.get() / 1_000_000_000 + 1;
                 write!(f, "the person refused this call; it may ask again in {seconds} s")
+            }
+            Self::TakenBack { wait } => {
+                let seconds = wait.get() / 1_000_000_000 + 1;
+                write!(f, "this call just asked the person and was given up; it may ask again in {seconds} s")
             }
             Self::Policy { effects } => write!(f, "the policy refuses {effects:?}"),
             Self::Overloaded => write!(f, "{} approvals are open already", sw_api_types::APPROVALS_OPEN_MAX),
@@ -238,6 +247,7 @@ impl Actors {
                 return refuse(Refusal::Stopped);
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
+            let takes_back = script.as_ref().is_some_and(|script| script.takes_back);
             // A script keeps the questions of the policy: the setting is about agents themselves.
             let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
             let decided = script.map_or_else(by_itself, |script| script.decided);
@@ -247,7 +257,7 @@ impl Actors {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-                Decision::Ask => ask(state, call, (&actor, of), (effects, decided.asked), (now, wait)),
+                Decision::Ask => ask(state, call, (&actor, of, takes_back), (effects, decided.asked), (now, wait)),
             }
         })
     }
@@ -257,18 +267,19 @@ impl Actors {
         self.change(|state| state.approvals.expire(approval));
     }
 
-    /// Settles a held call as withdrawn: its caller gave up waiting.
+    /// Settles a held call as withdrawn: its caller gave up waiting. The same question is put at most once in 10 s.
     pub fn withdraw(&self, approval: ApprovalId) {
-        self.change(|state| state.approvals.withdraw(approval));
+        self.change(|state| crate::withdraw(state, &[approval]));
     }
 }
 
 /// Decides the call of `actor`, made for `of`, that counts as `effects`, of which `asked` ask: a grant covers it, unless it
-/// asks each time, or it waits for a person at most `wait` from `now`.
+/// asks each time, or it waits for a person at most `wait` from `now`. One of a script that `takes_back` what its run did
+/// goes out where no question may be put, but for one that the person refused.
 fn ask(
     state: &mut State,
     call: &Call<'_>,
-    (actor, of): (&ActorInfoOwned, ActorId),
+    (actor, of, takes_back): (&ActorInfoOwned, ActorId, bool),
     (effects, asked): (Effects, Effects),
     (now, wait): (SessionTime, SessionSpan),
 ) -> Ruling {
@@ -278,23 +289,31 @@ fn ask(
     {
         return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
     }
-    let question = Question { of, tile: state.registry.tile(of), path: call.path.to_owned() };
-    match unheard(state, actor, &question, now) {
+    let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
+    match unheard(state, (actor, of), &question, now) {
+        // nobody would hear the question, so what the run did is taken back all the same; a refusal was heard, and holds
+        Some(_) if takes_back && !state.refusals.is_refused(&question) => Ruling::Allow { actor: actor.id, via: Authority::Policy },
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, actor.id, effects, asked), now, wait),
     }
 }
 
-/// Why the person is not asked `question` of `actor` at `now`; `None` when they are, as always about their own call.
-fn unheard(state: &State, actor: &ActorInfoOwned, question: &Question, now: SessionTime) -> Option<Refusal> {
+/// Why the person is not asked `question` of `actor`, made for `of`, at `now`; `None` when they are, as always about their
+/// own call.
+fn unheard(state: &State, (actor, of): (&ActorInfoOwned, ActorId), question: &Question, now: SessionTime) -> Option<Refusal> {
     if actor.kind == ActorKind::Person {
         return None;
     }
-    if actor.silenced || state.registry.get(question.of).is_some_and(|of| of.silenced) {
+    if actor.silenced || state.registry.get(of).is_some_and(|of| of.silenced) {
         return Some(Refusal::Silenced);
     }
-    let until = state.refusals.waits(question, now)?;
-    Some(Refusal::RefusedBefore { wait: until.coord.saturating_sub(now.coord) })
+    let waits = state.refusals.waits(question, now)?;
+    let wait = waits.until.coord.saturating_sub(now.coord);
+    Some(if waits.is_refused {
+        Refusal::RefusedBefore { wait }
+    } else {
+        Refusal::TakenBack { wait }
+    })
 }
 
 /// Opens an approval for the call of `actor`, which asks `question`, counting as `effects`, of which `asked` asked.

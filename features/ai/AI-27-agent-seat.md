@@ -49,7 +49,7 @@ tests:
 - At the end of the program its connections close, its running calls stop and its actor leaves.
 - A stop holds for the tile and the name. The agent of another tile that gets the name later is not stopped.
 - A stop is no wall against the program itself: a child that starts `scopewright mcp` without the token joins as a client
-  of no tile. The policy asks the person about its calls as about any client's.
+  of no tile. The policy asks the person about its calls as about any client's. Clients of no tile count as one (AI-3).
 - A token gives no right beyond the tile's name and place: the policy asks the person as for any agent (AI-3).
 - The card of the tile's light lists the projects the agent worked in (AI-30).
 - Missing: the pointer over the actor in the Agents panel lights its tile.

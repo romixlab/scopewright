@@ -5,7 +5,7 @@ use crate::data_asks;
 use crate::held;
 use crate::marks;
 use crate::process::Process;
-use crate::reaching::{self, Asks};
+use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
 use crate::state::Session;
 use crate::tiling;
@@ -528,15 +528,21 @@ fn rights_here(resource: &Resource<'_>, asks: bool, ends_a_persons_run: bool) ->
     }
 }
 
-/// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`.
+/// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`. A close
+/// ends the runs of the project; one that loses unsaved work asks by [reaching::asks].
 /// Arguments that cannot be read count as naming one.
 fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
-    let is_stop = path == STOPS;
-    if !is_stop && !ON_A_RUN.contains(&path) {
+    let (is_stop, closes) = (path == STOPS, path == CLOSING);
+    if !is_stop && !closes && !ON_A_RUN.contains(&path) {
         return false;
     }
     if process.actors.me(Connection(cx.connection.0)).is_ok_and(|caller| caller.kind == ActorKind::Person) {
         return false;
+    }
+    if closes {
+        let session = process.session(cx).ok().map(|session| session.id);
+        let runs = session.map(|session| process.scripts.runs.running(Some(session))).unwrap_or_default();
+        return runs.iter().any(|run| is_a_person(process, run.started_by));
     }
     let Ok(args) = serde_json::from_str::<Value>(args.text()) else {
         return true;
