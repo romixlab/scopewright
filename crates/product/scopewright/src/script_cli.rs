@@ -272,14 +272,20 @@ fn calls_as_text(report: &CheckReportOwned, used_as: ScriptUsed, output: &mut Ou
         let path = call.path.as_ref().map_or("a command its text does not name", |path| path.as_str());
         output.note(format_args!("  {} ({}), line {}", Untrusted(path), call.effects, call.at.line))?;
     }
+    safe_as_text(report, output)?;
+    if report.more {
+        output.note("There is more than a check lists: fix or shorten the script and check it again.")?;
+    }
+    Ok(())
+}
+
+/// The values the script declares as safe, as a person reads them.
+fn safe_as_text(report: &CheckReportOwned, output: &mut Output<'_>) -> Result<(), ExitError> {
     if !report.safe.is_empty() {
         output.note("When it ends, Scopewright sets what it wrote of these (nothing does if Scopewright or the PC dies):")?;
     }
     for safe in report.safe.iter() {
         output.note(format_args!("  {} to {}, line {}", Untrusted(&safe.path), Untrusted(&safe.value), safe.at.line))?;
-    }
-    if report.more {
-        output.note("There is more than a check lists: fix or shorten the script and check it again.")?;
     }
     Ok(())
 }

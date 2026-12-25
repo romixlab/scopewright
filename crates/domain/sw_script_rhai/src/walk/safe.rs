@@ -99,7 +99,6 @@ fn entries(map: &Expr, at: Position) -> Option<Vec<Entry>> {
 
 /// The value `expr` writes out.
 fn literal(expr: &Expr) -> Result<Value, String> {
-    let other = || Err(LITERAL.to_owned());
     match expr {
         Expr::Unit(_) => Ok(Value::Unit),
         Expr::BoolConstant(flag, _) => Ok(Value::Flag(*flag)),
@@ -108,19 +107,26 @@ fn literal(expr: &Expr) -> Result<Value, String> {
         Expr::StringConstant(text, _) => Ok(Value::Text(text.to_string())),
         Expr::DynamicConstant(value, _) => from_script(value),
         Expr::Array(values, _) => values.iter().map(literal).collect::<Result<_, _>>().map(Value::List),
-        Expr::Map(parts, _) => {
-            let fields = parts.0.iter().map(|(key, value)| Ok((key.name.to_string(), literal(value)?)));
-            fields.collect::<Result<_, String>>().map(Value::Map)
-        }
-        Expr::FnCall(call, _) => match (call.name.as_str(), call.args.as_slice()) {
-            ("q", [Expr::StringConstant(text, _)]) => quantity(text).map(Value::Quantity),
-            ("-", [number]) => match literal(number)? {
-                Value::Integer(number) => number.checked_neg().map(Value::Integer).ok_or_else(|| LITERAL.to_owned()),
-                Value::Float(number) => Ok(Value::Float(-number)),
-                _ => other(),
-            },
-            _ => other(),
+        Expr::Map(parts, _) => fields(&parts.0).map(Value::Map),
+        Expr::FnCall(call, _) => of_call(call),
+        _ => Err(LITERAL.to_owned()),
+    }
+}
+
+/// The fields of a map that is written out.
+fn fields(parts: &[(rhai::Ident, Expr)]) -> Result<Vec<(String, Value)>, String> {
+    parts.iter().map(|(key, value)| Ok((key.name.to_string(), literal(value)?))).collect()
+}
+
+/// The value of the two calls that count as written out: `q("5 V")` and a minus sign.
+fn of_call(call: &FnCallExpr) -> Result<Value, String> {
+    match (call.name.as_str(), call.args.as_slice()) {
+        ("q", [Expr::StringConstant(text, _)]) => quantity(text).map(Value::Quantity),
+        ("-", [number]) => match literal(number)? {
+            Value::Integer(number) => number.checked_neg().map(Value::Integer).ok_or_else(|| LITERAL.to_owned()),
+            Value::Float(number) => Ok(Value::Float(-number)),
+            _ => Err(LITERAL.to_owned()),
         },
-        _ => other(),
+        _ => Err(LITERAL.to_owned()),
     }
 }
