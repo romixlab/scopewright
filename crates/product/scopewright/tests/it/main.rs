@@ -30,6 +30,7 @@ mod keep;
 #[cfg(unix)]
 mod lasso;
 mod layouts;
+mod link_chip;
 mod log;
 mod onto;
 mod open;

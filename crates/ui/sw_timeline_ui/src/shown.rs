@@ -9,8 +9,11 @@
 //! while the timeline follows a recording ([Commands::shown_again]). A person who holds a button on the lanes wins: what
 //! is heard meanwhile is not applied, and their own place is sent when they let go.
 //!
+//! A link followed to a place also moves the playhead and lights its target ([follow]).
+//!
 //! The lanes of what is shown or selected come on screen too ([lanes]).
 
+mod follow;
 mod lanes;
 mod pointed;
 
@@ -204,7 +207,10 @@ impl Shown {
             let asked = commands.shown_again(session);
             let before = self.asked.replace(asked).unwrap_or(asked);
             let again = (asked.0 != before.0, asked.1 != before.1);
+            let is_first = self.window.echo.heard.is_none();
             applied = self.take(ctx, (&read, again, &told), (&mut drawn.view, captures.store(), holds));
+            let went = self.follow(ctx, (commands, session, &read), (&mut drawn.view, holds, is_first));
+            applied = applied.and(went);
         }
         self.scroll(ctx, drawn, lanes);
         if !moving && !holds && !drawn.view.gliding() {

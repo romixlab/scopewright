@@ -1,6 +1,7 @@
 //! The timeline's cursor in the session's shared view (AI-5): where it rests is the view's playhead, which a panel or
 //! an agent reads with `view.get`, as File, Import does to place a file at the cursor (FILE-13). While a file plays
-//! or the view follows, the cursor moves every frame: it is sent once it rests.
+//! or the view follows, the cursor moves every frame: it is sent once it rests. The other way, a link followed to a
+//! moment moves it ([crate::shown]).
 
 use eventfull_view::ViewState;
 use sw_api::sw_api_types::ww_si::Nanos;

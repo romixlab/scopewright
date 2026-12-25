@@ -22,8 +22,8 @@ pub const NOTE_MAX: usize = 128;
 pub const ACTIVITY_MAX: usize = 64;
 /// Most links one session gives out.
 pub const LINKS_MAX: u32 = 1024;
-/// Longest text of a link, in bytes: `sw:1024`.
-pub const LINK_TEXT_MAX: usize = 16;
+/// Longest text of a link, in bytes: `sw:1024/` and its name.
+pub const LINK_TEXT_MAX: usize = 72;
 /// What the text of every link starts with; its number follows.
 pub const LINK_PREFIX: &str = "sw:";
 /// Most tracks the view shows; the same as [sw_api_types::TRACKS_SHOWN_MAX].
@@ -54,8 +54,8 @@ pub trait ViewApi {
     #[effect(edit)]
     fn mark(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>, kind: MarkerKind) -> Result<EntryRef, ViewError>;
 
-    /// Makes a link to a target, called `name`, and returns its text, such as `sw:12`: written in an agent's answer, the
-    /// app shows it as a chip that leads there. A link to the same target keeps its number and takes the new name.
+    /// Makes a link to a target, called `name`, and returns its text, such as `sw:12/the-reset`: written whole in an
+    /// agent's answer, it is a chip there that a click follows. A link to the same target keeps its number and takes the new name.
     #[effect(edit)]
     fn link(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>) -> Result<MaxLen<&'i str, LINK_TEXT_MAX>, ViewError>;
 
@@ -63,7 +63,8 @@ pub trait ViewApi {
     #[effect(read)]
     fn linked(link: LinkId) -> Result<LinkInfo<'i>, ViewError>;
 
-    /// Selects and shows the target of a link, as a click on its chip does.
+    /// Selects and shows the target of a link, as a click on its chip does: the timeline comes to the front, and the
+    /// playhead goes to a moment.
     #[effect(edit)]
     fn show_link(link: LinkId) -> Result<(), ViewError>;
 

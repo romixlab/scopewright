@@ -35,6 +35,9 @@ impl App {
             let kind = widget.kind.as_str().to_owned();
             self.hunt(Hunt::new(session, Of::Widget { finder, kind }, self.places_from(session)));
         }
+        for session in self.session.commands().take_timeline_reveals() {
+            self.hunt(Hunt::new(session, Of::Timeline, self.places_from(session)));
+        }
     }
 
     /// The windows to look for a tile of session `session` in: that of the project first, then the main one, then the others.
@@ -67,9 +70,12 @@ impl App {
             }
             return;
         }
-        if let Of::Widget { kind, .. } = &hunt.of {
+        match &hunt.of {
             // the layout has it, but its tile did not open or is on its way out
-            self.warn(format!("No tile shows the {kind} asked for"));
+            Of::Widget { kind, .. } => self.warn(format!("No tile shows the {kind} asked for")),
+            // its page opens with one
+            Of::Timeline => self.run_in(Some(hunt.session), |window| window.show_page(Page::Timeline)),
+            Of::Agent(_) => {}
         }
     }
 }
@@ -81,6 +87,8 @@ pub(super) type Place = Option<SessionId>;
 pub(super) enum Of {
     /// The tile of an agent.
     Agent(TileId),
+    /// The timeline on the project's own desk.
+    Timeline,
     /// The tile of a widget of the layout.
     Widget {
         /// Tells it.
@@ -112,7 +120,7 @@ impl Hunt {
     /// A hunt for the tile of `of` through `places`, on the desk of `session` first.
     pub(super) fn new(session: SessionId, of: Of, places: Vec<Place>) -> Self {
         let ways: &[By] = match of {
-            Of::Agent(_) => &[By::Itself],
+            Of::Agent(_) | Of::Timeline => &[By::Itself],
             Of::Widget { .. } => &[By::Itself, By::Look],
         };
         let places = ways.iter().flat_map(|by| places.iter().map(|place| (*by, *place))).collect();
@@ -121,8 +129,17 @@ impl Hunt {
 
     /// Brings the tile to the front in `window`; whether that has it.
     fn brings(&self, window: &mut Window, by: By) -> bool {
+        if matches!(self.of, Of::Timeline) {
+            // the timeline of another project is none to show
+            let desk = self.session.to_string();
+            let mut open = window.shell.open_widgets();
+            if !open.any(|open| open.owner == desk && sw_timeline_ui::is_timeline(open.widget)) {
+                return false;
+            }
+        }
         bring(window, self.session, &|tile| match (&self.of, by) {
             (Of::Agent(agent), _) => tile_of(tile) == Some(*agent),
+            (Of::Timeline, _) => sw_timeline_ui::is_timeline(tile),
             (Of::Widget { finder, .. }, By::Itself) => finder.is_built(tile),
             (Of::Widget { finder, .. }, By::Look) => finder.is_only(tile),
         })

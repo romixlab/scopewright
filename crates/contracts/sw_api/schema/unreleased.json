@@ -5847,7 +5847,7 @@
       }
     },
     "view.link": {
-      "description": "Makes a link to a target, called `name`, and returns its text, such as `sw:12`: written in an agent's answer, the app shows it as a chip that leads there. A link to the same target keeps its number and takes the new name.",
+      "description": "Makes a link to a target, called `name`, and returns its text, such as `sw:12/the-reset`: written whole in an agent's answer, it is a chip there that a click follows. A link to the same target keeps its number and takes the new name.",
       "effects": [
         "edit"
       ],
@@ -5875,8 +5875,8 @@
             "properties": {
               "Ok": {
                 "type": "string",
-                "maxLength": 16,
-                "description": "At most 16 bytes of UTF-8."
+                "maxLength": 72,
+                "description": "At most 72 bytes of UTF-8."
               }
             },
             "required": [
@@ -5946,7 +5946,7 @@
       }
     },
     "view.show_link": {
-      "description": "Selects and shows the target of a link, as a click on its chip does.",
+      "description": "Selects and shows the target of a link, as a click on its chip does: the timeline comes to the front, and the playhead goes to a moment.",
       "effects": [
         "edit"
       ],

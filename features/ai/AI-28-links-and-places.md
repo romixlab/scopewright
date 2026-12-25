@@ -2,25 +2,33 @@
 id: AI-28
 title: Links and places for agents
 status: wip
-summary: An agent links to a target as `sw:12`, opens views beside its tile and brings an open one to the front.
+summary: An agent links to a target as `sw:12/the-reset`, opens views beside its tile and brings an open one to the front.
 code:
   - crates/domain/sw_commands/src/links.rs
+  - crates/domain/sw_commands/src/links/text.rs
+  - crates/domain/sw_commands/src/links/followed.rs
   - crates/domain/sw_commands/src/places.rs
   - crates/ui/sw_agent_ui/src/links.rs
   - crates/ui/sw_timeline_ui/src/shown.rs
+  - crates/ui/sw_timeline_ui/src/shown/follow.rs
   - crates/product/scopewright/src/app/placing.rs
   - crates/product/scopewright/src/own_tabs.rs
   - crates/ui/sw_panels/src/opener.rs
 tests:
   - crates/domain/sw_commands/tests/it/agents.rs
   - crates/ui/sw_timeline_ui/tests/it/shown.rs
+  - crates/product/scopewright/tests/it/link_chip.rs
 ---
 
-- `view.link(target, name)` gives `sw:N`; the same target keeps its number and takes the new name. At most `LINKS_MAX` per
+- `view.link(target, name)` gives `sw:N/the-name`, which the agent writes whole: the chip over it has room for the name
+  then. `sw:N` alone is the same link, its chip shorter. The same target keeps its number and takes the new name. At most `LINKS_MAX` per
   session. Numbers are never given twice and end with the session. A target the project has not is refused.
 - `view.linked(N)` says where it leads and whether the target is gone; `view.show_link(N)` selects it, shows its time and
   its tracks, and opens its device's view for a source. A lane off screen or in a closed group comes on screen.
-- In an agent tile `sw:N` is a chip with the link's name. The card says what it is, its time and its lane. The pointer
+- A link followed to a place brings the project's timeline to the front, puts the playhead at a moment and lights the
+  target for 2 s. A stretch, a lane or a span moves no playhead. A timeline that opens within 5 s takes it still.
+- In an agent tile the link is a filled chip with the icon of its kind and its name. A plain click works also while the
+  agent's program takes the mouse. Only numbers this session gave out are chips. The card says what it is, its time and its lane. The pointer
   over it lights the target, and a click shows it. A gone target's chip is grey and does nothing.
 - `scopewright:N` as a hyperlink of the terminal does the same. `http` and `https` open the browser; no other scheme does
   anything.
@@ -30,6 +38,7 @@ tests:
   over another app. One that is not open is an error.
 - A play, a jump, a selection or a range asked for while the timeline is hidden counts at its next tick, and the views linked
   to it in other windows show it (`sw_timeline_ui/src/transport/unseen.rs`).
+- Missing: of several timelines of a project the first one found comes to the front, not the active one.
 - Missing: a source already open from a menu gets a second view from a link.
 - Missing: a whole track and a source get no light in the timeline.
 - Missing: a decoder's lane is on no tape, so no link leads to it. The reads of `capture` have it (TL-7).

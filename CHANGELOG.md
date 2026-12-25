@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
+- An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
 - Closing the app or a project first ends its scripts with their `on_end` and tells what stays on (SCR-1, PLAT-8).
@@ -39,6 +41,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
 - The card before a script's run says which commands write a file and in which folder (SCR-1).
 - A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
@@ -51,6 +54,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A floating terminal is as black as one in a tile (AI-27).
 - A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
 - Devices show all their items on a PC without the shared API files or a network (PLAT-77).
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).

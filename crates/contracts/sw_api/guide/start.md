@@ -75,7 +75,7 @@ The tracks, to read or show; `capture.items` finds items in one (topic `find`):
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
 ```
 
-Show a place: put the link's text, such as `sw:12`, in your answer; the person clicks it.
+Show a place: put a link's whole text, `sw:12/the-log`, in your answer; the person clicks.
 
 ```json
 {"tool":"execute","arguments":{"path":"view.link","args":{"target":{"Track":"TRACK"},"name":"the log"}}}

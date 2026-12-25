@@ -2,8 +2,8 @@
 
 A word in capitals stands for a value of an earlier answer.
 
-1. Links are the usual way. A link has a target and a short name; its text, `sw:12`, goes into your answer as it is, and
-   the person clicks it. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
+1. Links are the usual way. A link has a target and a short name; its text, `sw:12/the-reset`, goes into your answer
+   whole, since the button over it shows the name in that room, and the person clicks it. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}

@@ -230,3 +230,64 @@ fn a_selection_of_the_shared_view_is_the_timelines() {
     h.run_steps(REST_STEPS);
     assert_eq!(view(&bench).selection.range, None, "the view tells what the person selects");
 }
+
+/// Makes link 1 of the session, to `ns` of it.
+fn link_to_moment(bench: &Bench, ns: i64) {
+    link(bench, TargetOwned::Time(SessionTime::new(Nanos::new(ns))));
+}
+
+/// Where the timeline's playhead stands, nanoseconds of the session.
+fn playhead(h: &Harness<'_, State>) -> Option<i64> {
+    h.state().panel.cursor().map(|tick| tick.0)
+}
+
+#[test]
+fn a_link_to_a_moment_moves_the_playhead_there_each_time() {
+    let (bench, mut h, _) = recorded();
+    link_to_moment(&bench, 500_000_000);
+    follow_link(&bench, &mut h);
+    assert_eq!(playhead(&h), Some(500_000_000));
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "in the middle: {:?}", window(&h));
+
+    let moved = crate::transport::put_playhead(&mut h);
+    h.run_steps(REST_STEPS);
+    assert_ne!(moved, 500_000_000, "the person puts it elsewhere");
+    assert_eq!(playhead(&h), Some(moved), "and there it stays");
+    let shared = view(&bench).cursors.playhead.map(|at| at.raw());
+    assert_eq!(shared, Some(moved), "the view tells it");
+
+    follow_link(&bench, &mut h);
+    assert_eq!(playhead(&h), Some(500_000_000), "back by a second click");
+}
+
+#[test]
+fn a_hidden_timeline_moves_its_playhead_for_a_link() {
+    let (bench, mut h, _) = recorded();
+    link_to_moment(&bench, 500_000_000);
+    h.state_mut().page = Page::Away;
+    h.run_steps(REST_STEPS);
+    follow_link(&bench, &mut h);
+    assert_eq!(playhead(&h), Some(500_000_000));
+    h.state_mut().page = Page::Whole;
+    h.run_steps(REST_STEPS);
+    assert_eq!(playhead(&h), Some(500_000_000), "it stays there once drawn");
+}
+
+#[test]
+fn the_target_of_a_followed_link_is_lit_for_a_moment() {
+    let (bench, mut h, track) = recorded();
+    let target = TargetOwned::Item(ItemRef { run: track.run, track: track.track, ordinal: 0 });
+    link(&bench, target.clone());
+    let commands = bench.commands.clone();
+    let served = commands.clone().served();
+    bench.run(served.view().show_link(&CallContext::local(), LinkId(1))).expect("shown");
+    let is_lit = |h: &Harness<'_, State>| sw_timeline_ui::is_pointed(&h.ctx, &commands, (commands.focused(), &target));
+    h.run_steps(20);
+    assert!(is_lit(&h), "without the pointer on its chip");
+    let start = h.ctx.input(|input| input.time);
+    while is_lit(&h) {
+        h.step();
+        let lit = h.ctx.input(|input| input.time) - start;
+        assert!(lit < 5.0, "the light goes out");
+    }
+}
