@@ -3,7 +3,10 @@
 use super::Due;
 use super::columns::{self, Column, Problem, Role};
 use std::collections::{BTreeMap, BTreeSet};
-use sw_data_api::{CsvChoicesOwned, CsvKind, GuessOf, GuessSure, ImportPreviewOwned, PreviewRowOwned, TimesColumnOwned};
+use sw_data_api::{
+    CsvChoicesOwned, CsvDecimal, CsvEncoding, CsvKind, CsvQuote, CsvSeparator, GuessOf, GuessSure, ImportPreviewOwned, PreviewRowOwned,
+    TimesColumnOwned,
+};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
 
@@ -45,6 +48,8 @@ impl Part {
             GuessOf::Units => Self::Units,
             GuessOf::Kind(column) => Self::Kind(place(column)?),
             GuessOf::Role(column) => Self::Role(place(column)?),
+            // it is about a choice this version does not have
+            GuessOf::Unknown(_) => return None,
         })
     }
 }
@@ -247,8 +252,28 @@ impl Read {
         self.problem.as_ref().and_then(|(at, _)| *at)
     }
 
-    /// Why the lines chosen can't be.
+    /// Why the text can't be read under the choices of the whole of it.
     pub fn layout_problem(&self) -> Option<&'static str> {
+        self.unknown().or_else(|| self.lines_problem())
+    }
+
+    /// The choice that is one of a later version.
+    const fn unknown(&self) -> Option<&'static str> {
+        if matches!(self.text.encoding, CsvEncoding::Unknown(_)) {
+            Some("This version does not know the encoding. Pick one")
+        } else if matches!(self.text.separator, CsvSeparator::Unknown(_)) {
+            Some("This version does not know the separator. Pick one")
+        } else if matches!(self.text.decimal, CsvDecimal::Unknown(_)) {
+            Some("This version does not know the decimal sign. Pick one")
+        } else if matches!(self.text.quote, CsvQuote::Unknown(_)) {
+            Some("This version does not know the quotes. Pick them below \"Quotes, comments\"")
+        } else {
+            None
+        }
+    }
+
+    /// Why the lines chosen can't be.
+    fn lines_problem(&self) -> Option<&'static str> {
         let is_below = |line: Option<ww_si::Index<ww_si::units::Line, u64>>| line.is_some_and(|line| line >= self.text.first);
         if is_below(self.text.head) {
             Some("The line with the names has to stand above the first row")
@@ -310,6 +335,7 @@ impl Read {
             GuessSure::Sure => "It is sure",
             GuessSure::Likely => "It is likely",
             GuessSure::Open => "It is open, so look at it",
+            GuessSure::Unknown(_) => "This version does not know how sure it is, so look at it",
         };
         let other = guess.other.as_ref().map(|other| format!(" Or: {other}.")).unwrap_or_default();
         format!("{about} Guessed: {why}. {sure}.{other}")
@@ -320,7 +346,7 @@ impl Read {
         let guess = self
             .guesses
             .get(&part)
-            .filter(|guess| guess.sure == GuessSure::Open && !self.corrected.contains(&part))?;
+            .filter(|guess| matches!(guess.sure, GuessSure::Open | GuessSure::Unknown(_)) && !self.corrected.contains(&part))?;
         let why = &guess.why;
         Some(guess.other.as_ref().map_or_else(|| format!("{why}."), |other| format!("{why}. Or: {other}.")))
     }
@@ -333,7 +359,8 @@ impl Read {
             read = read.saturating_add(cell.text.len()).saturating_add(1);
             stored = stored.saturating_add(match column.kind {
                 _ if !column.is_kept => 0,
-                CsvKind::Text => cell.text.len(),
+                // a kind not known counts as its text; it is not taken in before a person picked another
+                CsvKind::Text | CsvKind::Unknown(_) => cell.text.len(),
                 CsvKind::Number
                 | CsvKind::IsoDate
                 | CsvKind::DayFirstDate

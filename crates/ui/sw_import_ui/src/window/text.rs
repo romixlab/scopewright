@@ -69,6 +69,13 @@ fn pick<T: Copy + PartialEq>(
             };
             choice.item_if(*value, *label, tip, *off)
         });
+        // one of a later version is shown as such, and stays until another is picked
+        let is_known = items.iter().any(|(value, ..)| *value == now);
+        let choice = if is_known {
+            choice
+        } else {
+            choice.item(now, "Unknown", format!("One this version does not know\n{about}"))
+        };
         choice.show(ui);
     });
     open(ui, read, (part, name));
@@ -141,6 +148,7 @@ fn decimal(ui: &mut Ui, read: &mut Read) -> bool {
     let (sign, other) = match decimal {
         CsvDecimal::Point => (".", ","),
         CsvDecimal::Comma => (",", "."),
+        CsvDecimal::Unknown(_) => return true,
     };
     if read.text.grouping.as_ref().is_some_and(|grouping| grouping.as_str() == sign) {
         read.text.grouping = MaxLen::new(other.to_owned()).ok();
@@ -174,12 +182,13 @@ fn grouping(ui: &mut Ui, read: &mut Read) -> bool {
             .map_or(Grouping::Other, |(group, ..)| Grouping::By(*group)),
     };
     let sign = match read.text.decimal {
-        CsvDecimal::Point => ".",
-        CsvDecimal::Comma => ",",
+        CsvDecimal::Point => Some("."),
+        CsvDecimal::Comma => Some(","),
+        CsvDecimal::Unknown(_) => None,
     };
     let mut items: Vec<Item<Grouping>> = vec![(Grouping::Nothing, "1000", "Nothing groups the digits before the decimals", None)];
     items.extend(GROUPS.map(|(by, label, means)| {
-        let off = (by == sign).then_some("It stands before the decimals already");
+        let off = (Some(by) == sign).then_some("It stands before the decimals already");
         (Grouping::By(by), label, means, off)
     }));
     if now == Grouping::Other {
