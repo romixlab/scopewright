@@ -1,28 +1,47 @@
 //! The tile before its program runs: the presets, the folder, and the start (AI-26).
 //!
+//! What the person sets is held once for all pages and the panel that starts agents too: `start/shared.rs`, `start/panel.rs`.
 //! The page only draws. What touches the disk or starts a program is a job of `start/native.rs`, off the UI's thread.
 
 use crate::area::{Area, Outcome};
 use crate::ended::Past;
+use crate::sign::Sign;
 use egui::{Ui, vec2};
-use std::collections::BTreeMap;
 use std::path::PathBuf;
-use sw_agent::{Command, KeptHere, NotFound, Preset, Remote};
+use sw_agent::{Command, KeptHere, NotFound, Preset, Remote, TileId};
 use ve_theme::loading::Spinner;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
+mod cards;
+mod folder;
+#[cfg(test)]
+mod looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+mod panel;
+mod place;
 mod remote;
+mod shared;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{Begun, starting};
+pub(crate) use panel::What;
+pub use panel::{StartAsk, StartPanel};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use shared::wanted;
+pub(crate) use shared::{Project, project};
 
 /// Why nothing starts in a browser.
-const WEB: Option<&str> = if cfg!(target_arch = "wasm32") {
-    Some("Programs run in the installed app only")
-} else {
-    None
-};
+const WEB: &str = "Programs run in the installed app only";
+
+/// Why this build starts nothing, as in a browser; a test sets it to see what the web build says.
+#[derive(Debug, Clone, Copy)]
+struct Build(Option<&'static str>);
+
+impl Default for Build {
+    fn default() -> Self {
+        Self(cfg!(target_arch = "wasm32").then_some(WEB))
+    }
+}
 
 /// The height of the terminal under Connect, in rows of its text.
 const CONNECT_ROWS: f32 = 8.0;
@@ -60,6 +79,14 @@ pub(crate) enum Asked {
     Connect,
 }
 
+/// A tile whose program ran on this PC, with a conversation to go on with.
+#[derive(Debug, Clone)]
+struct Last {
+    tile: TileId,
+    /// Its last start.
+    kept: KeptHere,
+}
+
 /// What this PC has for the page.
 #[derive(Default)]
 struct Known {
@@ -67,12 +94,12 @@ struct Known {
     fallback: Option<String>,
     /// Each agent's program.
     programs: Vec<(Preset, Result<PathBuf, NotFound>)>,
-    /// The folder the program starts in unless the person names another.
+    /// The folder this PC keeps for the project the look was for.
     #[cfg_attr(
         target_arch = "wasm32",
         expect(dead_code, reason = "read by what looks at this PC, which a browser does not")
     )]
-    folder: Option<PathBuf>,
+    chosen: Option<(Project, PathBuf)>,
     /// The tile's last start on this PC.
     kept: Option<KeptHere>,
     /// Another tile ran the same program in the same folder.
@@ -85,6 +112,8 @@ struct Known {
     hosts: Vec<String>,
     /// The agents on other PCs started before, the last one last.
     remotes: Vec<Remote>,
+    /// The tiles with a conversation to go on with, the one started last first.
+    lasts: Vec<Last>,
     /// Why no agent on another PC can start.
     closed: Option<String>,
 }
@@ -103,12 +132,21 @@ struct Connecting {
 /// The page with the presets.
 #[derive(Default)]
 pub(crate) struct StartPage {
+    build: Build,
     /// The command line typed for [Preset::Other].
     typed: String,
     /// The folder the program starts in, as the person sees and edits it.
     folder: String,
-    /// The files the person named, by the program's name.
-    given: BTreeMap<&'static str, PathBuf>,
+    /// How that folder came there.
+    from: folder::From,
+    /// The project the folder was last shown for; `None` for that of a tile with a folder of its own.
+    project: Option<Project>,
+    /// What is set for all pages.
+    picks: shared::Picks,
+    /// The name of the agent on another PC to forget at the next look at this PC.
+    forgets: Option<String>,
+    /// The look that runs was asked for by the person: the panels look again after it.
+    tells: bool,
     /// What this PC has.
     known: Known,
     /// This PC was looked at: before that `known` says nothing.
@@ -118,18 +156,19 @@ pub(crate) struct StartPage {
     /// Why the last start failed.
     failed: Option<String>,
     connecting: Connecting,
-    far: remote::Far,
     #[cfg(not(target_arch = "wasm32"))]
     jobs: native::Jobs,
 }
 
-/// Draws a text field for `text` under its `name`.
-fn field(ui: &mut Ui, text: &mut String, (name, hint, tip): (&str, &str, &str)) {
+/// Draws a text field for `text` under its `name`; whether the person changed it.
+fn field(ui: &mut Ui, text: &mut String, (name, hint, tip): (&str, &str, &str)) -> bool {
     let label = ui.muted_label(name).id;
     let field = ui
         .add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY))
         .labelled_by(label);
+    let is_changed = field.changed();
     Tip::new(name).text(tip).show(field);
+    is_changed
 }
 
 /// `command` as one line a person reads: a word with anything special in it stands in quotes.
@@ -171,8 +210,8 @@ impl StartPage {
 
     /// Why `preset` cannot start now.
     pub(crate) fn off(&self, preset: Preset) -> Option<&'static str> {
-        if WEB.is_some() {
-            WEB
+        if self.build.0.is_some() {
+            self.build.0
         } else if self.starting.is_some() {
             Some("The program starts already")
         } else if preset == Preset::Other && self.typed.trim().is_empty() {
@@ -199,9 +238,18 @@ impl StartPage {
         self.failed = Some(why);
     }
 
-    /// Draws the page; what the person asked for.
-    pub(crate) fn ui(&mut self, ui: &mut Ui) -> Option<Asked> {
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.page(ui)).inner
+    /// Whether the folder is the tile's own: its program ran here before, or this PC was not looked at yet.
+    pub(crate) fn has_own_folder(&self) -> bool {
+        !self.is_known || self.known.kept.as_ref().and_then(folder::own).is_some()
+    }
+
+    /// Draws the page, on the folder set for `project` unless the tile has one of its own; what the person asked for.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, project: Option<&Project>) -> Option<Asked> {
+        let ctx = ui.ctx().clone();
+        let scroll = egui::ScrollArea::vertical().auto_shrink(false);
+        let asked = self.on_shared(&ctx, project, |page| scroll.show(ui, |ui| page.page(ui)).inner);
+        self.tells |= asked == Some(Asked::Look);
+        asked
     }
 
     fn page(&mut self, ui: &mut Ui) -> Option<Asked> {
@@ -220,7 +268,7 @@ impl StartPage {
         } else {
             None
         };
-        if ui.add(again.disabled_because(WEB.or(why))).clicked() {
+        if ui.add(again.disabled_because(self.build.0.or(why))).clicked() {
             asked = Some(Asked::Look);
         }
         asked
@@ -229,7 +277,7 @@ impl StartPage {
     /// Draws what the page waits for and what went wrong.
     pub(crate) fn notices(&self, ui: &mut Ui) {
         let waits = match (self.starting, self.is_known) {
-            _ if WEB.is_some() => None,
+            _ if self.build.0.is_some() => None,
             (Some(preset), _) => Some(format!("Starting {}", preset.name())),
             (None, false) => Some("Reading your shell's environment and looking for the programs".to_owned()),
             (None, true) => None,
@@ -252,13 +300,6 @@ impl StartPage {
         }
     }
 
-    /// Draws the folder the program starts in.
-    pub(crate) fn folder_ui(&mut self, ui: &mut Ui) {
-        let tip = "The folder the program starts in: the project file's, or the last one used on this PC. An agent reads and \
-                   changes files there";
-        field(ui, &mut self.folder, ("Folder", "The project's folder", tip));
-    }
-
     /// Draws the command line of [Preset::Other].
     pub(crate) fn command_line_ui(&mut self, ui: &mut Ui) {
         let tip = "The program and its arguments for Command, with quotes around a word with spaces. No shell reads it";
@@ -271,6 +312,7 @@ impl StartPage {
         let start = ActionButton::new(preset.name(), "Starts it in this tile").disabled_because(self.off(preset));
         let found = self.found(preset).cloned();
         ui.horizontal_wrapped(|ui| {
+            ui.add(Sign::of(preset, preset.name()));
             if ui.add(start).clicked() {
                 asked = Some(Asked::Start(Choice { preset, resumes: false, place: Place::Here }));
             }
@@ -303,7 +345,7 @@ impl StartPage {
             let link = ui.hyperlink_to(label.as_str(), page);
             Tip::new(label).text(format!("Opens {page} in your browser")).show(link);
         }
-        let given = self.given.get(program).map(|path| path.display().to_string()).unwrap_or_default();
+        let given = self.picks.given.get(program).map(|path| path.display().to_string()).unwrap_or_default();
         if !given.is_empty() {
             props::notice(ui, Tone::Warn, format!("{given} is no program that may be run"));
         }
@@ -326,9 +368,9 @@ impl StartPage {
             .show(header);
         let path = path?;
         if path.is_empty() {
-            self.given.remove(program);
+            self.picks.given.remove(program);
         } else {
-            self.given.insert(program, path.into());
+            self.picks.given.insert(program, path.into());
         }
         Some(Asked::Look)
     }

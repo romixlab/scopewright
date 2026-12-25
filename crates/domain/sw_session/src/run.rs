@@ -2,9 +2,10 @@
 //! written while the session holds its writer and closed after.
 
 use crate::buses::BusTracks;
+use crate::made::{ITEM_HEAD_BYTES, MadeTracks};
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
-use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
+use sw_capture::eventfull_store::{EventItem, OpenSeries, Refused, RunSnapshot, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunPlace, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
@@ -55,6 +56,17 @@ pub(crate) fn end(live: Vec<LiveTrack>) -> Vec<Stretch> {
         .collect()
 }
 
+/// The bytes `run` holds in chunks not sealed yet, those of its late items too.
+fn open_bytes(run: &RunSnapshot) -> u64 {
+    let events = run.tracks.values().map(|track| {
+        let heads = (track.open.len() as u64).saturating_mul(ITEM_HEAD_BYTES);
+        heads.saturating_add(track.open.payload.len() as u64)
+    });
+    let series = run.series.values().map(OpenSeries::held_bytes);
+    let late = run.backfill.as_deref().map(open_bytes);
+    events.chain(series).chain(late).fold(0, u64::saturating_add)
+}
+
 /// One run of a tape: being written, or written before.
 pub struct Run {
     id: RunId,
@@ -81,6 +93,8 @@ pub struct Run {
     pub(crate) file: Option<MaxLen<String, FILE_NAME_MAX>>,
     /// What the file says of when it was made, for a run of [RunKind::File] that stands there (FILE-13).
     pub(crate) dated: Option<FileDate>,
+    /// The tracks a caller made and fills (SCR-1).
+    pub(crate) made: Option<MadeTracks>,
 }
 
 impl core::fmt::Debug for Run {
@@ -114,6 +128,7 @@ impl Run {
             live: Vec::new(),
             file: None,
             dated: None,
+            made: None,
         }
     }
 
@@ -139,6 +154,7 @@ impl Run {
             live: Vec::new(),
             file: None,
             dated: None,
+            made: None,
         }
     }
 
@@ -195,7 +211,7 @@ impl Run {
     }
 
     /// Whether [Self::place] is where it was recorded; a run without a track names no clock to tell by (PLAT-24).
-    pub fn is_placed(&self) -> bool {
+    pub(crate) fn is_placed(&self) -> bool {
         self.placed
     }
 
@@ -214,6 +230,16 @@ impl Run {
         &self.buses
     }
 
+    /// The tracks a caller made and fills, for a run of them (SCR-1).
+    pub fn made(&self) -> Option<&MadeTracks> {
+        self.made.as_ref()
+    }
+
+    /// Whether a caller still fills it: a run of made tracks that did not end.
+    pub(crate) fn is_filled(&self) -> bool {
+        self.made.is_some() && self.capture.is_some()
+    }
+
     /// Whether the session writes it: a run closed, at a save or an open, is not.
     pub fn is_written(&self) -> bool {
         self.capture.is_some()
@@ -224,6 +250,11 @@ impl Run {
         self.capture.as_ref().map(Capture::snapshot)
     }
 
+    /// The bytes its tracks hold in chunks not sealed yet, before they are packed.
+    pub(crate) fn open_bytes(&self) -> u64 {
+        self.snapshot().map_or(0, |run| open_bytes(&run))
+    }
+
     /// Ends it at `now` and closes its writer; whether its end was set by this. The store ends a run only once its
     /// lanes' writers are gone.
     pub(crate) fn close(&mut self, now: SessionTime) -> Result<bool, CaptureError> {
@@ -232,6 +263,9 @@ impl Run {
             who.close();
         }
         self.buses.close();
+        if let Some(made) = &mut self.made {
+            made.close();
+        }
         self.live.clear();
         let ended = self.end.is_none();
         self.end.get_or_insert(now);
@@ -247,6 +281,9 @@ impl Run {
             who.seal()?;
         }
         self.buses.seal()?;
+        if let Some(made) = &mut self.made {
+            made.seal()?;
+        }
         capture.seal()
     }
 
@@ -259,7 +296,7 @@ impl Run {
     /// is compacted.
     pub(crate) fn drop_from(self, captures: &Captures, why: &str) -> Result<(), CaptureError> {
         let id = self.id;
-        drop((self.who, self.buses, self.live));
+        drop((self.who, self.buses, self.live, self.made));
         if let Some(capture) = self.capture {
             capture.abort(why)?;
         }

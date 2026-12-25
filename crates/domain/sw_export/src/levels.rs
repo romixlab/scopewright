@@ -39,9 +39,9 @@ fn is_levels(def: &TrackDefOwned) -> bool {
 /// The levels `asked` names in `captures`, which come from `origin`.
 pub(crate) fn open(captures: &Captures, asked: &LevelsExportOwned, origin: &Origin) -> Result<Opened, OpenError> {
     let defs = about::defs(captures, &asked.tracks, is_levels)?;
-    let labels: Vec<String> = defs.iter().map(|def| def.label.clone()).collect();
+    let labels: Vec<String> = asked.tracks.iter().zip(&defs).map(|(track, def)| about::name(captures, track.track, def)).collect();
     let span = about::span(asked.span)?;
-    let lanes = || captures.lanes(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
+    let lanes = || captures.lanes_read(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
     let reader = lanes()?;
     let (start, mut end) = (reader.span().start().0, reader.span().end().0);
     if end > NO_END {

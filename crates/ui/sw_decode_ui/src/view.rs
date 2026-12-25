@@ -1,6 +1,7 @@
 //! Draws the panel: the decoders attached with what each does, and every decoder with its inputs to choose.
 
-use crate::model::{Ask, Attachment, Shown, doing, role, source_text};
+use crate::model::{Ask, Attachment, Shown, Unready, doing, role, source_text};
+use crate::rate;
 use egui::{ComboBox, Ui, WidgetInfo, WidgetType};
 use exact_units::Rounding;
 use exact_units::prefix::Centi;
@@ -46,7 +47,10 @@ pub(crate) fn draw(ui: &mut Ui, status: &Status, chosen: &mut Chosen) -> Option<
             for decoder in &shown.decoders {
                 ui.push_id(decoder.info.id.as_str(), |ui| available(ui, (decoder, shown, status), chosen, &mut ask));
             }
-            if shown.decoders.is_empty() {
+            for decoder in &shown.unready {
+                ui.push_id(decoder.info.id.as_str(), |ui| unready(ui, decoder));
+            }
+            if shown.decoders.is_empty() && shown.unready.is_empty() {
                 block(ui, |ui| ui.muted_label("This build of the app has no decoders."));
             }
         }
@@ -75,6 +79,9 @@ fn attachment(ui: &mut Ui, (one, status): (&Attachment, &Status), ask: &mut Opti
             .show(ui.label(one.outputs.join(", ")));
     });
     row(ui, "", |ui| job(ui, one.job.as_ref()));
+    if let Some(rate) = &one.rate {
+        row(ui, "", |ui| rate::show(ui, rate));
+    }
     let detach = Ask::Detach(one.id);
     let label = format!("Detach {name}");
     let button = PanelButton::new(&label, "Ends the decoder and removes the tracks it wrote; what it read stays.").state(command_state(
@@ -155,6 +162,18 @@ fn available(ui: &mut Ui, (decoder, shown, status): (&DecoderDetailOwned, &Shown
         if ui.add(button).clicked() {
             *ask = Some(attach);
         }
+    });
+}
+
+/// A decoder that cannot be attached now: why, and its button, held back.
+fn unready(ui: &mut Ui, decoder: &Unready) {
+    let name = decoder.info.name.as_str();
+    Section::new(sign::CHIP, name).show(ui, |ui| {
+        ui.muted_label(decoder.info.description.as_str());
+        ve_theme::props::notice(ui, Tone::Warn, decoder.why.as_str());
+        let label = format!("Attach {name}");
+        let about = "Decodes what is recorded of its sources, then follows new recordings.";
+        ui.add(PanelButton::new(&label, about).state(State::not_now(decoder.why.as_str())));
     });
 }
 

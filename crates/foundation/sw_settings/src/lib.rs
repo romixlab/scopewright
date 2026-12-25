@@ -12,6 +12,7 @@ mod calls;
 mod exports;
 mod mcp;
 mod projects;
+mod record;
 mod scripts;
 mod session;
 mod start;
@@ -25,10 +26,11 @@ pub use calls::{CallsSettings, SlowFrame};
 pub use exports::ExportsSettings;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
+pub use record::{RecordRate, RecordSettings};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
-pub use timeline::{FoldedHeight, SpectrogramLevels, TimelineSettings};
+pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -69,6 +71,8 @@ pub struct Settings {
     pub timeline: TimelineSettings,
     /// How exported files are written where the project sets nothing of its own (FILE-15).
     pub exports: ExportsSettings,
+    /// What a sound card records at first, and when the Record panel calls a level fine (REC-3, REC-14).
+    pub record: RecordSettings,
 }
 
 impl Settings {
@@ -123,6 +127,7 @@ mod tests {
             "session.memory_max",
             "session.memory_full",
             "session.memory_warn",
+            "session.added_max",
             "session.open_max",
             "session.untitled_keep_days",
             "session.fold_from",
@@ -150,6 +155,8 @@ mod tests {
             "analysis.heat_map.added",
             "analysis.operator.save",
             "analysis.operator.added",
+            "analysis.script.save",
+            "analysis.script.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
@@ -163,8 +170,17 @@ mod tests {
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",
+            "timeline.spotlight",
+            "timeline.spotlight_animation",
+            "timeline.torch_width",
+            "timeline.card_update",
             "exports.groups",
             "exports.answer_max",
+            "record.default_rate",
+            "record.level_from",
+            "record.level_to",
+            "record.level_window",
+            "record.level_hold",
         ];
         assert_eq!(names, expected);
         for key in &keys {

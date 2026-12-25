@@ -4,7 +4,8 @@
 //! devices are the wrapped port's.
 
 use crate::beside::{self, Beside, Heard};
-use crate::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, SoundInput};
+use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
+use crate::sound::SoundInput;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
@@ -111,7 +112,7 @@ impl DemoPort {
 
 impl Shared {
     fn held(&self) -> MutexGuard<'_, Held> {
-        crate::locked(&self.held)
+        crate::lock::locked(&self.held)
     }
 
     /// The plugged device, if `key` is its.
@@ -210,6 +211,10 @@ impl HubPort for DemoPort {
 
     fn sound(&self, key: &str) -> Option<Arc<dyn SoundInput>> {
         self.shared.inner.sound(key)
+    }
+
+    fn demo_apart(&self) -> BoxFuture<'_, Result<Option<Arc<dyn DemoDevice>>, Error>> {
+        Box::pin(async move { self.shared.maker.start().await.map(Some) })
     }
 
     fn plug_demo(&self) -> BoxFuture<'_, Result<Option<DemoPlug>, Error>> {

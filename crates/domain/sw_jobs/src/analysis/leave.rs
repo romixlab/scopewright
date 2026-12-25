@@ -29,6 +29,6 @@ pub(crate) fn leave<H: Host, S>(kind: &Kind<S>, session: &H, captures: &Captures
         core::mem::take(&mut list.left)
     };
     for run in left.into_iter().filter(|run| !captures.store().is_unsaved(*run)) {
-        drop_run(captures, run);
+        drop_run(session, captures, run);
     }
 }

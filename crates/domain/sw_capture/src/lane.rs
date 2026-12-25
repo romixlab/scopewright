@@ -221,7 +221,7 @@ impl Captures {
     /// # Errors
     ///
     /// As [Captures::lane].
-    pub fn lanes(&self, tracks: &[TrackId], span: Option<TickSpan>) -> Result<LanesReader, CaptureError> {
+    pub fn lanes_read(&self, tracks: &[TrackId], span: Option<TickSpan>) -> Result<LanesReader, CaptureError> {
         let reach = |track: &TrackId| self.lane(*track, None).map(|lane| lane.span());
         let span = match span {
             Some(span) => span,

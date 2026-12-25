@@ -1,8 +1,6 @@
 //! The panel's model over the real command API behind its gate and eventfull's fake UMC202HD listed beside a hub in
 //! memory: what it reads is what the card says, and what it asks reaches the card.
 
-mod live;
-mod meter;
 mod refused;
 mod take;
 mod watch;
@@ -18,9 +16,10 @@ use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
 use sw_api::sw_devices_api::Hub as _;
 use sw_audio_in::place::{Label, Place};
-use sw_audio_in::{Act, Acted, Phase, Reach, Readings};
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_audio_in::{Act, Acted, Reach, Readings};
+use sw_commands::Commands;
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
+use sw_session_host::{Clock as _, SystemClock, Threads};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -114,7 +113,6 @@ fn a_role_with_no_device_is_absent_and_waits() {
     let bench = Bench::new(FakeEndpoint::umc202hd(), false);
 
     assert_eq!(bench.reach(), Reach::Absent);
-    assert_eq!(Phase::of(&Reach::Absent, None, false), Phase::NoCard);
     let refused = bench.act(Act::Mute(true));
     assert_eq!(refused, Err("no device is connected".to_owned()));
 }
@@ -128,7 +126,6 @@ fn the_card_reads_as_it_says_with_when_it_was_probed() {
     assert_eq!(card.probe.endpoint.id, UMC202HD_ID);
     assert_eq!(card.probed.map(|probed| (probed.count.get(), probed.cause)), Some((1, ProbeCause::First)));
     assert_eq!((card.format, card.period), (None, Period::Default));
-    assert_eq!(Phase::of(&Reach::Up(Box::new(card)), None, false), Phase::Idle);
 }
 
 /// A card of the session's own sound port is served here: its settings pages open on this PC.
@@ -184,7 +181,6 @@ fn record_and_stop_take_the_cards_samples_and_its_readings_follow() {
     assert!(running.running());
     assert!(running.clock.is_some());
     assert_eq!(running.take.as_ref().map(|take| take.number.get()), Some(1), "the role's first take");
-    assert_eq!(Phase::of(&bench.reach(), Some(&running), false), Phase::Recording);
 
     assert_eq!(bench.act(Act::Stop), Ok(Acted::Stopped));
 
@@ -195,33 +191,11 @@ fn record_and_stop_take_the_cards_samples_and_its_readings_follow() {
 }
 
 #[test]
-fn a_stream_the_device_ended_stays_stopped_until_the_card_comes_back() {
-    let mut readings = Readings::default();
-    let bench = Bench::new(FakeEndpoint::umc202hd(), true);
-    bench.act(Act::Format(Some(AT_96K))).expect("set");
-    bench.act(Act::Record).expect("records");
-    let deadline = Instant::now() + WAIT_MAX;
-    while readings.counters.is_none() {
-        assert!(Instant::now() < deadline, "counted within {WAIT_MAX:?}");
-        readings = bench.readings();
-    }
-    let mut counters = readings.counters.take().expect("counted");
-    counters.stopped = Some(StopCauseOwned::DeviceGone);
-    let gone = Readings { counters: Some(counters), ..readings };
-
-    assert_eq!(Phase::of(&Reach::Absent, Some(&gone), false), Phase::Stopped);
-    assert_eq!(Phase::of(&bench.reach(), Some(&gone), false), Phase::Stopped);
-    assert_eq!(Phase::of(&bench.reach(), Some(&gone), true), Phase::Probing);
-    bench.act(Act::Stop).expect("stops");
-}
-
-#[test]
 fn what_keeps_a_recording_from_starting_blocks() {
     let mut endpoint = FakeEndpoint::umc202hd();
     endpoint.state.consent = Consent::Denied;
     let bench = Bench::new(endpoint, true);
 
-    assert_eq!(Phase::of(&bench.reach(), None, false), Phase::Blocked);
     assert_eq!(bench.act(Act::Format(Some(AT_96K))), Ok(Acted::Set));
     let refused = bench.act(Act::Record);
     assert!(refused.is_err(), "{refused:?}");

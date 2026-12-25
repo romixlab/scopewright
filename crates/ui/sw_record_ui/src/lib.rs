@@ -11,24 +11,27 @@ mod drawn;
 mod empty;
 mod follow;
 mod header;
+mod inputs;
+mod laid;
 mod list;
 mod meter;
+mod missing;
 mod model;
+mod offer;
 mod panel;
 mod parts;
 mod row;
 mod setup;
+mod ticks;
 mod tracks;
 mod trouble;
 mod verdict;
 mod wide;
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_settings as _;
-
-pub use empty::NO_INPUT;
+pub use empty::{NO_INPUT, Way};
 pub use header::{RECORD, STOP};
-pub use model::{Ask, Key, Now};
+pub use model::{Ask, Key};
 pub use panel::{RECORD_TITLE, RecordPanel};
 pub use parts::{Help, Input, InputParts, LevelControl, Trouble};
+pub use ticks::Ticks;
 pub use wide::WIDE_FROM;

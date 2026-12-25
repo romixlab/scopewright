@@ -64,6 +64,7 @@ wgpu = { workspace = true, features = ["webgpu"] }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

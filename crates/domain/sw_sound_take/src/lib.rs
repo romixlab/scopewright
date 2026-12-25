@@ -69,18 +69,23 @@ impl From<RecordError> for SoundTakeError {
     }
 }
 
-/// A take that ended: its run closed in the store.
+/// A take that ended, well or not: its run holds what came before the end.
 #[derive(Debug)]
 pub struct Taken {
-    /// The run and its map to the host clock, or why there is none.
-    pub finished: Finished,
+    /// The run.
+    pub run: RunId,
     /// The clock the run counts on, the device's: tick 0 at its first frame.
     pub clock: ClockKey,
+    /// The run as it closed, with its map to the host clock or why there is none; `None` when the store failed to close
+    /// it: it stays open there, as of a program that died.
+    pub finished: Option<Finished>,
+    /// Why the take ended early or its run did not close, the first failure of them.
+    pub failed: Option<SoundTakeError>,
 }
 
-/// What a take's thread does once the take ended, by a stop or by itself (a device unplugged): the caller places the
-/// run, or tells why there is none.
-pub type TakeDone = Box<dyn FnOnce(Result<Taken, SoundTakeError>) + Send>;
+/// What a take's thread does once the take ended, by a stop, by itself (a device unplugged) or by a failure: the caller
+/// places the run, also that of a take that failed, and tells the failure.
+pub type TakeDone = Box<dyn FnOnce(Taken) + Send>;
 
 /// Gets a take's recorder, which names its run, its tracks and the clock it counts on, and how long before the call
 /// that clock's tick 0 was, the take's first frame.
@@ -95,7 +100,7 @@ pub struct TakeCalls {
     pub notice: Box<dyn Fn(NoticeOwned) + Send>,
     /// Gets the take as it stands: at its start, as it grows, at each mark, and closed, its whole size read.
     pub so_far: Box<dyn Fn(TakeOwned) + Send>,
-    /// Gets the run closed, last.
+    /// Gets the run, last.
     pub done: TakeDone,
 }
 
@@ -158,13 +163,18 @@ impl SoundTake {
         locked(&self.notices).clone()
     }
 
+    /// Asks the take to stop its device and does not wait: [Self::stop] does.
+    pub fn ask_stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
     /// Stops the device and waits until the take wrote what came before the stop and closed its run.
     ///
     /// # Errors
     ///
     /// [SoundTakeError::Panicked] when its thread panicked.
     pub fn stop(mut self) -> Result<(), SoundTakeError> {
-        self.stop.store(true, Ordering::Release);
+        self.ask_stop();
         let thread = self.thread.take().expect("joined only here");
         thread.join().map_err(|_| SoundTakeError::Panicked)
     }
@@ -265,7 +275,7 @@ fn record(
     asked: &AtomicBool,
     (told, tell): (&Mutex<Vec<NoticeOwned>>, &dyn Fn(NoticeOwned)),
     mut telling: Telling,
-) -> Result<Taken, SoundTakeError> {
+) -> Taken {
     let mut stopping = false;
     let written = loop {
         if !stopping && asked.load(Ordering::Acquire) {
@@ -282,12 +292,18 @@ fn record(
             break Ok(());
         }
     };
-    let clock = recorder.clock().key();
-    let finished = recorder.finish();
-    written?;
-    let mut finished = finished?;
-    telling.closed(&mut finished);
-    Ok(Taken { finished, clock })
+    let (run, clock) = (recorder.run(), recorder.clock().key());
+    let (finished, unclosed) = match recorder.finish() {
+        Ok(mut finished) => {
+            telling.closed(&mut finished);
+            (Some(finished), None)
+        }
+        Err(error) => {
+            left_open(&error);
+            (None, Some(SoundTakeError::Record(error)))
+        }
+    };
+    Taken { run, clock, finished, failed: written.err().or(unclosed) }
 }
 
 /// Waits for the next of `stream`'s blocks or events and writes it with `recorder`; a turn with none lets the recorder
@@ -322,10 +338,15 @@ fn keep(told: &Mutex<Vec<NoticeOwned>>, notice: NoticeOwned) {
 /// Closes the run of a take that did not start; a store that fails then keeps it open, as of a program that died.
 fn closed(recorder: Recorder) {
     if let Err(error) = recorder.finish() {
-        logweaver_marks::warn!(
-            name: "capture.sound_left_open",
-            "a sound take that did not start left its run open: {error}",
-            error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
-        );
+        left_open(&error);
     }
+}
+
+/// The store did not close the run of a take because of `error`.
+fn left_open(error: &RecordError) {
+    logweaver_marks::warn!(
+        name: "capture.sound_left_open",
+        "a sound take left its run open: {error}",
+        error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+    );
 }

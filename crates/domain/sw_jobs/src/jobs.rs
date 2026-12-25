@@ -14,6 +14,15 @@ use sw_session_api::{JOB_PHASE_MAX, JOBS_MAX, JobId, JobInfoOwned, JobStateOwned
 use ww_api::prelude::MaxLen;
 use ww_si::Permille;
 
+/// What begins the phase of a job that goes on after an error, which follows: an analysis script over an input that
+/// is recorded tries again with more of it.
+pub(crate) const FAILING: &str = "failed: ";
+
+/// The phase of a job that goes on after `error`.
+pub(crate) fn failing(error: &str) -> String {
+    format!("{FAILING}{error}")
+}
+
 /// A job's flag that it is to stop, checked between its steps; it wakes a job that waits for its input ([Jobs::look_again]).
 #[derive(Clone, Debug, Default)]
 pub struct Stop(Arc<Asked>);
@@ -123,6 +132,11 @@ impl Jobs {
         };
     }
 
+    /// Takes ended job `id` off the list: what it told holds no more. A running one stays.
+    pub fn forget(&mut self, id: JobId) {
+        self.jobs.retain(|job| job.info.id != id || job.info.state == JobStateOwned::Running);
+    }
+
     /// Asks job `id` to stop; `false` for a job the session doesn't know. A job that ended stays as it ended.
     pub fn cancel(&mut self, id: JobId) -> bool {
         let Some(job) = self.job(id) else { return false };
@@ -193,6 +207,18 @@ mod tests {
         let (next, _) = jobs.start("session.analyses.start", ACTOR, "computing").expect("room after an end");
         assert!(jobs.get(ids[3]).is_none() && jobs.get(next).is_some(), "the ended job made room");
         assert_eq!(jobs.list().count(), JOBS_MAX, "still at most JOBS_MAX");
+    }
+
+    #[test]
+    fn a_job_that_ended_is_forgotten_and_a_running_one_stays() {
+        let mut jobs = Jobs::default();
+        let mut start = || jobs.start("session.analyses.start", ACTOR, "computing").expect("room").0;
+        let (failed, runs) = (start(), start());
+        jobs.end(failed, Ended::Failed("line 3"));
+        jobs.forget(failed);
+        jobs.forget(runs);
+        let left: Vec<JobId> = jobs.list().map(|job| job.id).collect();
+        assert_eq!(left, [runs]);
     }
 
     #[test]

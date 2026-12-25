@@ -1,10 +1,10 @@
 //! What an agent of another PC sees of the app and may stop: its own project, itself and its scripts.
 
 use crate::reach::{ask, far, named_script, on_files, saved, within};
-use crate::{connect, me};
+use crate::{Bench, connect, me};
 use serde_json::{Value, json};
 use sw_api::Scopewright as _;
-use sw_api::sw_script_api::Scripts as _;
+use sw_api::sw_script_api::{NewScriptOwned, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _};
 use sw_api::sw_session_api::Session as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -16,6 +16,26 @@ fn json_of((_, text): &(bool, String)) -> Value {
 
 /// A script that runs until it is stopped.
 const LASTING: &str = r#"for n in 0..100000 { sleep(q("20 ms")); }"#;
+
+/// Starts the script `text` as the person of the app does, who saw its list.
+async fn persons_script(bench: &Bench, text: &str) {
+    let (served, cx) = (bench.commands.clone().served(), CallContext::local());
+    let scripts = served.scripts();
+    let spec = NewScriptOwned {
+        name: MaxLen::new("the person's".to_owned()).expect("short"),
+        used_as: ScriptUse::Program,
+        text: MaxLen::new(text.to_owned()).expect("short"),
+    };
+    let script = scripts.create(&cx, spec).await.expect("made");
+    let report = scripts.check(&cx, script).await.expect("checked");
+    let run = ScriptRunSpec {
+        script,
+        revision: report.revision,
+        on: ScriptRunOn::Session,
+        seen: Some(report.list),
+    };
+    scripts.run(&cx, run).await.expect("it starts");
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_of_another_pc_sees_its_own_project_alone() {
@@ -48,6 +68,7 @@ async fn an_agent_of_another_pc_sees_and_stops_itself_alone() {
     let other = me(&local).await["Ok"]["id"].clone();
     let theirs = named_script(&local, ("theirs", LASTING)).await;
     let mine = named_script(&client, ("mine", LASTING)).await;
+    persons_script(&bench, LASTING).await;
 
     let listed = ask(&client, "query", "actors.list", json!({})).await;
     let ids: Vec<Value> = json_of(&listed).as_array().expect("a list").iter().map(|actor| actor["id"].clone()).collect();

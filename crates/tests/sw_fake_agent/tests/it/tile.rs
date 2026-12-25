@@ -9,7 +9,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use sw_agent::{Here, Phase, Preset, ShellEnv};
 use sw_agent_ui::AgentWidget;
-use sw_commands::{Commands, HeldTasks, Threads, Window};
+use sw_commands::{Commands, Window};
+use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget as _;
 
@@ -169,7 +170,9 @@ fn a_typed_command_runs_in_the_tile_and_says_how_it_ended() {
     let bench = Bench::new();
     let mut h = bench.tile();
     assert!(is_off(&h, "Command"), "no command line is typed");
+    assert_eq!(h.state().frame_spec().icon, None, "no program has a sign yet");
     start_fake(&mut h);
+    assert!(h.state().frame_spec().icon.is_some(), "the tab shows the program's sign");
     assert!(h.query_by_label("Look again").is_none(), "the terminal took the presets' place");
     assert_eq!(bench.commands.agents().seats().len(), 1, "it sits in the session's table");
 
@@ -179,6 +182,7 @@ fn a_typed_command_runs_in_the_tile_and_says_how_it_ended() {
         h.query_by_label_contains("ended with exit code 3").map(drop)
     });
     assert!(screen(&h).contains("ready"), "its text stays");
+    h.step(); // it may have ended between the tile's look at it and its drawing
     assert!(title(&h).ends_with(", failed"), "{}", title(&h));
     assert!(is_off(&h, "Resume"), "the app knows no conversation of a command");
     assert!(!is_off(&h, "Start again"));

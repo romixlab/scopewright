@@ -5,6 +5,7 @@ status: wip
 summary: The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
 code:
   - crates/ui/sw_agent_ui/src/strip.rs
+  - crates/ui/sw_agent_ui/src/foot.rs
   - crates/ui/sw_agent_ui/src/ask.rs
   - crates/domain/sw_agent/src/ask.rs
   - crates/domain/sw_commands/src/hand_over.rs
@@ -17,7 +18,8 @@ tests:
   - crates/domain/sw_commands/tests/it/agents.rs
 ---
 
-- The strip stands between the title and the terminal, never over the text. It shows the oldest call that waits: the
+- The strip is a row at the bottom edge of the tile, under the terminal, never over its text (AI-25). It takes at most
+  0.6 of the height; more scrolls. It shows the oldest call that waits: the
   command in words, its effects, its device, its project, and until when; more calls are under a fold.
 - All that the call sends can be read there: its first lines, the rest under a fold that scrolls (`sw_panels::whole`). A
   character that does not show is written as its number. Of a call too big to show whole, only Refuse is on.

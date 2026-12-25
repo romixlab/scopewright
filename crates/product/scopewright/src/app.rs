@@ -1,4 +1,4 @@
-//! The window: vhrd_egui's app shell (`ve_app`) around the four pages, the Sources tree and the inspector.
+//! The window: vhrd_egui's app shell (`ve_app`) around the four pages, the Record panel and the inspector.
 //!
 //! State comes in three kinds (`vhrd_egui` AGENTS.md): *settings* the user configured (persisted),
 //! *visual* layout state (persisted: the shell keeps each page's tiles and the panels), *transient* caches and
@@ -12,6 +12,7 @@ mod opened;
 mod paged;
 mod placing;
 mod quit;
+mod scripted;
 mod start;
 #[cfg(not(target_arch = "wasm32"))]
 mod updated;
@@ -31,7 +32,7 @@ use ve_theme::panel::Shown;
 use crate::arrange::Arrangements;
 use crate::look::Follows;
 use crate::names::DISPLAY_NAME;
-use crate::pages::{self, Page, SOURCES_TOOL};
+use crate::pages::{self, Page, RECORD_TOOL};
 use crate::pictures::Pictures;
 use crate::project_window::{Host, ProjectWindow};
 use crate::reach::Reaching;
@@ -79,16 +80,18 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
     let options = ShellOptions::new(DISPLAY_NAME, build)
         .description(
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
-             timeline.",
+             timeline. Claude, Codex and Gemini are products of their owners; Scopewright is not made or endorsed by \
+             them.",
         )
         .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())
+        .actions([crate::record::action()])
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
         .actions(sw_session_ui::project_actions(saves))
         .slot_panels(true, true)
-        .first_tool(SOURCES_TOOL)
+        .first_tool(RECORD_TOOL)
         // A fresh layout leaves the timeline the room: the left panel on its rail, the right one hidden.
         .panels_shown(Shown::Rail, Shown::Hidden);
     anchored(options)
@@ -244,6 +247,7 @@ impl App {
         let session_given = (layered.settings().session, machine_ram());
         let commands = session.commands().clone();
         start::give_settings(&commands, &layered, &shell);
+        session.use_record_settings(layered.settings().record);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
@@ -371,6 +375,7 @@ impl App {
         commands.use_analysis_settings(settings.analysis);
         commands.use_export_settings(&settings.exports);
         commands.use_agents_settings(settings.agents());
+        self.session.use_record_settings(settings.record);
         start::give_scripts(commands, &settings);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
@@ -447,9 +452,10 @@ impl WindowApp for App {
         sw_timeline_ui::allow_demo(&ctx, shown.start.demo_loop);
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, shown.timeline);
+        sw_timeline_ui::give_spotlight(&ctx, shown.timeline);
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.host.across.give(waits);
-        let (_, asked) = self.main.frame(ui, &self.host.settings, waits);
+        let (_, asked) = self.main.frame(ui, &self.values, waits);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
             self.main.shell.messages().push(Message::new(Tone::Good, news));
@@ -462,6 +468,7 @@ impl WindowApp for App {
         self.follow_windows(&ctx);
         self.lay_out_late(&ctx);
         self.close_asked(&ctx);
+        self.tell_left_on();
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
         let teller = Teller {

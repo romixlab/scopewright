@@ -267,7 +267,7 @@ fn waiting_call(bench: &Bench) -> Waiter {
 }
 
 #[test]
-fn a_drop_on_the_strip_above_the_terminal_counts() {
+fn a_drop_on_the_strip_under_the_terminal_counts() {
     let bench = Bench::new();
     let mut h = bench.tile();
     crate::tile::start_fake(&mut h);

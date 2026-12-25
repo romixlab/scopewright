@@ -154,6 +154,18 @@ impl TrackItems<'_> {
         }
     }
 
+    /// The start of the last item no other can come before but a late one; `None` when any may still move, as on a
+    /// state track that is written.
+    pub(crate) fn last_final(&self) -> Result<Option<i64>, StoreError> {
+        match self {
+            Self::Events { reads, ends } => match reads.end_ordinal().min(*ends).checked_sub(1) {
+                Some(ordinal) => reads.start(ordinal),
+                None => Ok(None),
+            },
+            Self::Series(_) => self.last_start(i64::MAX),
+        }
+    }
+
     /// The position of the item of that ordinal; `None` for a sample that was lost.
     pub(crate) fn position(&self, ordinal: u64) -> Option<u64> {
         match self {

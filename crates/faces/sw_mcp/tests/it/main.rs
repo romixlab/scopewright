@@ -12,6 +12,7 @@ mod opening;
 mod pictures;
 mod questions;
 mod streams;
+mod unbuilt;
 mod updates;
 
 use rmcp::model::{
@@ -27,10 +28,12 @@ use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api_types::{ApprovalOwned, SessionTime};
-use sw_commands::{Clock, Commands, Served, Threads};
+use sw_commands::{Commands, Served};
 use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_mcp::McpFace;
-use sw_settings::McpSettings;
+use sw_script_rhai::Rhai;
+use sw_session_host::{Clock, Threads};
+use sw_settings::{McpSettings, ScriptsSettings};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use wire_weaver::CallContext;
@@ -101,6 +104,7 @@ impl Bench {
         let clock = Arc::new(TokioClock { zero: Instant::now() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let numbers = Arc::new(FakeNumbers::new());
@@ -152,8 +156,13 @@ fn params(name: &'static str, args: Value) -> CallToolRequestParams {
     params
 }
 
-/// The text a tool answered.
+/// The text a tool answered, without the mark that it is data.
 fn text(result: &CallToolResult) -> String {
+    texts(result).first().copied().unwrap_or_default().to_owned()
+}
+
+/// Every text block of `result`.
+fn texts(result: &CallToolResult) -> Vec<&str> {
     result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.as_str()).collect()
 }
 

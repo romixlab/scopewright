@@ -12,13 +12,9 @@
 
 mod acting;
 mod actors;
+mod asked;
 mod asking;
-mod calls;
 mod capture;
-#[cfg(not(target_arch = "wasm32"))]
-mod clock;
-#[cfg(target_arch = "wasm32")]
-mod clock_web;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -28,6 +24,8 @@ mod demo;
 mod demo_dongle;
 mod describe;
 mod devices;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk;
 mod edits;
 mod export_modules;
 mod extent;
@@ -38,21 +36,18 @@ mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 mod following;
+mod found;
 mod gate;
 mod hand_over;
 mod held;
-#[cfg(feature = "test-support")]
-mod held_tasks;
-mod host;
 mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
-mod latest;
+mod keeper;
 mod layouts;
 mod library;
 mod lines;
 mod links;
-mod lock;
 mod made;
 mod marks;
 mod memory;
@@ -67,7 +62,6 @@ mod process;
 mod project;
 mod quitting;
 mod reaching;
-mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
 mod reading;
@@ -80,9 +74,11 @@ mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
+mod script_demo;
 mod scripts;
 mod seats;
 mod session;
+mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
 mod similar;
@@ -90,6 +86,7 @@ mod similar;
 mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound_take;
+mod source_names;
 mod sources;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
@@ -99,7 +96,7 @@ mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
-mod tasks;
+mod unbuilt;
 mod updates;
 mod view;
 mod wait;
@@ -109,10 +106,6 @@ mod xy;
 pub use actors::ActorsArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
-#[cfg(not(target_arch = "wasm32"))]
-pub use clock::SystemClock;
-#[cfg(target_arch = "wasm32")]
-pub use clock_web::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
@@ -124,10 +117,8 @@ pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
-#[cfg(feature = "test-support")]
-pub use held_tasks::HeldTasks;
-pub use host::{Clock, Tasks};
 pub use hub::HubArea;
+pub use keeper::Keeper;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use links::LinkCard;
@@ -144,7 +135,7 @@ pub use quitting::Unfinished;
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
-pub use scripts::ScriptsArea;
+pub use scripts::{ScriptDraft, ScriptsArea, ScriptsEnd, StaysOn};
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -154,14 +145,13 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
-pub use sw_session::{PlayAsk, RunsExtent};
-pub use tasks::Threads;
+pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
+pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use xy::{XyViewLink, XyWanted};
 
-use lock::locked;
 use process::Process;
 use state::{Common, Session};
 use std::sync::atomic::Ordering;
@@ -174,6 +164,8 @@ use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
+use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks, host};
 use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
@@ -439,9 +431,10 @@ impl Commands {
     /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to
     /// its store are asked to stop, and its file closes with its final index, each run on its tape. An untitled project
     /// with something in it spills to the untitled folder first. Waits for a save or a spill that runs, and for another
-    /// quit. What fails is logged.
+    /// quit. What is remembered of the devices and not in its file yet is written too. What fails is logged.
     pub fn quit(&self) {
         quitting::quit(&self.process);
+        self.process.keeper.write_rest();
     }
 
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
@@ -472,48 +465,19 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts, the saved I2C lists, how each source is recorded and how each agent's tile was started in
+    /// Keeps the saved layouts, the saved I2C lists, what is remembered of each device and how each agent's tile was started in
     /// `folders`, and confines an agent's layout files to its layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
-        if let Err(error) = self.process.take_layouts.keep_in(folders.sources()) {
-            marks::take_layouts_not_read(&error);
-        }
+        self.remember_in(folders.sources());
         self.process.agents.keep_in(folders.agents());
+        self.process.agents.keep_projects_in(folders.projects());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 
     /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
     pub fn use_page_files(&self, files: Arc<dyn PageFiles>) {
         *locked(&self.process.page_files) = Some(files);
-    }
-
-    /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).
-    pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
-        *locked(&self.process.tape_settings) = settings;
-    }
-
-    /// Keeps the analyses' results in a save as `settings` say (TL-230): a result begun from now on is written into
-    /// the project or held in RAM by its kind's setting, and the next save of a project on disk keeps an unsaved one
-    /// the setting now saves.
-    pub fn use_analysis_settings(&self, settings: sw_settings::AnalysisSettings) {
-        *locked(&self.process.analysis) = settings;
-    }
-
-    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
-    pub fn use_export_settings(&self, settings: &sw_settings::ExportsSettings) {
-        locked(&self.process.exports).clone_from(settings);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.process.export_modules.use_answer_max(settings.answer_max);
-    }
-
-    /// Lets agents and tools read and write files as far as `settings` reach (AI-9).
-    pub fn use_agents_settings(&self, settings: sw_settings::AgentsSettings) {
-        let reach = sw_actors::Reach {
-            read_anywhere: settings.read_anywhere,
-            write_anywhere: settings.write_anywhere,
-        };
-        self.process.actors.set_reach(reach);
     }
 
     /// Lets a layout arrange the app shell through `arranger`: a save asks it for the arrangement, a load hands the
@@ -525,6 +489,18 @@ impl Commands {
     /// Lets the `scripts` commands check and run texts in `language`, for a person as `settings` say (SCR-1).
     pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
         self.process.scripts.use_language(language, settings);
+    }
+
+    /// What this system does not close to a script, shown where one is started; `None` when there is nothing to say.
+    #[must_use]
+    pub fn scripts_stay_open(&self) -> Option<String> {
+        self.process.scripts.language().and_then(|language| language.stays_open())
+    }
+
+    /// Why this app writes, checks and runs no script; `None` when it does.
+    #[must_use]
+    pub fn no_scripts(&self) -> Option<&'static str> {
+        self.process.scripts.language().is_none().then_some(scripts::NO_LANGUAGE)
     }
 
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).

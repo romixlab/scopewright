@@ -119,7 +119,7 @@ impl<S> AnyResults for Results<S> {
 /// the timeline, and goes with that one.
 pub(super) fn let_go<H: Host>(session: &H, captures: &Captures, run: RunId) {
     if !session.work().listed().read.contains(&run) {
-        drop_run(captures, run);
+        drop_run(session, captures, run);
     } else if let Err(error) = captures.unshow(run) {
         logweaver_marks::warn!(
             name: "analysis.not_unshown",

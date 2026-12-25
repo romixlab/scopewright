@@ -124,6 +124,11 @@ impl Folders {
         self.root.join("library").join("agents.json")
     }
 
+    /// The output of running scripts that is too long to keep in memory (SCR-1); a file goes with its run.
+    pub fn script_output(&self) -> PathBuf {
+        self.root.join("script_output")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
@@ -147,6 +152,7 @@ mod tests {
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
         assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
         assert_eq!(folders.sounds(), PathBuf::from("/data/scopewright/sounds"), "sound files of agents");
+        assert_eq!(folders.script_output(), PathBuf::from("/data/scopewright/script_output"), "long output of scripts");
         assert_eq!(folders.trash(), &Trash::Folder(PathBuf::from("/data/scopewright/trash")), "a trash of its own");
         let folders = folders.with_trash(Trash::System);
         assert_eq!(folders.trash(), &Trash::System, "until told the system's");

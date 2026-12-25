@@ -17,11 +17,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The timeline, the Spectrum view and the XY view export a picture as PNG or SVG (TL-61).
 - Export programs add formats; the Settings window lists them and asks before one starts (FILE-15).
 - The setting `exports.answer_max` limits how long an export program may take to answer (FILE-15).
+- The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
+- The Agent panel shows each agent with its sign, and goes on with the last one (AI-38).
+- An agent tile's tab shows the sign of its program (AI-25).
+- A Portwright's power reading is an input of the Record panel, with its volts and amperes as levels (REC-21).
+- Settings, Timeline: the spotlight on or off, its animation, the light's width and the card's update time (TL-365).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).
+- Agents see which commands this version does not have yet, and what works today instead (AI-39).
+- Agents start with a map of what the app can do and how to tell when it cannot (AI-31).
+- Agents read a command's arguments, result and errors in short, several at once; an error says what it means (AI-40).
 - `capture.samples` streams a track's numbers in blocks, with their times, unit and losses (SCR-1).
 - `capture.tracks` tells each track's tape, whether it still records and whether the timeline shows it (TL-7).
+- `capture.tracks` lists every lane, unsaved results too, with its file and what it was computed from (TL-7).
 - `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
@@ -66,6 +75,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
+- Closing the app or a project first ends its scripts with their `on_end` and tells what stays on (SCR-1, PLAT-8).
+- Text typed into a script outlives its tile, counts as unsaved work and saves with the project (SCR-1).
+- What a script left on stays listed over later runs, until it is off or you choose Leave on (SCR-1).
+- An error in a script goes to the agent you choose (SCR-1, AI-29).
+- An analysis script ends when its variables and the tracks it makes hold more than 256 MB together (SCR-4).
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
@@ -78,6 +92,44 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- Scripts cut, search and read bytes, and compute checksums, any CRC, COBS, SLIP and hex (SCR-1, DEC-6).
+- Script completion offers commands, argument names, units and variants; help shows effects and an example line (SCR-1).
+- Agents and scripts create tracks and append values; the tracks save with the project and undo (SCR-1).
+- Agents, scripts and their analyses add at most `session.added_max` to a session, 4 GiB by default (SCR-1).
+- A stopped analysis says what used the limit and which setting raises it (SCR-1).
+- Saving a span refuses items of one time that take over 256 MiB of memory (SCR-1).
+- Scripts multiply and divide quantities, and a wrong argument says what it takes and what came (SCR-1).
+- A script check tells wrong units, arguments and names, and lists every command a script can reach (SCR-1).
+- The check of a script takes a bounded time and leaves the rest of the app running meanwhile (SCR-1).
+- Scripts have a memory limit, put properties back, find new devices, wait for items and errors, keep long output (SCR-1).
+- A script tile: write, check, run, pause and stop scripts, see their output, make, rename and remove them (SCR-1).
+- Allowing a script counts for the list the card showed; a list that changed meanwhile is shown again (SCR-1).
+- Names of files, projects, scripts and agents stay on one line in questions, with hidden characters written out (SCR-1, AI-3).
+- `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window (SCR-1).
+- Scripts are saved with the project; before a first run a card lists what a script will do (SCR-1).
+- A script can decode a UART or an I2C bus; the Decoders panel shows how fast each decoder decodes (DEC-6).
+- Scripts and agents save a span of time as its own tape and wait for the next matching item (SCR-1).
+- Saving a project under another name ends a run a script still fills; saving in place does not (SCR-1).
+- Answers and errors that hold texts of devices or files are marked for agents as data, not instructions (AI-31).
+- Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
+- A script can be an analysis: its tracks follow the lane, even during recording, its settings and its text (SCR-4).
+- The Record panel lists every input by device, with a tick, a button, its state, format, length and size (REC-1).
+- Every input shows its level before and during a recording, on a scale with its unit (REC-2).
+- A line under the level says whether it is fine, too loud or too quiet, and what to do (REC-3).
+- Set up of an input holds its name, rate and bits, size a minute, tracks and technical details (REC-4, REC-5).
+- An input in trouble shows a line with what was lost and the button that helps (REC-6).
+- With no input the Record panel says what to plug in, or which privacy setting is in the way (REC-7).
+- From 720 points on the Record panel shows a large level and the set-up of the selected input (REC-8).
+- The Record panel sets a sound card's gain, mute, knob, input kind, +48 V, pad and note (REC-9, REC-10).
+- A sound card has its technical details, and lines for what harms a recording (REC-11, REC-12).
+- A sound card shows its level before a recording while the panel is open (REC-13).
+- `record.default_rate`: a sound card nobody has set records at 48 kHz or the nearest rate, with most bits (REC-14).
+- `session.inputs` gives agents each input's state, scale and rates, and its level without a recording (REC-15, REC-16, REC-17).
+- An input unplugged while it records goes on by itself on the same tracks when it comes back (REC-19).
+- A device on another port is offered as the input that is missing (REC-19).
+- A sound card on another port goes on with its tracks; with another format it gets new ones (REC-19).
+- Record an input, Record again on a track, Ctrl+R and a sound card's Record open the Record panel (REC-20).
+- Name, tick, format, tracks and set-up of an input stay with its device over restarts and projects (REC-22).
 - On a device's page, the browser's tab says "Scopewright" before the page's title and shows the app's icon (PLAT-6).
 - `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
@@ -89,8 +141,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An export fails, naming the file, when its format would write one that was not listed (FILE-15).
 - Files from export programs are marked as downloaded on Windows (FILE-15).
 - A change of allowed programs waits two seconds for another Scopewright, then says so (FILE-15).
+- The light of an agent's tab says if it is connected; the "connected" line above its terminal is gone (AI-30).
+- A call to approve shows at the bottom of an agent's tile; the terminal's first line stays in place (AI-29).
+- Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
+- Spectrograms start at their noise floor by default: noise is dark, also while recording; levels you set stay (TL-304).
+- The light on the item pointed at and its card show at once, without an animation (TL-365).
+- Lists, menus, pictures, links and exports call a track by the name on its lane (TL-7).
 - Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
+- A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
+- A script that takes too much memory or crashes ends only its own process; the app puts properties back (SCR-1).
+- A script's process gets nothing the app has open but its own input and output, on Linux and macOS (SCR-1).
+- Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
+- `just install` on Windows and macOS installs the worker too, which scripts need (SCR-1).
+- `next` and `wait_error` answer "Ended" when a stream is over, `()` only for a timeout (SCR-1).
+- `q.number` gives a quantity's number in its own unit; `q.value()` without a unit is gone (SCR-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
 - The demo's XY view opens as a tile beside the timeline, which stays in front (PLAT-59, PLAT-60).
@@ -108,17 +173,31 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
+- The Record panel replaces Sources and the audio input panel; saved layouts open it in their place (REC-21).
 - On Wayland a busy or hidden OS window no longer slows the others: each runs on its own thread (PLAT-8).
 - A board whose API declares no short name gets its number as role: `b135b`, the second `b135b_2` (DEV-10).
 - A role may contain `_` (DEV-10).
-- With a device connected, the start page names it and offers to record from it or open it (PLAT-6).
+- With a device connected, the start page names it and offers to open it (PLAT-6).
 
 ### Fixed
 
 - A device view's calls with several arguments wrap at the view's edge instead of widening the view (DEV-5).
+- A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
+- Devices show all their items on a PC without the shared API files or a network (PLAT-77).
+- While recording, a loud moment no longer blackens a spectrogram's quieter parts (TL-304).
+- A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
+- An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; not on the web (AI-25).
+- Markers show on the timeline, its ruler and its overview, with kind, name and author; a click goes there (TL-366).
+- Agents ask first before an input's wait ends or its format changes, as other projects may use it (AI-3).
+- A sound recording that ends in an error keeps what came before on its tape (DEV-19).
+- Settings of one device that do not read no longer hide those of the others (REC-22).
+- A waiting input reads as waiting, not recording, once a device is back on another port (REC-19).
+- An input's settings that could not be written once are written with the next change or at quit (REC-22).
+- A popped-out XY view plays smoothly while the timeline's window is hidden (PLAT-8, TL-262).
+- What an agent plays, selects or shows reaches a hidden timeline and its linked views too (AI-28).
 - An XY view, table or histogram in its own window follows a recording smoothly, without mouse movement (PLAT-8, TL-262).
 - A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
-- The Record page and the API view name such a part and what helps (DEV-5).
+- The Record panel and the API view name such a part and what helps (DEV-5).
 - A page's device that does not open is explained in full on the Devices page (PLAT-6).
 - The Devices panel no longer draws the product over the firmware of a device without a serial number (DEV-1).
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
@@ -154,6 +233,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lane whose span is out of view shows that its new result is computed, and then done (TL-361).
 - A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
+- A slow decoder is no longer ended for the time of a whole batch; it answers after each second (DEC-6).
 - An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).
@@ -181,7 +261,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing a project or deleting a tape runs in the project it was asked for, or not at all (AI-3).
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
+- Resume on a script lets the agent that started it ask again (AI-3).
 - A comparison stays quick after a project it compares closes (PLAT-32).
+
+### Removed
+
+- The "Audio input…" button on the Devices page; a sound card's Record leads to the Record panel (REC-20).
 
 ## [0.35.0] - 2026-12-23
 

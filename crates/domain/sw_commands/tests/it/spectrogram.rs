@@ -11,11 +11,11 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
-use sw_commands::HeldTasks;
 use sw_session_api::{
     Analyses as _, AnalysisKind, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ResultLane, Session as _,
     SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow, Tapes as _,
 };
+use sw_session_host::HeldTasks;
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -38,7 +38,7 @@ pub(crate) async fn sound(bench: &Bench) -> TrackRef {
 }
 
 /// A sound file named `name`, a sawtooth, opened as a run of the bench's session; its sound track.
-async fn sound_named(bench: &Bench, name: &str) -> TrackRef {
+pub(crate) async fn sound_named(bench: &Bench, name: &str) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join(name);
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();

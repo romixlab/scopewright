@@ -166,11 +166,28 @@ time or by a marker (`sw_session`).
   of its own (vhrd_egui PLT-25, WID-24), so a slow or hidden one holds no other up. X11, Windows, macOS and the web draw
   all windows on one thread. What the windows show alike is one object (`sw_across`): the linked view,
   toasts, transport, puck and lane folds; a change wakes only the windows that show an older version of it. A tile of
-  live data has the store wake its window (`sw_timeline_ui/src/live.rs`), so none waits for another window's frames. A project's window is an app of
+  live data has the store wake its window (`sw_timeline_ui/src/live.rs`), so none waits for another window's frames.
+  While the timeline plays, a view linked to it works out the playhead at its own frames (eventfull API-1), so it moves at its
+  window's rate with the timeline's window on another workspace, in a tab behind or minimized; that one then only ticks,
+  ten times a second, and still decides when play ends (`sw_timeline_ui/src/transport/unseen.rs`). Test:
+  `sw_timeline_ui/tests/it/popped_out.rs`. A project's window is an app of
   its own (`scopewright/src/project_app.rs`); the main app orders things of it and hears from it over channels
   (`project_window.rs`, `app/windows.rs`). Test: `scopewright/tests/it/apart.rs`, in a headless sway, skipped where sway
   or a GPU is missing. Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
   `scopewright/tests/it/windows.rs`).
+- Measured in a headless sway with the main window hidden, draws a second of the popped-out tile and its longest gap
+  (`scopewright/tests/it/apart.rs`); the main window ticks 10 times a second and draws nothing:
+
+  | Tile | Main window | Draws | Gap |
+  |---|---|---|---|
+  | XY view, playing | another workspace, 60 Hz | 61 | 17 ms |
+  | XY view, playing | another workspace, 120 Hz | 120 | 10 ms |
+  | XY view, playing | a tab behind, 60 Hz | 61 | 23 ms |
+  | XY view, playing | the scratchpad, on no output, 60 Hz | 60 | 28 ms |
+  | Table of a converter's channel, read every 5 ms | another workspace, 60 Hz | 61 | 23 ms |
+  | Table of a converter's channel, read every 5 ms | the scratchpad, on no output, 60 Hz | 61 | 16 ms |
+
+  Sway has no minimize; the scratchpad is the nearest to it.
 - Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
   new session's default is picked among the colours the sessions open hold the fewest, lowest index first
   (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's

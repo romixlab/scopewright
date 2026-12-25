@@ -3,6 +3,7 @@
 use crate::{Bench, text};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::guide::{START, TOPICS};
@@ -80,6 +81,18 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         "session.analyses.start" => {
             known.insert("JOB", ok.clone());
         }
+        "scripts.create" => {
+            known.insert("SCRIPT", ok.clone());
+        }
+        "scripts.check" => {
+            known.insert("REVISION", ok["revision"].clone());
+        }
+        "scripts.edit" => {
+            known.insert("REVISION", ok.clone());
+        }
+        "scripts.run" => {
+            known.insert("RUN", ok.clone());
+        }
         "devices.pw0.console[0].bytes" => {
             known.insert("NEXT", answer["next"].clone());
         }
@@ -153,6 +166,46 @@ async fn arrived(bench: &Bench) {
     panic!("the recording does not get what the device sends");
 }
 
+/// Waits until `job` has read its file.
+async fn read_whole(bench: &Bench, job: &Value) {
+    for _try in 0..ARRIVE_TRIES_MAX {
+        let one = bench.ok("query", json!({ "path": "session.jobs.one", "args": { "job": job } })).await;
+        if one["Ok"]["state"] == "Done" {
+            return;
+        }
+        tokio::time::sleep(SENT_EVERY).await;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the sound file is not read");
+}
+
+/// A folder of its own with a sound file, gone with the test.
+struct SoundFolder(PathBuf);
+
+impl SoundFolder {
+    fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("sw-guide-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        Self(folder)
+    }
+
+    /// Writes a second of a square wave, mono at 8 kHz, and gives the file's path.
+    fn sound(&self) -> PathBuf {
+        let samples: Vec<u8> = (0..8_000_i16).flat_map(|at| if at % 16 < 8 { [0, 0x20] } else { [0, 0xE0] }).collect();
+        let mut wav = b"RIFF\xA4\x3E\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1F\0\0\x80\x3E\0\0\x02\0\x10\0data\x80\x3E\0\0".to_vec();
+        wav.extend(samples);
+        let file = self.0.join("sound.wav");
+        std::fs::write(&file, wav).expect("the sound written");
+        file
+    }
+}
+
+impl Drop for SoundFolder {
+    fn drop(&mut self) {
+        let _gone = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// The tool `name` as the static name a call takes.
 fn tool_named(name: &str) -> &'static str {
     let tools = ["guide", "list", "describe", "query", "execute", "batch", "follow", "send"];
@@ -165,7 +218,8 @@ async fn run_all(name: &str, guide: &str) {
     if !guide.contains("capture.record\"") {
         recorded(&bench).await;
     }
-    let mut known = BTreeMap::new();
+    let folder = SoundFolder::new(name);
+    let mut known = BTreeMap::from([("FILE", json!(folder.sound()))]);
     let calls = worked_calls(guide);
     assert!(!calls.is_empty(), "{name} has worked calls");
     for call in calls {
@@ -176,8 +230,10 @@ async fn run_all(name: &str, guide: &str) {
         assert!(!answer.to_string().contains("\"Err\":"), "{name}: {call} answered {answer}");
         let path = call["arguments"]["path"].as_str().unwrap_or_default();
         learn(&mut known, path, &answer);
-        if path == "capture.record" {
-            arrived(&bench).await;
+        match path {
+            "capture.record" => arrived(&bench).await,
+            "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,
+            _ => {}
         }
     }
 }
@@ -194,17 +250,48 @@ async fn every_worked_call_of_the_topics_runs() {
     }
 }
 
-/// The commands a text names in passing, `hub.devices`, exist too.
+/// The commands and areas a text names in passing, `hub.devices` and `session.tapes`, exist too.
 #[tokio::test(start_paused = true)]
 async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
-        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.",
+        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);
         for path in words.filter(|word| areas.iter().any(|area| word.starts_with(area))) {
-            bench.ok("describe", json!({ "path": path })).await;
+            is_there(&bench, path).await;
+        }
+    }
+}
+
+/// Holds `place` to a command or an area of commands that `list` shows.
+async fn is_there(bench: &Bench, place: &str) {
+    let listed = bench.ok("list", json!({ "prefix": place })).await.to_string();
+    let found = listed.contains(&format!("\"{place}\"")) || listed.contains(&format!("\"{place}."));
+    assert!(found, "`{place}` is no command and no area: {listed}");
+}
+
+/// The part of the text under the heading `heading`.
+fn under<'a>(text: &'a str, heading: &str) -> &'a str {
+    let (_, after) = text.split_once(&format!("# {heading}\n")).unwrap_or_else(|| panic!("no {heading}"));
+    after.split("\n## ").next().unwrap_or_default()
+}
+
+/// Each topic, prefix and command the maps of the app name is one, so a reader of them goes nowhere in vain.
+#[tokio::test(start_paused = true)]
+async fn every_place_the_map_of_the_app_names_is_there() {
+    let bench = Bench::new().await;
+    let start = under(START, "What the app can do");
+    let more = under(sw_api::guide::topic("app").expect("a topic").text, "What the app can do");
+    for map in [start, more] {
+        let mut words: Vec<&str> = map.split('`').skip(1).step_by(2).collect();
+        words.retain(|word| !["guide", "list", "scopewright config show"].contains(word));
+        assert!(words.len() > 10, "the areas name their places: {words:?}");
+        for word in words {
+            if TOPICS.iter().all(|topic| topic.name != word) {
+                is_there(&bench, word).await;
+            }
         }
     }
 }

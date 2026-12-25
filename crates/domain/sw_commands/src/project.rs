@@ -20,8 +20,6 @@
 //! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
-use crate::calls::{cut, invalid, wrong_state};
-use crate::lock::locked;
 use crate::marks;
 use crate::memory;
 use crate::state::Session;
@@ -36,6 +34,8 @@ use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
+use sw_session_host::calls::{cut, invalid, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
@@ -282,7 +282,7 @@ pub(crate) fn file_named(
     (cx, access): (&wire_weaver::CallContext, Access),
     (path, extension): (&str, &str),
 ) -> Reply<PathBuf> {
-    let caller = crate::calls::connection(cx);
+    let caller = sw_session_host::calls::connection(cx);
     let me = actors.me(caller).map_err(|e| Error::denied(e.to_string()))?;
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
@@ -313,7 +313,7 @@ fn is_the_persons(folders: &Folders, file: &Path) -> Result<bool, sw_actors::Pat
 /// for an agent or a tool that does not read anywhere, none for anyone else.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
-    let me_on = crate::calls::connection(cx);
+    let me_on = sw_session_host::calls::connection(cx);
     let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
     let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach_of(me_on).read_anywhere;
     Ok(confined.then(|| folders.projects()))
@@ -419,10 +419,7 @@ pub(crate) enum After {
 /// comments and markers as they come, so those not saved are taken back in its file.
 pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
     let mut project = locked(&session.project);
-    no_save_runs(session)?;
-    if !discard {
-        unsaved_refused(session, project.as_ref())?;
-    }
+    closable(session, project.as_ref(), discard)?;
     let captures = match after {
         After::Untitled => Some(fresh(session)?),
         After::Ended => None,
@@ -439,8 +436,14 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     Ok(())
 }
 
-/// Refuses a close while a save of `session` runs, to its project or to a page's file.
-fn no_save_runs(session: &Session) -> Reply<()> {
+/// Refuses a close of the project of `session` as [close] does.
+pub(crate) fn may_close(session: &Session, discard: bool) -> Reply<()> {
+    closable(session, locked(&session.project).as_ref(), discard)
+}
+
+/// Refuses a close of `project` while a save of it runs, to its file or to a page's, or while it has unsaved changes,
+/// unless `discard`.
+fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Reply<()> {
     #[cfg(not(target_arch = "wasm32"))]
     if crate::saving::runs(session) {
         return Err(crate::saving::busy());
@@ -448,7 +451,7 @@ fn no_save_runs(session: &Session) -> Reply<()> {
     if session.page_saving.load(Ordering::Acquire) {
         return Err(crate::page_files::busy());
     }
-    Ok(())
+    if discard { Ok(()) } else { unsaved_refused(session, project) }
 }
 
 /// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save, its
@@ -522,7 +525,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 fn unsaved_refused(session: &Session, project: Option<&Project>) -> Reply<()> {
     let tapes = session.tapes();
     let changed = project.map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
-    if changed { Err(unsaved()) } else { Ok(()) }
+    if changed || session.has_typed() { Err(unsaved()) } else { Ok(()) }
 }
 
 /// The refusal of a session with changes not saved.
@@ -574,6 +577,6 @@ pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
             let max = u32::try_from(max).expect("TAPES_MAX fits a u32");
             CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
         }
-        other => crate::calls::tape_error(other),
+        other => sw_session_host::calls::tape_error(other),
     }
 }

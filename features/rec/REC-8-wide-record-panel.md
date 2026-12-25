@@ -1,8 +1,12 @@
 ---
 id: REC-8
 title: Wide Record panel
-status: planned
+status: done
 summary: From 720 points of width the panel shows the list beside a large meter of the input selected in it.
+code:
+  - crates/ui/sw_record_ui/src/wide.rs
+tests:
+  - crates/ui/sw_record_ui/tests/it/wide.rs
 related: [REC-1, REC-2]
 ---
 

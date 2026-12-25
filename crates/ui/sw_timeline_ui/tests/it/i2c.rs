@@ -13,9 +13,10 @@ use sw_api::Scopewright as _;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_api_types::{RoleOwned, SourceRefOwned, TrackId};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
-use sw_commands::{Clock as _, Commands};
+use sw_commands::Commands;
 use sw_fake_device::FakePortwright;
 use sw_mcp::McpFace;
+use sw_session_host::Clock as _;
 use sw_settings::McpSettings;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
@@ -129,9 +130,9 @@ fn first_over_mcp(commands: &Commands) -> (String, std::ops::Range<f64>) {
             };
             let result = client.peer().call_tool(CallToolRequestParams::new("execute").with_arguments(args)).await;
             let result = result.expect("the tool answers");
-            let text: String = result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.as_str()).collect();
+            let text = result.content.first().and_then(|block| block.as_text()).map_or("", |text| text.text.as_str());
             assert_ne!(result.is_error, Some(true), "{path} failed: {text}");
-            serde_json::from_str::<Value>(&text).expect("a tool answers JSON")
+            serde_json::from_str::<Value>(text).expect("a tool answers JSON")
         };
         let filter = json!({ "tape": null, "source": { "role": "pw0", "path": "i2c[0]" }, "name": null });
         let tracks = execute("capture.tracks", json!({ "filter": filter, "after": null, "limit": 10 })).await;

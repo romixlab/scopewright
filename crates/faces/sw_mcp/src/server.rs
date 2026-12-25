@@ -4,9 +4,9 @@ use crate::activity::{Caller, Running};
 use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
 use crate::guide::{guide, guide_tool};
-use crate::pictures::Reply;
+use crate::pictures::{Reply, error_content};
 use crate::streams;
-use crate::{FaceError, Root, catalogue, marks};
+use crate::{FaceError, Root, catalogue, describe, marks};
 use core::future::Future;
 use core::num::NonZeroUsize;
 use core::pin::pin;
@@ -27,7 +27,8 @@ use sw_actors::{Actors, Connection, JoinError, Joining, Tile, clipped};
 use sw_agent::{Agents, Seat};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
-use sw_commands::{Clock, Commands};
+use sw_commands::Commands;
+use sw_session_host::Clock;
 use sw_settings::{McpSettings, ReplySize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::OnceCell;
@@ -72,8 +73,8 @@ struct Shared {
 }
 
 /// What an agent on another PC than the app is told before the guide (AI-32).
-const FAR: &str = "You run on another PC than Scopewright. Your shell and your files are of that PC: a path in a call of \
-Scopewright, and one in its answers, names a file on the PC of Scopewright, which you cannot read.";
+const FAR: &str = "You run on another PC than Scopewright, with a shell and files of its own. A path in a call of Scopewright \
+or in its answers names a file on the PC of Scopewright, which you cannot read.";
 
 /// Why a session ended badly.
 #[derive(Debug)]
@@ -286,7 +287,7 @@ impl Session {
         let cx = self.context(connection);
         let answer = match name {
             "list" => list(root, &cx, args, limits).await,
-            "describe" => describe(root, &cx, args).await,
+            "describe" => describe::describe(root, &cx, args, limits).await,
             "query" => return call(root, &cx, Tool::Query, args, limits.reply_max).await,
             "execute" => return call(root, &cx, Tool::Execute, args, limits.reply_max).await,
             "batch" => calls::batch(root, args, limits, || self.context(connection)).await,
@@ -296,7 +297,7 @@ impl Session {
                 "no such tool: `guide`, `list`, `describe`, `query`, `execute`, `batch`, `follow` and `send` are",
             )),
         };
-        answer.map(|json| vec![ContentBlock::text(json.to_string())])
+        answer.map(|json| Reply::of(json).into_content())
     }
 
     /// `work`, with a progress notification on `token` every [PROGRESS_EVERY] while it runs.
@@ -349,12 +350,6 @@ async fn list(root: &Root, cx: &CallContext, args: &JsonObject, limits: &McpSett
         reply_max: limits.reply_max,
     };
     catalogue::list(root, cx, &page).await
-}
-
-/// The `describe` tool: one command with its schemas.
-async fn describe(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Value, FaceError> {
-    let path = optional_str(args, "path")?.ok_or(FaceError::Request("`path` is a string"))?;
-    catalogue::describe(&catalogue::resolve(root, cx, path).await?)
 }
 
 /// The `query` and `execute` tools: one call.
@@ -438,7 +433,7 @@ impl ServerHandler for Session {
         };
         let result = match outcome {
             Ok(content) => CallToolResult::success(content),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+            Err(error) => CallToolResult::error(error_content(&error)),
         };
         Ok(result.into())
     }
@@ -448,7 +443,7 @@ impl ServerHandler for Session {
 fn tools(limits: &McpSettings) -> Vec<McpTool> {
     let call = json!({
         "path": { "type": "string", "description": "The command's dotted path, as `list` names it." },
-        "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives their schema." },
+        "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives them." },
         "value": { "description": "A property's new value; leave it out to read the property." }
     });
     let read = ToolAnnotations::new().read_only(true).destructive(false);
@@ -468,16 +463,7 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
             }),
             read.clone(),
         ),
-        tool(
-            "describe",
-            "Describes one command: its kind, effects, docs and the JSON Schema of its arguments and result.",
-            json!({
-                "type": "object",
-                "properties": { "path": call["path"] },
-                "required": ["path"]
-            }),
-            read.clone(),
-        ),
+        describe::describe_tool(limits, read.clone()),
         tool(
             "query",
             "Runs a command that only reads, or reads a property; refuses any other.",

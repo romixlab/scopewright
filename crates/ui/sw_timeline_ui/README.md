@@ -15,6 +15,9 @@ The commentary lane stands under the ruler with the project's comment threads. C
 A post, reply or resolve there is a session command, sent as the person at the window. So an agent over MCP can do
 all the lane does.
 
+The markers lane under it shows the project's markers, whoever put them: each with its kind, name and author. They show
+on the ruler and in the overview too, and a click on one goes there.
+
 An events lane's menu offers Analyse ▸ Rate, Table and Histogram. The rate is a series lane of the session. The table
 (`EventTableWidget`) and the histogram (`HistogramWidget`) are widgets of the layout bound to the track, opened with
 `layouts.open_widget`. They share one view context with the timeline (`view_context`), so a selection, a hover or a

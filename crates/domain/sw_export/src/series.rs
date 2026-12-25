@@ -257,7 +257,7 @@ fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[
     let (num, den) = rate.parts();
     Ok(Layout {
         track,
-        label: first_run.def.label.clone(),
+        label: about::name(captures, track, &first_run.def),
         start: span.map_or(grid.first, |span| span.start().0),
         first: grid.first,
         rate: Ratio { num, den },

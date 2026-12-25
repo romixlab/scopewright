@@ -37,7 +37,7 @@ fn dropping(max: u64) -> Limits {
 }
 
 /// A recording of both UARTs of the bench's device.
-fn uarts() -> RecordSpecOwned {
+pub(crate) fn uarts() -> RecordSpecOwned {
     RecordSpecOwned {
         sources: Some(sources("pw0", &["uart[0].rx", "uart[1].rx"])),
         onto: RecordOntoOwned::Gathering,
@@ -46,7 +46,7 @@ fn uarts() -> RecordSpecOwned {
 
 /// Feeds round `round` to both UARTs, 512 bytes of noise each, then lets `gap` pass: rounds `gap` apart on the
 /// device's clock too.
-async fn feed(bench: &Bench, round: u32, gap: Duration) {
+pub(crate) async fn feed(bench: &Bench, round: u32, gap: Duration) {
     let gap_micros = u32::try_from(gap.as_micros()).expect("a short gap");
     for (at, uart) in (0_u32..).zip(bench.device.uarts()) {
         uart.receive(Second::micro(round * gap_micros), &noise(512, round * 2 + at));

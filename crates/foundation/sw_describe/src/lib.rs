@@ -8,7 +8,7 @@ mod row;
 
 pub use exact_units::format::Decimals;
 pub use field_def::{FieldDef, FieldKind, bytes_of_hex};
-pub use number::DECIMALS;
+pub use number::{DECIMALS, count};
 pub use row::{Place, Row, Tone};
 
 use std::borrow::Cow;

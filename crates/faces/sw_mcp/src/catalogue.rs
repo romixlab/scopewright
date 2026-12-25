@@ -8,6 +8,7 @@ use core::num::NonZeroUsize;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
+use sw_commands::Unbuilt;
 use sw_settings::ReplySize;
 use sw_tree::hole_of;
 use wire_weaver::CallContext;
@@ -24,6 +25,14 @@ const DEVICES: &str = "devices";
 
 /// What an area is, for a path that ends at one.
 const AN_AREA: &str = "an area: list it to see its commands";
+
+/// The key of the mark of a command this build refuses.
+pub(crate) const NOT_BUILT: &str = "not_built";
+
+/// The mark of the app's command `path`, if this build refuses it.
+pub(crate) fn mark_of(path: &str) -> Option<&'static Unbuilt> {
+    sw_commands::unbuilt().find(|mark| mark.path == path)
+}
 
 /// Why a path names no command the face calls.
 #[derive(Debug)]
@@ -264,15 +273,17 @@ fn near(level: &ApiLevelOwned) -> Vec<String> {
 }
 
 /// One entry of the list.
-struct Entry {
+pub(crate) struct Entry {
     path: String,
-    kind: &'static str,
-    effects: Effects,
+    pub(crate) kind: &'static str,
+    pub(crate) effects: Effects,
     summary: String,
+    /// The mark of a command this build refuses (AI-39).
+    not_built: Option<&'static Unbuilt>,
 }
 
 impl Entry {
-    fn of(path: String, item: &ApiItemOwned) -> Self {
+    pub(crate) fn of(path: String, item: &ApiItemOwned) -> Self {
         let kind = match &item.kind {
             ApiItemKindOwned::Method { .. } => "method",
             ApiItemKindOwned::Property { .. } => "property",
@@ -281,7 +292,13 @@ impl Entry {
             ApiItemKindOwned::Trait { .. } => "array",
             ApiItemKindOwned::Mount { .. } | ApiItemKindOwned::Keys { .. } => "device",
         };
-        Self { path, kind, effects: item_effects(item), summary: summary(item) }
+        Self {
+            path,
+            kind,
+            effects: item_effects(item),
+            summary: summary(item),
+            not_built: None,
+        }
     }
 
     /// The entry of an area or a level of one, which comes before its commands.
@@ -291,6 +308,7 @@ impl Entry {
             kind: "area",
             effects: Effects::NONE,
             summary: summary(item),
+            not_built: None,
         }
     }
 
@@ -306,6 +324,9 @@ impl Entry {
         let mut entry = Map::new();
         entry.insert("path".to_owned(), json!(self.path));
         entry.insert("kind".to_owned(), json!(self.kind));
+        if let Some(mark) = self.not_built {
+            entry.insert(NOT_BUILT.to_owned(), json!(mark.to_string()));
+        }
         if !effects.is_empty() {
             entry.insert("effects".to_owned(), json!(effects));
         }
@@ -360,13 +381,8 @@ pub(crate) struct Page<'a> {
 /// The `page` of the list: `{ "commands": [..], "next": path or null }`.
 pub(crate) async fn list(root: &Root, cx: &CallContext, page: &Page<'_>) -> Result<Value, FaceError> {
     let Page { prefix, after, limit, reply_max } = *page;
-    let model = root_model(root)?;
-    let mut entries = Vec::new();
-    walk(&model, &model.root, "", &mut entries);
-    if DEVICES.starts_with(prefix) || prefix.starts_with(DEVICES) {
-        devices(root, cx, &mut entries).await?;
-    }
-    let mut chosen = entries
+    let mut chosen = entries(root, cx, prefix)
+        .await?
         .into_iter()
         .filter(|entry| entry.path.starts_with(prefix))
         .skip_while(|entry| after.is_some_and(|after| entry.path != after));
@@ -389,6 +405,20 @@ pub(crate) async fn list(root: &Root, cx: &CallContext, page: &Page<'_>) -> Resu
     Ok(json!({ "commands": commands, "next": Value::Null }))
 }
 
+/// The app's own entries, and those of the devices where `prefix` may mean them.
+async fn entries(root: &Root, cx: &CallContext, prefix: &str) -> Result<Vec<Entry>, FaceError> {
+    let model = root_model(root)?;
+    let mut entries = Vec::new();
+    walk(&model, &model.root, "", &mut entries);
+    for entry in &mut entries {
+        entry.not_built = mark_of(&entry.path);
+    }
+    if DEVICES.starts_with(prefix) || prefix.starts_with(DEVICES) {
+        devices(root, cx, &mut entries).await?;
+    }
+    Ok(entries)
+}
+
 /// The devices by role, each with its commands from its own model.
 async fn devices(root: &Root, cx: &CallContext, out: &mut Vec<Entry>) -> Result<(), FaceError> {
     let served = root.inner();
@@ -408,52 +438,11 @@ async fn devices(root: &Root, cx: &CallContext, out: &mut Vec<Entry>) -> Result<
             kind: "device",
             effects: Effects::READ,
             summary,
+            not_built: None,
         });
         if let Some(model) = slot.api(cx).await.map_err(FaceError::Call)? {
             walk(&model, &model.root, &format!("{prefix}."), out);
         }
     }
     Ok(())
-}
-
-/// The description of `target`: its kind, effects, docs and the JSON Schema of what it takes and gives.
-pub(crate) fn describe(target: &Target) -> Result<Value, FaceError> {
-    let Named::Item(item) = &target.named else {
-        return Ok(json!({
-            "path": target.path,
-            "kind": "array",
-            "effects": ["read"],
-            "description": "A resource array: `query` this path for its valid indices, then name an element as `name[i]`."
-        }));
-    };
-    let schemas = ww_json::schema::item_schemas(item, &target.model).map_err(FaceError::Schema)?;
-    let entry = Entry::of(target.path.clone(), item);
-    let mut out = Map::new();
-    out.insert("path".to_owned(), json!(target.path));
-    out.insert("kind".to_owned(), json!(entry.kind));
-    out.insert("effects".to_owned(), json!(entry.effects.names().collect::<Vec<_>>()));
-    out.insert(
-        "tool".to_owned(),
-        json!(if crate::calls::reads_only(entry.effects) {
-            "query"
-        } else {
-            "execute"
-        }),
-    );
-    if let Some(description) = schemas.description {
-        out.insert("description".to_owned(), json!(description));
-    }
-    let parts = [
-        ("arguments", schemas.arguments),
-        ("result", schemas.result),
-        ("value", schemas.value),
-        ("write_error", schemas.write_error),
-    ];
-    for (key, schema) in parts {
-        if let Some(mut schema) = schema {
-            crate::json_text::describe(&target.model, &mut schema);
-            out.insert(key.to_owned(), schema);
-        }
-    }
-    Ok(Value::Object(out))
 }

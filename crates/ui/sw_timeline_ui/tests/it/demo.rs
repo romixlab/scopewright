@@ -18,8 +18,8 @@ use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
-use sw_commands::Clock as _;
 use sw_demo::{Camera, Director};
+use sw_session_host::Clock as _;
 use sw_timeline_ui::{DEMO_TITLE, DemoXyWidget, ELSEWHERE, Start, THROUGH, TimelinePanel, demo_xy_scene, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -496,7 +496,13 @@ fn the_loop_follows_the_recording_at_four_fifths_of_the_view() {
 }
 
 /// The labels of the start card's buttons.
-const ACTIONS: [&str; 4] = ["Connect a device", "Open a project", "Import a file", "Try the demo"];
+const ACTIONS: [&str; 5] = [
+    "Record an input",
+    "Connect a device",
+    "Open a project",
+    "Import a file",
+    "Try the demo",
+];
 
 /// Opens a timeline beside the first; the demo records on, so nothing waits for its reads.
 fn open_second(h: &mut Harness<'_, State>) {
@@ -603,9 +609,9 @@ fn the_bottom_bar_drives_the_demo_while_the_other_timeline_is_active() {
 #[test]
 fn the_start_card_stays_inside_the_lanes_at_every_height() {
     let mut h = demo();
-    let text = "Connect a device, press Record";
+    let text = "Record an input, such as a microphone";
     let mut seen = Vec::new();
-    for height in (120..=640).rev().step_by(20) {
+    for height in (120..=800).rev().step_by(20) {
         h.set_size(egui::vec2(SIZE[0], height as f32));
         h.run_steps(3);
         // the timeline's own bar is under its lanes, the transport in it

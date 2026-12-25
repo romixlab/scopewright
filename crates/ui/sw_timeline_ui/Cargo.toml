@@ -54,6 +54,9 @@ ww_api = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 
 # sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }
@@ -78,6 +81,8 @@ sw_i2c = { workspace = true }
 # an events track a test writes and seals itself (TL-330)
 sw_items = { workspace = true }
 sw_mcp = { workspace = true }
+# a session of a sound card, a meter and a bus, for the lights of what they record (TL-362)
+sw_record_testkit = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_uart = { workspace = true }
 sw_ui_testkit = { workspace = true }
@@ -88,6 +93,7 @@ ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 ww_tape = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

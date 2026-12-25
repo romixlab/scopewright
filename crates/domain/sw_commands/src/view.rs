@@ -1,14 +1,15 @@
 //! `view`: the shared view of the session, held by `sw_session`.
 
-use crate::calls::{connection, invalid};
 use crate::edits;
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
 };
 use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
+use sw_session_api::ChangeKind;
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::lock::locked;
 use sw_view_api::{LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, StretchJump, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -35,7 +36,8 @@ impl<'a> ViewArea<'a> {
         let session = self.process.session(cx);
         let (by, now) = (self.mover(cx)?, session.clock.now());
         session.view().ask_play(by, ask, now).map_err(CallError::Api)?;
-        session.nudge.nudge();
+        // the timeline takes it in its next frame, which a window at rest draws only for news
+        session.note(ChangeKind::View);
         Ok(())
     }
 }

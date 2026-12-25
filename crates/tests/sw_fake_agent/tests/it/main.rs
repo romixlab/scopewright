@@ -21,9 +21,10 @@ use sw_actors::{Actors, Settings};
 use sw_agent::{Conversation, Launch, Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::SessionId;
-use sw_commands::{Clock as _, Commands, SystemClock, Tasks, Threads};
+use sw_commands::Commands;
 use sw_mcp::McpFace;
 use sw_serve::{McpHost, Net, Outside};
+use sw_session_host::{Clock as _, SystemClock, Tasks, Threads};
 use sw_settings::McpSettings;
 use tempfile::TempDir;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -72,6 +73,7 @@ impl Bench {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let dir = folder.path().join("ww/scopewright");
         std::fs::create_dir_all(folder.path().join("ww")).expect("the runtime folder");
+        commands.agents().keep_projects_in(folder.path().join("projects"));
         let host = McpHost::start(McpFace::new(&commands, McpSettings::default()), &dir, OUTSIDE).expect("the host starts");
         Self { commands, host, folder }
     }

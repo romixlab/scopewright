@@ -57,7 +57,7 @@ pub(crate) fn open(captures: &Captures, asked: &SpectrumExportOwned, origin: &Or
     };
     let spectrum = sw_sound::spectrum(captures, track, &parts, settings).map_err(refused)?;
     let channels = about::channels(&asked.channels, spectrum.channels.len())?;
-    let (label, sound) = about::named(store, run, track);
+    let (label, sound) = about::named(captures, run, track);
     let columns = columns(&spectrum, &channels, sound);
     let table = SpectrumTable {
         rows: Rows::new(&columns),

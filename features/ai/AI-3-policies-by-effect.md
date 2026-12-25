@@ -28,8 +28,8 @@ A person may approve one action, grant a device for the session, or let an agent
 - An approval names its project and carries the call's whole arguments, up to 1 MiB. One that shows less can only be
   refused. It is for the session the caller was on: a caller that moves withdraws its waiting calls.
 - Whatever the policy allows, an agent or a script asks before it cuts a recording (`sw_commands/src/reaching.rs`): when
-  it closes a project that records or deletes a tape of it, or takes, moves or opens anew a device that another project
-  records. A restart of the app and the deletion of a recovered project always ask.
+  it closes a project that records or deletes a tape of it, takes, moves or opens anew a device that another project
+  records, or ends the wait of its unplugged input. A restart of the app and the deletion of a recovered project always ask.
 - Closing a project without saving it and deleting a tape ask each time too, except in a project that the caller itself
   made in this run with a command (`session.new`, `session.demo`), until another caller does more there than read: the
   person, another agent, or a script. A script and its starter are two callers. An opened project is nobody's own.

@@ -17,7 +17,7 @@ use sw_devices::{FakeHub, HubPort, Listing, PortError, Route};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{Change, ChangeKind, History as _, Revision, Session as _, Tapes as _};
-use sw_view_api::View as _;
+use sw_view_api::{StretchJump, View as _};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::slot::MountBackend;
@@ -112,6 +112,18 @@ async fn an_act_changes_the_tapes_and_adds_an_item_to_its_lane() {
     assert_eq!(follower.seen(), [], "its name already");
     session.tapes().remove(&cx, tape.tape).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [ChangeKind::Tapes]);
+}
+
+/// A window at rest, hidden or not, draws for a change alone: it takes a play or a jump asked of its timeline then.
+#[tokio::test(start_paused = true)]
+async fn a_play_asked_of_the_timeline_is_a_change_of_the_view() {
+    let bench = Bench::new();
+    let mut follower = Follower::new(&bench).await;
+    let view = bench.served.view();
+    view.play_stretch(&Bench::person()).await.expect("asked");
+    assert_eq!(follower.seen(), [ChangeKind::View]);
+    view.jump_stretch(&Bench::person(), StretchJump::Next).await.expect("asked");
+    assert_eq!(follower.seen(), [ChangeKind::View]);
 }
 
 #[tokio::test(start_paused = true)]

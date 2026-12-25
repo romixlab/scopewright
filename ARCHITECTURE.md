@@ -113,12 +113,13 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
+| [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
 | [`sw_agent`](crates/domain/sw_agent) | domain | Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life |
-| [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase |
+| [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
@@ -141,12 +142,14 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
 | [`sw_script`](crates/domain/sw_script) | domain | Scripts without their language: the table of commands a script names, the rules of the check, the runs with their limits and output, and the host a script calls |
+| [`sw_script_process`](crates/domain/sw_script_process) | domain | A process per run of a script: the app's side, which starts it and trusts nothing it says, and the side of the process, which runs any language |
 | [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses and decoders; the only crate that knows the language |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
-| [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills |
+| [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |
 | [`sw_spi`](crates/domain/sw_spi) | domain | SPI buses: the frames a monitor saw, told as text |
+| [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
@@ -155,7 +158,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_across`](crates/ui/sw_across) | ui | What all OS windows of the app show alike: one value per type, the windows that show it, and one clock |
 | [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
 | [`sw_agent_ui`](crates/ui/sw_agent_ui) | ui | The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for |
-| [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | The audio input panel: a sound card's input, probe, recording settings, live readings and notices |
+| [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
@@ -171,7 +174,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
-| [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The Sources tree, the record controls and the session tabs |
+| [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |

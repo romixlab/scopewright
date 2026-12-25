@@ -21,8 +21,9 @@ use sw_api::sw_session_api::{
 };
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
-use sw_commands::{Clock as _, Commands, HeldTasks};
+use sw_commands::Commands;
 use sw_jobs::Known;
+use sw_session_host::{Clock as _, HeldTasks};
 use sw_sound::TrackSound;
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;

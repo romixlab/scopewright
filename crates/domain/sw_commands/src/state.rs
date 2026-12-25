@@ -2,11 +2,9 @@
 //! what changed in it.
 
 use crate::feed::Feed;
-use crate::latest::Watchers;
-use crate::lock::locked;
+use crate::marks;
 use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
-use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use sw_actors::Actors;
@@ -14,14 +12,19 @@ use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, TimeRange, Track
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_items::i2c::I2cCallOwned;
+use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
+use sw_session_host::latest::Watchers;
+use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks};
 use sw_settings::{AnalysisSettings, Bytes};
+use sw_track_reads::TrackHost;
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
-use ww_si::{Index, Secs};
+use ww_si::{Index, Nanos, Secs};
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
@@ -50,6 +53,8 @@ pub(crate) struct Common {
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
+    /// The scripts of the sessions, what runs them, and their runs (SCR-1).
+    pub(crate) scripts: Arc<crate::scripts::Scripting>,
 }
 
 impl Common {
@@ -64,6 +69,7 @@ impl Common {
             describers: Arc::new(crate::describe::describers()),
             analysis: Arc::default(),
             snapshots: Arc::default(),
+            scripts: Arc::default(),
         }
     }
 }
@@ -94,8 +100,12 @@ pub(crate) struct Session {
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
+    /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
+    scripts: Arc<crate::scripts::Scripting>,
+    /// What its decoder scripts came to when they were compiled last (DEC-6).
+    pub(crate) decoders: crate::decoders::Details,
     /// The questions over its project being answered (AI-36).
-    pub(crate) questions: crate::read::Questions,
+    pub(crate) questions: crate::asked::Questions,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -107,6 +117,9 @@ pub(crate) struct Session {
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) takes: crate::sound_take::Takes,
+    /// What the file system of its data last told of the space left (REC-1).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -181,6 +194,7 @@ impl Session {
             describers,
             analysis,
             snapshots,
+            scripts,
         } = common;
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
@@ -197,7 +211,9 @@ impl Session {
             describers,
             analysis,
             snapshots,
-            questions: crate::read::Questions::default(),
+            scripts,
+            decoders: crate::decoders::Details::default(),
+            questions: crate::asked::Questions::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),
@@ -205,6 +221,8 @@ impl Session {
             saving: crate::spilling::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
             takes: crate::sound_take::Takes::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            disk: Mutex::default(),
             record,
             name: Mutex::new(name),
             maker: Mutex::default(),
@@ -283,6 +301,7 @@ impl Session {
             let tapes = self.tapes();
             let unsaved = project.as_ref().map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
             let saved = project.as_ref().and_then(|project| project.saved().cloned());
+            let unsaved = unsaved || self.has_typed();
             (saved, unsaved, tapes.colour(), tapes.captures().session().wall_zero())
         };
         SessionInfoOwned {
@@ -293,8 +312,13 @@ impl Session {
             read_only: self.read_only(),
             compares: self.compares(),
             colour,
-            zero: ww_si::Nanos::new(zero.0),
+            zero: Nanos::new(zero.0),
         }
+    }
+
+    /// Whether the person typed into a script of it and did not save that.
+    pub(crate) fn has_typed(&self) -> bool {
+        self.scripts.drafts.has_unsaved(self.id)
     }
 
     /// Where this session's data lies and how much there is (PLAT-8).
@@ -438,6 +462,24 @@ impl Session {
     }
 }
 
+impl TrackHost for Session {
+    fn tapes(&self) -> MutexGuard<'_, Tapes> {
+        Self::tapes(self)
+    }
+
+    fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    fn tasks(&self) -> &Arc<dyn Tasks> {
+        &self.tasks
+    }
+
+    fn describers(&self) -> &Describers {
+        &self.describers
+    }
+}
+
 impl Host for Session {
     fn work(&self) -> &Work {
         &self.work
@@ -467,8 +509,36 @@ impl Host for Session {
         locked(&self.limits).memory_max
     }
 
+    fn added_max(&self) -> Bytes {
+        locked(&self.limits).added_max
+    }
+
+    fn is_counted(&self, actor: ActorId) -> bool {
+        self.actors.get(actor).is_none_or(|actor| actor.kind != sw_api_types::ActorKind::Person)
+    }
+
     fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
         *locked(&self.snapshots)
+    }
+
+    fn script(&self, script: sw_script_api::ScriptId) -> Result<sw_jobs::scripted::Source, NoScript> {
+        let language = self.scripts.language().ok_or(NoScript::NoLanguage(crate::scripts::NO_LANGUAGE))?;
+        let found = self.scripts.script(self.id, script).ok_or(NoScript::Unknown)?;
+        // a decoder or a program has no `analyse`
+        let is_analysis = found.info.used_as == sw_script_api::ScriptUse::Analysis;
+        is_analysis.then_some(()).ok_or(NoScript::Unknown)?;
+        Ok(sw_jobs::scripted::Source {
+            name: found.info.name.as_str().to_owned(),
+            text: found.text.into_inner(),
+            revision: found.info.revision,
+            waits: found.info.waits,
+            language,
+        })
+    }
+
+    fn pause(&self, long: Nanos<i64>) -> wire_weaver::call::BoxFuture<'static, ()> {
+        let until = self.clock.now().raw().saturating_add(long.get());
+        self.clock.sleep_until(sw_api_types::SessionTime::new(Nanos::new(until)))
     }
 
     fn job_ended(session: &Arc<Self>, actor: ActorId) {

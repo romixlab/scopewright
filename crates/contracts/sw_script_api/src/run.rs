@@ -2,7 +2,7 @@
 
 #[cfg(feature = "std")]
 use crate::ScriptErrorOwned;
-use crate::{ScriptError, ScriptId, ScriptRevision, ScriptUse, TextPlace};
+use crate::{CallListId, ScriptError, ScriptId, ScriptRevision, ScriptUse, TextPlace};
 use sw_api_types::{ActorId, PATH_MAX, SessionTime};
 use ww_api::prelude::*;
 use ww_si::units::{Item, Line, Step};
@@ -20,6 +20,8 @@ pub const LINE_MAX: usize = 1024;
 pub const LINES_PAGE_MAX: usize = 56;
 /// Most commands listed as left on after a run.
 pub const LEFT_ON_MAX: usize = 32;
+/// Longest value from before a run that is told, in bytes of JSON.
+pub const LEFT_VALUE_MAX: usize = 256;
 
 /// A run of a script; the process gives the number, and never again to another.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord))]
@@ -34,9 +36,9 @@ pub struct ScriptRunSpec {
     pub revision: ScriptRevision,
     /// What it runs on.
     pub on: ScriptRunOn,
-    /// The person saw the commands `check` lists for this revision. Of an agent it says nothing: its own permissions
-    /// decide each call.
-    pub seen: bool,
+    /// The list of commands the person saw, as `check` named it: a run whose commands are others by now is refused with
+    /// `Unseen`. Of an agent it says nothing: its own permissions decide each call.
+    pub seen: Option<CallListId>,
 }
 
 /// What a script runs on.
@@ -91,6 +93,9 @@ pub struct LeftOn<'i> {
     pub path: MaxLen<&'i str, PATH_MAX>,
     /// The command that switches it off, when one is known.
     pub off: Option<MaxLen<&'i str, PATH_MAX>>,
+    /// Of a property: its value from before the run, as JSON. Writing it at `path` puts it back. `None` for a command,
+    /// or when the value could not be read or is longer.
+    pub before: Option<MaxLen<&'i str, LEFT_VALUE_MAX>>,
 }
 
 /// A run and how it goes.
@@ -124,6 +129,8 @@ pub struct ScriptRun<'i> {
     pub lines: Count<Line, u32>,
     /// What it left on, once it ended.
     pub left_on: MaxLen<RefVec<'i, LeftOn<'i>>, LEFT_ON_MAX>,
+    /// Where it runs. What a run on the demo left on is of the demo's own device, which is gone, not of the caller's.
+    pub on: ScriptRunOn,
 }
 
 /// One line a run printed.

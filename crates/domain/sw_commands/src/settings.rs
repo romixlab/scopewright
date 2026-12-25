@@ -1,0 +1,34 @@
+//! The settings of the program the sessions follow, handed over at the start and after each change.
+
+use crate::Commands;
+use sw_session_host::lock::locked;
+
+impl Commands {
+    /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).
+    pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
+        *locked(&self.process.tape_settings) = settings;
+    }
+
+    /// Keeps the analyses' results in a save as `settings` say (TL-230): a result begun from now on is written into
+    /// the project or held in RAM by its kind's setting, and the next save of a project on disk keeps an unsaved one
+    /// the setting now saves.
+    pub fn use_analysis_settings(&self, settings: sw_settings::AnalysisSettings) {
+        *locked(&self.process.analysis) = settings;
+    }
+
+    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
+    pub fn use_export_settings(&self, settings: &sw_settings::ExportsSettings) {
+        locked(&self.process.exports).clone_from(settings);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.process.export_modules.use_answer_max(settings.answer_max);
+    }
+
+    /// Lets agents and tools read and write files as far as `settings` reach (AI-9).
+    pub fn use_agents_settings(&self, settings: sw_settings::AgentsSettings) {
+        let reach = sw_actors::Reach {
+            read_anywhere: settings.read_anywhere,
+            write_anywhere: settings.write_anywhere,
+        };
+        self.process.actors.set_reach(reach);
+    }
+}

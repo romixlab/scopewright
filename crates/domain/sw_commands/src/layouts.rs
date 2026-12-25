@@ -13,9 +13,7 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
-use crate::calls::{connection, invalid};
 use crate::hub;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use crate::xy;
@@ -33,6 +31,8 @@ use sw_layouts_api::{
 };
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -70,7 +70,7 @@ const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a lay
 const _: () = assert!(sw_layouts::SERIAL_MAX == sw_devices_api::SERIAL_MAX, "a pin holds a hub's serial");
 const _: () = assert!(sw_layouts::WIDGETS_MAX == LAYOUT_WIDGETS_MAX, "`widgets` answers every widget of a layout");
 
-/// The name of `layouts.import`'s read of the file, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `layouts.import`'s read of the file, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const IMPORT_TASK: &str = "sw-layout-import";
 
 /// The saved layouts and where agents may read and write layout files.
@@ -278,7 +278,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let files = self.files()?;
         let from = self.confined((cx, Access::Read), &files, &path)?;
         let shelf = Arc::clone(&files);
-        let name = crate::host::blocking(&*self.process.tasks, IMPORT_TASK, move || shelf.shelf.import(&from))
+        let name = sw_session_host::host::blocking(&*self.process.tasks, IMPORT_TASK, move || shelf.shelf.import(&from))
             .await?
             .map_err(|e| api(e, 0))?;
         self.process.note(ChangeKind::Layout);

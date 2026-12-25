@@ -1,23 +1,29 @@
 //! A program through the app's own command API and its gate, at Portwright's mock.
 
+use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, ActorKind, AnswerOwned, Face, SessionTime, TimeRange};
-use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
+use sw_commands::{Commands, Limits, Served};
 use sw_mock_portwright::MockPortwright;
+use sw_paths::Folders;
 use sw_script_api::{
-    NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, ScriptsError,
+    CheckReportOwned, NewScriptOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned,
+    ScriptUse, Scripts as _, ScriptsError,
 };
 use sw_script_rhai::Rhai;
-use sw_settings::ScriptsSettings;
+use sw_session_host::{Clock as _, SystemClock, Threads};
+use sw_settings::{ScriptEnd, ScriptsSettings};
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
-use ww_si::{Index, Nanos};
+use ww_si::{Count, Index, Nanos};
+use ww_uart::RxChunkOwned;
 
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
@@ -32,13 +38,30 @@ print(pw0.plug.vbus);
 print(pw0.plug.vbus_mode.len());
 "##;
 
-struct Bench {
-    served: Served,
+pub(crate) struct Bench {
+    pub(crate) commands: Commands,
+    pub(crate) served: Served,
     mock: MockPortwright,
 }
 
 impl Bench {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
+        Self::with(ScriptsSettings::default())
+    }
+
+    pub(crate) fn with(settings: ScriptsSettings) -> Self {
+        Self::over(settings, |actors, clock| Commands::new(actors, clock, Arc::new(Threads), [7; 16]))
+    }
+
+    /// One that keeps its files under `root`, as the app does.
+    fn on_files(root: PathBuf) -> Self {
+        let folders = Folders::under(root);
+        Self::over(ScriptsSettings::default(), |actors, clock| {
+            Commands::on_files(actors, clock, Arc::new(Threads), folders, [7; 16], Limits::default()).expect("its files are made")
+        })
+    }
+
+    fn over(settings: ScriptsSettings, make: impl FnOnce(Arc<Actors>, Arc<SystemClock>) -> Commands) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let agent = Joining {
@@ -48,23 +71,35 @@ impl Bench {
             client: None,
         };
         actors.join(AGENT, &agent, clock.now()).expect("the agent joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
-        commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
+        let commands = make(Arc::new(actors), clock);
+        commands.use_scripts(Arc::new(Rhai), settings);
         let mock = MockPortwright::start();
         commands.mount("pw0", mock.api()).expect("pw0 is a role");
-        Self { served: commands.served(), mock }
+        Self { served: commands.clone().served(), commands, mock }
     }
 
     /// Runs `text` as the caller of `cx`, who saw its list when `seen`.
-    fn start(&self, cx: &CallContext, text: &str, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
+    pub(crate) fn start(&self, cx: &CallContext, text: &str, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
+        let known = block_on(self.served.scripts().list(cx))?.len();
+        self.start_as(cx, (&format!("switch {known}"), text), seen)
+    }
+
+    /// [Self::start] of a script of this name and text.
+    pub(crate) fn start_as(
+        &self,
+        cx: &CallContext,
+        (name, text): (&str, &str),
+        seen: bool,
+    ) -> Result<ScriptRunId, CallError<ScriptsError>> {
         block_on(async {
             let new = NewScriptOwned {
-                name: MaxLen::new("switch".to_owned()).expect("a name"),
+                name: MaxLen::new(name.to_owned()).expect("a name"),
                 used_as: ScriptUse::Program,
                 text: MaxLen::new(text.to_owned()).expect("a text"),
             };
             let script = self.served.scripts().create(cx, new).await?;
-            let revision = self.served.scripts().get(cx, script).await?.info.revision;
+            let CheckReportOwned { revision, list, .. } = self.served.scripts().check(cx, script).await?;
+            let seen = seen.then_some(list);
             self.served
                 .scripts()
                 .run(cx, ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen })
@@ -73,7 +108,7 @@ impl Bench {
     }
 
     /// How `run` ended.
-    fn ended(&self, run: ScriptRunId) -> ScriptRunOwned {
+    pub(crate) fn ended(&self, run: ScriptRunId) -> ScriptRunOwned {
         self.until(|| {
             let status = block_on(self.served.scripts().status(&person(), run)).expect("the run is kept");
             status.ended.is_some().then_some(status)
@@ -82,7 +117,7 @@ impl Bench {
 
     /// What `look` gives, once it does.
     #[track_caller]
-    fn until<T>(&self, look: impl Fn() -> Option<T>) -> T {
+    pub(crate) fn until<T>(&self, look: impl Fn() -> Option<T>) -> T {
         let from = Instant::now();
         loop {
             if let Some(found) = look() {
@@ -93,20 +128,38 @@ impl Bench {
         }
     }
 
-    fn lines(&self, run: ScriptRunId) -> Vec<String> {
+    /// Waits until `run` is as `is_so` says.
+    #[track_caller]
+    pub(crate) fn is(&self, run: ScriptRunId, is_so: impl Fn(&ScriptRunStateOwned) -> bool) {
+        self.until(|| {
+            let status = block_on(self.served.scripts().status(&person(), run)).expect("the run is kept");
+            is_so(&status.state).then_some(())
+        });
+    }
+
+    fn stop(&self, run: ScriptRunId) {
+        block_on(self.served.scripts().stop(&person(), run)).expect("the run is known");
+    }
+
+    /// The mode of plug VBUS.
+    pub(crate) fn vbus_mode(&self) -> String {
+        self.mock.look(|state| format!("{:?}", state.plug_vbus_mode))
+    }
+
+    pub(crate) fn lines(&self, run: ScriptRunId) -> Vec<String> {
         let page = block_on(self.served.scripts().output(&person(), run, Index::new(0), 100)).expect("the run is kept");
         page.lines.iter().map(|line| line.text.to_string()).collect()
     }
 
     /// Who made each act and its command, oldest first.
-    fn acts(&self) -> Vec<(ActorId, String)> {
+    pub(crate) fn acts(&self) -> Vec<(ActorId, String)> {
         let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
         let acts = block_on(self.served.actors().acts(&person(), all, None, 200)).expect("readable");
         acts.iter().map(|act| (act.actor, act.path.to_string())).collect()
     }
 }
 
-fn person() -> CallContext {
+pub(crate) fn person() -> CallContext {
     CallContext::local()
 }
 
@@ -157,4 +210,240 @@ fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
     let ended = bench.ended(run);
     assert!(matches!(ended.state, ScriptRunStateOwned::Failed { .. }), "{ended:?}");
     assert_eq!(bench.mock.look(|state| format!("{:?}", state.plug_vbus_mode)), "ForceOff");
+}
+
+/// Switches plug VBUS on and leaves it so.
+pub(crate) const LEAVE_ON: &str = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
+/// The property it writes.
+pub(crate) const VBUS_MODE: &str = "devices.pw0.plug.vbus_mode";
+
+#[test]
+fn a_property_left_away_from_its_value_is_listed() {
+    let bench = Bench::new();
+    let ended = bench.ended(bench.start(&person(), LEAVE_ON, true).expect("it starts"));
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    let left_on: Vec<_> = ended.left_on.iter().map(|left| left.path.as_str()).collect();
+    assert_eq!(left_on, [VBUS_MODE]);
+    assert_ne!(bench.vbus_mode(), "ForceOff", "it is still on");
+}
+
+#[test]
+fn a_run_puts_its_properties_back_through_the_gate() {
+    let settings = ScriptsSettings { at_end: ScriptEnd::PutBack, ..ScriptsSettings::default() };
+    let bench = Bench::with(settings);
+    let ended = bench.ended(bench.start(&person(), LEAVE_ON, true).expect("it starts"));
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
+    assert!(ended.left_on.is_empty(), "nothing is left on: {:?}", ended.left_on);
+    let acts = bench.acts();
+    let writes = acts.iter().filter(|(actor, path)| *actor == ended.actor && path == VBUS_MODE);
+    assert_eq!(writes.count(), 2, "the way back is an act of the script too: {acts:?}");
+}
+
+/// Switches plug VBUS on and waits; at its end it writes `last`, then `ForceOff`.
+pub(crate) fn on_and_wait(last: &str) -> String {
+    let on = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
+    let end = format!(r##"on_end(|| {{ try {{ {last} }} catch {{ print("refused"); }} pw0.plug.vbus_mode = "ForceOff"; }});"##);
+    format!("{end}\n{on}\nprint(\"on\"); sleep(q(\"1 h\"));")
+}
+
+impl Bench {
+    /// Starts `text` as the agent, says yes to what it asks once, and waits for its first line.
+    fn agent_runs(&self, text: &str) -> ScriptRunId {
+        let run = self.start(&agent(), text, true).expect("it starts");
+        let filter = ApprovalFilter { actor: None, pending: true };
+        let asked = self.until(|| {
+            let pending = block_on(self.served.actors().approvals(&person(), filter.clone())).expect("readable");
+            pending.iter().next().cloned()
+        });
+        block_on(self.served.actors().answer(&person(), asked.id, AnswerOwned::Once)).expect("the person answers");
+        self.until(|| (!self.lines(run).is_empty()).then_some(()));
+        run
+    }
+}
+
+#[test]
+fn stopping_an_agent_ends_its_script_which_switches_off_what_it_switched_on() {
+    let bench = Bench::new();
+    let run = bench.agent_runs(&on_and_wait(r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("9 V") } };"##));
+    assert_ne!(bench.vbus_mode(), "ForceOff", "it is on");
+    block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
+    let ended = bench.ended(run);
+    assert_eq!(ended.state, ScriptRunStateOwned::Stopped, "the stop ended it");
+    assert_eq!(bench.lines(run), ["on", "refused"], "another value is no way back");
+    assert_eq!(bench.vbus_mode(), "ForceOff", "its on_end switched it off, without a question");
+    assert!(ended.left_on.is_empty(), "nothing is left on: {:?}", ended.left_on);
+}
+
+#[test]
+fn a_run_whose_agent_was_stopped_is_put_back() {
+    let bench = Bench::with(ScriptsSettings { at_end: ScriptEnd::PutBack, ..ScriptsSettings::default() });
+    let run = bench.agent_runs(&format!("{LEAVE_ON}\nprint(\"on\"); sleep(q(\"1 h\"));"));
+    block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
+    bench.ended(run);
+    assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
+}
+
+/// Makes a track, puts an item on it 1 s from now, and has it as `capture.tracks` lists it.
+const MADE_TRACK: &str = r#"
+let made = capture.create_tracks(#{ tape: (), tracks: [#{ name: "rail", kind: "Points", unit: "V" }] })[0];
+capture.append(made, [#{ at: now() + q("1 s"), end: (), value: #{ Quantity: q("3.3 V") } }]);
+let listed = capture.tracks(#{ tape: (), source: (), name: "rail" }, (), 1).tracks[0];
+"#;
+
+#[test]
+fn a_track_of_the_store_gives_its_next_item() {
+    for track in ["made", "listed", "listed.track"] {
+        let bench = Bench::new();
+        let text = format!("{MADE_TRACK} print({track}.next(q(\"5 s\")).text);");
+        let run = bench.start(&person(), &text, true).expect("it starts");
+        let ended = bench.ended(run);
+        assert_eq!(ended.state, ScriptRunStateOwned::Done, "{track}");
+        assert!(bench.lines(run)[0].contains("3.3"), "{track}: {:?}", bench.lines(run));
+    }
+}
+
+#[test]
+fn an_ended_stream_is_told_apart_from_a_late_item() {
+    let bench = Bench::new();
+    let first = bench.start(&person(), r#"print("one");"#, true).expect("it starts");
+    bench.ended(first);
+    let text = format!(
+        r#"let rx = scripts.follow({}); let item = ();
+        loop {{ item = rx.next(q("5 s")); if item == "Ended" || item == () {{ break; }} }}
+        print(item); print(rx.next()); print(pw0.pd_log.open().next(q("1 ms")) == ());"#,
+        first.0
+    );
+    let run = bench.start(&person(), &text, true).expect("it starts");
+    let ended = bench.ended(run);
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run), ["Ended", "Ended", "true"]);
+}
+
+#[test]
+fn a_loss_in_a_stream_is_told_before_the_item_after_it() {
+    let bench = Bench::new();
+    let chunk = |text: &str| RxChunkOwned {
+        end: None,
+        flags: None,
+        bytes: MaxLen::new(text.as_bytes().to_vec()).expect("a chunk"),
+    };
+    bench.mock.feed("uart[0].rx", None, &chunk("ab"));
+    bench.mock.lose("uart[0].rx", Count::new(2));
+    bench.mock.feed("uart[0].rx", None, &chunk("ef"));
+    let text = r#"
+        let rx = pw0.uart[0].rx.open();
+        for turn in 0..2 { print(text(from_hex(rx.next(q("5 s")).bytes))); }"#;
+    let run = bench.start(&person(), text, true).expect("it starts");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run), ["ab", "2 bytes or items of a stream are missing here", "ef"]);
+}
+
+#[test]
+fn a_long_output_says_which_file_holds_all_of_it() {
+    let root = std::env::temp_dir().join(format!("sw_script_rhai-output-{}", std::process::id()));
+    let bench = Bench::on_files(root.clone());
+    let run = bench.start(&person(), "for line in 0..10_500 { print(line); }", true).expect("it starts");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    let last = block_on(bench.served.scripts().output(&person(), run, Index::new(10_500), 1)).expect("the run is kept");
+    let last = last.lines.first().expect("the run ends with the place of its output").text.to_string();
+    let path = last.strip_prefix("the whole output is in ").unwrap_or_else(|| panic!("no place: {last}"));
+    let written = std::fs::read_to_string(path).expect("the file is there");
+    let lines: Vec<_> = written.lines().filter_map(|line| line.split('\t').nth(1)).collect();
+    assert_eq!((lines.len(), lines[0], lines[10_499]), (10_500, "0", "10499"));
+    drop(bench);
+    std::fs::remove_dir_all(root).expect("the test's own folder goes");
+}
+
+#[test]
+fn a_stop_ends_a_long_sleep_at_once() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), r#"on_end(|| print("off")); sleep(q("1 h"));"#, true).expect("it starts");
+    bench.is(run, |state| *state == ScriptRunStateOwned::Waiting);
+    let from = Instant::now();
+    bench.stop(run);
+    let ended = bench.ended(run);
+    assert!(from.elapsed() < Duration::from_millis(100), "it took {:?}", from.elapsed());
+    assert_eq!(ended.state, ScriptRunStateOwned::Stopped);
+    assert_eq!(bench.lines(run), ["off"], "its cleanup ran");
+}
+
+#[test]
+fn a_held_run_goes_on_and_a_stop_ends_one() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), r#"loop { sleep(q("1 ms")); }"#, true).expect("it starts");
+    let pause = |paused| block_on(bench.served.scripts().pause(&person(), run, paused)).expect("the run is known");
+    pause(true);
+    bench.is(run, |state| *state == ScriptRunStateOwned::Paused);
+    pause(false);
+    bench.is(run, |state| *state != ScriptRunStateOwned::Paused);
+    pause(true);
+    bench.is(run, |state| *state == ScriptRunStateOwned::Paused);
+    bench.stop(run);
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Stopped);
+}
+
+#[test]
+fn a_device_that_connects_during_a_run_is_found() {
+    let bench = Bench::new();
+    let text = r#"print("waits"); loop { try { print(pw1.plug.vbus); break; } catch { sleep(q("10 ms")); } }"#;
+    let run = bench.start(&person(), text, true).expect("it starts");
+    bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+    let mock = MockPortwright::start();
+    bench.commands.mount("pw1", mock.api()).expect("pw1 is a role");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run).len(), 2, "it read the new device");
+}
+
+#[test]
+fn who_follows_an_ended_run_hears_of_it_before_its_lines() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), r#"print("one"); print("two");"#, true).expect("it starts");
+    bench.ended(run);
+    let events = block_on(async {
+        let opened = bench.served.scripts().follow(&person(), run).await.expect("the stream opens");
+        let ((), events) = opened.expect("the run is known");
+        events.map(|event| event.expect("an event")).collect::<Vec<_>>().await
+    });
+    let told: Vec<_> = events
+        .iter()
+        .map(|event| match event {
+            ScriptRunEventOwned::Info(run) => format!("{} lines", run.lines.get()),
+            ScriptRunEventOwned::Printed(line) => line.text.to_string(),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(told, ["2 lines", "one", "two"]);
+}
+
+/// Checks that the agent's `call` waits for the person and is refused at a no.
+#[track_caller]
+fn asks_first(bench: &Bench, call: impl Future<Output = bool>) {
+    let mut call = std::pin::pin!(call);
+    let answered = block_on(futures_lite::future::poll_once(&mut call));
+    assert_eq!(answered, None, "it waits for the person");
+    let filter = ApprovalFilter { actor: None, pending: true };
+    let pending = block_on(bench.served.actors().approvals(&person(), filter)).expect("readable");
+    let asked = pending.iter().next().expect("a question of the agent");
+    let refuse = AnswerOwned::Refuse { why: MaxLen::new("not now".to_owned()).expect("a reason") };
+    block_on(bench.served.actors().answer(&person(), asked.id, refuse)).expect("the person answers");
+    assert!(!block_on(call), "it is refused");
+}
+
+#[test]
+fn an_agent_that_stops_an_actor_asks_first_when_a_person_started_its_run() {
+    for is_named in [true, false] {
+        // a question the person refused is not put again at once, so each has a bench of its own
+        let bench = Bench::new();
+        let run = bench.start(&person(), &on_and_wait(""), true).expect("it starts");
+        bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+        let status = || block_on(bench.served.scripts().status(&person(), run)).expect("the run is kept");
+        let actor = status().actor;
+        let whom = is_named.then_some(actor);
+        asks_first(&bench, async { bench.served.actors().stop(&agent(), whom).await.is_ok() });
+        assert!(status().ended.is_none(), "it still runs");
+        block_on(bench.served.actors().stop(&person(), Some(actor))).expect("a person stops it unasked");
+        bench.ended(run);
+        block_on(bench.served.actors().stop(&agent(), None)).expect("no run of a person is left: a stop is free");
+    }
 }

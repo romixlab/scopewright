@@ -2,12 +2,12 @@
 //! `session.set_colour`, which a tab's menu calls on the project it belongs to.
 
 use crate::Commands;
-use crate::calls::{connection, invalid, tape_error};
 use crate::compare;
 use crate::opening;
 use crate::process::Process;
 use sw_api_types::{ProjectId, SessionId};
 use sw_session_api::{ChangeKind, PROJECT_COLOURS_MAX, SessionError};
+use sw_session_host::calls::{connection, invalid, tape_error};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_si::Index;

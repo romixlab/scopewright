@@ -157,7 +157,7 @@ impl State {
 
 impl Devices {
     fn lock(&self) -> MutexGuard<'_, State> {
-        crate::lock::locked(&self.state)
+        sw_session_host::lock::locked(&self.state)
     }
 
     /// Mounts `backend` under `role`; answers the role's index.

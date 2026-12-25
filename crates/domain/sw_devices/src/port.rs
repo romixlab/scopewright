@@ -1,7 +1,8 @@
 //! The port to the devices: those the WireWeaver hub finds and those this PC reaches directly, opening and closing
 //! one, blinking one.
 
-use crate::{DemoPlug, SoundInput};
+use crate::demo::{DemoDevice, DemoPlug};
+use crate::sound::SoundInput;
 use core::fmt;
 use std::sync::Arc;
 pub use sw_api::sw_devices_api::{DeviceRoute as Route, FirmwareMismatch};
@@ -87,6 +88,8 @@ pub enum Sound {
     /// They are not listed: the backend's refusal in words, at most `REASON_MAX` bytes, such as why no backend serves
     /// this PC.
     Off(String),
+    /// A setting of the system keeps the sound inputs from programs (REC-7).
+    Denied,
 }
 
 /// The devices the port lists, and where it looked.
@@ -213,6 +216,12 @@ pub trait HubPort: Send + Sync {
     /// Plugs in the pretend device of the demo (PLAT-10) until the answer is dropped: a second caller shares the
     /// running one. `None` from a port that has none. Only the person's click on the demo calls this.
     fn plug_demo(&self) -> BoxFuture<'_, Result<Option<DemoPlug>, wire_weaver::call::Error>> {
+        Box::pin(core::future::ready(Ok(None)))
+    }
+
+    /// Starts a pretend device of its own, which no list shows: a script is tried on it (SCR-1). `None` from a port
+    /// that has none.
+    fn demo_apart(&self) -> BoxFuture<'_, Result<Option<Arc<dyn DemoDevice>>, wire_weaver::call::Error>> {
         Box::pin(core::future::ready(Ok(None)))
     }
 }

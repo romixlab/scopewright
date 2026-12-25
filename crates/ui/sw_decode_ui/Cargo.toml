@@ -23,6 +23,7 @@ sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
 # the parameters a decoder starts with
 sw_decode = { workspace = true }
+sw_describe = { workspace = true }
 # the panel's requests, run from its frames
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }

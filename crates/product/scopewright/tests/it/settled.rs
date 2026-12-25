@@ -5,7 +5,8 @@ use scopewright::session::Session;
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::Arc;
-use sw_commands::{Clock, HeldTasks, Limits, ProjectError, SettledTasks, SystemClock};
+use sw_commands::{Limits, ProjectError, SettledTasks};
+use sw_session_host::{Clock, HeldTasks, SystemClock};
 
 /// A [Session] on [SettledTasks]: [crate::ui::Settled] waits for its disk work, saves, spills, reads and analyses
 /// before each frame ends.

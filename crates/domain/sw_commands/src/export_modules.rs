@@ -8,10 +8,10 @@
 //! - Each export has a program of its own, started for it and ended after it. The programs run on a runtime with threads
 //!   of its own, so a caller may wait on any thread but a window's.
 
-use crate::lock::locked;
 use std::sync::{Arc, Mutex};
 use sw_api_types::Effects;
 use sw_export::{Chosen, ExportError, Modules, Program, StartFailed};
+use sw_session_host::lock::locked;
 use ww_si::Bytes;
 
 #[cfg(not(target_arch = "wasm32"))]

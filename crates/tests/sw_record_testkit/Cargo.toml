@@ -30,6 +30,8 @@ tempfile = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
 
 [dev-dependencies]
 ww_uart = { workspace = true }

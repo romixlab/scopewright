@@ -350,6 +350,11 @@ impl XyWidget {
         Some(frame.to_screen(shown.view.path()?.path.point(i)?))
     }
 
+    /// Where the last frame drew the timeline's cursor, on the session's clock.
+    pub fn cursor(&self) -> Option<Tick> {
+        self.shown.as_ref()?.view.cursor()
+    }
+
     /// Takes the pair in the runs that draw its lanes over the span selected, when that is a new one; what it showed of
     /// others goes. A selection of other lanes, or where a lane of the pair shows nothing, and a cleared one leave it as
     /// it is.

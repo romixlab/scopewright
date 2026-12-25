@@ -37,34 +37,6 @@ fn marked(marks: &[(u64, EventOwned)]) -> TakeOwned {
 }
 
 #[test]
-fn marks_say_where_and_what_in_a_few_words() {
-    let gone = EventOwned::Stopped { cause: StopCauseOwned::DeviceGone };
-    let take = marked(&[
-        (15_465_600, turned(-6.0, false)),
-        (23_040_000, gap(23_040_000, Some(960))),
-        (28_800_000, gone),
-    ]);
-
-    let said: Vec<_> = take
-        .marks
-        .iter()
-        .map(|mark| format!("{} {}", take::mark_place(mark, RATE), take::mark_word(&mark.event)))
-        .collect();
-
-    assert_eq!(said, ["2:41 gain \u{2212}6 dB", "4:00 gap", "5:00.00 device gone"]);
-    assert_eq!(take::mark_count(&take), "3 marks");
-    assert_eq!(take::mark_count(&marked(&[])), "no marks");
-}
-
-#[test]
-fn marks_not_kept_are_named() {
-    let mut take = marked(&[(96_000, gap(96_000, None))]);
-    take.marks_dropped = Count::new(3);
-
-    assert_eq!(take::mark_count(&take), "1 mark, 3 older not kept");
-}
-
-#[test]
 fn the_strip_tints_where_the_device_scaled_the_samples() {
     let take = marked(&[
         (1_000, turned(-6.0, false)),

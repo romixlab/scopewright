@@ -35,6 +35,10 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the symbols of prompts and file lists: 3.2 MB of fonts that the web bundle does without
+ve_terminal = { workspace = true, features = ["symbols"] }
+
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
@@ -48,6 +52,7 @@ tempfile = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
 ww_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

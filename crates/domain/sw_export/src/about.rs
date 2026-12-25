@@ -3,7 +3,7 @@
 
 use crate::{OpenError, Origin};
 use eventfull_export_host::api::{Clock, FactOwned, Ratio, ScalarOwned};
-use eventfull_store::{Store, describe};
+use eventfull_store::describe;
 use eventfull_time::{Tick, TickSpan};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
@@ -47,13 +47,21 @@ pub(crate) fn channels(asked: &[Index<Channel, u16>], held: usize) -> Result<Vec
     Ok(chosen)
 }
 
-/// What run `run` calls `track`, and whether it holds a sound.
-pub(crate) fn named(store: &Store, run: RunId, track: TrackId) -> (String, bool) {
-    let described = store.described(run).ok();
+/// The name on the lane of `track`, else what `def` calls it (TL-7).
+pub(crate) fn name(captures: &Captures, track: TrackId, def: &TrackDefOwned) -> String {
+    captures.lane_name(track).unwrap_or_else(|| def.label.clone())
+}
+
+/// The name of the lane of `track`, else what run `run` calls it, and whether it holds a sound.
+pub(crate) fn named(captures: &Captures, run: RunId, track: TrackId) -> (String, bool) {
+    let described = captures.store().described(run).ok();
     let def = described
         .as_ref()
         .and_then(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track));
-    def.map_or_else(|| (format!("track {:#x}", track.0), false), |def| (def.label.clone(), sw_sound::is_sound(def)))
+    def.map_or_else(
+        || (format!("track {:#x}", track.0), false),
+        |def| (name(captures, track, def), sw_sound::is_sound(def)),
+    )
 }
 
 /// The fact `name`, without a unit.

@@ -14,7 +14,8 @@
 //!
 //! The commentary lane sits under the ruler (TL-11): the project's comment threads, each a mark at its place. C opens
 //! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
-//! window (module `comments`).
+//! window (module `comments`). The project's markers have a lane there too, and show on the ruler and in the overview
+//! (TL-366, module `marks`).
 //!
 //! Any events lane's menu also offers Analyse ▸ Table and Histogram: each opens a widget of the layout bound to the
 //! track (TL-18 module `table`, TL-19 module `histogram`). The timeline and those widgets share one view context on
@@ -58,6 +59,7 @@ mod levels;
 mod linked;
 mod live;
 mod looked;
+mod marks;
 mod menus;
 mod names;
 mod notes;
@@ -74,11 +76,14 @@ mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+#[cfg(not(target_arch = "wasm32"))]
+mod scripted;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
+mod spotlight;
 mod start_page;
 mod table;
 #[cfg(not(target_arch = "wasm32"))]
@@ -116,13 +121,14 @@ pub use app_bar::{AppBar, app_bar};
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
-pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
+pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
 pub use looked::{Look, Looked, look_at, looked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use shown::{is_pointed, point_at};
+pub use spotlight::give_spotlight;
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -325,7 +331,8 @@ impl TimelinePanel {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
         let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
-        (Some(pictures::offered_on_lane(lanes)), Some(spans))
+        let lanes = lane_entries::offered_again(commands.clone(), pictures::offered_on_lane(lanes));
+        (Some(lanes), Some(spans))
     }
 
     /// What the heads of the session's result lanes hold.
@@ -485,7 +492,7 @@ impl Widget for TimelinePanel {
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
-        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
+        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         let chosen = self.pictures.frame(ui, (&commands, &heads, now), drawn, chosen);

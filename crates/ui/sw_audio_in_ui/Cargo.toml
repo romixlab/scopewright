@@ -1,6 +1,6 @@
 [package]
 name = "sw_audio_in_ui"
-description = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices"
+description = "What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -15,17 +15,15 @@ egui = { workspace = true }
 eventfull_audio_in = { workspace = true }
 # periods and spans in their units; the size of a take in bytes, the fitted rate in hertz, frames
 exact_units = { workspace = true, features = ["counting", "information", "time"] }
-# the panel as a widget of the app's tiles: its kind for layouts, its saved form
-inventory = { workspace = true }
+# the tile of layouts saved before the Record panel, which is still read
 serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
-# the panel's model: the card and its readings by role, what the panel asks of it, its phase, its words
+# the parts' model: the card and its readings by role, what the panel asks of it, its words
 sw_audio_in = { workspace = true }
-# the session's commands, the runner of the panel's requests, the dedicated view of AudioInputApi
+# the session's commands and the runner of the panel's requests
 sw_panels = { workspace = true }
 # what all OS windows show alike
-sw_across = { workspace = true }
 # what a sound card adds to the Record panel
 sw_record_ui = { workspace = true }
 # the command API's local traits: the devices through the gate
@@ -35,8 +33,6 @@ ve_basics = { workspace = true }
 # live numbers in columns that do not move
 ve_dash = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
-# bounded strings of the API's arguments
-ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
@@ -46,11 +42,17 @@ sw_actors = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_paths = { workspace = true }
+# a saved tile as a layout holds it
+serde_json = { workspace = true, features = ["std"] }
+# a session with a sound card for the parts of the Record panel
+sw_record_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
 wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

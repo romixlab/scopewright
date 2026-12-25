@@ -8,7 +8,6 @@
 //! session goes on in (TL-278). The project's folder of files, `<name>.files/`, is the
 //! file's as it was the folder's.
 
-use crate::lock::locked;
 use crate::marks;
 use crate::project::{self, NO_FILES};
 use crate::state::Session;
@@ -21,6 +20,7 @@ use sw_jobs::Host as _;
 use sw_paths::Trash;
 use sw_session::Tapes;
 use sw_session_api::SessionError;
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 
 /// The most names a folder put in the app's own trash tries before it gives up: `<name>`, then `<name>-1` and on.
@@ -117,7 +117,7 @@ fn give_name_back(folder: &Path, aside: &Path, joining: &Path) {
 fn go_on(session: &Session, mut tapes: Tapes, (left, unsaved): (&Captures, UnsavedRuns)) {
     sw_jobs::adopt_unsaved(tapes.captures(), unsaved, session.memory_max());
     let mut now = session.tapes();
-    tapes.go_on_from(&now);
+    tapes.go_on_from(&mut now);
     *now = tapes;
     session.swapped(&now);
     drop(now);

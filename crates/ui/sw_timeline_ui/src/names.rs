@@ -1,29 +1,24 @@
-//! What a track is called in the session's own words.
+//! What a lane is called where the timeline's own head does not say it.
 
 use sw_api_types::TrackId;
-use sw_capture::eventfull_store::{Store, describe};
-use sw_commands::Commands;
+use sw_capture::Captures;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_capture::eventfull_store::{Catalogue, Store};
 
-/// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
-pub(crate) fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
-    let label = track_label(store, track);
-    match sw_jobs::runs_over(store, track).first().and_then(|run| commands.file_of(*run)) {
-        Some(file) => format!("{label} · {file}"),
-        None => label,
-    }
+/// The name on the head of the lane of `track`, else its number.
+pub(crate) fn lane_name(captures: &Captures, track: TrackId) -> String {
+    captures.lane_name(track).unwrap_or_else(|| number(track))
 }
 
-/// What the first run of `track` calls it.
-pub(crate) fn track_label(store: &Store, track: TrackId) -> String {
-    let def = |run| {
-        store
-            .described(run)
-            .ok()?
-            .tracks
-            .values()
-            .find(|def| describe::track_def_id(def) == track)
-            .map(|def| def.label.clone())
-    };
-    let run = sw_jobs::runs_over(store, track).into_iter().next();
-    run.and_then(def).unwrap_or_else(|| format!("track {:#x}", track.0))
+/// [lane_name] for who holds `store` alone: reads all its lanes. The analyses need it, which the web build has not.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn lane_name_in(store: &Store, track: TrackId) -> String {
+    let mut lanes = Catalogue::new();
+    let read = lanes.refresh(store, &[]).is_ok();
+    let named = lanes.tracks().get(track).filter(|_| read);
+    named.map_or_else(|| number(track), |lane| lane.display.clone())
+}
+
+fn number(track: TrackId) -> String {
+    format!("track {:#x}", track.0)
 }

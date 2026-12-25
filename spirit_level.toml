@@ -181,7 +181,11 @@ level = "deny"
 # without a test too, and its test is sw_sound's one_thread_or_three_compute_the_same_cells, added after it in
 # cc771d19 (crates/domain/sw_sound/tests/it/spectrogram.rs); f4f30ece14fb (pushed) lets the bundle find its wasm by
 # its own URL, which only a browser shows: the tests of the dongle's page do, in sw_web_cli/tests/it/browsers.rs
-after = "f4f30ece14fbd4bfaa8972686c12cf3282ee8b9f"
+# four fixes of the Record wave (pushed) have their tests in other commits or without a new #[test]: 443fe2cd's is the
+# table of `stands` in sw_commands/src/session/readings.rs, b12e14fa's sw_audio_in_ui/tests/it/set_up.rs (the answer on
+# the knob taken back), c61e2469's every_channel_is_recorded (sw_devices/src/sound/format.rs) and f6360056's
+# the_highest_peak_counts_until_its_window_is_over (sw_record_ui/src/verdict.rs)
+after = "6fe0545cdadf652920d2d0dc2f771f2f455bef2a"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]

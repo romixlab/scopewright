@@ -2,7 +2,7 @@
 //!
 //! Its settings, its gain and mute, a probe, and a recording. Each goes through the session's commands and so passes
 //! the gate as an agent's would; the gain and mute setters and the probe are the card's actuate methods, Record and
-//! Stop the session's `capture.record` and `capture.stop` of its samples alone, as the Sources tool sends them. Where
+//! Stop the session's `capture.record` and `capture.stop` of its samples alone, as the Record panel sends them. Where
 //! the role is bound and the device's label are the hub's, as the Devices tool sets them.
 
 use crate::place::{self, Label};
@@ -40,7 +40,7 @@ pub enum Act {
     Mute(bool),
     /// A new probe of the device.
     Probe,
-    /// A recording of the card's samples onto the gathering tape, as the Sources tool starts one.
+    /// A recording of the card's samples onto the gathering tape, as the Record panel starts one.
     Record,
     /// The end of the recording of the card's samples; the session's other sources go on.
     Stop,

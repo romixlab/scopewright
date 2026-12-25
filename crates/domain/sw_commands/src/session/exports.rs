@@ -2,9 +2,7 @@
 //! holds and how a format words it is [sw_export]'s; here are the settings in force, the path and the job.
 
 use super::{Reply, SessionArea};
-use crate::calls::{connection, tape_error};
 use crate::export_modules::Blame;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -17,11 +15,13 @@ use sw_session_api::{
     EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
     ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, SessionError,
 };
+use sw_session_host::calls::{connection, tape_error};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
-/// The name of an export's work, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of an export's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-export";
 
 /// The settings a call gives: a JSON object by group.
@@ -77,7 +77,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         {
             let (modules, clock) = (Arc::clone(&self.area.process.export_modules), Arc::clone(&self.area.process.clock));
             // looked for again, as a program may have come or changed since; while another look runs its last answer holds
-            if crate::host::blocking(&*self.area.process.tasks, TASK, move || modules.look(&*clock)).await? {
+            if sw_session_host::host::blocking(&*self.area.process.tasks, TASK, move || modules.look(&*clock)).await? {
                 self.area.process.note(ChangeKind::Sessions);
             }
         }
@@ -130,7 +130,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let blame = started(&mut format, by, stopping)?;
             sw_export::preview(opened, &format).map_err(|error| not_written(&blame, error))
         };
-        let shown = crate::host::blocking(&*session.tasks, TASK, work).await;
+        let shown = sw_session_host::host::blocking(&*session.tasks, TASK, work).await;
         drop(waits);
         shown?
     }
@@ -145,7 +145,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
             sw_export::text(opened, &format).map_err(|error| not_written(&Blame::of(&format), error))
         };
-        crate::host::blocking(&*session.tasks, TASK, work).await?
+        sw_session_host::host::blocking(&*session.tasks, TASK, work).await?
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser writes no files by path"))]
@@ -173,7 +173,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
                 let ready = sw_export::ready(opened, format, &path).map_err(|error| not_written(&blame, error))?;
                 job::listed(ready.targets())
             };
-            let listed = crate::host::blocking(&*session.tasks, TASK, work).await;
+            let listed = sw_session_host::host::blocking(&*session.tasks, TASK, work).await;
             drop(waits);
             listed?
         }
@@ -282,9 +282,7 @@ fn not_written(blame: &Blame, error: WriteError) -> CallError<SessionError> {
 #[cfg(not(target_arch = "wasm32"))]
 mod job {
     use super::{Reply, TASK};
-    use crate::calls::{connection, invalid};
     use crate::export_modules::{Blame, closed};
-    use crate::lock::locked;
     use crate::process::Process;
     use crate::project;
     use crate::state::Session;
@@ -297,6 +295,8 @@ mod job {
     use sw_export::{Chosen, ExportError, Origin, Progress, StartFailed, StartedBy, WriteError, is_there};
     use sw_jobs::{Ended, Stop};
     use sw_session_api::{ChangeKind, EXPORT_FILES_MAX, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JOBS_MAX, JobId, SessionError};
+    use sw_session_host::calls::{connection, invalid};
+    use sw_session_host::lock::locked;
     use wire_weaver::CallContext;
     use wire_weaver::call::{CallError, Error};
     use ww_api::prelude::MaxLen;

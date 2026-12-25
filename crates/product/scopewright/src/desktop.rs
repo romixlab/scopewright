@@ -2,7 +2,7 @@
 //! bridge, or the settings commands.
 
 use crate::cli::{self, Command};
-use crate::{config, install};
+use crate::{config, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
@@ -23,6 +23,7 @@ pub(crate) fn main() -> ExitCode {
         return exit(Err(error.into()));
     }
     let build = scopewright::build_info();
+    scopewright::session::embed_snapshots();
     let cli = cli::parse(&build);
     let tool = sw_settings::tool(build.version);
     let sources = config::sources(&tool, &cli);
@@ -36,6 +37,10 @@ pub(crate) fn main() -> ExitCode {
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
+        Some(Command::Script { command }) => match script_cli::run(command, out, err) {
+            Ok(code) => return code,
+            Err(error) => Err(error.into()),
+        },
         Some(Command::SelfManage { command }) => install::run(command, &build, out).map_err(Into::into),
     };
     exit(ran)

@@ -2,14 +2,14 @@
 
 mod attached;
 mod decoding;
+mod scripted;
 
 use self::attached::Asked;
 pub(crate) use self::attached::Decoders;
 use super::{Reply, SessionArea};
-use crate::host::blocking;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, source_ref, streaming};
+use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
@@ -17,8 +17,10 @@ use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
     SourceInfoOwned, TakeLayoutOwned,
 };
+use sw_session_host::host::blocking;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -70,6 +72,14 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
                 device.streams.iter().map(move |stream| source_info(&device.role, stream, takes.clone()))
             })
             .collect();
+        sources.extend(crate::sources::closed_sound(self.area.process, cx).await);
+        for away in self.area.process.inputs.away() {
+            // one whose device is back is listed already
+            if sources.iter().all(|source| source.source != away.info.source) {
+                sources.push(away.info);
+            }
+        }
+        crate::source_names::name(self.area.process, &mut sources);
         if sources.len() > SOURCES_MAX {
             let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
             return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
@@ -97,9 +107,10 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         let input = sound_of(process, role)
             .filter(|_| source.path.as_str() == SOUND_SOURCE)
             .ok_or(CallError::Api(SessionError::NoChannels))?;
-        crate::take_layout::set(process, role, &*input, layout)?;
+        let set = crate::take_layout::set(process, role, &*input, layout).await;
+        // also one that is not kept over a restart holds now
         process.note(ChangeKind::Sources);
-        Ok(())
+        set
     }
 
     async fn attach_decoder(
@@ -120,12 +131,11 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             params,
             live: live.collect(),
         };
-        attached::attach(&self.area.process.decoders, &self.area.session(cx), (actor, asked)).await
+        attached::attach(self.area.process, &self.area.session(cx), (actor, asked)).await
     }
 
-    async fn decoder_rate(&self, _cx: &CallContext, _attachment: AttachmentId) -> Reply<DecodeRate> {
-        // TODO(DEC-6): the counts of the attachment's task
-        Err(Error::unimplemented("session.sources.decoder_rate").into())
+    async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
+        attached::rate(&self.area.process.decoders, &self.area.session(cx), attachment).await
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {

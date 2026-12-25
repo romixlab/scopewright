@@ -24,7 +24,7 @@ mod token;
 pub use ask::{LINE_MAX, line_of};
 pub use command::{Command, Conversation, Launch, SplitError, command, connect_gemini, split};
 pub use find::{NotFound, expanded, find, find_in};
-pub use kept::{HERE_MAX, Here, KeptError, KeptHere, KeptTile};
+pub use kept::{FOLDERS_MAX, HERE_MAX, Here, KeptError, KeptHere, KeptTile, ProjectFolder};
 #[cfg(not(target_arch = "wasm32"))]
 pub use life::Ends;
 pub use life::door::{Door, DoorError, Opened};

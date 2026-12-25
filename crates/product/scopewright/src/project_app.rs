@@ -214,7 +214,7 @@ impl Runs {
             self.window.keeper.ask_before_quit(id);
         }
         let waits = self.parts.host.across.show(&ctx, |waits: &mut Waits| *waits);
-        let (_, asked) = self.window.frame(ui, self.settings.shared(), waits);
+        let (_, asked) = self.window.frame(ui, &self.settings, waits);
         for asked in asked {
             match asked {
                 Asked::Back => self.go_back(),

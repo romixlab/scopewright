@@ -21,6 +21,11 @@ pub struct Topic {
 /// The topics, the commonest job first.
 pub const TOPICS: &[Topic] = &[
     Topic {
+        name: "app",
+        about: "what the app can do, area by area, how to tell whether it can do something, its settings",
+        text: include_str!("../guide/app.md"),
+    },
+    Topic {
         name: "find",
         about: "find items in a recording by text or value, read them, measure a track",
         text: include_str!("../guide/find.md"),
@@ -42,8 +47,13 @@ pub const TOPICS: &[Topic] = &[
     },
     Topic {
         name: "analyses",
-        about: "start an analysis, follow its job, see the results and the decoders",
+        about: "open a sound file, start an analysis, follow its job, see the results and the decoders",
         text: include_str!("../guide/analyses.md"),
+    },
+    Topic {
+        name: "scripts",
+        about: "write a script, check it, run it, follow what it prints, stop it",
+        text: include_str!("../guide/scripts.md"),
     },
     Topic {
         name: "views",

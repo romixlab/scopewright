@@ -1,8 +1,12 @@
 ---
 id: REC-15
 title: Level of ADCs, power channels and buses
-status: planned
+status: done
 summary: "The streams of a device give a level without a recording: a value with its unit, or items a second for a bus."
+code:
+  - crates/domain/sw_devices/src/readings/stream.rs
+tests:
+  - crates/domain/sw_devices/tests/it/stream_readings.rs
 related: [REC-2, REC-16, ADC-1]
 ---
 

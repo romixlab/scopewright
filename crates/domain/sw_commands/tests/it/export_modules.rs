@@ -15,12 +15,13 @@ use std::time::{Duration, Instant};
 use sw_actors::{Connection, Joining, Tile, Trust};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, TapeRun};
-use sw_commands::{ExportProgramRow, HeldTasks, Tasks};
+use sw_commands::ExportProgramRow;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
     EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportTargetOwned, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _,
     Project as _, Session as _, SessionError, SpectrumExportOwned, SpectrumWindow, Tapes as _,
 };
+use sw_session_host::{HeldTasks, Tasks};
 use sw_settings::ExportsSettings;
 use wire_weaver::call::{BoxFuture, CallError};
 use wire_weaver::{CallContext, ConnectionId};

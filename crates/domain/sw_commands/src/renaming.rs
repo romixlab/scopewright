@@ -4,8 +4,6 @@
 //! A saved project is saved under the new name in its folder, where the session goes on, then its old project file
 //! and its folder of files are removed. Nothing of the old one goes before the new one is whole.
 
-use crate::calls::{invalid, wrong_state};
-use crate::lock::locked;
 use crate::process::Process;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::project::{self, EXTENSION};
@@ -14,6 +12,8 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_capture::project_file;
 use sw_session_api::{SESSION_NAME_MAX, SessionError};
+use sw_session_host::calls::{invalid, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 #[cfg(not(target_arch = "wasm32"))]

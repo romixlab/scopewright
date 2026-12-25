@@ -68,7 +68,7 @@ fn state_stopped(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
     let resume = ui.button("Resume");
     let resume = Tip::new("Resume").text("Lets its calls through again, as the policy says").show(resume);
     if resume.clicked() {
-        let what = format!("Resume {}", actor.name.as_str());
+        let what = format!("Resume {}", sw_panels::shown_name(&actor.name));
         asks.push(Ask { command: Command::Resume(actor.id), what });
     }
 }
@@ -83,7 +83,7 @@ fn state_silenced(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
     let again = ui.button("Let it ask");
     let again = Tip::new("Let it ask").text("Its calls that need your answer wait for you again").show(again);
     if again.clicked() {
-        let what = format!("Let {} ask", actor.name.as_str());
+        let what = format!("Let {} ask", sw_panels::shown_name(&actor.name));
         asks.push(Ask { command: Command::Resume(actor.id), what });
     }
 }
@@ -102,7 +102,7 @@ fn state_running(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
     if stop.clicked() {
         asks.push(Ask {
             command: Command::Stop(Some(actor.id)),
-            what: format!("Stop {}", actor.name.as_str()),
+            what: format!("Stop {}", sw_panels::shown_name(&actor.name)),
         });
     }
 }

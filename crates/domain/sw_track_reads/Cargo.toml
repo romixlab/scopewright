@@ -1,0 +1,42 @@
+[package]
+name = "sw_track_reads"
+description = "The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# fixtures: tracks in memory, for the tests of what reads them
+test-support = []
+
+[dependencies]
+futures-lite = { workspace = true }
+# what could not be read, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_describe = { workspace = true }
+sw_devices = { workspace = true }
+# the lanes of acts and the I2C tracks, told by their names
+sw_items = { workspace = true, features = ["std"] }
+# the items, values and signals of a track
+sw_reader = { workspace = true }
+sw_session = { workspace = true }
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

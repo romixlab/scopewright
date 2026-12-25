@@ -1,5 +1,6 @@
 //! Why a result's lane is empty where its job ended without it: the job failed, or was cancelled (TL-315).
 
+use crate::jobs::FAILING;
 use crate::offers::Known;
 use sw_api_types::TrackId;
 use sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
@@ -7,7 +8,7 @@ use sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
 /// Why a job left no result.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoResult {
-    /// It failed, with this error.
+    /// It failed with this error, or its last try did and it tries again.
     Failed(String),
     /// Somebody cancelled it: no trouble.
     Cancelled,
@@ -22,7 +23,8 @@ impl core::fmt::Display for NoResult {
     }
 }
 
-/// The output tracks of the results of `known` whose job, of `jobs`, ended without one, that job, and why.
+/// The output tracks of the results of `known` whose job, of `jobs`, ended without one or tries again after an error, that
+/// job, and why.
 pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, JobId, NoResult)> {
     let results = known.spectrograms.iter().map(|s| (s.job, s.output));
     let results = results.chain(known.bursts.iter().map(|b| (b.job, b.output)));
@@ -30,16 +32,24 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, Job
     let results = results.chain(known.filters.iter().map(|f| (f.job, f.output)));
     let results = results.chain(known.heat_maps.iter().map(|h| (h.job, h.output)));
     let results = results.chain(known.operators.iter().map(|o| (o.job, o.output)));
-    let ended = results.filter_map(|(job, output)| {
+    // each track of a script's result is a lane of its own
+    let tracks = known
+        .scripted
+        .iter()
+        .flat_map(|s| core::iter::once(&s.output).chain(s.more.iter()).map(move |output| (s, *output)));
+    let scripted = tracks.map(|(s, output)| (s.job, output));
+    let results = results.chain(scripted);
+    let told = results.filter_map(|(job, output)| {
         let job = jobs.iter().find(|j| Some(j.id) == job)?;
         let why = match &job.state {
             JobStateOwned::Failed { error } => NoResult::Failed(error.as_str().to_owned()),
             JobStateOwned::Cancelled => NoResult::Cancelled,
-            JobStateOwned::Running | JobStateOwned::Done | JobStateOwned::Unknown(_) => return None,
+            JobStateOwned::Running => NoResult::Failed(job.phase.as_str().strip_prefix(FAILING)?.to_owned()),
+            JobStateOwned::Done | JobStateOwned::Unknown(_) => return None,
         };
         Some((output.track, job.id, why))
     });
-    ended.collect()
+    told.collect()
 }
 
 #[cfg(test)]

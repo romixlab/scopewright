@@ -7,12 +7,12 @@
 
 use super::{Links, Look, Spot, linked, target_of};
 use crate::Commands;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{ProjectId, SessionId, SessionTime, TargetOwned, TimeRange};
+use sw_session_host::lock::locked;
 use sw_view_api::{LinkId, LinkInfoOwned};
 use ww_si::Nanos;
 
@@ -172,7 +172,7 @@ fn answer(commands: &Commands, session: SessionId, target: &TargetOwned) -> Opti
 }
 
 impl Commands {
-    /// The name of the look at a link's target for its chip, run through [Tasks::blocking](crate::Tasks::blocking).
+    /// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
     pub const LINK_TASK: &str = "sw-link-look";
 
     /// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may

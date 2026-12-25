@@ -2,6 +2,8 @@
 
 #[cfg(unix)]
 mod agent_ends;
+#[cfg(unix)]
+mod agent_panel;
 mod agents;
 #[cfg(unix)]
 mod agents_socket;
@@ -23,7 +25,6 @@ mod first_device;
 mod guide;
 mod headless;
 mod import;
-mod inputs;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;
@@ -41,10 +42,13 @@ mod picture;
 mod project_layout;
 mod projects;
 mod quit_ask;
+mod quit_scripts;
 mod quitting;
+mod record_panel;
 pub(crate) mod recover;
 mod replaced;
 mod reveal;
+mod script_cli;
 mod settings;
 mod settled;
 #[cfg(windows)]
@@ -56,4 +60,5 @@ mod timeline_bar;
 mod transport;
 mod ui;
 mod updates;
+mod ways_in;
 mod windows;

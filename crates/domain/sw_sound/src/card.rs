@@ -7,11 +7,13 @@
 //! and mute at the open, and the setup the person gave.
 
 use crate::source::cut;
-use eventfull_audio_in::{Container, SampleKind, SourceOwned};
+use eventfull_audio_in::{Container, EndpointOwned, SampleKind, SourceOwned};
+use eventfull_core::RunRecordOwned;
 use exact_units::Count;
 use exact_units::units::{Channel, Item};
 use sw_items::sound::{FORMAT_NAME_MAX, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX};
 use ww_api::prelude::MaxLen;
+use ww_api::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Hz;
 
 /// The codec of every sound card's take: samples as the device delivered them.
@@ -22,6 +24,15 @@ const ROLE_TAG: &str = "role";
 
 /// The tag of a take's number among its role's.
 const TAKE_TAG: &str = "take";
+
+/// The sound card the run of `record` was recorded from, where it was then; `None` for a run that is no recording of one.
+pub fn card_of(record: &RunRecordOwned) -> Option<EndpointOwned> {
+    let settings = record.settings.as_ref()?;
+    if settings.ty.krate.crate_id != eventfull_audio_in::CRATE.crate_id || settings.ty.path != "Source" {
+        return None;
+    }
+    Some(SourceOwned::from_ww_bytes_owned(&settings.value).ok()?.endpoint)
+}
 
 /// Which take of which role a recording is.
 #[derive(Debug, Clone, PartialEq, Eq)]

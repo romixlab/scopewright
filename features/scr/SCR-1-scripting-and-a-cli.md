@@ -6,12 +6,33 @@ summary: Rhai scripts in the app and a command line drive Scopewright through th
 code:
   - crates/contracts/sw_script_api/src/lib.rs
   - crates/domain/sw_script/src/run.rs
+  - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
+  - crates/domain/sw_link/src/script/mod.rs
+  - crates/domain/sw_script_process/src/lib.rs
+  - crates/foundation/sw_process/src/lib.rs
+  - crates/product/sw_worker/src/main.rs
   - crates/domain/sw_commands/src/scripts.rs
-  - crates/ui/sw_script_ui/src/view.rs
+  - crates/domain/sw_commands/src/scripts/ending.rs
+  - crates/domain/sw_commands/src/scripts/drafts.rs
+  - crates/ui/sw_script_ui/src/tile.rs
+  - crates/product/scopewright/src/script_cli.rs
 tests:
+  - crates/domain/sw_link/tests/it/script.rs
+  - crates/domain/sw_script_process/tests/it/main.rs
+  - crates/product/sw_worker/tests/it/scripts.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
+  - crates/domain/sw_script_rhai/tests/it/ends.rs
+  - crates/domain/sw_commands/tests/it/script_ends.rs
+  - crates/domain/sw_commands/tests/it/made/mod.rs
+  - crates/domain/sw_commands/tests/it/save_span.rs
+  - crates/domain/sw_commands/tests/it/wait_item.rs
+  - crates/ui/sw_script_ui/tests/it/tile.rs
+  - crates/ui/sw_script_ui/tests/it/keeps.rs
+  - crates/ui/sw_script_ui/tests/it/manages.rs
+  - crates/product/scopewright/tests/it/quit_scripts.rs
+  - crates/product/scopewright/tests/it/script_cli.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
 ---
 
@@ -29,12 +50,61 @@ to it as to an agent. Its actor is a tool.
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
 - Scripts live in the project, with copies in a folder of the person's library.
-- On the web the editor and the checker work; Run is disabled with the reason.
+- On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
+  its scripts.
+
+Each run, analysis and script decoder has a process of its own: the worker's program beside the app. The app checks
+the rights of each call as before and trusts nothing the process says: frames, queues and made tracks have limits.
+
+- The language is the first wall: it has no word for a file, the network or another program. The process is the second.
+- Linux closes files, network, other programs and more memory to the process. An older kernel closes less.
+- The process gets nothing the app has open but its own input, output and standard error, on Linux and macOS.
+- Windows and macOS do not close files, network and other programs to it, so there the first wall holds alone.
+- What stays open is written beside Run in the script's tile, and is the first line a run prints.
+- The system holds the process to the script's memory limit on Linux and Windows. On macOS the app looks at the
+  process's size five times a second and ends it past the limit. Once a second the size counts memory the system
+  compressed or swapped out too, as `footprint` tells it; where that tells nothing, only what lies in memory counts.
+- A call with more than 32 MiB is an error of that call, and the script goes on.
+- Whatever ends the process also ends what it started.
+- A process that dies, whatever the reason, is a failed run with that reason. The app then puts written properties back
+  and lists what is still on. The script's `on_end` does not run.
+- A script that ignores its stop for 2 s is ended with its process. The run then shows as failed, not stopped, and says
+  that `on_end` did not run or did not finish.
+- A process that does not start fails the run. Nothing runs in the app instead.
+- The process ends with the app, also when the app crashes. One that ignores a stop for 2 s is ended.
 
 A script is untrusted input. Its steps, the memory of a text, a list and a map, the depth of its calls, its printed lines
 and the time of its `on_end` each have a limit, and reaching one is an error with its line. It has no files, no
 network, no import and no `eval`.
 
-Works: the commands of `scripts`, the check, a run through the gate, its output and its end. Missing: the tile, the
-scripts saved with the project (their item `ProjectScript` exists), the stored list a person saw, a run on the demo, the
-values from before a run put back, the commands `capture.create_tracks`, `save_span` and `wait_item`, and the command line.
+- A script writes the unit of a quantity; a plain number is refused. A wrong argument says what it takes and what came.
+- The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
+  shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,
+  the card asks again.
+- Completion and help come from the command table of the open project, so a device's commands are in them.
+- A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
+  tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is
+  refused without one, so it never ends a recording.
+- What scripts and agents append, save as a span and compute has one limit per session: the setting `session.added_max`,
+  4 GiB by default, or a quarter of the RAM limit where the session drops its oldest data. Appends, spans and results of
+  analysis scripts that go past it are refused before they are written.
+- The app's own analyses count each step once it is written, so the step under way may end past the limit.
+- An analysis that reaches the limit ends, and no recording gives way to it. Its reason names what agents, scripts and
+  analyses used, and the setting that raises the limit.
+- The results of analysis scripts count whoever starts them, those of the app's own analyses unless a person does.
+- A result that another one replaces, and that no save kept, no longer counts: an analysis can follow a long recording.
+- After a run, properties go back to their value from before by the setting, and the tile lists what is still on. An
+  entry stays, also over later runs, until it is off or the person chooses Leave on.
+- Closing a project or the app stops its scripts first: their `on_end` runs and values go back on the session they
+  belong to. The question about unsaved changes names the running scripts. What stays on is told before the window
+  goes. A stop of the system does the same without a question.
+- A script that is closed or unbound from its session is stopped before its connection goes. None starts meanwhile.
+- What the person types is a draft of the session. It outlives the tile, counts as unsaved work and saves with the
+  project. A draft whose script another writer changed saves as a script of its own.
+- A call the script never did in a run of the person is marked new on the card. This PC remembers it per project file.
+- The tile shows another script of the project, makes one, and renames or removes its own.
+- A long output continues in a file under the session's folder.
+- `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.
+
+Missing: `script run` against an open window (SCR-3), an undo of made tracks (SCR-8) and of a saved span
+after a save, and spectrograms, keyed states and byte tracks in a saved span.

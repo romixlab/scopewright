@@ -1,4 +1,4 @@
-//! The audio input panel's calls on the real card (DEV-20): the UMC202HD through WASAPI exclusive, read, set to
+//! The calls of the sound card parts on the real card (DEV-20): the UMC202HD through WASAPI exclusive, read, set to
 //! 96 kHz, recorded and stopped through `sw_audio_in` as the panel does, its levels, counters and clock fit read back
 //! while it records. Gain and mute are read only: they must be as they were after the take.
 //!
@@ -14,7 +14,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::RoleOwned;
 use sw_api::sw_devices_api::Hub as _;
-use sw_audio_in::{Act, Phase, Reach, Readings, words};
+use sw_audio_in::{Act, Reach, Readings, words};
 use sw_devices::{FakeHub, SoundPort};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -114,9 +114,8 @@ fn the_panel_records_the_umc202hd_at_96_khz_with_live_readings() {
     for second in 1..=seconds {
         std::thread::sleep(Duration::from_secs(1));
         last = readings().expect("a stream ran");
-        let phase = Phase::of(&Reach::Up(Box::new(card())), Some(&last), false);
-        println!("{second:>3} s {}: {}", phase.word(), line(&last));
-        assert_eq!(phase, Phase::Recording, "the panel shows a recording");
+        println!("{second:>3} s: {}", line(&last));
+        assert!(last.running(), "the card records");
     }
     act(Act::Stop);
     let stopped = readings().expect("the last stream's readings stay");

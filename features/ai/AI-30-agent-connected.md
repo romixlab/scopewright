@@ -16,13 +16,17 @@ tests:
   - crates/product/scopewright/tests/it/agents_socket.rs
 ---
 
-- A line above the terminal says how the agent's connection stands. The app reads it from the connection itself; no model
-  is asked.
-- connecting: for 20 s after the start, with the project it will join. connected: a connection joined, with the project's
-  name. connection ended: it had joined and its last connection closed while the program goes on.
-- not connected: none joined in time, or the app takes no agents (`mcp.socket`), which is said at once. The line says why,
-  as far as the app sees, and what to do.
-- A shell gets no line. A command gets one only once it connected, as nothing says that it should.
+- The light and the words of the tile's tab say how the agent's connection stands; it takes no row in the tile. The app
+  reads it from the connection itself; no model is asked.
+- Connected: a green light at rest, and the tab is the name alone. The light's card says "connected to" with the project,
+  and what the agent does.
+- "connecting": for 20 s after the start, a grey light.
+- "not connected": a grey light. None joined in time, the app takes no agents (`mcp.socket`), which is said at once, or the
+  last connection closed while the program goes on. While the agent works or waits, the light has that colour, and the
+  words say both.
+- A failed connection has a line in the row under the terminal: why, as far as the app sees, what to do, End the program and
+  Dismiss. The buttons sleep for 0.5 s first, as the strip's do (AI-29).
+- A shell says nothing of a connection. A command does only once it connected, as nothing says that it should.
 - A new conversation of Claude or Codex starts with a short prompt, the last argument: read `session.current`, greet in one
   line that names the open project, do nothing else. It takes one turn of the model.
 - A resumed or picked conversation gets no prompt, nor does Gemini, a shell or a command.

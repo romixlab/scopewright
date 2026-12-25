@@ -11,17 +11,18 @@
 //! reads it.
 
 use crate::file::{Kind, kind};
-use crate::lock::locked;
+use crate::memory;
 use crate::process::Process;
 use crate::reading::Rewrite;
 use crate::sound::{self, Layer, Placing, Start};
 use crate::state::Session;
-use crate::{calls, memory};
 use std::sync::Arc;
 use sw_api_types::{ActorId, LookupError, SessionTime, TAPE_NAME_MAX, TrackId, TrackRef};
 use sw_session_api::{
     FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SampleType, SessionError, Spill, Widening,
 };
+use sw_session_host::calls;
+use sw_session_host::lock::locked;
 use sw_settings::Bytes;
 use sw_sound::{MadeSource, SoundError, SoundRead as _, Stored, TrackSound};
 use wire_weaver::CallContext;

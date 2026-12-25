@@ -62,7 +62,7 @@ pub(crate) fn open(captures: &Captures, asked: &FramesExportOwned, origin: &Orig
         .map(|def| about::dimension(def, BUS_DIMENSION).unwrap_or(&def.label).to_owned())
         .collect();
     let span = about::span(asked.span)?;
-    let lanes = || captures.lanes(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
+    let lanes = || captures.lanes_read(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
     let seen = Seen::of(lanes()?, buses.len())?;
     let title = format!("{} frames", buses.join(", "));
     let track = TrackOwned {

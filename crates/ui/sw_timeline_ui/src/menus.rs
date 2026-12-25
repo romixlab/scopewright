@@ -2,7 +2,7 @@
 
 use crate::drawn::Chosen;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, drawn::Drawn, exporting, toasts};
+use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, drawn::Drawn, exporting, lane_entries, toasts};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
@@ -44,7 +44,9 @@ fn act(
             Some(request) => exports.open(request),
             None => sw_panels::notice::raise(ctx, "Not exported", "The lane holds no recording yet"),
         }
-    } else if let Some(entry) = &chosen.0 {
+    } else if let Some(entry) = &chosen.0
+        && !lane_entries::chosen_again(ctx, commands, entry)
+    {
         match ask::chosen_on_lane(commands, entry) {
             Some(asked) => ask::tell(ctx, asked),
             None => analyses.choose(entry, store),

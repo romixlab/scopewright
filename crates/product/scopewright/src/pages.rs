@@ -1,5 +1,5 @@
 //! The four pages on the left panel's rail (`vhrd_egui` CHR-36): Timeline, Devices, Library and Captures; the
-//! Sources tool, docked in the left panel's lower split (`vhrd_egui` CHR-37) by the bottom bar's record button.
+//! Record panel, docked in the left panel's lower split (`vhrd_egui` CHR-37) by the bottom bar's record button.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). The Timeline page always holds the timeline, which offers the
 //! ways to start while nothing is recorded, and the Devices page the device list; the app opens either again where a
@@ -17,8 +17,9 @@ pub(crate) const PAGES_TITLE: &str = "Pages";
 /// The command palette's group of pages, which `@` narrows to.
 pub(crate) const PAGES_GROUP: &str = "Pages";
 
-/// The Sources tool's id; a fresh layout picks it, closed.
-pub(crate) const SOURCES_TOOL: &str = "sources";
+/// The Record panel's id among the tools, from before it replaced the Sources tree, so a saved layout still opens it; a
+/// fresh layout picks it, closed.
+pub(crate) const RECORD_TOOL: &str = "sources";
 
 /// A page: an icon on the left panel's rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,13 +160,18 @@ pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
         .collect()
 }
 
-/// The left panel's tools: the Sources tree, which the record button opens ([crate::record]), so it has no toggle on
-/// the rail. The Agents panel opens from the Edit menu ([crate::edit]).
+/// The Agent panel's id: it starts an agent in a tile (AI-38).
+pub(crate) const AGENT_TOOL: &str = "agent";
+
+/// The left panel's tools: the Agent panel with its icon on the rail, and the Record panel, which the record button
+/// opens ([crate::record]), so it has no toggle on the rail. The Agents panel opens from the Edit menu ([crate::edit]).
 pub(crate) fn tools() -> Vec<Tab> {
     vec![
-        Tab::new(SOURCES_TOOL, ph::TREE_STRUCTURE, sw_session_ui::SOURCES_TITLE)
-            .summary("The session's devices and captures, with their interfaces and tracks")
+        Tab::new(RECORD_TOOL, ph::RECORD, sw_record_ui::RECORD_TITLE)
+            .summary("Every input with its level: what to record, how, and Record and Stop")
             .off_rail(),
+        Tab::new(AGENT_TOOL, ph::ROBOT, sw_agent_ui::AGENT_INFO.base_title)
+            .summary("Start Claude, Codex, Gemini or a shell in a tile, on this project"),
     ]
 }
 

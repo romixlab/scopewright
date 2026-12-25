@@ -36,5 +36,6 @@ tests:
 - A stop is no wall against the program itself: a child that starts `scopewright mcp` without the token joins as a client
   of no tile. The policy asks the person about its calls as about any client's.
 - A token gives no right beyond the tile's name, project and place: the policy asks the person as for any agent (AI-3).
+- The light in the tile's tab names the project the token bound the agent to (AI-30).
 - Missing: the pointer over the actor in the Agents panel lights its tile.
 - The first request joins the actor: `initialize`, or since MCP 2026-07-28 `server/discover` or a call.

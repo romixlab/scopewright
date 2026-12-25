@@ -3,6 +3,7 @@
 use crate::item;
 use std::path::Path;
 use sw_link::{ANSWER_MAX, Worker, WorkerError};
+use sw_process::Death;
 use ww_si::Millis;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_bad_worker");
@@ -21,14 +22,14 @@ fn failure(patience: Millis<u32>, what: &[u8]) -> WorkerError {
 #[test]
 fn a_crash_ends_the_worker_and_is_told() {
     let error = failure(ANSWER_MAX, b"crash");
-    assert!(matches!(error, WorkerError::Ended), "{error:?}");
+    assert!(matches!(error, WorkerError::Ended(Death::Panic(_))), "{error:?}");
     assert_eq!(error.to_string(), "the decoder crashed");
 }
 
 #[test]
 fn a_crash_while_the_decoder_is_made_is_told() {
     let error = Worker::start(Path::new(PROGRAM), ("bad", &[1]), ANSWER_MAX).expect_err("it crashes");
-    assert!(matches!(error, WorkerError::Ended), "{error:?}");
+    assert!(matches!(error, WorkerError::Ended(Death::Panic(_))), "{error:?}");
 }
 
 #[test]
@@ -45,4 +46,12 @@ fn a_decoder_that_floods_is_stopped_with_the_reason() {
         panic!("a refusal: {error:?}")
     };
     assert!(why.contains("wrote too much"), "{why}");
+}
+
+#[test]
+#[cfg(any(target_os = "linux", windows))]
+fn a_decoder_that_fills_its_memory_is_ended_with_the_reason() {
+    let error = failure(ANSWER_MAX, b"fill");
+    assert!(matches!(error, WorkerError::Ended(Death::Memory)), "{error:?}");
+    assert_eq!(error.to_string(), "the decoder crashed: it ran out of memory");
 }

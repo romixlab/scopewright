@@ -207,7 +207,7 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
         .flat_map(|seen| seen.tracks.iter())
         .map(|track| track.name.as_str())
         .collect();
-    assert_eq!(tracks, ["Sound · hum.wav"], "what lay under it");
+    assert_eq!(tracks, ["Sound"], "what lay under it");
     let picture = taken(&mut h, &session, Subject::Lasso(LinkId(1)));
     assert!(picture.png.starts_with(b"\x89PNG"), "its picture is kept");
 

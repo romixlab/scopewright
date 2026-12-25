@@ -20,9 +20,10 @@ pub struct Notice {
 }
 
 impl Notice {
-    /// A notice of `text` in `tone` that offers nothing.
+    /// A notice of `text` in `tone` that offers nothing. The text may hold names of files and projects: characters that
+    /// do not show are written out.
     pub fn new(tone: Tone, text: String) -> Self {
-        Self { tone, text, offer: None }
+        Self { tone, text: sw_panels::shown(&text), offer: None }
     }
 
     /// The notice with a button `label` that runs the action `id`.
@@ -120,5 +121,17 @@ pub(crate) fn poll_reads<R: Reads + 'static>(list: &mut R, ctx: &egui::Context) 
     let (feed, read_error, api) = list.parts();
     for done in poll_feed((feed, read_error), ctx, api, R::READ, R::read) {
         list.finish(done);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notice_shows_every_character_of_a_name() {
+        let notice = Notice::new(Tone::Good, "Opened the project a\nb\u{202e}".to_owned());
+        assert_eq!(notice.text, r"Opened the project a\u{a}b\u{202e}");
+        assert_eq!(Notice::new(Tone::Good, notice.text.clone()), notice, "what is written out stays so");
     }
 }

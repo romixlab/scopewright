@@ -91,6 +91,7 @@ fn config_show_names_the_origin_of_each_value() {
         "session.memory_max = { share = 80 }  # default".to_owned(),
         r#"session.memory_full = "stop"  # default"#.to_owned(),
         "session.memory_warn = 300  # default".to_owned(),
+        "session.added_max = 4294967296  # default".to_owned(),
         "session.open_max = 16  # default".to_owned(),
         "session.untitled_keep_days = 14  # default".to_owned(),
         "session.fold_from = 600  # default".to_owned(),
@@ -118,6 +119,8 @@ fn config_show_names_the_origin_of_each_value() {
         r#"analysis.heat_map.added = "compute"  # default"#.to_owned(),
         r#"analysis.operator.save = "always"  # default"#.to_owned(),
         r#"analysis.operator.added = "compute"  # default"#.to_owned(),
+        r#"analysis.script.save = "always"  # default"#.to_owned(),
+        r#"analysis.script.added = "compute"  # default"#.to_owned(),
         r#"updates.mode = "download"  # default"#.to_owned(),
         r#"updates.channel = "stable"  # default"#.to_owned(),
         "updates.check_interval_hours = 24  # default".to_owned(),
@@ -128,11 +131,20 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.manifest_timeout = 30  # default".to_owned(),
         "updates.stall_timeout = 30  # default".to_owned(),
         "start.demo_loop = true  # default".to_owned(),
-        r#"timeline.spectrogram_levels = "all"  # default"#.to_owned(),
+        r#"timeline.spectrogram_levels = "120 dB"  # default"#.to_owned(),
         "timeline.fold_lanes = true  # default".to_owned(),
         "timeline.folded_height = 22  # default".to_owned(),
+        "timeline.spotlight = true  # default".to_owned(),
+        r#"timeline.spotlight_animation = "off"  # default"#.to_owned(),
+        "timeline.torch_width = 24  # default".to_owned(),
+        "timeline.card_update = 200  # default".to_owned(),
         "exports.groups = {}  # default".to_owned(),
         "exports.answer_max = 60  # default".to_owned(),
+        r#"record.default_rate = "48000 Hz"  # default"#.to_owned(),
+        r#"record.level_from = "-24 dB"  # default"#.to_owned(),
+        r#"record.level_to = "-6 dB"  # default"#.to_owned(),
+        r#"record.level_window = "30 s"  # default"#.to_owned(),
+        r#"record.level_hold = "3 s"  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -326,7 +338,7 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     h.set_size(egui::vec2(1100.0, 1500.0));
     h.state_mut().app_mut().open_settings("timeline");
     h.run_steps(4);
-    enter(&mut h, "all", "60 dB");
+    enter(&mut h, "120 dB", "60 dB");
     h.run_steps(4);
     assert_eq!(home.text(), "[timeline]\nspectrogram_levels = \"60 dB\"\n");
     // the window covers the lanes: its own Close, the topmost one
@@ -356,6 +368,44 @@ fn a_folded_lanes_height_set_on_the_timeline_page_stays_within_its_limits() {
     enter(&mut h, "28", "90");
     h.run_steps(4);
     assert_eq!(home.text(), "[timeline]\nfolded_height = 28\n", "90 is refused");
+}
+
+/// The Timeline page sets the light on what the pointer is over (TL-365): on or off, its animation, its width and how
+/// often the card's numbers change. A value past the limits is refused and kept out of the file.
+#[test]
+fn the_spotlight_is_set_on_the_timeline_page() {
+    let home = Home::with("");
+    let mut h = agents_page(home.layered(&[], &[]));
+    h.state_mut().app_mut().open_settings("timeline");
+    h.run_steps(4);
+    h.hover_at(egui::pos2(470.0, 300.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -2000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(60);
+    crate::picture::picture(&mut h, "settings_timeline");
+    let refused = [("24", "7"), ("off", "0"), ("200", "20")];
+    for (value, text) in refused {
+        enter(&mut h, value, text);
+        h.run_steps(4);
+        assert!(!home.file().exists(), "{text} is refused in place of {value}: nothing is written");
+    }
+    // a refused text stays in its field
+    for (value, text) in [("7", "40"), ("0", "150"), ("20", "250")] {
+        enter(&mut h, value, text);
+        h.run_steps(4);
+    }
+    let set = h.state().app().settings().settings().timeline;
+    assert_eq!(set.torch_width.points(), 40);
+    assert_eq!(set.spotlight_animation.millis().map(|t| t.get()), Some(150));
+    assert_eq!(set.card_update.millis().get(), 250);
+    assert_eq!(home.text(), "[timeline]\ntorch_width = 40\nspotlight_animation = 150\ncard_update = 250\n");
+    enter(&mut h, "150", "off");
+    h.run_steps(4);
+    assert_eq!(h.state().app().settings().settings().timeline.spotlight_animation.millis(), None);
 }
 
 #[test]

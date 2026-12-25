@@ -59,7 +59,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     let (newest, def, run) = defined.next().ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
     let span = about::span(asked.span)?;
     let lane = || captures.lane(track, span).map_err(OpenError::Lane);
-    let labels = [def.label.clone()];
+    let labels = [about::name(captures, track, &def)];
     let mut facts = about::facts(&labels, span, origin);
     let known = Known::of(lane()?)?;
     facts.extend(known.facts());
@@ -78,7 +78,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     }
     let items = Items {
         track: TrackOwned {
-            name: def.label.clone(),
+            name: labels[0].clone(),
             source: origin.file.clone().unwrap_or_default(),
             clock: about::clock(captures),
             facts,
@@ -91,7 +91,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
         has,
         large: known.large,
     };
-    Ok(Opened::of(format!("{} items", def.label), Box::new(items)))
+    Ok(Opened::of(format!("{} items", labels[0]), Box::new(items)))
 }
 
 /// The runs on the lane of `track` that define it, the newest first, each with its definition and its description,

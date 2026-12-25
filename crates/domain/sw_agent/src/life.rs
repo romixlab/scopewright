@@ -262,7 +262,6 @@ pub struct Ends {
 impl Ends {
     /// Waits until every program is over, at most until `wait_max` after they were asked; whether all are. One whose
     /// thread never said it would tell ([Agents::on_end]) is not waited for.
-    // spirit-level: allow(exact-units-plain-number) set beside the time a pseudo terminal gives, and handed to a channel: both take std's
     pub fn wait(self, wait_max: Duration) -> bool {
         self.over.iter().fold(true, |all, over| {
             let left = wait_max.saturating_sub(self.asked.elapsed());
@@ -279,6 +278,9 @@ pub struct Host {
     pub window: Option<u8>,
     /// The file with what this PC keeps of its agents ([crate::Here]); `None` for an app that keeps nothing.
     pub kept_in: Option<PathBuf>,
+    /// The folder this app keeps projects in, where a program of a project without a file starts; `None` for an app that
+    /// keeps none.
+    pub projects: Option<PathBuf>,
     /// The app's own program, as the app started: once an update replaced the file, the system names one that is gone.
     pub app: Option<PathBuf>,
     /// Whether a new conversation of Claude or Codex starts with a short prompt (AI-30).
@@ -378,6 +380,11 @@ impl Agents {
     /// Notes the file this PC keeps the tiles' last starts in.
     pub fn keep_in(&self, file: PathBuf) {
         self.host.lock().unwrap_or_else(PoisonError::into_inner).kept_in = Some(file);
+    }
+
+    /// Notes the folder this app keeps projects in.
+    pub fn keep_projects_in(&self, folder: PathBuf) {
+        self.host.lock().unwrap_or_else(PoisonError::into_inner).projects = Some(folder);
     }
 
     /// Notes whether a new conversation starts with a short prompt.

@@ -5,8 +5,9 @@ use crate::page_files;
 use crate::process::Process;
 #[cfg(target_arch = "wasm32")]
 use crate::project;
+use crate::scripts::ScriptsArea;
 use std::sync::Arc;
-use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
+use sw_session_api::{ChangeKind, DiskLeftOwned, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::Error;
@@ -25,6 +26,7 @@ impl<'a> ProjectLevel<'a> {
 
 impl sw_session_api::project::Project for ProjectLevel<'_> {
     async fn save(&self, cx: &CallContext) -> Reply<()> {
+        ScriptsArea::new(self.process).save_drafts(cx).await?;
         if let Some(files) = page_files::of(self.process) {
             return page_files::save(self.process, cx, &*files, None).await;
         }
@@ -39,6 +41,7 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     }
 
     async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
+        ScriptsArea::new(self.process).save_drafts(cx).await?;
         if let Some(files) = page_files::of(self.process) {
             return page_files::save(self.process, cx, &*files, Some(&path.0)).await;
         }
@@ -75,14 +78,22 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     }
 
     async fn close(&self, cx: &CallContext) -> Reply<()> {
-        crate::opening::close(self.process, cx, false)
+        crate::opening::close(self.process, cx, false).await
     }
 
     async fn discard_and_close(&self, cx: &CallContext) -> Reply<()> {
-        crate::opening::close(self.process, cx, true)
+        crate::opening::close(self.process, cx, true).await
     }
 
     async fn storage(&self, cx: &CallContext) -> Reply<StorageOwned> {
         Ok(self.process.session(cx).storage())
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn disk_left(&self, cx: &CallContext) -> Reply<DiskLeftOwned> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::disk::left(&self.process.session(cx)).await;
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 }

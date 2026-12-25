@@ -1,7 +1,6 @@
 //! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
 use super::{Reply, SessionArea, tape_info};
-use crate::calls::{invalid, tape_error};
 use crate::process::Process;
 use crate::reaching;
 use std::sync::Arc;
@@ -11,13 +10,14 @@ use sw_session_api::{
     EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile,
     SessionError, Spill, TAPES_MAX, TapeInfoOwned,
 };
+use sw_session_host::calls::{invalid, tape_error};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 
-/// The name of `tapes.open_file`'s read of the file, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `tapes.open_file`'s read of the file, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const FILE_OPEN_TASK: &str = "sw-file-open";
 
 /// The `tapes` level of `session`, as [Commands](crate::Commands) serves it.
@@ -69,7 +69,10 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
         {
             let (process, cx) = (Arc::clone(self.area.process), *cx);
             let tasks = Arc::clone(&process.tasks);
-            return crate::host::blocking(&*tasks, FILE_OPEN_TASK, move || crate::file::open(&process, &cx, &path.0, (at, spill))).await?;
+            return sw_session_host::host::blocking(&*tasks, FILE_OPEN_TASK, move || {
+                crate::file::open(&process, &cx, &path.0, (at, spill))
+            })
+            .await?;
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());

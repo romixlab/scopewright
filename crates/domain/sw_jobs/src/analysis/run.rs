@@ -3,9 +3,10 @@
 //! A job goes on while that run is recorded: it reads what comes until the run ends, then shows its results over what
 //! the run covers (TL-300). One over a span ends once the run holds the span.
 
+use super::added::Added;
 use super::growth::Growth;
 use super::replace::{let_go, set_written, settle};
-use super::{Kind, Producer, Stepped, drop_run, failed, span};
+use super::{Kind, Producer, Stepped, discard, failed, span};
 use crate::jobs::{Ended, Stop};
 use crate::work::Host;
 use eventfull_core::ClockSpan;
@@ -43,6 +44,8 @@ pub(super) struct Part<P> {
     pub(super) whole: Option<Option<ClockSpan>>,
     /// Where the ticks its producer reads end; `None` for one that reads all the input gets.
     pub(super) until: Option<Tick>,
+    /// What of its run is counted among what scripts and agents add; `None` for a person's.
+    pub(super) added: Option<Added>,
 }
 
 /// Starts the task that runs `job` of `actor`; a task that cannot start fails the job.
@@ -184,6 +187,9 @@ fn round<H: Host, S, P: Producer>(
                 return Err(error.to_string());
             }
         };
+        if let Some(added) = &mut part.added {
+            added.grown((session, captures), part.producer.run())?;
+        }
         let written = part.producer.written();
         if written > 0 {
             show(kind, part)?;
@@ -234,6 +240,10 @@ fn show_whole<S, P: Producer>(kind: &Kind<S>, captures: &Captures, job: &mut Job
 fn end<H: Host, S, P: Producer>(kind: &Kind<S>, (session, captures): (&H, &Captures), part: Part<P>, done: bool) {
     let result = part.producer.run();
     let written = close(kind, captures, part.producer, false);
+    // what the close still wrote; at the limit no other result begins
+    if let Some(mut added) = part.added {
+        added.grown((session, captures), result).ok();
+    }
     if !settle(kind, (session, captures), (result, written), done) {
         let_go(session, captures, result);
     }
@@ -244,7 +254,7 @@ pub(super) fn close<S, P: Producer>(kind: &Kind<S>, captures: &Captures, produce
     let result = producer.run();
     let closed = producer.finish();
     if dropped {
-        drop_run(captures, result);
+        discard(captures, result);
     }
     match closed {
         Ok(written) => Some(written),

@@ -1,8 +1,17 @@
 ---
 id: REC-20
 title: Ways into the Record panel
-status: planned
+status: done
 summary: The start page, the bottom bar, a track's menu, the palette and the card on Devices open the panel at the right input.
+code:
+  - crates/product/scopewright/src/window/recording.rs
+  - crates/product/scopewright/src/record.rs
+  - crates/product/scopewright/src/inputs.rs
+  - crates/ui/sw_devices_ui/src/sound.rs
+  - crates/ui/sw_timeline_ui/src/lane_entries.rs
+tests:
+  - crates/product/scopewright/tests/it/ways_in.rs
+  - crates/product/scopewright/tests/it/transport.rs
 related: [REC-1, DEV-20]
 ---
 

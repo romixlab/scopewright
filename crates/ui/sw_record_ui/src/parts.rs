@@ -48,11 +48,13 @@ pub struct Help {
     pub label: String,
     /// What a click does.
     pub tip: String,
+    /// Why the button is off, in its tooltip; `None` while it works.
+    pub off: Option<String>,
 }
 
 /// What one kind of input adds to the panel. The panel asks each part it was given, in order, and takes the first that
 /// claims an input. A part keeps what it reads of its inputs by role; nothing here blocks.
-pub trait InputParts {
+pub trait InputParts: Send {
     /// Whether `source` is an input of this kind.
     fn claims(&self, source: &SourceInfoOwned) -> bool;
 
@@ -66,11 +68,11 @@ pub trait InputParts {
     /// The rows it adds to Technical details.
     fn details(&mut self, ui: &mut Ui, input: Input<'_>);
 
-    /// What is wrong with `source` that only this part knows, the worst first; empty while all is well.
-    fn trouble(&self, source: &SourceInfoOwned) -> Vec<Trouble>;
+    /// What is wrong with `input` that only this part knows, the worst first; empty while all is well.
+    fn trouble(&self, input: Input<'_>) -> Vec<Trouble>;
 
-    /// Does `action`, the [Help::action] the person clicked beside a trouble of `source`.
-    fn act(&mut self, source: &SourceInfoOwned, action: &'static str);
+    /// Does `action`, the [Help::action] the person clicked beside a trouble of `input`.
+    fn act(&mut self, input: Input<'_>, action: &'static str);
 
     /// What sets the level of `source`.
     fn level_control(&self, source: &SourceInfoOwned) -> LevelControl;
