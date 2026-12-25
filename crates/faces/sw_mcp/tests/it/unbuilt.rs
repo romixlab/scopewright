@@ -113,23 +113,3 @@ async fn the_marked_commands_are_those_that_refuse() {
     }
     assert_eq!(marked, refusing, "a command that answers `unimplemented` is refused with `refused_unbuilt!`");
 }
-
-#[tokio::test(start_paused = true)]
-async fn a_command_not_built_says_so_first_and_what_works_today() {
-    let bench = Bench::new().await;
-    let page = bench.ok("list", json!({})).await;
-    let entries = page["commands"].as_array().expect("a list");
-    let marked = marked(&bench).await;
-    assert!(!marked.is_empty(), "drop this test with the last mark");
-    for path in &marked {
-        let described = bench.ok("describe", json!({ "path": path })).await;
-        let (first, told) = described.as_object().expect("an object").iter().next().expect("not empty");
-        assert_eq!(first, "not_built", "{described}");
-        let told = told.as_str().expect("a text");
-        // The commands it names are there and built.
-        for named in told.split('`').skip(1).step_by(2).filter(|named| named.contains('.')) {
-            assert!(entries.iter().any(|entry| entry["path"] == named), "{path} names `{named}`");
-            assert!(!marked.contains(named), "{path} names `{named}`, not built either");
-        }
-    }
-}

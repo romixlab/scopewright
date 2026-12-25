@@ -10,12 +10,11 @@
 //! A close ends the caller's session and its connections move to the focused one; the only
 //! session gets a new untitled project in its place instead.
 
-use crate::calls::{connection, invalid, too_many};
-use crate::lock::locked;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
 use crate::reaching;
+use crate::scripts;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
@@ -25,6 +24,8 @@ use sw_api_types::SessionId;
 use sw_capture::{Captures, SessionClock};
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
+use sw_session_host::calls::{connection, invalid, too_many};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -145,6 +146,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
     if let Some(session) = session.as_ref().filter(|_| fresh) {
         session.opening.store(true, Ordering::Release);
+        crate::scripts::opened(process, session);
         sw_jobs::recipes::resume((session, me.id));
         crate::layouts::arrange_project(process, session);
     }
@@ -201,12 +203,17 @@ fn open_new(
     Ok(id)
 }
 
-/// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module.
-pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
+/// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module. Its scripts end
+/// first, while they are still bound to it; a refused close stops none.
+pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
     let session = reaching::checked(process, cx, path)?;
+    project::may_close(&session, discard)?;
+    let _closing = scripts::end_of(process, cx, &session).await?;
+    let left = scripts::left_by(process, &session);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        scripts::closed(process, &session, left);
         crate::page_files::forget(process, &session);
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
         process.end_seats(session.id);
@@ -217,6 +224,7 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
         return Ok(());
     }
     project::close(&session, discard, After::Ended)?;
+    scripts::closed(process, &session, left);
     crate::demo_dongle::let_go(&session);
     // A session closed by another caller meanwhile is gone already.
     drop(process.remove(session.id));

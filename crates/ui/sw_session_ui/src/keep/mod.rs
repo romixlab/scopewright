@@ -59,6 +59,9 @@ pub fn actions(saves: Saves) -> [Action; 2] {
     ]
 }
 
+/// Gives the names of the scripts that run in a session.
+pub type RunningScripts = Arc<dyn Fn(SessionId) -> Vec<String> + Send + Sync>;
+
 /// The session's keeping: where its data lies, Save, Save as and the close ask.
 pub struct Keeper {
     api: Api,
@@ -82,6 +85,8 @@ pub struct Keeper {
     /// A save this window sent waits for its answer.
     sending_save: bool,
     notices: Vec<Notice>,
+    /// Names the scripts that a close stops, once the app gave it.
+    scripts: Option<RunningScripts>,
     /// The save's entry in the bar's jobs, while one runs; dropped, it leaves.
     job: Option<ve_dash::Job>,
 }
@@ -103,8 +108,16 @@ impl Keeper {
             closing: None,
             sending_save: false,
             notices: Vec::new(),
+            scripts: None,
             job: None,
         }
+    }
+
+    /// The keeping, its close ask also naming the scripts that `scripts` gives.
+    #[must_use]
+    pub fn naming_scripts(mut self, scripts: RunningScripts) -> Self {
+        self.scripts = Some(scripts);
+        self
     }
 
     /// Asks for files through `picker` from now on.

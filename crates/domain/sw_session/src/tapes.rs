@@ -17,6 +17,8 @@ use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, Tap
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
 use sw_items::i2c::I2cCallOwned;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// Most tapes a session holds at once: as many as `session.tapes.list` lists.
 pub const TAPES_MAX: usize = sw_session_api::TAPES_MAX;
@@ -72,6 +74,12 @@ pub struct Tapes {
     unwritten: bool,
     /// Why each stretch this session recorded ended.
     pub(crate) stops: Stops,
+    /// The runs of made tracks an undo took back, closed, for a redo (SCR-1).
+    pub(crate) aside: Vec<Run>,
+    /// The clips of this session, those an undo took off the tapes included (SCR-1).
+    pub(crate) clips: std::collections::BTreeMap<RunId, crate::tape::ClipRun>,
+    /// What scripts and agents added to the session ([Self::count_added], SCR-1).
+    pub(crate) added: crate::added::Added,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -100,6 +108,9 @@ impl Tapes {
             unsaved: None,
             unwritten: false,
             stops: Stops::default(),
+            aside: Vec::new(),
+            clips: std::collections::BTreeMap::new(),
+            added: crate::added::Added::default(),
         }
     }
 
@@ -122,9 +133,13 @@ impl Tapes {
     }
 
     /// Goes on from `before`, the same session's tapes in the store it leaves: the runs begun next take nonces none of
-    /// its runs had, as its unsaved results may come along.
-    pub fn go_on_from(&mut self, before: &Self) {
+    /// its runs had, as its unsaved results may come along, and what scripts and agents added stays counted. An edit
+    /// made after the store's last cut can be undone here still, so the clips come along: an undo takes one off the tapes,
+    /// and a redo brings back one that was off them already.
+    pub fn go_on_from(&mut self, before: &mut Self) {
         self.next_nonce = self.next_nonce.max(before.next_nonce);
+        self.clips = core::mem::take(&mut before.clips);
+        self.added = core::mem::take(&mut before.added);
     }
 
     /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.
@@ -178,12 +193,25 @@ impl Tapes {
     /// [TapeError::Recording] while a recording runs, nothing closed. [TapeError::Capture] when a run cannot be
     /// closed: the runs before it are.
     pub fn close_runs(&mut self, now: SessionTime) -> Result<(), TapeError> {
+        self.close_runs_of(now, |_| true)
+    }
+
+    /// As [Self::close_runs], but the runs a caller still fills stay open ([Self::make_tracks], SCR-1).
+    ///
+    /// # Errors
+    ///
+    /// As [Self::close_runs].
+    pub fn close_unfilled_runs(&mut self, now: SessionTime) -> Result<(), TapeError> {
+        self.close_runs_of(now, |run| !run.is_filled())
+    }
+
+    fn close_runs_of(&mut self, now: SessionTime, closes: impl Fn(&Run) -> bool) -> Result<(), TapeError> {
         if self.recording.is_some() {
             return Err(TapeError::Recording);
         }
         self.current = None;
         for tape in &mut self.tapes {
-            for run in &mut tape.runs {
+            for run in tape.runs.iter_mut().filter(|run| closes(run)) {
                 if run.close(now).map_err(TapeError::Capture)? {
                     tape.stored = false;
                     self.moved.tapes = true;
@@ -215,6 +243,13 @@ impl Tapes {
     pub fn seal_recording(&self) -> Result<(), TapeError> {
         let mut runs = self.tapes.iter().flat_map(|tape| &tape.runs);
         runs.try_for_each(crate::Run::seal_recorders).map_err(TapeError::Capture)
+    }
+
+    /// The bytes the open runs hold in chunks not sealed yet, a recording's too: [Captures::held] counts a chunk only
+    /// once it is sealed, and one takes up to 1 MiB before that.
+    pub fn open_bytes(&self) -> Count<Byte, u64> {
+        let runs = self.tapes.iter().flat_map(|tape| &tape.runs);
+        Count::new(runs.map(Run::open_bytes).fold(0, u64::saturating_add))
     }
 
     /// The store the tapes are written to.
@@ -273,11 +308,11 @@ impl Tapes {
         Some((self.tape_run(run).expect("the recording's run is on a tape"), since))
     }
 
-    /// Whether `run`, still written, may get more: a file's run and one on no tape until they close, any other only
+    /// Whether `run`, still written, may get more: a file's run, one a caller fills and one on no tape until they close, any other only
     /// while it is recorded. Its writer stays open after the stop, until the project is saved or closed.
     pub fn grows(&self, run: RunId) -> bool {
         match self.run(run) {
-            Some((_, held)) if held.kind() != RunKind::File => self.recording.is_some() && self.current == Some(run),
+            Some((_, held)) if held.kind() != RunKind::File && !held.is_filled() => self.recording.is_some() && self.current == Some(run),
             _ => true,
         }
     }

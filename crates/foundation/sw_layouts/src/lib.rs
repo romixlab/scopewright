@@ -16,7 +16,7 @@ pub use layout::{
     Arrangement, Channel, FILE_MAX, FormatError, Layout, NamedRole, ROLES_MAX, SERIAL_MAX, Source, WIDGETS_MAX, Widget, readable,
 };
 pub use name::{LayoutName, NameError};
-pub use shelf::Shelf;
+pub use shelf::{EXTENSION, Shelf};
 
 use core::fmt;
 // The edge of the crate map that the docs name; the folders come from the caller.

@@ -24,6 +24,7 @@ sw_items = { workspace = true, features = ["std"] }
 sw_layouts = { workspace = true }
 sw_session_api = { workspace = true }
 sw_view_api = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]

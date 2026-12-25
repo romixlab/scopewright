@@ -40,6 +40,7 @@ sw_fake_device = { workspace = true }
 sw_ui_testkit = { workspace = true }
 # CallContext of the calls the tests make
 wire_weaver = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

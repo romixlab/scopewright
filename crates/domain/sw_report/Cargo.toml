@@ -1,0 +1,23 @@
+[package]
+name = "sw_report"
+description = "The parts of a bug report about the app: its versions, its log lines with home, user and host replaced, what an area holds"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# what an area holds
+sw_api_types = { workspace = true, features = ["std"] }
+# the format of a report and its parts
+ve_report = { workspace = true }
+
+[dev-dependencies]
+# the lists and texts of a widget, up to their limits
+ww_api = { workspace = true }
+
+[lints]
+workspace = true

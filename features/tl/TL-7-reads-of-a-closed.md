@@ -5,8 +5,8 @@ status: done
 summary: The reads of `capture` answer for every track of the open project, recorded now, saved or opened again, analyses' results too.
 code:
   - crates/domain/sw_capture/src/lanes.rs
-  - crates/domain/sw_commands/src/read/held.rs
-  - crates/domain/sw_commands/src/read/mod.rs
+  - crates/domain/sw_track_reads/src/held.rs
+  - crates/domain/sw_track_reads/src/lib.rs
   - crates/domain/sw_reader/src/source.rs
   - crates/domain/sw_reader/src/series.rs
   - crates/domain/sw_reader/src/steps.rs

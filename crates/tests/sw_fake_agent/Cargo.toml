@@ -35,6 +35,7 @@ tempfile = { workspace = true }
 # the program runs in a pseudo terminal, as in the tile
 ve_pty = { workspace = true }
 ve_terminal = { workspace = true }
+sw_session_host = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

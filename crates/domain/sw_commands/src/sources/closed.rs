@@ -3,7 +3,6 @@
 
 use super::{away, samples, streaming_under};
 use crate::hub::HubArea;
-use crate::lock::locked;
 use crate::process::Process;
 use futures_channel::oneshot;
 use std::collections::BTreeMap;
@@ -12,6 +11,7 @@ use sw_api_types::RoleOwned;
 use sw_devices::SOUND_KEY_PREFIX;
 use sw_devices_api::{DeviceState, Hub as _};
 use sw_session_api::{SourceInfoOwned, SourceTakesOwned};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::Error;
 use ww_si::Count;

@@ -6,7 +6,7 @@ summary: "`sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` an
 code:
   - crates/domain/sw_commands/src/view.rs
   - crates/domain/sw_commands/src/capture.rs
-  - crates/domain/sw_commands/src/read
+  - crates/domain/sw_track_reads/src
   - crates/domain/sw_commands/src/sources
 related: [DEC-1, PLAT-12]
 ---

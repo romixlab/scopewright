@@ -7,13 +7,16 @@
 //! text (AI-20). [Changes] keeps what changed, for the session's change feed (AI-10), and [View] is the shared view.
 //! The I2C transactions the session made are spans of a track per bus ([BusTracks], I2C-2). A saved project stores
 //! each tape as a user item, and the recipe of each derived track ([recipes]); [Tapes::extract] moves runs to a tape of
-//! their own as one entry.
+//! their own as one entry. [Tapes::make_tracks] adds a run of tracks a script or an agent fills (SCR-1).
 //! Comments and markers are user items too, put and changed by the actors as entries of the project track ([Editor]).
 
+mod added;
 mod buses;
 mod changes;
+mod clip;
 mod colour;
 mod compare;
+mod copy;
 mod describe;
 mod export;
 mod extent;
@@ -24,9 +27,12 @@ mod fixtures;
 mod item;
 mod items;
 mod layout;
+mod made;
+mod making;
 pub mod recipes;
 mod record;
 mod run;
+pub mod scripts;
 mod stored;
 mod tape;
 mod tape_error;
@@ -38,18 +44,22 @@ mod view;
 mod who;
 mod why;
 
+pub use added::AddedBy;
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
+pub use clip::Clip;
 pub use compare::{CompareFault, apart};
+pub use copy::{CopyWriter, TrackCopy};
 pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
 pub use items::{ArgumentError, Editor, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers};
 pub use layout::ProjectLayoutError;
+pub use made::{MadeError, MadePayload, MadeRun, MadeTrack, MadeTracks, NewMade, made_shape};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use tape::{RUNS_MAX, Tape};
-pub use tape_error::{TapeError, TrackError};
+pub use tape_error::{AddedFull, TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
 pub use view::{Cursor, Mover, PlayAsk, Pointer, View};
 pub use who::{Doer, WhoError, WhoTrack};

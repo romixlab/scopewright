@@ -46,24 +46,6 @@ pub fn remove(project: &Path) -> io::Result<()> {
     gone(own).and(gone(files))
 }
 
-/// Moves the project at `from` to `to`: its file and its folder of files, the file first. `to` must be free
-/// ([is_free]).
-///
-/// # Errors
-///
-/// The I/O error of a rename: one of the folder of files moves the file back.
-pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    std::fs::rename(from, to)?;
-    let files = files_dir(from);
-    if !files.try_exists()? {
-        return Ok(());
-    }
-    std::fs::rename(&files, files_dir(to)).inspect_err(|_| {
-        // the file goes back to the folder of files it came with
-        _ = std::fs::rename(to, from);
-    })
-}
-
 /// The bytes the project at `project` takes on disk: its file, or every file under its folder of pieces, and every
 /// file under its folder of files.
 pub fn bytes(project: &Path) -> u64 {
@@ -119,13 +101,9 @@ mod tests {
         std::fs::write(files_dir(&project).join("run.wwt"), [0; 5]).expect("stream file");
         assert_eq!(bytes(&project), 15, "the file and its folder");
 
-        let to = root.path().join("renamed.wwt");
-        rename(&project, &to).expect("renamed");
-        assert!(is_free(&project).expect("looked up"), "both moved");
-        assert_eq!(bytes(&to), 15, "with what they hold");
-        remove(&to).expect("removed");
-        assert!(is_free(&to).expect("looked up"), "both gone");
-        remove(&to).expect("what is gone is removed already");
+        remove(&project).expect("removed");
+        assert!(is_free(&project).expect("looked up"), "both gone");
+        remove(&project).expect("what is gone is removed already");
     }
 
     #[test]

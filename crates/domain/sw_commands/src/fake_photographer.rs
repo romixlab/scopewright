@@ -1,10 +1,10 @@
 //! An app that shows tiles without a window: it answers each picture with the one it was given, under the rules of the
 //! real one.
 
-use crate::lock::locked;
 use crate::{Develop, Framed, Photographer, TileSeen, Wanted};
 use std::sync::{Arc, Mutex};
 use sw_picture_api::{PictureError, PictureOwned};
+use sw_session_host::lock::locked;
 use wire_weaver::call::BoxFuture;
 
 /// The fake app.

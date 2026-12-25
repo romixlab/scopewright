@@ -23,7 +23,7 @@ pub struct DeviceOrigin {
 impl DeviceOrigin {
     /// Its rows of name and value, in the order a track's info shows them; those it does not know are left out, a
     /// value cut to fit the store's limit at a character's edge.
-    pub fn rows(&self) -> Vec<(String, String)> {
+    pub(crate) fn rows(&self) -> Vec<(String, String)> {
         let Self { product, serial, label, firmware, location, route } = self;
         let rows = [
             ("product", Some(product)),

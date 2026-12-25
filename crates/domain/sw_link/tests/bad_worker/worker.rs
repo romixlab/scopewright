@@ -8,7 +8,7 @@ use ww_si::units::Item;
 
 const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 
-/// Crashes on `crash`, hangs on `hang`, writes more than a message holds on `flood`; other items it gives back.
+/// Crashes on `crash`, hangs on `hang`, fills its memory on `fill`, writes more than a message holds on `flood`; other items it gives back.
 struct Bad;
 
 impl Decoder for Bad {
@@ -18,6 +18,12 @@ impl Decoder for Bad {
             b"hang" => loop {
                 std::thread::park();
             },
+            b"fill" => {
+                let mut all = Vec::new();
+                loop {
+                    all.push(std::hint::black_box(vec![1_u8; 1 << 20]));
+                }
+            }
             b"flood" => (0..=PUTS_MAX).for_each(|_| out.put("out", input.span, input.item)),
             item => out.put("out", input.span, item),
         }
@@ -42,6 +48,9 @@ static BAD: DecoderKind =
     DecoderKind::linked(About::linked(("bad", "Bad"), "Misbehaves as its items say.", (&INPUTS, &OUTPUTS)), no_params, make);
 
 fn main() -> ExitCode {
+    if sw_process::confine().and_then(|confined| confined.limit_memory(sw_link::MEMORY_MAX)).is_err() {
+        return ExitCode::FAILURE;
+    }
     match sw_link::serve(&[&BAD], &mut std::io::stdin().lock(), &mut std::io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_gone) => ExitCode::FAILURE,

@@ -2,7 +2,6 @@
 //! of its own; the same card goes on those it had (REC-19).
 
 use super::marks;
-use crate::lock::locked;
 use crate::process::Process;
 use eventfull_audio_in::{EndpointOwned, SourceOwned};
 use eventfull_audio_record::{RecordError, begun_by, endpoint_of_tracks};
@@ -10,6 +9,7 @@ use sw_api_types::RunId;
 use sw_capture::eventfull_store::Store;
 use sw_devices::SOUND_KEY_PREFIX;
 use sw_session_api::{TakeLayoutOwned, TakeOnto};
+use sw_session_host::lock::locked;
 use ww_si::Count;
 use ww_si::units::Item;
 

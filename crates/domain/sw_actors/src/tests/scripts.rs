@@ -116,7 +116,7 @@ fn the_next_agent_of_a_name_has_nothing_of_the_one_before() {
     let id = actors.join_named(own, (&joining, Tile::here(3)), at(1)).expect("it joins");
     let old = actors.join_script(SCRIPT, own, ("power", Trust::Every), at(1)).expect("the script joins");
     actors.leave(own);
-    assert_eq!(actors.scripts_left(), [old]);
+    assert_eq!(actors.scripts_to_end(), [old]);
     let spec = GrantSpecOwned {
         actor: id,
         device: DeviceMatchOwned::App,
@@ -297,4 +297,79 @@ fn a_scripts_own_grant_ends_when_its_agent_stops_or_leaves() {
         let read = Call { effects: Effects::READ, ..on("usb:a") };
         assert!(allowed(&actors.rule(&read, at(5))), "it may read; leaves: {leaves}");
     }
+}
+
+#[test]
+fn a_stopped_script_takes_back_what_it_did_and_no_more() {
+    for leaves in [false, true] {
+        let actors = bench();
+        pw0_is(&actors, "usb:a", 1);
+        script(&actors, AGENT, Trust::Every);
+        actors.cleans_up(SCRIPT, Some(cycle(SCRIPT).path));
+        assert!(held(&actors.rule(&on("usb:a"), at(2))), "while its agent is here it asks as before");
+        if leaves {
+            actors.leave(AGENT);
+        } else {
+            actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+        }
+        assert!(allowed(&actors.rule(&on("usb:a"), at(3))), "the call the app names; leaves: {leaves}");
+        let other = Call { path: "devices.pw0.plug.vbus_off", ..on("usb:a") };
+        assert_eq!(refusal(actors.rule(&other, at(3))), Refusal::Stopped, "another one; leaves: {leaves}");
+        let permanent = Call { effects: Effects::PERMANENT, ..on("usb:a") };
+        assert!(!allowed(&actors.rule(&permanent, at(3))), "no script makes a permanent change; leaves: {leaves}");
+        actors.cleans_up(SCRIPT, None);
+        assert_eq!(refusal(actors.rule(&on("usb:a"), at(3))), Refusal::Stopped, "it was answered; leaves: {leaves}");
+        actors.cleans_up(SCRIPT, Some(cycle(SCRIPT).path));
+        pw0_is(&actors, "usb:b", 2);
+        assert_eq!(refusal(actors.rule(&on("usb:b"), at(4))), Refusal::Stopped, "another device; leaves: {leaves}");
+    }
+}
+
+#[test]
+fn a_persons_script_that_is_stopped_takes_back_what_it_did_too() {
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Listed(Vec::new()));
+    assert!(actors.scripts_to_end().is_empty(), "it runs");
+    actors.stop(Connection::LOCAL, None).expect("stopped");
+    assert_eq!(actors.scripts_to_end().len(), 1, "the switch for all stops it");
+    assert_eq!(refusal(actors.rule(&cycle(SCRIPT), at(2))), Refusal::Stopped);
+    actors.cleans_up(SCRIPT, Some(cycle(SCRIPT).path));
+    assert!(allowed(&actors.rule(&cycle(SCRIPT), at(2))), "without a question");
+}
+
+#[test]
+fn a_script_that_starts_as_its_agent_is_stopped_is_to_end() {
+    let actors = bench();
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    script(&actors, AGENT, Trust::Every);
+    assert_eq!(actors.scripts_to_end().len(), 1, "the stop came first, and holds for it too");
+}
+
+#[test]
+fn an_agent_never_takes_back_as_a_script_does() {
+    let actors = bench();
+    actors.cleans_up(AGENT, Some(cycle(AGENT).path));
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    assert_eq!(refusal(actors.rule(&cycle(AGENT), at(2))), Refusal::Stopped);
+}
+
+#[test]
+fn an_ended_run_keeps_its_name() {
+    let actors = bench();
+    let id = actors
+        .join_script(SCRIPT, Connection::LOCAL, ("power", Trust::Every), at(1))
+        .expect("the script joins");
+    let name = actors.get(id).expect("it is here").name.as_str().to_owned();
+    actors.leave(SCRIPT);
+    assert!(actors.list().iter().all(|actor| actor.id != id), "it is no more among those present");
+    assert_eq!(actors.name_of(id), Some(name), "its acts still have a name");
+    assert_eq!(actors.name_of(sw_api_types::ActorId(0)), None, "nobody has this id");
+}
+
+#[test]
+fn an_ended_run_has_no_rights_left() {
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    actors.leave(SCRIPT);
+    assert!(!allowed(&actors.rule(&cycle(SCRIPT), at(2))), "its name is kept, its trust is not");
 }

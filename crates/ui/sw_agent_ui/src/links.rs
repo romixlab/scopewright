@@ -73,7 +73,8 @@ fn what(target: &TargetOwned) -> String {
         TargetOwned::Track(_) => "A whole lane".to_owned(),
         TargetOwned::Stretch { .. } => "A stretch of a lane".to_owned(),
         TargetOwned::Entry(_) => "A mark or a comment".to_owned(),
-        TargetOwned::Lasso(_) => "What a lasso was drawn around".to_owned(),
+        TargetOwned::Area { .. } => "What the person drew around".to_owned(),
+        TargetOwned::Shape(_) => "A shape on the timeline".to_owned(),
         TargetOwned::Source(source) => from(source.path.as_str(), source.role.0.as_str()),
         _ => "A target of a newer version".to_owned(),
     }

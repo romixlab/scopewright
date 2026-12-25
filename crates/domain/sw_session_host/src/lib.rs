@@ -1,10 +1,32 @@
-//! The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each
-//! store fills.
+//! The process side of the open sessions: their clock and background work, which are open and bound to whom, which
+//! records each stream, how fast each store fills.
 //!
+//! A process gives its [Clock] and its [Tasks]: [SystemClock] and [Threads] in the app, others in a test.
 //! [sessions::Sessions] keeps the sessions open in the process and the session each connection acts on;
 //! [recorders::Recorders] says which session records each device stream; [fill::Fill] forecasts when a session's
-//! store in RAM reaches its limit. `sw_commands` builds each area of the command API on these.
+//! store in RAM reaches its limit. [calls] refuses a bad call and [latest] streams a value whose last state counts.
+//! `sw_commands` builds each area of the command API on these.
 
+pub mod calls;
+#[cfg(not(target_arch = "wasm32"))]
+mod clock;
+#[cfg(target_arch = "wasm32")]
+mod clock_web;
 pub mod fill;
+#[cfg(feature = "test-support")]
+mod held_tasks;
+pub mod host;
+pub mod latest;
+pub mod lock;
 pub mod recorders;
 pub mod sessions;
+mod tasks;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use clock::SystemClock;
+#[cfg(target_arch = "wasm32")]
+pub use clock_web::SystemClock;
+#[cfg(feature = "test-support")]
+pub use held_tasks::HeldTasks;
+pub use host::{Clock, Tasks};
+pub use tasks::Threads;

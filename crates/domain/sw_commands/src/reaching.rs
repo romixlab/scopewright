@@ -1,15 +1,15 @@
 //! The commands that reach past the caller's own project, which ask the person whatever the policy allows, and the
 //! projects a caller sees.
 
-use crate::calls::connection;
 use crate::gate::{BindingKey, Leave};
 use crate::held::SESSION_MOVED;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::SessionId;
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::{Error, ErrorKind};

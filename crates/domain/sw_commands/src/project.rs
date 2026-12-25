@@ -11,7 +11,8 @@
 //!
 //! A person's path is used as given. An agent's or a tool's is resolved by [sw_actors::confine] (AI-9): relative to
 //! the projects folder, an open anywhere the user can read while the setting `agents.read_anywhere` is on, a save as
-//! inside the folder unless `agents.write_anywhere` is on. Without `agents.read_anywhere`, a project that refers to a
+//! inside the folder unless `agents.write_anywhere` is on. What it writes is a file of the command's format, and no part
+//! of its path begins with a dot. Without `agents.read_anywhere`, a project that refers to a
 //! project outside the folder does not open for an agent either. The untitled folder, which holds the unsaved data
 //! of other sessions, stays out of an agent's reach whatever the settings. A save writes the file the project was
 //! opened from or last saved to; a project opened back from the untitled folder stays untitled. A path without an extension gets [EXTENSION], unless it already names something there: an untitled
@@ -20,8 +21,6 @@
 //! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
-use crate::calls::{cut, invalid, wrong_state};
-use crate::lock::locked;
 use crate::marks;
 use crate::memory;
 use crate::state::Session;
@@ -36,6 +35,8 @@ use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
+use sw_session_host::calls::{cut, invalid, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
@@ -270,27 +271,36 @@ impl Project {
 /// The file `path` names for the caller of `cx` to `access`, a project file in `folders`: see the module.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn file_for(folders: &Folders, actors: &Actors, by: (&wire_weaver::CallContext, Access), path: &str) -> Reply<PathBuf> {
-    file_named(folders, actors, by, (path, EXTENSION))
+    file_named(folders, actors, by, Named { path, extension: EXTENSION, arg: 0 })
+}
+
+/// A file a command names.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct Named<'a> {
+    pub path: &'a str,
+    /// The extension of what the command reads or writes.
+    pub extension: &'a str,
+    /// The argument that holds the path, from 0.
+    pub arg: u8,
 }
 
 /// The file `path` names for the caller of `cx` to `access`, a relative one in the projects folder of `folders`; one
-/// that names no file there and has no extension takes `extension`.
+/// that names no file there and has no extension takes `extension`. Who is no person writes a file of that extension
+/// alone ([sw_actors::confine_file]).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn file_named(
     folders: &Folders,
     actors: &Actors,
     (cx, access): (&wire_weaver::CallContext, Access),
-    (path, extension): (&str, &str),
+    Named { path, extension, arg }: Named<'_>,
 ) -> Reply<PathBuf> {
-    let caller = crate::calls::connection(cx);
+    let caller = sw_session_host::calls::connection(cx);
     let me = actors.me(caller).map_err(|e| Error::denied(e.to_string()))?;
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
-    let refused = |refused: sw_actors::PathRefused| {
-        marks::path_refused(&refused);
-        CallError::Api(SessionError::PathRefused)
-    };
-    let confined = |path: &str| sw_actors::confine(me.kind, (actors.reach_of(caller), access), &folder, path).map_err(refused);
+    let refused = |why| not_named(&why, arg);
+    let reach = (actors.reach_of(caller), access);
+    let confined = |path: &str| sw_actors::confine_file(me.kind, reach, &folder, (path, extension)).map_err(refused);
     // Confined before the disk is looked at: a path refused says nothing about what lies there.
     let mut file = confined(path)?;
     if file.extension().is_none() && !file.exists() {
@@ -303,11 +313,22 @@ pub(crate) fn file_named(
     Ok(file)
 }
 
+/// The answer to a path in argument `arg` that was refused, with the reason where its name is at fault.
+#[cfg(not(target_arch = "wasm32"))]
+fn not_named(refused: &sw_actors::PathRefused, arg: u8) -> CallError<SessionError> {
+    marks::path_refused(refused);
+    if refused.is_name() {
+        invalid(arg, &refused.to_string())
+    } else {
+        CallError::Api(SessionError::PathRefused)
+    }
+}
+
 /// The folder the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder
 /// for an agent or a tool that does not read anywhere, none for anyone else.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
-    let me_on = crate::calls::connection(cx);
+    let me_on = sw_session_host::calls::connection(cx);
     let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
     let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach_of(me_on).read_anywhere;
     Ok(confined.then(|| folders.projects()))
@@ -413,10 +434,7 @@ pub(crate) enum After {
 /// comments and markers as they come, so those not saved are taken back in its file.
 pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
     let mut project = locked(&session.project);
-    no_save_runs(session)?;
-    if !discard {
-        unsaved_refused(session, project.as_ref())?;
-    }
+    closable(session, project.as_ref(), discard)?;
     let captures = match after {
         After::Untitled => Some(fresh(session)?),
         After::Ended => None,
@@ -433,8 +451,14 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     Ok(())
 }
 
-/// Refuses a close while a save of `session` runs, to its project or to a page's file.
-fn no_save_runs(session: &Session) -> Reply<()> {
+/// Refuses a close of the project of `session` as [close] does.
+pub(crate) fn may_close(session: &Session, discard: bool) -> Reply<()> {
+    closable(session, locked(&session.project).as_ref(), discard)
+}
+
+/// Refuses a close of `project` while a save of it runs, to its file or to a page's, or while it has unsaved changes,
+/// unless `discard`.
+fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Reply<()> {
     #[cfg(not(target_arch = "wasm32"))]
     if crate::saving::runs(session) {
         return Err(crate::saving::busy());
@@ -442,7 +466,7 @@ fn no_save_runs(session: &Session) -> Reply<()> {
     if session.page_saving.load(Ordering::Acquire) {
         return Err(crate::page_files::busy());
     }
-    Ok(())
+    if discard { Ok(()) } else { unsaved_refused(session, project) }
 }
 
 /// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save, its
@@ -516,7 +540,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 fn unsaved_refused(session: &Session, project: Option<&Project>) -> Reply<()> {
     let tapes = session.tapes();
     let changed = project.map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
-    if changed { Err(unsaved()) } else { Ok(()) }
+    if changed || session.has_typed() { Err(unsaved()) } else { Ok(()) }
 }
 
 /// The refusal of a session with changes not saved.
@@ -568,6 +592,6 @@ pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
             let max = u32::try_from(max).expect("TAPES_MAX fits a u32");
             CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
         }
-        other => crate::calls::tape_error(other),
+        other => sw_session_host::calls::tape_error(other),
     }
 }

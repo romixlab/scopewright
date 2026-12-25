@@ -18,6 +18,8 @@ of this PC reaches (`sw_settings/src/agents.rs`); one on another PC, and its scr
   layout to import. Off, it reads only inside the app's folders.
 - `agents.write_anywhere`, off by default: a save as and an export stay inside the app's folders. An absolute
   path, a `..` or a link out of the folder, also one that leads nowhere, is refused. On, it writes anywhere.
+- A project, an export, a layout or a picture that an agent or a script writes has the extension of its format, and no
+  part of its path begins with a dot, whatever the settings (`sw_actors/src/paths.rs`).
 - The section is used whole or not at all: one that a project file sets, or with a key this version does not know,
   is held, and an agent then reads and writes only inside the app's folders.
 - Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder.

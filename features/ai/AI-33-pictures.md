@@ -17,8 +17,8 @@ tests:
   - crates/product/scopewright/tests/it/lasso.rs
 ---
 
-- `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or a
-  lasso (AI-34), `picture.window` the whole window, `picture.private_tile` a tile the agent may not see by itself.
+- `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or an
+  area the person drew (AI-34, PLAT-79), `picture.window` the whole window, `picture.private_tile` a tile the agent may not see by itself.
 - The picture is a frame the app drew, read back from the GPU, never the desktop. A scale of 1 to 100 % makes it smaller.
 - With it comes text: each widget's kind, name, value and rectangle; each timeline's range and cursor; each lane's track,
   items and lowest and highest values. A list cut at its limit says how many are left out.

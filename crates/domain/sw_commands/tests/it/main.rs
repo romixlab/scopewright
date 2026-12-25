@@ -4,6 +4,7 @@
 mod adc;
 mod agents;
 mod analyses;
+mod analyses_added;
 mod asked;
 mod asking;
 mod big;
@@ -32,6 +33,7 @@ mod lanes;
 mod layouts;
 mod leaving;
 mod library;
+mod made;
 mod marks;
 mod memory;
 mod moved;
@@ -51,9 +53,15 @@ mod reconnect;
 mod record;
 mod recover;
 mod rename;
+mod reports;
 mod resume;
 mod samples;
+mod save_span;
 mod saving;
+mod script_decoders;
+mod script_ends;
+mod scripted;
+mod scripts;
 mod session;
 mod sessions;
 mod similar;
@@ -71,6 +79,7 @@ mod tree;
 mod uart;
 mod updates;
 mod view;
+mod wait_item;
 mod windows;
 mod ww_hub;
 mod xy;
@@ -81,9 +90,10 @@ use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TapeRun, TimeRange};
-use sw_commands::{Clock, Commands, Limits, Served, Tasks, Tick};
+use sw_commands::{Commands, Limits, Served, Tick};
 use sw_fake_device::{FakePortwright, THRESHOLD_MAX, vbus_cycle_args, vbus_cycle_path};
 use sw_session_api::{JobId, JobStateOwned, Jobs as _, OpenedFile, Session as _, Tapes as _};
+use sw_session_host::{Clock, Tasks};
 use tokio::time::Instant;
 use wire_weaver::by_path::{PathOp, encode};
 use wire_weaver::call::{BoxFuture, Error};
@@ -215,7 +225,8 @@ impl Bench {
 
     /// [Self::made] on a clock whose session time 0 is `wall_zero` in UTC.
     fn made_at(wall_zero: Tick, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
-        let root = tempfile::tempdir().expect("a scratch folder");
+        // no dot in front: an agent writes under no hidden folder
+        let root = tempfile::Builder::new().prefix("bench").tempdir().expect("a scratch folder");
         Self::made_on(root, wall_zero, make)
     }
 

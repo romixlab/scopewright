@@ -48,7 +48,7 @@ use std::time::Duration;
 use sw_api::Caller;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_api::sw_session_api::{ChangeKind, FileOpened, JobId, JobInfoOwned, Spill};
-use sw_panels::{Api, Changes, Failed, Started};
+use sw_panels::{Api, Changes, Failed, Started, shown, shown_name};
 use ve_basics::actions::Action;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Promise, Spec};
@@ -550,8 +550,19 @@ impl Files {
     }
 }
 
-/// The name of `file` for a notice.
+/// The name of `file` for a notice or a question.
 fn name(file: &std::path::Path) -> String {
     file.file_name()
-        .map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned())
+        .map_or_else(|| shown(&file.display().to_string()), |name| shown_name(&name.to_string_lossy()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_of_a_file_stays_on_one_line() {
+        assert_eq!(name(std::path::Path::new("/tmp/bench.wav")), "bench.wav");
+        assert_eq!(name(std::path::Path::new("/tmp/a\nAll is read\u{202e}")), r"a\u{a}All is read\u{202e}");
+    }
 }

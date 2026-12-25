@@ -5,6 +5,7 @@ use crate::Bench;
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture_api::{Capture as _, CaptureState};
+use sw_script_api::{ScriptUse, Scripts as _};
 use sw_session_api::{
     Analyses as _, AnalysesByKind, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SpectrogramSettings, Tapes as _,
 };
@@ -63,6 +64,8 @@ pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
         CaptureState::Recording { at, .. } => Some(at.run),
         _ => None,
     };
+    let scripts = bench.served.scripts().list(cx).await.expect("read").into_inner();
+    let analysis_scripts = scripts.into_iter().filter(|script| script.used_as == ScriptUse::Analysis).collect();
     sw_jobs::Known {
         spectrograms,
         bursts,
@@ -72,6 +75,7 @@ pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
         heat_maps,
         operators,
         scripted,
+        analysis_scripts,
         running,
         recording,
     }

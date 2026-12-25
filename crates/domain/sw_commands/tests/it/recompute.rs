@@ -18,12 +18,12 @@ use sw_api_types::{SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{EventsTrack, Tick, TrackHints};
 use sw_capture_api::Capture as _;
-use sw_commands::Tasks;
 use sw_jobs::recompute::Off;
 use sw_session_api::{
     Analyses as _, AnalysisOfferOwned, BurstsSettings, JobStateOwned, Jobs as _, Operator, OperatorInfoOwned, OperatorSettingsOwned,
     RateInfoOwned, RateSettingsOwned, ResultLane, Session as _,
 };
+use sw_session_host::Tasks;
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::{Index, Nanos};

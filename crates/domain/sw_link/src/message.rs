@@ -12,8 +12,8 @@ pub const PARAMS_MAX: usize = 4_096;
 pub const ITEM_MAX: usize = 65_536;
 /// Most work of one request.
 pub const BATCH_MAX: usize = 256;
-/// Most items a decoder may write for one request.
-pub const PUTS_MAX: usize = 4_096;
+/// Most items a decoder may write for one request; a script puts at most 10,000 for one item of its input.
+pub const PUTS_MAX: usize = 65_536;
 /// Longest reason of a refusal, in bytes.
 pub const REASON_MAX: usize = 256;
 

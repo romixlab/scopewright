@@ -1,9 +1,10 @@
 //! A host without an app, for the tests of a language and of what is built on it.
 
-use crate::analysis::{Edge, Samples, Stats};
-use crate::host::{Args, Call, Go, Host, HostError, StreamId};
+use crate::analysis::{Edge, Samples, Spend, Stats};
+use crate::host::{Args, Call, Go, Host, HostError, Next, StreamId};
 use crate::limits::Steps;
 use crate::lock::locked;
+use crate::names::Names;
 use crate::table::Table;
 use crate::value::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -44,6 +45,7 @@ struct Seen {
 #[derive(Debug)]
 pub struct FakeHost {
     table: Arc<Table>,
+    names: Arc<Names>,
     seen: Mutex<Seen>,
 }
 
@@ -57,7 +59,11 @@ impl FakeHost {
     /// A host with the commands of `table`.
     #[must_use]
     pub fn new(table: Table) -> Self {
-        Self { table: Arc::new(table), seen: Mutex::default() }
+        Self {
+            names: Arc::new(Names::of(&table)),
+            table: Arc::new(table),
+            seen: Mutex::default(),
+        }
     }
 
     /// Answers the next call of `path` with `answer`; one without an answer gets [Value::Unit].
@@ -101,8 +107,8 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
-    fn table(&self) -> &Arc<Table> {
-        &self.table
+    fn names(&self) -> Arc<Names> {
+        self.names.clone()
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {
@@ -122,8 +128,9 @@ impl Host for FakeHost {
         Ok(id)
     }
 
-    fn next(&self, stream: StreamId, _until: Option<SessionTime>) -> Result<Option<Value>, HostError> {
-        Ok(locked(&self.seen).streams.get_mut(&stream).and_then(VecDeque::pop_front))
+    fn next(&self, stream: StreamId, _until: Option<SessionTime>) -> Result<Next, HostError> {
+        let item = locked(&self.seen).streams.get_mut(&stream).and_then(VecDeque::pop_front);
+        Ok(item.map_or(Next::Ended, Next::Item))
     }
 
     fn close(&self, stream: StreamId) {
@@ -174,6 +181,11 @@ pub struct FakeSamples {
 }
 
 impl FakeSamples {
+    /// Counts a look at each sample.
+    fn pay(&self, spend: Spend<'_>) -> bool {
+        spend(Steps::new(self.samples.len() as u64))
+    }
+
     fn within(&self, from: SessionTime, to: SessionTime) -> impl Iterator<Item = (SessionTime, f64)> {
         self.samples.iter().copied().filter(move |(at, _)| (from.raw()..to.raw()).contains(&at.raw()))
     }
@@ -188,7 +200,10 @@ impl Samples for FakeSamples {
         &self.unit
     }
 
-    fn stats(&self, from: SessionTime, to: SessionTime) -> Option<Stats> {
+    fn stats(&self, from: SessionTime, to: SessionTime, spend: Spend<'_>) -> Option<Stats> {
+        if !self.pay(spend) {
+            return None;
+        }
         let values: Vec<f64> = self.within(from, to).map(|(_, value)| value).collect();
         let count = u32::try_from(values.len()).ok().filter(|count| *count > 0)?;
         Some(Stats {
@@ -199,7 +214,10 @@ impl Samples for FakeSamples {
         })
     }
 
-    fn edges(&self, from: SessionTime, to: SessionTime, level: f64, max: usize) -> Vec<Edge> {
+    fn edges(&self, (from, to): (SessionTime, SessionTime), level: f64, max: usize, spend: Spend<'_>) -> Vec<Edge> {
+        if !self.pay(spend) {
+            return Vec::new();
+        }
         let samples: Vec<_> = self.within(from, to).collect();
         let crossing = |pair: &[(SessionTime, f64)]| match pair {
             [(_, before), (at, after)] if (*before < level) != (*after < level) => Some(Edge { at: *at, rising: *after >= level }),
