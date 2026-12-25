@@ -354,6 +354,27 @@ fn the_card_shows_the_picture_and_the_context_and_brings_the_tile_to_the_front()
 }
 
 #[test]
+fn a_card_that_moved_to_another_window_loads_its_picture_there() {
+    let (bench, id) = commented();
+    let mut h = bench.card(id, Stand::Open);
+    h.get_by_label("Picture of I2C1");
+    let other = egui::Context::default();
+    ve_theme::setup(&other);
+    // whether a frame of the other window loads the picture, two pixels wide
+    let mut loads = || {
+        let card = &mut h.state_mut().card;
+        let mut drawn = other.run_ui(egui::RawInput::default(), |ui| {
+            card.show(ui, |_| Stand::Open);
+        });
+        let is_loaded = drawn.textures_delta.set.values().flatten().any(|delta| delta.image.size() == [2, 1]);
+        drawn.textures_delta.clear();
+        is_loaded
+    };
+    assert!(loads(), "the other window has no picture of the first");
+    assert!(!loads(), "it is loaded once");
+}
+
+#[test]
 fn a_closed_tile_is_offered_again() {
     let (bench, id) = commented();
     let mut h = bench.card(id, Stand::Closed);

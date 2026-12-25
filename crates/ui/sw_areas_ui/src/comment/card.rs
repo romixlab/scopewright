@@ -4,7 +4,7 @@
 //! The texts are what the app showed, whoever wrote them, and a project may come from anywhere: they are drawn as plain
 //! text, without the characters that are not seen or turn the text around.
 
-use egui::{ColorImage, CursorIcon, Image, Label, RichText, ScrollArea, Sense, TextureHandle, TextureOptions, Ui, Vec2, vec2};
+use egui::{ColorImage, Context, CursorIcon, Image, Label, RichText, ScrollArea, Sense, TextureHandle, TextureOptions, Ui, Vec2, vec2};
 use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_api_types::{EntryRef, SessionId, is_hidden};
 use sw_commands::{AreaPixels, AreaShown, Commands};
@@ -57,8 +57,9 @@ struct Shown {
     tile: String,
     context: String,
     pixels: Option<AreaPixels>,
-    /// The picture on the graphics card, from its first frame on.
-    texture: Option<TextureHandle>,
+    /// The picture on the graphics card, from its first frame on, and the context of the windows it is loaded in:
+    /// another one, as after the timeline moved to another window, does not know it.
+    texture: Option<(Context, TextureHandle)>,
 }
 
 /// The part of a thread's card that shows what its comment is about. It reads that once, off the frame.
@@ -156,9 +157,11 @@ impl Shown {
             ui.muted_label("Its picture cannot be read");
             return None;
         };
-        let texture = self.texture.get_or_insert_with(|| {
+        self.texture.take_if(|(loaded_in, _)| loaded_in != ui.ctx());
+        let (_, texture) = self.texture.get_or_insert_with(|| {
             let image = ColorImage::from_rgb(pixels.size, &pixels.rgb);
-            ui.ctx().load_texture("area.comment", image, TextureOptions::LINEAR)
+            let texture = ui.ctx().load_texture("area.comment", image, TextureOptions::LINEAR);
+            (ui.ctx().clone(), texture)
         });
         let size = small(texture.size_vec2(), ui.available_width());
         let is_open = *stand == Stand::Open;
