@@ -3,10 +3,10 @@
 
 use super::{ExportsApart, PROGRAM, install};
 use crate::Bench;
-use eventfull_module_host::{Grants, PersonsAct, Relay, Standing};
+use eventfull_module_host::{Confinement, Grants, OpenPart, PersonsAct, Relay, Standing, stays_open};
 use eventfull_reader_module::api::ReaderModuleDyn;
 use eventfull_step_module::api::{InputColumnOwned, InputOwned, RequestOwned, StepModuleDyn};
-use eventfull_step_module::tables::{CellsOwned, ColumnOwned, KindOwned, Role, Stored, ValuesOwned};
+use eventfull_step_module::tables::{CellsOwned, ColumnOwned, JobErrorOwned, KindOwned, Role, Stored, ValuesOwned};
 use eventfull_table_testkit::{read_all, run_step};
 use std::fmt::Display;
 use std::path::PathBuf;
@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sw_export_programs::{ProgramRow, StartedBy, Stopping, Work};
 use sw_modules::{ReaderModule, StepModule};
 use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_si::Bytes;
 
 const STEPS_PROGRAM: &str = env!("CARGO_BIN_EXE_sw_test_steps");
 const READERS_PROGRAM: &str = env!("CARGO_BIN_EXE_sw_test_readers");
@@ -86,6 +88,14 @@ fn why<M: ?Sized, E: Display>(started: Result<Box<M>, E>) -> String {
     }
 }
 
+/// What a call says that the program did not answer.
+fn unanswered(error: CallError<JobErrorOwned>) -> String {
+    match error.into_api() {
+        Ok(answer) => panic!("the program answered: {answer:?}"),
+        Err(error) => error.to_string(),
+    }
+}
+
 /// The request of the step `id` for a table of three counts.
 fn request(id: &str) -> RequestOwned {
     let column = ColumnOwned {
@@ -153,7 +163,8 @@ async fn a_stop_ends_the_wait_for_a_program() {
         .expect("it starts");
     is_stopped.store(true, Ordering::Release);
     let refused = started.check(&CallContext::local(), request("stuck")).await.expect_err("it never answers");
-    assert!(refused.to_string().contains("stopped"), "{refused}");
+    let refused = unanswered(refused);
+    assert!(refused.contains("stopped"), "{refused}");
 
     let refused = why(module.start_for(StartedBy::Other, Arc::new(|| true)));
     assert!(refused.contains("stopped"), "nor does one start for what is to stop: {refused}");
@@ -164,7 +175,7 @@ async fn a_program_that_ends_is_told_by_name_with_its_last_words() {
     let (_bench, _, module) = allowed_steps();
     let started = module.start().expect("it starts");
     let failed = started.check(&CallContext::local(), request("crash")).await.expect_err("it ended");
-    let told = failed.to_string();
+    let told = unanswered(failed);
     assert!(told.starts_with("Program \"Test steps\": "), "{told}");
     assert!(told.contains("the last word of the step"), "{told}");
 }
@@ -200,10 +211,13 @@ async fn a_program_with_the_network_is_marked() {
     for network in [false, true] {
         let (bench, _) = installed();
         allow(&bench, STEPS, Grants { network, ..GRANTS });
-        assert!(steps(&bench).expect("in use").has_network || !network);
-        if eventfull_module_host::closes_files() {
-            assert_eq!(steps(&bench).expect("in use").has_network, network, "this system closes the network");
-        }
+        let (file, _) = row(&bench, STEPS).module.expect("its files read");
+        // a system may leave some way open whatever is granted: the mark says so then
+        let open = stays_open(&Confinement::of(&file, &Grants { network, ..GRANTS }, PathBuf::new(), Bytes::new(0)));
+        let is_way_out = |part: &OpenPart| matches!(part, OpenPart::Tcp | OpenPart::Udp | OpenPart::OtherNetwork);
+        let has_network = steps(&bench).expect("in use").has_network;
+        assert_eq!(has_network, open.iter().any(is_way_out));
+        assert!(has_network || !network, "one that was granted it is marked on every system");
     }
 }
 
