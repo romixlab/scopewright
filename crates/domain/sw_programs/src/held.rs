@@ -171,6 +171,24 @@ fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
     offers.filter_map(|(_, offers)| offers.as_ref().ok()).map(usable).collect()
 }
 
+/// Takes those of `candidates` out of the exports that their side does not refuse and `judged` does, each its row with why
+/// their side refuses it, and marks them in `is_left_out`. Whether there was one.
+fn leave_out<'a>(
+    candidates: &mut [Candidate],
+    is_left_out: &mut [bool],
+    judged: impl Iterator<Item = (&'a ProgramRow, &'a Option<String>)>,
+) -> bool {
+    let mut is_any = false;
+    for ((candidate, is_left_out), (row, refused)) in candidates.iter_mut().zip(is_left_out).zip(judged) {
+        if let (Ok(_), None, Some(why)) = (&candidate.module, refused, &row.refusal) {
+            candidate.module = Err(why.clone());
+            *is_left_out = true;
+            is_any = true;
+        }
+    }
+    is_any
+}
+
 /// The one look or change that runs; the next may start once it is dropped.
 struct Busy(Arc<Programs>);
 
@@ -300,17 +318,25 @@ impl Programs {
         };
         let taken = found.iter().zip(&theirs).filter(|(_, is_theirs)| **is_theirs);
         let mut candidates: Vec<Candidate> = taken.map(|(one, _)| candidate(one)).collect();
-        let mut refusals = side.refusals(&candidates, &launch).into_iter();
-        let refused: Vec<Option<String>> =
-            theirs.iter().map(|is_theirs| if *is_theirs { refusals.next().flatten() } else { None }).collect();
-        let rows = rows(found, agreed, &own, &refused);
-        // what a program of another contract stands in the way of, their side can't know
-        let judged = rows.iter().zip(&refused).zip(&theirs).filter(|(_, is_theirs)| **is_theirs);
-        for (candidate, ((row, refused), _)) in candidates.iter_mut().zip(judged) {
-            if let (Ok(_), None, Some(why)) = (&candidate.module, refused, &row.refusal) {
-                candidate.module = Err(why.clone());
+        // those that a program of another contract stands in the way of, which their side can't know
+        let mut is_left_out = vec![false; candidates.len()];
+        let rows = loop {
+            let refusals = side.refusals(&candidates, &launch);
+            let mut refusals = refusals.into_iter().zip(&is_left_out).map(|(why, is_left_out)| why.filter(|_| !is_left_out));
+            let refused: Vec<Option<String>> =
+                theirs.iter().map(|is_theirs| if *is_theirs { refusals.next().flatten() } else { None }).collect();
+            let rows = rows(found, agreed, &own, &refused);
+            let judged = rows
+                .iter()
+                .zip(&refused)
+                .zip(&theirs)
+                .filter(|(_, is_theirs)| **is_theirs)
+                .map(|(judged, _)| judged);
+            // one left out takes no id and no setting from the others: judged again, each time with one less at least
+            if !leave_out(&mut candidates, &mut is_left_out, judged) {
+                break rows;
             }
-        }
+        };
         let is_changed = side.take(candidates, &launch);
         (rows, is_changed)
     }
