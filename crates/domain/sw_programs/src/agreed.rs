@@ -79,7 +79,11 @@ impl Agreed {
 }
 
 fn asks_for_device(file: &ModuleFile) -> bool {
-    file.shape.needs.permissions.iter().any(|asked| matches!(asked.kind, PermissionKindOwned::Device(_)))
+    file.shape
+        .needs
+        .permissions
+        .iter()
+        .any(|asked| matches!(asked.kind, PermissionKindOwned::Device(_)))
 }
 
 /// Notes in `list`, where the person just allowed `file`, that they did for `works`.

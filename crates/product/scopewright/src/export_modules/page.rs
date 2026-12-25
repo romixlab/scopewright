@@ -1,13 +1,13 @@
-//! The list of export programs, each with how it stands and what it may do.
+//! The list of module programs, each with what it does, how it stands and what it may do.
 
-use super::ask::{Answer, Asking, asked, tip};
+use super::ask::{Answer, Asking, asked, does, gets, lies, tip};
 use core::time::Duration;
 use eventfull_module_api::PermissionKindOwned;
-use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Place, Standing};
+use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Standing};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_across::Across;
 use sw_commands::Commands;
-use sw_export_programs::{ExportProgramRow, ExportPrograms};
+use sw_export_programs::{ProgramList, ProgramRow, Work};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Time between two looks at whether the programs are read.
@@ -35,9 +35,9 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
     };
     let asked = ctx.data_mut(|data| data.get_temp_mut_or_default::<Asked>(egui::Id::new("scopewright::export_modules")).clone());
     let mut asking_now = asked.lock().unwrap_or_else(PoisonError::into_inner);
-    let shown = commands.export_modules().programs();
+    let shown = commands.module_programs().programs();
     // A question is about these very files: other ones there now are asked about anew.
-    let is_there = |asking: &Asking| shown.programs.iter().any(|row| row.module.as_ref().is_ok_and(|(file, _)| file == asking.file()));
+    let is_there = |asking: &Asking| shown.programs.iter().any(|row| asking.is_about(row));
     asking_now.take_if(|asking| !is_there(asking));
     if shown.is_looking {
         ctx.request_repaint_after(LOOK_EVERY);
@@ -46,11 +46,10 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
     let mut act = head(ui, off);
     told(ui, &shown);
     for (at, row) in shown.programs.iter().enumerate() {
-        ui.push_id(("export-program", at), |ui| {
+        ui.push_id(("module-program", at), |ui| {
             ui.separator();
             act = program(ui, row).or(act.take());
-            let is_asked = |asking: &&mut Asking| row.module.as_ref().is_ok_and(|(file, _)| file == asking.file());
-            let answer = asking_now.as_mut().filter(is_asked).and_then(|asking| asking.ui(ui));
+            let answer = asking_now.as_mut().filter(|asking| asking.is_about(row)).and_then(|asking| asking.ui(ui));
             match answer {
                 Some(Answer::Allow) => {
                     if let Some(asking) = asking_now.take() {
@@ -64,20 +63,20 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
         });
     }
     match act {
-        Some(Act::Look) => commands.export_modules().look_again(),
+        Some(Act::Look) => commands.module_programs().look_again(),
         Some(Act::Ask(asking)) => *asking_now = Some(asking),
-        Some(Act::TakeBack(module, grant)) => commands.export_modules().take_back(module, grant),
-        Some(Act::Forget(module)) => commands.export_modules().forget(module),
+        Some(Act::TakeBack(module, grant)) => commands.module_programs().take_back(module, grant),
+        Some(Act::Forget(module)) => commands.module_programs().forget(module),
         None => return,
     }
     Across::of(ctx).wake_all();
 }
 
 /// What there is to say of `shown` above the list: its notice, and why the list is empty.
-fn told(ui: &mut egui::Ui, shown: &ExportPrograms) {
+fn told(ui: &mut egui::Ui, shown: &ProgramList) {
     if let Some(notice) = &shown.notice {
         ui.horizontal_wrapped(|ui| {
-            ui.badge("Notice", Tone::Warn, "Something about the export programs needs you");
+            ui.badge("Notice", Tone::Warn, "Something about the module programs needs you");
             ui.label(notice);
         });
     }
@@ -85,29 +84,29 @@ fn told(ui: &mut egui::Ui, shown: &ExportPrograms) {
         ui.muted_label(if shown.is_looking {
             LOOKING
         } else {
-            "No export programs are installed."
+            "No module programs are installed."
         });
     }
 }
 
 /// Allows what the person answered with a click on the question's button: the one place that says they did.
 fn allow(commands: &Commands, asking: Asking) {
-    let (file, grants) = asking.answered();
-    commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);
+    let (file, grants, works) = asking.answered();
+    commands.module_programs().allow(PersonsAct::by_the_person(), file, grants, works);
 }
 
 /// What the page is about, and the button that reads the folders again.
 fn head(ui: &mut egui::Ui, off: Option<&str>) -> Option<Act> {
     ui.muted_label(
         "A program lies in a folder of its own in “modules”, beside Scopewright or in your Scopewright folder. None is started \
-         before you allow it. Agents and scripts see this list and can't change it.",
+         before you allow it. No agent and no script can change this list.",
     );
-    let look = ActionButton::new("Look again", "Reads the folders of export programs again").disabled_because(off);
+    let look = ActionButton::new("Look again", "Reads the folders of module programs again").disabled_because(off);
     ui.add(look).clicked().then_some(Act::Look)
 }
 
 /// The program of `row`, and what a click on it asks for.
-fn program(ui: &mut egui::Ui, row: &ExportProgramRow) -> Option<Act> {
+fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
     let (file, standing) = match &row.module {
         Ok(module) => module,
         Err(why) => {
@@ -130,21 +129,40 @@ fn program(ui: &mut egui::Ui, row: &ExportProgramRow) -> Option<Act> {
             .show(ui.monospace(&shape.module));
         ui.badge(state, tone, about);
     });
-    let place = match row.place {
-        Place::App => "beside Scopewright",
-        Place::Person => "in your Scopewright folder",
-    };
-    let facts = format!("Version {}, licence {}, {place}", shape.version, shape.licence);
+    let facts = format!("Version {}, licence {}, {}", shape.version, shape.licence, lies(row.place));
     Tip::new("Program").text(row.path.as_str()).show(ui.muted_label(facts));
     if let Some(why) = &row.refusal {
         ui.label(why);
+    }
+    let is_allowed = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. });
+    for work in &row.works {
+        let why = work.refusal.as_deref().filter(|_| row.refusal.is_none());
+        what(ui, work.work, why, is_allowed && row.not_asked().contains(&work.work));
     }
     let taken = match standing {
         Standing::Allowed(grants) => allowed(ui, file, grants),
         _ => None,
     };
-    let button = |ui: &mut egui::Ui| buttons(ui, (file, standing), row.refusal.as_deref());
+    let button = |ui: &mut egui::Ui| buttons(ui, row, (file, standing));
     ui.horizontal_wrapped(button).inner.or(taken)
+}
+
+/// One thing a program does, and whether it is used for it: not where it can't be, for `why`, nor where the person was not
+/// asked about it.
+fn what(ui: &mut egui::Ui, work: Work, why: Option<&str>, is_new: bool) {
+    ui.horizontal_wrapped(|ui| {
+        Tip::new("What it does").text(gets(work)).show(ui.label(does(work)));
+        if let Some(why) = why {
+            ui.badge(
+                "Not usable for this",
+                Tone::Off,
+                "Scopewright does not use the program for this, whatever you allow",
+            );
+            ui.muted_label(why);
+        } else if is_new {
+            ui.badge("New, not used", Tone::Accent, "You were not asked about this when you allowed the program");
+        }
+    });
 }
 
 /// What the badge says of `standing`, or of a program that is not usable.
@@ -160,7 +178,7 @@ fn state(standing: &Standing, is_refused: bool) -> (&'static str, Tone, &'static
             "You allowed a program of this id with other files; these are new",
         ),
         Standing::Lacking { .. } => ("Not started", Tone::Warn, "It can't work without a permission you took back"),
-        Standing::Allowed(_) => ("Allowed", Tone::Good, "Its formats are offered at an export"),
+        Standing::Allowed(_) => ("Allowed", Tone::Good, "It is started when what it does is needed"),
     }
 }
 
@@ -201,16 +219,20 @@ fn grant(kind: &PermissionKindOwned) -> Option<Grant> {
     }
 }
 
-/// The buttons under a program: to be asked about it, off for `no_ask`, and to forget it.
-fn buttons(ui: &mut egui::Ui, (file, standing): (&ModuleFile, &Standing), no_ask: Option<&str>) -> Option<Act> {
+/// The buttons under the program of `row`: to be asked about it, off where it can't be used, and to forget it.
+fn buttons(ui: &mut egui::Ui, row: &ProgramRow, (file, standing): (&ModuleFile, &Standing)) -> Option<Act> {
     let ask = match standing {
+        Standing::Allowed(_) if !row.not_asked().is_empty() => {
+            ActionButton::new("Allow…", "Shows what it does that you were not asked about, and what it asks for")
+        }
         Standing::Allowed(_) => ActionButton::new("Change…", "Shows what it asks for, to allow more or less of it"),
         _ => ActionButton::new("Allow…", "Shows what it asks for, before anything is started"),
     };
     let ask = ui
-        .add(ask.disabled_because(no_ask))
+        .add(ask.disabled_because(row.refusal.as_deref()))
         .clicked()
-        .then(|| Act::Ask(Asking::new(file.clone(), standing)));
+        .then(|| Asking::new(row).map(Act::Ask))
+        .flatten();
     let known = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. } | Standing::Changed { .. });
     let why = (!known).then_some("You have not allowed it");
     let forget = ActionButton::new("Forget", "Takes back all you allowed of this id; the program is new again").disabled_because(why);

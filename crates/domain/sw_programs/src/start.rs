@@ -246,12 +246,7 @@ impl Host {
             or(stop, async { started.await.map_err(StartFailed::of) }).await
         };
         let program = block_on(handle.spawn(work)).map_err(StartFailed::of)??;
-        Ok(Running {
-            program,
-            stopped,
-            _room: room,
-            _host: Arc::clone(self),
-        })
+        Ok(Running { program, stopped, _room: room, _host: Arc::clone(self) })
     }
 }
 

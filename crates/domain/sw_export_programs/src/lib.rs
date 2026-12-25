@@ -13,9 +13,9 @@ use sw_session_host::lock::locked;
 #[cfg(not(target_arch = "wasm32"))]
 mod programs;
 
-pub use sw_programs::{Programs, StartedBy, Stopping, closed};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_programs::{Process, ProgramList, ProgramRow, Work, WorkRow};
+pub use sw_programs::{Programs, StartedBy, Stopping, closed};
 
 /// The export modules in use, and on a PC the programs they come from.
 pub struct ExportModules {
