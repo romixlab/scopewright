@@ -1,8 +1,12 @@
 //! What holds for every step that keeps the rows: an axis that falls, cells that are missing, and rows that are no curve.
 
 use crate::made::{even, goes_in, lorentz, numbers, over, region, run_on, same_bits, table, turned, unfit_reason};
+use core::ops::Range;
+use core::sync::atomic::{AtomicU64, Ordering};
+use eventfull_dataset::{ColumnIndex, Columns, Conditions, DatasetError, HeldTable, Page, RowCount, RowIndex, TableSource, TableState};
 use eventfull_step_module::module_api::GroupValueOwned;
 use eventfull_step_module::value;
+use sw_data::steps::GoesIn;
 use sw_steps::{NormaliseSettingsOwned, NormaliseTo, RippleSettingsOwned};
 
 /// Two bands on a slope with noise and one spike.
@@ -77,4 +81,47 @@ fn rows_that_are_no_curve_are_named_as_the_table_counts_them() {
         let why = unfit_reason(run_on("spikes", &[goes_in(&table(&turned(x), &turned(y)))], &[]));
         assert!(why.contains("ow 393 ") || why.contains("ow 394 "), "{why}");
     }
+}
+
+/// A table that has a row more each time somebody asks for its length.
+struct Growing {
+    all: HeldTable,
+    has: AtomicU64,
+}
+
+impl TableSource for Growing {
+    fn columns(&self) -> &Columns {
+        self.all.columns()
+    }
+
+    fn conditions(&self) -> &Conditions {
+        self.all.conditions()
+    }
+
+    fn row_count(&self) -> RowCount {
+        RowCount::new(self.has.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
+        self.all.rows(columns, rows)
+    }
+
+    fn state(&self) -> TableState {
+        TableState::Growing
+    }
+}
+
+#[test]
+fn a_table_that_grows_meanwhile_goes_in_with_the_rows_it_had() {
+    let (x, y) = curve();
+    let growing = Growing { all: table(&x, &y), has: AtomicU64::new(300) };
+    let sample = GoesIn {
+        input: 0,
+        name: "Sample".into(),
+        table: &growing,
+        columns: vec![(ColumnIndex::new(0), 0), (ColumnIndex::new(1), 1)],
+    };
+    let made = run_on("spikes", &[sample], &[]).expect("it runs");
+    let then = run_on("spikes", &[goes_in(&table(&x[..300], &y[..300]))], &[]).expect("it runs");
+    same_bits(&numbers(&made, 0, 0), &numbers(&then, 0, 0));
 }

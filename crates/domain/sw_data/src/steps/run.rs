@@ -100,7 +100,7 @@ pub fn plan(
     tables: &[GoesIn<'_>],
     settings: Vec<GroupValueOwned>,
 ) -> Result<PlanOwned, StepError> {
-    let request = request(info, tables, settings)?;
+    let request = request(info, tables, &sent(tables), settings)?;
     Ok(block_on(Stepper::new(module, &CallContext::local(), info).check(&request))?)
 }
 
@@ -119,12 +119,14 @@ pub fn run(
     settings: Vec<GroupValueOwned>,
     pace: &dyn Fn(Progress) -> ControlFlow<()>,
 ) -> Result<Made, StepError> {
-    let request = request(info, tables, settings)?;
+    // one look at the length of each table: one that grows sends the rows the request names
+    let sent = sent(tables);
+    let request = request(info, tables, &sent, settings)?;
     let cx = CallContext::local();
     let stepper = Stepper::new(module, &cx, info);
     let plan = block_on(stepper.check(&request))?;
     let mut builders = plan.tables.iter().map(builder).collect::<Result<Vec<_>, _>>()?;
-    let mut sources: Vec<Box<dyn RowSource + '_>> = tables.iter().map(source).collect();
+    let mut sources: Vec<Box<dyn RowSource + '_>> = sent.into_iter().map(source).collect();
     let mut sink = |block: BlockOwned| -> Result<(), OwnError> {
         let builder = builders.get_mut(usize::from(block.table)).ok_or("a block of no table")?;
         Ok(builder.add(&block)?)
@@ -146,8 +148,12 @@ fn picked(goes_in: &GoesIn<'_>) -> Vec<ColumnIndex> {
     goes_in.columns.iter().map(|(column, _)| *column).collect()
 }
 
-fn source<'a>(goes_in: &GoesIn<'a>) -> Box<dyn RowSource + 'a> {
-    let mut rows = SentRows::new(goes_in.table, picked(goes_in));
+/// The rows of each table, as many as it has now.
+fn sent<'a>(tables: &[GoesIn<'a>]) -> Vec<SentRows<'a>> {
+    tables.iter().map(|goes_in| SentRows::new(goes_in.table, picked(goes_in))).collect()
+}
+
+fn source(mut rows: SentRows<'_>) -> Box<dyn RowSource + '_> {
     Box::new(move || rows.next_rows().map_err(OwnError::from))
 }
 
@@ -156,17 +162,21 @@ fn builder(output: &OutputOwned) -> Result<TableBuilder, DatasetError> {
     Ok(TableBuilder::new(columns(&described)?, conditions(&output.conditions)?))
 }
 
-fn request(info: &StepInfoOwned, tables: &[GoesIn<'_>], settings: Vec<GroupValueOwned>) -> Result<RequestOwned, DatasetError> {
-    let tables = tables.iter().map(|goes_in| {
-        let picked = picked(goes_in);
-        let sent = sent_input_columns(goes_in.table.columns(), &picked)?;
+fn request(
+    info: &StepInfoOwned,
+    tables: &[GoesIn<'_>],
+    sent: &[SentRows<'_>],
+    settings: Vec<GroupValueOwned>,
+) -> Result<RequestOwned, DatasetError> {
+    let tables = tables.iter().zip(sent).map(|(goes_in, rows)| {
+        let columns = sent_input_columns(goes_in.table.columns(), &picked(goes_in))?;
         let needs = goes_in.columns.iter().map(|(_, need)| *need);
         Ok(InputOwned {
             input: goes_in.input,
             name: goes_in.name.clone(),
-            columns: sent.into_iter().zip(needs).map(|(column, need)| InputColumnOwned { need, column }).collect(),
+            columns: columns.into_iter().zip(needs).map(|(column, need)| InputColumnOwned { need, column }).collect(),
             conditions: sent_conditions(goes_in.table.conditions()),
-            rows: SentRows::new(goes_in.table, picked).rows(),
+            rows: rows.rows(),
         })
     });
     Ok(RequestOwned {
