@@ -106,7 +106,7 @@ fn values_start_off_and_nothing_of_a_terminal_is_in_either_part() {
         widget("terminal", "secret title", Holds::Terminal),
         widget("new view", "secret too", Holds::Unknown(9)),
     ];
-    let context = context(&widgets, &names()).expect("there are tiles");
+    let context = context(&widgets, Count::new(0), &names()).expect("there are tiles");
     assert_eq!((context.on, context.kind), (true, Kind::Plain));
     assert_eq!(
         text(&context),
@@ -122,9 +122,19 @@ fn values_start_off_and_nothing_of_a_terminal_is_in_either_part() {
 }
 
 #[test]
+fn an_area_over_too_many_widgets_says_how_many_are_missing() {
+    let widgets = [widget("event table", "Sensor", Holds::Recorded)];
+    let context = context(&widgets, Count::new(3), &names()).expect("there are tiles");
+    assert_eq!(text(&context), "event table: Sensor\n3 more widgets were not kept\n");
+}
+
+#[test]
 fn a_part_that_is_off_is_not_in_the_file() {
     let widgets = [widget("event table", "Sensor", Holds::Recorded)];
-    let parts = [context(&widgets, &names()), values(&widgets, &names())].into_iter().flatten().collect();
+    let parts = [context(&widgets, Count::new(0), &names()), values(&widgets, &names())]
+        .into_iter()
+        .flatten()
+        .collect();
     let app = App {
         id: "scopewright".into(),
         version: "1.0.0".into(),

@@ -1,5 +1,7 @@
 //! What an area the person drew holds, as text: which tiles, and apart from that their values.
 
+use sw_api_types::ww_si::Count;
+use sw_api_types::ww_si::units::Item;
 use sw_api_types::{Holds, WidgetContextOwned};
 use ve_report::{Body, Kind, Part};
 
@@ -13,9 +15,10 @@ pub const VALUES: &str = "values";
 /// Most bytes of either part: less than a part of a report may hold.
 const TEXT_BYTES_MAX: usize = 200 << 10;
 
-/// The tiles in the area: their kind and title. A terminal says its kind alone, for a program in it writes its title.
-pub fn context(widgets: &[WidgetContextOwned], names: &Names) -> Option<Part> {
-    let lines: Vec<String> = widgets
+/// The tiles in the area: their kind and title, then how many more were `left_out` of `widgets`. A terminal says its kind
+/// alone, for a program in it writes its title.
+pub fn context(widgets: &[WidgetContextOwned], left_out: Count<Item, u32>, names: &Names) -> Option<Part> {
+    let mut lines: Vec<String> = widgets
         .iter()
         .map(|widget| {
             if is_told(widget) {
@@ -25,6 +28,9 @@ pub fn context(widgets: &[WidgetContextOwned], names: &Names) -> Option<Part> {
             }
         })
         .collect();
+    if left_out.get() > 0 {
+        lines.push(format!("{} more widgets were not kept", left_out.get()));
+    }
     (!lines.is_empty()).then(|| Part::new(CONTEXT, "What is in the area", Kind::Plain, Body::Lines(cut(lines))))
 }
 
