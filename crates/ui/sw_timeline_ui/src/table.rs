@@ -5,6 +5,7 @@
 //! The table is read a share of rows per frame, so a long track never holds a frame up; while the track grows, the
 //! table is read again and shown once whole.
 
+use crate::kept::missing_ui;
 use crate::linked::{self, Bound, Follow, Reading};
 use crate::live::{self, Growth};
 use eventfull_table::EventTableView;
@@ -12,6 +13,7 @@ use eventfull_time::Tick;
 use eventfull_view::decode::Cells;
 use eventfull_view::table::{EventTable, EventTableBuilder, ROWS_MAX, TableError};
 use serde::{Deserialize, Serialize};
+use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
@@ -214,7 +216,7 @@ impl Widget for EventTableWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
         self.home = Home::of(cx);
-        self.follow.init(&self.home);
+        self.follow.init(cx, &self.home);
         self.logic(cx);
     }
 
@@ -248,11 +250,13 @@ impl Widget for EventTableWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this table no command API.");
             return;
         };
+        let captures = self.follow.captures(commands);
+        self.follow.look_for(ui.ctx(), &captures, &[bound.track()]);
         if let Some(missing) = self.follow.missing() {
-            ve_theme::props::notice(ui, Tone::Crit, missing);
+            self.shown = None;
+            missing_ui(ui, self, missing, (EVENT_TABLE, Some(WidgetSourceOwned::Track(bound.track()))));
             return;
         }
-        let captures = self.follow.captures(commands);
         let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {
             Ok(shown) => shown.ui(ui, &captures),

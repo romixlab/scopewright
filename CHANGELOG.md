@@ -105,6 +105,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
 - An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
 - The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
 - Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).

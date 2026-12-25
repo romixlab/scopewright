@@ -50,7 +50,7 @@ pub use failed::Failed;
 pub use home::Home;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use opener::{Finder, Opened, Opener};
-pub use panel::{failed_read, following, outcome, show};
+pub use panel::{change_feed, failed_read, following, outcome, show};
 pub use question::PanelApi;
 pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::{STARTED_MAX, Started};
