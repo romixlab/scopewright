@@ -24,7 +24,7 @@ const BY_CLICK_MAX: Bytes<u64> = Bytes::new(256 << 20);
 const FILE_MAX: Bytes<u32> = Bytes::new(256 << 20);
 /// How much of a file is read to find the sides of its picture. A camera puts a small picture and notes of its own
 /// first.
-const HEAD_BYTES: Bytes<u32> = Bytes::new(256 << 10);
+const HEAD: Bytes<u32> = Bytes::new(256 << 10);
 
 /// Finds the file of a picture. It may wait for a disk; the error is a sentence for the person.
 type Find = Arc<dyn Fn() -> Result<OpenFile, String> + Send + Sync>;
@@ -192,7 +192,7 @@ fn look(file: OpenFile) -> Result<Looked, String> {
         let (name, kind) = (file.name(), words(&file.media_type));
         return Err(format!("{name} is no PNG or JPEG picture but {kind}, so it is not shown as one."));
     }
-    let sides = sides_of(&read_part(&*file.source, Bytes::new(0), HEAD_BYTES)?);
+    let sides = sides_of(&read_part(&*file.source, Bytes::new(0), HEAD)?);
     let is_small = |sides: Sides| sides.longer() <= SIDE_MAX && sides.memory() <= BY_ITSELF_MAX;
     if sides.is_some_and(is_small) && file.size <= BY_ITSELF_MAX {
         return decode(&file).map(Looked::Pixels);

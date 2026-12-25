@@ -9,17 +9,17 @@ use ww_si::units::{Char, Chunk, Line};
 use ww_si::{Bytes, Count, Index};
 
 /// How long a part is.
-pub(super) const PART_BYTES: Bytes<u64> = Bytes::new(512 << 10);
+pub(super) const PART: Bytes<u64> = Bytes::new(512 << 10);
 /// How much of a line is kept. The rest of a longer one shows in the bytes of the file alone.
-pub(super) const LINE_BYTES_MAX: Bytes<u64> = Bytes::new(64 << 10);
+pub(super) const LINE_MAX: Bytes<u64> = Bytes::new(64 << 10);
 /// How many characters of a line are laid out at once: more than a wide tile shows.
 const CHARS_SHOWN_MAX: Count<Char, u32> = Count::new(500);
 
 /// Where the bytes of the part `part` are read from, and how many: its own, the byte before them, which says whether a
 /// line begins with the part, and the rest of the last line.
 pub(super) fn range_of(part: Index<Chunk, u64>) -> (Bytes<u64>, Bytes<u32>) {
-    let from = part.get().saturating_mul(PART_BYTES.get());
-    let most = PART_BYTES.get() + LINE_BYTES_MAX.get() + 1;
+    let from = part.get().saturating_mul(PART.get());
+    let most = PART.get() + LINE_MAX.get() + 1;
     (Bytes::new(from.saturating_sub(1)), Bytes::new(most as u32))
 }
 
@@ -48,7 +48,7 @@ impl Part {
     /// The part `at` in `bytes`, which were read from where [range_of] says.
     pub(super) fn of(at: Index<Chunk, u64>, bytes: &[u8]) -> Self {
         let own_from = usize::from(at.get() > 0);
-        let own_to = own_from + PART_BYTES.get() as usize;
+        let own_to = own_from + PART.get() as usize;
         let begun = if own_from == 0 {
             Some(0)
         } else {
@@ -65,7 +65,7 @@ impl Part {
         while let Some(start) = next.filter(|start| *start < own_to.min(bytes.len())) {
             next = next_line(bytes, start);
             let end = next.map_or(bytes.len(), |next| next - 1);
-            let kept_end = end.min(start + LINE_BYTES_MAX.get() as usize);
+            let kept_end = end.min(start + LINE_MAX.get() as usize);
             let line = bytes.get(start..kept_end).unwrap_or_default();
             part.push(line, kept_end < end);
         }
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn each_line_is_in_one_part_whole() {
         let text: String = (0..60_000).map(|number| format!("line {number} höhe\n")).collect();
-        let parts = (text.len() as u64).div_ceil(PART_BYTES.get());
+        let parts = (text.len() as u64).div_ceil(PART.get());
         assert!(parts > 1, "more than one part");
         let lines: Vec<String> = (0..parts).flat_map(|at| all(&part(text.as_bytes(), at))).collect();
         let wanted: Vec<&str> = text.lines().collect();
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn a_line_that_begins_with_a_part_is_not_lost() {
-        let mut text = vec![b'x'; PART_BYTES.get() as usize - 1];
+        let mut text = vec![b'x'; PART.get() as usize - 1];
         text.extend(b"\nsecond\n");
         assert_eq!(part(&text, 0).total(), Count::new(1));
         assert_eq!(all(&part(&text, 1)), ["second"]);
@@ -169,11 +169,11 @@ mod tests {
 
     #[test]
     fn a_long_line_is_cut_and_says_so() {
-        let mut text = "é".repeat(LINE_BYTES_MAX.get() as usize).into_bytes();
+        let mut text = "é".repeat(LINE_MAX.get() as usize).into_bytes();
         text.extend(b"\nnext\n");
         let part = part(&text, 0);
         assert!(part.shown(Index::new(0), Count::new(0)).ends_with('…'));
-        let end = part.shown(Index::new(0), Count::new(LINE_BYTES_MAX.get() as u32 / 2 - 3));
+        let end = part.shown(Index::new(0), Count::new(LINE_MAX.get() as u32 / 2 - 3));
         assert_eq!(end, "…ééé… (cut here: a line of more than 64 KiB)");
         assert_eq!(part.shown(Index::new(1), Count::new(0)), "next");
         assert!(!part.has_other_bytes, "no character is cut in two");
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_part_inside_one_line_shows_it_going_on() {
-        let text = vec![b'x'; 3 * PART_BYTES.get() as usize];
+        let text = vec![b'x'; 3 * PART.get() as usize];
         let middle = part(&text, 1);
         assert!(middle.goes_on);
         assert_eq!(middle.total(), Count::new(1));
@@ -195,7 +195,7 @@ mod tests {
             text.push_str(end);
             let last = part(text.as_bytes(), 1);
             assert!(last.goes_on);
-            assert_eq!(all(&last), ["b".repeat(text.len() - end.len() - PART_BYTES.get() as usize)]);
+            assert_eq!(all(&last), ["b".repeat(text.len() - end.len() - PART.get() as usize)]);
         }
     }
 

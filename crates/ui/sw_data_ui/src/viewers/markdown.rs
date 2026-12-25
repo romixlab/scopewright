@@ -180,15 +180,7 @@ impl Making {
                 self.end_paragraph();
                 self.quotes = self.quotes.saturating_add(1);
             }
-            Tag::CodeBlock(kind) => {
-                self.end_paragraph();
-                // The language of a block is shown nowhere else.
-                let language = match &kind {
-                    CodeBlockKind::Fenced(language) if !language.is_empty() => format!("{}:\n", words(language)),
-                    CodeBlockKind::Fenced(_) | CodeBlockKind::Indented => String::new(),
-                };
-                self.code = Some(language);
-            }
+            Tag::CodeBlock(kind) => self.start_code(&kind),
             Tag::HtmlBlock => {
                 self.end_paragraph();
                 self.code = Some(String::new());
@@ -205,11 +197,30 @@ impl Making {
                 self.end_paragraph();
                 self.table = Some(MakingTable::default());
             }
-            Tag::TableHead | Tag::TableRow => {
-                if let Some(table) = &mut self.table {
-                    table.rows.push(Vec::new());
-                }
-            }
+            Tag::TableHead | Tag::TableRow => self.start_row(),
+            _ => self.start_inline(tag),
+        }
+    }
+
+    fn start_code(&mut self, kind: &CodeBlockKind<'_>) {
+        self.end_paragraph();
+        // The language of a block is shown nowhere else.
+        let language = match kind {
+            CodeBlockKind::Fenced(language) if !language.is_empty() => format!("{}:\n", words(language)),
+            CodeBlockKind::Fenced(_) | CodeBlockKind::Indented => String::new(),
+        };
+        self.code = Some(language);
+    }
+
+    fn start_row(&mut self) {
+        if let Some(table) = &mut self.table {
+            table.rows.push(Vec::new());
+        }
+    }
+
+    /// What begins inside a paragraph, a heading or a cell.
+    fn start_inline(&mut self, tag: Tag<'_>) {
+        match tag {
             Tag::Emphasis => self.emphasis += 1,
             Tag::Strong => self.strong += 1,
             Tag::Strikethrough => self.struck += 1,
@@ -232,29 +243,42 @@ impl Making {
                 self.end_paragraph();
                 self.quotes = self.quotes.saturating_sub(1);
             }
-            TagEnd::CodeBlock | TagEnd::HtmlBlock => {
-                if let Some(code) = self.code.take() {
-                    self.push_code(code.trim_end());
-                }
-            }
+            TagEnd::CodeBlock | TagEnd::HtmlBlock => self.end_code(),
             TagEnd::List(_) => {
                 self.end_paragraph();
                 self.lists.pop();
             }
             TagEnd::Paragraph => self.end_paragraph(),
-            TagEnd::Item => {
-                self.end_paragraph();
-                // An entry without anything in it still shows, and leaves its marker to no other block.
-                if self.marker.is_some() {
-                    self.push(What::Paragraph(Vec::new()));
-                }
-            }
-            TagEnd::Table => {
-                if let Some(table) = self.table.take() {
-                    self.push(What::Table(table.rows));
-                }
-            }
+            TagEnd::Item => self.end_item(),
+            TagEnd::Table => self.end_table(),
             TagEnd::TableCell => self.end_cell(),
+            _ => self.end_inline(tag),
+        }
+    }
+
+    fn end_code(&mut self) {
+        if let Some(code) = self.code.take() {
+            self.push_code(code.trim_end());
+        }
+    }
+
+    fn end_item(&mut self) {
+        self.end_paragraph();
+        // An entry without anything in it still shows, and leaves its marker to no other block.
+        if self.marker.is_some() {
+            self.push(What::Paragraph(Vec::new()));
+        }
+    }
+
+    fn end_table(&mut self) {
+        if let Some(table) = self.table.take() {
+            self.push(What::Table(table.rows));
+        }
+    }
+
+    /// What ends inside a paragraph, a heading or a cell.
+    fn end_inline(&mut self, tag: TagEnd) {
+        match tag {
             TagEnd::Emphasis => self.emphasis = self.emphasis.saturating_sub(1),
             TagEnd::Strong => self.strong = self.strong.saturating_sub(1),
             TagEnd::Strikethrough => self.struck = self.struck.saturating_sub(1),
