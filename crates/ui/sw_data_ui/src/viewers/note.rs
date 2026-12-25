@@ -13,7 +13,7 @@ use crate::open::{FileSource, OpenFile};
 use crate::reading::{Reader, Reading};
 use core::mem;
 use egui::text::{LayoutJob, TextFormat};
-use egui::{FontId, Frame, Grid, Label, Rect, ScrollArea, Stroke, TextStyle, Ui, UiBuilder, vec2};
+use egui::{FontId, Frame, Grid, Label, Rect, Response, ScrollArea, Stroke, TextStyle, Ui, UiBuilder, vec2};
 use pulldown_cmark::HeadingLevel;
 use std::sync::Arc;
 use ve_theme::props::{hint, notice};
@@ -21,7 +21,7 @@ use ve_theme::{Tip, Tokens, Tone, brand_font};
 use ww_si::Bytes;
 
 /// The longest note that is drawn as one; a longer one shows as text.
-const NOTE_BYTES_MAX: Bytes<u32> = Bytes::new(256 << 10);
+const NOTE_MAX: Bytes<u32> = Bytes::new(256 << 10);
 /// Most pictures kept once they are out of view.
 const PICTURES_KEPT_MAX: usize = 8;
 /// Most pictures at once, in view or not.
@@ -84,6 +84,16 @@ struct Place {
     shift: f32,
     /// The person asked for the end, and it stays in view while blocks near it turn out higher than they were guessed.
     keeps_end: bool,
+}
+
+impl Place {
+    /// Has each block measured anew where `look` is another than before.
+    fn look_with(&mut self, look: Look) {
+        if self.look.as_ref() != Some(&look) {
+            self.look = Some(look);
+            self.heights.iter_mut().for_each(|height| height.is_measured = false);
+        }
+    }
 }
 
 /// How high a block is.
@@ -187,13 +197,13 @@ impl NoteView {
 
 /// Reads and takes apart the note in `file`.
 fn read(file: &OpenFile) -> Result<Got, String> {
-    if file.size > Bytes::new(u64::from(NOTE_BYTES_MAX.get())) {
-        let (length, most) = (sized(file.size), sized(Bytes::new(u64::from(NOTE_BYTES_MAX.get()))));
+    if file.size > Bytes::new(u64::from(NOTE_MAX.get())) {
+        let (length, most) = (sized(file.size), sized(Bytes::new(u64::from(NOTE_MAX.get()))));
         return Ok(Got::NoNote(format!(
             "This note has {length}, more than the {most} that are drawn as a note. It is shown as text."
         )));
     }
-    let bytes = read_part(&*file.source, Bytes::new(0), NOTE_BYTES_MAX)?;
+    let bytes = read_part(&*file.source, Bytes::new(0), NOTE_MAX)?;
     if let Some(encoding) = other_encoding(&bytes) {
         return Ok(Got::NoNote(format!("This note is {encoding}, not UTF-8.")));
     }
@@ -209,59 +219,68 @@ fn read(file: &OpenFile) -> Result<Got, String> {
 fn scroll(ui: &mut Ui, name: &str, note: &Note, (place, pictures): (&mut Place, &mut Pictures)) -> Option<String> {
     let area = key_area(ui, ui.available_rect_before_wrap(), name);
     let mut scroll = ScrollArea::vertical().id_salt("note").auto_shrink(false);
-    let shift = mem::take(&mut place.shift);
-    if shift != 0.0 {
-        place.offset = (place.offset + shift).max(0.0);
-        scroll = scroll.vertical_scroll_offset(place.offset);
+    if let Some(offset) = asked_offset(ui, &area, place) {
+        scroll = scroll.vertical_scroll_offset(offset);
     }
-    if let Some(step) = asked_step(ui, &area) {
-        let line = Tokens::of_ui(ui).type_scale.body.line_height;
-        scroll = scroll.vertical_scroll_offset(offset_after(step, place, line));
-        place.keeps_end = step == Step::Last;
-    } else if place.keeps_end {
-        let is_moved = ui.input(|input| input.smooth_scroll_delta.y != 0.0 || input.pointer.any_down());
-        place.keeps_end = !is_moved;
-        if place.keeps_end {
-            scroll = scroll.vertical_scroll_offset((place.content - place.view).max(0.0));
-        }
-    }
-    let shown = scroll.show_viewport(ui, |ui, _| {
-        let width = ui.available_width();
-        let look = Look::of(ui);
-        if place.look.as_ref() != Some(&look) {
-            place.look = Some(look);
-            place.heights.iter_mut().for_each(|height| height.is_measured = false);
-        }
-        let (mut link, mut measured, mut has_moved) = (None, 0, false);
-        for (at, (block, height)) in note.blocks.iter().zip(&mut place.heights).enumerate() {
-            if is_in_view(ui, height.points) {
-                let drawn = ui.push_id(at, |ui| draw_block(ui, block, pictures));
-                let points = drawn.response.rect.height();
-                has_moved |= (points - height.points).abs() > HEIGHT_CHANGE_MIN;
-                *height = Height { points, is_measured: true };
-                link = drawn.inner.or(link);
-                continue;
-            }
-            let before = height.points;
-            let is_above = ui.cursor().top() < ui.clip_rect().top();
-            // A picture is read once it comes into view, so its room stays a guess until then.
-            let can_measure = !height.is_measured && !matches!(block.what, What::Picture { .. });
-            if can_measure && measured < MEASURED_WEIGHT_MAX {
-                measured += block.weight;
-                *height = Height { points: measure(ui, (at, block), pictures), is_measured: true };
-                place.shift += if is_above { height.points - before } else { 0.0 };
-            }
-            // The room it had: what is in view moves in the next frame, together with the offset.
-            ui.allocate_space(vec2(width, before));
-        }
-        if measured > 0 || has_moved {
-            // More may be left to measure, and what comes after a new height stands right in the next frame only.
-            ui.ctx().request_repaint();
-        }
-        link
-    });
+    let shown = scroll.show_viewport(ui, |ui, _| draw_blocks(ui, note, (place, pictures)));
     (place.offset, place.content, place.view) = (shown.state.offset.y, shown.content_size.y, shown.inner_rect.height());
     shown.inner
+}
+
+/// Where the note is to stand in this frame; `None` where it stays or the wheel moves it.
+fn asked_offset(ui: &Ui, area: &Response, place: &mut Place) -> Option<f32> {
+    let shift = mem::take(&mut place.shift);
+    let mut asked = None;
+    if shift != 0.0 {
+        place.offset = (place.offset + shift).max(0.0);
+        asked = Some(place.offset);
+    }
+    if let Some(step) = asked_step(ui, area) {
+        let line = Tokens::of_ui(ui).type_scale.body.line_height;
+        place.keeps_end = step == Step::Last;
+        return Some(offset_after(step, place, line));
+    }
+    if place.keeps_end {
+        let is_moved = ui.input(|input| input.smooth_scroll_delta.y != 0.0 || input.pointer.any_down());
+        place.keeps_end = !is_moved;
+    }
+    if place.keeps_end {
+        asked = Some((place.content - place.view).max(0.0));
+    }
+    asked
+}
+
+/// Draws the blocks in view and measures a few of the others: the address of the link that was clicked.
+fn draw_blocks(ui: &mut Ui, note: &Note, (place, pictures): (&mut Place, &mut Pictures)) -> Option<String> {
+    let width = ui.available_width();
+    place.look_with(Look::of(ui));
+    let (mut link, mut measured, mut has_moved) = (None, 0, false);
+    for (at, (block, height)) in note.blocks.iter().zip(&mut place.heights).enumerate() {
+        if is_in_view(ui, height.points) {
+            let drawn = ui.push_id(at, |ui| draw_block(ui, block, pictures));
+            let points = drawn.response.rect.height();
+            has_moved |= (points - height.points).abs() > HEIGHT_CHANGE_MIN;
+            *height = Height { points, is_measured: true };
+            link = drawn.inner.or(link);
+            continue;
+        }
+        let before = height.points;
+        let is_above = ui.cursor().top() < ui.clip_rect().top();
+        // A picture is read once it comes into view, so its room stays a guess until then.
+        let can_measure = !height.is_measured && !matches!(block.what, What::Picture { .. });
+        if can_measure && measured < MEASURED_WEIGHT_MAX {
+            measured += block.weight;
+            *height = Height { points: measure(ui, (at, block), pictures), is_measured: true };
+            place.shift += if is_above { height.points - before } else { 0.0 };
+        }
+        // The room it had: what is in view moves in the next frame, together with the offset.
+        ui.allocate_space(vec2(width, before));
+    }
+    if measured > 0 || has_moved {
+        // More may be left to measure, and what comes after a new height stands right in the next frame only.
+        ui.ctx().request_repaint();
+    }
+    link
 }
 
 /// Where the note stands after `step`, with lines of the height `line`.

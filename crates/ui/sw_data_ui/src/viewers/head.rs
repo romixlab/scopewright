@@ -103,20 +103,53 @@ fn orientation(data: &[u8]) -> Option<u16> {
     /// How long an entry of the list is, in bytes.
     const ENTRY_BYTES: usize = 12;
     let notes = data.strip_prefix(b"Exif\0\0")?;
-    let is_little = match notes.first_chunk::<2>()? {
-        b"II" => true,
-        b"MM" => false,
-        _ => return None,
-    };
-    let short = |bytes: &[u8]| -> Option<u16> {
+    let (order, list) = first_list(notes)?;
+    let entries = list.get(2..)?.chunks_exact(ENTRY_BYTES).take(usize::from(order.short(list)?));
+    let mut found = entries.filter(|entry| order.short(entry) == Some(ORIENTATION));
+    order.short(found.next()?.get(8..)?)
+}
+
+/// The first list of what a camera noted, and the order of the bytes in it.
+fn first_list(notes: &[u8]) -> Option<(Order, &[u8])> {
+    let order = Order::of(notes)?;
+    let from = order.long(notes.get(4..)?)?;
+    Some((order, notes.get(from as usize..)?))
+}
+
+/// The order of the bytes in the numbers a camera noted.
+#[derive(Debug, Clone, Copy)]
+enum Order {
+    Little,
+    Big,
+}
+
+impl Order {
+    /// The order that `notes` name at their start.
+    fn of(notes: &[u8]) -> Option<Self> {
+        match notes.first_chunk::<2>()? {
+            b"II" => Some(Self::Little),
+            b"MM" => Some(Self::Big),
+            _ => None,
+        }
+    }
+
+    /// The number in the first two bytes of `bytes`.
+    fn short(self, bytes: &[u8]) -> Option<u16> {
         let bytes = *bytes.first_chunk::<2>()?;
-        Some(if is_little { u16::from_le_bytes(bytes) } else { u16::from_be_bytes(bytes) })
-    };
-    let first = *notes.get(4..)?.first_chunk::<4>()?;
-    let first = if is_little { u32::from_le_bytes(first) } else { u32::from_be_bytes(first) };
-    let list = notes.get(first as usize..)?;
-    let entries = list.get(2..)?.chunks_exact(ENTRY_BYTES).take(usize::from(short(list)?));
-    entries.filter(|entry| short(entry) == Some(ORIENTATION)).find_map(|entry| short(entry.get(8..)?))
+        Some(match self {
+            Self::Little => u16::from_le_bytes(bytes),
+            Self::Big => u16::from_be_bytes(bytes),
+        })
+    }
+
+    /// The number in the first four bytes of `bytes`.
+    fn long(self, bytes: &[u8]) -> Option<u32> {
+        let bytes = *bytes.first_chunk::<4>()?;
+        Some(match self {
+            Self::Little => u32::from_le_bytes(bytes),
+            Self::Big => u32::from_be_bytes(bytes),
+        })
+    }
 }
 
 /// The marker at `at`, which then stands behind it; `None` at the end, and where no marker is.

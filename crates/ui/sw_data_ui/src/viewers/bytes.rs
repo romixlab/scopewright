@@ -13,9 +13,9 @@ use ww_si::units::{Char, Chunk};
 use ww_si::{Bytes, Count, Index};
 
 /// How many bytes a row shows.
-const ROW_BYTES: Bytes<u64> = Bytes::new(16);
+const ROW: Bytes<u64> = Bytes::new(16);
 /// How much is read at once.
-const PAGE_BYTES: Bytes<u32> = Bytes::new(65_536);
+const PAGE: Bytes<u32> = Bytes::new(65_536);
 /// Most pages kept. A view that straddles two needs both; the others make going back and forth quick.
 const PAGES_KEPT_MAX: usize = 4;
 /// The least digits of an offset: enough for 4 GiB.
@@ -52,15 +52,15 @@ impl Pages {
     /// not kept.
     fn row(&self, from: Bytes<u64>) -> Option<&[u8]> {
         let page = self.kept.iter().find(|page| page.at == page_of(from))?;
-        let start = (from.get() % u64::from(PAGE_BYTES.get())) as usize;
+        let start = (from.get() % u64::from(PAGE.get())) as usize;
         let rest = page.bytes.get(start..).unwrap_or_default();
-        Some(rest.get(..ROW_BYTES.get() as usize).unwrap_or(rest))
+        Some(rest.get(..ROW.get() as usize).unwrap_or(rest))
     }
 }
 
 /// The page the byte `from` is on.
 fn page_of(from: Bytes<u64>) -> Index<Chunk, u64> {
-    Index::new(from.get() / u64::from(PAGE_BYTES.get()))
+    Index::new(from.get() / u64::from(PAGE.get()))
 }
 
 /// The bytes of a file in a tile.
@@ -91,7 +91,7 @@ impl BytesView {
 
     /// A frame of the bytes in the room `ui` has; never waits.
     pub(super) fn ui(&mut self, ui: &mut Ui) {
-        let seen = page_of(Bytes::new(self.strip.top().get().saturating_mul(ROW_BYTES.get())));
+        let seen = page_of(Bytes::new(self.strip.top().get().saturating_mul(ROW.get())));
         match self.reading.poll() {
             Some(Ok(page)) => self.pages.keep(page, seen),
             Some(Err(why)) => self.failed = Some(why),
@@ -106,11 +106,11 @@ impl BytesView {
         let mut missing = None;
         let rows = Rows {
             name: &self.name,
-            total: Count::new(self.file.size.get().div_ceil(ROW_BYTES.get())),
+            total: Count::new(self.file.size.get().div_ceil(ROW.get())),
         };
         let (pages, size) = (&self.pages, self.file.size);
         self.strip.ui(ui, &rows, |ui, row| {
-            let from = Bytes::new(row.get().saturating_mul(ROW_BYTES.get()));
+            let from = Bytes::new(row.get().saturating_mul(ROW.get()));
             let bytes = pages.row(from);
             if bytes.is_none() {
                 missing = missing.or(Some(page_of(from)));
@@ -130,8 +130,8 @@ impl BytesView {
         (self.asked, self.failed) = (Some(page), None);
         let source = Arc::clone(&self.file.source);
         self.reading.ask(move || {
-            let from = Bytes::new(page.get().saturating_mul(u64::from(PAGE_BYTES.get())));
-            read_part(&*source, from, PAGE_BYTES).map(|bytes| Page { at: page, bytes })
+            let from = Bytes::new(page.get().saturating_mul(u64::from(PAGE.get())));
+            read_part(&*source, from, PAGE).map(|bytes| Page { at: page, bytes })
         });
     }
 }
@@ -164,7 +164,7 @@ fn offset_digits(size: Bytes<u64>) -> Count<Char, u32> {
 fn head(ui: &mut Ui, digits: Count<Char, u32>) {
     let t = Tokens::of_ui(ui);
     let mut places = String::new();
-    for place in 0..ROW_BYTES.get() {
+    for place in 0..ROW.get() {
         // Writing to a String never fails.
         write!(places, "{place:02x} ").ok();
     }
@@ -201,7 +201,7 @@ fn hex(bytes: &[u8]) -> String {
         // Writing to a String never fails.
         write!(text, "{byte:02x} ").ok();
     }
-    format!("{text:<width$}  ", width = 3 * ROW_BYTES.get() as usize)
+    format!("{text:<width$}  ", width = 3 * ROW.get() as usize)
 }
 
 /// `bytes` as letters, a dot for each that is none.

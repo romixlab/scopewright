@@ -1,6 +1,6 @@
 //! A text by its lines, a part of it at a time (DATA-3).
 
-use super::lines::{PART_BYTES, Part, other_encoding, range_of};
+use super::lines::{PART, Part, other_encoding, range_of};
 use super::strip::{Beyond, Rows, Strip};
 use super::words::{failed, mono, read_part, sized};
 use crate::open::OpenFile;
@@ -137,7 +137,7 @@ impl TextView {
 
     /// The last part there is.
     fn last(&self) -> Index<Chunk, u64> {
-        Index::new(self.file.size.get().div_ceil(PART_BYTES.get()).saturating_sub(1))
+        Index::new(self.file.size.get().div_ceil(PART.get()).saturating_sub(1))
     }
 
     /// Shows the part `to`, now where it is there and else once it is read.
@@ -169,7 +169,7 @@ impl TextView {
             return;
         }
         ui.horizontal(|ui| {
-            let from = sized(Bytes::new(at.saturating_mul(PART_BYTES.get())));
+            let from = sized(Bytes::new(at.saturating_mul(PART.get())));
             hint(ui, format!("Part {} of {}, from {from} on", at + 1, last + 1));
             let first = (at == 0).then_some("this is the first part.");
             let earlier = ActionButton::new("Earlier", "Shows the part of the text before this one.");
