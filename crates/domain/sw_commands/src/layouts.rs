@@ -121,7 +121,7 @@ impl<'a> LayoutsArea<'a> {
         let reach = (self.process.actors.reach_of(connection(cx)), access);
         let refused = || CallError::Api(LayoutError::PathRefused);
         let file = sw_actors::confine(me.kind, reach, &files.folders.layouts(), path).map_err(|_refused| refused())?;
-        if me.kind != sw_api_types::ActorKind::Person && crate::export_modules::closed(&files.folders, &file) {
+        if me.kind != sw_api_types::ActorKind::Person && sw_export_programs::closed(&files.folders, &file) {
             return Err(refused());
         }
         Ok(file)

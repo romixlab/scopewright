@@ -8,7 +8,8 @@ code:
   - crates/contracts/sw_items/src/export.rs
   - crates/domain/sw_export/src
   - crates/domain/sw_commands/src/session/exports.rs
-  - crates/domain/sw_commands/src/export_modules
+  - crates/domain/sw_commands/src/export_programs.rs
+  - crates/domain/sw_export_programs/src
   - crates/domain/sw_tree/src/form.rs
   - crates/domain/sw_tree/src/form
   - crates/product/scopewright/src/export_modules
@@ -47,7 +48,7 @@ its own, and commands call a format `module/format`.
   error at its field (`sw_tree/src/form.rs`, `sw_export_ui/src/settings`).
 - Done: a program in a folder of `modules` adds formats. The Settings window lists the programs and what each asks for;
   none starts before the person allows it there, and no agent, script or command can allow, add or reach one
-  (`sw_commands/src/export_modules`, `scopewright/src/export_modules`).
+  (`sw_export_programs/src`, `scopewright/src/export_modules`).
 - Done: a program that fails, floods or does not answer within `exports.answer_max` ends its own export only.
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and

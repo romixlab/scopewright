@@ -1,0 +1,40 @@
+[package]
+name = "sw_export_programs"
+description = "The export modules in use and the export programs of this PC: the folders they lie in, which the person allowed, the start and end of one for an export"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the characters that would show a program's words as something else
+eventfull_module_api = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_export = { workspace = true }
+sw_paths = { workspace = true }
+# the clock and the background work of the process
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# a program called over its standard input and output
+eventfull_export_client = { workspace = true }
+# programs found, allowed and confined
+eventfull_module_host = { workspace = true }
+futures-lite = { workspace = true }
+# whether a path lies in a folder, by any spelling
+sw_actors = { workspace = true }
+# the runtime the calls of a program run on
+tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
+wire_weaver = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

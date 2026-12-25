@@ -6,7 +6,8 @@ use eventfull_module_api::PermissionKindOwned;
 use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Place, Standing};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_across::Across;
-use sw_commands::{Commands, ExportProgramRow, ExportPrograms};
+use sw_commands::Commands;
+use sw_export_programs::{ExportProgramRow, ExportPrograms};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Time between two looks at whether the programs are read.

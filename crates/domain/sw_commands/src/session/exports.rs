@@ -2,7 +2,6 @@
 //! holds and how a format words it is [sw_export]'s; here are the settings in force, the path and the job.
 
 use super::{Reply, SessionArea};
-use crate::export_modules::Blame;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -10,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{ActorKind, TrackId};
 use sw_export::api::ExportErrorOwned;
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
+use sw_export_programs::Blame;
 use sw_session_api::{
     ChangeKind, EXPORT_FILES_MAX, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_GROUP_ID_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX,
     EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
@@ -282,7 +282,6 @@ fn not_written(blame: &Blame, error: WriteError) -> CallError<SessionError> {
 #[cfg(not(target_arch = "wasm32"))]
 mod job {
     use super::{Reply, TASK};
-    use crate::export_modules::{Blame, closed};
     use crate::process::Process;
     use crate::project;
     use crate::state::Session;
@@ -293,6 +292,7 @@ mod job {
     use sw_api_types::{ActorId, ActorKind, LimitError};
     use sw_capture::Captures;
     use sw_export::{Chosen, ExportError, Origin, Progress, StartFailed, StartedBy, WriteError, is_there};
+    use sw_export_programs::{Blame, closed};
     use sw_jobs::{Ended, Stop};
     use sw_session_api::{ChangeKind, EXPORT_FILES_MAX, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JOBS_MAX, JobId, SessionError};
     use sw_session_host::calls::{connection, invalid};

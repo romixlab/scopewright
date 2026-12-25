@@ -306,7 +306,7 @@ pub(crate) fn file_named(
 /// Whether `file` is only for the person: among the projects without a name, or of the export programs.
 #[cfg(not(target_arch = "wasm32"))]
 fn is_the_persons(folders: &Folders, file: &Path) -> Result<bool, sw_actors::PathRefused> {
-    Ok(sw_actors::lies_in(&folders.untitled(), file)? || crate::export_modules::closed(folders, file))
+    Ok(sw_actors::lies_in(&folders.untitled(), file)? || sw_export_programs::closed(folders, file))
 }
 
 /// The folder the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder

@@ -27,7 +27,6 @@ mod devices;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
-mod export_modules;
 #[cfg(not(target_arch = "wasm32"))]
 mod export_programs;
 mod extent;
@@ -112,8 +111,6 @@ pub use capture::CaptureArea;
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
-#[cfg(not(target_arch = "wasm32"))]
-pub use export_modules::{ExportProgramRow, ExportPrograms};
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;

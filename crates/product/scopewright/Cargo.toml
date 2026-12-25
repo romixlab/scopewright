@@ -90,6 +90,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 # the port to the devices: the WireWeaver hub of this PC's user, or the one device of a browser page
 sw_devices = { workspace = true }
+# the export programs as the Settings window lists them (FILE-15)
+sw_export_programs = { workspace = true }
 # the commands' answers: errors, bounded texts and sizes
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "counting"] }

@@ -5890,6 +5890,7 @@ dependencies = [
  "sw_demo_dongle",
  "sw_devices",
  "sw_devices_ui",
+ "sw_export_programs",
  "sw_fake_device",
  "sw_gpio_ui",
  "sw_hub_testkit",
@@ -6762,11 +6763,9 @@ version = "0.35.0"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
- "eventfull_export_client",
  "eventfull_export_module",
  "eventfull_export_program",
  "eventfull_follow",
- "eventfull_module_api",
  "eventfull_module_host",
  "eventfull_query",
  "fs4",
@@ -6794,6 +6793,7 @@ dependencies = [
  "sw_devices",
  "sw_devices_api",
  "sw_export",
+ "sw_export_programs",
  "sw_fake_device",
  "sw_hub_testkit",
  "sw_i2c",
@@ -7095,6 +7095,27 @@ dependencies = [
  "ww_si",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "sw_export_programs"
+version = "0.35.0"
+dependencies = [
+ "eventfull_export_client",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "futures-lite",
+ "serde_json",
+ "sw_actors",
+ "sw_api_types",
+ "sw_export",
+ "sw_paths",
+ "sw_session_host",
+ "sw_settings",
+ "tempfile",
+ "tokio",
+ "wire_weaver",
+ "ww_si",
 ]
 
 [[package]]

@@ -1,9 +1,9 @@
 //! The export programs of this PC as the app uses them (FILE-15). Neither is a command.
 
 use crate::Commands;
-use crate::export_modules::{ExportModules, Process};
 use eventfull_module_host::Relay;
 use std::sync::Arc;
+use sw_export_programs::{ExportModules, Process};
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
 

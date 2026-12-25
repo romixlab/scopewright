@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use sw_actors::{Connection, Joining, Tile, Trust};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, TapeRun};
-use sw_commands::ExportProgramRow;
+use sw_export_programs::ExportProgramRow;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
     EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportTargetOwned, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _,
