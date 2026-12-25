@@ -426,3 +426,8 @@ crates = ["sw_commands"]
 level = "warn"
 reason = "the cycle is cut in P2482#19dec-1648b"
 expires = "2027-01-31"
+
+[[commit-waivers]]
+lint = "fix-without-test"
+commit = "ba0a0b1308b768ce8e8bb071d4a70ae6a677a860"
+reason = "a cfg fix of the build for wasm32: the wasm check is its test"
