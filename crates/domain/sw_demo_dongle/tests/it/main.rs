@@ -5,7 +5,8 @@ use futures_lite::future::block_on;
 use portwright_api::{GuardTrip, MeterReading, MeterTotals, PdRecordOwned, PdSource, PdState, VbusMode, VbusState};
 use portwright_api::{InputEvent, PdSourceError, PowerError};
 use std::sync::Arc;
-use sw_demo_dongle::{DemoPortwright, PRODUCT};
+use sw_demo_dongle::mock::MockState;
+use sw_demo_dongle::{Backlog, DemoPortwright, Mount, PRODUCT};
 use sw_devices::{DemoDevice, DemoMaker};
 use sw_tree::Path;
 use wire_weaver::CallContext;
@@ -189,4 +190,11 @@ fn the_totals_start_anew() {
     let _reset: Vec<u8> = demo.ask("meter.reset_totals", PathOp::Call(Vec::new())).into_bytes().expect("an answer");
     let after: MeterTotals = demo.read("meter.totals");
     assert!(after.charge.to_f64() < before.charge.to_f64());
+}
+
+#[test]
+fn a_path_the_mock_does_not_serve_is_refused_with_its_cause() {
+    let mount = block_on(Mount::start(MockState::default(), Millis::new(0), Backlog::Live)).expect("the mock starts");
+    let refused = mount.path("plug.vbsu").expect_err("no such item").to_string();
+    assert_eq!(refused, "the mock serves no plug.vbsu: the API has no item `vbsu` there");
 }

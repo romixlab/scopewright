@@ -389,6 +389,15 @@ mod tests {
     }
 
     #[test]
+    fn a_long_list_counts_the_bytes_of_its_parts() {
+        let list = |parts| Dynamic::from_array(vec![Dynamic::UNIT; parts]);
+        let parts_max = SIZE_BYTES_MAX / PART;
+        from_script(&list(parts_max)).expect("the longest that goes");
+        let error = from_script(&list(parts_max + 1)).expect_err("one part too many");
+        assert!(error.contains("bytes in memory"), "{error}");
+    }
+
+    #[test]
     fn a_float_that_is_no_number_does_not_go_out() {
         for number in [FLOAT::NAN, FLOAT::INFINITY, FLOAT::NEG_INFINITY] {
             from_script(&Dynamic::from_array(vec![number.into()])).expect_err("no number");
