@@ -1,6 +1,7 @@
 //! What is picked in a table, one for all tiles that show it.
 
 use std::ops::Range;
+use std::sync::Arc;
 use sw_across::Across;
 use sw_api::sw_api_types::DataRefOwned;
 use ww_si::Index;
@@ -11,10 +12,13 @@ pub const PICKED_TABLES_MAX: usize = 64;
 
 /// The rows and columns picked in one table, such as rows 3 to 6 by a box in its plot. Its rows and its plot, in
 /// whichever window, show and change the same.
+///
+/// A clone is cheap however many rows are picked, and so is a comparison with one that did not change: tiles take one
+/// each frame.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Picked {
     /// The rows, 0 the first: stretches in rising order that do not touch.
-    rows: Vec<Range<Index<Row, u64>>>,
+    rows: Arc<Vec<Range<Index<Row, u64>>>>,
     /// The columns, 0 the first, in the order they were picked.
     pub columns: Vec<Index<Item, u32>>,
 }
@@ -52,6 +56,24 @@ impl Picked {
         self.rows.get(after).is_some_and(|stretch| stretch.contains(&row))
     }
 
+    /// Picks many stretches too, in any order, such as those of a box: one pass over what is picked, not one each.
+    pub fn add_all(&mut self, stretches: impl IntoIterator<Item = Range<Index<Row, u64>>>) {
+        let mut all: Vec<_> = stretches.into_iter().filter(|stretch| stretch.start < stretch.end).collect();
+        if all.is_empty() {
+            return;
+        }
+        all.extend(self.rows.iter().cloned());
+        all.sort_unstable_by_key(|stretch| stretch.start);
+        all.dedup_by(|next, before| {
+            let joins = next.start <= before.end;
+            if joins {
+                before.end = before.end.max(next.end);
+            }
+            joins
+        });
+        self.rows = Arc::new(all);
+    }
+
     /// Picks `rows` too; an empty range picks nothing.
     pub fn add_rows(&mut self, rows: Range<Index<Row, u64>>) {
         if rows.start >= rows.end {
@@ -59,13 +81,14 @@ impl Picked {
         }
         let from = self.rows.partition_point(|stretch| stretch.end < rows.start);
         let to = self.rows.partition_point(|stretch| stretch.start <= rows.end);
-        let joined = self.rows.drain(from..to).fold(rows, |all, one| all.start.min(one.start)..all.end.max(one.end));
-        self.rows.insert(from, joined);
+        let picked = Arc::make_mut(&mut self.rows);
+        let joined = picked.drain(from..to).fold(rows, |all, one| all.start.min(one.start)..all.end.max(one.end));
+        picked.insert(from, joined);
     }
 
     /// Picks no row.
     pub fn clear_rows(&mut self) {
-        self.rows.clear();
+        self.rows = Arc::default();
     }
 }
 
@@ -95,6 +118,35 @@ mod tests {
         assert!(!picked.has_row(Index::new(5)));
         assert!(picked.has_row(Index::new(21)));
         assert!(!picked.has_row(Index::new(22)));
+    }
+
+    #[test]
+    fn many_stretches_at_once_pick_what_each_alone_does() {
+        let stretches = [(10, 12), (2, 4), (20, 22), (4, 5), (7, 7), (11, 20), (40, 41)];
+        let (mut each, mut all) = (Picked::default(), Picked::default());
+        for picked in [&mut each, &mut all] {
+            picked.add_rows(rows(30, 32));
+            picked.add_rows(rows(0, 1));
+        }
+        stretches.iter().for_each(|&(from, to)| each.add_rows(rows(from, to)));
+        all.add_all(stretches.map(|(from, to)| rows(from, to)));
+        assert_eq!(all, each);
+        assert_eq!(all.rows(), [rows(0, 1), rows(2, 5), rows(10, 22), rows(30, 32), rows(40, 41)]);
+    }
+
+    #[test]
+    fn a_tile_takes_the_picks_without_a_copy_of_them() {
+        let ctx = egui::Context::default();
+        let mut picked = Picked::default();
+        picked.add_all((0..1_000).map(|row| rows(2 * row, 2 * row + 1)));
+        picked.clone().give(&ctx, &table("noise"));
+        let (one, other) = (Picked::of(&ctx, &table("noise")), Picked::of(&ctx, &table("noise")));
+        assert!(Arc::ptr_eq(&one.rows, &other.rows));
+
+        let mut more = one.clone();
+        more.add_rows(rows(5_000, 5_001));
+        assert_eq!(one, picked, "a change stays with the tile that made it until it is given");
+        assert_ne!(more, one);
     }
 
     #[test]
