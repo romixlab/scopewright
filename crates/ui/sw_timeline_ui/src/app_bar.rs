@@ -1,22 +1,35 @@
-//! The window's only timeline puts its readout bar in the app's bottom bar (TL-233).
+//! The window's only timeline puts its readout bar in the app's bottom bar (TL-233), and one set of drawing tools there
+//! serves the whole window (PLAT-79).
 //!
-//! The timeline's own bar holds the transport and the cursor readout at its left and the selection's tools and the
+//! The timeline's own bar holds the transport and the cursor readout at its left and the selection's chip and the
 //! window's width at its right. While a window shows one timeline, the app's bar holds the readout at its left and the
-//! tools and the width at its right instead, and the timeline hides its own bar; the app's transport (module
+//! chip and the width at its right instead, and the timeline hides its own bar; the app's transport (module
 //! `transport`) stands for the timeline's. While it shows two or more, each keeps its
 //! own. The window's bar and its timelines meet in egui's data, per viewport, as both belong to the window: each frame the window takes the
 //! timelines the frame before showed ([app_bar]), each timeline shown says so and gives its parts ([Hosting]), and a
 //! click on the app bar's copy comes back to the timeline as an ask.
+//!
+//! The tools are the window's ([sw_areas_ui::tools]), with any number of timelines: [window_tools] draws their one set
+//! of buttons, and each timeline is given the window's tool every frame. In an OS window without an app bar each
+//! timeline has the buttons in its own bar, and a click there takes the tool for the window too.
 
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Timeline;
 use eventfull_timeline::window::bar::{BarAsk, BarParts};
+use eventfull_timeline::window::tools::ToolButtons;
+use eventfull_view::shape::SelectTool;
+use sw_areas_ui::tools::{self, WindowTool};
 use ve_theme::Tip;
 
 /// The longest the readout's slot in the app's bar gets; the fields drop by rank to fit it.
 const READOUT_MAX_PX: f32 = 520.0;
 /// What the readout's slot says on hover.
 const READOUT_HOVER: &str = "The timeline's cursor time; with a selection, its extent and rate, then its start and end";
+
+/// The title of the notice about a tool that could not be taken.
+const NOT_TAKEN: &str = "The tool was not taken";
+/// What eventfull keeps the ids of its tool buttons under, each with its place in [SelectTool::ALL].
+const BUTTONS_SALT: &str = "eventfull-select-tool";
 
 /// The timelines a frame showed in a viewport.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -52,6 +65,10 @@ struct Shared {
     parts: Option<(egui::Id, BarParts)>,
     /// What a click on the app bar's copy asked this frame.
     ask: BarAsk,
+    /// The pass a timeline was last shown in.
+    timeline_pass: Option<u64>,
+    /// The pass the window's own tools were last drawn in.
+    tools_pass: Option<u64>,
 }
 
 /// The key of the shared state of the viewport `ctx` draws.
@@ -63,6 +80,94 @@ fn key(ctx: &egui::Context) -> egui::Id {
 fn shared<R>(ctx: &egui::Context, f: impl FnOnce(&mut Shared) -> R) -> R {
     let key = key(ctx);
     ctx.data_mut(|d| f(d.get_temp_mut_or_default::<Shared>(key)))
+}
+
+/// Whether `last` is the pass `ctx` draws or the one before it: what is drawn later in a pass is known from the one before.
+fn is_recent(ctx: &egui::Context, last: Option<u64>) -> bool {
+    last.is_some_and(|last| last + 1 >= ctx.cumulative_pass_nr())
+}
+
+/// Whether the window `ctx` draws shows a timeline: the time range is drawn on one alone.
+pub fn has_timeline(ctx: &egui::Context) -> bool {
+    let last = shared(ctx, |s| s.timeline_pass);
+    is_recent(ctx, last)
+}
+
+/// The timelines' name of `tool`.
+fn select_tool(tool: WindowTool) -> SelectTool {
+    match tool {
+        WindowTool::Range => SelectTool::Range,
+        WindowTool::Rectangle => SelectTool::Rect,
+        WindowTool::Lasso => SelectTool::Lasso,
+        WindowTool::Stroke => SelectTool::Stroke,
+    }
+}
+
+/// The window's name of the timelines' `tool`.
+fn window_tool(tool: SelectTool) -> WindowTool {
+    match tool {
+        SelectTool::Range => WindowTool::Range,
+        SelectTool::Rect => WindowTool::Rectangle,
+        SelectTool::Lasso => WindowTool::Lasso,
+        SelectTool::Stroke => WindowTool::Stroke,
+    }
+}
+
+/// Takes the timelines' `tool` for the window, as a click on its button asks.
+fn take(ctx: &egui::Context, tool: SelectTool, has_timeline: bool) {
+    if let Err(why) = tools::take(ctx, window_tool(tool), has_timeline) {
+        sw_panels::notice::raise(ctx, NOT_TAKEN, why);
+    }
+}
+
+/// The drawing tools of the window `ctx` draws, for its bottom bar: one set, with no, one or several timelines shown
+/// (PLAT-79). The window calls it once per frame; its timelines then draw no tool buttons of their own.
+pub fn window_tools(ctx: &egui::Context) -> WindowTools {
+    let pass = ctx.cumulative_pass_nr();
+    shared(ctx, |s| s.tools_pass = Some(pass));
+    WindowTools {
+        tool: select_tool(tools::picked(ctx)),
+        has_timeline: has_timeline(ctx),
+    }
+}
+
+/// The buttons of the window's drawing tools, as its bottom bar draws them.
+#[derive(Debug, Clone, Copy)]
+pub struct WindowTools {
+    tool: SelectTool,
+    has_timeline: bool,
+}
+
+impl WindowTools {
+    /// The buttons, the time range off with its reason while the window shows no timeline.
+    fn buttons(self) -> ToolButtons {
+        let why = WindowTool::Range.off(self.has_timeline).map(str::to_owned);
+        ToolButtons::new(self.tool).range_off_because(why)
+    }
+
+    /// The width of the buttons' slot.
+    pub fn width(self, ctx: &egui::Context) -> f32 {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        self.buttons().width(&painter, &theme(ctx))
+    }
+
+    /// Draws the buttons into `ui`, their slot. A click takes the tool: the next drag draws with it anywhere, then it stays
+    /// the tool of the window's timelines.
+    pub fn ui(self, ui: &egui::Ui) {
+        let ctx = ui.ctx();
+        let clicked = self.buttons().show(ui, &theme(ctx)).or_else(|| self.taken_again(ui));
+        if let Some(tool) = clicked {
+            take(ctx, tool, self.has_timeline);
+        }
+    }
+
+    /// The window's tool, when its own button was clicked: eventfull tells a click on another one alone, and here the
+    /// click arms the tool for the next drag again.
+    fn taken_again(self, ui: &egui::Ui) -> Option<SelectTool> {
+        let place = SelectTool::ALL.iter().position(|tool| *tool == self.tool)?;
+        let id = ui.id().with(egui::Id::new(BUTTONS_SALT)).with(place);
+        ui.ctx().read_response(id)?.clicked().then_some(self.tool)
+    }
 }
 
 /// The timeline's theme for `ctx`'s light or dark look.
@@ -103,7 +208,7 @@ impl AppBar {
         Some(self.parts.readout_width(&painter, &theme(ctx)).min(READOUT_MAX_PX))
     }
 
-    /// The width of the tools' slot: the selection's chip, the tool buttons and the width button.
+    /// The width of the slot of the selection's chip and the width button; the tools are the window's ([window_tools]).
     pub fn tools_width(&self, ctx: &egui::Context) -> f32 {
         let painter = ctx.layer_painter(egui::LayerId::background());
         self.parts.tools_width(&painter, &theme(ctx))
@@ -117,7 +222,7 @@ impl AppBar {
         self.parts.readout_ui(ui, &theme(ui.ctx()));
     }
 
-    /// Draws the chip, the tool buttons and the width button into `ui`, the tools' slot; a click goes to the timeline.
+    /// Draws the chip and the width button into `ui`, their slot; a click goes to the timeline.
     pub fn tools_ui(&self, ui: &mut egui::Ui) {
         let ask = self.parts.tools_ui(ui, &theme(ui.ctx()));
         ask_timeline(ui.ctx(), ask);
@@ -138,14 +243,21 @@ pub(crate) struct Hosting {
 }
 
 impl Hosting {
-    /// Counts `timeline`, the widget `id`, shown this frame: it hides its bar while the app's bar holds it, and takes
-    /// what a click there asked.
+    /// Counts `timeline`, the widget `id`, shown this frame: it hides its bar while the app's bar holds it, takes what a
+    /// click there asked, and draws with the window's tool.
     pub(crate) fn begin(ctx: &egui::Context, id: egui::Id, timeline: &mut Timeline) -> Self {
-        let (hosted, ask) = shared(ctx, |s| {
+        let pass = ctx.cumulative_pass_nr();
+        let (hosted, ask, last) = shared(ctx, |s| {
             s.showing = s.showing.and(id);
+            let last = s.timeline_pass.replace(pass);
             let hosted = s.hosted == Some(id);
-            (hosted, hosted.then(|| core::mem::take(&mut s.ask)))
+            (hosted, hosted.then(|| core::mem::take(&mut s.ask)), last)
         });
+        if !is_recent(ctx, last) {
+            // the bar was drawn before the first timeline: its time range turns on in the next frame
+            ctx.request_repaint();
+        }
+        give_tool(ctx, id, timeline);
         timeline.set_own_bar(!hosted);
         // the app's bar holds one transport for every timeline (module `transport`)
         timeline.set_transport_bar(!hosted);
@@ -163,9 +275,31 @@ impl Hosting {
     }
 }
 
+/// Gives `timeline`, the widget `id`, the window's tool. It keeps buttons of its own where the window draws none, as an
+/// OS window without an app bar; a tool picked there since the frame before is taken for the window first.
+fn give_tool(ctx: &egui::Context, id: egui::Id, timeline: &mut Timeline) {
+    let key = id.with("sw_timeline_ui::app_bar tool given");
+    let last_given = ctx.data(|d| d.get_temp::<SelectTool>(key));
+    if timeline.own_tools() && last_given.is_some_and(|given| given != timeline.select_tool()) {
+        take(ctx, timeline.select_tool(), true);
+    }
+    let last_drawn = shared(ctx, |s| s.tools_pass);
+    timeline.set_own_tools(!is_recent(ctx, last_drawn));
+    let given = select_tool(tools::picked(ctx));
+    timeline.set_select_tool(given);
+    ctx.data_mut(|d| d.insert_temp(key, given));
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Shown;
+    use super::{Shown, WindowTool, select_tool, window_tool};
+    use eventfull_view::shape::SelectTool;
+
+    #[test]
+    fn the_window_and_its_timelines_name_the_same_tools_in_one_order() {
+        assert_eq!(WindowTool::ALL.map(select_tool), SelectTool::ALL);
+        assert_eq!(SelectTool::ALL.map(window_tool), WindowTool::ALL);
+    }
 
     #[test]
     fn one_timeline_shown_twice_is_still_one_and_another_makes_many() {
