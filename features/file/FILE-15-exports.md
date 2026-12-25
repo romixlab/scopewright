@@ -38,7 +38,7 @@ its own, and commands call a format `module/format`.
 - Done: `session.exports` lists the modules, their formats and what of a track goes into which, shows the first rows,
   gives the table as text and names the files an export would write. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
   starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it. An agent or
-  a script writes a file of the format's extension alone, never Markdown, no part of its path beginning with a dot
+  a script writes a file of the format's extension alone, no part of its path beginning with a dot
   (`sw_commands/src/session/exports.rs`).
 - Done: separator, decimal sign, line ends, units, times, digits and provenance are settings groups of the modules. The
   program's settings (`exports.groups`), the project and one export each set fields of them, the later one first.

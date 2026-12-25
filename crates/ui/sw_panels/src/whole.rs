@@ -17,6 +17,9 @@ const FIRST_LINES: usize = 3;
 /// The height the lines under the fold take at most; more scroll.
 const REST_HEIGHT_MAX_POINTS: f32 = 160.0;
 
+/// Why a call that writes a file of instructions asks.
+const FOLLOWED: &str = "an agent started in this folder will follow this file";
+
 /// Why `approval` cannot be approved: some of what it sends is not shown. `None` when all of it is.
 pub fn refusal_only(approval: &ApprovalOwned) -> Option<String> {
     not_whole(approval.args_hidden)
@@ -25,7 +28,7 @@ pub fn refusal_only(approval: &ApprovalOwned) -> Option<String> {
 /// Why no grant can be made with the answer to `approval`; `None` when one can.
 pub fn no_grant(approval: &ApprovalOwned) -> Option<String> {
     let each_time = "It asks each time: no grant covers a call that may cut a recording, open or delete a project, delete a tape, \
-                     or change what all share";
+                     change what all share, or write a file that agents follow";
     refusal_only(approval).or_else(|| approval.grants.is_none().then(|| each_time.to_owned()))
 }
 
@@ -41,6 +44,9 @@ pub fn whole(ui: &mut Ui, approval: &ApprovalOwned, text: &str) {
     ui.push_id(("sw_panels::whole", approval.id.0), |ui| {
         if !text.is_empty() {
             lines(ui, text);
+        }
+        for file in approval.instructions.iter() {
+            notice(ui, Tone::Warn, format!("Writes {}: {FOLLOWED}", shown(&file.0)));
         }
         if let Some(why) = refusal_only(approval) {
             notice(ui, Tone::Crit, why);

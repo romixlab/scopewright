@@ -7,7 +7,8 @@ use crate::registry::Connection;
 use crate::{Actors, State, fit, scripts};
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
-    DeviceKeyOwned, DeviceMatchOwned, Effects, PATH_MAX, RoleOwned, SESSION_NAME_MAX, SessionId, SessionSpan, SessionTime,
+    DeviceKeyOwned, DeviceMatchOwned, Effects, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, PATH_MAX, RoleOwned,
+    SESSION_NAME_MAX, SessionId, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -33,6 +34,9 @@ pub struct Call<'a> {
     pub effects: Effects,
     /// How it touches the actors' rights, which decides whether the policy is asked at all.
     pub rights: Rights,
+    /// The whole paths of the files it writes that an agent's program follows as instructions; with any, a call of
+    /// anyone but a person asks as [Rights::Asks] does.
+    pub instructions: &'a [String],
 }
 
 /// How a call touches what actors may do. The hard rules for the `actors` commands come before the policy, so no
@@ -49,6 +53,30 @@ pub enum Rights {
     /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
     TakesAway,
 }
+
+impl Call<'_> {
+    /// Whether it asks each time, so no grant covers it.
+    fn asks_each_time(&self) -> bool {
+        self.rights == Rights::Asks || !self.instructions.is_empty()
+    }
+
+    /// What an approval shows of its `instructions`, and how many bytes of them it leaves out.
+    fn shown_instructions(&self) -> (InstructionFiles, usize) {
+        let fits = |file: &&String| file.len() <= INSTRUCTION_PATH_MAX;
+        let (shown, over): (Vec<&String>, Vec<&String>) = self.instructions.iter().partition(fits);
+        let (shown, more) = shown.split_at(shown.len().min(INSTRUCTION_FILES_MAX));
+        let texts = shown
+            .iter()
+            .filter_map(|file| MaxLen::new((*file).clone()).ok())
+            .map(InstructionFileOwned)
+            .collect();
+        let hidden = over.iter().chain(more).map(|file| file.len()).sum();
+        (MaxLen::new(texts).expect("cut to INSTRUCTION_FILES_MAX"), hidden)
+    }
+}
+
+/// The files an approval names in `instructions`.
+type InstructionFiles = MaxLen<Vec<InstructionFileOwned>, INSTRUCTION_FILES_MAX>;
 
 /// The answer to a [Call].
 #[derive(Debug)]
@@ -142,9 +170,9 @@ fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effec
     actor.kind == ActorKind::Person && (effects.is_read() || left_out())
 }
 
-/// `decided`, or a question where the call of a `kind` with `effects` always asks.
-fn asked_first(decided: policy::Decided, rights: Rights, (kind, effects): (ActorKind, Effects)) -> policy::Decided {
-    let asks = rights == Rights::Asks && kind != ActorKind::Person && decided.decision == Decision::Allow;
+/// `decided`, or a question where the call of a `kind` with `effects` asks `each_time`.
+fn asked_first(decided: policy::Decided, each_time: bool, (kind, effects): (ActorKind, Effects)) -> policy::Decided {
+    let asks = each_time && kind != ActorKind::Person && decided.decision == Decision::Allow;
     if asks {
         policy::Decided { decision: Decision::Ask, asked: effects }
     } else {
@@ -177,7 +205,7 @@ impl Actors {
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
             let decided = script.map_or_else(|| policy::decide(&state.rules, &actor, call.device, effects), |script| script.decided);
-            let decided = asked_first(decided, call.rights, (actor.kind, effects));
+            let decided = asked_first(decided, call.asks_each_time(), (actor.kind, effects));
             let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
@@ -208,7 +236,7 @@ fn ask(
     (effects, asked): (Effects, Effects),
     (now, wait): (SessionTime, SessionSpan),
 ) -> Ruling {
-    if call.rights != Rights::Asks
+    if !call.asks_each_time()
         && let Some(grant) = state.grants.cover_either((actor.id, of), call.device, asked, now)
     {
         return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
@@ -252,7 +280,8 @@ fn hold(
         Device::Role { name, key } => (fit(name).map(RoleOwned), key),
     };
     let args = clipped(call.args, APPROVAL_ARGS_MAX);
-    let cut = u32::try_from(call.args.len() - args.len()).unwrap_or(u32::MAX);
+    let (instructions, unnamed) = call.shown_instructions();
+    let cut = u32::try_from(call.args.len() - args.len() + unnamed).unwrap_or(u32::MAX);
     let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
     let approval = ApprovalOwned {
         id: ApprovalId(0),
@@ -268,7 +297,8 @@ fn hold(
         asked: now,
         expires,
         state: ApprovalStateOwned::Pending,
-        grants: (call.rights != Rights::Asks).then_some(asked),
+        grants: (!call.asks_each_time()).then_some(asked),
+        instructions,
     };
     let opening = Opening {
         approval,

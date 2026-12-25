@@ -272,7 +272,7 @@ async fn a_program_is_listed_and_not_started_before_it_is_allowed() {
     let module = listed.iter().find(|module| module.id.as_str() == MODULE).expect("listed");
     assert_eq!(module.state, ExportModuleState::New);
     assert!(module.why.is_some(), "why it is not usable");
-    assert_eq!(module.says_formats.len(), 10, "what it would write");
+    assert_eq!(module.says_formats.len(), 11, "what it would write");
     let listed = session.exports().modules(&Bench::agent()).await.expect("an agent reads the list");
     let module = listed.iter().find(|module| module.id.as_str() == MODULE).expect("listed for an agent too");
     assert_eq!(module.state, ExportModuleState::New);

@@ -24,6 +24,11 @@ pub const APPROVAL_ARGS_MAX: usize = 1_048_576;
 /// Longest reason text, in bytes.
 pub const REASON_MAX: usize = 256;
 
+/// Most files one approval names in `instructions`.
+pub const INSTRUCTION_FILES_MAX: usize = 32;
+/// Longest whole path of such a file, in bytes.
+pub const INSTRUCTION_PATH_MAX: usize = 1024;
+
 /// How an actor reaches the session.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum Face {
@@ -239,6 +244,10 @@ pub enum ApprovalState<'i> {
     Withdrawn,
 }
 
+/// The whole path of a file that programs of agents read as their instructions.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct InstructionFile<'i>(pub MaxLen<&'i str, INSTRUCTION_PATH_MAX>);
+
 /// A call held until a person answers.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct Approval<'i> {
@@ -272,6 +281,9 @@ pub struct Approval<'i> {
     /// The effects a grant made with the answer covers on the device, or the app; `None` for a call that asks each time:
     /// no grant covers it, and none can be made with the answer.
     pub grants: Option<Effects>,
+    /// The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an
+    /// agent started in such a folder will follow the file. Such a call asks each time.
+    pub instructions: MaxLen<RefVec<'i, InstructionFile<'i>>, INSTRUCTION_FILES_MAX>,
 }
 
 /// A person's answer to an approval.

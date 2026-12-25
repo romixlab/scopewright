@@ -30,7 +30,7 @@ pub use life::Ends;
 pub use life::door::{Door, DoorError, Opened};
 pub use life::link::{HoldError, Link, TILE_SESSIONS_MAX};
 pub use life::{AGENTS_MAX, Agents, Calling, Calls, Host, Phase, Program, Shown, SitError, TellError, Working};
-pub use presets::Preset;
+pub use presets::{Preset, is_instructions};
 pub use proof::{End, Nonces, PROOF_TEXT_LEN, PROOF_WORD};
 pub use remote::{
     ADDRESS_VARIABLE, CONFIG_VARIABLE, HOSTS_MAX, Handover, MCP_VARIABLE, REMOTES_MAX, RUN_VARIABLE, Remote, RemoteError, Trip, hosts,

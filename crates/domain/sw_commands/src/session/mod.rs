@@ -8,6 +8,7 @@
 
 mod analyses;
 mod exports;
+pub(crate) use exports::instructions;
 mod history;
 mod jobs;
 mod project;

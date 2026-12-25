@@ -1,6 +1,8 @@
 //! The programs a tile offers to start.
 
 use serde::{Deserialize, Serialize};
+use std::ffi::OsStr;
+use std::path::Path;
 
 /// What a tile runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -65,9 +67,57 @@ impl Preset {
     }
 }
 
+impl Preset {
+    /// The names of the files its program reads by itself, in the folder it starts in and those above, and follows as
+    /// instructions. Names in hidden folders and those a person sets up in the program are not among them.
+    pub const fn instruction_files(self) -> &'static [&'static str] {
+        match self {
+            // https://code.claude.com/docs/en/memory
+            Self::Claude => &["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"],
+            // https://developers.openai.com/codex/guides/agents-md
+            Self::Codex => &["AGENTS.override.md", "AGENTS.md"],
+            // https://geminicli.com/docs/cli/gemini-md/
+            Self::Gemini => &["GEMINI.md"],
+            Self::Shell | Self::Other => &[],
+        }
+    }
+}
+
+/// Whether the program of an agent reads the file of `path` by its name and follows it as instructions, on a disk that
+/// knows no letter case too.
+pub fn is_instructions(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+        return false;
+    };
+    // upper case, as such a disk also takes the long s of old print for an s
+    let upper = |text: &str| text.chars().flat_map(char::to_uppercase).collect::<String>();
+    let name = upper(name);
+    let mut files = Preset::ALL.iter().flat_map(|preset| preset.instruction_files());
+    files.any(|file| upper(file) == name)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Preset;
+    use super::{Preset, is_instructions};
+    use std::path::Path;
+
+    #[test]
+    fn the_files_agents_follow_are_known_in_any_letter_case() {
+        for name in [
+            "CLAUDE.md",
+            "claude.MD",
+            "Claude.Local.md",
+            "agents.md",
+            "AGENT\u{17f}.md",
+            "AGENTS.override.md",
+            "gemini.md",
+        ] {
+            assert!(is_instructions(&Path::new("notes").join(name)), "{name}");
+        }
+        for name in ["notes.md", "CLAUDE.txt", "CLAUDE", "my CLAUDE.md", "CLAUDE.md/notes.md", ""] {
+            assert!(!is_instructions(Path::new(name)), "{name}");
+        }
+    }
 
     #[test]
     fn an_agent_has_a_program_and_an_install_page() {

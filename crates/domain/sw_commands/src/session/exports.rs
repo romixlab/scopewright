@@ -196,10 +196,13 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let session = self.area.session(cx);
             let format = self.format(&session, &format, &settings)?;
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
-            let file = |argument: u8, path: &FilePathOwned| job::file(self.area.process, cx, argument, (&path.0, format.extension()));
-            let path = file(job::PATH, &path)?;
-            let agreed = |target: &ExportTargetOwned| -> Reply<_> { Ok((file(job::FILES, &target.path)?, target.exists)) };
-            let agreed = job::Agreed::new(files.iter().map(agreed).collect::<Reply<Vec<_>>>()?);
+            let named: Vec<&str> = files.iter().map(|target| target.path.0.as_str()).collect();
+            let to = job::files(self.area.process, cx, (&path.0, &named), format.extension())?;
+            if !crate::reaching::allowed(self.area.process, cx, &to.instructions) {
+                return Err(Error::denied(job::NOT_ALLOWED.to_owned()).into());
+            }
+            let path = to.path;
+            let agreed = job::Agreed::new(to.others.into_iter().zip(files.iter().map(|target| target.exists)).collect());
             agreed.free(&path)?;
             let origin = origin(&session, &what);
             let by = self.started_by(cx);
@@ -208,6 +211,32 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
+}
+
+/// The files that the call `start` of the caller of `cx` with the JSON text `args` writes and that agents follow as
+/// instructions; none for a person, nor for a call that `start` refuses.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, args: &str) -> Vec<String> {
+    let Ok(args) = serde_json::from_str::<serde_json::Value>(args) else {
+        return Vec::new();
+    };
+    let text = |name: &str| args.get(name).and_then(serde_json::Value::as_str);
+    let (Some(id), Some(settings), Some(path)) = (text("format"), text("settings"), text("path")) else {
+        return Vec::new();
+    };
+    let files = args.get("files").and_then(serde_json::Value::as_array).into_iter().flatten();
+    let files: Vec<&str> = files.filter_map(|target| target.get("path")?.as_str()).collect();
+    let level = ExportsLevel::new(process);
+    let Ok(format) = level.format(&level.area.session(cx), id, settings) else {
+        return Vec::new();
+    };
+    job::files(process, cx, (path, &files), format.extension()).map_or_else(|_refused| Vec::new(), |to| to.instructions)
+}
+
+/// The browser writes no files by path.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn instructions(_process: &Arc<Process>, _cx: &CallContext, _args: &str) -> Vec<String> {
+    Vec::new()
 }
 
 /// Where `what` of `session` comes from, as its file says.
@@ -303,7 +332,7 @@ mod job {
     use ww_si::Permille;
 
     /// The command, as the job names it.
-    const COMMAND: &str = "session.exports.start";
+    const COMMAND: &str = crate::reaching::EXPORTING;
     /// The job's phase while the data is read and computed.
     const COMPUTING: &str = "computing";
     /// The job's phase while the format's program starts.
@@ -385,6 +414,40 @@ mod job {
             return Err(CallError::Api(SessionError::PathRefused));
         }
         never(&file).map_or(Ok(file), |why| Err(invalid(argument, why)))
+    }
+
+    /// Why an export ends whose instruction files no person allowed.
+    pub(super) const NOT_ALLOWED: &str = "a person must allow a file that agents follow as instructions";
+
+    /// The files an export names, resolved for its caller.
+    pub(super) struct Files {
+        pub(super) path: PathBuf,
+        pub(super) others: Vec<PathBuf>,
+        /// Those of them that agents follow as instructions, for a caller who is no person.
+        pub(super) instructions: Vec<String>,
+    }
+
+    /// The file `path` and the files `others` that an export with `extension` names for the caller of `cx`.
+    pub(super) fn files(process: &Process, cx: &CallContext, (path, others): (&str, &[&str]), extension: &str) -> Reply<Files> {
+        let mut instructions = Vec::new();
+        let is_person = process.actors.me(connection(cx)).is_ok_and(|me| me.kind == ActorKind::Person);
+        let mut resolved = |argument: u8, named: &str| -> Reply<PathBuf> {
+            let file = file(process, cx, argument, (named, extension))?;
+            // a link of such a name counts too: an agent reads what it leads to
+            let mut link = Path::new(named).to_owned();
+            if link.extension().is_none() {
+                link.set_extension(extension);
+            }
+            let follows = sw_agent::is_instructions(&link) || sw_agent::is_instructions(&file);
+            let shown = file.display().to_string();
+            if follows && !is_person && !instructions.contains(&shown) {
+                instructions.push(shown);
+            }
+            Ok(file)
+        };
+        let path = resolved(PATH, path)?;
+        let others = others.iter().map(|other| resolved(FILES, other)).collect::<Reply<_>>()?;
+        Ok(Files { path, others, instructions })
     }
 
     /// `path` within the projects folder, for a whole path into it: `targets` lists whole paths, and an agent that writes in

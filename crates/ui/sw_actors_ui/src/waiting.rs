@@ -149,8 +149,8 @@ impl Waiting {
         let (device, effects) = (Self::device(approval), approval.grants.unwrap_or(approval.effects));
         format!(
             "Runs this call, and lets {who} make every call on {device} that asks for {effects} without asking until the \
-             session ends. Calls that may cut a recording, open or delete a project, delete a tape, or change what all share \
-             still ask each time"
+             session ends. Calls that may cut a recording, open or delete a project, delete a tape, change what all share, or \
+             write a file that agents follow still ask each time"
         )
     }
 

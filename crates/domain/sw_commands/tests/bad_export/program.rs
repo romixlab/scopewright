@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 /// The first argument that makes it the relay.
 const RELAY: &str = "relay";
-/// The extension of the files it writes.
+/// The extension of the files most formats write.
 const EXTENSION: &str = "txt";
 /// The exit code of the crash.
 const CRASHED: i32 = 70;
@@ -40,6 +40,8 @@ enum Bad {
     Opens,
     /// Never answers which files it writes.
     Waits,
+    /// Nothing wrong: the file is Markdown.
+    Notes,
 }
 
 /// What follows the name of the second file.
@@ -58,6 +60,16 @@ impl Bad {
             Self::Grows => "grows",
             Self::Opens => "opens",
             Self::Waits => "waits",
+            Self::Notes => "notes",
+        }
+    }
+
+    /// The extension of the files it writes.
+    const fn extension(self) -> &'static str {
+        match self {
+            Self::Opens => "desktop",
+            Self::Notes => "md",
+            _ => EXTENSION,
         }
     }
 
@@ -78,7 +90,7 @@ impl Format for Bad {
             id: self.id().into(),
             label: format!("{self:?}"),
             about: "Breaks off at the end.".into(),
-            extensions: vec![EXTENSION.into()],
+            extensions: vec![if matches!(self, Self::Notes) { self.extension() } else { EXTENSION }.into()],
             media_type: "text/plain".into(),
             takes: vec![Takes { shape: ShapeKind::Table, tracks_max: 1 }],
             preview: Preview::Text,
@@ -90,7 +102,7 @@ impl Format for Bad {
         if matches!(self, Self::Waits) {
             stay();
         }
-        let extension = if matches!(self, Self::Opens) { "desktop" } else { EXTENSION };
+        let extension = self.extension();
         let file = |suffix: &str| FilePlanOwned { suffix: suffix.into(), extension: extension.into() };
         let mut files = vec![file("")];
         if self.has_second(request) {
@@ -122,7 +134,7 @@ impl Writer for Writing {
 
     fn end(&mut self) -> Result<End> {
         match self.how {
-            Bad::Honest | Bad::Pair | Bad::Grows | Bad::Opens | Bad::Waits => {}
+            Bad::Honest | Bad::Pair | Bad::Grows | Bad::Opens | Bad::Waits | Bad::Notes => {}
             Bad::Stuck => stay(),
             Bad::Crash => crash(),
             Bad::Flood => flood(),
@@ -197,6 +209,7 @@ fn module() -> Module {
         Bad::Grows,
         Bad::Opens,
         Bad::Waits,
+        Bad::Notes,
     ];
     all.into_iter().fold(module, Module::format)
 }

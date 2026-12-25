@@ -367,6 +367,14 @@
             }
           ],
           "description": "The effects a grant made with the answer covers on the device, or the app; `None` for a call that asks each time: no grant covers it, and none can be made with the answer."
+        },
+        "instructions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InstructionFile"
+          },
+          "maxItems": 32,
+          "description": "The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an agent started in such a folder will follow the file. Such a call asks each time."
         }
       },
       "required": [
@@ -380,7 +388,8 @@
         "project",
         "asked",
         "expires",
-        "state"
+        "state",
+        "instructions"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -913,6 +922,12 @@
       "additionalProperties": false,
       "description": "What a person asks to grant.",
       "title": "GrantSpec"
+    },
+    "InstructionFile": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "The whole path of a file that programs of agents read as their instructions. At most 1024 bytes of UTF-8.",
+      "title": "InstructionFile"
     },
     "ItemRef": {
       "type": "object",

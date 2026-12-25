@@ -8,6 +8,8 @@ code:
   - crates/domain/sw_commands/src/layouts.rs
   - crates/domain/sw_commands/src/project.rs
   - crates/domain/sw_actors/src/paths.rs
+  - crates/domain/sw_agent/src/presets.rs
+  - crates/domain/sw_commands/src/reaching.rs
   - crates/foundation/sw_settings/src/lib.rs
 ---
 
@@ -20,6 +22,10 @@ of this PC reaches (`sw_settings/src/agents.rs`); one on another PC, and its scr
   path, a `..` or a link out of the folder, also one that leads nowhere, is refused. On, it writes anywhere.
 - A project, an export, a layout or a picture that an agent or a script writes has the extension of its format, and no
   part of its path begins with a dot, whatever the settings (`sw_actors/src/paths.rs`).
+- A file that the program of an agent reads as its instructions, such as `CLAUDE.md` or `AGENTS.md`, asks the person each
+  time an agent or a script writes it, whatever was granted. The names are beside the presets
+  (`sw_agent/src/presets.rs`), compared without letter case, also where a link has one or leads to one. The question shows
+  the whole path. Only an export can have such a name (`sw_commands/src/reaching.rs`).
 - The section is used whole or not at all: one that a project file sets, or with a key this version does not know,
   is held, and an agent then reads and writes only inside the app's folders.
 - Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder.
@@ -28,4 +34,5 @@ of this PC reaches (`sw_settings/src/agents.rs`); one on another PC, and its scr
   not open for an agent. The untitled projects stay out of an agent's reach whatever the settings: they hold other
   sessions' unsaved data (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
 - Tests: `sw_actors/src/paths.rs`, `sw_settings/src/lib.rs`,
-  `sw_commands/tests/it/{project,sound,layouts,files}.rs`.
+  `sw_commands/tests/it/{project,sound,layouts,files}.rs`,
+  `sw_commands/tests/it/export_modules/named.rs`.

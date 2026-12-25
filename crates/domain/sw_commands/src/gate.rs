@@ -81,6 +81,7 @@ impl Authorize for Gate {
                 .export_modules
                 .judged(asked.declared, (&asked.path, &asked.args.text, asked.args.hidden)),
             rights: asked.rights,
+            instructions: &asked.instructions,
         };
         let ruling = self.process.actors.rule(&call, asked.start);
         marks::ruled(&mut check, &ruling);
@@ -125,13 +126,15 @@ pub(crate) struct Asked {
     /// The bytes a device call carries, which its device must get.
     payload: Vec<u8>,
     /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
-    /// [reaching::checked].
+    /// [reaching::checked], one that writes `instructions` for [reaching::allowed].
     bound: bool,
+    /// The files it writes that agents follow as instructions.
+    instructions: Vec<String>,
     pub(crate) start: SessionTime,
 }
 
 impl Asked {
-    fn of(process: &Process, cx: &CallContext, resource: &Resource<'_>) -> Self {
+    fn of(process: &Arc<Process>, cx: &CallContext, resource: &Resource<'_>) -> Self {
         let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
         let session = process.session(cx);
         let path = path_of(resource, role.as_deref());
@@ -146,6 +149,7 @@ impl Asked {
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
         let whole = (args.hidden == Bytes::new(0)).then_some(args.text.as_str());
         let asks = reaching::asks(process, cx, (&path, whole));
+        let instructions = reaching::instructions(process, cx, (&path, whole));
         Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
@@ -159,7 +163,10 @@ impl Asked {
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
-            bound: reaching::is_checked(&path) || role.is_some() && declared != Effects::READ && !sink_item(resource),
+            bound: reaching::is_checked(&path)
+                || !instructions.is_empty()
+                || role.is_some() && declared != Effects::READ && !sink_item(resource),
+            instructions,
             role,
             path,
             declared,
@@ -202,6 +209,7 @@ impl Asked {
             device: self.device,
             payload: self.payload,
             session: self.session,
+            instructions: self.instructions,
         };
         sw_session_host::lock::locked(&process.bindings).put(self.key, binding);
     }
@@ -222,6 +230,7 @@ impl Asked {
             device: self.device,
             payload: self.payload,
             session: self.session,
+            instructions: self.instructions,
         };
         let session = process.session_of(Connection(self.key.connection));
         session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
@@ -245,6 +254,8 @@ pub(crate) struct Binding {
     payload: Vec<u8>,
     /// The session it was asked for.
     pub(crate) session: SessionId,
+    /// The files it was let write that agents follow as instructions.
+    instructions: Vec<String>,
 }
 
 impl Binding {
@@ -256,6 +267,11 @@ impl Binding {
     /// Whether a person approved the call for another session than `session`, where its caller is now.
     pub(crate) fn left(&self, session: SessionId) -> bool {
         matches!(self.via, Authority::Approval(_)) && self.session != session
+    }
+
+    /// Whether a person approved the call with each of `files` before them.
+    fn allows(&self, files: &[String]) -> bool {
+        matches!(self.via, Authority::Approval(_)) && files.iter().all(|file| self.instructions.contains(file))
     }
 
     /// The act of the call at `path` on the device under `role`, ended at `end` with `outcome`.
@@ -318,6 +334,12 @@ impl Bindings {
         }
         let other = self.queue.iter().position(|(k, _)| k == key).and_then(|at| self.queue.remove(at));
         other.map_or(Leave::Unasked, |(_, binding)| Leave::Other(binding))
+    }
+
+    /// Whether a person approved a call of `key` that writes the instruction files `files`; taken out.
+    pub(crate) fn take_allowed(&mut self, key: &BindingKey, files: &[String]) -> bool {
+        let allows = |(k, binding): &(BindingKey, Binding)| k == key && binding.allows(files);
+        self.queue.iter().position(allows).and_then(|at| self.queue.remove(at)).is_some()
     }
 }
 

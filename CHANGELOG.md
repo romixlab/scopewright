@@ -142,6 +142,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Files from export programs are marked as downloaded on Windows (FILE-15).
 - A change of allowed programs waits two seconds for another Scopewright, then says so (FILE-15).
 - Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
+- An agent or a script asks each time before it writes a file agents follow, such as `CLAUDE.md` (AI-9).
 - The card before a script's run says which commands write a file and in which folder (SCR-1).
 - A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
 - A script that takes too much memory or crashes ends only its own process; the app puts properties back (SCR-1).
