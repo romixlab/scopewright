@@ -14,6 +14,9 @@ use sw_modules::{InUse, Listed, StartError, StartedBy, Stopping};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ErrorKind};
 
+/// What a call says that was given up.
+const STOPPED: &str = "it was stopped";
+
 /// A program the person allowed for steps or readers.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Usable {
@@ -80,7 +83,7 @@ impl<P> Served<P> {
     ) -> Result<T, E> {
         let stop = async {
             self.program.stopped().await;
-            Err(E::from(Error::new(ErrorKind::Cancelled, StartFailed::Stopped)))
+            Err(E::from(Error::new(ErrorKind::Cancelled, STOPPED)))
         };
         match or(call, stop).await {
             Ok(answer) => Ok(answer),

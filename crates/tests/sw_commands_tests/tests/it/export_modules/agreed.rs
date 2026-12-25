@@ -7,6 +7,7 @@ use crate::sound::path;
 use eventfull_module_host::{AllowList, Grant, Grants, PersonsAct, Standing};
 use std::fs::File;
 use sw_api::Scopewright as _;
+use sw_export_programs::Work;
 use sw_session_api::{ExportShown, ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -77,12 +78,12 @@ fn held_turn(bench: &Bench) -> File {
 
 /// What the window tells of the list.
 fn notice(bench: &Bench) -> String {
-    bench.commands.export_modules().programs().notice.expect("the person is told")
+    bench.commands.module_programs().programs().notice.expect("the person is told")
 }
 
 /// How the one program stands, whatever the notice.
 fn standing(bench: &Bench) -> Standing {
-    let shown = bench.commands.export_modules().programs();
+    let shown = bench.commands.module_programs().programs();
     let row = shown.programs.first().expect("the program");
     row.module.clone().expect("it reads").1
 }
@@ -92,10 +93,10 @@ async fn a_program_is_taken_back_while_another_app_holds_the_list() {
     let grants = Grants { unprotected: true, network: true, ..Grants::default() };
     let (bench, what) = allowed_with(grants).await;
     let turn = held_turn(&bench);
-    bench.commands.export_modules().take_back(MODULE.to_owned(), Grant::Network);
+    bench.commands.module_programs().take_back(MODULE.to_owned(), Grant::Network);
     assert_eq!(standing(&bench), Standing::Allowed(Grants { network: false, ..grants }));
     assert!(notice(&bench).starts_with("Taken back"), "{}", notice(&bench));
-    bench.commands.export_modules().forget(MODULE.to_owned());
+    bench.commands.module_programs().forget(MODULE.to_owned());
     assert_eq!(standing(&bench), Standing::New);
     let refused = start(&bench, &what, "honest", &bench.root.path().join("out")).await;
     assert!(refused.is_err(), "{refused:?}");
@@ -108,11 +109,14 @@ async fn nothing_is_allowed_while_another_app_holds_the_list() {
     let (file, before) = row(&bench).module.expect("it reads");
     let turn = held_turn(&bench);
     let more = Grants { unprotected: true, network: true, ..Grants::default() };
-    bench.commands.export_modules().allow(PersonsAct::by_the_person(), file.clone(), more);
+    bench
+        .commands
+        .module_programs()
+        .allow(PersonsAct::by_the_person(), file.clone(), more, vec![Work::Export]);
     assert_eq!(standing(&bench), before);
     assert!(notice(&bench).starts_with("Nothing changed"), "{}", notice(&bench));
     drop(turn);
-    bench.commands.export_modules().allow(PersonsAct::by_the_person(), file, more);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), file, more, vec![Work::Export]);
     assert_eq!(standing(&bench), Standing::Allowed(more), "in its turn");
 }
 
