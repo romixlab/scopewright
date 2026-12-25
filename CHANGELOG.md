@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-25
+
 ### Added
 
 - The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
