@@ -55,6 +55,8 @@ pub struct Session {
     served: Arc<Served>,
     /// The rate a sound card nobody has set records at (REC-14).
     default_rate: sw_devices::DefaultRate,
+    /// The sound cards listed beside the hub's devices.
+    cards: crate::cards::Cards,
     /// The runtime the session's work runs on, `None` for a session on threads of its own (PLAT-53).
     #[cfg(not(target_arch = "wasm32"))]
     runtime: Option<Arc<crate::runtime::SessionRuntime>>,
@@ -252,6 +254,7 @@ impl Session {
             commands,
             served,
             default_rate: sw_devices::DefaultRate::default(),
+            cards: crate::cards::Cards::default(),
             #[cfg(not(target_arch = "wasm32"))]
             runtime: None,
         }
@@ -304,9 +307,19 @@ impl Session {
         self.default_rate.set(settings.default_rate);
     }
 
-    /// `hub` with the sound cards of this PC, as this session remembers them.
+    /// This session with the sound cards of `input` in place of this PC's, such as a test's; before it finds devices.
+    #[must_use]
+    pub fn with_sound_cards<I>(self, input: Arc<I>) -> Self
+    where
+        I: eventfull_audio_in::AudioInput<Stream: Send> + Send + Sync + 'static,
+        I::Stream: Send + 'static,
+    {
+        Self { cards: crate::cards::Cards::of(input), ..self }
+    }
+
+    /// `hub` with the sound cards beside its devices, as this session remembers them.
     fn with_sound(&self, hub: Arc<dyn sw_devices::HubPort>) -> Arc<dyn sw_devices::HubPort> {
-        crate::sound::with_sound(hub, &self.commands, &self.default_rate)
+        self.cards.beside(hub, &self.commands, &self.default_rate)
     }
 
     /// Takes agents over MCP on a socket in `dir` that only this user opens, with the limits of `settings`, until the

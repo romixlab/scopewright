@@ -18,6 +18,7 @@ code:
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
   - crates/product/scopewright/tests/it/agent_panel.rs
+  - crates/product/scopewright/tests/it/agent_tiles.rs
   - crates/domain/sw_agent/tests/it/life.rs
 ---
 
@@ -32,6 +33,8 @@ Another view of an agent can take its place.
   A bell alone means waiting for you. Typing into the tile clears waiting and done.
 - The terminal draws the icons of a Nerd Font, prompt signs and emoji from fonts bundled in the installed app. The web build
   leaves them out: 3.2 MB.
+- A name read from a file is drawn as `sw_panels::shown_name` writes it: hidden and direction-turning characters by their
+  number, at most 64 characters.
 - The tab and the title show the program's sign beside its name (AI-38).
 - The tab's light tells the connection and the state in one: green connected and at rest or done, blue working, amber
   waiting for you, red failed, grey not connected. Its card says both in words, with the projects it worked in (AI-30).

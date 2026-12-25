@@ -4,8 +4,8 @@
 use crate::analysis::runs_over;
 use crate::offer::{ANALYSE, Offer};
 use crate::series::{beside, clock_of, most_shown, tracks_of};
-use eventfull_core::{RunId, TrackId, TrackKindOwned};
-use eventfull_store::{Described, Store, StoreError};
+use eventfull_core::{RunId, TrackId};
+use eventfull_store::{Store, StoreError};
 use eventfull_time::TickSpan;
 use sw_api_types::{SeriesChannel, TrackPair, TrackRef};
 use sw_capture::Captures;
@@ -23,7 +23,8 @@ pub const CHANNELS_MAX: u16 = 16;
 /// The entries Analyse ▸ XY with of the lane of `track`, a series of real numbers: one per other channel of such a
 /// series at the same time on the same clock, by label, the lane's first channel across; one entry, off, where there is
 /// no other, and one, off, for a lane of another kind.
-pub fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
+pub fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
+    let store = captures.store();
     let Some(x) = across(store, track) else {
         return vec![Offer {
             id: PREFIX.to_owned(),
@@ -39,7 +40,8 @@ pub fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
     let partners: Vec<_> = tracks_of(store)
         .into_iter()
         .flat_map(|track| channels(store, x, track))
-        .filter(|(y, _)| *y != x)
+        .filter(|y| *y != x)
+        .map(|y| (y, channel_label(captures, y)))
         .collect();
     let entry = |id: String, label: String, off: Option<String>| Offer {
         id,
@@ -78,7 +80,7 @@ pub fn pair_of(store: &Store, track: TrackId, id: &str) -> Option<TrackPair> {
     let (hex, channel) = id.strip_prefix(PREFIX)?.split_once('/')?;
     let (up, channel) = (TrackId(u64::from_str_radix(hex, 16).ok()?), channel.parse::<u16>().ok()?);
     let x = across(store, track)?;
-    let (y, _) = channels(store, x, up).into_iter().find(|(y, _)| y.channel == channel)?;
+    let y = channels(store, x, up).into_iter().find(|y| y.channel == channel)?;
     Some(TrackPair { x, y })
 }
 
@@ -114,18 +116,17 @@ fn across(store: &Store, track: TrackId) -> Option<SeriesChannel> {
     Some(SeriesChannel { run, track, channel: 0 })
 }
 
-/// The channels of series `track` to draw against `x`, with their labels ([channel_label]): those of its run at the
-/// time of `x`, the first [CHANNELS_MAX] at most. None for a track of no real numbers, or on another clock.
-fn channels(store: &Store, x: SeriesChannel, track: TrackId) -> Vec<(SeriesChannel, String)> {
+/// The channels of series `track` to draw against `x`: those of its run at the time of `x`, the first [CHANNELS_MAX] at
+/// most. None for a track of no real numbers, or on another clock.
+fn channels(store: &Store, x: SeriesChannel, track: TrackId) -> Vec<SeriesChannel> {
     let Some(run) = beside(store, TrackRef { run: x.run, track: x.track }, track) else {
         return Vec::new();
     };
-    let (Some(series), Ok(described)) = (real(store, (run, track)), store.described(run)) else {
+    let Some(series) = real(store, (run, track)) else {
         return Vec::new();
     };
     let count = u16::try_from(series.channels.get()).map_or(CHANNELS_MAX, |count| count.min(CHANNELS_MAX));
-    let all = (0..count).map(|channel| SeriesChannel { run, track, channel });
-    all.map(|c| (c, channel_label(&described, c).unwrap_or_else(|| series.label.clone()))).collect()
+    (0..count).map(|channel| SeriesChannel { run, track, channel }).collect()
 }
 
 /// Series `track`, a run and a track in it, where its samples are real numbers.
@@ -133,12 +134,14 @@ fn real(store: &Store, track: (RunId, TrackId)) -> Option<Series> {
     Series::of_numbers(store, track).filter(Series::is_real)
 }
 
-/// The label of channel `c` in `described`: its track's, and the channel's number from 1 where the track has more than
-/// one; `None` where `described` holds no such track.
-pub fn channel_label(described: &Described, c: SeriesChannel) -> Option<String> {
-    let def = described.track_by_id(c.track)?;
-    Some(match &def.kind {
-        TrackKindOwned::Series(series) if series.channels.0 > 1 => format!("{} · channel {}", def.label, c.channel + 1),
-        _ => def.label.clone(),
-    })
+/// The label of channel `c`: the name of its track's lane, and the channel's number from 1 where the track has more than
+/// one.
+pub fn channel_label(captures: &Captures, c: SeriesChannel) -> String {
+    let lane = captures.lane_name(c.track).unwrap_or_else(|| format!("track {:016x}", c.track.0));
+    let series = Series::of_numbers(captures.store(), (c.run, c.track));
+    if series.is_some_and(|series| series.channels.get() > 1) {
+        format!("{lane} · channel {}", c.channel + 1)
+    } else {
+        lane
+    }
 }

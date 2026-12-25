@@ -8,7 +8,7 @@ use egui::{Context, Id, Ui};
 use sw_agent::TileId;
 use ve_picture::Place;
 use ve_widget::Widget;
-use ve_widget::ve_frame::{TileKey, drawn_tile};
+use ve_widget::ve_frame::{TileKey, clicked_header, drawn_tile};
 
 /// Most tiles told in one frame of a window.
 const TILES_MAX: usize = 64;
@@ -95,6 +95,12 @@ pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
             tiles.push(told);
         }
     });
+}
+
+/// Whether the header of the tile being drawn, or its tab, was clicked: for a widget to ask in its `ui`.
+pub fn header_clicked(ctx: &Context) -> bool {
+    let tile = drawn_tile(ctx);
+    tile.is_some() && clicked_header(ctx) == tile
 }
 
 /// The tiles told in this frame of the window `ctx` draws. From the first call on they are told there.

@@ -6,6 +6,7 @@ summary: A lane's light says "being recorded" after Stop until the project is sa
 related: [TL-1]
 code:
   - crates/domain/sw_session/src/record.rs
+  - crates/domain/sw_commands/src/waiting.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/live_light.rs
 ---
@@ -16,5 +17,5 @@ being recorded. Stop puts each track over the span it was recorded, so the light
 
 - A stream stopped alone loses its light; the others keep theirs.
 - A sound card's take ends when the card goes away. Its light goes out, and the take that goes on after it lights again.
-- A stream of a device that is away keeps its light until a Stop: its recording goes on by itself once it is back. The
-  Inputs panel says it waits.
+- A lane whose device is away says "waiting: for DEVICE since TIME" with a light of its own, a stream's and a card's
+  alike, until the device is back or a Stop (`sw_commands/src/waiting.rs`, eventfull TL-243).

@@ -21,6 +21,7 @@ use crate::devices::Presences;
 use crate::locked;
 use crate::marks;
 use crate::process::Process;
+use crate::waiting::Lanes;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
 use futures_channel::mpsc::Receiver;
@@ -329,6 +330,8 @@ pub(crate) struct Away {
     pub(crate) info: SourceInfoOwned,
     /// What a sound card records at.
     pub(crate) format: Option<InputFormat>,
+    /// The lanes it goes on on.
+    pub(crate) lanes: Option<Lanes>,
 }
 
 /// A recording of a source that waits.
@@ -563,7 +566,7 @@ mod tests {
     fn a_wait_is_told_until_it_ends_or_its_recording_goes_on() {
         let inputs = Inputs::default();
         let [one, other] = ["mic0", "mic1"].map(|role| source_ref(role, &samples()));
-        let away = |role| Away { info: away(role, &samples(), None), format: None };
+        let away = |role| Away { info: away(role, &samples(), None), format: None, lanes: None };
         let mut wait = inputs.wait(away("mic0"));
         let goes_on = inputs.wait(away("mic1"));
         assert_eq!(inputs.waiting(), [one.clone(), other]);

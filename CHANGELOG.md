@@ -35,6 +35,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A lane whose device is unplugged says "waiting", for which device and since when, a sound card's too (TL-362).
+- A click on a timeline's header or tab makes it the one that takes the keys and the transport (TL-316).
+- Results of several inputs say which input each is of, in their lanes, menus and the XY view (TL-262).
+- An agent tile's name from a project file shows its control characters and is cut at 64 characters (AI-25).
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).

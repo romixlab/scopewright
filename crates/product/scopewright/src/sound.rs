@@ -31,7 +31,7 @@ pub(crate) fn with_sound(hub: Arc<dyn HubPort>, commands: &Commands, rate: &Defa
 }
 
 /// `port` with the format, the set-up and the use of each card as `commands` remember them, which hear of every change.
-fn remembering<I>(port: SoundPort<I>, commands: &Commands) -> SoundPort<I>
+pub(crate) fn remembering<I>(port: SoundPort<I>, commands: &Commands) -> SoundPort<I>
 where
     I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,

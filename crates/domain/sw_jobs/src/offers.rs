@@ -65,7 +65,7 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
     let mut entries = own_entries(known, store, track);
     entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
-    entries.extend(analyse_entries(store, track));
+    entries.extend(analyse_entries(captures, track));
     entries.extend(crate::scripted::analyse_entries(store, track, &known.analysis_scripts));
     entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
@@ -87,7 +87,7 @@ pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Ti
         let covered = runs_over(store, *track)
             .into_iter()
             .any(|run| crate::analysis::span::shown_covers(captures, TrackRef { run, track: *track }, span));
-        let applies = analyse_entries(store, *track).into_iter().filter(|entry| entry.off.is_none());
+        let applies = analyse_entries(captures, *track).into_iter().filter(|entry| entry.off.is_none());
         let analyses = applies.filter_map(|entry| span_entry(entry, &over, *track));
         entries.extend(analyses.map(|entry| {
             Offer {
@@ -234,7 +234,8 @@ const EVENTS_ONLY: &str = "Only events are counted and listed: open this menu on
 /// Heat map, Table and Histogram of events. Those of another kind of lane are off, saying which lane takes them; none
 /// for a track the store does not show. One the lane has already is offered again: another result lane beside it
 /// (TL-249).
-fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
+fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
+    let store = captures.store();
     if runs_over(store, track).is_empty() {
         return Vec::new();
     }
@@ -246,7 +247,7 @@ fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
         entries.push(applied(crate::spectrum::analyse_entry(), off));
     }
     entries.push(applied(bursts::analyse_entry(), off));
-    entries.extend(crate::xy::analyse_entries(store, track));
+    entries.extend(crate::xy::analyse_entries(captures, track));
     let off = rate::events_of(store, track).is_none().then_some(EVENTS_ONLY);
     let events = [
         rate::analyse_entry(),

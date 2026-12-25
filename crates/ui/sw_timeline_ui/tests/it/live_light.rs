@@ -1,5 +1,5 @@
 //! A lane's light says "live: being recorded" while its track takes what comes, and goes out once it stopped, though
-//! the recording's run is written on until the project is saved (TL-362).
+//! the recording's run is written on until the project is saved (TL-362). While its device is away it says "waiting".
 
 use crate::session::TestSession;
 use crate::{State, harness_stepped};
@@ -57,16 +57,23 @@ fn stop(bench: &Bench, sources: Vec<SourceRefOwned>) {
     futures_lite::future::block_on(bench.api.capture().stop(&bench.api.cx(), sources)).expect("stops");
 }
 
-/// The names of the recorded lanes that say they are being recorded, sorted.
-fn live(bench: &Bench, h: &Harness<'_, State>) -> Vec<String> {
+/// The recorded lanes whose state is as `picked` says, by name, sorted.
+fn said(bench: &Bench, h: &Harness<'_, State>, picked: fn(&LaneState) -> bool) -> Vec<(String, LaneState)> {
     let filter = TrackFilterOwned { tape: None, source: None, name: None };
     let page = futures_lite::future::block_on(bench.api.capture().tracks(&bench.api.cx(), filter, None, 100)).expect("listed");
-    let lit = |track| h.state().panel.lane_state(track) == Some(&LaneState::Live);
-    let mut names: Vec<String> = page.tracks.iter().filter(|t| lit(t.track.track)).map(|t| t.name.to_string()).collect();
-    names.sort();
+    let state = |track| h.state().panel.lane_state(track).filter(|state| picked(state)).cloned();
+    let lanes = page.tracks.iter().filter_map(|t| Some((t.name.to_string(), state(t.track.track)?)));
+    let mut lanes: Vec<_> = lanes.collect();
+    lanes.sort_by(|(a, _), (b, _)| a.cmp(b));
     // the takes of a card share its lanes
-    names.dedup();
-    names
+    lanes.dedup_by(|(a, _), (b, _)| a == b);
+    lanes
+}
+
+/// The names of the recorded lanes that say they are being recorded, sorted.
+fn live(bench: &Bench, h: &Harness<'_, State>) -> Vec<String> {
+    let lanes = said(bench, h, |state| *state == LaneState::Live);
+    lanes.into_iter().map(|(name, _)| name).collect()
 }
 
 /// Frames, until the lanes that say they are being recorded are `names`; the card and the store have threads of their
@@ -76,6 +83,18 @@ fn until_live(bench: &Bench, h: &mut Harness<'_, State>, names: &[&str]) {
         h.step();
         live(bench, h) == names
     });
+}
+
+/// Frames, until the lanes that say they wait for their device are `names`; the line each says it with.
+fn until_waiting(bench: &Bench, h: &mut Harness<'_, State>, names: &[&str]) -> Vec<String> {
+    let mut lines = Vec::new();
+    bench.until(&format!("{names:?} wait"), |bench| {
+        h.step();
+        let told = said(bench, h, |state| matches!(state, LaneState::Waiting { .. }));
+        lines = told.iter().map(|(_, state)| state.line()).collect();
+        told.iter().map(|(name, _)| name.as_str()).eq(names.iter().copied())
+    });
+    lines
 }
 
 /// Where the input `source` stands; none for one not listed.
@@ -105,20 +124,25 @@ fn a_stopped_recording_is_live_no_more() {
     assert!(h.query_by_label("live: being recorded").is_none(), "no light says it");
 }
 
-/// A recording whose device is away goes on by itself once it is back: its light stays on, until a Stop.
+/// A recording whose device is away goes on by itself once it is back: its light says so, and for which device, until a
+/// Stop.
 #[test]
-fn a_stream_waiting_for_its_device_stays_live_until_a_stop() {
+fn a_stream_says_it_waits_for_its_device_until_a_stop() {
     let bench = Bench::new();
     records(&bench, vec![current()]);
     let mut h = timeline(&bench);
     until_live(&bench, &mut h, &["plug.current"]);
 
     bench.commands.unmount(POWER);
-    bench.until("the input waits", |bench| state(bench, &current()) == Some(InputState::Waiting));
+    let lines = until_waiting(&bench, &mut h, &["plug.current"]);
+    let begins = format!("waiting: for {POWER} since ");
+    assert!(lines[0].starts_with(&begins) && lines[0].ends_with(" UTC"), "the device and since when: {lines:?}");
+    assert!(live(&bench, &h).is_empty(), "nothing is recorded meanwhile");
     h.run_steps(CHANGES_WITHIN_FRAMES);
-    assert_eq!(live(&bench, &h), ["plug.current"], "it goes on once its device is back");
+    assert_eq!(until_waiting(&bench, &mut h, &["plug.current"]), lines, "since the same time");
 
     bench.stop();
+    until_waiting(&bench, &mut h, &[]);
     until_live(&bench, &mut h, &[]);
     assert!(is_written(&bench), "the run is open until a save");
 }
@@ -134,20 +158,24 @@ fn a_take_the_card_cut_off_is_live_no_more() {
     until_live(&bench, &mut h, &[]);
 }
 
-/// The recording of an unplugged card waits without a light: its take ended. Back, the take that goes on is live.
+/// The lanes of an unplugged card say that it waits, as a stream's do. Back, the take that goes on is live.
 #[test]
-fn an_unplugged_card_is_live_again_once_it_is_back() {
+fn an_unplugged_card_waits_and_is_live_again_once_it_is_back() {
     let bench = Bench::new();
     records(&bench, vec![sound()]);
     let mut h = timeline(&bench);
     until_live(&bench, &mut h, &CARD);
     bench.sound.unplug(UMC202HD_ID).expect("the card is there");
-    until_live(&bench, &mut h, &[]);
-    bench.until("the input waits", |bench| state(bench, &sound()) == Some(InputState::Waiting));
+    let lines = until_waiting(&bench, &mut h, &CARD);
+    assert!(lines.iter().all(|line| line.starts_with(&format!("waiting: for {SOUND} since "))), "{lines:?}");
+    assert_eq!(state(&bench, &sound()), Some(InputState::Waiting));
+    assert!(live(&bench, &h).is_empty(), "the take ended");
+
     bench.sound.plug(UMC202HD_ID).expect("the card is known");
     bench.until("the next take", |bench| state(bench, &sound()) == Some(InputState::Recording));
     bench.release(BLOCKS);
     until_live(&bench, &mut h, &CARD);
+    until_waiting(&bench, &mut h, &[]);
     bench.stop();
     until_live(&bench, &mut h, &[]);
 }

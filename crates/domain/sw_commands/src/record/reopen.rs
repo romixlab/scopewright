@@ -16,6 +16,7 @@ use crate::marks;
 use crate::process::Process;
 use crate::sources::{Away, Streaming, away, device_key, stream_readings};
 use crate::state::Session;
+use crate::waiting::Lanes;
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};
 use futures_lite::Stream;
@@ -144,7 +145,9 @@ impl Opener {
             self.end();
             return None;
         }
-        let mut wait = process.inputs.wait(Away { info: away(&self.role, &self.stream, None), format: None });
+        let lanes = self.session.upgrade().map(|session| Lanes::of_stream(&session, &self.source()));
+        let info = away(&self.role, &self.stream, None);
+        let mut wait = process.inputs.wait(Away { info, format: None, lanes });
         process.note(ChangeKind::Sources);
         // the wait may outlast the app
         drop(process);

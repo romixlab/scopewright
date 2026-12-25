@@ -1,6 +1,7 @@
 //! A test's session whose background work the harness waits for each frame, so a count of frames decides a test the
 //! same on a fast machine and a slow one.
 
+use eventfull_audio_in::{FakeEndpoint, FakeInput, UMC202HD_ID};
 use scopewright::session::Session;
 use std::ops::Deref;
 use std::path::PathBuf;
@@ -52,6 +53,13 @@ impl TestSession {
         let holding = Arc::new(HeldTasks::new(held, tasks.clone()));
         let session = Session::on_files_running(name, record, place, (Arc::new(SystemClock::new()), holding.clone()))?;
         Ok((Self { session, tasks }, holding))
+    }
+
+    /// This session on a PC with no sound card, whichever PC the test runs on.
+    pub fn without_sound_cards(self) -> Self {
+        let none = FakeInput::new(FakeEndpoint::umc202hd());
+        none.unplug(UMC202HD_ID).expect("the fake has the card");
+        Self { session: self.session.with_sound_cards(Arc::new(none)), ..self }
     }
 
     /// The tasks the harness waits for.
