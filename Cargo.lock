@@ -7581,6 +7581,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_dataset",
  "sw_api",
  "sw_api_types",
  "sw_data",

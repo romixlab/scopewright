@@ -1,7 +1,7 @@
 //! The menus and the sliders over a map.
 
 use super::{Choices, Way, axis_of, words};
-use egui::{ComboBox, Slider, Ui, WidgetInfo, WidgetType};
+use egui::{Button, FontSelection, Popup, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo, WidgetType};
 use eventfull_dataset::{Axis, GridSource, Parts, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, ColourFit, Fraction, HeldPlace, MapSpec, Scale, Shown};
 use eventfull_view::heatmap::ColourMap;
@@ -10,6 +10,9 @@ use ve_theme::{ActionButton, Tip, UiExt as _};
 
 /// The share of the cells left out at each end of the colours without outliers.
 const OUTLIERS: f64 = 0.02;
+
+/// The most rows of sliders that show at once.
+const SLIDER_ROWS: f32 = 3.0;
 
 /// One entry of a menu.
 struct Choice<T> {
@@ -26,39 +29,58 @@ impl<T> Choice<T> {
     }
 }
 
-/// A menu named `name`; `off` says why it can't be opened now. The entry clicked in this frame, if it is another one.
-fn menu<T: PartialEq + Clone>(
+/// The entries of a menu. The one clicked in this frame, if it is another one than `now`.
+fn entries<T: PartialEq + Clone>(ui: &mut Ui, now: &T, choices: &[Choice<T>]) -> Option<T> {
+    let mut chosen = None;
+    for choice in choices {
+        let entry = Button::selectable(choice.value == *now, choice.text.as_str());
+        let entry = ui.add_enabled(choice.off.is_none(), entry);
+        let entry = Tip::new(choice.text.as_str()).text(choice.about).off_because(choice.off).show(entry);
+        if entry.clicked() {
+            chosen = Some(choice.value.clone());
+        }
+    }
+    chosen.filter(|chosen| chosen != now)
+}
+
+/// A button named `name` that says `text` and opens a menu; `off` says why it can't be opened now. One that has no room
+/// in its line goes to the next: a combo box would not.
+fn opens<R>(
     ui: &mut Ui,
     (name, about): (&str, &str),
+    text: &str,
+    off: Option<&'static str>,
+    menu: impl FnOnce(&mut Ui) -> Option<R>,
+) -> Option<R> {
+    let button = Button::new(format!("{name}: {text}"));
+    let button = ui.add_enabled(off.is_none(), button);
+    button.widget_info(|| {
+        let mut info = WidgetInfo::labeled(WidgetType::Button, off.is_none(), name);
+        info.current_text_value = Some(text.to_owned());
+        info
+    });
+    let chosen = Popup::menu(&button).show(|ui| {
+        let height = ui.spacing().combo_height;
+        ScrollArea::vertical().max_height(height).show(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+            menu(ui)
+        })
+        .inner
+    });
+    Tip::new(name).value(text).text(about).off_because(off).show(button);
+    chosen.and_then(|chosen| chosen.inner)
+}
+
+/// A menu of `choices` alone.
+fn menu<T: PartialEq + Clone>(
+    ui: &mut Ui,
+    names: (&str, &str),
     now: &T,
     choices: &[Choice<T>],
     off: Option<&'static str>,
 ) -> Option<T> {
     let text = choices.iter().find(|choice| choice.value == *now).map_or("as set", |choice| choice.text.as_str());
-    let mut chosen = None;
-    let combo = ui
-        .add_enabled_ui(off.is_none(), |ui| {
-            let combo = ComboBox::from_id_salt(name).selected_text(format!("{name}: {text}"));
-            combo.show_ui(ui, |ui| {
-                for choice in choices {
-                    let entry = egui::Button::selectable(choice.value == *now, choice.text.as_str());
-                    let entry = ui.add_enabled(choice.off.is_none(), entry);
-                    if entry.clicked() {
-                        chosen = Some(choice.value.clone());
-                    }
-                    Tip::new(choice.text.as_str()).text(choice.about).off_because(choice.off).show(entry);
-                }
-            })
-        })
-        .inner
-        .response;
-    combo.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::ComboBox, off.is_none(), name);
-        info.current_text_value = Some(text.to_owned());
-        info
-    });
-    Tip::new(name).value(text).text(about).off_because(off).show(combo);
-    chosen.filter(|chosen| chosen != now)
+    opens(ui, names, text, off, |ui| entries(ui, now, choices))
 }
 
 /// A slider over the places of `axis`, with the value it stands at beside it; the place it was moved to.
@@ -67,6 +89,15 @@ fn place_slider(ui: &mut Ui, (name, about): (&str, &str), axis: &Axis, now: Plac
     let mut place = now.get().min(last);
     let value = axis.at(PlaceIndex::new(place)).unwrap_or(f64::NAN);
     let value = words::with_unit(&words::number(value), axis.unit());
+    // a slider does not go to the next line by itself
+    let font = FontSelection::Default.resolve(ui.style());
+    let colour = ui.visuals().text_color();
+    let written = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), font.clone(), colour).size().x;
+    let spacing = ui.spacing();
+    let width = spacing.slider_width + written(name) + written(&value) + 3.0 * spacing.item_spacing.x;
+    if ui.available_size_before_wrap().x < width {
+        ui.end_row();
+    }
     let slider = Slider::new(&mut place, 0..=last).step_by(1.0).show_value(false).text(name);
     let slider = ui.add_enabled(last > 0, slider);
     let changed = slider.changed();
@@ -88,7 +119,16 @@ pub(super) fn ui(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices
             (spec.across_range, spec.up_range) = (None, None);
         }
     });
-    ui.horizontal_wrapped(|ui| places(ui, grid, spec, choices));
+    // a grid may have dozens of axes: their sliders scroll, so that the map keeps its room
+    let height = SLIDER_ROWS * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
+    let sliders = ScrollArea::vertical().id_salt("map-sliders").max_height(height);
+    sliders.show(ui, |ui| ui.horizontal_wrapped(|ui| places(ui, grid, spec, choices)));
+}
+
+/// What a menu of an axis changes.
+enum AxisChange {
+    Name(String),
+    Scale(Scale),
 }
 
 /// Which axis lies which way, and its scale.
@@ -96,27 +136,30 @@ fn axes(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Ch
     let about = "Draws this axis here. If it is drawn the other way now, the two change places.";
     let name = |axis: &Axis| Choice::new(axis.name().to_owned(), shown_name(axis.name()), about);
     let names: Vec<_> = grid.axes().iter().map(name).collect();
-    for (way, menu_name, scale_name) in [(Way::Across, "Across", "Scale across"), (Way::Up, "Up", "Scale up")] {
+    for (way, menu_name) in [(Way::Across, "Across"), (Way::Up, "Up")] {
         let (now, scale) = match way {
             Way::Across => (&spec.across, spec.across_scale),
             Way::Up => (&spec.up, spec.up_scale),
         };
-        let about = "The axis of the grid that is drawn this way. Each other axis has a slider.";
-        let chosen = menu(ui, (menu_name, about), now, &names, None);
-        let above_zero = axis_of(grid, now).is_none_or(is_above_zero);
         let mut log = Choice::new(Scale::Log, "Log", "Equal ratios are equally far apart.");
+        let above_zero = axis_of(grid, now).is_none_or(is_above_zero);
         log.off = (!above_zero).then_some("A log scale has no place for 0 and below, and this axis has such places.");
         let scales = [Choice::new(Scale::Linear, "Linear", "Equal steps are equally far apart."), log];
-        let rescaled = menu(ui, (scale_name, "How the places of this axis are spread."), &scale, &scales, None);
-        if let Some(scale) = rescaled {
-            match way {
-                Way::Across => (spec.across_scale, spec.across_range) = (scale, None),
-                Way::Up => (spec.up_scale, spec.up_range) = (scale, None),
+        let about = "The axis of the grid that is drawn this way, and its scale. Each other axis has a slider.";
+        let change = opens(ui, (menu_name, about), &shown_name(now), None, |ui| {
+            let name = entries(ui, now, &names).map(AxisChange::Name);
+            ui.separator();
+            let scale = entries(ui, &scale, &scales).map(AxisChange::Scale);
+            name.or(scale)
+        });
+        match (change, way) {
+            (None, _) => {}
+            (Some(AxisChange::Scale(scale)), Way::Across) => (spec.across_scale, spec.across_range) = (scale, None),
+            (Some(AxisChange::Scale(scale)), Way::Up) => (spec.up_scale, spec.up_range) = (scale, None),
+            (Some(AxisChange::Name(name)), way) => {
+                draw_axis(spec, way, name);
+                choices.cut = None;
             }
-        }
-        if let Some(name) = chosen {
-            draw_axis(spec, way, name);
-            choices.cut = None;
         }
     }
 }
