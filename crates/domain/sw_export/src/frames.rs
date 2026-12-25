@@ -4,6 +4,7 @@
 //! the lanes are read once for them before the first frame is given. A frame that comes to a run still recorded after
 //! that is not given, so that the facts hold for every frame that is.
 
+use crate::lane::{self, LaneEntry, LaneItem, LanesReader, item_type};
 use crate::{OpenError, Opened, Origin, about};
 use eventfull_export_host::api::{
     CanFlags, CanFramesOwned, DataOwned, FactOwned, LossKind, LossOwned, Place, ScalarOwned, ShapeOwned, TrackOwned,
@@ -11,7 +12,6 @@ use eventfull_export_host::api::{
 use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
 use sw_can::{BUS_DIMENSION, FRAME_CRATE, FRAME_PATH};
-use sw_capture::lane::{self, LaneEntry, LaneItem, LanesReader, item_type};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_session_api::FramesExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;

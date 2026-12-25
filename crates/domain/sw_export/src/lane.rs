@@ -3,12 +3,11 @@
 //!
 //! An export reads a track of items through it, so that what a file holds is what the timeline draws.
 
-use crate::{CaptureError, Captures};
 use core::num::NonZeroUsize;
-use eventfull_core::{RunId, TrackId};
 use eventfull_store::{Cursor, HoleWhy, StoreError, TimelineItem, TimelineTrack, describe};
 use eventfull_time::{Tick, TickSpan, Ticks};
 use std::collections::VecDeque;
+use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use ww_tape::{ItemsOwned, TrackDefOwned};
 
 /// Most items and holes read from the store at once.

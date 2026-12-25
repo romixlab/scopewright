@@ -19,7 +19,6 @@ mod device;
 mod events;
 mod files;
 mod head;
-pub mod lane;
 mod lanes;
 mod origin;
 pub mod project_file;

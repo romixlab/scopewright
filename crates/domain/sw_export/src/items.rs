@@ -3,6 +3,7 @@
 //! The columns come from the definition of the items' type, before any item is read. An item that does not decode keeps
 //! its row, with its bytes. A stretch nobody recorded is no row; the facts of the track count them.
 
+use crate::lane::{self, LaneEntry, LaneItem, LaneReader};
 use crate::{OpenError, Opened, Origin, about};
 use core::error::Error;
 use eventfull_export_host::api::{
@@ -13,7 +14,6 @@ use eventfull_store::describe::{Described, track_def_id};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use sw_api_types::TrackId;
-use sw_capture::lane::{self, LaneEntry, LaneItem, LaneReader};
 use sw_capture::{Captures, END_ESTIMATED, RunId, TickSpan};
 use sw_describe::Describers;
 use sw_reader::{ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};

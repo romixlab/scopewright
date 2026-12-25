@@ -9,6 +9,7 @@ mod error;
 mod first;
 mod frames;
 mod items;
+mod lane;
 mod levels;
 mod listed;
 mod modules;

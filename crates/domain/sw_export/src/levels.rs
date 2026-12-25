@@ -4,11 +4,11 @@
 //! the span. A level is not recorded before the first edge and wherever nothing was recorded; it is never carried over a
 //! gap, and one that began before the span is not looked up.
 
+use crate::lane::{self, LaneEntry, LanesReader, item_type};
 use crate::{OpenError, Opened, Origin, about};
 use eventfull_export_host::api::{DataOwned, Level, LevelsOwned, ShapeOwned, TrackOwned};
 use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
-use sw_capture::lane::{self, LaneEntry, LanesReader, item_type};
 use sw_capture::{Captures, DEVICE_DIMENSION};
 use sw_session_api::LevelsExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;

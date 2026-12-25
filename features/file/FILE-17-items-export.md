@@ -4,7 +4,7 @@ title: Export items
 status: done
 summary: Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
 code:
-  - crates/domain/sw_capture/src/lane.rs
+  - crates/domain/sw_export/src/lane.rs
   - crates/domain/sw_export/src/items.rs
 tests:
   - crates/domain/sw_export/tests/it/items.rs

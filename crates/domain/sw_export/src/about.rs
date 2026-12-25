@@ -1,13 +1,12 @@
 //! What every source says of itself: its track's name, its clock, the facts of where it is from, the channels and the
 //! span asked for.
 
-use crate::{OpenError, Origin};
+use crate::{OpenError, Origin, lane};
 use eventfull_export_host::api::{Clock, FactOwned, Ratio, ScalarOwned};
 use eventfull_store::describe;
 use eventfull_time::{Tick, TickSpan};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
-use sw_capture::lane;
 use sw_session_api::ExportRefused;
 use ww_si::Nanos;
 use ww_si::exact_units::Index;
