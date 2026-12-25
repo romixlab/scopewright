@@ -26,7 +26,8 @@ pub(super) fn names_of(head: Option<&Record>, units: Option<&Record>, width: usi
     let named = (0..width).map(|at| {
         let (mut head, mut unit) = split_unit(&cell(head, at));
         if units.is_some() {
-            unit = cell(units, at).trim_matches(['(', ')', '[', ']']).to_owned();
+            // `( )` names no unit: one of spaces is refused further on
+            unit = cell(units, at).trim_matches(['(', ')', '[', ']']).trim().to_owned();
         }
         // room for a number behind it
         head.truncate(head.floor_char_boundary(NAME_BYTES_MAX - 8));
