@@ -48,7 +48,7 @@ impl LaneEntry {
     }
 }
 
-/// A lane being read ([Captures::lane]).
+/// A lane being read ([lane]).
 #[derive(Debug)]
 pub struct LaneReader {
     cursor: Cursor,
@@ -65,51 +65,46 @@ pub struct LaneReader {
     /// The stretch from there to `open_until`, once all before it is read.
     tail: Option<TickSpan>,
     span: TickSpan,
-    partial: bool,
     done: bool,
 }
 
-impl Captures {
-    /// What `track` is, as the newest run on its lane defines it; `None` for a track no lane shows.
-    ///
-    /// # Errors
-    ///
-    /// [CaptureError::Store] when the timeline does not read.
-    pub fn lane_def(&self, track: TrackId) -> Result<Option<TrackDefOwned>, CaptureError> {
-        let lane = self.store().timeline()?.track(track)?;
-        let defined = lane.layers.iter().rev().filter_map(|layer| self.store().described(layer.run).ok());
-        let mut defs = defined.filter_map(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track).cloned());
-        Ok(defs.next())
-    }
+/// What `track` is, as the newest run on its lane defines it; `None` for a track no lane shows.
+///
+/// # Errors
+///
+/// [CaptureError::Store] when the timeline does not read.
+pub fn lane_def(captures: &Captures, track: TrackId) -> Result<Option<TrackDefOwned>, CaptureError> {
+    let lane = captures.store().timeline()?.track(track)?;
+    let defined = lane.layers.iter().rev().filter_map(|layer| captures.store().described(layer.run).ok());
+    let mut defs = defined.filter_map(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track).cloned());
+    Ok(defs.next())
+}
 
-    /// Reads the lane of `track` over `span` of session time; all it shows for `None`.
-    ///
-    /// # Errors
-    ///
-    /// [CaptureError::Store] when the timeline does not read, or `track` is a series.
-    pub fn lane(&self, track: TrackId, span: Option<TickSpan>) -> Result<LaneReader, CaptureError> {
-        let lane = self.store().timeline()?.track(track)?;
-        let shift = lane.clock.and_then(|clock| self.placement().shift(clock)).unwrap_or(Ticks(0));
-        let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
-        let holes = lane.holes(own);
-        let cursor = lane.cursor(own)?;
-        let reach = own.or_else(|| lane.layers.iter().filter_map(|layer| layer.reach).reduce(TickSpan::hull));
-        let reach = reach.unwrap_or_else(|| TickSpan::instant(Tick(0)));
-        let uncovered: VecDeque<_> = uncovered(&lane, reach).map(|span| moved(span, shift)).collect();
-        let open_until = open_end(&lane, reach).map(|end| moved(TickSpan::instant(end), shift).start());
-        Ok(LaneReader {
-            cursor,
-            shift,
-            partial: !uncovered.is_empty() || !holes.is_empty(),
-            uncovered,
-            ready: VecDeque::new(),
-            open_until,
-            last: None,
-            tail: None,
-            span: moved(reach, shift),
-            done: false,
-        })
-    }
+/// Reads the lane of `track` over `span` of session time; all it shows for `None`.
+///
+/// # Errors
+///
+/// [CaptureError::Store] when the timeline does not read, or `track` is a series.
+pub fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<LaneReader, CaptureError> {
+    let lane = captures.store().timeline()?.track(track)?;
+    let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
+    let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
+    let cursor = lane.cursor(own)?;
+    let reach = own.or_else(|| lane.layers.iter().filter_map(|layer| layer.reach).reduce(TickSpan::hull));
+    let reach = reach.unwrap_or_else(|| TickSpan::instant(Tick(0)));
+    let uncovered: VecDeque<_> = uncovered(&lane, reach).map(|span| moved(span, shift)).collect();
+    let open_until = open_end(&lane, reach).map(|end| moved(TickSpan::instant(end), shift).start());
+    Ok(LaneReader {
+        cursor,
+        shift,
+        uncovered,
+        ready: VecDeque::new(),
+        open_until,
+        last: None,
+        tail: None,
+        span: moved(reach, shift),
+        done: false,
+    })
 }
 
 impl LaneReader {
@@ -117,11 +112,6 @@ impl LaneReader {
     /// end of time.
     pub fn span(&self) -> TickSpan {
         self.span
-    }
-
-    /// Whether some of the span is known not to be recorded, or not whole, before it is read.
-    pub fn is_partial(&self) -> bool {
-        self.partial
     }
 
     /// The last stretch missing of a track still recorded: from the last thing read to the end of the span. Nothing is
@@ -214,41 +204,34 @@ pub struct LanesReader {
     span: TickSpan,
 }
 
-impl Captures {
-    /// Reads the lanes of `tracks` together over `span` of session time; for `None` over all that any of them shows, a
-    /// lane that ends before the others missing from there on.
-    ///
-    /// # Errors
-    ///
-    /// As [Captures::lane].
-    pub fn lanes_read(&self, tracks: &[TrackId], span: Option<TickSpan>) -> Result<LanesReader, CaptureError> {
-        let reach = |track: &TrackId| self.lane(*track, None).map(|lane| lane.span());
-        let span = match span {
-            Some(span) => span,
-            None => {
-                let spans: Vec<_> = tracks.iter().map(reach).collect::<Result<_, _>>()?;
-                spans.into_iter().reduce(TickSpan::hull).unwrap_or_else(|| TickSpan::instant(Tick(0)))
-            }
-        };
-        let open = |track: &TrackId| {
-            let mut lane = self.lane(*track, Some(span))?;
-            let next = lane.next_entry()?;
-            Ok((lane, next))
-        };
-        let lanes = tracks.iter().map(open).collect::<Result<_, CaptureError>>()?;
-        Ok(LanesReader { lanes, span })
-    }
+/// Reads the lanes of `tracks` together over `span` of session time; for `None` over all that any of them shows, a
+/// lane that ends before the others missing from there on.
+///
+/// # Errors
+///
+/// As [lane].
+pub fn lanes(captures: &Captures, tracks: &[TrackId], span: Option<TickSpan>) -> Result<LanesReader, CaptureError> {
+    let reach = |track: &TrackId| lane(captures, *track, None).map(|lane| lane.span());
+    let span = match span {
+        Some(span) => span,
+        None => {
+            let spans: Vec<_> = tracks.iter().map(reach).collect::<Result<_, _>>()?;
+            spans.into_iter().reduce(TickSpan::hull).unwrap_or_else(|| TickSpan::instant(Tick(0)))
+        }
+    };
+    let open = |track: &TrackId| {
+        let mut lane = lane(captures, *track, Some(span))?;
+        let next = lane.next_entry()?;
+        Ok((lane, next))
+    };
+    let lanes = tracks.iter().map(open).collect::<Result<_, CaptureError>>()?;
+    Ok(LanesReader { lanes, span })
 }
 
 impl LanesReader {
     /// The span read, in session time.
     pub fn span(&self) -> TickSpan {
         self.span
-    }
-
-    /// Whether some of the span is known not to be recorded on a lane before it is read.
-    pub fn is_partial(&self) -> bool {
-        self.lanes.iter().any(|(lane, _)| lane.is_partial())
     }
 
     /// The next entry of any lane and the number of its lane, counted from 0 in the order given; `None` at the end.

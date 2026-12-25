@@ -11,7 +11,8 @@ use eventfull_export_host::api::{
 use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
 use sw_can::{BUS_DIMENSION, FRAME_CRATE, FRAME_PATH};
-use sw_capture::{Captures, LaneEntry, LaneItem, LanesReader, Tick, TickSpan, item_type};
+use sw_capture::lane::{self, LaneEntry, LaneItem, LanesReader, item_type};
+use sw_capture::{Captures, Tick, TickSpan};
 use sw_session_api::FramesExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
@@ -62,7 +63,7 @@ pub(crate) fn open(captures: &Captures, asked: &FramesExportOwned, origin: &Orig
         .map(|def| about::dimension(def, BUS_DIMENSION).unwrap_or(&def.label).to_owned())
         .collect();
     let span = about::span(asked.span)?;
-    let lanes = || captures.lanes_read(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
+    let lanes = || lane::lanes(captures, &about::ids(&asked.tracks), span).map_err(OpenError::Lane);
     let seen = Seen::of(lanes()?, buses.len())?;
     let title = format!("{} frames", buses.join(", "));
     let track = TrackOwned {

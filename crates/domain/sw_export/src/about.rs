@@ -7,6 +7,7 @@ use eventfull_store::describe;
 use eventfull_time::{Tick, TickSpan};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
+use sw_capture::lane;
 use sw_session_api::ExportRefused;
 use ww_si::Nanos;
 use ww_si::exact_units::Index;
@@ -98,14 +99,14 @@ pub(crate) fn ids(tracks: &[TrackRef]) -> Vec<TrackId> {
 
 /// Whether the lane of `track` is of a kind.
 pub(crate) fn is(captures: &Captures, track: TrackId, kind: fn(&TrackDefOwned) -> bool) -> bool {
-    captures.lane_def(track).ok().flatten().is_some_and(|def| kind(&def))
+    lane::lane_def(captures, track).ok().flatten().is_some_and(|def| kind(&def))
 }
 
 /// The definitions of `tracks`, at least one and each of a kind.
 pub(crate) fn defs(captures: &Captures, tracks: &[TrackRef], kind: fn(&TrackDefOwned) -> bool) -> Result<Vec<TrackDefOwned>, OpenError> {
     let wrong = || OpenError::Refused(ExportRefused::WrongTrack);
     let def = |track: &TrackRef| {
-        let def = captures.lane_def(track.track).map_err(OpenError::Lane)?;
+        let def = lane::lane_def(captures, track.track).map_err(OpenError::Lane)?;
         def.filter(kind).ok_or_else(wrong)
     };
     if tracks.is_empty() {

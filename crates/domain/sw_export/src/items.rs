@@ -13,7 +13,8 @@ use eventfull_store::describe::{Described, track_def_id};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use sw_api_types::TrackId;
-use sw_capture::{Captures, END_ESTIMATED, LaneEntry, LaneItem, LaneReader, RunId, TickSpan};
+use sw_capture::lane::{self, LaneEntry, LaneItem, LaneReader};
+use sw_capture::{Captures, END_ESTIMATED, RunId, TickSpan};
 use sw_describe::Describers;
 use sw_reader::{ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
 use sw_session_api::{ExportRefused, ItemsExport};
@@ -58,7 +59,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     let mut defined = defined(captures, track)?.into_iter();
     let (newest, def, run) = defined.next().ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
     let span = about::span(asked.span)?;
-    let lane = || captures.lane(track, span).map_err(OpenError::Lane);
+    let lane = || lane::lane(captures, track, span).map_err(OpenError::Lane);
     let labels = [about::name(captures, track, &def)];
     let mut facts = about::facts(&labels, span, origin);
     let known = Known::of(lane()?)?;

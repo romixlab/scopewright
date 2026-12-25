@@ -8,7 +8,8 @@ use crate::{OpenError, Opened, Origin, about};
 use eventfull_export_host::api::{DataOwned, Level, LevelsOwned, ShapeOwned, TrackOwned};
 use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
-use sw_capture::{Captures, DEVICE_DIMENSION, LaneEntry, LanesReader, item_type};
+use sw_capture::lane::{self, LaneEntry, LanesReader, item_type};
+use sw_capture::{Captures, DEVICE_DIMENSION};
 use sw_session_api::LevelsExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_gpio::IoPinEvent;
@@ -41,7 +42,7 @@ pub(crate) fn open(captures: &Captures, asked: &LevelsExportOwned, origin: &Orig
     let defs = about::defs(captures, &asked.tracks, is_levels)?;
     let labels: Vec<String> = asked.tracks.iter().zip(&defs).map(|(track, def)| about::name(captures, track.track, def)).collect();
     let span = about::span(asked.span)?;
-    let lanes = || captures.lanes_read(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
+    let lanes = || lane::lanes(captures, &about::ids(&asked.tracks), span).map_err(OpenError::Lane);
     let reader = lanes()?;
     let (start, mut end) = (reader.span().start().0, reader.span().end().0);
     if end > NO_END {
