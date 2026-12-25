@@ -111,10 +111,10 @@ fn fitted(lines: &[String]) -> String {
     if whole.len() <= AREA_CONTEXT_MAX {
         return whole;
     }
-    let mut bytes = 0;
+    let mut taken = 0;
     let fits = |line: &&String| {
-        bytes += line.len() + 1;
-        bytes <= AREA_CONTEXT_MAX - LEFT_OUT_BYTES_MAX
+        taken += line.len() + 1;
+        taken <= AREA_CONTEXT_MAX - LEFT_OUT_BYTES_MAX
     };
     let mut kept: Vec<&str> = lines.iter().take_while(fits).map(String::as_str).collect();
     let left_out = format!("{} more lines did not fit", lines.len() - kept.len());

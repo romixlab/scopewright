@@ -182,7 +182,7 @@ impl Commands {
         if let TargetOwned::Source(_) | TargetOwned::Area { .. } = target {
             // the devices and the areas are known without a file, and no project tells when one goes
             let place = match target {
-                TargetOwned::Area { area, .. } => locked(&self.process.areas).spot(area).map(|spot| (spot.range, Vec::new())),
+                TargetOwned::Area { area, .. } => locked(&self.process.areas).spot(area).map(|(range, _)| (range, Vec::new())),
                 _ => None,
             };
             return linked(&self.process, session, link).map(|link| LinkCard { link, place, is_looking: false });

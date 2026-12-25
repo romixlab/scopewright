@@ -3,12 +3,11 @@
 //! What takes an area holds it ([AreaHold]): the selection, a comment being written, a report. An agent's link holds it
 //! too, as long as that program runs. The last hold gone, the area is forgotten.
 
-use crate::links::Spot;
 use crate::pictures::Viewer;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use sw_agent::{AgentRun, TileId};
-use sw_api_types::{AreaId, AreaOwned, SessionId, cut_list, cut_text};
+use sw_api_types::{AreaId, AreaOwned, SessionId, TimeRange, TrackRef, cut_list, cut_text};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned};
 use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
@@ -23,9 +22,7 @@ pub struct AreaNoRoom;
 
 impl core::fmt::Display for AreaNoRoom {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(
-            "the areas in use take all the room: finish the comment or the report on one, or stop one that waits for an agent",
-        )
+        f.write_str("the areas in use take all the room: finish the comment or the report on one, or stop one that waits for an agent")
     }
 }
 
@@ -95,11 +92,9 @@ struct Given {
 struct Held {
     kept: Arc<AreaKept>,
     /// How large its pictures are.
-    // spirit-level: allow(exact-units-plain-number) a length of slices, compared with one
     bytes: usize,
     given: Vec<Given>,
     /// The [AreaHold]s on it.
-    // spirit-level: allow(exact-units-plain-number) a count of holds, as a reference count has it
     holds: usize,
 }
 
@@ -127,7 +122,7 @@ impl Held {
 
 /// What a viewer gets of an area.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Seen {
+pub enum Seen {
     /// It is there and the viewer may see it.
     Open(Arc<AreaKept>),
     /// It is not the viewer's.
@@ -138,7 +133,7 @@ pub(crate) enum Seen {
 
 /// The areas kept, the oldest first.
 #[derive(Default)]
-pub(crate) struct Areas {
+pub struct Areas {
     kept: VecDeque<Held>,
     /// The number given last.
     drawn: u32,
@@ -163,12 +158,7 @@ impl Areas {
         area.id = AreaId(self.drawn);
         let AreaPictures { shown, for_report } = pictures;
         let kept = Arc::new(AreaKept { area, picture: shown, for_report });
-        self.kept.push_back(Held {
-            kept: Arc::clone(&kept),
-            bytes,
-            given: Vec::new(),
-            holds: 1,
-        });
+        self.kept.push_back(Held { kept: Arc::clone(&kept), bytes, given: Vec::new(), holds: 1 });
         Ok(kept)
     }
 
@@ -208,17 +198,17 @@ impl Areas {
     }
 
     /// Area `id`, whoever looks.
-    pub(crate) fn kept(&self, id: AreaId) -> Option<Arc<AreaKept>> {
+    pub fn kept(&self, id: AreaId) -> Option<Arc<AreaKept>> {
         self.get(id).map(|held| Arc::clone(&held.kept))
     }
 
     /// Whether area `id` of the project of `session` is kept.
-    pub(crate) fn has(&self, session: SessionId, id: AreaId) -> bool {
+    pub fn has(&self, session: SessionId, id: AreaId) -> bool {
         self.get(id).is_some_and(|held| held.kept.area.project == Some(session))
     }
 
     /// Area `id` for `viewer`.
-    pub(crate) fn seen(&self, id: AreaId, viewer: &Viewer) -> Seen {
+    pub fn seen(&self, id: AreaId, viewer: &Viewer) -> Seen {
         match self.get(id) {
             None => Seen::Gone,
             Some(held) if held.is_open_to(viewer) => Seen::Open(Arc::clone(&held.kept)),
@@ -227,7 +217,7 @@ impl Areas {
     }
 
     /// The areas `viewer` may see, the newest first.
-    pub(crate) fn list(&self, viewer: &Viewer) -> Vec<AreaInfoOwned> {
+    pub fn list(&self, viewer: &Viewer) -> Vec<AreaInfoOwned> {
         let open = self.kept.iter().rev().filter(|held| held.is_held() && held.is_open_to(viewer));
         open.map(|held| {
             let area = &held.kept.area;
@@ -251,7 +241,7 @@ impl Areas {
     }
 
     /// Notes that the program `run` in `tile` got area `id` as `link`, which holds it as long as that program runs.
-    pub(crate) fn given(&mut self, id: AreaId, (tile, run): (TileId, AgentRun), link: LinkId) {
+    pub fn given(&mut self, id: AreaId, (tile, run): (TileId, AgentRun), link: LinkId) {
         if let Some(held) = self.get_mut(id) {
             held.given.retain(|given| given.tile != tile);
             held.given.push(Given { tile, run, link });
@@ -259,24 +249,24 @@ impl Areas {
     }
 
     /// Takes area `id` back from the agent in `from`, or from every agent.
-    pub(crate) fn take_back(&mut self, id: AreaId, from: Option<TileId>) {
+    pub fn take_back(&mut self, id: AreaId, from: Option<TileId>) {
         if let Some(held) = self.get_mut(id) {
             held.given.retain(|given| from.is_some_and(|from| given.tile != from));
         }
         self.sweep();
     }
 
-    /// Where area `id` was in the time of its project; `None` for one over no timeline.
-    pub(crate) fn spot(&self, id: AreaId) -> Option<Spot> {
+    /// When area `id` was in the time of its project, and on which tracks; `None` for one over no timeline.
+    pub fn spot(&self, id: AreaId) -> Option<(TimeRange, Vec<TrackRef>)> {
         let area = &self.get(id)?.kept.area;
         let mut timelines = area.about.timelines.iter().filter(|timeline| Some(timeline.project) == area.project);
         let (timeline, range) = timelines.find_map(|timeline| Some((timeline, timeline.range?)))?;
         let tracks = timeline.tracks.iter().flat_map(|seen| seen.track.iter().copied()).collect();
-        Some(Spot::on(range, tracks))
+        Some((range, tracks))
     }
 
     /// Forgets the areas of `session`, which closed.
-    pub(crate) fn forget(&mut self, session: SessionId) {
+    pub fn forget(&mut self, session: SessionId) {
         self.kept.retain(|held| held.kept.area.project != Some(session));
     }
 }
@@ -289,13 +279,13 @@ pub struct AreaHold {
 
 impl AreaHold {
     /// Keeps `area` with its `pictures`: `area` gets a number of its own.
-    pub(super) fn new(areas: &Arc<Mutex<Areas>>, area: AreaOwned, pictures: AreaPictures) -> Result<Self, AreaNoRoom> {
+    pub fn new(areas: &Arc<Mutex<Areas>>, area: AreaOwned, pictures: AreaPictures) -> Result<Self, AreaNoRoom> {
         let kept = locked(areas).keep(area, pictures)?;
         Ok(Self { areas: Arc::clone(areas), kept })
     }
 
     /// Holds area `id`; `None` when it is not kept.
-    pub(crate) fn on(areas: &Arc<Mutex<Areas>>, id: AreaId) -> Option<Self> {
+    pub fn on(areas: &Arc<Mutex<Areas>>, id: AreaId) -> Option<Self> {
         let mut all = locked(areas);
         let kept = all.kept(id).filter(|_| all.hold(id))?;
         drop(all);

@@ -19,7 +19,7 @@ use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 pub const CHANGE_READERS_MAX: usize = 16;
 
 /// What changed in the session, and who follows it.
-pub(crate) struct Feed {
+pub struct Feed {
     log: Arc<Mutex<Changes>>,
     readers: Mutex<Watchers<(), CHANGE_READERS_MAX>>,
     clock: Arc<dyn Clock>,
@@ -31,7 +31,7 @@ pub(crate) struct Feed {
 
 impl Feed {
     /// The feed of `session`, in the process whose tapes are numbered from `record`.
-    pub(crate) fn new(session: SessionId, clock: Arc<dyn Clock>, record: [u8; 16]) -> Self {
+    pub fn new(session: SessionId, clock: Arc<dyn Clock>, record: [u8; 16]) -> Self {
         let [a, b, c, d, ..] = record;
         Self {
             log: Arc::default(),
@@ -43,16 +43,15 @@ impl Feed {
     }
 
     /// Notes that `what` changed and tells the readers. Hold no state a reader takes when it is woken.
-    pub(crate) fn note(&self, what: ChangeKind) {
+    pub fn note(&self, what: ChangeKind) {
         let now = self.clock.now();
         locked(&self.log).note(what, now);
         // Also when the change is held: a reader then waits for its time.
         locked(&self.readers).publish(&());
     }
 
-    /// Wakes the readers without a change, so a reader whose connection left the session follows it
-    /// ([crate::following]).
-    pub(crate) fn wake(&self) {
+    /// Wakes the readers without a change, so a reader whose connection left the session follows it.
+    pub fn wake(&self) {
         locked(&self.readers).publish(&());
     }
 
@@ -61,7 +60,7 @@ impl Feed {
     /// # Errors
     ///
     /// An invalid argument for a revision of another session, or one this session has not reached.
-    pub(crate) fn changes(&self, after: Option<Revision>) -> Result<ItemStream<Positioned<Change>>, Error> {
+    pub fn changes(&self, after: Option<Revision>) -> Result<ItemStream<Positioned<Change>>, Error> {
         let next = self.up_to_now().next();
         let start = match after {
             None => next,
@@ -77,7 +76,7 @@ impl Feed {
     /// # Errors
     ///
     /// The wrong state for a cursor of another process, or one past the last change.
-    pub(crate) fn resume(&self, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
+    pub fn resume(&self, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
         let (oldest, next) = {
             let log = self.up_to_now();
             (log.oldest(), log.next())

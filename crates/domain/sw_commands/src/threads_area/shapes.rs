@@ -18,7 +18,7 @@ pub(super) const PIECE_POINTS_MAX: usize = 2048;
 
 /// The outline of a piece, and which target of the comment it is on.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Outline {
+pub struct Outline {
     /// The place of its stretch among the targets.
     target: usize,
     payload: TypedItemOwned,
@@ -30,7 +30,7 @@ pub(crate) struct Outline {
 ///
 /// For a shape without pieces, and a piece without a length, with an outline of too few or too many points, or between
 /// values that are no numbers.
-pub(crate) fn outlined(targets: Vec<TargetOwned>) -> Reply<(Vec<TargetOwned>, Vec<Outline>)> {
+pub fn outlined(targets: Vec<TargetOwned>) -> Reply<(Vec<TargetOwned>, Vec<Outline>)> {
     let (mut flat, mut outlines) = (Vec::with_capacity(targets.len()), Vec::new());
     for target in targets {
         let TargetOwned::Shape(pieces) = target else {
@@ -53,7 +53,7 @@ pub(crate) fn outlined(targets: Vec<TargetOwned>) -> Reply<(Vec<TargetOwned>, Ve
 }
 
 /// `outlines` as children of the comment on `targets`, which are those [outlined] gave, moved or not.
-pub(crate) fn seated(outlines: Vec<Outline>, targets: &[TargetOwned]) -> Vec<Child> {
+pub fn seated(outlines: Vec<Outline>, targets: &[TargetOwned]) -> Vec<Child> {
     let child = |outline: Outline| Child {
         on: targets.get(outline.target).cloned(),
         payload: outline.payload,

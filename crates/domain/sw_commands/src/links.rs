@@ -377,7 +377,10 @@ impl<'a> Look<'a> {
             TargetOwned::Items { first, count } => self.items(*first, *count),
             TargetOwned::Entry(entry) => self.entry_spot(*entry),
             TargetOwned::Source(_) => Err(LookupError::UnknownSource),
-            TargetOwned::Area { area, .. } => locked(&self.process.areas).spot(*area).ok_or(LookupError::UnknownItem),
+            TargetOwned::Area { area, .. } => locked(&self.process.areas)
+                .spot(*area)
+                .map(|(range, tracks)| Spot::on(range, tracks))
+                .ok_or(LookupError::UnknownItem),
             TargetOwned::Shape(_) | TargetOwned::Unknown(_) => Err(LookupError::UnknownItem),
         }
     }
