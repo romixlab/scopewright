@@ -22,6 +22,9 @@ pub(crate) fn state(run: &ScriptRunOwned) -> (Tone, String) {
     match &run.state {
         ScriptRunStateOwned::Computing => (Tone::Accent, format!("still computing, {}", steps(run.steps))),
         ScriptRunStateOwned::Calling { path } => (Tone::Accent, format!("waits for `{}`", sw_panels::shown(path))),
+        ScriptRunStateOwned::Asking { path } => {
+            (Tone::Warn, format!("waits for your approval of `{}`, in the Agents panel", sw_panels::shown(path)))
+        }
         ScriptRunStateOwned::Waiting => (Tone::Accent, "waits for the time or the item it asked for".to_owned()),
         ScriptRunStateOwned::Paused => (Tone::Warn, "paused, the device keeps its state".to_owned()),
         ScriptRunStateOwned::Ending => (Tone::Accent, "ending: does what it set for its end".to_owned()),

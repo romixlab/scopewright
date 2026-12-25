@@ -56,6 +56,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/scripts.md"),
     },
     Topic {
+        name: "tracks",
+        about: "make tracks from a script: series of samples, events; write an analysis or a decoder",
+        text: include_str!("../guide/tracks.md"),
+    },
+    Topic {
         name: "views",
         about: "link to a place, mark it, comment on it, open a view beside your tile",
         text: include_str!("../guide/views.md"),

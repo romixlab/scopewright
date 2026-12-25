@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Decodes the lines of a text log with their level; a line with ERROR is marked as bad.
 
 fn start() { this.rest = blob(); }

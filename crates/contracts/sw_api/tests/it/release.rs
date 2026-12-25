@@ -125,6 +125,51 @@ fn contract_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// What stands before the version in the first line of a script.
+const SCRIPT_HEAD: &str = "// scopewright ";
+
+/// The files with scripts that agents and people copy: the guides and the examples.
+fn script_files() -> Vec<PathBuf> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("sw_api sits in crates/contracts");
+    let scripts = crates.join("domain/sw_script");
+    let folders = [crates.join("contracts/sw_api/guide"), scripts.join("examples")];
+    let listed = folders.iter().flat_map(|folder| std::fs::read_dir(folder).expect("the folder reads"));
+    let mut files: Vec<PathBuf> = listed.map(|entry| entry.expect("a directory entry reads").path()).collect();
+    files.push(scripts.join("src/guide.md"));
+    files.sort();
+    files
+}
+
+/// `text` with `version` in the first line of each script in it.
+fn with_script_version(text: &str, version: u32) -> String {
+    let mut parts = text.split(SCRIPT_HEAD);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.trim_start_matches(|letter: char| letter.is_ascii_digit());
+        out.push_str(SCRIPT_HEAD);
+        out.push_str(&version.to_string());
+        out.push_str(rest);
+    }
+    out
+}
+
+/// Every script of the guides and the examples is written for this version, so a copied one gives no warning. The
+/// release that raises the version writes it into them.
+fn scripts_name(version: u32, release: bool) {
+    let mut named = 0_usize;
+    for path in script_files() {
+        let text = read(&path);
+        let right = with_script_version(&text, version);
+        named += text.matches(SCRIPT_HEAD).count();
+        if release && right != text {
+            std::fs::write(&path, right).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        } else {
+            assert_eq!(text, right, "{}: its scripts are for version {version}", path.display());
+        }
+    }
+    assert!(named >= 20, "only {named} scripts found");
+}
+
 /// Every contract is numbered as a release left it; with `SW_RELEASE_FILES=1` (`just release-files`), each working
 /// snapshot that changed since the last release gets the next number.
 #[test]
@@ -143,6 +188,15 @@ fn release_files() {
             check(&dir);
         }
     }
+    let (version, _) = version(Path::new(env!("CARGO_MANIFEST_DIR")));
+    scripts_name(version, release);
+}
+
+#[test]
+fn a_release_writes_its_version_into_each_script() {
+    let text = "```rust\n// scopewright 45, reads i2c\n```\n{\"text\":\"// scopewright 9\\nlet\"}";
+    let right = "```rust\n// scopewright 46, reads i2c\n```\n{\"text\":\"// scopewright 46\\nlet\"}";
+    assert_eq!(with_script_version(text, 46), right);
 }
 
 /// A scratch contract crate at `version`, whose last snapshot holds `last` and whose working snapshot `unreleased`.

@@ -18564,7 +18564,7 @@
             "Calling"
           ],
           "additionalProperties": false,
-          "description": "A command of it runs, or waits for a person's approval."
+          "description": "A command of it runs."
         },
         {
           "const": "Waiting",
@@ -18608,6 +18608,30 @@
           ],
           "additionalProperties": false,
           "description": "An error ended it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Asking": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The command. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Asking"
+          ],
+          "additionalProperties": false,
+          "description": "A command of it waits for a person's approval; the run goes on once it is given or refused."
         },
         {
           "type": "string",

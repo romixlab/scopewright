@@ -11,6 +11,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Scripts and agents make sampled series with a period and channels, for the XY view, spectrum and spectrogram (SCR-1).
 - `capture.fields` lists the fields of a track that a filter, heat map and rate can read (TL-263, TL-264, TL-17).
 - The bottom bar names the script or agent that fills tracks, while it does (SCR-1, AI-3).
+- The `guide` topic `tracks` tells agents how to make, fill, analyse and finish tracks (SCR-1, AI-1).
+- A script that waits for an approval says so in its state, naming the command (SCR-1).
+- A script check finds a call that no text has, such as `text.remove(0)` (SCR-1).
 - A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
@@ -86,6 +89,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An analysis that leaves nothing says why instead of ending as done (SCR-1).
 - Fit all and the playhead reach a made track's last item, open or finished, and no further (SCR-1, TL-139).
 - Filters, heat maps and rates take the field names `capture.items` shows; a refusal lists the fields (TL-263, TL-264, TL-17).
+- A command whose one argument is a map with one key takes that map from a script (SCR-1).
+- Example scripts in the guide name the app's version, so a copied one checks without a warning (SCR-1).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
 - The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).

@@ -85,6 +85,14 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("SCRIPT", ok.clone());
         }
         "scripts.check" => {
+            // the note on who wrote the lines is about no line to mend
+            let authors = |finding: &&Value| {
+                let message = finding["error"]["message"].as_str().expect("a message");
+                message.starts_with("an agent wrote these lines")
+            };
+            let findings = ok["findings"].as_array().expect("the findings");
+            let to_mend: Vec<&Value> = findings.iter().filter(|finding| !authors(finding)).collect();
+            assert!(to_mend.is_empty(), "a copied script has nothing to mend: {to_mend:?}");
             known.insert("REVISION", ok["revision"].clone());
         }
         "scripts.edit" => {

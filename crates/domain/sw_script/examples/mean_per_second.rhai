@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Makes a track with the mean of each second.
 
 fn analyse(input, settings) {

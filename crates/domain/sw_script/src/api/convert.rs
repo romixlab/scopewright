@@ -2,6 +2,7 @@
 
 use super::CallFailed;
 use super::units::{count_symbol, plain_number, sent, unit_and_symbol, widened, with_unit};
+use crate::check::args::is_whole;
 use crate::decimal::{Decimal, NANO, kind_of, written};
 use crate::host::Args;
 use crate::value::{DEPTH_MAX, Value};
@@ -24,6 +25,16 @@ const CAUSE_MAX: usize = 300;
 /// one.
 pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &Args) -> Result<Vec<u8>, CallFailed> {
     let fields = ArgumentOwned::as_fields(params, model).map_err(|error| CallFailed::Model(error.to_string()))?;
+    let whole = match given {
+        Args::Named(values) => match values.as_slice() {
+            [(name, value)] if is_whole(params, name, matches!(value, Value::Map(_)), model) => {
+                Some(Args::Positional(vec![Value::Map(values.clone())]))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let given = whole.as_ref().unwrap_or(given);
     let ty_of = |name: &String| fields.iter().find(|field| field.ident.as_ref() == Some(name)).map(|field| Place::Type(&field.ty));
     let named: Map<String, Json> = match given {
         Args::None => Map::new(),
@@ -544,6 +555,21 @@ mod tests {
         let values = Value::List(vec![Value::Integer(0), Value::Unit, Value::Integer(4)]);
         assert_eq!(there_and_back(model, &list, &values), values, "inside a list");
         assert!(item(model, "x.index", &index, &Value::Integer(256)).is_err(), "one too large for it");
+    }
+
+    #[test]
+    fn a_map_with_the_one_field_named_as_its_argument_goes_out_whole() {
+        let table = fake_table();
+        let (model, params) = command(&table, "capture.create_tracks");
+        let field = |name: &str, value: Value| (name.to_owned(), value);
+        let text = |text: &str| Value::Text(text.to_owned());
+        let track = Value::Map(vec![field("name", text("rail")), field("kind", text("State")), field("unit", text("V"))]);
+        let tracks = field("tracks", Value::List(vec![track]));
+        let sent = |given: Args| encoded(model, params, &given).expect("it is right");
+        let short = sent(Args::Named(vec![tracks.clone()]));
+        let whole = Value::Map(vec![field("tape", Value::Unit), tracks.clone()]);
+        assert_eq!(short, sent(Args::Positional(vec![whole])), "as with its other field");
+        assert_eq!(short, sent(Args::Named(vec![field("tracks", Value::Map(vec![tracks]))])), "and by its name");
     }
 
     #[test]

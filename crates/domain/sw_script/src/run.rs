@@ -369,6 +369,21 @@ impl Runs {
         locked(&self.0).runs.get(&run).cloned()
     }
 
+    /// Notes that the command the run of `actor` calls waits for a person's approval, or with `is_asking` false that it
+    /// no longer does. Nothing for an actor without a run that goes on.
+    pub fn asks(&self, actor: ActorId, is_asking: bool) {
+        let run = locked(&self.0).runs.values().rev().find(|run| run.of.actor == actor).cloned();
+        let Some(run) = run else { return };
+        run.change(|shown| {
+            let state = match core::mem::replace(&mut shown.state, ScriptRunStateOwned::Computing) {
+                ScriptRunStateOwned::Calling { path } if is_asking => ScriptRunStateOwned::Asking { path },
+                ScriptRunStateOwned::Asking { path } if !is_asking => ScriptRunStateOwned::Calling { path },
+                other => other,
+            };
+            shown.state = state;
+        });
+    }
+
     /// Whose `run` is; `None` for an unknown one.
     #[must_use]
     pub fn of(&self, run: ScriptRunId) -> Option<RunOf> {
