@@ -1,7 +1,8 @@
 //! The tile that the person asked for in the left panel ([StartAsk]): whether an open one is it, and a new one for it.
 
-use crate::start::{StartAsk, What};
+use crate::start::{Choice, StartAsk, What};
 use crate::widget::{AgentWidget, is_start_page, tile_of};
+use sw_agent::TileId;
 use ve_widget::Widget;
 
 impl StartAsk {
@@ -10,6 +11,14 @@ impl StartAsk {
         match self.0 {
             What::Start(tile, _) => tile_of(widget) == Some(tile),
             What::Settings => is_start_page(widget),
+        }
+    }
+
+    /// The tile whose last conversation it goes on with, which may lie in any window; `None` for one that no window has.
+    pub fn goes_on_in(&self) -> Option<TileId> {
+        match self.0 {
+            What::Start(tile, Choice { resumes: true, .. }) => Some(tile),
+            What::Start(..) | What::Settings => None,
         }
     }
 

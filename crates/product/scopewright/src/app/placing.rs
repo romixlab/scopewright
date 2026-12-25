@@ -1,8 +1,9 @@
 //! Where a widget opens that an agent asked for, and the widgets it asks to bring to the front (AI-28).
 
+use eframe::egui::{ViewportCommand, ViewportId};
 use std::collections::VecDeque;
 use sw_agent::TileId;
-use sw_agent_ui::tile_of;
+use sw_agent_ui::{StartAsk, tile_of};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Anchor, Placement, Reveal};
@@ -63,15 +64,23 @@ impl App {
         while let Some((by, place)) = hunt.places.pop_front() {
             let Some(id) = place else {
                 if hunt.brings(&mut self.main, by) {
+                    if hunt.raises() {
+                        self.host.main.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+                        self.host.main.request_repaint();
+                    }
                     return;
                 }
                 continue;
             };
             // one closed meanwhile has no tile
             let Some(own) = self.own_window(id) else { continue };
-            let link = own.linked();
+            let (link, handle) = (own.linked(), own.handle());
             let is_sent = own.order(move |window| {
-                if !hunt.brings(window, by) {
+                if hunt.brings(window, by) {
+                    if hunt.raises() {
+                        handle.raise();
+                    }
+                } else {
                     link.lock().hunts.push(hunt);
                 }
             });
@@ -87,6 +96,12 @@ impl App {
             Of::Noted(note) => self.warn(format!("The {} the comment is on is closed", note.kind.as_str())),
             // its page opens with one
             Of::Timeline => self.run_in(Some(hunt.session), |window| window.show_page(Page::Timeline)),
+            // it closed, or ran before this start of the app: a new one in the window clicked, which starts it
+            Of::GoOn(asked) => {
+                let asked = *asked;
+                self.run_in(Some(hunt.session), move |window| window.open_widget(None, (asked.widget(), None)));
+                self.host.main.request_repaint();
+            }
             Of::Agent(_) => {}
         }
     }
@@ -99,6 +114,8 @@ pub(super) type Place = Option<SessionId>;
 pub(super) enum Of {
     /// The tile of an agent.
     Agent(TileId),
+    /// The tile the person clicked in an Agent panel to go on in (AI-38). Its window comes to the front with it.
+    GoOn(StartAsk),
     /// The timeline on the project's own desk.
     Timeline,
     /// The tile of a widget of the layout.
@@ -134,11 +151,16 @@ impl Hunt {
     /// A hunt for the tile of `of` through `places`, on the desk of `session` first.
     pub(super) fn new(session: SessionId, of: Of, places: Vec<Place>) -> Self {
         let ways: &[By] = match of {
-            Of::Agent(_) | Of::Noted(_) | Of::Timeline => &[By::Itself],
+            Of::Agent(_) | Of::GoOn(_) | Of::Noted(_) | Of::Timeline => &[By::Itself],
             Of::Widget { .. } => &[By::Itself, By::Look],
         };
         let places = ways.iter().flat_map(|by| places.iter().map(|place| (*by, *place))).collect();
         Self { session, of, places }
+    }
+
+    /// Whether the window that has the tile comes to the front too: the person clicked, no agent asked.
+    fn raises(&self) -> bool {
+        matches!(self.of, Of::GoOn(_))
     }
 
     /// Brings the tile to the front in `window`; whether that has it.
@@ -153,6 +175,7 @@ impl Hunt {
         }
         bring(window, self.session, &|tile| match (&self.of, by) {
             (Of::Agent(agent), _) => tile_of(tile) == Some(*agent),
+            (Of::GoOn(asked), _) => asked.is(tile),
             (Of::Noted(note), _) => context::is_noted_by(note, tile),
             (Of::Timeline, _) => sw_timeline_ui::is_timeline(tile),
             (Of::Widget { finder, .. }, By::Itself) => finder.is_built(tile),

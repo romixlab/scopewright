@@ -573,6 +573,12 @@ impl Commands {
         *locked(&self.process.snapshots)
     }
 
+    /// Has exported files name `version` of the app as their writer, not the one built. A test that shows a file or its size
+    /// gives a fixed one, so a release changes nothing in it.
+    pub fn set_app_version(&self, version: &str) {
+        version.clone_into(&mut locked(&self.process.app_version));
+    }
+
     /// Takes the definitions of the types the app knows by itself (PLAT-77): the timeline shows a type by them where
     /// the project's file has only its name.
     pub fn set_known_types(&self, known: &'static ww_snapshots::Set) {

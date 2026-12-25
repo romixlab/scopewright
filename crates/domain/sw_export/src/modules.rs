@@ -277,6 +277,7 @@ impl Modules {
             known,
             started: None,
             only_asked: false,
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
             id: id.to_owned(),
             info,
             settings,
@@ -379,6 +380,8 @@ pub struct Chosen {
     started: Option<Arc<dyn Program>>,
     /// Whether it is only asked what it takes, which starts nothing.
     only_asked: bool,
+    /// The version of the app its files name as their writer.
+    app_version: String,
     id: String,
     info: FormatInfoOwned,
     settings: Vec<GroupValueOwned>,
@@ -454,6 +457,12 @@ impl Chosen {
         value.and_then(|value| G::from_ww_bytes_owned(&value.value).ok()).unwrap_or_default()
     }
 
+    /// The same format, whose files name version `version` of the app as their writer.
+    #[must_use]
+    pub fn written_by(self, version: &str) -> Self {
+        Self { app_version: version.to_owned(), ..self }
+    }
+
     /// The same format, without a word in its files on where the data comes from.
     pub(crate) fn plain(mut self) -> Self {
         use eventfull_export_module::settings::OriginSettings;
@@ -470,7 +479,7 @@ impl Chosen {
         let order = Order {
             format: self.info.id.clone(),
             title: title.to_owned(),
-            program: format!("Scopewright {}", env!("CARGO_PKG_VERSION")),
+            program: format!("Scopewright {}", self.app_version),
             facts: Vec::new(),
             settings: self.settings.clone(),
         };
