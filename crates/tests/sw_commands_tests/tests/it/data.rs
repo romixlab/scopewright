@@ -6,18 +6,21 @@ use sw_actors::default_policy;
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    ActorKind, ActorMatch, AnswerOwned, DataPathOwned, DataPlaceOwned, DataRefOwned, Decision, DeviceMatchOwned, Effects, PolicyOwned,
-    RuleOwned,
+    ActorKind, ActorMatch, AnswerOwned, DataPathOwned, DataPlaceOwned, DataRefOwned, Decision, DeviceMatchOwned, Effects, MarkerKind,
+    PolicyOwned, RuleOwned, SessionTime, WidgetSourceOwned,
 };
 use sw_api::sw_data_api::{
     Data as _, DataError, EntryQueryOwned, EntrySort, ImportAsOwned, ImportFromOwned, NewImportOwned, NewPlaceOwned, PartWanted, PathError,
     TakeOutOwned,
 };
-use sw_session_api::FilePathOwned;
+use sw_layouts_api::Layouts as _;
+use sw_session_api::{FilePathOwned, History as _, Session as _};
 use sw_settings::{AgentsSettings, DataAsk, DataAsks};
+use sw_view_api::View as _;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 fn path(path: &str) -> DataPathOwned {
     DataPathOwned(MaxLen::new(path.to_owned()).expect("a short path"))
@@ -95,6 +98,20 @@ enum Does {
     ImportsFromDisk(&'static str),
     ImportsKept,
     Attaches(&'static str),
+    /// Opens this entry in a tile.
+    Opens(&'static str),
+    /// Opens a widget of this entry.
+    OpensAWidget(&'static str),
+}
+
+/// The entry `entry` taken out to `to`.
+fn taking(entry: &str, to: &str) -> TakeOutOwned {
+    TakeOutOwned {
+        entries: MaxLen::new(vec![in_project(entry)]).expect("one entry"),
+        to: file(to),
+        format: None,
+        replace: false,
+    }
 }
 
 /// What the gate made of a call.
@@ -107,7 +124,7 @@ enum Went {
 }
 
 /// `answer` as [Went].
-fn went<T: core::fmt::Debug>(answer: Result<T, CallError<DataError>>) -> Went {
+fn went<T, E: core::fmt::Display>(answer: Result<T, CallError<E>>) -> Went {
     match answer {
         Err(error) if error.kind() == Some(ErrorKind::Denied) => Went::Denied(error.to_string()),
         _ => Went::ToTheCommand,
@@ -128,14 +145,12 @@ impl Does {
             replace: false,
         };
         match self {
-            Self::TakesOut(to) => {
-                let what = TakeOutOwned {
-                    entries: MaxLen::new(vec![in_project("data/gain")]).expect("one entry"),
-                    to: file(to),
-                    format: None,
-                    replace: false,
-                };
-                went(data.take_out(cx, what).await)
+            Self::TakesOut(to) => went(data.take_out(cx, taking("data/gain", to)).await),
+            Self::Opens(entry) => went(data.open(cx, in_project(entry), None, None, None).await),
+            Self::OpensAWidget(entry) => {
+                let kind = MaxLen::new("text".to_owned()).expect("a short kind");
+                let source = Some(WidgetSourceOwned::Data(in_project(entry)));
+                went(served.layouts().open_widget(cx, kind, source, None, None, None).await)
             }
             Self::KeepsOnPc => went(data.keep_on_pc(cx, gain(), false).await),
             Self::Removes => went(data.remove(cx, gain()).await),
@@ -205,8 +220,13 @@ async fn each_act_the_person_listed_asks_them_first() {
         ),
         (
             DataAsk::ReadFile,
-            vec![(Does::ReadsAFile, "data.read_file"), (Does::ImportsKept, "data.import")],
-            vec![Does::Removes, Does::TakesOut("gain.csv")],
+            vec![
+                (Does::ReadsAFile, "data.read_file"),
+                (Does::ImportsKept, "data.import"),
+                (Does::Opens("files/notes.md"), "data.open"),
+                (Does::OpensAWidget("files/notes.md"), "layouts.open_widget"),
+            ],
+            vec![Does::Removes, Does::TakesOut("gain.csv"), Does::Opens("data/gain")],
         ),
     ] {
         let bench = Bench::on_files();
@@ -302,4 +322,55 @@ async fn an_agent_on_another_pc_names_no_path_and_writes_no_file_here() {
     for call in [Does::ImportsKept, Does::Removes, Does::ReadsAFile] {
         assert_eq!(call.by(&bench.served, &far).await, Went::ToTheCommand, "{call:?} stays in the project");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_takes_nothing_out_to_a_hidden_file() {
+    let bench = Bench::on_files();
+    for reach in [false, true] {
+        use_asks(&bench, &[], reach);
+        for to in [".claude/settings.json", ".git/hooks/pre-commit", "a/.b/gain.csv", ".mcp.json"] {
+            let why = Does::TakesOut(to).denied(&bench, &Bench::agent()).await;
+            assert!(why.contains("begins with a dot"), "{to}: {why}");
+        }
+        let under_its_name = bench.served.data().take_out(&Bench::agent(), taking("files/.mcp.json", "out")).await;
+        assert!(matches!(went(under_its_name), Went::Denied(why) if why.contains("begins with a dot")));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_takes_nothing_out_over_a_project_or_among_the_persons() {
+    let bench = Bench::on_files();
+    use_asks(&bench, &[], true);
+    let folders = sw_paths::Folders::under(bench.root.path().to_owned());
+    std::fs::create_dir_all(folders.projects()).expect("the projects folder");
+    std::fs::write(folders.projects().join("run.wwt"), "a project").expect("a file");
+    let why = Does::TakesOut("run.wwt").denied(&bench, &Bench::agent()).await;
+    assert!(why.contains("a project's file is not written over"), "{why}");
+    let untitled = folders.untitled().join("gain.csv");
+    let to = untitled.to_str().expect("text");
+    let refused = bench.served.data().take_out(&Bench::agent(), taking("data/gain", to)).await;
+    assert!(matches!(went(refused), Went::Denied(why) if why.contains("only a person writes there")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_asks_before_it_takes_back_an_entry_under_the_rule_for_removing() {
+    let bench = Bench::on_files();
+    let mark = async || {
+        let name = MaxLen::new("boot".to_owned()).expect("short");
+        let marked = bench.served.view().mark(&Bench::person(), SessionTime::new(Nanos::new(20)), name, MarkerKind::Flag).await;
+        marked.expect("the person's marker")
+    };
+    let free = mark().await;
+    let revert = bench.served.session().history().revert(&Bench::agent(), free).await;
+    assert_eq!(went(revert), Went::ToTheCommand, "nothing asks by default");
+
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let (served, entry) = (Arc::clone(&bench.served), mark().await);
+    let call = tokio::spawn(async move { went(served.session().history().revert(&Bench::agent(), entry).await) });
+    let approval = bench.pending().await.remove(0);
+    assert_eq!(approval.path.as_str(), "session.history.revert");
+    let answered = bench.served.actors().answer(&Bench::person(), approval.id, AnswerOwned::Once).await;
+    answered.expect("the person answers");
+    assert_eq!(call.await.expect("the task ends"), Went::ToTheCommand);
 }

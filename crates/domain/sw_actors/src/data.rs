@@ -17,7 +17,7 @@ pub struct DataRules {
     pub read_file: bool,
 }
 
-/// Where `data.import` and `data.preview_import` take a text or a file from.
+/// Where a call takes a text or a file from: `data.import`, `data.preview_import` and `data.open`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DataFrom {
     /// The call does not say, or its arguments cannot be read: it counts as [Self::Disk].
@@ -29,6 +29,8 @@ pub enum DataFrom {
     Kept,
     /// The call carries the text itself: no file is read.
     Text,
+    /// What it names is no file: a table, a script.
+    NoFile,
 }
 
 /// A call of the area `data` as the gate knows it before it runs.
@@ -39,7 +41,7 @@ pub struct DataCall<'a> {
     /// Who put in the entries it removes or replaces, each kind once, as [makers] gives them; empty when it takes nothing's
     /// place. An entry whose maker is not known counts as a person's. A file on disk is no entry.
     pub made_by: &'a [ActorKind],
-    /// Where an import reads; no other command looks at it.
+    /// Where an import or `open` reads; no other command looks at it.
     pub from: DataFrom,
 }
 
@@ -89,6 +91,8 @@ enum Act {
     Replaces,
     /// It answers the content of a file.
     ReadsAFile,
+    /// It puts what [DataFrom] says on the screen, of which any agent may take a picture.
+    Shows,
     /// It reads what [DataFrom] says, and may take the place of an entry.
     TakesIn,
     /// It writes on this PC, and may take the place of an entry kept there.
@@ -118,7 +122,7 @@ const COMMANDS: [(&str, Act); 29] = [
     ("derive", Act::Replaces),
     ("preview_import", Act::TakesIn),
     ("import", Act::TakesIn),
-    ("open", Act::Plain),
+    ("open", Act::Shows),
     ("plot", Act::Plain),
     ("versions", Act::Plain),
     ("go_back", Act::Replaces),
@@ -158,25 +162,44 @@ pub fn is_decided(command: &str) -> bool {
 ///
 /// `data.found_in_files` never asks, as `data.search_files` did: so the search must answer to the caller alone that
 /// started it. `data.open_outside` asks nothing either: the gate refuses it to everyone but a person. Each part of a file
-/// is a read of its own. A file taken out can be read there by a program these rules do not reach.
+/// is a read of its own. A file opened in a tile counts as read, as a picture of the screen shows it; one the person opened
+/// is seen there without a question. A file taken out can be read there by a program these rules do not reach.
 #[must_use]
 pub fn asks(call: DataCall<'_>, rules: DataRules, kind: ActorKind) -> Option<DataReason> {
     if kind == ActorKind::Person {
         return None;
     }
-    let act = act_of(call.command);
-    let is_new = act.is_none();
-    let may_replace = matches!(act, Some(Act::Replaces | Act::TakesIn | Act::TakesOut));
-    let removes = is_new || (may_replace && call.made_by.contains(&ActorKind::Person));
-    let takes_out = is_new || act == Some(Act::TakesOut);
-    let reads = is_new || act == Some(Act::ReadsAFile) || (act == Some(Act::TakesIn) && call.from != DataFrom::Text);
-    [
-        (rules.remove && removes, DataReason::RemovesAPersons),
-        (rules.take_out && takes_out, DataReason::TakesOut),
-        (rules.read_file && reads, DataReason::ReadsAFile),
-    ]
-    .into_iter()
-    .find_map(|(is_so, reason)| is_so.then_some(reason))
+    let ruled = [
+        (rules.remove, DataReason::RemovesAPersons),
+        (rules.take_out, DataReason::TakesOut),
+        (rules.read_file, DataReason::ReadsAFile),
+    ];
+    ruled
+        .into_iter()
+        .find_map(|(is_on, reason)| (is_on && gives(call, reason)).then_some(reason))
+}
+
+/// Whether `call` does what `reason` names. One that nobody decided on does.
+fn gives(call: DataCall<'_>, reason: DataReason) -> bool {
+    let Some(act) = act_of(call.command) else {
+        return true;
+    };
+    match reason {
+        DataReason::RemovesAPersons => {
+            matches!(act, Act::Replaces | Act::TakesIn | Act::TakesOut) && call.made_by.contains(&ActorKind::Person)
+        }
+        DataReason::TakesOut => act == Act::TakesOut,
+        DataReason::ReadsAFile => reads(act, call.from),
+    }
+}
+
+/// Whether a command that does `act` reads a file, or shows one, where it takes it `from` there.
+fn reads(act: Act, from: DataFrom) -> bool {
+    match act {
+        Act::ReadsAFile => true,
+        Act::TakesIn | Act::Shows => !matches!(from, DataFrom::Text | DataFrom::NoFile),
+        _ => false,
+    }
 }
 
 /// Whether the setting decides about `command` in the place of the built-in policy, which asks before every call that
@@ -195,7 +218,7 @@ pub fn refused_far(call: DataCall<'_>) -> Option<FarRefusal> {
         Some(Act::NamesAPath) => Some(FarRefusal::NamesAPath),
         Some(Act::TakesIn) => matches!(call.from, DataFrom::Unknown | DataFrom::Disk).then_some(FarRefusal::NamesAPath),
         Some(Act::PersonsAlone) => Some(FarRefusal::StartsAProgram),
-        Some(Act::Plain | Act::Replaces | Act::ReadsAFile) => None,
+        Some(Act::Plain | Act::Replaces | Act::ReadsAFile | Act::Shows) => None,
         None => Some(FarRefusal::Undecided),
     }
 }
