@@ -13,9 +13,11 @@ use ww_si::units::Item;
 pub(super) const MEMBERS_MAX: usize = 32;
 /// Most tables that one family is made of; those after them are only counted.
 pub(super) const CANDIDATES_MAX: usize = 256;
-/// Most conditions of a table that is held against others: each is looked for in every other table. A table of more is
-/// in no family.
+/// Most conditions of different names in all tables of a family: each is looked for in every table, and a legend may
+/// name each. A table that has more alone is in no family.
 const CONDITIONS_MAX: usize = 64;
+/// Most conditions of all tables of a family, counted in each: every one is held against the others in a frame.
+const CONDITIONS_TOGETHER_MAX: usize = 4096;
 /// Most conditions that a title names; it counts the others.
 const NAMED_MAX: usize = 3;
 
@@ -38,7 +40,8 @@ pub(super) struct Found {
     pub(super) own: usize,
     /// The legends of those beyond [MEMBERS_MAX].
     pub(super) rest: Vec<String>,
-    /// How many tables with the same columns were not looked at, being beyond [CANDIDATES_MAX].
+    /// How many tables with the same columns were not looked at, being beyond [CANDIDATES_MAX] or
+    /// with more conditions than there is room for.
     pub(super) unseen: Count<Item, u64>,
 }
 
@@ -91,6 +94,8 @@ fn candidates(table: OpenTable, others: &[OpenTable]) -> Option<(Vec<OpenTable>,
         return None;
     }
     let columns = table.source.columns().clone();
+    let mut together = table.source.conditions().iter().len();
+    let mut names: BTreeSet<String> = table.source.conditions().iter().map(|condition| condition.name.clone()).collect();
     let mut tables = vec![table];
     let mut unseen = 0;
     for other in others {
@@ -98,7 +103,14 @@ fn candidates(table: OpenTable, others: &[OpenTable]) -> Option<(Vec<OpenTable>,
         if !may_join || tables.iter().any(|held| held.at == other.at) {
             continue;
         }
-        if tables.len() < CANDIDATES_MAX {
+        let conditions = other.source.conditions();
+        let of_its_own = conditions.iter().filter(|condition| !names.contains(&condition.name));
+        let new: Vec<String> = of_its_own.map(|condition| condition.name.clone()).collect();
+        let with_it = together + conditions.iter().len();
+        let has_room = names.len() + new.len() <= CONDITIONS_MAX && with_it <= CONDITIONS_TOGETHER_MAX;
+        if tables.len() < CANDIDATES_MAX && has_room {
+            together = with_it;
+            names.extend(new);
             tables.push(other.clone());
         } else {
             unseen += 1;

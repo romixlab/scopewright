@@ -176,7 +176,8 @@ fn rest(view: &FamilyView, ui: &mut Ui) {
         }
         if unseen > 0 {
             let most = super::found::CANDIDATES_MAX;
-            ui.weak(format!("{unseen} of them have no name here: a family is made of {most} tables at most."));
+            let why = format!("a family is made of {most} tables at most, and of fewer where they have many conditions");
+            ui.weak(format!("{unseen} of them have no name here: {why}."));
         }
     });
     let drawn = view.members.len();
