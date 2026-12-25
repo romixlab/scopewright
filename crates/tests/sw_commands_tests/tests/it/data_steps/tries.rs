@@ -240,6 +240,51 @@ async fn tries_that_wait_have_a_limit() {
     assert!(begin().await["Ok"]["Working"].is_object(), "one that ended makes room");
 }
 
+/// A table that is not what the step takes is named with what is wrong, and no program starts for it.
+#[tokio::test(start_paused = true)]
+async fn what_the_step_does_not_take_is_refused_before_a_start() {
+    let started = Arc::new(Mutex::new(0));
+    let told = started.clone();
+    let bench = bench_with(vec![hostile(Does::Finds, move |_| *told.lock().expect("one at a time") += 1)]);
+    let mut texts = table(1);
+    texts["Given"]["columns"][1] = json!({"name": "y", "unit": "", "kind": "Text", "role": "Label"});
+    texts["Given"]["rows"][0]["cells"][1] = json!({"Text": "high"});
+    let mut unnamed = table(5);
+    unnamed["Given"]["name"] = json!("");
+    let both = json!([{"column": "x", "need": 0}, {"column": "y", "need": 1}]);
+    let input = |input: u16, table: Value, columns: Value| json!({"input": input, "table": table, "columns": columns});
+    for (inputs, table, why) in [
+        (json!([]), 0, "input 0 of the step takes 1 tables, and 0 are given"),
+        (
+            json!([input(0, table(5), both.clone()), input(0, table(5), both.clone())]),
+            1,
+            "takes 1 tables, and 2 are given",
+        ),
+        (json!([input(1, table(5), both.clone())]), 0, "the step has no input 1"),
+        (
+            json!([input(0, table(5), json!([{"column": "x", "need": 0}]))]),
+            0,
+            "need 1 takes 1 columns, and 0 are given",
+        ),
+        (json!([input(0, table(5), json!([{"column": "x", "need": 7}]))]), 0, "the input has no need 7"),
+        (
+            json!([input(0, table(5), json!([{"column": "x", "need": 0}, {"column": "x", "need": 1}]))]),
+            0,
+            "the column x goes in twice",
+        ),
+        (json!([input(0, texts, both.clone())]), 0, "need 1 takes numbers, and the column y holds"),
+        (json!([input(0, unnamed, both.clone())]), 0, "its name is blank"),
+    ] {
+        let mut args = trying(HOSTILE, "pose", super::table(1), &Value::Null);
+        args["new"]["inputs"] = inputs;
+        let refused = agent(&bench, "try_step", args).await;
+        let said = &refused["Err"]["Table"];
+        assert!(said["why"].as_str().is_some_and(|said| said.contains(why)), "{why}: {refused}");
+        assert_eq!(number(&said["table"]), table, "{why}");
+    }
+    assert_eq!(*started.lock().expect("all ended"), 0, "no program starts for it");
+}
+
 /// What it is sent may leave this PC. The person's own call is not held.
 #[tokio::test(start_paused = true)]
 async fn a_program_with_the_network_asks_the_person_first() {

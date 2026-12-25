@@ -5,6 +5,8 @@ use core::fmt;
 use eventfull_dataset::{
     Cell, Column, ColumnIndex, ColumnKind, Columns, Condition, Conditions, DatasetError, HeldTable, Role, TableSource as _, Values,
 };
+use eventfull_step_api::{InputInfoOwned, KindNeeded, StepInfoOwned};
+use eventfull_table_api::{NAME_MAX, is_text};
 use std::sync::Arc;
 use sw_data::steps::GoesIn;
 use sw_data_api::{
@@ -84,6 +86,33 @@ impl Given {
         Ok(Self { tables, cells })
     }
 
+    /// Whether they are what the step `info` takes, told here with the place of the table that is not: the contract says of a
+    /// request alone that it is none, and a program would start for it.
+    ///
+    /// # Errors
+    ///
+    /// The first table that cannot go in. One that is missing has the place after those given.
+    pub(super) fn suits(&self, info: &StepInfoOwned) -> Result<(), StepsErrorOwned> {
+        let refused = |table: u16, why: String| StepsErrorOwned::Table { table: Index::new(table), why: said(&why) };
+        for given in &self.tables {
+            given.suits(info).map_err(|Unfit(why)| refused(given.place, why))?;
+        }
+        for (at, input) in info.inputs.iter().enumerate() {
+            let tables = self.tables.iter().filter(|given| usize::from(given.input) == at);
+            let count = tables.clone().count();
+            if !(usize::from(input.tables_min)..=usize::from(input.tables_max)).contains(&count) {
+                let after = u16::try_from(self.tables.len()).unwrap_or(u16::MAX);
+                let place = tables.map(|given| given.place).max();
+                let takes = span(input.tables_min, input.tables_max);
+                return Err(refused(
+                    place.unwrap_or(after),
+                    format!("input {at} of the step takes {takes} tables, and {count} are given"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// How many cells they have.
     pub(super) const fn cells(&self) -> u64 {
         self.cells
@@ -110,7 +139,66 @@ impl Given {
     }
 }
 
+/// `least` to `most`, one number where they are the same.
+fn span(least: u16, most: u16) -> String {
+    if least == most {
+        least.to_string()
+    } else {
+        format!("{least} to {most}")
+    }
+}
+
+/// What a need of `kind` takes, where a column of `given` does not hold it.
+const fn lacks(kind: KindNeeded, given: &ColumnKind) -> Option<&'static str> {
+    match (kind, given) {
+        (KindNeeded::Number, ColumnKind::Number { .. })
+        | (KindNeeded::Date, ColumnKind::Date)
+        | (KindNeeded::Text, ColumnKind::Text | ColumnKind::Choice(_)) => None,
+        (KindNeeded::Number, _) => Some("numbers"),
+        (KindNeeded::Date, _) => Some("dates"),
+        (KindNeeded::Text, _) => Some("texts"),
+        (KindNeeded::Unknown(_), _) => Some("something this version does not know"),
+    }
+}
+
 impl GivenTable {
+    /// Whether its name and its columns are what its input of the step `info` takes.
+    fn suits(&self, info: &StepInfoOwned) -> Result<(), Unfit> {
+        let Some(input) = info.inputs.get(usize::from(self.input)) else {
+            return unfit(format_args!("the step has no input {}: it has {}, counted from 0", self.input, info.inputs.len()));
+        };
+        if !is_text(&self.name, NAME_MAX) {
+            return unfit("its name is blank or has an invisible character");
+        }
+        self.columns_suit(input)?;
+        for (at, need) in input.needs.iter().enumerate() {
+            let count = self.columns.iter().filter(|(_, _, of)| usize::from(*of) == at).count();
+            if !(usize::from(need.columns_min)..=usize::from(need.columns_max)).contains(&count) {
+                let takes = span(need.columns_min, need.columns_max);
+                return unfit(format_args!("need {at} takes {takes} columns, and {count} are given"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether each column goes in once, for a need of `input` that takes what it holds.
+    fn columns_suit(&self, input: &InputInfoOwned) -> Result<(), Unfit> {
+        for (at, (_, place, need)) in self.columns.iter().enumerate() {
+            let Some(needed) = input.needs.get(usize::from(*need)) else {
+                return unfit(format_args!("the input has no need {need}: it has {}, counted from 0", input.needs.len()));
+            };
+            let column = self.table.columns().get(*place)?;
+            if let Some(takes) = lacks(needed.kind, &column.kind) {
+                let (name, holds) = (&column.name, column.kind.holds());
+                return unfit(format_args!("need {need} takes {takes}, and the column {name} holds {holds}"));
+            }
+            if self.columns.iter().take(at).any(|(_, earlier, _)| earlier == place) {
+                return unfit(format_args!("the column {} goes in twice", column.name));
+            }
+        }
+        Ok(())
+    }
+
     fn goes_in(&self) -> GoesIn<'_> {
         GoesIn {
             input: self.input,

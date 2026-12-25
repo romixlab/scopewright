@@ -89,6 +89,7 @@ fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work,
     let (module, info) = entries::step(modules, &step)?;
     let settings = options::chosen(&entries::groups(module, &info.settings)?, &settings)?;
     let given = given::Given::new(inputs.into_inner())?;
+    given.suits(info)?;
     Ok(tries::Work {
         module: module.clone(),
         info: info.clone(),
