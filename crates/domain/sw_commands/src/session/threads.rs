@@ -4,7 +4,9 @@ use super::{Reply, SessionArea, edit_in, worded};
 use crate::compare;
 use crate::edits::Args;
 use crate::process::Process;
+use crate::threads_area;
 use std::sync::Arc;
+use sw_api_types::eventfull_core::CommentOwned;
 use sw_api_types::{EntryRef, TargetOwned, ThreadState};
 use sw_session_api::{COMMENT_MAX, ENTRIES_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned};
 use sw_session_host::calls::invalid;
@@ -51,9 +53,15 @@ impl sw_session_api::threads::Threads for ThreadsLevel<'_> {
     ) -> Reply<EntryRef> {
         worded(1, &text)?;
         let tags = tags.into_inner().into_iter().map(MaxLen::into_inner).collect();
+        let comment = CommentOwned { text: text.into_inner(), tags, state: None };
         let from = self.area.session(cx);
+        if let Some(area) = threads_area::area_in(&targets)? {
+            return threads_area::comment(self.area.process, cx, &from, (area, comment)).await;
+        }
+        let (targets, outlines) = threads_area::outlined(targets.into_inner())?;
         let (to, targets) = compare::route(self.area.process, cx, &from, &targets)?;
-        let placed = edit_in(&to, cx, Args::FIRST, |tapes, by| tapes.comment(by, &targets, &text, tags))?;
+        let outlines = threads_area::seated(outlines, &targets);
+        let placed = edit_in(&to, cx, Args::FIRST, |tapes, by| tapes.comment_with(by, &targets, comment, &outlines))?;
         compare::routed(&from, &to);
         Ok(placed.item)
     }
