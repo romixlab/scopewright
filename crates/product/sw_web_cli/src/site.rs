@@ -3,6 +3,7 @@
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
@@ -11,6 +12,12 @@ use ww_si::Bytes;
 /// The device APIs whose start pages load this app, `NAME-MAJOR.MINOR` as the page asks for them. The app takes the
 /// device from what it answers, so one app serves them all; a new API version of a device gets a line here.
 pub const API_PATHS: [&str; 2] = ["b135-0.14", "portwright-0.13"];
+
+/// The libraries whose version decides which API paths this app can serve.
+///
+/// A device of Portwright leaves the traits of `portwright_api` out of its description, so its page needs an app that
+/// holds them at that version or newer.
+pub const LIBRARIES: [&str; 1] = ["portwright_api"];
 
 /// The manifest's name, at the top of the folder.
 pub const MANIFEST: &str = "manifest.json";
@@ -32,6 +39,8 @@ pub struct Manifest {
     pub version: String,
     /// The device APIs the folder serves.
     pub apis: Vec<String>,
+    /// The version of each of [LIBRARIES] in the app; one that is not known is left out.
+    pub libraries: BTreeMap<String, String>,
     /// The files, by path.
     pub files: Vec<FileEntry>,
 }
@@ -43,10 +52,19 @@ pub struct FileEntry {
     pub path: String,
     /// Its size in bytes.
     pub bytes: u64,
-    /// Its size in bytes compressed with gzip, level 9.
-    pub gzip: u64,
-    /// Its size in bytes compressed with brotli, quality 11.
-    pub brotli: u64,
+    /// Its SHA-256 in hex.
+    pub sha256: String,
+    /// The file beside it with `.gz` at its end, level 9; none where it would not be smaller.
+    pub gzip: Option<Packed>,
+    /// The file beside it with `.br` at its end, quality 11; none where it would not be smaller.
+    pub brotli: Option<Packed>,
+}
+
+/// A compressed file beside its original, for a server that sends it instead.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Packed {
+    /// Its size in bytes.
+    pub bytes: u64,
     /// Its SHA-256 in hex.
     pub sha256: String,
 }
@@ -59,10 +77,13 @@ pub fn app_folder(version: &str) -> String {
 
 /// Writes the folder at `out` around the app's `module` and `wasm`; its manifest. `out` must be empty or new.
 ///
+/// Each file of the app's own folder gets its compressed files beside it. The start pages get none: they move from
+/// version to version, and a server that prefers the compressed file would need all of them to change at once.
+///
 /// # Errors
 ///
 /// [Error::File] for a file that cannot be written.
-pub fn write(out: &Path, version: &str, module: &[u8], wasm: &[u8]) -> Result<Manifest, Error> {
+pub fn write(out: &Path, version: &str, libraries: BTreeMap<String, String>, module: &[u8], wasm: &[u8]) -> Result<Manifest, Error> {
     let app = app_folder(version);
     let icon = format!("{app}/icon.png");
     let index = INDEX.replace("{app}", &format!("{app}/scopewright.js")).replace("{icon}", &icon);
@@ -80,10 +101,25 @@ pub fn write(out: &Path, version: &str, module: &[u8], wasm: &[u8]) -> Result<Ma
     let mut entries = Vec::with_capacity(files.len());
     for (path, bytes) in files {
         write_file(&out.join(&path), &bytes)?;
-        entries.push(entry(path, &bytes)?);
+        let mut packed = [None, None];
+        if path.starts_with(&app) {
+            let failed = |error| Error::File(out.join(&path), error);
+            packed = [
+                packed_file(out, &format!("{path}.gz"), &gzip(&bytes).map_err(failed)?, &bytes)?,
+                packed_file(out, &format!("{path}.br"), &brotli(&bytes).map_err(failed)?, &bytes)?,
+            ];
+        }
+        let [gzip, brotli] = packed;
+        entries.push(FileEntry {
+            path,
+            bytes: bytes.len() as u64,
+            sha256: sha256(&bytes),
+            gzip,
+            brotli,
+        });
     }
     let apis = API_PATHS.map(str::to_owned).to_vec();
-    let manifest = Manifest { version: version.to_owned(), apis, files: entries };
+    let manifest = Manifest { version: version.to_owned(), apis, libraries, files: entries };
     let mut json = serde_json::to_vec_pretty(&manifest).map_err(Error::Manifest)?;
     json.push(b'\n');
     write_file(&out.join(MANIFEST), &json)?;
@@ -98,28 +134,35 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     std::fs::write(path, bytes).map_err(at)
 }
 
-fn entry(path: String, bytes: &[u8]) -> Result<FileEntry, Error> {
-    let failed = |error| Error::File(path.clone().into(), error);
-    let gzip = gzip(bytes).map_err(failed)?;
-    let brotli = brotli(bytes).map_err(failed)?;
-    let mut sha256 = String::new();
-    for byte in Sha256::digest(bytes) {
-        write!(sha256, "{byte:02x}").expect("a string takes every write");
+/// Writes `packed` at `path` in `out` where it is smaller than its `original`.
+fn packed_file(out: &Path, path: &str, packed: &[u8], original: &[u8]) -> Result<Option<Packed>, Error> {
+    if packed.len() >= original.len() {
+        return Ok(None);
     }
-    Ok(FileEntry { path, bytes: bytes.len() as u64, gzip, brotli, sha256 })
+    write_file(&out.join(path), packed)?;
+    Ok(Some(Packed { bytes: packed.len() as u64, sha256: sha256(packed) }))
 }
 
-/// The size of `bytes` compressed with gzip.
-fn gzip(bytes: &[u8]) -> std::io::Result<u64> {
+/// The SHA-256 of `bytes` in hex.
+fn sha256(bytes: &[u8]) -> String {
+    let mut hex = String::new();
+    for byte in Sha256::digest(bytes) {
+        write!(hex, "{byte:02x}").expect("a string takes every write");
+    }
+    hex
+}
+
+/// `bytes` compressed with gzip, the same in every run: no name and no time is in it.
+fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
     out.write_all(bytes)?;
-    Ok(out.finish()?.len() as u64)
+    out.finish()
 }
 
-/// The size of `bytes` compressed with brotli.
-fn brotli(mut bytes: &[u8]) -> std::io::Result<u64> {
+/// `bytes` compressed with brotli.
+fn brotli(mut bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let params = brotli::enc::BrotliEncoderParams { quality: 11, lgwin: 24, ..Default::default() };
     let mut out = Vec::new();
     brotli::BrotliCompress(&mut bytes, &mut out, &params)?;
-    Ok(out.len() as u64)
+    Ok(out)
 }

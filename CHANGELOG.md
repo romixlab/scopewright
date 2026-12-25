@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
+- `just web-publish` takes only a release signed with a release key (PLAT-6).
+- The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
+- `just web` writes `.br` and `.gz` files beside the app's files and names the locked `portwright_api` (PLAT-6).
 - Help, Report a bug: a window shows everything the report has; you open an issue or save a file (PLAT-80).
 - A drawn area starts a bug report with its picture; terminals stay blank until you switch them on (PLAT-80).
 - An agent opens a bug report filled in; its text is marked and only you can send it (PLAT-80).

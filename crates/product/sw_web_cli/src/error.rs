@@ -16,6 +16,8 @@ pub enum Error {
     Build(ExitStatus),
     /// wasm-bindgen refused the WebAssembly.
     Bindgen(Box<dyn std::error::Error + Send + Sync>),
+    /// Cargo.lock is no lock file.
+    Lock(toml::de::Error),
     /// The manifest is no JSON.
     Manifest(serde_json::Error),
     /// The app is larger than [crate::BROTLI_MAX] once compressed.
@@ -36,6 +38,7 @@ impl fmt::Display for Error {
             Self::Cargo(error) => write!(f, "cargo did not start: {error}"),
             Self::Build(status) => write!(f, "cargo could not build the app ({status})"),
             Self::Bindgen(error) => write!(f, "wasm-bindgen refused the WebAssembly: {error}"),
+            Self::Lock(error) => write!(f, "Cargo.lock is no lock file: {error}"),
             Self::Manifest(error) => write!(f, "the manifest is no JSON: {error}"),
             Self::TooLarge { size } => write!(
                 f,
@@ -54,6 +57,7 @@ impl std::error::Error for Error {
         match self {
             Self::File(_, error) | Self::Cargo(error) | Self::Listen(_, error) => Some(error),
             Self::Bindgen(error) => Some(&**error),
+            Self::Lock(error) => Some(error),
             Self::Manifest(error) => Some(error),
             Self::Build(_) | Self::TooLarge { .. } | Self::EveryNetwork => None,
         }

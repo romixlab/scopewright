@@ -5,14 +5,15 @@ name: Release
 # manifest, not signed yet. Windows also gets its installer, Scopewright-VERSION-setup.exe (PLAT-52), which a smoke
 # job installs, updates, switches back and uninstalls on windows-latest before any release is drafted. install.sh
 # (PLAT-51), stamped with the version, goes beside them, after it installed the x86_64 Linux package in clean Ubuntu
-# and Arch containers.
+# and Arch containers. The web build (PLAT-6) is scopewright-VERSION-web.tar.gz, built and attested beside the others.
 #
 # - A tag vX.Y.Z makes a draft stable release, vX.Y.Z-beta.N a draft beta prerelease. The tag must name the version
 #   in Cargo.toml and a commit of next whose CI run passed.
 # - A push to any branch but main that changes this file, the installer or the code it runs is a dry run: every
 #   package, checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts.
 #   It creates no release and pushes no tag.
-# - Signing the manifest and publishing the draft is the release signing step on the owner's PC.
+# - Signing the manifest and publishing the draft is the release signing step on the owner's PC. So is the upload of the
+#   web build to its site: no job here and no secret of one can write to it.
 
 on:
   push:
@@ -25,12 +26,13 @@ on:
       - "deploy/**"
       - "crates/product/sw_launch/**"
       - "crates/product/scopewright/src/install.rs"
+      - "crates/product/sw_web_cli/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-# Every job asks for what it needs; only attest and draft may write
+# Every job asks for what it needs; only attest, attest-web and draft may write
 permissions: {}
 
 env:
@@ -172,6 +174,61 @@ jobs:
             ${{ env.SETUP }}.sha256
           if-no-files-found: error
 
+  # The app for browsers with its manifest. No other build waits for it, and it waits for none
+  web:
+    name: build web
+    needs: meta
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PACKAGE: scopewright-${{ needs.meta.outputs.version }}-web.tar.gz
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: just@1.59.0
+      - name: Build the folder of the web app
+        run: just web
+      - name: Check that it is of this version
+        run: jq -e --arg version "$VERSION" '.version == $version' target/web/manifest.json
+      # one order and no times: the same commit packs the same archive
+      - name: Pack it, its files at the archive's top
+        run: >-
+          tar -C target/web --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=ustar
+          -cf - $(ls target/web) | gzip -9n > "$PACKAGE"
+      - name: Write its checksum
+        run: sha256sum "$PACKAGE" > "$PACKAGE.sha256" && cat "$PACKAGE.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: |
+            ${{ env.PACKAGE }}
+            ${{ env.PACKAGE }}.sha256
+          if-no-files-found: error
+
+  attest-web:
+    name: attest web
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: dist
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+
   smoke:
     name: installer smoke test
     needs: [meta, build]
@@ -308,10 +365,16 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # not the web build, which attest-web attests
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: package-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: dist
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -323,7 +386,7 @@ jobs:
 
   draft:
     name: draft release
-    needs: [meta, attest, smoke, install]
+    needs: [meta, attest, attest-web, smoke, install]
     if: needs.meta.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
     permissions:
