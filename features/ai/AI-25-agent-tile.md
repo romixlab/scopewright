@@ -2,7 +2,7 @@
 id: AI-25
 title: Agent tile
 status: wip
-summary: A coding agent such as Claude Code runs in a terminal in a tile, while the tile and its project are open.
+summary: A coding agent such as Claude Code runs in a terminal in a tile, which belongs to the app and stays when projects close.
 code:
   - crates/ui/sw_agent_ui/src/widget.rs
   - crates/ui/sw_agent_ui/src/title.rs
@@ -14,6 +14,7 @@ code:
   - crates/domain/sw_agent/src/life.rs
   - crates/domain/sw_agent/src/kept.rs
   - crates/product/scopewright/src/app/agents.rs
+  - crates/product/scopewright/src/agent_tiles.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
   - crates/product/scopewright/tests/it/agent_panel.rs
@@ -33,26 +34,29 @@ Another view of an agent can take its place.
   leaves them out: 3.2 MB.
 - The tab and the title show the program's sign beside its name (AI-38).
 - The tab's light tells the connection and the state in one: green connected and at rest or done, blue working, amber
-  waiting for you, red failed, grey not connected. Its card says both in words, with the project (AI-30).
+  waiting for you, red failed, grey not connected. Its card says both in words, with the projects it worked in (AI-30).
 - What waits for the person has a row of its own under the terminal: a call to approve (AI-29), a connection that failed
   (AI-30). At all other times there is no row.
 - The row comes and goes at once, never moves the terminal's first line, and stays 1 s after its cause. So calls in a row
   give the program one new size, and one more when they are over.
 - The program goes on while its tile is on another page, tab or layout, and when the tile moves to another window: the
-  tile is shown again within 2 s, or the program ends. A copy of the tile in another project never shows it.
-- Closing a tile, a project, a window or the app while an agent works or waits asks once: one question that names all of
+  tile is shown again within 2 s, or the program ends.
+- The tile belongs to the app, not to a project: it keeps its place whichever project the window shows, and closing or
+  switching a project ends no program. A tile beside a closing project's tiles moves to the window that stays.
+- Closing a tile or the app while an agent works or waits asks once: one question that names all of
   them, "End them and close" or "Keep open". An idle or ended agent does not ask. A tile not drawn yet counts too.
-- An agent's tile closes with its project, also when the window goes on with a new one.
 - An end is a hang-up, then after 3 s a kill (`ve_pty`). The app waits for that at quit, no longer.
 - An ended program keeps its text, with how it ended under it, Resume, Start again and Another program. Resume is off with
   the reason for a shell, a command, and an agent this PC knows no conversation of.
 
 ## What is kept
 
-- The project file keeps the tile's place, preset and name, never a command line. This PC's `library/agents.json` keeps
+- The app's layout keeps the tile's place, preset and name, never a command line. This PC's `library/agents.json` keeps
   the conversation's id, folder, program path and typed command line. It holds `HERE_MAX` tiles, has mode 0600, and is
   written beside and renamed. Scrollback, environment and token are never saved.
-- A reopened project shows its agent tiles stopped, with Resume. Nothing starts by itself.
+- The app started again shows its agent tiles stopped, with Resume. Nothing starts by itself.
+- A project of an earlier version may hold agent tiles of its own. The first time it opens they move to the app, at most 4,
+  each as its preset alone under a new name (`scopewright/src/agent_tiles.rs`). None starts, and the project keeps none.
 - The program may put up to 64 KiB on the clipboard; a toast names the agent, its PC when it
   is another one, and shows the start of the text. It never reads the clipboard.
 - The web build shows the tile with its presets off: "Programs run in the installed app only".

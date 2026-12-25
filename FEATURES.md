@@ -98,7 +98,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-20 Items told once](features/ai/AI-20-items-told-once.md): Each item type's crate describes its items once, as a line, a label, a class, details and fields, for the timeline and agents alike.
 - ✅ [AI-21 Analyses offers](features/ai/AI-21-analyses-offers.md): `session.analyses.offers(track)` answers exactly the entries a track's lane menu offers, so an agent sees what a person sees.
 - ✅ [AI-22 Session API levels](features/ai/AI-22-session-api-levels.md): The `session` area holds the process's sessions and one level per concern of the caller's session, each name without its area's prefix.
-- 🚧 [AI-25 Agent tile](features/ai/AI-25-agent-tile.md): A coding agent such as Claude Code runs in a terminal in a tile, while the tile and its project are open.
+- 🚧 [AI-25 Agent tile](features/ai/AI-25-agent-tile.md): A coding agent such as Claude Code runs in a terminal in a tile, which belongs to the app and stays when projects close.
 - 🚧 [AI-26 Start of an agent](features/ai/AI-26-agent-presets.md): The tile starts Claude, Codex, Gemini, a shell or any command, with the login shell's environment, in the project's folder.
 - 🚧 [AI-27 Agent bound to its tile](features/ai/AI-27-agent-seat.md): A random token in the program's environment binds its connection to its tile and name; each call names the open project it is for.
 - 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12/the-reset`, opens views beside its tile and brings an open one to the front.

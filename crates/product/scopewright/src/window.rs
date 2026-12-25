@@ -11,6 +11,7 @@ use eframe::egui;
 use std::cell::Cell;
 use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
+use sw_agent_ui::is_agent;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
 use sw_commands::Commands;
@@ -21,6 +22,7 @@ use ve_basics::actions::Fired;
 use ve_dash::{BarOutput, Item, Message};
 
 use crate::agent_panel::Starter;
+use crate::agent_tiles::{self, Lifted, Which};
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks, Spot};
@@ -80,7 +82,7 @@ pub(crate) enum Asked {
     Raise(SessionId),
     /// A project window shows the session now, so the main window shows another.
     Shown(SessionId),
-    /// Close the project of the session, after the questions about its agents and its unsaved changes.
+    /// Close the project of the session, after the question about its unsaved changes.
     Close(SessionId),
 }
 
@@ -238,9 +240,35 @@ impl Window {
         self.desks.lay_out(&mut self.shell, id, kept)
     }
 
-    /// Takes the desk of session `id` out of the window, for the window the project moves to.
-    pub(crate) fn take_desk(&mut self, id: SessionId) -> Option<serde_json::Value> {
-        self.desks.take(&mut self.shell, id)
+    /// Lays out the desk of session `id` as `kept`, a saved layout of the whole window, agents' tiles included.
+    ///
+    /// # Errors
+    ///
+    /// As [`Desks::lay_out_whole`].
+    pub(crate) fn lay_out_whole(&mut self, id: SessionId, kept: serde_json::Value) -> Result<(), ve_app::ArrangementError> {
+        self.desks.lay_out_whole(&mut self.shell, id, vec![kept])
+    }
+
+    /// Closes the desk of session `id`, which another window shows now.
+    pub(crate) fn close_desk(&mut self, id: SessionId) {
+        let closed = self.desks.close(&mut self.shell, id);
+        self.say_fresh(closed);
+    }
+
+    /// The agents' tiles of the desk in front, for another window: this one is to go.
+    pub(crate) fn lift_agents(&mut self) -> Option<Lifted> {
+        let owner = self.shell.owner().to_owned();
+        agent_tiles::lift(&mut self.shell, &owner, Which::All).unwrap_or_else(|error| {
+            self.warn(format!("The agents' tiles do not move: {error}"));
+            None
+        })
+    }
+
+    /// Takes in the agents' tiles `lifted` of another window; they show from the next frame on.
+    pub(crate) fn take_agents(&mut self, lifted: Option<Lifted>) {
+        if let Some(lifted) = lifted {
+            self.desks.take_in(lifted);
+        }
     }
 
     /// The desk in front with every tile, for a saved layout; `None` for one that cannot be read.
@@ -280,7 +308,8 @@ impl Window {
     /// Opens `widget` on the desk of session `of`, of the one shown when `None`: as its placement says, else as a tab in
     /// front. The demo's XY view is a tile beside the timeline instead, which stays in front (PLAT-60).
     pub(crate) fn open_widget(&mut self, of: Option<SessionId>, (widget, spot): (Box<dyn Widget>, Option<Spot>)) {
-        let of = of.unwrap_or_else(|| self.commands.focused());
+        // an agent's tile stands on the desk in front, whichever project asks for it
+        let of = of.filter(|_| !is_agent(&*widget)).unwrap_or_else(|| self.commands.focused());
         let beside = self.commands.is_demo(of) && sw_timeline_ui::is_xy(&*widget);
         let default = if beside { WidgetPlace::Beside } else { WidgetPlace::Tab };
         self.desks.open_on(&mut self.shell, of, (widget, spot.unwrap_or(Spot::of(default))));
@@ -301,10 +330,16 @@ impl Window {
         };
         let page = self.shell.page();
         let never_shown = self.shell.page_widgets(page).next().is_none() && !self.shell.is_page_empty(page);
-        if !never_shown && !self.shell.page_widgets(page).any(is) {
-            self.shell.open_widget(new());
-            ctx.request_repaint();
+        if never_shown || self.shell.page_widgets(page).any(is) {
+            return;
         }
+        if self.shell.page_widgets(page).next().is_some() && self.shell.page_widgets(page).all(is_agent) {
+            // a page of the project shown for the first time, where the agents' tiles are already
+            self.shell.open_widget_beside(new(), Side::Left, 1.0 - BESIDE_SHARE);
+        } else {
+            self.shell.open_widget(new());
+        }
+        ctx.request_repaint();
     }
 
     /// Opens the demo loop's XY view beside the timeline as a scene that has one begins, and closes it with the scene

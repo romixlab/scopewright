@@ -16,7 +16,7 @@ tests:
 ---
 
 - A card on top goes on with the agent used last that has ended: it opens its tile and its conversation. The card names the
-  program and its folder or PC. An agent that runs, or whose text is in another project's tile, is not offered.
+  program and its folder or PC. An agent that runs, or whose text is in a tile, is not offered.
 - Under it a tile each for Claude, Codex, Gemini and Shell, two in a row, four in a wide panel. A click opens a new tile and
   starts the program there.
 - A tile says "starting" while its program starts, "over ssh" or "only on this PC" for another PC, and "not found" for a

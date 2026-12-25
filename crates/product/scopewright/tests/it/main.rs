@@ -4,6 +4,7 @@
 mod agent_ends;
 #[cfg(unix)]
 mod agent_panel;
+mod agent_tiles;
 mod agents;
 #[cfg(unix)]
 mod agents_socket;

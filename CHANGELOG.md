@@ -81,6 +81,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Agent and shell tiles belong to the app: closing or switching a project leaves them in place, running (AI-25).
 - An agent's light says "Connected to Scopewright" instead of naming one project (AI-30).
 - A call without `project` never moves to another project when its default closed: it is refused, naming those open (AI-27).
 - Grants and waiting calls belong to their project and end with it, not with an agent's move (AI-3).
