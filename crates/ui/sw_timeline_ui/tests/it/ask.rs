@@ -35,9 +35,6 @@ pub(crate) const TALL: [f32; 2] = [900.0, 900.0];
 
 pub(crate) const TILE: TileId = TileId(7);
 
-/// The lane of [Bench::of_file].
-pub(crate) const FILE_LANE: &str = "Sound first.wav";
-
 /// The program of the agent in [TILE]: it keeps the lines put on its prompt.
 #[derive(Default)]
 pub(crate) struct Prompt(Mutex<Vec<String>>);
@@ -76,7 +73,7 @@ impl Bench {
     /// One lane of a file, whose run is on a tape: a link to a lane alone leads to such a run. Its files lie in `dir`.
     pub(crate) fn of_file(dir: &std::path::Path) -> Self {
         let (commands, track) = crate::runs::two_files(dir);
-        Self::over(commands, vec![(track, FILE_LANE)])
+        Self::over(commands, vec![(track, "Sound first.wav")])
     }
 
     /// An agent called Claude beside `lanes` of the session of `commands`.

@@ -90,6 +90,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
 - The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).

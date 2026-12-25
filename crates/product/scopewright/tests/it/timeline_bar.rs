@@ -53,6 +53,9 @@ fn one_timeline_puts_its_tools_and_width_in_the_app_bar() {
         Some(egui::accesskit::Toggled::True),
         "the timeline took the tool"
     );
+    // the tool waits for a drag anywhere in the window: Escape gives it back, and the bar takes clicks again
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     h.get_by_label_contains(WIDTH).click();
     h.run_steps(3);
     h.get_by_label("1 s").click();

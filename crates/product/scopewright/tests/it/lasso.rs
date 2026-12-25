@@ -485,6 +485,12 @@ fn a_lasso_over_a_table_keeps_its_rows() {
 }
 
 /// The card of a comment on a tile brings the tile back once it is closed (TL-364).
+/// Brings the timeline to the front by its tab, which comes after the page's entry of the same name.
+fn show_timeline(h: &mut App) {
+    h.query_all_by_label("Timeline").last().expect("its tab").click();
+    h.run_steps(3);
+}
+
 #[test]
 fn a_comment_on_a_table_opens_it_again() {
     let folder = tempfile::tempdir().expect("a scratch folder");
@@ -492,7 +498,7 @@ fn a_comment_on_a_table_opens_it_again() {
     let output = crate::analysis::bursts(&session, folder.path());
     let mut h = app_on(session.clone());
     crate::project_layout::open_table(&session, output);
-    let has_table = |h: &App| h.query_by_label_contains(crate::project_layout::READ_TABLE).is_some();
+    let has_table = |h: &App| h.query_by_label("Sort by start").is_some();
     until(&mut h, "the table reads its track", has_table);
     let tiles = tiles(&mut h, &session);
     let table = tiles
@@ -503,6 +509,7 @@ fn a_comment_on_a_table_opens_it_again() {
     let at = h.get_by_label("Sort by start").rect();
     lasso(&mut h, at);
     until(&mut h, "the menu", |h| h.query_by_label("Comment").is_some());
+    h.run_steps(3);
     choice(&h, "Comment").click();
     until(&mut h, "the composer", |h| h.query_by_label_contains("Comment at ").is_some());
     h.event(Event::Text("a long burst".to_owned()));
@@ -516,6 +523,7 @@ fn a_comment_on_a_table_opens_it_again() {
             .into_inner()
     };
     until(&mut h, "the comment", |_| !threads().is_empty());
+    show_timeline(&mut h);
     until(&mut h, "its mark", |h| h.query_by_label("comment a long burst").is_some());
     h.get_by_label("comment a long burst").click();
     let on = format!("On {title}");
@@ -529,5 +537,6 @@ fn a_comment_on_a_table_opens_it_again() {
     until(&mut h, "the tile is closed", |h| h.query_by_label(&again).is_some() && !has_table(h));
     h.get_by_label(&again).click();
     until(&mut h, "the table is back", has_table);
+    show_timeline(&mut h);
     until(&mut h, "the card knows it", |h| h.query_by_label(&on).is_some());
 }
