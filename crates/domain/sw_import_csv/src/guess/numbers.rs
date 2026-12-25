@@ -1,6 +1,6 @@
 //! What stands before the decimals and between the thousands.
 
-use super::Reason;
+use super::{Given, Part, Reason};
 use crate::number::number;
 use crate::split::Record;
 use crate::{Decimal, Dialect};
@@ -41,8 +41,18 @@ impl Reading {
     }
 }
 
-/// The readings, plain ones first: the first of those that fit most cells is the guess.
-fn readings(cells: &[&str]) -> Vec<Reading> {
+/// The readings that keep to what was `given`, plain ones first: the first of those that fit most cells is the guess.
+fn readings(cells: &[&str], given: &Given) -> Vec<Reading> {
+    let mut readings = match given.grouping {
+        Part::Guess => all_readings(cells),
+        Part::Absent => [Decimal::Point, Decimal::Comma].map(|decimal| Reading { decimal, grouping: None }).into(),
+        Part::Is(group) => [Decimal::Point, Decimal::Comma].map(|decimal| Reading { decimal, grouping: Some(group) }).into(),
+    };
+    readings.retain(|reading| given.decimal.is_none_or(|decimal| decimal == reading.decimal));
+    readings
+}
+
+fn all_readings(cells: &[&str]) -> Vec<Reading> {
     let (point, comma) = (Decimal::Point, Decimal::Comma);
     let mut readings: Vec<_> = [(point, None), (comma, None), (point, Some(',')), (comma, Some('.'))]
         .map(|(decimal, grouping)| Reading { decimal, grouping })
@@ -60,10 +70,17 @@ fn has_mark(cell: &str) -> bool {
     cell.len() <= NUMBER_BYTES_MAX && cell.contains(is_mark) && cell.contains(|c: char| c.is_ascii_digit()) && cell.chars().all(fits)
 }
 
-/// `dialect` with the decimal sign and the grouping that most numbers of `table` have, and why.
-pub(super) fn numbers_of(table: &[&Record], dialect: Dialect) -> (Dialect, Reason) {
+/// `dialect` with the decimal sign and the grouping that most numbers of `table` have, and why. What was `given` stays, and
+/// the reason is empty where both were.
+pub(super) fn numbers_of(table: &[&Record], dialect: Dialect, given: &Given) -> (Dialect, Reason) {
+    if let Some(decimal) = given.decimal
+        && !given.grouping.is_guess()
+    {
+        let grouping = given.grouping.or_guess(|| None);
+        return (Reading { decimal, grouping }.in_dialect(dialect), Reason::default());
+    }
     let mut cells: Vec<_> = table.iter().flat_map(|r| &r.cells).map(|c| c.trim()).filter(|c| has_mark(c)).collect();
-    let readings = readings(&cells);
+    let readings = readings(&cells, given);
     // what fits no reading is no number: a date, an address
     cells.retain(|cell| readings.iter().any(|reading| number(cell, &reading.in_dialect(dialect)).is_some()));
     let fitting = |reading: Reading| {
@@ -72,12 +89,14 @@ pub(super) fn numbers_of(table: &[&Record], dialect: Dialect) -> (Dialect, Reaso
     };
     let readings: Vec<_> = readings.into_iter().map(|reading| (reading, fitting(reading))).collect();
     let plain = Reading { decimal: Decimal::Point, grouping: None };
+    // the plainest one, where what was given fits none: a check of the choices then says why
+    let plainest = readings.first().map_or(plain, |(reading, _)| *reading);
     let allowed = readings.iter().filter(|(reading, _)| reading.in_dialect(dialect).check().is_ok());
     // the first of the greatest
     let (best, fits) = allowed
         .copied()
         .reduce(|best, next| if next.1 > best.1 { next } else { best })
-        .unwrap_or((plain, 0));
+        .unwrap_or((plainest, 0));
     let chosen = best.in_dialect(dialect);
     if fits == 0 {
         return (chosen, Reason::likely("no number has a decimal sign or grouped digits"));

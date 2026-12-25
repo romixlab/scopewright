@@ -8301,6 +8301,7 @@ dependencies = [
  "sw_import_labspec",
  "wire_weaver",
  "ww_api",
+ "ww_si",
 ]
 
 [[package]]
