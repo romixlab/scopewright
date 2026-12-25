@@ -28,6 +28,7 @@ mod item;
 mod items;
 mod layout;
 mod made;
+mod made_series;
 mod made_values;
 mod making;
 pub mod recipes;

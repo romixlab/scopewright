@@ -29,6 +29,8 @@ sw_view_api = { workspace = true, features = ["std"] }
 # the units of made tracks (SCR-1)
 ww_quantity = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
+# the crate of a made track's unit, as the track names it (SCR-1)
+ww_version = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]

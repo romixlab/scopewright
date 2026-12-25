@@ -7992,6 +7992,7 @@ dependencies = [
  "ww_quantity",
  "ww_si",
  "ww_tape",
+ "ww_version",
 ]
 
 [[package]]
