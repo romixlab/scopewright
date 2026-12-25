@@ -110,6 +110,7 @@ mod tiling;
 mod unbuilt;
 mod updates;
 mod view;
+mod waiting;
 mod window;
 mod working;
 mod xy;
@@ -168,6 +169,7 @@ pub use sw_tiling::{
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
+pub use waiting::WaitingLane;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};

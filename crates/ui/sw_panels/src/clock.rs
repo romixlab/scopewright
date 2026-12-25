@@ -29,6 +29,15 @@ pub fn date_text(at: SessionTime, zero: Nanos<i64>) -> String {
     )
 }
 
+/// `at`, a time after the Unix epoch, as the time of day in UTC: `14:03:12 UTC`; its seconds past the years a date
+/// reaches.
+pub fn time_of_day(at: Nanos<i64>) -> String {
+    jiff::Timestamp::from_nanosecond(i128::from(at.get())).map_or_else(
+        |_| text(SessionTime::new(at)),
+        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%H:%M:%S UTC").to_string(),
+    )
+}
+
 /// The session time `typed` names in a session whose time 0 is `zero` after the Unix epoch: a date and time in UTC as
 /// [date_text] writes it, its seconds or time optional, else a session time as [parse] reads it; `None` for anything
 /// else.

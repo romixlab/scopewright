@@ -1,13 +1,27 @@
 //! How a tile follows data that is written while it shows: the store wakes the tile's own window as items come, so no
 //! tile waits for a neighbour's frame, which another OS window may draw.
 
+use eventfull_view::status::LaneState;
 use std::time::Duration;
 use sw_across::WindowId;
 use sw_api_types::RunId;
 use sw_api_types::ww_si::Millis;
 use sw_capture::Captures;
-use sw_capture::eventfull_store::Subscription;
+use sw_capture::eventfull_store::{LaneTrack, Subscription};
+use sw_commands::Commands;
+use sw_panels::shown_name;
 use ve_basics::Repainter;
+
+/// The lanes whose recording waits for its device, each with the device and since when (REC-19).
+pub(crate) fn waiting(commands: &Commands) -> impl Iterator<Item = (LaneTrack, LaneState)> {
+    commands.waiting_lanes().into_iter().map(|lane| {
+        let state = LaneState::Waiting {
+            device: shown_name(&lane.device),
+            since: sw_panels::clock::time_of_day(lane.since),
+        };
+        (lane.track.into(), state)
+    })
+}
 
 /// How long after a failed read a tile reads again.
 pub(crate) const RETRY_AFTER: Millis<u64> = Millis::new(1_000);

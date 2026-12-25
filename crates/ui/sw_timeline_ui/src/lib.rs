@@ -367,17 +367,16 @@ impl TimelinePanel {
         self.analyses.as_ref().map(analyse::Analyses::falling).unwrap_or_default()
     }
 
-    /// The states of the result lanes the store does not tell of: failed, and why (TL-315), or computing (TL-361).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The states of the lanes the store does not tell of: a result that failed, and why (TL-315), or computes
+    /// (TL-361), and a recording that waits for its device (REC-19).
     fn lane_states(&self, commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
-        let analyses = self.analyses.as_ref();
-        analyses.map(|analyses| analyses.lane_states(commands.captures().store())).unwrap_or_default()
-    }
-
-    /// The web build analyses nothing: no lane has a state of its own.
-    #[cfg(target_arch = "wasm32")]
-    fn lane_states(&self, _commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
-        Vec::new()
+        let waiting = live::waiting(commands);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(analyses) = &self.analyses {
+            let results = analyses.lane_states(commands.captures().store());
+            return results.into_iter().chain(waiting).collect();
+        }
+        waiting.collect()
     }
 
     /// The web build makes no heat map.
