@@ -209,6 +209,11 @@ fn it_asks_for_a_guess_once_and_enter_takes_the_table_in() {
     assert_eq!(new.path, path("data/sweep"));
     assert_eq!(table(&new), &sweep().choices);
     assert!(is_off(&h, "Add the table"), "it is not sent twice");
+    assert!(h.query_by_label("Cancel").is_none(), "nothing is taken back any more");
+    h.get_by_label("Close").hover();
+    h.run_steps(6);
+    assert!(says(&h, "The import goes on"));
+    h.remove_cursor();
     enter(&mut h);
     assert!(h.state().wishes.is_empty());
 }
@@ -381,6 +386,72 @@ fn what_a_later_version_sends_is_shown_as_unknown_and_never_sent_as_another() {
 }
 
 #[test]
+fn a_mistyped_head_gives_the_first_row_and_the_units_back() {
+    let mut read = sweep();
+    (read.choices.first, read.choices.units) = (Index::new(5), Some(Index::new(4)));
+    let mut h = open("sweep.csv", read.clone());
+    type_in(&mut h, "Head line", "40");
+    enter(&mut h);
+    let choices = asked(&mut h);
+    assert_eq!((choices.first, choices.units), (Index::new(40), None));
+    answer(&mut h, Ok(read));
+    type_in(&mut h, "Head line", "4");
+    enter(&mut h);
+    let choices = asked(&mut h);
+    assert_eq!((choices.first, choices.units), (Index::new(5), Some(Index::new(4))));
+}
+
+#[test]
+fn a_text_that_can_not_be_guessed_is_read_as_the_person_says() {
+    let mut h = open_in(Theme::Dark, source("sweep.csv"));
+    h.state_mut().wishes.clear();
+    answer(&mut h, Err("a quote is open".to_owned()));
+    click(&mut h, "Read again");
+    assert_eq!(wish(&mut h), ImportWish::Preview(None), "nothing was chosen: it is guessed again");
+    answer(&mut h, Err("a quote is open".to_owned()));
+    click(&mut h, "Quotes, comments, a line of units and the clock of dates");
+    click(&mut h, "No quotes");
+    let choices = asked(&mut h);
+    assert!(choices.quote == CsvQuote::Off && choices.columns.is_empty());
+    answer(&mut h, Ok(sweep()));
+    assert_eq!(value(&h, "Name of column 1"), "Iout");
+    click(&mut h, "Add the table");
+    assert_eq!(table(&taken(&mut h)).quote, CsvQuote::Off);
+}
+
+#[test]
+fn columns_that_a_failed_preview_was_to_bring_are_asked_for_again() {
+    let mut h = open("sweep.csv", sweep());
+    click(&mut h, "Tab");
+    asked(&mut h);
+    answer(&mut h, Err("the reader ended".to_owned()));
+    pick(&mut h, "Kind of column 1", "Text");
+    let choices = asked(&mut h);
+    assert!(choices.separator == CsvSeparator::Tab && choices.columns.is_empty(), "guessed for the new separator");
+}
+
+#[test]
+fn an_error_and_its_column_hold_numbers() {
+    let mut h = open("sweep.csv", sweep());
+    pick(&mut h, "Kind of column 2", "Text");
+    assert!(is_off(&h, "Add the table") && says(&h, "Column 3: It is the error of a column that holds no numbers"));
+    let mut h = open("sweep.csv", sweep());
+    pick(&mut h, "Kind of column 3", "Text");
+    assert!(is_off(&h, "Add the table") && says(&h, "Column 3: It is an error, so it has to hold numbers"));
+}
+
+#[test]
+fn an_error_is_in_a_unit_that_goes_with_its_column() {
+    let mut h = open("sweep.csv", sweep());
+    type_in(&mut h, "Unit of column 3", "A");
+    enter(&mut h);
+    assert!(is_off(&h, "Add the table") && says(&h, "Column 3: Its unit does not go with that of the column"));
+    type_in(&mut h, "Unit of column 3", "mV");
+    enter(&mut h);
+    assert!(!is_off(&h, "Add the table"), "mV goes with V");
+}
+
+#[test]
 fn one_preview_is_on_its_way_and_the_newest_choices_follow_it() {
     let mut h = open("sweep.csv", sweep());
     click(&mut h, "Tab");
@@ -461,6 +532,13 @@ fn a_line_that_can_not_be_is_said_and_nothing_is_asked() {
     type_in(&mut h, "Head line", "x");
     enter(&mut h);
     assert!(h.state().wishes.is_empty(), "Enter ends the typing and takes nothing in");
+    assert!(says(&h, "\"x\" was not taken. A line is a number from 1."));
+    assert_eq!(value(&h, "Head line"), "4", "the field shows what is used");
+    enter(&mut h);
+    assert!(h.state().wishes.is_empty() && is_off(&h, "Add the table"), "nor does a second Enter");
+    click(&mut h, "Leave it as it was");
+    click(&mut h, "Add the table");
+    assert_eq!(table(&taken(&mut h)).head, Some(Index::new(3)));
     let mut h = open("sweep.csv", sweep());
     type_in(&mut h, "First row line", "2");
     enter(&mut h);
@@ -600,6 +678,9 @@ fn a_text_with_times_may_be_a_track() {
     });
     let mut h = open("log.csv", read);
     click(&mut h, "As a track");
+    click(&mut h, "Keep column 1");
+    assert!(is_off(&h, "Make a track") && says(&h, "The column that holds the times is not kept"));
+    click(&mut h, "Keep column 1");
     click(&mut h, "Make a track");
     assert_eq!(wish(&mut h), ImportWish::AsTrack(Box::new(sweep().choices)));
 }
@@ -667,4 +748,26 @@ fn the_window_in_the_dark() {
     h.remove_cursor();
     h.run_steps(3);
     h.snapshot_options("import_window", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn a_column_without_cells_or_a_reason_is_marked() {
+    let mut columns: Vec<_> = (0..66).map(|at| column(&format!("ch{at}"), ColumnRoleOwned::Measured)).collect();
+    columns[64].name = text("");
+    let mut h = open("wide.csv", preview(columns));
+    let marked = |h: &Open| h.query_all_by_label_contains("Check it: its cells are not shown below").count();
+    assert_eq!(marked(&h), 0, "those in view were looked at");
+    click(&mut h, "Go to column 65");
+    assert_eq!(marked(&h), 1, "column 66; at column 65 its problem comes first");
+    pick(&mut h, "Kind of column 66", "Text");
+    assert_eq!(marked(&h), 0, "a person chose");
+}
+
+#[test]
+fn the_size_goes_by_the_bytes_of_the_file() {
+    let mut read = sweep();
+    read.choices.encoding = CsvEncoding::Utf16Le;
+    let h = open("sweep.csv", read);
+    // a row is 24 bytes of UTF-16 and three numbers of 8 bytes
+    assert!(says(&h, "It adds about 8.0 KiB to the project"));
 }

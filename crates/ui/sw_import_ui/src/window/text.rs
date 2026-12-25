@@ -23,7 +23,6 @@ type Item<T> = (T, &'static str, &'static str, Option<&'static str>);
 
 /// Draws the choices of the whole text; answers the preview a correction needs.
 pub(super) fn show(ui: &mut Ui, read: &mut Read) -> Option<Due> {
-    read.not_taken = None;
     let mut is_changed = encoding(ui, read);
     is_changed |= separator(ui, read);
     is_changed |= decimal(ui, read);
@@ -38,14 +37,33 @@ pub(super) fn show(ui: &mut Ui, read: &mut Read) -> Option<Due> {
     });
     Tip::new("More of how the text is read").text("Shows the choices few texts need").show(header);
     let (is_changed_below, is_clock_changed) = rest.unwrap_or_default();
-    if let Some(why) = read.not_taken {
-        notice(ui, Tone::Crit, format!("{why}."));
+    if is_changed || is_changed_below || is_clock_changed {
+        read.not_taken = None;
     }
-    if is_changed || is_changed_below {
+    not_taken(ui, read);
+    // a clock alone changes no column, but where none is known yet they are to be guessed
+    let is_guess = is_clock_changed && read.columns().is_empty();
+    if is_changed || is_changed_below || is_guess {
         Some(Due::Columns)
     } else {
         is_clock_changed.then_some(Due::Rows)
     }
+}
+
+/// Says what was typed and not taken, with a button that goes on without it.
+fn not_taken(ui: &mut Ui, read: &mut Read) {
+    let Some(why) = &read.not_taken else {
+        return;
+    };
+    notice(ui, Tone::Crit, format!("{why}."));
+    if ui.add(ActionButton::new("Leave it as it was", "Goes on with what the field shows now")).clicked() {
+        read.not_taken = None;
+    }
+}
+
+/// Notes that `typed` was not taken. The field shows again what is used.
+fn refuse(read: &mut Read, typed: &str, why: &str) {
+    read.not_taken = Some(format!("\"{}\" was not taken. {why}", sw_panels::shown_name(typed)));
 }
 
 /// One choice of `items`; answers the one picked.
@@ -260,8 +278,7 @@ fn line_field(ui: &mut Ui, read: &mut Read, (label, about): (&str, &str), (now, 
     }
     let line = line_of(typed);
     if line.is_none() {
-        field.refuse(ui.ctx());
-        read.not_taken = Some("A line is a number from 1");
+        refuse(read, typed, "A line is a number from 1");
     }
     line.map(Some)
 }
@@ -278,14 +295,7 @@ fn head(ui: &mut Ui, read: &mut Read) -> bool {
     let Some(head) = typed else {
         return false;
     };
-    read.text.head = head;
-    if let Some(head) = head {
-        // the rows begin below the names, and a line of units stands between the two or nowhere
-        let below = Index::new(head.get().saturating_add(1));
-        read.text.first = read.text.first.max(below);
-        read.text.units = read.text.units.filter(|units| *units > head && *units < read.text.first);
-    }
-    read.chosen(Part::Head);
+    read.set_head(head);
     true
 }
 
@@ -294,10 +304,7 @@ fn first(ui: &mut Ui, read: &mut Read) -> bool {
     let now = Some(read.text.first);
     let row = PropertyRow::new("First row").tooltip(about).inline();
     let typed = row.show(ui, |ui| line_field(ui, read, ("First row line", about), (now, false))).inner;
-    let is_changed = typed.flatten().map(|first| read.text.first = first).is_some();
-    if is_changed {
-        read.chosen(Part::First);
-    }
+    let is_changed = typed.flatten().map(|first| read.set_first(first)).is_some();
     if let Some(why) = read.layout_problem() {
         notice(ui, Tone::Crit, format!("{why}."));
     }
@@ -313,11 +320,7 @@ fn units(ui: &mut Ui, read: &mut Read) -> bool {
     let row = PropertyRow::new("Line with the units").tooltip(about.clone()).inline();
     let typed = row.show(ui, |ui| line_field(ui, read, ("Units line", about.as_str()), (now, true))).inner;
     open(ui, read, (Part::Units, "Line with the units"));
-    let is_changed = typed.map(|units| read.text.units = units).is_some();
-    if is_changed {
-        read.chosen(Part::Units);
-    }
-    is_changed
+    typed.map(|units| read.set_units(units)).is_some()
 }
 
 fn comment(ui: &mut Ui, read: &mut Read) -> bool {
@@ -335,8 +338,7 @@ fn comment(ui: &mut Ui, read: &mut Read) -> bool {
     match MaxLen::new(typed.clone()) {
         Ok(sign) if is_sign => read.text.comment = (!typed.is_empty()).then_some(sign),
         _ => {
-            field.inner.refuse(ui.ctx());
-            read.not_taken = Some("Comments begin with one sign of ASCII, such as #");
+            refuse(read, typed, "Comments begin with one sign of ASCII, such as #");
             return false;
         }
     }
@@ -357,8 +359,7 @@ fn clock(ui: &mut Ui, read: &mut Read) -> bool {
     };
     let offset = typed.parse::<i16>().ok().filter(|minutes| minutes.unsigned_abs() <= CLOCK_MAX.get().unsigned_abs());
     let Some(offset) = offset else {
-        field.inner.refuse(ui.ctx());
-        read.not_taken = Some("A clock is at most 840 min ahead of UTC or behind it");
+        refuse(read, typed, "A clock is at most 840 min ahead of UTC or behind it");
         return false;
     };
     read.text.utc_offset = Minutes::new(offset);

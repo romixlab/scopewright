@@ -270,6 +270,8 @@ fn says(ui: &mut Ui, read: &Read, at: usize) {
         (Tone::Warn, format!("Look at the kind: {other}"))
     } else if let Some(other) = read.open(Part::Role(at)) {
         (Tone::Warn, format!("Look at the role: {other}"))
+    } else if read.is_unseen(at) {
+        (Tone::Warn, "Check it: its cells are not shown below and no reason came for it.".to_owned())
     } else {
         return;
     };
