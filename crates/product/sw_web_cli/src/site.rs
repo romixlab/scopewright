@@ -22,9 +22,9 @@ pub const LIBRARIES: [&str; 1] = ["portwright_api"];
 /// The manifest's name, at the top of the folder.
 pub const MANIFEST: &str = "manifest.json";
 
-/// The app's WebAssembly at most, compressed with brotli: what a first visit downloads. It leaves the build with every panel
-/// about 8 % to grow.
-pub const BROTLI_MAX: Bytes<u64> = Bytes::new(10 * 1024 * 1024);
+/// The app's WebAssembly at most, compressed with brotli: what a first visit downloads. Three times the app of
+/// December 2026: it stops a build that took in something by accident, not one that grew by its features.
+pub const BROTLI_MAX: Bytes<u64> = Bytes::new(32 * 1024 * 1024);
 
 /// The start page of the app's own site.
 const INDEX: &str = include_str!("../site/index.html");

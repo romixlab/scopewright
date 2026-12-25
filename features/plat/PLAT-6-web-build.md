@@ -45,7 +45,7 @@ code:
 - Functions that need the OS show as disabled with the reason: sound cards, local programs, agents, scripts, USB.
 - `just web` makes `target/web` with a manifest; `sw_web_cli` holds the app to `BROTLI_MAX`. `just test-web` opens it
   in headless Chromium and Firefox, once from a stand-in of a dongle's page with that page's exact policy.
-- Size on 24 Dec 2026: 61.2 MB raw, 19.1 MB gzip, 9.5 MB brotli; the limit is 10 MiB of brotli. On 23 Dec it was 8.1 MB,
+- Size on 24 Dec 2026: 61.2 MB raw, 19.1 MB gzip, 9.5 MB brotli; the limit is 32 MiB of brotli. On 23 Dec it was 8.1 MB,
   of which the code was about 5.7 MB, spread over many crates, and fonts and tables 1.9 MB.
 - wire_weaver's API bundles are 25 MB raw and 0.5 MB brotli: each repeats the documentation of the types it shares with
   others.
