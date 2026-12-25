@@ -165,9 +165,8 @@ pub(crate) fn follow_drawing(ctx: &Context) {
         drawing.join(ctx, move || across.wake_window(here));
     }
     let Some(ended) = ve_picture::tool_ended(ctx) else { return };
-    // read before the tool hears of its end
-    let is_first = sw_areas_ui::tools::is_fresh(ctx);
-    sw_areas_ui::tools::ended(ctx, &ended);
+    // the tool may have been taken in another window than this one
+    let is_first = sw_areas_ui::tools::ended(ctx, &ended);
     if let Ended::Drawn(Drawn { outline, .. }) = ended {
         let window = WindowId::at(ctx, outline.window);
         // the widgets are asked now: what the person saw is kept, whatever the tiles show later
@@ -457,7 +456,6 @@ pub(super) struct Followed;
 mod tests {
     use super::*;
     use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
-    use ve_picture::{Arm, Tool};
 
     /// A frame of the window `ctx` that gets `events`.
     fn frame(ctx: &Context, events: Vec<Event>) {
@@ -478,15 +476,16 @@ mod tests {
         frame(&main, Vec::new());
         frame(&other, Vec::new());
 
-        ve_picture::arm_tool(&main, Arm::new(Tool::Lasso, "Draw"));
+        sw_areas_ui::tools::take_last(&main).expect("a tool that draws is never off");
         assert!(ve_picture::armed_tool(&other).is_some(), "each window lets the person draw");
         let corners = [pos2(10.0, 10.0), pos2(90.0, 10.0), pos2(90.0, 90.0), pos2(10.0, 90.0)];
         frame(&other, vec![button(corners[0], true)]);
         frame(&other, corners.map(Event::PointerMoved).to_vec());
         frame(&other, vec![button(corners[3], false)]);
 
-        let Fresh { window, .. } = take_drawn(&main).expect("the app takes it up");
+        let Fresh { window, is_first, .. } = take_drawn(&main).expect("the app takes it up");
         assert_eq!(window, WindowId::of(&other), "with the window it was drawn in");
+        assert!(is_first, "its menu opens by itself");
         assert!(ve_picture::armed_tool(&main).is_none(), "it is over in each window");
     }
 
