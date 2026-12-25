@@ -102,6 +102,11 @@ impl Refusals {
         self.refused.retain(|r| r.question.asker != asker);
     }
 
+    /// Whether a person refused `question` and neither approved it nor let its asker go on since, also once its wait is over.
+    pub(crate) fn is_refused(&self, question: &Question) -> bool {
+        self.refused.iter().any(|r| r.question == *question && r.wait > Nanos::new(0))
+    }
+
     /// Until when `question` waits, and why; `None` when it may be put at `now`.
     pub(crate) fn waits(&self, question: &Question, now: SessionTime) -> Option<Waits> {
         let refused = self.refused.iter().find(|r| r.question == *question)?;

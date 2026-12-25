@@ -275,7 +275,7 @@ impl Actors {
 
 /// Decides the call of `actor`, made for `of`, that counts as `effects`, of which `asked` ask: a grant covers it, unless it
 /// asks each time, or it waits for a person at most `wait` from `now`. One of a script that `takes_back` what its run did
-/// goes out where no question may be put.
+/// goes out where no question may be put, but for one that the person refused.
 fn ask(
     state: &mut State,
     call: &Call<'_>,
@@ -291,8 +291,8 @@ fn ask(
     }
     let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
     match unheard(state, (actor, of), &question, now) {
-        // what the run did is taken back all the same: nobody would hear the question
-        Some(_) if takes_back => Ruling::Allow { actor: actor.id, via: Authority::Policy },
+        // nobody would hear the question, so what the run did is taken back all the same; a refusal was heard, and holds
+        Some(_) if takes_back && !state.refusals.is_refused(&question) => Ruling::Allow { actor: actor.id, via: Authority::Policy },
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, actor.id, effects, asked), now, wait),
     }

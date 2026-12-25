@@ -192,14 +192,23 @@ fn a_question_taken_back_is_put_once_in_ten_seconds() {
     );
 }
 
+/// The agent's script, which asks as the agent does.
+fn joins_script(actors: &Actors) -> sw_api_types::ActorId {
+    actors.join_script(SCRIPT, AGENT, ("one", Trust::Asks), at(1)).expect("it joins")
+}
+
 #[test]
 fn what_a_run_did_is_taken_back_where_no_question_may_be_put() {
     for silences in [false, true] {
         let actors = bench();
-        let script = actors.join_script(SCRIPT, AGENT, ("one", Trust::Asks), at(1)).expect("it joins");
-        refused(&actors, SCRIPT, 1);
+        let script = joins_script(&actors);
         if silences {
             actors.silence(Connection::LOCAL, script).expect("silenced");
+        } else {
+            let Ruling::Held { approval, .. } = actors.rule(&cycle(SCRIPT), at(1)) else {
+                panic!("held")
+            };
+            actors.withdraw(approval);
         }
         assert!(!held(&actors.rule(&cycle(SCRIPT), at(2))), "it may not ask; silences: {silences}");
         actors.cleans_up(SCRIPT, Some(cycle(SCRIPT).path));
@@ -208,4 +217,27 @@ fn what_a_run_did_is_taken_back_where_no_question_may_be_put() {
         actors.cleans_up(SCRIPT, None);
         assert!(!matches!(actors.rule(&cycle(SCRIPT), at(2)), Ruling::Allow { .. }), "it was answered");
     }
+}
+
+#[test]
+fn a_refusal_to_take_back_holds_until_the_run_is_stopped() {
+    let actors = bench();
+    let script = joins_script(&actors);
+    let path = cycle(SCRIPT).path;
+    actors.cleans_up(SCRIPT, Some(path));
+    refused(&actors, SCRIPT, 1);
+    let again = refusal(actors.rule(&cycle(SCRIPT), at(2)));
+    assert!(matches!(again, Refusal::RefusedBefore { .. }), "the person said no: {again:?}");
+    actors.silence(Connection::LOCAL, script).expect("silenced");
+    for seconds in [3, 60] {
+        assert_eq!(refusal(actors.rule(&cycle(SCRIPT), at(seconds))), Refusal::Silenced, "Silence makes it no yes");
+    }
+    actors.makes_safe(SCRIPT, path, true);
+    assert!(
+        matches!(actors.rule(&cycle(SCRIPT), at(61)), Ruling::Allow { .. }),
+        "a declared safe value at the end"
+    );
+    actors.cleans_up(SCRIPT, Some(path));
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    assert!(matches!(actors.rule(&cycle(SCRIPT), at(62)), Ruling::Allow { .. }), "the stopped run takes it back");
 }

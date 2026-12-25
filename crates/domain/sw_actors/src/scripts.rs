@@ -172,6 +172,7 @@ impl Behalf {
     /// what the run did, it needs no question, which nobody would answer in time. A declared safe value that does more
     /// goes out where no question is needed: the stop came after the declaration. What the policy refuses stays refused.
     /// While the run goes on, one that takes back asks where it may ask, and goes out where the person hears no question.
+    /// One that the person refused stays refused until the run is stopped.
     fn ruled(&self, decided: Decided, (device, path): (Device<'_>, &str), stopped: bool) -> Ruled {
         let named = self.cleans_up.as_ref().filter(|(named, _)| named == path && !self.has_moved(device));
         let may = matches!(decided.decision, Decision::Allow | Decision::Ask);

@@ -36,7 +36,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).
 - A question that its caller takes back is put at most once in 10 s (AI-3).
-- A script takes back what its run did also where its agent may ask nothing (SCR-1).
+- A script takes back what its run did also where its agent may ask nothing; a refusal still holds (SCR-1).
 - A stopped agent's script also takes back a call that the device had not answered yet (SCR-1).
 - An agent asks before it closes a project where a person's script runs (SCR-1).
 - The check refuses a script text with too many constants, names or cases, as a run does (SCR-1).
