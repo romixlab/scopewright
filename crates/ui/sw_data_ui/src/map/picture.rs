@@ -110,7 +110,7 @@ fn cells_of_pixels(edges: &[f64], length: f64, pixels: usize) -> Vec<Range<usize
         }
         let pixel = (low.midpoint(*high) / each) as usize;
         if let Some(seen) = cells.get_mut(pixel) {
-            *seen = if seen.is_empty() {
+            *seen = if seen.start == seen.end {
                 cell..cell + 1
             } else {
                 seen.start.min(cell)..seen.end.max(cell + 1)
@@ -222,7 +222,11 @@ mod tests {
         let mut picture = Picture::default();
         let made = |picture: &mut Picture, look: Look| {
             picture.show(&ctx, &laid, look);
-            ctx.tex_manager().write().take_delta().set.len()
+            let mut delta = ctx.tex_manager().write().take_delta();
+            let set = delta.set.len();
+            // the test's screen has taken them all
+            delta.clear();
+            set
         };
         let first = look(&laid, [40, 20]);
         made(&mut picture, first.clone());
@@ -231,5 +235,7 @@ mod tests {
         made(&mut picture, first.clone());
         picture.forget();
         assert_eq!(made(&mut picture, first), 1, "the cells were read anew");
+        picture.forget();
+        ctx.tex_manager().write().take_delta().clear();
     }
 }

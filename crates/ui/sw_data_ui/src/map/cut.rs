@@ -2,9 +2,10 @@
 
 use super::{axis_of, words};
 use crate::open::{OpenGrid, OpenTable};
+use crate::picked::Picked;
 use crate::plot::PlotView;
 use crate::reading::{Reader, Reading};
-use egui::{Label, Ui};
+use egui::{Context, Label, Ui};
 use eventfull_dataset::{GridSource, HeldTable};
 use eventfull_dataset_view::{HeldPlace, Map, MapSpec, Shown};
 use std::sync::Arc;
@@ -82,7 +83,7 @@ impl CutPlot {
 
     /// A frame of the plot of `line` in the room `ui` has; the plot of the line before stays until this one is read.
     pub(super) fn ui(&mut self, ui: &mut Ui, grid: &OpenGrid, line: Line) {
-        self.take(grid);
+        self.take(ui.ctx(), grid);
         if self.asked.as_ref() != Some(&line) {
             self.asked = Some(line.clone());
             let source = Arc::clone(&grid.source);
@@ -103,21 +104,33 @@ impl CutPlot {
         ui.push_id("cut", |ui| plot.ui(ui));
     }
 
-    /// Takes the cut that was read. One along the same axis is plotted as the one before was, its zoom too.
-    fn take(&mut self, grid: &OpenGrid) {
-        match self.reading.poll() {
-            None => {}
-            Some(Err(why)) => self.failed = Some(shown(&why)),
-            Some(Ok((line, table))) => {
-                self.failed = None;
-                let table = OpenTable::new(grid.at.clone(), Arc::new(table));
-                let mut plot = PlotView::new(self.reader.clone(), table);
-                let alike = |before: &Line| before.along == line.along && before.shown == line.shown;
-                let before = self.plot.as_ref().filter(|(before, _)| alike(before));
-                if let Some(spec) = before.and_then(|(_, plot)| plot.spec()) {
-                    plot.set_spec(spec.clone());
+    /// Takes the cut that was read. One along the same axis is plotted as the one before was, its zoom and its picks
+    /// too, and the points of that one stay until the new ones are read.
+    fn take(&mut self, ctx: &Context, grid: &OpenGrid) {
+        let (line, table) = match self.reading.poll() {
+            None => return,
+            Some(Err(why)) => {
+                self.failed = Some(shown(&why));
+                return;
+            }
+            Some(Ok(cut)) => cut,
+        };
+        self.failed = None;
+        let table = OpenTable::new(grid.at.clone(), Arc::new(table));
+        match &mut self.plot {
+            Some((before, plot)) if before.along == line.along && before.shown == line.shown => {
+                plot.set_table(table);
+                *before = line;
+            }
+            _ => {
+                let turned = self.plot.as_ref().is_some_and(|(before, _)| before.along != line.along);
+                if turned {
+                    // a row picked is a place along the axis before, and none along this one
+                    let mut picked = Picked::of(ctx, &grid.at);
+                    picked.clear_rows();
+                    picked.give(ctx, &grid.at);
                 }
-                self.plot = Some((line, plot));
+                self.plot = Some((line, PlotView::new(self.reader.clone(), table)));
             }
         }
     }

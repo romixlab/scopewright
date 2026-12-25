@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# whether the unit of an error column goes with that of its column
+eventfull_dataset = { workspace = true }
 sw_api = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # which name an entry may have

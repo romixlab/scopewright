@@ -105,6 +105,7 @@ impl Pages {
                 for (column, form) in &held.forms {
                     self.forms.entry(column.get()).or_default().join(*form);
                 }
+                self.failed.remove(&held.asked.number);
                 self.kept.insert(held.asked.number, held);
             }
             (Err(why), Some(asked)) => {

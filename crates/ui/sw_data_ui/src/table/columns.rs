@@ -34,6 +34,8 @@ pub(super) struct Heads {
     asked: Vec<ColumnUid>,
     /// Widths dragged by the person, points.
     dragged: BTreeMap<ColumnUid, f32>,
+    /// The room there was for each column shown when its turn came, points: wider, it would fold itself.
+    most: BTreeMap<ColumnUid, f32>,
     /// The columns shown, from the left.
     shown: Vec<ColumnUid>,
 }
@@ -56,6 +58,7 @@ impl Heads {
             hidden: BTreeSet::new(),
             asked: Vec::new(),
             dragged: BTreeMap::new(),
+            most: BTreeMap::new(),
             shown: Vec::new(),
         }
     }
@@ -75,12 +78,14 @@ impl Heads {
         }
         let ordered = self.ordered();
         let (mut left, mut fitting) = (room, BTreeSet::new());
+        self.most.clear();
         let first = ordered.iter().copied().filter(|uid| *uid == ROW).chain(self.asked.iter().copied());
         for uid in first.filter(|uid| !self.hidden.contains(uid)) {
             let width = widths.get(&uid).copied().unwrap_or_default();
             // One column of the table shows in the narrowest window; it scrolls sideways there.
             let is_first = !fitting.iter().any(|uid| *uid != ROW);
             if (width <= left || is_first) && fitting.insert(uid) {
+                self.most.insert(uid, left);
                 left -= width;
             }
         }
@@ -94,6 +99,7 @@ impl Heads {
                 break;
             }
             fitting.insert(uid);
+            self.most.insert(uid, left);
             left -= width;
         }
         self.config.hidden_columns = ordered.iter().copied().filter(|uid| !fitting.contains(uid)).collect();
@@ -102,7 +108,7 @@ impl Heads {
     }
 
     /// Takes what the person did in the heads while the table was drawn: a column hidden, a width dragged or given
-    /// back.
+    /// back. A column is made no wider than the room it has, as it would fold under the pointer.
     pub(super) fn take_changes(&mut self, before: &TableViewConfig) {
         let hidden = self.config.hidden_columns.difference(&before.hidden_columns).copied();
         for uid in hidden.collect::<Vec<_>>() {
@@ -111,7 +117,8 @@ impl Heads {
         for (uid, was) in &before.column_widths {
             match self.config.column_widths.get(uid) {
                 Some(now) if (now - was).abs() > f32::EPSILON => {
-                    self.dragged.insert(*uid, *now);
+                    let most = self.most.get(uid).map_or(*now, |most| most.max(*was));
+                    self.dragged.insert(*uid, now.min(most));
                 }
                 Some(_) => {}
                 None => {
@@ -240,6 +247,19 @@ mod tests {
         assert_eq!(heads.copied().len(), 3, "and is not copied");
         heads.show(ColumnUid(1));
         assert_eq!(shown(&mut heads, 500.0), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn a_column_dragged_past_the_edge_ends_there_and_does_not_fold() {
+        let mut heads = heads();
+        shown(&mut heads, 55.0);
+        for _ in 0..3 {
+            let before = heads.config.clone();
+            *heads.config.column_widths.get_mut(&ColumnUid(3)).expect("it is shown") += 20.0;
+            heads.take_changes(&before);
+            assert_eq!(shown(&mut heads, 55.0), [0, 1, 2, 3]);
+            assert_eq!(heads.config.column_widths.get(&ColumnUid(3)), Some(&15.0), "all the room there is");
+        }
     }
 
     #[test]
