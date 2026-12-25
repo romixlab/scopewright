@@ -228,10 +228,7 @@ impl FamilyView {
     }
 
     fn question(&self) -> Option<Question> {
-        Some(Question {
-            reference: self.reference,
-            column: self.column.clone()?,
-        })
+        Some(Question { reference: self.reference, column: self.column.clone()? })
     }
 
     /// The members that are compared to the reference: every other one that is ticked.
@@ -292,10 +289,7 @@ impl FamilyView {
         match self.mode {
             Mode::Overlay => {
                 let readable = self.members.iter().filter(|member| member.is_ticked && member.failed.is_none());
-                let layer = |member: &Member| Overlay {
-                    legend: member.legend.clone(),
-                    table: member.table.clone(),
-                };
+                let layer = |member: &Member| Overlay { legend: member.legend.clone(), table: member.table.clone() };
                 readable.map(layer).collect()
             }
             Mode::Difference => {
@@ -380,9 +374,7 @@ impl FamilyView {
     /// What stands in the plot's place while there is none.
     fn nothing_drawn(&self) -> &'static str {
         match self.mode {
-            Mode::Overlay if self.members.iter().any(|member| member.is_ticked) => {
-                "None of the ticked tables can be read."
-            }
+            Mode::Overlay if self.members.iter().any(|member| member.is_ticked) => "None of the ticked tables can be read.",
             Mode::Overlay => "Tick a table to draw it.",
             Mode::Difference if self.wanted().next().is_none() => "Tick a table besides the reference to compare it.",
             Mode::Difference if self.comparing.is_reading() => "The differences are being worked out.",

@@ -5,8 +5,8 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{
-    Column, ColumnIndex, Columns, Condition, Conditions, DatasetError, HeldTable, MemoryTable, Page, RowCount, RowIndex,
-    TableSource, Values,
+    Column, ColumnIndex, Columns, Condition, Conditions, DatasetError, HeldTable, MemoryTable, Page, RowCount, RowIndex, TableSource,
+    Values,
 };
 use std::ops::Range;
 use std::sync::Arc;
@@ -21,7 +21,10 @@ fn cut(celsius: f64, without: u64, conditions: &[Condition]) -> HeldTable {
     let page = whole.rows(&columns.places(), rows).expect("a table in memory reads");
     let cells = page.columns().iter().map(|(_, cells)| cells.clone()).collect();
     let own = whole.conditions().clone();
-    let all = conditions.iter().try_fold(own, |all, condition| all.with(condition.clone())).expect("good conditions");
+    let all = conditions
+        .iter()
+        .try_fold(own, |all, condition| all.with(condition.clone()))
+        .expect("good conditions");
     HeldTable::new(columns, all, cells).expect("the cells fit their columns")
 }
 

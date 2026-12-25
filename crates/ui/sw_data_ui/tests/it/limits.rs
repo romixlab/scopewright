@@ -7,8 +7,7 @@ use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{Cell, Column, Columns, Conditions, DatasetError, MemoryTable, Page, Role, RowCount, RowIndex};
 use eventfull_dataset::{ColumnIndex, TableSource};
 use eventfull_dataset_view::{
-    Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Limits, Mask, Plot, PlotData, PlotSpec, Scale, Side, Size, Table,
-    ValueRange,
+    Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Limits, Mask, Plot, PlotData, PlotSpec, Scale, Side, Size, Table, ValueRange,
 };
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
@@ -64,7 +63,10 @@ fn spec() -> PlotSpec {
 }
 
 fn column(name: &str, lower: Option<f64>, upper: Option<f64>) -> Limits {
-    Limits { columns: vec![ColumnLimit::new(name, lower, upper).expect("a limit")], masks: Vec::new() }
+    Limits {
+        columns: vec![ColumnLimit::new(name, lower, upper).expect("a limit")],
+        masks: Vec::new(),
+    }
 }
 
 /// What one frame drew: the texts with where they stand, and the straight pieces.
@@ -212,7 +214,11 @@ struct Grows {
 impl Grows {
     fn new(table: MemoryTable) -> Arc<Self> {
         let columns = table.columns().clone();
-        Arc::new(Self { columns, conditions: Conditions::default(), table: Mutex::new(table) })
+        Arc::new(Self {
+            columns,
+            conditions: Conditions::default(),
+            table: Mutex::new(table),
+        })
     }
 
     fn push(&self, gain: f64) {

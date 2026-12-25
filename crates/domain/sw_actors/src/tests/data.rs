@@ -153,8 +153,10 @@ fn the_setting_stands_in_for_the_policy_only_where_a_call_writes_to_this_pc() {
 
 #[test]
 fn a_caller_on_another_pc_names_no_path_and_writes_no_file_here() {
-    let refused: Vec<(&str, FarRefusal)> =
-        COMMANDS.into_iter().filter_map(|(command, _)| Some((command, refused_far(call(command, &[]))?))).collect();
+    let refused: Vec<(&str, FarRefusal)> = COMMANDS
+        .into_iter()
+        .filter_map(|(command, _)| Some((command, refused_far(call(command, &[]))?)))
+        .collect();
     let expected = [
         ("preview_import", FarRefusal::NamesAPath),
         ("import", FarRefusal::NamesAPath),
@@ -190,7 +192,10 @@ fn a_question_says_what_happens_to_which_entry() {
     );
     let gain: &[&str] = &["data/gain"];
     assert_eq!(question(DataReason::TakesOut, "take_out", gain), "wants to write gain to this PC's disk");
-    assert_eq!(question(DataReason::TakesOut, "keep_on_pc", gain), "wants to keep gain on this PC, for every project");
+    assert_eq!(
+        question(DataReason::TakesOut, "keep_on_pc", gain),
+        "wants to keep gain on this PC, for every project"
+    );
     let notes: &[&str] = &["files/notes.md"];
     assert_eq!(question(DataReason::ReadsAFile, "read_file", notes), "wants to read the file notes.md");
     assert_eq!(question(DataReason::ReadsAFile, "import", &["/lab/run.csv"]), "wants to read the file /lab/run.csv");
@@ -199,7 +204,10 @@ fn a_question_says_what_happens_to_which_entry() {
         "wants to search the text of the files in logs"
     );
     assert_eq!(question(DataReason::ReadsAFile, "search_files", &[]), "wants to search the text of every file");
-    assert_eq!(question(DataReason::TakesOut, "take_out", &[]), "wants to write an entry it does not name to this PC's disk");
+    assert_eq!(
+        question(DataReason::TakesOut, "take_out", &[]),
+        "wants to write an entry it does not name to this PC's disk"
+    );
 }
 
 #[test]

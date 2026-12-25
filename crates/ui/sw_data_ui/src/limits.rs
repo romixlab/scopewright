@@ -95,7 +95,11 @@ fn holds(axis: &PlotAxis, column: &str) -> bool {
 /// `value` with its unit: `6 dB`, `2.5e-7 A`.
 fn amount(value: f64, unit: &impl Display) -> String {
     let size = value.abs();
-    let number = if size != 0.0 && !(1e-4..1e9).contains(&size) { format!("{value:e}") } else { value.to_string() };
+    let number = if size != 0.0 && !(1e-4..1e9).contains(&size) {
+        format!("{value:e}")
+    } else {
+        value.to_string()
+    };
     let unit = sw_panels::shown_name(&unit.to_string());
     if unit.is_empty() { number } else { format!("{number} {unit}") }
 }
@@ -151,7 +155,11 @@ impl Draw<'_> {
             return;
         };
         let several = names(axis) != column;
-        let name = if several { format!("{} ", sw_panels::shown_name(column)) } else { String::new() };
+        let name = if several {
+            format!("{} ", sw_panels::shown_name(column))
+        } else {
+            String::new()
+        };
         let label = format!("{name}{} {}", end.short(), amount(value, unit));
         if along < 0.0 || along > axis.values.len_px {
             self.arrow(stand, (end, along < 0.0), &label);
@@ -208,7 +216,11 @@ impl Draw<'_> {
     /// and the upper of one column stand apart.
     fn arrow(&self, stand: Stands<'_>, (end, before): (End, bool), label: &str) {
         let area = self.area;
-        let row = if end == End::Upper { 0.0 } else { self.tokens.type_scale.small.size + GAP };
+        let row = if end == End::Upper {
+            0.0
+        } else {
+            self.tokens.type_scale.small.size + GAP
+        };
         let (from, way, at, align) = match stand {
             Stands::Across(_) => {
                 let (x, way, align) = if before {
@@ -222,7 +234,11 @@ impl Draw<'_> {
             Stands::Left(_) | Stands::Right(_) => {
                 let left = matches!(stand, Stands::Left(_));
                 let x = if left { area.left() + ARROW } else { area.right() - ARROW };
-                let (y, way) = if before { (area.bottom() - row, 1.0) } else { (area.top() + row, -1.0) };
+                let (y, way) = if before {
+                    (area.bottom() - row, 1.0)
+                } else {
+                    (area.top() + row, -1.0)
+                };
                 let align = match (left, before) {
                     (true, true) => Align2::LEFT_BOTTOM,
                     (true, false) => Align2::LEFT_TOP,
@@ -433,7 +449,13 @@ pub struct Checked {
 impl Checked {
     /// Checks the limits of `table` through `reader`; a table without any is never read.
     pub fn new(reader: Reader, table: OpenTable) -> Self {
-        Self { table, reading: Reading::new(reader), found: None, seen: None, failed: None }
+        Self {
+            table,
+            reading: Reading::new(reader),
+            found: None,
+            seen: None,
+            failed: None,
+        }
     }
 
     /// Takes what was read since the last call; call it once a frame. Never waits.

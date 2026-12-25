@@ -3,7 +3,7 @@
 use super::reads::METHOD;
 use super::{FamilyView, Member, Mode};
 use egui::{Button, ComboBox, ScrollArea, Ui, WidgetInfo, WidgetType};
-use eventfull_dataset::{RowCount, TableSource as _};
+use eventfull_dataset::{RowCount as _};
 use ve_theme::props::{Checkbox, Segmented, notice};
 use ve_theme::{ActionButton, Tip, Tone};
 
@@ -107,12 +107,7 @@ fn difference(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
 }
 
 /// A list called `label` that stands at `selected`; off with a reason while `off` holds one.
-fn choice(
-    ui: &mut Ui,
-    (label, about): (&str, &str),
-    (selected, off): (&str, Option<&str>),
-    options: impl FnOnce(&mut Ui),
-) {
+fn choice(ui: &mut Ui, (label, about): (&str, &str), (selected, off): (&str, Option<&str>), options: impl FnOnce(&mut Ui)) {
     let list = ui.add_enabled_ui(off.is_none(), |ui| {
         ui.weak(label);
         let list = ComboBox::from_id_salt(("sw_data_ui.family", label))

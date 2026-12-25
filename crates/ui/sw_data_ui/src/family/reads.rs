@@ -92,11 +92,7 @@ pub(super) struct Compared {
 }
 
 /// Works out the difference of each of `others` to `reference`.
-pub(super) fn compare(
-    question: Question,
-    reference: &dyn TableSource,
-    others: &[(usize, Arc<dyn TableSource>)],
-) -> Compared {
+pub(super) fn compare(question: Question, reference: &dyn TableSource, others: &[(usize, Arc<dyn TableSource>)]) -> Compared {
     let column = question.column.as_str();
     let reference_rows = reference.row_count();
     let mut taken = reference_rows;
@@ -118,7 +114,11 @@ pub(super) fn compare(
     }
     // Where all failed it may be the reference that can't be read: then that is said once.
     let is_read = each.iter().any(|(_, apart)| apart.is_ok()) || reference_rows > COMPARED_MAX;
-    let failed = if is_read { None } else { Difference::of(reference, reference, column, METHOD).err() };
+    let failed = if is_read {
+        None
+    } else {
+        Difference::of(reference, reference, column, METHOD).err()
+    };
     let outcome = match failed {
         Some(error) => Err(reason(&error.to_string())),
         None => Ok(Aparts { reference_rows, each }),
