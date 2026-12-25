@@ -18,6 +18,8 @@ use ww_si::Permille;
 
 /// The name of the work that runs a step.
 const TASK: &str = "sw-try-step";
+/// The most tries running or kept.
+const TRIES_MAX: usize = 16;
 /// The connection of another agent.
 const OTHER: Connection = Connection(2);
 
@@ -280,6 +282,29 @@ async fn tries_that_wait_have_a_limit() {
     tasks.take().expect("a step waits to run").await;
     assert_eq!(bench.ended(*jobs.last().expect("some run")).await, JobStateOwned::Done);
     assert!(begin().await["Ok"]["Working"].is_object(), "one that ended makes room");
+}
+
+/// The try that began first may end last: its result is the newest, and others make room.
+#[tokio::test(start_paused = true)]
+async fn the_result_that_came_first_makes_room() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), vec![watched(|_| {})]);
+    let begin = async || job_of(&agent(&bench, "try_step", trying(WATCHED, "rest", table(5), &Value::Null)).await);
+    let slow = begin().await;
+    let slow_work = tasks.take().expect("the step waits to run");
+    let mut quick = Vec::new();
+    for _ in 1..TRIES_MAX {
+        quick.push(begin().await);
+        tasks.take().expect("the step waits to run").await;
+    }
+    slow_work.await;
+    begin().await;
+    let tried = async |job: JobId| bench.served.data().steps().tried(&Bench::agent(), job).await;
+    assert!(matches!(tried(slow).await, Ok(TryAnswerOwned::Made(_))), "it ended a moment ago");
+    assert!(
+        matches!(tried(quick[0]).await, Err(CallError::Api(StepsErrorOwned::UnknownTry))),
+        "this one ended first"
+    );
 }
 
 /// A table that is not what the step takes is named with what is wrong, and no program starts for it.

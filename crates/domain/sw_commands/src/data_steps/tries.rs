@@ -219,7 +219,8 @@ impl Try {
     }
 }
 
-/// The tries of the process that ran as jobs, the oldest first. Their answers are here alone: none is in the project.
+/// The tries of the process that ran as jobs: of those that ended, the one that did first stands first. Their answers are
+/// here alone: none is in the project.
 #[derive(Default)]
 pub(crate) struct Tries {
     all: Mutex<VecDeque<Try>>,
@@ -248,8 +249,11 @@ impl Tries {
     }
 
     fn ended(&self, session: &Session, job: JobId, outcome: Outcome) {
-        if let Some(one) = locked(&self.all).iter_mut().find(|one| one.is(session, job)) {
-            one.outcome = Some(outcome);
+        let mut all = locked(&self.all);
+        let at = all.iter().position(|one| one.is(session, job));
+        if let Some(one) = at.and_then(|at| all.remove(at)) {
+            // behind those that ended before it, which make room first
+            all.push_back(Try { outcome: Some(outcome), ..one });
         }
     }
 
