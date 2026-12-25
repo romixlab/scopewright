@@ -1,0 +1,342 @@
+//! The window of a bug report (PLAT-80): what would leave, whole, and the ways out. The app sends nothing by itself: each
+//! way out is a click of the person there, or their own command.
+//!
+//! - [`open`]: any window starts a report, alone or on an area the person drew.
+//! - [`Reports`]: the app's end. It draws the window, answers the `reports` commands and carries out what the person
+//!   pressed: a file, or a file and GitHub's page for a new issue.
+//!
+//! One report is open at a time. An agent's draft waits for no answer and opens no second one. What the person wrote
+//! outlives the window until it was saved or sent, as long as the app runs.
+
+mod desk;
+mod facts;
+mod out;
+mod own;
+
+use eframe::egui;
+use egui::{Align, CentralPanel, Context, Frame, Layout, Ui, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId};
+use std::path::PathBuf;
+use std::sync::Arc;
+use sw_across::Across;
+use sw_api::sw_report_api::{DraftOutcome, ReportError};
+use sw_commands::{AreaHold, Commands, ReportAnswer, ReportAsked, ReportDesk, ReportFilled};
+use sw_session_ui::{Notice, Picker};
+use ve_report_ui::{Outside, Request, Way};
+use ve_theme::{ActionButton, Tokens, Tone};
+
+use crate::names::{APP_ID, DISPLAY_NAME};
+use desk::{Answered, Ask, Inbox};
+pub use facts::ReportFacts;
+use out::Work;
+use own::Own;
+
+/// Most reports asked for that wait for a frame.
+const STARTS_MAX: usize = 8;
+
+/// The window as it opens, in points.
+const WINDOW: egui::Vec2 = egui::vec2(820.0, 860.0);
+/// The smallest it works in, in points.
+const WINDOW_MIN: egui::Vec2 = egui::vec2(420.0, 320.0);
+
+/// How a report starts.
+enum Start {
+    /// The person's own, on an area or on none.
+    Own(Option<AreaHold>),
+    /// The person's own with the note of a crash.
+    Crash(String),
+    /// One saved before, read only.
+    File(PathBuf),
+}
+
+/// The reports asked for in any window, until the app's next frame opens them.
+#[derive(Default)]
+struct Starts(Vec<Start>);
+
+fn start(ctx: &Context, start: Start) {
+    Across::of(ctx).change(|Starts(starts)| {
+        if starts.len() < STARTS_MAX {
+            starts.push(start);
+        }
+    });
+}
+
+/// Opens the report window for the person, on `area` where they drew one. An open report takes the area too.
+pub(crate) fn open(ctx: &Context, area: Option<AreaHold>) {
+    start(ctx, Start::Own(area));
+}
+
+/// Opens the report window with the `note` of a crash in it.
+#[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "no launcher watches a page"))]
+pub(crate) fn open_crash(ctx: &Context, note: String) {
+    start(ctx, Start::Crash(note));
+}
+
+/// Shows the saved report `path`, read only.
+pub(crate) fn open_file(ctx: &Context, path: PathBuf) {
+    start(ctx, Start::File(path));
+}
+
+/// What the report window shows.
+enum Shown {
+    /// The one the person writes.
+    Own(Box<Own>),
+    /// One from outside, with the name of its file.
+    Saved(Outside, String),
+}
+
+/// What the reports need of the app in a frame.
+pub(crate) struct With<'a> {
+    pub(crate) commands: &'a Commands,
+    pub(crate) calls: &'a im_promise::Runtime,
+    /// What asks for the file to save to; none where the app has no dialogs.
+    pub(crate) picker: Option<Arc<dyn Picker>>,
+}
+
+/// The app's end of the reports.
+pub(crate) struct Reports {
+    inbox: Inbox,
+    facts: Box<dyn Fn() -> ReportFacts>,
+    /// Where the file of an issue goes; none without a data folder.
+    folder: Option<PathBuf>,
+    shown: Option<Shown>,
+    /// What the person wrote and closed without a way out.
+    put_away: Option<Box<Own>>,
+    /// The saves and reads on their way.
+    works: Vec<Work>,
+    /// The number of the report made last.
+    serial: u64,
+    /// The window opens without the keyboard: an agent asked for it.
+    is_quiet: bool,
+    /// The window is to come to the front.
+    is_raised: bool,
+}
+
+impl Reports {
+    /// The app's end, and the one to give the session's commands. `build` and `render` are the app's, for its versions.
+    pub(crate) fn new(ctx: &Context, render: Option<eframe::egui_wgpu::RenderState>) -> (Self, Arc<dyn ReportDesk>) {
+        let (inbox, desk) = Inbox::new(ctx);
+        let build = crate::build_info();
+        let reports = Self {
+            inbox,
+            facts: Box::new(move || ReportFacts::now(&build, render.as_ref())),
+            folder: None,
+            shown: None,
+            put_away: None,
+            works: Vec::new(),
+            serial: 0,
+            is_quiet: false,
+            is_raised: false,
+        };
+        (reports, desk)
+    }
+
+    /// Reads the facts of the reports to come from `facts`, such as a test's.
+    pub(crate) fn use_facts(&mut self, facts: impl Fn() -> ReportFacts + 'static) {
+        self.facts = Box::new(facts);
+    }
+
+    /// Keeps the file of an issue in `folder`.
+    pub(crate) fn use_folder(&mut self, folder: PathBuf) {
+        self.folder = Some(folder);
+    }
+
+    /// Takes what was asked and what is done, and draws the window while a report is open. Called at the end of the main
+    /// window's frame. Gives what the main window tells.
+    pub(crate) fn frame(&mut self, ctx: &Context, with: &With<'_>) -> Vec<Notice> {
+        let mut notices = Vec::new();
+        for start in Across::of(ctx).show(ctx, |Starts(starts)| std::mem::take(starts)) {
+            if let Err(why) = self.begin(start, with) {
+                notices.push(Notice::new(Tone::Warn, why));
+            }
+        }
+        for Ask { asked, answer } in self.inbox.take() {
+            self.follow(ctx, asked, (answer, with));
+        }
+        self.finish_works(ctx, with, &mut notices);
+        self.window(ctx, with, &mut notices);
+        notices
+    }
+
+    /// Opens what `start` says.
+    fn begin(&mut self, start: Start, with: &With<'_>) -> Result<(), String> {
+        match start {
+            Start::File(path) => self.read(path, None, with).map_err(|_| "Too many files are read: try again".to_owned()),
+            Start::Crash(note) => {
+                self.own(None)?.set_crash(&note);
+                Ok(())
+            }
+            Start::Own(area) => self.own(area).map(|_| ()),
+        }
+    }
+
+    /// The person's report on screen, which now has `area` too: the open one, the one they closed, or a new one.
+    fn own(&mut self, area: Option<AreaHold>) -> Result<&mut Own, String> {
+        self.is_quiet = false;
+        self.is_raised = true;
+        let (own, area) = match self.shown.take() {
+            Some(Shown::Own(own)) => (own, area),
+            Some(Shown::Saved(..)) | None => match self.put_away.take() {
+                Some(own) => (own, area),
+                None => (Box::new(self.made(area.into_iter().collect())), None),
+            },
+        };
+        let Shown::Own(own) = self.shown.insert(Shown::Own(own)) else {
+            return Err("The report did not open".to_owned());
+        };
+        if let Some(area) = area {
+            own.add_area(area)?;
+        }
+        Ok(own)
+    }
+
+    /// A new report on `areas`.
+    fn made(&mut self, areas: Vec<AreaHold>) -> Own {
+        self.serial = self.serial.wrapping_add(1);
+        Own::new((self.facts)(), areas, self.serial)
+    }
+
+    /// Does what a command `asked`; `answer` gets what came of it, at once or once a file is written or read.
+    fn follow(&mut self, ctx: &Context, asked: ReportAsked, (answer, with): (futures_channel::oneshot::Sender<Answered>, &With<'_>)) {
+        let now = match asked {
+            ReportAsked::Fill(filled) => self.fill(*filled),
+            ReportAsked::Set { part, on } => match &mut self.shown {
+                Some(Shown::Own(own)) if own.draft.switch(&part, on) => Ok(ReportAnswer::Done),
+                Some(Shown::Own(_)) => Err(ReportError::UnknownPart),
+                Some(Shown::Saved(..)) | None => Err(ReportError::NoneOpen),
+            },
+            ReportAsked::Save(path) => return self.leave((Way::Save, Some(path.into())), Some(answer), with),
+            ReportAsked::Issue => return self.leave((Way::Issue, None), Some(answer), with),
+            ReportAsked::Send => return self.leave((Way::Send, None), Some(answer), with),
+            ReportAsked::Open(path) => match self.read(path.into(), Some(answer), with) {
+                Ok(()) => return,
+                Err(answer) => {
+                    let _unheard = answer.map(|answer| answer.send(Err(ReportError::Busy)));
+                    return;
+                }
+            },
+        };
+        ctx.request_repaint();
+        // a caller gone meanwhile wants no answer
+        let _unheard = answer.send(now);
+    }
+
+    /// Shows what an agent filled in: a new report, or the one it opened before.
+    fn fill(&mut self, filled: ReportFilled) -> Answered {
+        match &mut self.shown {
+            Some(Shown::Own(own)) if own.id == Some(filled.id) => own.fill(filled),
+            Some(_) => return Err(ReportError::Busy),
+            None => {
+                let mut own = Box::new(self.made(filled.areas.clone()));
+                own.fill(filled);
+                self.is_quiet = true;
+                self.shown = Some(Shown::Own(own));
+            }
+        }
+        Ok(ReportAnswer::Done)
+    }
+
+    /// Lets the open report leave by `way` for a command of the person: a save goes to the path given.
+    fn leave(&mut self, (way, path): (Way, Option<PathBuf>), answer: out::Heard, with: &With<'_>) {
+        let ways = self.ways(with);
+        let refused = match &mut self.shown {
+            Some(Shown::Own(_)) if way == Way::Send && ways.private.is_err() => ReportError::NoInbox,
+            Some(Shown::Own(own)) => match own.draft.ask(way, &ways) {
+                Ok(request) => return self.carry_out(request, (path, answer), with),
+                Err(_) => ReportError::NotNow,
+            },
+            Some(Shown::Saved(..)) | None => ReportError::NoneOpen,
+        };
+        let _unheard = answer.map(|answer| answer.send(Err(refused)));
+    }
+
+    /// Tells the session what became of the report `serial`, which may be closed since.
+    fn became(own: Option<&mut Own>, (id, outcome): (Option<sw_api::sw_report_api::DraftId>, DraftOutcome), with: &With<'_>) {
+        if let Some(own) = own {
+            own.is_out = true;
+        }
+        if let Some(id) = id {
+            with.commands.report_became(id, outcome);
+        }
+    }
+
+    /// The report `serial`, on screen or put away.
+    fn known(&mut self, serial: u64) -> Option<&mut Own> {
+        let shown = match &mut self.shown {
+            Some(Shown::Own(own)) => Some(own),
+            Some(Shown::Saved(..)) | None => None,
+        };
+        shown.into_iter().chain(&mut self.put_away).find(|own| own.serial == serial).map(|own| &mut **own)
+    }
+
+    /// Draws the window while a report is open, and follows what the person does there.
+    fn window(&mut self, ctx: &Context, with: &With<'_>, notices: &mut Vec<Notice>) {
+        let title = match &self.shown {
+            None => return,
+            Some(Shown::Own(_)) => format!("Report a bug · {DISPLAY_NAME}"),
+            Some(Shown::Saved(_, name)) => format!("{name}, read only · {DISPLAY_NAME}"),
+        };
+        let id = ViewportId::from_hash_of("sw.report");
+        let builder = ViewportBuilder::default()
+            .with_title(title)
+            .with_app_id(APP_ID)
+            .with_inner_size(WINDOW)
+            .with_min_inner_size(WINDOW_MIN)
+            .with_active(!self.is_quiet);
+        let ways = self.ways(with);
+        let (mut is_closed, mut request) = (false, None);
+        ve_native::show_window(ctx, id, builder, |ui, class| {
+            let (closed, asked) = self.content(ui, &ways, class);
+            // egui may draw a frame in two passes, and one alone sees the click
+            is_closed |= closed;
+            request = request.take().or(asked);
+        });
+        if std::mem::take(&mut self.is_raised) {
+            ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
+        }
+        if let Some(request) = request {
+            self.carry_out(request, (None, None), with);
+            ctx.request_repaint();
+        }
+        if is_closed {
+            self.close(with, notices);
+            ctx.request_repaint();
+        }
+    }
+
+    /// The window's content: whether the person closes it, and what they pressed.
+    fn content(&mut self, ui: &mut Ui, ways: &ve_report_ui::Ways, class: ViewportClass) -> (bool, Option<Request>) {
+        let mut is_closed = class != ViewportClass::EmbeddedWindow && ui.ctx().input(|input| input.viewport().close_requested());
+        let mut request = None;
+        let mut draw = |ui: &mut Ui| {
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                let close = ActionButton::new("Close", "Closes the report. Nothing leaves, and what you wrote is there when you open it again");
+                is_closed |= ui.add(close).clicked();
+            });
+            match &mut self.shown {
+                Some(Shown::Own(own)) => request = own.draft.show(ui, ways),
+                Some(Shown::Saved(view, _)) => view.show(ui),
+                None => {}
+            }
+        };
+        if class == ViewportClass::EmbeddedWindow {
+            ui.set_min_size(WINDOW.min(ui.ctx().content_rect().size() * 0.9));
+            draw(ui);
+        } else {
+            let frame = Frame::central_panel(ui.style()).inner_margin(Tokens::of_ui(ui).space.m);
+            CentralPanel::default().frame(frame).show(ui, draw);
+        }
+        (is_closed, request)
+    }
+
+    /// Closes the report. The person's own is put away unless it left the app; an agent hears that its draft was closed.
+    fn close(&mut self, with: &With<'_>, notices: &mut Vec<Notice>) {
+        let Some(Shown::Own(own)) = self.shown.take() else { return };
+        if let Some(id) = own.id {
+            with.commands.report_became(id, DraftOutcome::Closed);
+        } else if !own.is_out && own.draft.has_words() {
+            self.put_away = Some(own);
+            let kept = "Your report is kept until you quit: Help, Report a bug opens it again";
+            notices.push(Notice::new(Tone::Neutral, kept.to_owned()));
+        }
+    }
+}

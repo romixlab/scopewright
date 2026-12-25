@@ -100,6 +100,8 @@ pub(crate) enum Done {
         /// What opened, or why it did not.
         result: Result<FileOpened, String>,
     },
+    /// The file is a saved bug report, which is no part of a session (PLAT-80).
+    Report(PathBuf),
     /// The runs of the drop `offer` were removed to be placed again, or why not.
     Removed {
         /// The drop.
@@ -130,8 +132,16 @@ pub(crate) async fn open(api: Caller, pick: Pick, (how, spill): (How, Spill), or
             None => return Done::Cancelled,
         },
     };
+    if is_report(&file) {
+        return Done::Report(file);
+    }
     let result = send(&api, &file, (how, spill)).await;
     Done::Opened { file, how, origin, result }
+}
+
+/// Whether `file` is a saved bug report by its name; no session reads a zip.
+pub(crate) fn is_report(file: &std::path::Path) -> bool {
+    file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
 }
 
 /// Asks for sound files to import, then reads the tracks each can go onto.

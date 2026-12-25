@@ -166,6 +166,8 @@ eventfull_audio_alsa = { workspace = true }
 # The 3D mouse through spacenavd's Unix socket (TL-247): no socket, no client, on Windows and the web
 [target.'cfg(unix)'.dependencies]
 ve_spacemouse = { workspace = true }
+# the PC's name, which no bug report shows (PLAT-80)
+rustix = { workspace = true }
 # SIGTERM closes the open projects (PLAT-8)
 signal-hook = { workspace = true }
 

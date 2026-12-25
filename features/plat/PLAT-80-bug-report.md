@@ -18,5 +18,11 @@ summary: "A window shows every part of a report about the app whole, and the per
 - A saved report opens again read only.
 - Built: the parts in `sw_report`, the commands in `sw_commands/src/reports/`, the guide's topic `report`. An error that
   looks like a fault of the app names it.
-- Missing: the window in the app, the pictures, File, Open of a saved report.
-- Tests: `sw_report/tests/it/`, `sw_commands/tests/it/reports.rs`, `sw_mcp/tests/it/guide.rs`.
+- The window is in `scopewright/src/report/`. Help, Report a bug opens it, as do the menu beside a drawn area, the crash
+  notice and an agent. An agent's draft takes no keyboard and opens no second report.
+- What the person wrote stays until the app quits, also when they close the window.
+- An issue saves the file in the data folder's `reports` and shows the folder, then opens GitHub's page.
+- A saved report opens by File, Open, a drop on the window or `scopewright FILE`.
+- Missing: the private send, which waits for its inbox.
+- Tests: `scopewright/tests/it/report.rs`, `sw_report/tests/it/`, `sw_commands/tests/it/reports.rs`,
+  `sw_mcp/tests/it/guide.rs`.

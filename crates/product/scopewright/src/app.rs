@@ -12,6 +12,7 @@ mod opened;
 mod paged;
 mod placing;
 mod quit;
+mod reported;
 mod scripted;
 mod start;
 #[cfg(not(target_arch = "wasm32"))]
@@ -36,6 +37,7 @@ use crate::pages::{self, Page, RECORD_TOOL};
 use crate::pictures::Pictures;
 use crate::project_window::{Host, ProjectWindow};
 use crate::reach::Reaching;
+use crate::report::Reports;
 use crate::scene::Teller;
 use crate::session::Session;
 use crate::settings::{self, Layered};
@@ -118,6 +120,8 @@ pub struct App {
     pictures: Pictures,
     /// Transient: the lasso no agent got yet (AI-34).
     lassoed: Option<lassoed::Lassoed>,
+    /// Transient: the window of a bug report (PLAT-80).
+    reports: Reports,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// Transient: what every window is made from, such as the settings from their files, variables and flags (PLAT-18).
@@ -201,7 +205,11 @@ impl App {
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
-        let app = Self::with_session(cc, guard, options, (session, calls), layered);
+        let reports = data.clone().map(|data| sw_paths::Folders::under(data).reports());
+        let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
+        if let Some(folder) = reports {
+            app.use_report_folder(folder);
+        }
         if let Some(error) = no_project {
             app.warn(error);
         }
@@ -209,11 +217,7 @@ impl App {
             app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let app = {
-            let mut app = app;
-            app.take_agents(mcp, sw_serve::socket_dir());
-            app
-        };
+        app.take_agents(mcp, sw_serve::socket_dir());
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);
@@ -249,6 +253,8 @@ impl App {
         commands.use_arranger(arranger);
         let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
         commands.use_photographer(photographer);
+        let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
+        commands.use_report_desk(desk);
         crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
@@ -274,6 +280,7 @@ impl App {
             windows: Vec::new(),
             arrangements,
             pictures,
+            reports,
             lassoed: None,
             opened: Vec::new(),
             host,
@@ -467,6 +474,7 @@ impl WindowApp for App {
         self.tell_left_on();
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
+        self.follow_reports(&ctx);
         let teller = Teller {
             id: self.host.id,
             viewport: window.viewport(),

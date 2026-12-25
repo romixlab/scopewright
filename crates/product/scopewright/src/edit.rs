@@ -24,6 +24,9 @@ pub(crate) const LASSO: &str = "edit.lasso";
 /// *Edit → Settings…*: the shell's Settings window.
 pub(crate) const SETTINGS: &str = "edit.settings";
 
+/// *Help → Report a bug…*: the window of a bug report (PLAT-80).
+pub(crate) const REPORT: &str = "help.report";
+
 /// The bottom bar's entry of the calls that wait, while any does.
 pub(crate) const WAITING: &str = "agents.waiting";
 
@@ -43,7 +46,7 @@ pub(crate) struct Waits {
 }
 
 /// The Edit menu's actions.
-pub(crate) fn actions() -> [Action; 3] {
+pub(crate) fn actions() -> [Action; 4] {
     [
         Action::new(LASSO, "Lasso for an agent")
             .group("Edit")
@@ -66,6 +69,11 @@ pub(crate) fn actions() -> [Action; 3] {
             .icon("gear-six")
             .toggle()
             .help("The app's settings, as File, Settings opens them"),
+        Action::new(REPORT, "Report a bug…")
+            .group("Help")
+            .order(90)
+            .icon("bug")
+            .help("Say what went wrong. You see everything that is in the report, and nothing leaves until you press a button there"),
     ]
 }
 

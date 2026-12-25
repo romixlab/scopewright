@@ -5,7 +5,7 @@
 
 mod store;
 
-pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept};
+pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaPictures, ReportPngs};
 pub(crate) use store::{Areas, Seen};
 
 use crate::Commands;
@@ -16,7 +16,6 @@ use std::sync::Arc;
 use sw_agent::TileId;
 use sw_api_types::{AreaId, AreaOwned, PictureAboutOwned, SessionId, TargetOwned, TileNumber, cut_list};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned, AreasError};
-use sw_picture_api::PictureOwned;
 use sw_session_host::lock::locked;
 use sw_view_api::{LinkId, ViewError};
 use wire_weaver::CallContext;
@@ -45,10 +44,10 @@ fn words(name: &str, about: &PictureAboutOwned) -> String {
 }
 
 impl Commands {
-    /// Keeps `area` with its `picture` as long as the answer or a copy of it lives, or an agent has a link to it. The
+    /// Keeps `area` with its `pictures` as long as the answer or a copy of it lives, or an agent has a link to it. The
     /// area gets a number of its own, whatever it had.
-    pub fn keep_area(&self, area: AreaOwned, picture: Arc<PictureOwned>) -> AreaHold {
-        AreaHold::new(&self.process.areas, area, picture)
+    pub fn keep_area(&self, area: AreaOwned, pictures: impl Into<AreaPictures>) -> AreaHold {
+        AreaHold::new(&self.process.areas, area, pictures.into())
     }
 
     /// A hold on area `id`; `None` when it is no longer kept.

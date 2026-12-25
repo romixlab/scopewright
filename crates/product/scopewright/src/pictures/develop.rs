@@ -6,8 +6,10 @@ use sw_api::sw_api_types::{
     cut_list, cut_text,
 };
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
+use std::sync::Arc;
+use sw_commands::{AreaPictures, ReportPngs};
 use sw_timeline_ui::Looked;
-use ve_picture::{Outline, Part, Picture, Place, Shot, What, Why};
+use ve_picture::{Blank, Holds, Outline, Part, Picture, Place, Shot, What, Why};
 
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Percent};
@@ -21,6 +23,16 @@ pub(super) enum Cut {
     Place(Place),
     /// What a lasso goes around.
     Lasso(Outline),
+}
+
+impl Cut {
+    fn what(&self) -> What<'_> {
+        match self {
+            Self::Window => What::Window,
+            Self::Place(place) => What::Place(place),
+            Self::Lasso(outline) => What::Outline(outline),
+        }
+    }
 }
 
 /// Why `ve_picture` took none, as the command says it.
@@ -40,12 +52,7 @@ pub(super) fn develop(
     looked: Vec<Looked>,
     (title, scale): (String, Percent<u8>),
 ) -> Result<PictureOwned, PictureError> {
-    let what = match cut {
-        Cut::Window => What::Window,
-        Cut::Place(place) => What::Place(place),
-        Cut::Lasso(outline) => What::Outline(outline),
-    };
-    let picture = shot.picture(what, f32::from(scale.get()) / 100.0, PICTURE_PIXELS_MAX);
+    let picture = shot.picture(cut.what(), f32::from(scale.get()) / 100.0, PICTURE_PIXELS_MAX);
     let (picture, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
     let [width, height] = picture.size().map(|pixels| u32::try_from(pixels).unwrap_or(u32::MAX));
     Ok(PictureOwned {
@@ -57,6 +64,31 @@ pub(super) fn develop(
         },
         about: about(picture, looked, &title),
         png: MaxLen::new(png).map_err(|_over| PictureError::TooBig)?,
+    })
+}
+
+/// The pictures of the area `cut` in `shot`: as [develop] makes it, and those a bug report chooses from.
+pub(super) fn develop_area(
+    shot: &Shot,
+    cut: &Cut,
+    looked: Vec<Looked>,
+    (title, scale): (String, Percent<u8>),
+) -> Result<AreaPictures, PictureError> {
+    let shown = develop(shot, cut, looked, (title, scale))?;
+    let without = |blank: Blank| {
+        let picture = shot.picture_without(blank, cut.what(), 1.0, PICTURE_PIXELS_MAX);
+        let (_, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
+        Ok::<_, PictureError>(png)
+    };
+    let (no_terminals, no_recorded) = (Blank::NOTHING.with(Holds::Terminal), Blank::NOTHING.with(Holds::Recorded));
+    Ok(AreaPictures {
+        for_report: Some(Arc::new(ReportPngs {
+            recorded: without(no_terminals)?,
+            neither: without(no_terminals.with(Holds::Recorded))?,
+            terminals: without(no_recorded)?,
+            both: without(Blank::NOTHING)?,
+        })),
+        shown: Arc::new(shown),
     })
 }
 

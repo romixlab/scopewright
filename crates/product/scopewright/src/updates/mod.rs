@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use sw_commands::Commands;
 use ve_theme::topbar::BadgeExtra;
-use ve_update::{Relaunch, Running, UpdateBadge};
+use ve_update::{CrashNotice, Relaunch, Running, UpdateBadge};
 
 #[cfg(target_os = "linux")]
 pub use source::{LINUX_INSTALL, place};
@@ -32,6 +32,8 @@ pub struct Updates {
     given: sw_settings::UpdatesSettings,
     /// The clock ages count to, in seconds since 1970; the system's when `None`.
     now_unix: Option<i64>,
+    /// Transient: how the last run ended, when it crashed.
+    crash: Option<CrashNotice>,
     /// Transient: the running release's trial was ended.
     marked: bool,
     /// Transient: the running release was compared with the last one, once the updater read the install.
@@ -48,6 +50,7 @@ impl Updates {
             commands,
             given,
             now_unix: None,
+            crash: None,
             marked: false,
             told: false,
         }
@@ -69,6 +72,12 @@ impl Updates {
         })
     }
 
+    /// Shows the crash `notice` beside the badge; its report opens in `ctx`'s app.
+    pub(crate) fn crashed(&mut self, ctx: &egui::Context, notice: CrashNotice) {
+        let (ctx, text) = (ctx.clone(), notice.text());
+        self.crash = Some(notice.report(move || crate::report::open_crash(&ctx, text.clone())));
+    }
+
     /// Forgets the restart planned, as the app stays open: the next quit only quits.
     pub fn cancel_restart(&self) {
         self.relaunch.cancel();
@@ -77,7 +86,7 @@ impl Updates {
     /// What the top bar's build badge gets this frame; Restart asks first while a capture records.
     pub fn badge(&self, ctx: &egui::Context) -> BadgeExtra<'_> {
         let busy = self.commands.any_records().then_some(RECORDING);
-        let badge = UpdateBadge::new(&*self.source, &self.relaunch).busy(busy);
+        let badge = UpdateBadge::new(&*self.source, &self.relaunch).busy(busy).crash(self.crash.as_ref());
         let badge = match self.now_unix {
             Some(now) => badge.now_unix(now),
             None => badge,

@@ -17,6 +17,46 @@ use sw_view_api::LinkId;
 /// Most bytes the pictures of the kept areas have together: past it the oldest that agents alone hold go first.
 pub const AREA_BYTES_MAX: usize = 32 * 1024 * 1024;
 
+/// The pictures of an area, all of one frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AreaPictures {
+    /// As the person saw it, passwords blank: for an agent the person gives it to, and for a comment.
+    pub shown: Arc<PictureOwned>,
+    /// For a bug report; `None` where the app made none.
+    pub for_report: Option<Arc<ReportPngs>>,
+}
+
+/// The pictures a report of an area may show, as PNG files: one for each setting of its two switches (PLAT-80). A widget
+/// that did not say what it holds counts as a terminal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReportPngs {
+    /// With recorded data, terminals blank.
+    pub recorded: Vec<u8>,
+    /// Recorded data and terminals blank.
+    pub neither: Vec<u8>,
+    /// With terminals, recorded data blank.
+    pub terminals: Vec<u8>,
+    /// With both.
+    pub both: Vec<u8>,
+}
+
+impl From<Arc<PictureOwned>> for AreaPictures {
+    fn from(shown: Arc<PictureOwned>) -> Self {
+        Self { shown, for_report: None }
+    }
+}
+
+impl AreaPictures {
+    /// How many bytes they have together.
+    fn bytes(&self) -> usize {
+        let for_report = self.for_report.as_ref().map_or(0, |pngs| {
+            let all = [&pngs.recorded, &pngs.neither, &pngs.terminals, &pngs.both];
+            all.iter().map(|png| png.len()).sum()
+        });
+        self.shown.png.len() + for_report
+    }
+}
+
 /// An area as it was when the person drew it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AreaKept {
@@ -24,6 +64,8 @@ pub struct AreaKept {
     pub area: AreaOwned,
     /// Its picture.
     pub picture: Arc<PictureOwned>,
+    /// Its pictures for a bug report. No command answers with them.
+    pub for_report: Option<Arc<ReportPngs>>,
 }
 
 /// An agent that got an area.
@@ -36,6 +78,9 @@ struct Given {
 /// An area with those that hold it.
 struct Held {
     kept: Arc<AreaKept>,
+    /// How large its pictures are.
+    // spirit-level: allow(exact-units-plain-number) a length of slices, compared with one
+    bytes: usize,
     given: Vec<Given>,
     /// The [AreaHold]s on it.
     // spirit-level: allow(exact-units-plain-number) a count of holds, as a reference count has it
@@ -78,13 +123,16 @@ pub(crate) struct Areas {
 }
 
 impl Areas {
-    /// Keeps `area` with its `picture` under a number of its own, held once.
-    fn keep(&mut self, mut area: AreaOwned, picture: Arc<PictureOwned>) -> AreaId {
+    /// Keeps `area` with its `pictures` under a number of its own, held once.
+    fn keep(&mut self, mut area: AreaOwned, pictures: AreaPictures) -> AreaId {
         self.drawn = self.drawn.checked_add(1).expect("no person draws four billion areas");
         area.id = AreaId(self.drawn);
         let id = area.id;
+        let bytes = pictures.bytes();
+        let AreaPictures { shown, for_report } = pictures;
         self.kept.push_back(Held {
-            kept: Arc::new(AreaKept { area, picture }),
+            kept: Arc::new(AreaKept { area, picture: shown, for_report }),
+            bytes,
             given: Vec::new(),
             holds: 1,
         });
@@ -97,7 +145,7 @@ impl Areas {
 
     /// How many bytes the pictures have together.
     fn bytes(&self) -> usize {
-        self.kept.iter().map(|held| held.kept.picture.png.len()).sum()
+        self.kept.iter().map(|held| held.bytes).sum()
     }
 
     fn get(&self, id: AreaId) -> Option<&Held> {
@@ -205,10 +253,10 @@ pub struct AreaHold {
 }
 
 impl AreaHold {
-    /// Keeps `area` with its `picture`: `area` gets a number of its own.
-    pub(super) fn new(areas: &Arc<Mutex<Areas>>, area: AreaOwned, picture: Arc<PictureOwned>) -> Self {
+    /// Keeps `area` with its `pictures`: `area` gets a number of its own.
+    pub(super) fn new(areas: &Arc<Mutex<Areas>>, area: AreaOwned, pictures: AreaPictures) -> Self {
         let mut all = locked(areas);
-        let id = all.keep(area, picture);
+        let id = all.keep(area, pictures);
         let kept = all.kept(id).expect("the newest is never the one that goes");
         drop(all);
         Self { areas: Arc::clone(areas), kept }

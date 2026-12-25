@@ -108,7 +108,7 @@ mod window;
 mod xy;
 
 pub use actors::ActorsArea;
-pub use areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreasArea};
+pub use areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaPictures, AreasArea, ReportPngs};
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(feature = "test-support")]
@@ -133,6 +133,8 @@ pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
+#[cfg(not(target_arch = "wasm32"))]
+pub use recent::show as show_folder;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};

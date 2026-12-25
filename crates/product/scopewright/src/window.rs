@@ -354,6 +354,9 @@ impl Window {
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
         asked.extend(closes);
+        for file in self.files.take_reports() {
+            crate::report::open_file(ui.ctx(), file);
+        }
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
@@ -403,6 +406,10 @@ impl Window {
             }
             if fired.id == edit::LASSO {
                 crate::lasso::arm(ctx);
+                continue;
+            }
+            if fired.id == edit::REPORT {
+                crate::report::open(ctx, None);
                 continue;
             }
             if let Some(key) = &fired.key {

@@ -28,8 +28,13 @@ pub(crate) fn main() -> ExitCode {
         None if cli.self_check => install::self_check(&build, out).map_err(Into::into),
         Some(_) if cli.self_check => Err("--self-check stands alone: give it without a command".into()),
         Some(_) if cli.data.is_some() => Err("--data is the window's: give it without a command".into()),
+        Some(_) if cli.file.is_some() => Err("a file is the window's: give it without a command".into()),
+        None if cli.file.as_ref().is_some_and(|file| !file.is_file()) => {
+            let file = cli.file.unwrap_or_default();
+            Err(format!("there is no file {}: for the commands, see scopewright --help", file.display()).into())
+        }
         // an app has to start: a bad value falls back and is a warning in the window
-        None => return window(build, Layered::load(tool, sources), Data::new(cli.data)).unwrap_or_else(|error| exit(Err(error.into()))),
+        None => return window(build, Layered::load(tool, sources), (Data::new(cli.data), cli.file)).unwrap_or_else(|error| exit(Err(error.into()))),
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
@@ -67,9 +72,9 @@ impl Data {
     }
 }
 
-/// Runs the app with the settings `layered` and its files in `data` until its window closes; the exit code asks a watching launcher for a
+/// Runs the app with the settings `layered` and its files in `data` until its window closes, `file` open in it; the exit code asks a watching launcher for a
 /// restart when the badge's Restart closed it.
-fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitCode> {
+fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf>)) -> eframe::Result<ExitCode> {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
     let log = logging::install_bridges().and_then(|()| Log::start(data.folder.clone()));
     let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));
@@ -118,9 +123,15 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
     let ran = ve_native::run_windows(APP_ID, options, move |cx| {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
         says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
+        if let Some(file) = file {
+            app.open_file(file);
+        }
         match scopewright::updates::start(&cx.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
             Ok((source, warnings)) => {
                 app.use_updates(&cx.egui_ctx, source, relaunch);
+                if let Err(error) = launched.as_ref().map_or(Ok(()), |launched| app.take_crash(&cx.egui_ctx, launched)) {
+                    app.warn(format!("How the last run ended is not known: {error}"));
+                }
                 for text in warnings {
                     app.warn(text);
                 }

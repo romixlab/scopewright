@@ -30,6 +30,7 @@ mod puck;
 mod reach;
 mod record;
 mod record_panel;
+mod report;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
 mod scene;
@@ -47,6 +48,7 @@ mod window;
 pub use app::{App, options, options_saving};
 pub use drawing::{Drawing, Refused};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
+pub use report::ReportFacts;
 pub use session::Session;
 pub use settings::{Layered, Sources};
 pub use shells::ICON_PNG;
@@ -72,10 +74,6 @@ use sw_log_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;
 use sw_regmap_ui as _;
-use sw_report as _;
 use sw_timeline_ui as _;
 use sw_tree_ui as _;
 use sw_uart_ui as _;
-// the window of a bug report (PLAT-80)
-use ve_report as _;
-use ve_report_ui as _;

@@ -118,6 +118,8 @@ pub enum ReportError {
     NotWritten,
     /// The file is no report this version reads.
     NotAReport,
+    /// The window holds it back for now and says why: a picture is not drawn yet, or the report changed just now.
+    NotNow,
 }
 ww_api::api_error!(ReportError);
 

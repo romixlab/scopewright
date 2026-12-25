@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Help, Report a bug: a window shows everything the report has; you open an issue or save a file (PLAT-80).
+- A drawn area starts a bug report with its picture; terminals stay blank until you switch them on (PLAT-80).
+- An agent opens a bug report filled in; its text is marked and only you can send it (PLAT-80).
+- The notice of a crash starts a bug report with the crash note in it (PLAT-80).
+- `scopewright FILE` opens a project, a sound file or a saved bug report (PLAT-80).
 - `areas`: agents list, look at and drop what the person drew around and gave them; only a person gives one (PLAT-79).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).

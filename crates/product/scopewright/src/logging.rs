@@ -6,9 +6,11 @@
 
 use exact_units::{Bytes, Secs};
 use logweaver::files::Keep;
-use logweaver::{FinishError, Logging, PassedWhy, StartError};
+use logweaver::{Echo, FinishError, Logging, PassedWhy, StartError};
 use logweaver_marks::{Filter, Level};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use sw_paths::Folders;
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::layer::SubscriberExt as _;
@@ -18,6 +20,59 @@ const LOG_AGE_MAX: Secs<u64> = Secs::new(14 * 86_400);
 
 /// Most bytes the log's files take together: the oldest go first.
 const LOG_SIZE_MAX: Bytes<u64> = Bytes::new(512 << 20);
+
+/// Most lines kept for a bug report.
+const LINES_MAX: usize = 200;
+
+/// Most bytes of a kept line: what follows is cut.
+const LINE_BYTES_MAX: usize = 4096;
+
+/// The last lines of the log of this process, info and above, for a bug report the person opens (PLAT-80).
+static LAST: Mutex<Lines> = Mutex::new(Lines { whole: VecDeque::new(), partial: Vec::new() });
+
+/// The last lines written, and the one that is not at its end yet.
+#[derive(Debug, Default)]
+struct Lines {
+    whole: VecDeque<String>,
+    partial: Vec<u8>,
+}
+
+impl Lines {
+    fn write(&mut self, bytes: &[u8]) {
+        for piece in bytes.split_inclusive(|byte| *byte == b'\n') {
+            let (text, is_whole) = piece.strip_suffix(b"\n").map_or((piece, false), |text| (text, true));
+            let room = LINE_BYTES_MAX.saturating_sub(self.partial.len());
+            self.partial.extend(text.iter().take(room));
+            if is_whole {
+                if self.whole.len() >= LINES_MAX {
+                    self.whole.pop_front();
+                }
+                self.whole.push_back(String::from_utf8_lossy(&self.partial).into_owned());
+                self.partial.clear();
+            }
+        }
+    }
+}
+
+/// Writes the log's text into [LAST].
+struct ToLast;
+
+impl std::io::Write for ToLast {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        LAST.lock().unwrap_or_else(PoisonError::into_inner).write(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The last lines of this process's log, oldest first, info and above; a text of a field that was not marked as fit to
+/// show is hidden in them. None before [`Log::start`].
+pub fn last_lines() -> Vec<String> {
+    LAST.lock().unwrap_or_else(PoisonError::into_inner).whole.iter().cloned().collect()
+}
 
 /// Why the app runs without its log.
 #[derive(Debug)]
@@ -92,6 +147,7 @@ impl Log {
                 bytes_max: Some(LOG_SIZE_MAX),
                 ..Keep::default()
             })
+            .echo(Echo::to(Level::Info, ToLast))
             .start()
             .map_err(LogError::Start)?;
         Ok(Self { logging })
@@ -137,4 +193,24 @@ pub fn install_bridges() -> Result<(), LogError> {
         .with(logweaver_tracing::layer_own_filter());
     tracing::subscriber::set_global_default(stack).map_err(|e| LogError::Bridge(e.into()))?;
     logweaver_log::init().map_err(|e| LogError::Bridge(e.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LINE_BYTES_MAX, LINES_MAX, Lines};
+
+    #[test]
+    fn the_last_lines_are_kept_whole_and_cut_at_the_limit() {
+        let mut lines = Lines::default();
+        lines.write(b"one\ntw");
+        lines.write(b"o\n");
+        assert_eq!(lines.whole, ["one", "two"]);
+        lines.write(&vec![b'x'; LINE_BYTES_MAX + 1]);
+        lines.write(b"x\n");
+        assert_eq!(lines.whole.back().map(String::len), Some(LINE_BYTES_MAX));
+        for _ in 0..LINES_MAX {
+            lines.write(b"last\n");
+        }
+        assert_eq!((lines.whole.len(), lines.whole[0].as_str()), (LINES_MAX, "last"));
+    }
 }
