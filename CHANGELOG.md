@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The build badge shows an update's download speed and time left, with Pause and Resume (PLAT-48).
+- The badge's menu says what happens to the newest release, with Download now (PLAT-48).
+- A stopped or broken update download goes on where it was, after a restart too (PLAT-48).
+- `updates.pause`, `resume` and `follow`; `updates.status` tells the newest release, a held one, speed and time left (PLAT-48).
+- `updates.download` starts the newest release's download before its planned time (PLAT-48).
 - Agents work in every open project: a call names its `project`, and the answer says which it was (AI-27).
 - The card of an agent's light lists the projects the agent worked in (AI-30).
 - A question about what all projects share, such as a device's name, is asked once per agent program (AI-3).
@@ -128,6 +133,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A switch to a kept release during an update's download takes effect at once, and no update undoes it (PLAT-48).
 - A save, recording, decoder, script start or wait ends with its project, never going on in the next (AI-27).
 - An agent on another PC reads file names without their folders on this PC (AI-32).
 - Agents rename or pin a device, or set how all projects record an input, only after the person's yes (AI-3).

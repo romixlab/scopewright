@@ -8488,7 +8488,90 @@
       }
     },
     "updates.download": {
-      "description": "Downloads the release a check found and checks its signature, in the background; once it is installed, `restart` runs it.",
+      "description": "Downloads the newest release now and checks its signature, in the background, also before its planned time; goes on with a paused or broken download. It is then installed and `restart` runs it, unless the status `held` an older release: it is then kept, and `switch` installs it.",
+      "effects": [
+        "persist",
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.pause": {
+      "description": "Pauses the download that runs. What arrived is kept, and no download starts until `resume` or `download`, after a restart too.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.resume": {
+      "description": "Goes on with the paused download from where it stopped.",
       "effects": [
         "persist",
         "outbound"
@@ -8530,7 +8613,7 @@
       }
     },
     "updates.switch": {
-      "description": "Installs the kept release `release` again in place of the installed one; `restart` then runs it.",
+      "description": "Installs the kept release `release` in place of the installed one, at once and also during a download; `restart` then runs it. Any but the newest is held: newer releases are downloaded and offered, not installed, until `follow` or a switch to the newest.",
       "effects": [
         "persist"
       ],
@@ -8544,6 +8627,48 @@
             "description": "At most 128 bytes of UTF-8."
           }
         },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.follow": {
+      "description": "Ends the hold of a release switched to: newer releases are installed as they come again, the newest first.",
+      "effects": [
+        "persist",
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
         "required": []
       },
       "result": {
@@ -12551,12 +12676,17 @@
                   "x-quantity": "fixed",
                   "x-unit": "B",
                   "x-storage": "u64"
+                },
+                "line": {
+                  "$ref": "#/$defs/DownloadLine",
+                  "description": "How the rest arrives."
                 }
               },
               "required": [
                 "version",
                 "done",
-                "total"
+                "total",
+                "line"
               ],
               "additionalProperties": false
             }
@@ -12614,6 +12744,46 @@
           ],
           "additionalProperties": false,
           "description": "The last check or download failed; what runs and what is installed stayed as they were."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Paused": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The version of its release. At most 64 bytes of UTF-8."
+                },
+                "done": {
+                  "type": "string",
+                  "description": "How much is kept. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "total": {
+                  "type": "string",
+                  "description": "The size of the download. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "version",
+                "done",
+                "total"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Paused"
+          ],
+          "additionalProperties": false,
+          "description": "A download is paused; `resume` goes on with it."
         },
         {
           "type": "string",
@@ -13485,6 +13655,113 @@
       ],
       "description": "What the file system of a session's data told of its space.",
       "title": "DiskLeft"
+    },
+    "DownloadLine": {
+      "oneOf": [
+        {
+          "const": "Starting",
+          "description": "It is too early to tell a speed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Moving": {
+              "type": "object",
+              "properties": {
+                "speed": {
+                  "type": "string",
+                  "description": "The average over the last seconds. A quantity of Per<Byte, Second>, written as text with its unit: `5 B/s`, in whole B/s (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B/s.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B/s",
+                  "x-storage": "u64"
+                },
+                "left": {
+                  "type": "string",
+                  "description": "The time left at that speed. A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "s",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "speed",
+                "left"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Moving"
+          ],
+          "additionalProperties": false,
+          "description": "Bytes arrive."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Stalled": {
+              "type": "object",
+              "properties": {
+                "quiet": {
+                  "type": "string",
+                  "description": "For how long. A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "s",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "quiet"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Stalled"
+          ],
+          "additionalProperties": false,
+          "description": "The connection is open and nothing arrives."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Retrying": {
+              "type": "object",
+              "properties": {
+                "due_in": {
+                  "type": "string",
+                  "description": "When, from now; 0 once it is due. A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "s",
+                  "x-storage": "u32"
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why the last try failed. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "due_in",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Retrying"
+          ],
+          "additionalProperties": false,
+          "description": "The connection failed; what arrived is kept, and the download goes on by itself."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How the bytes of a download arrive.",
+      "title": "DownloadLine"
     },
     "DraftId": {
       "type": "integer",
@@ -14594,6 +14871,75 @@
       "additionalProperties": false,
       "description": "One entry of a run's facts track: its place among the run's [Entry] records in track order, from 0.",
       "title": "FactRef"
+    },
+    "Fate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Downloads": {
+              "type": "object",
+              "properties": {
+                "due_in": {
+                  "type": "string",
+                  "description": "When, from now; 0 once it is due. A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "s",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "due_in"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Downloads"
+          ],
+          "additionalProperties": false,
+          "description": "It downloads by itself."
+        },
+        {
+          "const": "Waits",
+          "description": "It waits for `download`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ready": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Its id, as `switch` takes it. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Ready"
+          ],
+          "additionalProperties": false,
+          "description": "It is kept and waits for `switch`."
+        },
+        {
+          "const": "FailedTrial",
+          "description": "It failed its trial on this PC and is not downloaded again."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What happens to the newest release.",
+      "title": "Fate"
     },
     "Field": {
       "type": "object",
@@ -17882,6 +18228,27 @@
       "additionalProperties": false,
       "description": "Tracks to make at once, on a run of their own.",
       "title": "NewTracks"
+    },
+    "NewestRelease": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its version. At most 64 bytes of UTF-8."
+        },
+        "fate": {
+          "$ref": "#/$defs/Fate",
+          "description": "What happens to it while the status' `state` does not speak of it."
+        }
+      },
+      "required": [
+        "version",
+        "fate"
+      ],
+      "additionalProperties": false,
+      "description": "The newest release, not installed yet.",
+      "title": "NewestRelease"
     },
     "OlderSide": {
       "oneOf": [
@@ -23776,6 +24143,18 @@
           "description": "No release waits for its download."
         },
         {
+          "const": "NothingToPause",
+          "description": "No download runs that could pause."
+        },
+        {
+          "const": "NothingPaused",
+          "description": "No download is paused."
+        },
+        {
+          "const": "NothingHeld",
+          "description": "No older release is held: newer ones are installed as they come already."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -23846,6 +24225,30 @@
             }
           ],
           "description": "The newest version a check saw."
+        },
+        "newest": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/NewestRelease"
+            }
+          ],
+          "description": "The newest release and what happens to it, while it is newer than the installed one."
+        },
+        "held": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The id of the older release a switch chose, which updates do not replace; `follow` ends that."
         }
       },
       "required": [

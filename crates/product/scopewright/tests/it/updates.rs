@@ -16,14 +16,17 @@ use minisign::{KeyAlgorithm, KeyPair};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_updates_api::{CheckStateOwned, Updates as _, UpdatesError};
+use sw_api::sw_updates_api::{CheckStateOwned, DownloadLineOwned, FateOwned, Updates as _, UpdatesError};
 use sw_fake_device::FakePortwright;
 use sw_settings::UpdatesSettings;
 use ve_basics::{BADGE_HOVER, BuildInfo};
 use ve_release::layout::{Layout, ReleaseInfo, Source};
 use ve_self_update::SelfManaged;
 use ve_theme::topbar::{Brand, Desktop, TopBar, TopBarSettings};
-use ve_update::{CHECK, Channel, DOWNLOAD, RESTART, Relaunch, Release, Releases, Running, SWITCH, Tone, UPDATES, UpdateState, View};
+use ve_update::{
+    CHECK, Channel, DOWNLOAD, Fate, Line, Newest, PAUSE, RESTART, Relaunch, Release, Releases, Running, SWITCH, Tone, UPDATES, UpdateState,
+    View,
+};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use wire_weaver::prelude::MaxLen;
@@ -66,6 +69,8 @@ struct Fake {
     view: Mutex<Arc<View>>,
     checks: AtomicUsize,
     downloads: AtomicUsize,
+    pauses: AtomicUsize,
+    follows: AtomicUsize,
     marks: AtomicUsize,
     switched: Mutex<Vec<String>>,
     settings: Mutex<Vec<UpdatesSettings>>,
@@ -100,6 +105,14 @@ impl Releases for Fake {
 
     fn download(&self) {
         self.downloads.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn pause(&self) {
+        self.pauses.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn follow(&self) {
+        self.follows.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -145,6 +158,8 @@ fn checked(state: UpdateState) -> ve_update::Updates {
         state,
         last_checked_unix: Some(NOW - 60),
         newest_seen: Some("0.4.2".to_owned()),
+        newest: None,
+        held: None,
         check: Ok(()),
         channel: Channel::Stable,
         about: "Checks the stable channel at start and every 24 h; downloads a newer release.".to_owned(),
@@ -286,10 +301,33 @@ fn a_newer_release_downloads_on_a_click() {
 
 #[test]
 fn a_download_shows_how_far() {
-    let downloading = UpdateState::Downloading { version: "0.4.3".to_owned(), done: 9 << 20, total: 24 << 20 };
-    let h = snapshot(managed("c", "c", downloading), "update_badge_downloading");
+    let fake = Fake::new(managed("c", "c", downloading(Line::Moving { bytes_per_s: 25 << 10, left_s: 615 })));
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
+    crate::picture::picture(&mut h, "update_badge_downloading");
     h.get_by_label("Downloading 0.4.3");
-    h.get_by_label("37%");
+    h.get_by_label("37 % · 25 KiB/s · about 15 min left");
+    h.get_by_label(PAUSE).click();
+    h.run_steps(2);
+    assert_eq!(fake.pauses.load(Ordering::Relaxed), 1);
+}
+
+/// 0.4.3 downloads, 9 of 24 MiB arrived.
+fn downloading(line: Line) -> UpdateState {
+    UpdateState::Downloading {
+        version: "0.4.3".to_owned(),
+        done: 9 << 20,
+        total: 24 << 20,
+        line,
+    }
+}
+
+/// `view` with 0.4.3 as the newest release, and what happens to it.
+fn with_newest(mut view: View, fate: Fate) -> View {
+    if let Some(updates) = view.updates.as_mut() {
+        updates.newest = Some(Newest { version: "0.4.3".to_owned(), fate });
+    }
+    view
 }
 
 #[test]
@@ -515,6 +553,95 @@ fn the_updates_commands_act_on_the_bars_source() {
     assert!(matches!(busy, Err(CallError::Unavailable(_))), "a check runs already: {busy:?}");
     let same = block_on(updates.restart(&cx, true));
     assert!(matches!(same, Err(CallError::Api(UpdatesError::NothingNewer))), "{same:?}");
+}
+
+#[test]
+fn without_a_download_the_commands_neither_pause_nor_resume() {
+    let fake = Fake::new(managed("c", "c", UpdateState::Idle));
+    let session = TestSession::new("roman", [1; 16]);
+    let _h = app(&fake, session.clone(), ran_before(None), &Relaunch::new());
+    let (updates, cx) = (session.served().updates(), CallContext::local());
+    let nothing = block_on(updates.pause(&cx));
+    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingToPause))), "{nothing:?}");
+    let nothing = block_on(updates.resume(&cx));
+    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingPaused))), "{nothing:?}");
+    assert_eq!((fake.pauses.load(Ordering::Relaxed), fake.downloads.load(Ordering::Relaxed)), (0, 0));
+}
+
+#[test]
+fn the_commands_download_pause_and_resume() {
+    let fake = Fake::new(managed("c", "c", UpdateState::Idle));
+    let session = TestSession::new("roman", [1; 16]);
+    let _h = app(&fake, session.clone(), ran_before(None), &Relaunch::new());
+    let (updates, cx) = (session.served().updates(), CallContext::local());
+    let status = || block_on(updates.status(&cx)).expect("readable");
+    let downloads = || fake.downloads.load(Ordering::Relaxed);
+
+    // the newest only waits for its time: a download starts now
+    fake.set(with_newest(managed("c", "c", UpdateState::Idle), Fate::DownloadsAt(NOW + 20)));
+    let newest = status().newest.expect("0.4.3 waits");
+    assert_eq!(newest.version.as_str(), "0.4.3");
+    assert_eq!(newest.fate, FateOwned::Downloads { due_in: ww_si::Secs::new(20) });
+    block_on(updates.download(&cx)).expect("before its time");
+    assert_eq!(downloads(), 1);
+
+    fake.set(managed("c", "c", downloading(Line::Moving { bytes_per_s: 25 << 10, left_s: 615 })));
+    let CheckStateOwned::Downloading { line: DownloadLineOwned::Moving { speed, left }, .. } = status().state else {
+        panic!("it moves: {:?}", status().state);
+    };
+    assert_eq!((speed.get(), left.get()), (25 << 10, 615));
+    let runs = block_on(updates.download(&cx));
+    assert!(matches!(runs, Err(CallError::Api(UpdatesError::NothingToDownload))), "it runs: {runs:?}");
+    block_on(updates.pause(&cx)).expect("it runs");
+    assert_eq!(fake.pauses.load(Ordering::Relaxed), 1);
+
+    let paused = UpdateState::Paused { version: "0.4.3".to_owned(), done: 9 << 20, total: 24 << 20 };
+    fake.set(managed("c", "c", paused));
+    assert!(matches!(status().state, CheckStateOwned::Paused { .. }), "{:?}", status().state);
+    block_on(updates.resume(&cx)).expect("it is paused");
+    assert_eq!(downloads(), 2);
+
+    let broke_off = Line::Retrying { at_unix: NOW + 5, reason: "connection reset".to_owned() };
+    fake.set(managed("c", "c", downloading(broke_off)));
+    block_on(updates.download(&cx)).expect("goes on without the wait");
+    assert_eq!(downloads(), 3);
+}
+
+#[test]
+fn a_switch_back_holds_until_the_commands_follow_updates() {
+    let fake = Fake::new(managed("c", "b", UpdateState::Idle));
+    let session = TestSession::new("roman", [1; 16]);
+    let _h = app(&fake, session.clone(), ran_before(None), &Relaunch::new());
+    let (updates, cx) = (session.served().updates(), CallContext::local());
+    let nothing = block_on(updates.follow(&cx));
+    assert!(matches!(nothing, Err(CallError::Api(UpdatesError::NothingHeld))), "{nothing:?}");
+
+    let mut view = with_newest(managed("c", "b", UpdateState::Idle), Fate::Ready("c".to_owned()));
+    if let Some(updates) = view.updates.as_mut() {
+        updates.held = Some("b".to_owned());
+    }
+    fake.set(view);
+    let status = block_on(updates.status(&cx)).expect("readable");
+    assert_eq!(status.held.as_ref().map(|id| id.as_str()), Some("b"));
+    let fate = status.newest.expect("c waits").fate;
+    assert_eq!(fate, FateOwned::Ready { id: MaxLen::new("c".to_owned()).expect("short") });
+    let kept = block_on(updates.download(&cx));
+    assert!(matches!(kept, Err(CallError::Api(UpdatesError::NothingToDownload))), "it is here: {kept:?}");
+    block_on(updates.follow(&cx)).expect("b is held");
+    assert_eq!(fake.follows.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn updates_that_are_off_refuse_a_download_with_the_reason() {
+    let mut view = with_newest(managed("c", "c", UpdateState::Idle), Fate::Waits);
+    if let Some(updates) = view.updates.as_mut() {
+        updates.check = Err("Updates are off.".to_owned());
+    }
+    let (fake, session) = (Fake::new(view), TestSession::new("roman", [1; 16]));
+    let _h = app(&fake, session.clone(), ran_before(None), &Relaunch::new());
+    let off = block_on(session.served().updates().download(&CallContext::local()));
+    assert!(matches!(off, Err(CallError::Unavailable(_))), "{off:?}");
+    assert_eq!(fake.downloads.load(Ordering::Relaxed), 0);
 }
 
 /// A throwaway key pair's public key, as the line of a `minisign.pub` file.

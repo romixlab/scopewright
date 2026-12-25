@@ -1,6 +1,6 @@
 [package]
 name = "sw_updates_api"
-description = "Update commands: the running and kept releases, check, download, switch and restart"
+description = "Update commands: the running and kept releases, check, download, pause, switch, follow and restart"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -24,8 +24,8 @@ local = ["std", "dep:wire_weaver"]
 [dependencies]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
 ww_api = { workspace = true }
-# the size of a release's download
-ww_si = { workspace = true, features = ["information"] }
+# the size and speed of a release's download, and its times
+ww_si = { workspace = true, features = ["information", "time"] }
 
 [lints]
 workspace = true

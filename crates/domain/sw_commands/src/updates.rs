@@ -1,4 +1,5 @@
-//! `updates`: which release of the app runs, the update check, download, switch and restart (PLAT-48).
+//! `updates`: which release of the app runs, the update check, download, pause, switch and restart
+//! (PLAT-48).
 //!
 //! The app does the work through an [Updater] it gives [Commands](crate::Commands::use_updater); without one, as in a
 //! headless session or the web build, every command but `status` is refused, saying why. A restart while a capture
@@ -32,12 +33,26 @@ pub trait Updater: Send + Sync {
     /// When a check cannot run now, saying why.
     fn check(&self) -> UpdatesReply<()>;
 
-    /// Starts the download of the release a check found.
+    /// Starts the download of the newest release, or goes on with a paused or broken one.
     ///
     /// # Errors
     ///
-    /// `NothingToDownload` when no release waits for it.
+    /// `NothingToDownload` when no release waits for it, or why none may be downloaded.
     fn download(&self) -> UpdatesReply<()>;
+
+    /// Pauses the download that runs.
+    ///
+    /// # Errors
+    ///
+    /// `NothingToPause` when none runs.
+    fn pause(&self) -> UpdatesReply<()>;
+
+    /// Goes on with the paused download.
+    ///
+    /// # Errors
+    ///
+    /// `NothingPaused` when none is paused.
+    fn resume(&self) -> UpdatesReply<()>;
 
     /// Installs the kept release `release` in place of the installed one.
     ///
@@ -45,6 +60,13 @@ pub trait Updater: Send + Sync {
     ///
     /// `UnknownRelease`, or why that release cannot be switched to.
     fn switch(&self, release: &str) -> UpdatesReply<()>;
+
+    /// Ends the hold of an older release a switch chose.
+    ///
+    /// # Errors
+    ///
+    /// `NothingHeld` when none is held.
+    fn follow(&self) -> UpdatesReply<()>;
 
     /// Closes the app and starts the installed release.
     ///
@@ -80,6 +102,8 @@ fn no_updater() -> UpdatesStatusOwned {
         state: CheckStateOwned::Idle,
         check_refused: Some(MaxLen::new(NO_UPDATER.to_owned()).expect("the reason fits TEXT_MAX")),
         newest_seen: None,
+        newest: None,
+        held: None,
     }
 }
 
@@ -96,8 +120,20 @@ impl sw_updates_api::Updates for UpdatesArea<'_> {
         self.updater()?.download()
     }
 
+    async fn pause(&self, _cx: &CallContext) -> UpdatesReply<()> {
+        self.updater()?.pause()
+    }
+
+    async fn resume(&self, _cx: &CallContext) -> UpdatesReply<()> {
+        self.updater()?.resume()
+    }
+
     async fn switch(&self, _cx: &CallContext, release: MaxLen<String, RELEASE_ID_MAX>) -> UpdatesReply<()> {
         self.updater()?.switch(&release)
+    }
+
+    async fn follow(&self, _cx: &CallContext) -> UpdatesReply<()> {
+        self.updater()?.follow()
     }
 
     async fn restart(&self, _cx: &CallContext, anyway: bool) -> UpdatesReply<()> {

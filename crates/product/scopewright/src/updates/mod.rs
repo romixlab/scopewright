@@ -1,8 +1,8 @@
 //! The updates in the top bar's build badge and the app's updater (PLAT-48).
 //!
 //! vhrd_egui's `ve_update::UpdateBadge` adds what an [UpdateSource] shows to the badge of the running version: the
-//! channel, a mark and Restart once a newer release is installed, the update check's state beside it, and the
-//! check and the kept releases first in its menu. In the app the
+//! channel, a mark and Restart once a newer release is installed, the update check's state beside it with a
+//! download's speed, time left and Pause, and the check, the newest and the kept releases first in its menu. In the app the
 //! source is `ve_self_update`'s updater ([start]), which does every file and network step on its own thread, so no
 //! network or a hanging server never delays a frame; a build that does not update itself says so in the menu. The
 //! same source answers the `updates` commands, so an agent and the palette do what the badge does.
@@ -69,6 +69,7 @@ impl Updates {
             source: self.source.clone(),
             relaunch: self.relaunch.clone(),
             ctx: ctx.clone(),
+            now_unix: self.now_unix,
         })
     }
 

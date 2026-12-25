@@ -1,6 +1,6 @@
 # sw_updates_api
 
-Update commands: the running and kept releases, check, download, switch and restart.
+Update commands: the running and kept releases, check, download, pause, switch, follow and restart.
 
 Layer `contracts`. One area of the command API, a `#[ww_trait]` that `sw_api`'s `ScopewrightApi` mounts as `updates`.
 Each command carries its effect, takes and returns wire_weaver types only, and answers in bounded size: every list and

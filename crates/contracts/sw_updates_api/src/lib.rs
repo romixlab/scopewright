@@ -1,4 +1,5 @@
-//! Update commands: the running and kept releases, the update check, download, switch and restart (PLAT-48).
+//! Update commands: the running and kept releases, the update check, download, pause, switch and restart
+//! (PLAT-48).
 //!
 //! [UpdatesApi] is the `updates` area of the command API root (`sw_api`). The app does the work with vhrd_egui's
 //! `ve_self_update`: a check runs in the background and [UpdatesApi::status] shows how it went. A build that does not
@@ -6,7 +7,9 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 use ww_api::prelude::*;
-use ww_si::Bytes;
+use ww_si::prefix::One;
+use ww_si::units::BytePerSecond;
+use ww_si::{Bytes, Fixed, Secs};
 
 /// Most kept releases listed.
 pub const RELEASES_MAX: usize = 32;
@@ -18,6 +21,9 @@ pub const VERSION_MAX: usize = 64;
 pub const LABEL_MAX: usize = 160;
 /// Longest note or reason, in bytes.
 pub const TEXT_MAX: usize = 512;
+
+/// How fast a download arrives.
+pub type DownloadSpeed = Fixed<BytePerSecond, One, u64>;
 
 /// Commands that show and change which release of the app runs.
 #[ww_trait(local = "Updates")]
@@ -31,14 +37,30 @@ pub trait UpdatesApi {
     #[effect(outbound)]
     fn check() -> Result<(), UpdatesError>;
 
-    /// Downloads the release a check found and checks its signature, in the background; once it is installed,
-    /// `restart` runs it.
+    /// Downloads the newest release now and checks its signature, in the background, also before its planned time;
+    /// goes on with a paused or broken download. It is then installed and `restart` runs it, unless the status
+    /// `held` an older release: it is then kept, and `switch` installs it.
     #[effect(outbound, persist)]
     fn download() -> Result<(), UpdatesError>;
 
-    /// Installs the kept release `release` again in place of the installed one; `restart` then runs it.
+    /// Pauses the download that runs. What arrived is kept, and no download starts until `resume` or `download`,
+    /// after a restart too.
+    #[effect(persist)]
+    fn pause() -> Result<(), UpdatesError>;
+
+    /// Goes on with the paused download from where it stopped.
+    #[effect(outbound, persist)]
+    fn resume() -> Result<(), UpdatesError>;
+
+    /// Installs the kept release `release` in place of the installed one, at once and also during a download;
+    /// `restart` then runs it. Any but the newest is held: newer releases are downloaded and offered, not
+    /// installed, until `follow` or a switch to the newest.
     #[effect(persist)]
     fn switch(release: MaxLen<&'i str, RELEASE_ID_MAX>) -> Result<(), UpdatesError>;
+
+    /// Ends the hold of a release switched to: newer releases are installed as they come again, the newest first.
+    #[effect(outbound, persist)]
+    fn follow() -> Result<(), UpdatesError>;
 
     /// Closes the app and starts the installed release with the same arguments. While a capture records it is
     /// refused with `Recording`, unless `anyway`: the restart then stops the capture.
@@ -63,6 +85,64 @@ pub struct UpdatesStatus<'i> {
     pub check_refused: Option<MaxLen<&'i str, TEXT_MAX>>,
     /// The newest version a check saw.
     pub newest_seen: Option<MaxLen<&'i str, VERSION_MAX>>,
+    /// The newest release and what happens to it, while it is newer than the installed one.
+    pub newest: Option<NewestRelease<'i>>,
+    /// The id of the older release a switch chose, which updates do not replace; `follow` ends that.
+    pub held: Option<MaxLen<&'i str, RELEASE_ID_MAX>>,
+}
+
+/// The newest release, not installed yet.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct NewestRelease<'i> {
+    /// Its version.
+    pub version: MaxLen<&'i str, VERSION_MAX>,
+    /// What happens to it while the status' `state` does not speak of it.
+    pub fate: Fate<'i>,
+}
+
+/// What happens to the newest release.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
+pub enum Fate<'i> {
+    /// It downloads by itself.
+    Downloads {
+        /// When, from now; 0 once it is due.
+        due_in: Secs<u32>,
+    },
+    /// It waits for `download`.
+    Waits,
+    /// It is kept and waits for `switch`.
+    Ready {
+        /// Its id, as `switch` takes it.
+        id: MaxLen<&'i str, RELEASE_ID_MAX>,
+    },
+    /// It failed its trial on this PC and is not downloaded again.
+    FailedTrial,
+}
+
+/// How the bytes of a download arrive.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
+pub enum DownloadLine<'i> {
+    /// It is too early to tell a speed.
+    Starting,
+    /// Bytes arrive.
+    Moving {
+        /// The average over the last seconds.
+        speed: DownloadSpeed,
+        /// The time left at that speed.
+        left: Secs<u32>,
+    },
+    /// The connection is open and nothing arrives.
+    Stalled {
+        /// For how long.
+        quiet: Secs<u32>,
+    },
+    /// The connection failed; what arrived is kept, and the download goes on by itself.
+    Retrying {
+        /// When, from now; 0 once it is due.
+        due_in: Secs<u32>,
+        /// Why the last try failed.
+        reason: MaxLen<&'i str, TEXT_MAX>,
+    },
 }
 
 /// A release kept on disk.
@@ -106,6 +186,8 @@ pub enum CheckState<'i> {
         done: Bytes<u64>,
         /// The size of the download.
         total: Bytes<u64>,
+        /// How the rest arrives.
+        line: DownloadLine<'i>,
     },
     /// A downloaded release's signature and contents are checked.
     Verifying {
@@ -116,6 +198,15 @@ pub enum CheckState<'i> {
     Failed {
         /// Why.
         reason: MaxLen<&'i str, TEXT_MAX>,
+    },
+    /// A download is paused; `resume` goes on with it.
+    Paused {
+        /// The version of its release.
+        version: MaxLen<&'i str, VERSION_MAX>,
+        /// How much is kept.
+        done: Bytes<u64>,
+        /// The size of the download.
+        total: Bytes<u64>,
     },
 }
 
@@ -136,6 +227,12 @@ pub enum UpdatesError {
     NothingNewer,
     /// No release waits for its download.
     NothingToDownload,
+    /// No download runs that could pause.
+    NothingToPause,
+    /// No download is paused.
+    NothingPaused,
+    /// No older release is held: newer ones are installed as they come already.
+    NothingHeld,
 }
 ww_api::api_error!(UpdatesError);
 
