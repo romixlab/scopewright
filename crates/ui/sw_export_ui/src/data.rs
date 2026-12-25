@@ -1,12 +1,12 @@
 //! The export of data (FILE-15): the format, its settings, the preview, the start, and the job followed to its end.
 
 use crate::asks;
-use crate::layers::{self, Below, Groups};
+use crate::layers::Below;
 use crate::model::{self, Agreed, Loaded, Order, Started, TASK, taken};
 use crate::request::ExportSource;
 use crate::running::{Ended, Running};
 use crate::saving::{Last, file_name, picker, with_extension};
-use crate::settings::{self, Drafts, Given};
+use crate::settings::{self, Given};
 use crate::window::Button;
 use crate::{kinds, preview};
 use egui::{Context, Ui};
@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
 use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportKind, ExportOfferOwned, ExportPreviewOwned, ExportTargetOwned, ExportWhatOwned};
 use sw_api_types::ww_si::{exact_units::Index, units::Channel};
+use sw_module_form::{Drafts, Groups};
 use sw_panels::{Api, Failed, notice as notices};
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::props::{PathField, PropertyRow, hint, notice};
@@ -147,7 +148,7 @@ impl DataPart {
         match button {
             Button::Copy => {
                 self.failed = None;
-                self.copying = self.what(of).ok().map(|what| model::copy_with(api, what, layers::text(&self.own)));
+                self.copying = self.what(of).ok().map(|what| model::copy_with(api, what, sw_module_form::text(&self.own)));
             }
             Button::Keep => self.keep_own(api),
             Button::Export => self.start((ctx, api), of, self.agreed()),
@@ -238,7 +239,7 @@ impl DataPart {
         let order = Order {
             what,
             format: self.format.clone(),
-            settings: layers::text(&self.own),
+            settings: sw_module_form::text(&self.own),
         };
         if self.keeping.is_none() && self.asked.as_ref() != Some(&order) {
             self.asked = Some(order.clone());
@@ -302,7 +303,7 @@ impl DataPart {
         let order = Order {
             what,
             format: self.format.clone(),
-            settings: layers::text(&self.own),
+            settings: sw_module_form::text(&self.own),
         };
         let to = (self.path.clone(), agreed);
         self.stage = Stage::Starting(Some(sw_panels::spawn(api, TASK, move |caller| model::start(caller, order, to))));
@@ -320,7 +321,7 @@ impl DataPart {
     /// Keeps `settings` as the project's.
     fn keep(&mut self, api: &Api, settings: &Groups) {
         self.failed = None;
-        let settings = layers::text(settings);
+        let settings = sw_module_form::text(settings);
         self.keeping = Some(sw_panels::spawn(api, TASK, move |caller| model::keep(caller, settings)));
     }
 

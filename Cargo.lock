@@ -2121,6 +2121,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_curve"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "eventfull_dataset"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
@@ -2129,6 +2137,16 @@ dependencies = [
  "eventfull_time",
  "exact_units",
  "libm",
+]
+
+[[package]]
+name = "eventfull_dataset_blocks"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_table_api",
 ]
 
 [[package]]
@@ -2526,6 +2544,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_program_testkit"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "exact_units",
+ "tempfile",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
+]
+
+[[package]]
 name = "eventfull_pulse"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
@@ -2566,6 +2599,34 @@ dependencies = [
  "ww_self",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_reader_api"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_reader_module"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_reader_api",
+ "eventfull_table_api",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
 ]
 
 [[package]]
@@ -2631,6 +2692,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_step_api"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_step_module"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+]
+
+[[package]]
 name = "eventfull_store"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
@@ -2685,6 +2774,68 @@ dependencies = [
  "shrink_wrap",
  "ww_api",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_table_client"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "wire_weaver",
+ "wire_weaver_client",
+]
+
+[[package]]
+name = "eventfull_table_host"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "exact_units",
+ "wire_weaver",
+]
+
+[[package]]
+name = "eventfull_table_program"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module",
+ "eventfull_module_api",
+ "eventfull_reader_api",
+ "eventfull_reader_module",
+ "eventfull_step_api",
+ "eventfull_step_module",
+ "eventfull_table_api",
+ "shrink_wrap",
+ "wire_weaver",
+ "wire_weaver_server",
+ "ww_client_server",
+]
+
+[[package]]
+name = "eventfull_table_testkit"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#50f7dcf6331050df597404460ca6d8e8f274ca4f"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_program_testkit",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "eventfull_table_client",
+ "eventfull_table_host",
+ "exact_units",
+ "futures-lite",
+ "wire_weaver",
 ]
 
 [[package]]
@@ -7086,12 +7237,20 @@ name = "sw_data"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_dataset",
+ "eventfull_dataset_blocks",
+ "eventfull_module_api",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "eventfull_table_host",
+ "futures-lite",
  "sw_api_types",
  "sw_data",
  "sw_data_api",
  "sw_import_csv",
  "sw_link",
  "sw_process",
+ "wire_weaver",
  "ww_api",
  "ww_self",
  "ww_si",
@@ -7121,6 +7280,7 @@ dependencies = [
  "eventfull_dataset_view",
  "eventfull_image",
  "eventfull_picture",
+ "eventfull_table_api",
  "eventfull_view",
  "futures-lite",
  "inventory",
@@ -7131,8 +7291,11 @@ dependencies = [
  "sw_api",
  "sw_commands",
  "sw_data",
+ "sw_module_form",
  "sw_panels",
+ "sw_programs",
  "sw_session_host",
+ "sw_steps",
  "sw_ui_testkit",
  "typetag",
  "ve_basics",
@@ -7437,6 +7600,7 @@ dependencies = [
  "serde_json",
  "sw_api",
  "sw_api_types",
+ "sw_module_form",
  "sw_panels",
  "sw_tree",
  "sw_tree_ui",
@@ -7709,6 +7873,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_labspec_reader"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_table_program",
+ "sw_readers",
+]
+
+[[package]]
 name = "sw_launch"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -7840,6 +8012,23 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "ww_si",
+]
+
+[[package]]
+name = "sw_module_form"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "serde_json",
+ "sw_steps",
+ "sw_tree",
+ "sw_tree_ui",
+ "ve_theme",
+ "ww_json",
+ "ww_self",
 ]
 
 [[package]]
@@ -8046,6 +8235,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_programs"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_client",
+ "sw_readers",
+ "sw_steps",
+]
+
+[[package]]
 name = "sw_reader"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8063,6 +8264,15 @@ dependencies = [
  "ww_si",
  "ww_snapshots",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_readers"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_reader_module",
+ "sw_import_csv",
+ "sw_import_labspec",
 ]
 
 [[package]]
@@ -8436,6 +8646,19 @@ dependencies = [
  "sw_describe",
  "ww_api",
  "ww_spi",
+]
+
+[[package]]
+name = "sw_steps"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_curve",
+ "eventfull_dataset",
+ "eventfull_step_module",
+ "eventfull_table_testkit",
+ "shrink_wrap",
+ "sw_data",
+ "ww_api",
 ]
 
 [[package]]

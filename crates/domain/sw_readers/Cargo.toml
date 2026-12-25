@@ -1,0 +1,22 @@
+[package]
+name = "sw_readers"
+description = "The readers of files that come with the app: CSV and LabSpec .ngs, each behind the reader contract"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The settings are wire types: their models go into the shape of the module
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+eventfull_reader_module = { workspace = true }
+sw_import_csv = { workspace = true }
+sw_import_labspec = { workspace = true }
+
+[lints]
+workspace = true

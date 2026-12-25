@@ -16,6 +16,8 @@ egui_tabular = { workspace = true }
 # a table or a grid to read, and what it looks like as a plot, a map, a family
 eventfull_dataset = { workspace = true }
 eventfull_dataset_view = { workspace = true }
+# what a person draws in a plot for a step
+eventfull_table_api = { workspace = true, features = ["std"] }
 # the palettes of a map
 eventfull_view = { workspace = true }
 # the picture viewer: PNG and JPEG within bounds
@@ -34,7 +36,11 @@ sw_across = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
+# the settings of a step, the modules in use, the steps of the app
+sw_module_form = { workspace = true }
 sw_panels = { workspace = true }
+sw_programs = { workspace = true }
+sw_steps = { workspace = true }
 # reads of tables and files on threads of their own
 sw_session_host = { workspace = true }
 # the feed of the page's reads and commands

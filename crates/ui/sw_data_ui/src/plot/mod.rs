@@ -4,6 +4,7 @@
 //! so a zoom moves what is there at once and the points between come when they are read.
 
 mod convert;
+mod drawn;
 mod edit;
 mod hands;
 mod menu;
@@ -16,6 +17,7 @@ mod words;
 mod zoom;
 
 pub use convert::{plot_from_kept, plot_to_keep};
+pub use drawn::Drawn;
 pub use pointed::{point_at_row, pointed_row};
 
 use crate::limits;

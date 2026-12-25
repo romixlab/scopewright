@@ -1,0 +1,27 @@
+[package]
+name = "sw_programs"
+description = "The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# what a module of any contract says about itself
+eventfull_module_api = { workspace = true, features = ["std"] }
+# the contracts whose modules are listed, and the app's own of each
+eventfull_reader_api = { workspace = true, features = ["local"] }
+eventfull_step_api = { workspace = true, features = ["local"] }
+sw_readers = { workspace = true }
+sw_steps = { workspace = true }
+
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# a program of steps or readers as a module
+eventfull_table_client = { workspace = true }
+
+[lints]
+workspace = true

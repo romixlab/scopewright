@@ -1,0 +1,30 @@
+[package]
+name = "sw_steps"
+description = "The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The settings are wire types: their models go into the shape of the module
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+# the mathematics of the steps
+eventfull_curve = { workspace = true }
+eventfull_step_module = { workspace = true }
+# the settings groups as wire types
+shrink_wrap = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+eventfull_dataset = { workspace = true }
+eventfull_table_testkit = { workspace = true }
+sw_data = { workspace = true }
+
+[lints]
+workspace = true

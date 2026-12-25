@@ -113,6 +113,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-38 Agent panel on the left rail](features/ai/AI-38-agent-panel.md): The left rail's Agent icon opens a short panel that starts an agent in a tile.
 - ✅ [AI-39 Commands not built are marked](features/ai/AI-39-commands-not-built.md): A command of the contract this build refuses is marked in list and in the first line of describe, with what works today.
 - ✅ [AI-40 Commands told in short](features/ai/AI-40-describe-in-short.md): Describe tells commands in short, several at once and each shared type once, the whole schema on request; an error says what it means.
+- 🚧 [AI-41 Agents and modules](features/ai/AI-41-agents-and-modules.md): An agent lists readers and steps and runs those in use. It can never allow a module.
 
 ## Devices (`DEV`)
 
@@ -343,6 +344,12 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
 - 📋 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo takes back work on data and can step over changes of settings, which it leaves as they are.
 - 🚧 [DATA-13 Spectra of LabSpec](features/data/DATA-13-labspec-spectra.md): An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. Nothing opens it yet.
+- 🚧 [DATA-14 Modules in one list](features/data/DATA-14-modules-one-list.md): Module programs of every contract stand in one list, and one dialog of the app allows them.
+- 🚧 [DATA-15 Readers of files](features/data/DATA-15-readers-of-files.md): A file is taken in by the reader that knows it, one of the app or a module, after a look at what it holds.
+- 🚧 [DATA-16 Steps on curves](features/data/DATA-16-steps-on-curves.md): Spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands as steps on a table.
+- 🚧 [DATA-17 View of a step](features/data/DATA-17-view-of-a-step.md): A step is tried on a table, with input, what it takes away, result and rest in one plot, following a slider.
+- 🚧 [DATA-18 Bands and regions in a plot](features/data/DATA-18-bands-and-regions.md): Places, regions and bands are drawn on the axis across of a plot, moved and removed.
+- 🚧 [DATA-19 Form of a module's settings](features/data/DATA-19-form-of-a-module.md): The settings of any module are a form made from the model it gives, for exports, readers and steps alike.
 
 ## Network (`NET`)
 

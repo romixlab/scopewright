@@ -103,6 +103,19 @@ eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-fe
 eventfull_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # tables and grids without time: what the Data page reads, plots, compares and checks (DATA-1)
 eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# Steps on tables and readers of files (DATA-15, DATA-16): the contracts, the kits of the app's own, the app's side, and
+# the programs of others
+eventfull_curve = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_dataset_blocks = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_step_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_step_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_table_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_table_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_table_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_table_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_table_testkit = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_dataset_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # pictures kept in a project, decoded within bounds, pure Rust
 eventfull_image = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -177,6 +190,7 @@ ww_tape_bundle = { git = "https://github.com/vhrdtech/ww_tools", default-feature
 # The project file's writer lock: a project another process writes opens read-only (PLAT-8)
 ww_tape_fs = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 ww_version = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
+shrink_wrap = { git = "https://github.com/romixlab/shrink_wrap", default-features = false }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # User-only sockets: the MCP host, and the hub of the tests
@@ -336,6 +350,7 @@ sw_gpio_ui = { path = "crates/ui/sw_gpio_ui" }
 sw_i2c = { path = "crates/domain/sw_i2c" }
 sw_i2c_ui = { path = "crates/ui/sw_i2c_ui" }
 sw_import_csv = { path = "crates/domain/sw_import_csv" }
+sw_import_labspec = { path = "crates/domain/sw_import_labspec" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
@@ -381,6 +396,10 @@ sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_export_programs = { path = "crates/domain/sw_export_programs" }
+sw_programs = { path = "crates/domain/sw_programs" }
+sw_readers = { path = "crates/domain/sw_readers" }
+sw_steps = { path = "crates/domain/sw_steps" }
+sw_module_form = { path = "crates/ui/sw_module_form" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

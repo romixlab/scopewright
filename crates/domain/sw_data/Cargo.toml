@@ -16,6 +16,14 @@ test-support = []
 [dependencies]
 # the columns and rows an import makes
 eventfull_dataset = { workspace = true }
+# steps on tables: their contract, the app's side of it, and tables as it sends them
+eventfull_dataset_blocks = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_reader_api = { workspace = true, features = ["local"] }
+eventfull_step_api = { workspace = true, features = ["local"] }
+eventfull_table_api = { workspace = true, features = ["std"] }
+eventfull_table_host = { workspace = true }
+futures-lite = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # the choices, the preview and the errors of an import
 sw_data_api = { workspace = true, features = ["std"] }
@@ -23,6 +31,7 @@ sw_import_csv = { workspace = true }
 # the frames between the app and the process of an import
 sw_link = { workspace = true }
 sw_process = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 # the messages in these frames
 ww_api = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }

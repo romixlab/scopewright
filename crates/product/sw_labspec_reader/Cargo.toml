@@ -1,0 +1,17 @@
+[package]
+name = "sw_labspec_reader"
+description = "The reader of LabSpec files as a module program: the same reader the app has, in a process of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_table_program = { workspace = true }
+sw_readers = { workspace = true }
+
+[lints]
+workspace = true

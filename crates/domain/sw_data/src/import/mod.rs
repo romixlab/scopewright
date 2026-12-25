@@ -22,6 +22,7 @@ mod job;
 mod lane;
 mod look;
 pub mod message;
+mod opened;
 mod sink;
 mod talk;
 
@@ -29,6 +30,7 @@ pub use desk::serve;
 pub use error::ImportError;
 pub use importer::{Importer, preview};
 pub use job::{Import, Imported, Progress, Step};
+pub use opened::{FIRST_ROWS_MAX, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
 pub use sink::{SinkError, TableSink};
 pub use sw_import_csv::Report;
 

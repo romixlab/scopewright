@@ -2,24 +2,19 @@
 //! The rows come from the models of the modules. One the format does not use is off, with the reason; one it refuses says
 //! why in its row.
 
-mod forms;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use forms::{GroupForm, kept};
+pub(crate) use sw_module_form::GroupForm;
 
-use crate::layers::{Below, Groups, get, set};
-use egui::{Id, Response, RichText, Ui};
+use crate::layers::Below;
+use egui::{Id, Ui};
 use eventfull_module_api::{is_own_group, misleads};
-use forms::{Fields, InForce, Layer, Row, joined};
-use std::collections::BTreeMap;
 use sw_api::sw_session_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
-use sw_tree::Field;
-use sw_tree_ui::ValueEditor;
+use sw_module_form::{Drafts, Fields, Groups, Layer, Row, about, edit, get, named, set};
 use ve_theme::icons::ph;
 use ve_theme::props::{PropertyRow, hint, notice};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
-use ww_self::ValueOwned;
 
 /// Most characters shown of a name that a project's file gives.
 const NAME_SHOWN_MAX: usize = 128;
@@ -27,16 +22,6 @@ const NAME_SHOWN_MAX: usize = 128;
 const NAMES_WIDTH_MAX: f32 = 200.0;
 /// Least room for a value beside its name, in points: its editor, its layer and the reset. With less it goes under the name.
 const VALUE_WIDTH_MIN: f32 = 280.0;
-
-/// What a person writes into the fields: it stays as written while it is no value, or reads as another text.
-pub(crate) type Drafts = BTreeMap<(String, Vec<String>), Draft>;
-
-/// A field as a person left it.
-pub(crate) struct Draft {
-    field: Field,
-    /// The value in force then. Once another one is, the draft is over.
-    value: ValueOwned,
-}
 
 /// What the rows are drawn from.
 #[derive(Clone, Copy)]
@@ -194,45 +179,18 @@ impl Form<'_> {
         }
     }
 
-    /// The value of `row` in force; without `own`, the one under this export's.
-    fn in_force(&self, (group, fields): (&GroupForm, &Fields), row: &Row, own: Option<&Groups>) -> Option<InForce> {
+    /// The editor of `row`, the layer that gives its value, and the way back. Why what is written is not taken.
+    fn value(&mut self, ui: &mut Ui, (group, fields): (&GroupForm, &Fields), row: &Row) -> Result<(), String> {
         let below = self.given.below;
-        let mut layers = vec![
+        let below = [
             (Layer::Module, &below.module),
             (Layer::Program, &below.program),
             (Layer::Project, &self.project),
         ];
-        layers.extend(own.map(|own| (Layer::Export, own)));
-        fields.in_force(&group.id, row, &layers)
-    }
-
-    /// The editor of `row`, the layer that gives its value, and the way back. Why what is written is not taken.
-    fn value(&mut self, ui: &mut Ui, (group, fields): (&GroupForm, &Fields), row: &Row) -> Result<(), String> {
-        let model = &fields.model;
-        let now = self.in_force((group, fields), row, Some(&*self.own));
-        let mut now = now.ok_or("No layer gives a value the module reads")?;
-        let key = (group.id.clone(), row.path.clone());
-        let mut field = match self.drafts.remove(&key).filter(|draft| draft.value == now.value) {
-            Some(draft) => draft.field,
-            None => Field::of_value(&now.value, &row.ty, model).map_err(|error| error.to_string())?,
-        };
-        let before = field.clone();
         let id = Id::new(("sw_export_ui.setting", &group.id, &row.path));
-        ValueEditor::new(model, id, &row.name).about(&row.about).plain().show(ui, &mut field);
-        let read = field.value(model);
-        let said = match &read {
-            Ok(value) if field != before => {
-                let said = self.take((group, fields), row, value);
-                // as it reads back, so that the text stays as written
-                now = self.in_force((group, fields), row, Some(&*self.own)).unwrap_or(now);
-                said
-            }
-            // one that was not taken says why until it changes
-            Ok(value) if *value != now.value => fields.json(row, value).map(drop),
-            Ok(_) => Ok(()),
-            Err(_) => Err(String::new()),
-        };
-        let said = said.map_err(|why| {
+        let edited = edit(ui, id, (group, fields, row), (&mut *self.own, &mut *self.drafts), &below);
+        let edited = edited.ok_or("No layer gives a value the module reads")??;
+        let said = edited.taken.map_err(|why| {
             let what = "This is no value: the export takes the last one that was";
             if why.is_empty() {
                 what.to_owned()
@@ -240,21 +198,8 @@ impl Form<'_> {
                 format!("{what}. {why}")
             }
         });
-        self.drafts.insert(key, Draft { field, value: now.value });
-        self.layer(ui, (group, row), (now.from, said.is_err()));
+        self.layer(ui, (group, row), (edited.from, said.is_err()));
         said
-    }
-
-    /// Sets `row` to `value` for this export, or to nothing where the layers below give that value.
-    fn take(&mut self, (group, fields): (&GroupForm, &Fields), row: &Row, value: &ValueOwned) -> Result<(), String> {
-        let under = self.in_force((group, fields), row, None);
-        let json = if under.is_some_and(|under| under.value == *value) {
-            None
-        } else {
-            Some(fields.json(row, value)?)
-        };
-        set(self.own, (&group.id, &row.path), json);
-        Ok(())
     }
 
     /// The layer in force of `row`, and the button that goes back to the one below; `wrong`: what is written is no value.
@@ -317,20 +262,17 @@ const fn layer_words(from: Layer) -> (&'static str, &'static str) {
     }
 }
 
-/// Draws the name of `row`, with `about` on hover.
-fn named(ui: &mut Ui, row: &Row, about: &str) -> Response {
-    let tokens = ui.tokens();
-    let name = RichText::new(row.name.as_str()).font(tokens.type_scale.caption.font_id());
-    let name = ui.label(name.color(tokens.colors.text_muted));
-    Tip::new(row.name.as_str()).text(about).show(name)
-}
-
-/// What the tooltip of `row` says: what it is for, its unit, its range and the value of the module.
-fn about(fields: &Fields, row: &Row, module: Option<&InForce>) -> String {
-    let default = module.and_then(|module| Field::of_value(&module.value, &row.ty, &fields.model).ok());
-    let default = default.map(|field| field.brief(&fields.model)).unwrap_or_default();
-    let facts = [("Unit", &row.hint.unit), ("Range", &row.hint.range), ("Default", &default)];
-    let facts = facts.into_iter().filter(|(_, value)| !value.is_empty());
-    let facts: Vec<String> = facts.map(|(what, value)| format!("{what}: {value}")).collect();
-    joined([row.about.clone(), facts.join("\n")])
+/// The settings of a project once it keeps those of an export: `own` goes over `below`'s field by field. The settings
+/// of modules that are not here stay as they are; a field a module no longer has goes when its group changes.
+pub(crate) fn kept(own: &Groups, below: &Below, forms: &[GroupForm]) -> Groups {
+    let mut project = below.project.clone();
+    for form in forms.iter().filter(|form| own.contains_key(&form.id)) {
+        for path in form.paths() {
+            if let Some(value) = get(own, (&form.id, path)) {
+                set(&mut project, (&form.id, path), Some(value.clone()));
+            }
+        }
+        form.drop_unknown(&mut project);
+    }
+    project
 }

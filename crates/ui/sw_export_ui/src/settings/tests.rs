@@ -1,7 +1,6 @@
 //! The rows of a module the app has never seen, drawn from the model its settings group gives.
 
 use super::*;
-use crate::layers::text;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -10,6 +9,7 @@ use serde_json::{Value, json};
 use sw_api::sw_session_api::ExportShown;
 use sw_api::sw_session_api::ExportUnfitOwned;
 use sw_api_types::ww_si::Count;
+use sw_module_form::text;
 use wire_weaver::shrink_wrap::UNib32;
 use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, FieldOwned, FieldsOwned, ItemStructOwned, Length, TypeLocationOwned, TypeOwned};
