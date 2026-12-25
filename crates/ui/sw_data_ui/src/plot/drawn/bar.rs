@@ -37,24 +37,27 @@ fn offered(ui: &mut Ui, button: Button<'_>, name: &str, off: Option<String>, doe
     Tip::new(name).text(does).off_because(off).show(button).clicked()
 }
 
-/// The numbers `field` takes, where `other` is that of the other end of a region.
+/// The numbers `field` takes, where `other` is that of the other end of a region. A width that is none is refused
+/// later: it does not become the least one there is.
 fn limits(field: Field, other: Option<f64>) -> RangeInclusive<f64> {
     match (field, other) {
         (Field::From, Some(to)) => f64::MIN..=to,
         (Field::To, Some(from)) => from..=f64::MAX,
-        (Field::Width, _) => f64::MIN_POSITIVE..=f64::MAX,
         _ => f64::MIN..=f64::MAX,
     }
 }
 
 impl Drawing {
-    /// The row over the plot: the acts, the list of all, and the numbers of the chosen one.
+    /// The rows over the plot: the acts, then the list of all and the numbers of the chosen one.
     pub(super) fn bar(&mut self, ui: &mut Ui) {
         self.escape(ui);
         ui.horizontal_wrapped(|ui| {
             for act in [Act::Add, Act::Remove, Act::RemoveAll, Act::Undo, Act::Redo] {
                 self.offer(ui, act);
             }
+        });
+        // in a row of its own: a number that gets longer does not move the plot
+        ui.horizontal_wrapped(|ui| {
             self.list(ui);
             for &field in self.kind().fields() {
                 self.field(ui, field);
@@ -253,13 +256,19 @@ impl Drawing {
         let is_dragged = response.dragged();
         let does = "Drag it, or click it and type a number. Enter takes it, Escape leaves it as it was.";
         Tip::new(name.as_str()).text(does).off_because(off).show(response);
+        self.take_number(field, now.filter(|now| *now != value).map(|_| value), is_dragged);
+    }
+
+    /// Takes what `field` changed the chosen one to, if it did. A drag of the field is one step.
+    fn take_number(&mut self, field: Field, changed: Option<f64>, is_dragged: bool) {
         let is_held = matches!(self.hold(), Some(Hold::Field(held)) if held == field);
-        if is_dragged && !is_held && now != Some(value) {
+        if is_dragged && !is_held && changed.is_some() {
             self.begin(Hold::Field(field));
         }
-        let changed = chosen.filter(|_| now.is_some_and(|now| now != value));
-        if let Some((at, item)) = changed.and_then(|(at, item)| Some((at, item.with(field, value)?))) {
-            self.put(at, item);
+        if let (Some(value), Some((at, item))) = (changed, self.chosen_item()) {
+            if let Some(item) = item.with(field, value) {
+                self.put(at, item);
+            }
         }
         if is_held && !is_dragged {
             self.end();

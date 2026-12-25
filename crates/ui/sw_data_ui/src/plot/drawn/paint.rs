@@ -94,13 +94,14 @@ fn lines(painter: &Painter, area: Rect, shade: &Shade, is_chosen: bool, tokens: 
 /// That the height of a band is found by itself: a dashed line under the handles, with words where it is chosen.
 fn by_itself(painter: &Painter, area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) {
     let y = area.top() + RAIL + KNOB;
-    let ends = [pos2(area.left() + shade.left, y), pos2(area.left() + shade.right, y)];
+    let from = pos2(area.left() + shade.left, y);
+    let ends = [from, pos2(area.left() + shade.right, y)];
     let stroke = Stroke::new(tokens.stroke.thin, tokens.colors.text_muted);
     painter.extend(Shape::dashed_line(&ends, stroke, DASH.0, DASH.1));
     if is_chosen {
         let font = tokens.type_scale.small.font_id();
-        let from = ends[0] + vec2(tokens.space.xs, tokens.space.xs);
-        painter.text(from, Align2::LEFT_TOP, "height found by itself", font, tokens.colors.text_muted);
+        let below = from + vec2(tokens.space.xs, tokens.space.xs);
+        painter.text(below, Align2::LEFT_TOP, "height found by itself", font, tokens.colors.text_muted);
     }
 }
 

@@ -296,7 +296,8 @@ impl Drawing {
         let Some(Hold::Pointer(held)) = self.hold() else {
             return;
         };
-        if held.axes != axes {
+        let along = |axes: &Axes| if held.part == Part::Height { axes.up } else { axes.across };
+        if along(&held.axes) != along(&axes) {
             if let (Some(item), Some(gesture)) = (self.value.item(held.at), &mut self.gesture) {
                 gesture.by = Hold::Pointer(Held { item, from: to, axes, ..held });
             }

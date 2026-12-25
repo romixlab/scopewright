@@ -192,9 +192,15 @@ impl Drawn {
         let is_there = at < self.len();
         if is_there {
             match self {
-                Self::Places(drawn) => drop(drawn.places.remove(at)),
-                Self::Regions(drawn) => drop(drawn.regions.remove(at)),
-                Self::Bands(drawn) => drop(drawn.bands.remove(at)),
+                Self::Places(drawn) => {
+                    drawn.places.remove(at);
+                }
+                Self::Regions(drawn) => {
+                    drawn.regions.remove(at);
+                }
+                Self::Bands(drawn) => {
+                    drawn.bands.remove(at);
+                }
             }
         }
         is_there
