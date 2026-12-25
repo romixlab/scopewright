@@ -8,7 +8,9 @@
 
 mod agent_panel;
 pub mod app;
+mod areas;
 mod arrange;
+mod context;
 mod decoders;
 mod drawing;
 mod edit;
@@ -58,6 +60,7 @@ pub fn build_info() -> ve_basics::BuildInfo {
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;
 use sw_adc as _;
+use sw_areas_ui as _;
 use sw_can_ui as _;
 use sw_decode_dbc as _;
 use sw_decode_ui as _;
@@ -69,7 +72,10 @@ use sw_log_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;
 use sw_regmap_ui as _;
-use sw_script_ui as _;
+use sw_report as _;
 use sw_timeline_ui as _;
 use sw_tree_ui as _;
 use sw_uart_ui as _;
+// the window of a bug report (PLAT-80)
+use ve_report as _;
+use ve_report_ui as _;

@@ -1,13 +1,13 @@
 //! The space left on the disk a session's data goes to (REC-1), asked of the file system on a thread that may wait.
 
-use crate::calls::cut;
-use crate::lock::locked;
 use crate::project::NO_FILES;
 use crate::state::Session;
 use std::io::{Error as IoError, ErrorKind};
 use std::path::{Path, PathBuf};
 use sw_api_types::SessionTime;
 use sw_session_api::{DISK_WHY_MAX, DiskLeftOwned, SessionError};
+use sw_session_host::calls::cut;
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Byte;
@@ -15,7 +15,7 @@ use ww_si::{Count, Nanos};
 
 type Reply<T> = Result<T, CallError<SessionError>>;
 
-/// The name of the question to the file system, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of the question to the file system, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const DISK_TASK: &str = "sw-disk-left";
 
 /// How long an answer stands before the file system is asked again.
@@ -36,7 +36,7 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
         return Ok(known);
     }
     let asked = folder.clone();
-    let answer = crate::host::blocking(&*session.tasks, DISK_TASK, move || available(&asked)).await?;
+    let answer = sw_session_host::host::blocking(&*session.tasks, DISK_TASK, move || available(&asked)).await?;
     let left = told(answer);
     *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
     Ok(left)

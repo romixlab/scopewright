@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/record/mod.rs
   - crates/domain/sw_capture/src/record/mod.rs
   - crates/domain/sw_capture/src/stamp.rs
-  - crates/domain/sw_commands/src/read
+  - crates/domain/sw_track_reads/src
   - crates/domain/sw_reader/src/read.rs
   - crates/domain/sw_reader/src/signal.rs
 related: [PLAT-2]
@@ -26,4 +26,4 @@ related: [PLAT-2]
   standard `Clock`; every other item stands at its arrival (`sw_clock`, `sw_capture/src/stamp.rs`).
 - Done: `capture` reads the tracks of the session's tapes and the lanes of their acts: the list, a summary, pages of
   items with a filter, one item, the item in effect at a time, a measurement and the growth of a recording
-  (`sw_commands/src/read/`, on `sw_reader/src/read.rs`, `value.rs`, `signal.rs`).
+  (`sw_track_reads/src/`, on `sw_reader/src/read.rs`, `value.rs`, `signal.rs`).

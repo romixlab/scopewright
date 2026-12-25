@@ -9,9 +9,6 @@
 //! comparison. A follower takes what the compared sessions add.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
-use crate::calls::{connection, invalid, wrong_state};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::lock::locked;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::opening;
 use crate::process::Process;
@@ -36,6 +33,9 @@ use sw_session_api::{
     AlignmentOwned, COMPARE_EXTENSION, COMPARED_MAX, ChangeKind, CompareError, ComparedProjectOwned, ComparisonOwned, SESSION_NAME_MAX,
     SessionError, ViewLayoutOwned,
 };
+use sw_session_host::calls::{connection, invalid, wrong_state};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -243,7 +243,7 @@ pub(crate) fn compared(process: &Process, session: &Session) -> Reply<Comparison
         let file = attached_path(&captures, project);
         let stem = file.as_deref().and_then(Path::file_stem).map(|stem| stem.to_string_lossy().into_owned());
         let name = named.or(stem).unwrap_or_default();
-        let name = MaxLen::new(crate::calls::cut(&name, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX");
+        let name = MaxLen::new(sw_session_host::calls::cut(&name, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX");
         let start = start.map(|at| SessionTime::new(Nanos::new(at.0)));
         listed.push(ComparedProjectOwned { project, name, session: open.map(|open| open.id), start });
     }

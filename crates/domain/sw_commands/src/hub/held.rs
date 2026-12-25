@@ -3,9 +3,8 @@
 //! the recording that waits goes on with it, under the same role and onto the same tracks.
 
 use super::Bench;
-use crate::lock::locked;
 use crate::process::Process;
-use crate::sources::{samples, source_ref};
+use crate::sources::samples;
 use core::pin::Pin;
 use core::task::{Context, Poll};
 use futures_channel::mpsc;
@@ -14,6 +13,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_devices::{Found, HubPort, ReadingsError, SOUND_KEY_PREFIX, SessionNow};
 use sw_session_api::WhenBack;
+use sw_session_host::lock::locked;
+use sw_session_host::recorders::source_ref;
 
 /// Longest reason in a mark, in bytes: it shares a mark's 128 bytes of arguments with the role.
 const WHY_HEAD_MAX: usize = 80;

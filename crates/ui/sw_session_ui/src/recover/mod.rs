@@ -105,12 +105,12 @@ impl Recoverer {
     /// One project: its name, size and age, Open and Discard.
     fn row(&mut self, ui: &mut Ui, found: &UntitledInfoOwned, busy: bool) {
         let path = found.path.0.as_str().to_owned();
-        let name = path.rsplit(['/', '\\']).next().unwrap_or(path.as_str()).to_owned();
+        let name = sw_panels::shown_name(path.rsplit(['/', '\\']).next().unwrap_or(path.as_str()));
         let size = bytes_text(found.bytes.get());
         let age = age_text(found.age);
         ui.horizontal(|ui| {
             let shown = ui.label(format!("{name} · {size} · {age} old"));
-            Tip::new(name.as_str()).text(path.as_str()).show(shown);
+            Tip::new(name.as_str()).text(sw_panels::shown(&path)).show(shown);
             let why = busy.then(|| "A command of the session still runs".to_owned());
             let open = ActionButton::new("Open", "Open this session back, as it was")
                 .primary()

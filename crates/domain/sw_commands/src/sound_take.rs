@@ -20,7 +20,6 @@ mod names;
 mod onto;
 mod resume;
 
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
@@ -41,6 +40,7 @@ use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, Recorded, RunKind};
 use sw_session_api::{TakeLayoutOwned, TakeSpread};
+use sw_session_host::lock::locked;
 use sw_sound::TakeName;
 use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use wire_weaver::call::Error;
@@ -424,7 +424,7 @@ pub(crate) fn recorded(session: &Session) -> Vec<SourceRefOwned> {
 
 /// The one source of the sound card's input under `role`.
 fn sound_source(role: &str) -> SourceRefOwned {
-    crate::sources::source_ref(role, &crate::sources::samples())
+    sw_session_host::recorders::source_ref(role, &crate::sources::samples())
 }
 
 /// Stops `takes`, each with its role: all are asked first, so they end together, then each is waited for.

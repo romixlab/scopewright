@@ -113,6 +113,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
+| [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
@@ -141,12 +142,14 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
 | [`sw_script`](crates/domain/sw_script) | domain | Scripts without their language: the table of commands a script names, the rules of the check, the runs with their limits and output, and the host a script calls |
+| [`sw_script_process`](crates/domain/sw_script_process) | domain | A process per run of a script: the app's side, which starts it and trusts nothing it says, and the side of the process, which runs any language |
 | [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses and decoders; the only crate that knows the language |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
-| [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills |
+| [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |
 | [`sw_spi`](crates/domain/sw_spi) | domain | SPI buses: the frames a monitor saw, told as text |
+| [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |

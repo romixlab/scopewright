@@ -242,6 +242,8 @@ pub enum SpillWhy {
     Opened,
     /// A comparison attached its project (PLAT-32).
     Compared,
+    /// A span to save as a tape of its own did not fit its RAM limit (SCR-1).
+    Copied,
 }
 
 /// How much data a session holds, and where (PLAT-8).
@@ -628,6 +630,9 @@ pub enum ChangeKind {
     /// A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list`
     /// again.
     Sessions,
+    /// A script was made, changed or removed, or a run of one started or ended (SCR-1): read `scripts.list` and
+    /// `scripts.runs` again.
+    Scripts,
 }
 
 /// What a user item says.

@@ -25,7 +25,8 @@ pub(crate) fn keep_layout(session: &Session, layout: Option<&Layout>) {
 /// seal. Without a recording their runs close at `now`, so the next act opens a new bench run; a recording goes on.
 pub(crate) fn stored(tapes: &mut Tapes, now: SessionTime, recipes: &Recipes) -> Result<Captures, CallError<SessionError>> {
     if tapes.recording().is_none() {
-        tapes.close_runs(now).map_err(project::tape_error)?;
+        // a script goes on filling its tracks over a save (SCR-1)
+        tapes.close_unfilled_runs(now).map_err(project::tape_error)?;
     }
     tapes.store().map_err(project::tape_error)?;
     recipes.store(tapes.captures()).map_err(project::tape_error)?;

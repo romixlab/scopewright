@@ -6,7 +6,7 @@
 //! that ends. The channels of one run are read by one job, whatever their number.
 
 use crate::analysis::{self, Entry, Kind, On, Stepped, Window, start_all};
-use crate::offer::{OPERATORS, Offer};
+use crate::offer::{OPERATORS, Offer, remove};
 use crate::work::{Host, Reply, UNREAD, bounded, settings_refused};
 use eventfull_core::ClockSpan;
 use eventfull_series_op::{Error as OpError, InputError};
@@ -382,14 +382,8 @@ fn not_split(store: &Store, track: TrackId, (input, known): (&Series, &[Operator
 
 /// An operator lane's own entry beside Compute: Remove.
 pub(crate) fn settings_entries() -> Vec<Offer> {
-    vec![Offer {
-        id: REMOVE.to_owned(),
-        label: "Remove track".to_owned(),
-        hover: "Takes this track off the timeline and out of the project. The lane it was made from stays as it is.".to_owned(),
-        off: None,
-        menu: Vec::new(),
-        checked: None,
-    }]
+    const HOVER: &str = "Takes this track off the timeline and out of the project. The lane it was made from stays as it is.";
+    vec![remove(REMOVE, ("Remove track", HOVER))]
 }
 
 #[cfg(test)]

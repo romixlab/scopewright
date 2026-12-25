@@ -34,6 +34,8 @@ sw_export_ui = { workspace = true }
 # the agents a stretch or a lane is handed to (AI-29)
 sw_agent = { workspace = true }
 sw_commands = { workspace = true }
+# what a drawing offers, and the tools of the window (PLAT-79)
+sw_areas_ui = { workspace = true }
 # the start page's demo loop and its store (PLAT-56)
 sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
@@ -54,6 +56,9 @@ ww_api = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 
 # sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }
@@ -90,6 +95,7 @@ ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 ww_tape = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

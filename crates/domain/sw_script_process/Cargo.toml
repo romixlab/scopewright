@@ -1,0 +1,31 @@
+[package]
+name = "sw_script_process"
+description = "A process per run of a script: the app's side, which starts it and trusts nothing it says, and the side of the process, which runs any language"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# on the web the crate is empty: a page has no processes
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+# the messages of a script's process, and the decoder engine in it
+sw_link = { workspace = true }
+sw_process = { workspace = true }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_quantity = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+sw_script = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

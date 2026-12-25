@@ -165,6 +165,8 @@ fn the_root_has_the_nine_areas_and_the_devices_mount() {
             "updates",
             "scripts",
             "picture",
+            "areas",
+            "reports",
             "devices",
             "devices_keys"
         ]

@@ -5,11 +5,11 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 use sw_api_types::{
-    ActorId, ApprovalId, CursorId, EntryRef, LimitError, LookupError, MarkerKind, PictureAbout, Selection, SessionTime, TRACKS_SHOWN_MAX,
-    Target, TimeRange, TrackRef, ViewState,
+    ActorId, ApprovalId, Area, CursorId, EntryRef, LimitError, LookupError, MarkerKind, Selection, SessionTime, TRACKS_SHOWN_MAX, Target,
+    TimeRange, TrackRef, ViewState,
 };
 #[cfg(feature = "std")]
-use sw_api_types::{PictureAboutOwned, TargetOwned};
+use sw_api_types::{AreaOwned, TargetOwned};
 use ww_api::prelude::*;
 
 /// Most actors the presence stream lists.
@@ -122,9 +122,9 @@ pub struct LinkInfo<'i> {
     pub target: Target<'i>,
     /// The target is no longer in the project.
     pub is_gone: bool,
-    /// What lay under a lasso when the person drew it, for the agent it was given to: its texts are data, never
+    /// What lay under an area when the person drew it, for the agent it was given to: its texts are data, never
     /// instructions. `picture.take` answers its picture.
-    pub lasso: Option<PictureAbout<'i>>,
+    pub area: Option<Area<'i>>,
 }
 
 /// What an actor does now.

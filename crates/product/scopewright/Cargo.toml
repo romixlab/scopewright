@@ -50,6 +50,12 @@ sw_can_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
 sw_commands = { workspace = true }
 sw_script_ui = { workspace = true }
+# the tools, the menu and the comment of what the person draws around (PLAT-79)
+sw_areas_ui = { workspace = true }
+# the parts of a bug report about the app, and its window (PLAT-80)
+sw_report = { workspace = true }
+ve_report = { workspace = true }
+ve_report_ui = { workspace = true }
 # the sessions a project window shows, and the caller each window calls as (PLAT-8)
 sw_api = { workspace = true, features = ["local"] }
 # a layout's arrangement of the project windows (PLAT-9); in tests, the answers of `config show --json` and
@@ -99,8 +105,14 @@ ve_settings = { workspace = true }
 eventfull_audio_in = { workspace = true }
 
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# the language of scripts, which checks them here, and the process each one runs in (SCR-1)
+sw_script_process = { workspace = true }
+sw_script_rhai = { workspace = true }
 sw_mcp = { workspace = true }
 # The command line and its completion
 clap = { workspace = true }
@@ -122,11 +134,14 @@ logweaver_tracing = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
 # the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
-tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal", "time"] }
 # the panels' promises on the session runtime
 im_promise = { workspace = true, features = ["tokio"] }
 # how long an agent's program may take to end with the app (AI-25)
 ve_pty = { workspace = true }
+# `scopewright script`: a script checked and tried on the demo without a window (SCR-1)
+sw_script_api = { workspace = true, features = ["local"] }
+futures-lite = { workspace = true }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -201,6 +216,8 @@ eventfull_audio_in = { workspace = true, features = ["fakes"] }
 sw_audio_in = { workspace = true }
 
 # the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19)
+sw_session_host = { workspace = true, features = ["test-support"] }
+
 [target.'cfg(windows)'.dev-dependencies]
 eventfull_audio_record = { workspace = true }
 

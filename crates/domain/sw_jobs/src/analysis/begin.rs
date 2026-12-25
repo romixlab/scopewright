@@ -1,5 +1,6 @@
 //! Results of one kind over one run, begun together as one job: a part of each lane named, all or none.
 
+use super::added::Added;
 use super::run::{Job, Part, spawn};
 use super::{Entry, Kind, Producer, Results, Window, close, failed, keep, nonce_of, retire, room, span, store_now};
 use crate::jobs::{Ended, Stop};
@@ -30,7 +31,8 @@ pub(crate) struct Begun {
 ///
 /// # Errors
 ///
-/// [span::uncovered] for a span that covers none of `input`'s run; what `begin` answers; the limit of results or jobs.
+/// [span::uncovered] for a span that covers none of `input`'s run; what `begin` answers; the limit of results or jobs;
+/// unavailable once scripts and agents added what they may, for one of them.
 pub(crate) fn start_all<H: Host, S: PartialEq + Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
@@ -43,7 +45,7 @@ pub(crate) fn start_all<H: Host, S: PartialEq + Send + 'static, P: Producer>(
     let mut entries = Vec::with_capacity(on.len());
     let mut parts = Vec::with_capacity(on.len());
     for on in on {
-        match one(kind, (&**session, &captures), (input, on), &begin) {
+        match one(kind, (&**session, &captures, actor), (input, on), &begin) {
             Ok((entry, part)) => {
                 entries.push(entry);
                 parts.push(part);
@@ -86,13 +88,14 @@ pub(crate) fn start_all<H: Host, S: PartialEq + Send + 'static, P: Producer>(
 /// Begins the producer of one lane over `input`: its entry, of no job yet, and its part of the job.
 fn one<H: Host, S: PartialEq, P: Producer>(
     kind: &Kind<S>,
-    (session, captures): (&H, &Captures),
+    (session, captures, actor): (&H, &Captures, ActorId),
     (input, on): (TrackRef, On<S>),
     begin: impl Fn(&Captures, RunOptions, Window, &On<S>) -> Reply<(P, TrackId)>,
 ) -> Reply<(Entry<S>, Part<P>)> {
     let window = span::window(session, captures, input, on.1).ok_or_else(span::uncovered)?;
     let nonce = nonce_of(session, captures, input)?;
     let storage = keep::storage(kind, session, captures, input);
+    let added = Added::begun(session, actor).map_err(|full| Error::unavailable(full.to_string()))?;
     let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
     let (mut producer, track) = begin(captures, options, window, &on)?;
     let (lane, span, settings) = on;
@@ -119,7 +122,16 @@ fn one<H: Host, S: PartialEq, P: Producer>(
         refused: false,
     };
     let whole = span.is_none().then_some(window.range);
-    Ok((entry, Part { producer, stop, whole, until: window.read.map(TickSpan::end) }))
+    Ok((
+        entry,
+        Part {
+            producer,
+            stop,
+            whole,
+            until: window.read.map(TickSpan::end),
+            added,
+        },
+    ))
 }
 
 /// Whether a result over `input` on `lane` is to take the place of one with the same settings, over whichever span, which

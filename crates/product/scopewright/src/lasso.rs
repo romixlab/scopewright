@@ -27,7 +27,7 @@ const KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::CTRL.plus(Modifie
 const NOT_GIVEN: &str = "The lasso was not given";
 
 /// Most outlines on the windows: past it the oldest go. As many lassos are kept.
-const MARKS_MAX: usize = sw_commands::LASSOS_MAX;
+const MARKS_MAX: usize = sw_api::sw_areas_api::AREAS_MAX;
 
 /// Most frames of the app a tile brought to the front may take to be drawn before the keyboard stays where it is.
 const KEYS_FRAMES_MAX: Count<units::Frame, u8> = Count::new(30);
@@ -156,7 +156,7 @@ pub(crate) fn follow(ctx: &Context) {
     };
     let seats = commands.agents().seats();
     let is_over = |&(session, link, tile): &(SessionId, LinkId, TileId)| {
-        !commands.keeps_lasso(session, link) || !seats.iter().any(|seat| seat.tile == tile)
+        !commands.keeps_area(session, link) || !seats.iter().any(|seat| seat.tile == tile)
     };
     let over: Vec<_> = links.into_iter().filter(is_over).collect();
     if !over.is_empty() {
@@ -311,7 +311,7 @@ fn draw(ctx: &Context, commands: &Commands, mark: &Mark) -> bool {
     });
     let is_dropped = shown.is_some_and(|shown| shown.inner);
     if is_dropped {
-        commands.drop_lasso(session, mark.link);
+        commands.drop_area(session, mark.link);
     }
     is_dropped
 }

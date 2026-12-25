@@ -8,10 +8,9 @@ use futures_lite::StreamExt;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{CursorId, MarkerKind, SessionTime};
-use sw_session_api::{ChangeKind, History as _, Project as _, Session as _, Threads as _};
+use sw_session_api::{History as _, Project as _, Session as _, Threads as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
-use wire_weaver::stream::Positioned;
 use ww_si::Nanos;
 
 /// The longest a reader waits for the writer's change: the store's follower wakes on the file's change, or polls.
@@ -68,17 +67,19 @@ async fn a_read_only_session_hears_what_the_writer_adds() {
         .await
         .expect("put");
     writer.served.session().project().save(&cx).await.expect("saved");
-    let gap = async {
-        while let Some(item) = changes.next().await {
-            if let Positioned::Item { value, .. } = item.expect("a change") {
-                if value.what == ChangeKind::Gap {
-                    return;
-                }
+    // the writer opens the run of its markers before it puts one there, and the reader hears of both
+    let session = reader.served.session();
+    let threads = session.threads();
+    let marker = async {
+        while let Some(change) = changes.next().await {
+            change.expect("a change");
+            let items = threads.user_items(&cx, None, 10).await.expect("readable").items;
+            if !items.is_empty() {
+                return items.len();
             }
         }
         panic!("the feed ended");
     };
-    tokio::time::timeout(FOLLOW_MAX, gap).await.expect("the reader hears of the marker");
-    let items = reader.served.session().threads().user_items(&cx, None, 10).await.expect("readable");
-    assert_eq!(items.items.len(), 1, "the writer's marker reads");
+    let count = tokio::time::timeout(FOLLOW_MAX, marker).await.expect("the reader hears of the marker");
+    assert_eq!(count, 1, "the writer's marker reads");
 }

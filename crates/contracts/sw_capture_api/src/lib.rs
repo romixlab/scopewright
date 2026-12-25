@@ -4,7 +4,8 @@
 //! answers in at most [READ_REPLY_MAX] bytes of JSON; no command returns a whole track.
 //!
 //! An item lies in a time range when it starts in it, whatever the read: `summary`, `items` and `measure` count the
-//! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them.
+//! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them;
+//! a wait takes as many as it has time for, and says how far it got.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod ask;
@@ -578,6 +579,13 @@ pub enum CaptureError {
     OutOfOrder,
     /// A value does not fit its track: another kind, or a unit that does not convert to the track's.
     WrongValue,
+    /// The span takes {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to.
+    NoRoom {
+        /// About how many bytes the span takes.
+        bytes: Count<Byte, u64>,
+        /// Most bytes the session holds in RAM.
+        memory_max: Count<Byte, u64>,
+    },
 }
 ww_api::api_error!(CaptureError);
 

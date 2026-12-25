@@ -10,7 +10,7 @@ use egui_kittest::kittest::Queryable as _;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::{Actors, Settings};
-use sw_commands::Clock as _;
+use sw_session_host::Clock as _;
 
 /// How far the session's clock moves between two looks at the panel: past the fresh window's 10 s in a few looks.
 const LOOK_NS: i64 = 4_000_000_000;

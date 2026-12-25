@@ -127,7 +127,7 @@ pub struct TrackSeen<'i> {
     pub rect: PictureRect,
     /// The values at the lower and the upper edge of the area, in the track's unit.
     pub scale: Option<ValueRange>,
-    /// The items under a lasso, the first along time, at most [PICTURE_ITEMS_MAX].
+    /// The items under a drawn area, the first along time, at most [PICTURE_ITEMS_MAX].
     pub items: MaxLen<RefVec<'i, ItemSeen<'i>>, PICTURE_ITEMS_MAX>,
     /// How many more there are.
     pub items_left_out: Count<Item, u32>,
@@ -144,7 +144,7 @@ pub struct ValueRange {
     pub high: f64,
 }
 
-/// An item under a lasso, or several drawn as one.
+/// An item under a drawn area, or several drawn as one.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ItemSeen<'i> {
     /// The first of them; `None` in a lane that shows several runs, where the glyph does not say which.
@@ -171,7 +171,3 @@ pub struct ValuesSeen<'i> {
     /// The value it ends with, likewise.
     pub last: f64,
 }
-
-/// A lasso, as the app numbers them from 1.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
-pub struct LassoId(pub u32);

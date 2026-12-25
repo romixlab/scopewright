@@ -1,9 +1,11 @@
 //! A program: it runs once, calls commands, and ends with its `on_end`.
 
+use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::meter::Meter;
 use crate::node::{self, Reach};
 use crate::value::span;
+use crate::waits;
 use rhai::grain::{Program, SharedProgram, Vm};
 use rhai::{CallFnOptions, Dynamic, Engine, FnPtr, INT, NativeCallContext, Scope};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,11 +23,13 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let mut engine = engine(limits);
     let looking = host.clone();
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |steps| looking.step(steps)));
+    bytes::register(&mut engine, &meter);
+    let (_, program) = compile(&engine, text)?;
     let reach = Reach::new(host.clone(), meter.clone());
-    node::register(&mut engine, &reach);
+    node::register(&mut engine, &reach, text);
+    waits::register(&mut engine, &reach);
     let at_end = AtEnd::default();
     register(&mut engine, &reach, &at_end);
-    let (_, program) = compile(&engine, text)?;
     let program = program.into_shared();
     let mut vm = Vm::new(&engine);
     let ran = vm.eval_with_callbacks(&mut Scope::new(), &program);
@@ -36,7 +40,11 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
         meter.go_on();
         call_end(&mut vm, &program, &given).map_err(|error| fault(error, &meter))
     });
-    // the first error is the one that matters; one of `on_end` alone is told
+    // the first error is the one that matters; that of an `on_end` after it is told in the output, as what the script
+    // switched on may still be on
+    if let (Err(_), Err(ended)) = (&ran, &ended) {
+        host.print(&format!("`on_end` failed: {ended}"));
+    }
     ran.and(ended)
 }
 

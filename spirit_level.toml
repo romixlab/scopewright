@@ -185,7 +185,23 @@ level = "deny"
 # table of `stands` in sw_commands/src/session/readings.rs, b12e14fa's sw_audio_in_ui/tests/it/set_up.rs (the answer on
 # the knob taken back), c61e2469's every_channel_is_recorded (sw_devices/src/sound/format.rs) and f6360056's
 # the_highest_peak_counts_until_its_window_is_over (sw_record_ui/src/verdict.rs)
-after = "6fe0545cdadf652920d2d0dc2f771f2f455bef2a"
+# twenty fixes of the script wave (pushed) add no test of their own:
+# - compile errors, which each build shows: 03f59779, 21e8a9a0, 28ccc890, 84bb69bd, 8d1470a0, e67dbbe7 and fcf5ddc0
+#   (wasm32)
+# - 4c047699 changes no behaviour; its message is held by sw_script_rhai/tests/it/checks.rs
+# - 3896c6da's code went with 0f3d46ed, which gives each script its own process
+# - tests of sw_commands: 05e1977b without_a_language_scripts_are_listed_and_not_run (tests/it/scripts.rs), 55c3bf28
+#   while_its_input_records_a_script_runs_at_most_once_a_second (tests/it/scripted.rs),
+#   92dbe3e64c0c5899fa42329551fdbbc7088cab65 a_text_that_no_longer_compiles_leaves_the_old_items
+#   (tests/it/script_decoders.rs), ab666f3b a_demo_holds_no_more_memory_than_one_session_of_the_callers
+#   (src/script_demo.rs), be745d67 what_a_script_never_did_is_new_also_after_a_restart (tests/it/script_ends.rs)
+# - f3242397 added its assertions to an older test (sw_script/src/table/tests.rs)
+# - tests added after them in cd04562d: 1eec0125 script_cli.rs of scopewright, which runs without Cargo's folder;
+#   4bb9c728 a_long_list_counts_the_bytes_of_its_parts (sw_script_rhai/src/value.rs); 54879520
+#   each_track_of_a_script_says_why_its_job_failed (sw_jobs/src/why.rs); 80dcd764
+#   a_new_version_of_the_project_with_the_same_scripts_is_no_change (sw_script/src/store.rs); d9b557a2
+#   a_path_the_mock_does_not_serve_is_refused_with_its_cause (sw_demo_dongle/tests/it/main.rs)
+after = "fcf5ddc07c1c797be82dcdb4c8fc6ed8f2f06902"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]
@@ -289,6 +305,10 @@ reason = "pushed history is never rewritten: 30cc5bdb7c40 and edc8ca17f692 on ne
 
 [lints.commit-mixed-move]
 level = "deny"
+# pushed history is never rewritten: four commits of the script wave move a file and edit it. 00ef6715 cuts the tests
+# out of bytes.rs, 9cdaff16 cuts `Changed` out of view.rs, 142d3fae makes `Capture::add_copy` `CopyWriter::new`, and
+# 0f3d46ed rewrites the walk of sizes.rs. The merge daf515be is the first commit with all four behind it
+after = "daf515be5e730f0db33f7c5cfd3aebe94ec4c388"
 reason = "repo: raised from the tier level for a workspace without a backlog"
 
 [lints.rustfmt-unformatted]

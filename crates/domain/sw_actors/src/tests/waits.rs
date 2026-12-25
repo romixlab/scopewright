@@ -110,3 +110,14 @@ fn the_persons_own_script_waits_for_no_refusal_but_can_be_silenced() {
     actors.silence(Connection::LOCAL, script).expect("silenced");
     assert!(!held(&actors.rule(&cycle(SCRIPT), at(3))));
 }
+
+#[test]
+fn resume_on_a_script_lets_its_agent_ask_again() {
+    let actors = bench();
+    let script = actors.join_script(SCRIPT, AGENT, ("one", Trust::Asks), at(1)).expect("it joins");
+    actors.silence(Connection::LOCAL, script).expect("silenced");
+    assert!(!held(&actors.rule(&cycle(AGENT), at(2))), "the silence holds for the agent");
+    actors.resume(Connection::LOCAL, script).expect("the person lets it");
+    assert!(held(&actors.rule(&cycle(AGENT), at(3))), "the agent asks again");
+    assert!(held(&actors.rule(&cycle(SCRIPT), at(3))), "so does its script");
+}

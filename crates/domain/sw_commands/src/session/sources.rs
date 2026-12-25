@@ -2,15 +2,14 @@
 
 mod attached;
 mod decoding;
+mod scripted;
 
 use self::attached::Asked;
 pub(crate) use self::attached::Decoders;
 use super::{Reply, SessionArea};
-use crate::host::blocking;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, source_ref, streaming};
-use crate::unbuilt::refused_unbuilt;
+use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
@@ -18,6 +17,8 @@ use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
     SourceInfoOwned, TakeLayoutOwned,
 };
+use sw_session_host::host::blocking;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -130,12 +131,11 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             params,
             live: live.collect(),
         };
-        attached::attach(&self.area.process.decoders, &self.area.session(cx), (actor, asked)).await
+        attached::attach(self.area.process, &self.area.session(cx), (actor, asked)).await
     }
 
-    async fn decoder_rate(&self, _cx: &CallContext, _attachment: AttachmentId) -> Reply<DecodeRate> {
-        // TODO(DEC-6): the counts of the attachment's task
-        refused_unbuilt!("session.sources.decoder_rate", None)
+    async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
+        attached::rate(&self.area.process.decoders, &self.area.session(cx), attachment).await
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {

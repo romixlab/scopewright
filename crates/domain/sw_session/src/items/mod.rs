@@ -199,16 +199,6 @@ impl Tapes {
         Ok(())
     }
 
-    /// Whether the project holds a comment or a marker.
-    pub fn has_items(&self) -> bool {
-        self.captures()
-            .store()
-            .project()
-            .user_items()
-            .iter()
-            .any(|(item, _)| Note::of(&item.payload).is_some())
-    }
-
     /// Puts `note` on `targets` as a new item.
     fn put(&mut self, by: Editor<'_>, targets: &[TargetOwned], note: &Note) -> Result<Placed, ItemError> {
         let payload = note.payload()?;
@@ -237,6 +227,11 @@ impl Tapes {
         }
         Ok(entry)
     }
+}
+
+/// Whether `payload` is a comment or a marker.
+pub(crate) fn is_note(payload: &TypedItemOwned) -> bool {
+    Note::of(payload).is_some()
 }
 
 /// The comment or marker `id` of the project, and what it says.

@@ -20,7 +20,10 @@ mod tabs;
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_session as _;
 
-pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, MEMORY, QuitAnswer, SAVE, SAVE_AS, SPILLED, STORAGE, actions};
+pub use keep::{
+    ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, MEMORY, QuitAnswer, RunningScripts, SAVE, SAVE_AS, SPILLED, STORAGE,
+    actions,
+};
 pub use notice::Notice;
 #[cfg(not(target_arch = "wasm32"))]
 pub use open::Dialog;

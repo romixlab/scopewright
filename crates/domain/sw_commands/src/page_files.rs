@@ -12,14 +12,12 @@
 //!
 //! The results of the analyses are not in the file: their recipes are, and an open computes them again.
 
-use crate::calls::{connection, invalid, wrong_state};
-use crate::lock::locked;
 use crate::process::Process;
 use crate::project::{self, EXTENSION};
 use crate::session::UNTITLED;
 use crate::state::Session;
 use crate::storing::{keep_layout, stored};
-use crate::{calls, layouts, memory, opening, suggest};
+use crate::{layouts, memory, opening, suggest};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -30,6 +28,9 @@ use sw_jobs::recipes::Recipes;
 use sw_layouts::Layout;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, FileOpened, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionError};
+use sw_session_host::calls;
+use sw_session_host::calls::{connection, invalid, wrong_state};
+use sw_session_host::lock::locked;
 use sw_settings::MemoryFull;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};

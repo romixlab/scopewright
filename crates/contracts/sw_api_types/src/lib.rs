@@ -8,6 +8,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod actors;
+mod area;
 mod errors;
 mod ids;
 mod picture;
@@ -16,6 +17,7 @@ mod time;
 mod view;
 
 pub use actors::*;
+pub use area::*;
 pub use errors::*;
 /// The crate of the shared ids: a local trait's generated code names them by this path.
 pub use eventfull_core;

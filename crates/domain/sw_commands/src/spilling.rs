@@ -6,7 +6,6 @@
 //! time; another waits for it to end. A save waits for the spill that runs, and a spill does not start while a save
 //! runs. A project closed during a spill drops the file it spilled to.
 
-use crate::lock::locked;
 use crate::project::{self, NO_FILES};
 use crate::state::Session;
 use core::future::poll_fn;
@@ -17,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use sw_api_types::LimitError;
 use sw_capture::Captures;
 use sw_session_api::{ChangeKind, JOBS_MAX, SessionError, SpillNote, SpillWhy};
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Count;
 

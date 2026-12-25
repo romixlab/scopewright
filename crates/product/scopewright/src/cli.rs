@@ -13,6 +13,7 @@ const EXAMPLES: &str = "Examples:
   claude mcp add scopewright -- scopewright mcp        let Claude Code use the running app
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
+  scopewright script test bench.rhai                   try a script on the demo dongle, without a window
   scopewright --data /tmp/try                          a window with a data folder of its own
   scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
@@ -39,6 +40,19 @@ Examples:
   scopewright config show --origin         every setting and where it came from
   scopewright config show mcp --json       the MCP settings as JSON
   scopewright check                        refuse what a file has wrong";
+
+/// What `scopewright script --help` says after its options.
+const SCRIPT_HELP: &str = "FILE is a script's text; - reads standard input. What the script prints goes to standard
+output, everything else to standard error. With --json, standard output has one object
+per event.
+
+Exit codes: 0 done, 1 the script failed, 2 wrong usage or an error the check found,
+130 stopped with Ctrl-C. The first Ctrl-C lets on_end run, the second ends at once.
+
+Examples:
+  scopewright script check bench.rhai              its errors, and the commands it will call
+  scopewright script test bench.rhai --time 30s    run it on the demo dongle, 30 s at most
+  scopewright script test - --json < bench.rhai    from standard input, one object per event";
 
 /// What `scopewright self --help` says after its options.
 const SELF_HELP: &str = "An install keeps several releases side by side and starts the current one. The
@@ -99,12 +113,86 @@ pub enum Command {
                             scopewright --config bench.toml check            with bench.toml as the project file"
     )]
     Check,
+    /// Check a script, or try it on the demo dongle without a window
+    #[command(after_help = SCRIPT_HELP)]
+    Script {
+        #[command(subcommand)]
+        command: Script,
+    },
     /// Install this release, list the kept releases, switch between them, uninstall
     #[command(name = "self", after_help = SELF_HELP)]
     SelfManage {
         #[command(subcommand)]
         command: SelfCommand,
     },
+}
+
+/// What `script` does.
+#[derive(Debug, PartialEq, Eq, Subcommand)]
+pub enum Script {
+    /// Print what is wrong in a script as FILE:LINE:COLUMN: message, and the commands it will call
+    #[command(after_help = "Examples:\n  scopewright script check bench.rhai                  a program\n  \
+                            scopewright script check pmbus.rhai --use decoder    a decoder")]
+    Check {
+        /// The script; - reads standard input
+        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// What the script is for
+        #[arg(long = "use", value_enum, default_value_t, value_name = "USE")]
+        used_as: ScriptUsed,
+        /// Print one JSON object per finding and command
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a script against the demo dongle, pw0, in a session of its own: no real device, no file
+    #[command(after_help = "Examples:\n  scopewright script test bench.rhai               until it ends\n  \
+                            scopewright script test bench.rhai --time 30s    30 s at most; that is no failure")]
+    Test {
+        /// The script; - reads standard input
+        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// What the script is for; only a program runs so far
+        #[arg(long = "use", value_enum, default_value_t, value_name = "USE")]
+        used_as: ScriptUsed,
+        /// The recording an analysis or a decoder runs on; not there yet
+        #[arg(long, value_name = "FILE.csv", value_hint = ValueHint::FilePath)]
+        input: Option<PathBuf>,
+        /// Stop it after TIME, such as 500ms, 30s, 5min or 2h; its on_end still runs
+        #[arg(long, value_name = "TIME", value_parser = crate::script_cli::time)]
+        time: Option<exact_units::Millis<u64>>,
+        /// Print one JSON object per event
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a script in the open window; not there yet, `test` runs it on the demo dongle
+    #[command(after_help = "Examples:\n  scopewright script run bench.rhai")]
+    Run {
+        /// The script; - reads standard input
+        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+    },
+}
+
+/// What a script is for, as `--use` takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+pub enum ScriptUsed {
+    /// It drives devices and the session
+    #[default]
+    Program,
+    /// It makes tracks from tracks
+    Analysis,
+    /// It decodes the bytes of a bus
+    Decoder,
+}
+
+impl From<ScriptUsed> for sw_script_api::ScriptUse {
+    fn from(used_as: ScriptUsed) -> Self {
+        match used_as {
+            ScriptUsed::Program => Self::Program,
+            ScriptUsed::Analysis => Self::Analysis,
+            ScriptUsed::Decoder => Self::Decoder,
+        }
+    }
 }
 
 /// What `self` does.
@@ -331,6 +419,7 @@ mod tests {
             "session.memory_max",
             "session.memory_full",
             "session.memory_warn",
+            "session.added_max",
             "session.open_max",
             "session.untitled_keep_days",
             "session.fold_from",
@@ -358,6 +447,8 @@ mod tests {
             "analysis.heat_map.added",
             "analysis.operator.save",
             "analysis.operator.added",
+            "analysis.script.save",
+            "analysis.script.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
@@ -402,6 +493,7 @@ mod tests {
             "analysis.filter",
             "analysis.heat_map",
             "analysis.operator",
+            "analysis.script",
             "updates",
             "start",
             "timeline",

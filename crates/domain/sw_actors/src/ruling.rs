@@ -171,7 +171,8 @@ impl Actors {
             }
             let effects = policy::counted_for(actor.kind, call.effects);
             let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
-            if (actor.stopped || script.as_ref().is_some_and(|script| script.stopped)) && effects != Effects::READ {
+            let is_stopped = script.as_ref().map_or(actor.stopped, |script| script.stopped);
+            if is_stopped && effects != Effects::READ {
                 return refuse(Refusal::Stopped);
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);

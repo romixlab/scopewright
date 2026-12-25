@@ -248,6 +248,7 @@ pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
         SpillWhy::Asked => Text::format(format_args!("asked by session.project.spill")),
         SpillWhy::Opened => Text::format(format_args!("a file opened into it")),
         SpillWhy::Compared => Text::format(format_args!("a comparison attached it")),
+        SpillWhy::Copied => Text::format(format_args!("a span saved from it did not fit its RAM")),
         SpillWhy::Unknown(_) => Text::format(format_args!("a reason this build does not name")),
     };
     logweaver_marks::info!(
@@ -322,15 +323,6 @@ pub(crate) fn no_clock(role: &str, error: &sw_devices::ClockError) {
     );
 }
 
-/// A track could not be read because of `error`.
-pub(crate) fn not_read(error: &sw_capture::eventfull_store::StoreError) {
-    logweaver_marks::warn!(
-        name: "capture.not_read",
-        "a track could not be read: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
 /// A recording did not start because of `error`; its causes follow it.
 pub(crate) fn not_recorded(error: &TapeError) {
     let cause = core::error::Error::source(error).map_or_else(String::new, ToString::to_string);
@@ -365,20 +357,12 @@ pub(crate) fn decodes_in_app(why: &str) {
     );
 }
 
-/// The API of a device in a run does not hold together because of `error`: its items are told as bytes.
-pub(crate) fn api_not_read(error: &sw_devices::StreamsError) {
-    logweaver_marks::warn!(
-        name: "capture.api_not_read",
-        "the API of a recorded device does not hold together: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
+/// A script of a project that closes, or of the app as it quits, did not end within its time.
+pub(crate) fn scripts_late() {
+    logweaver_marks::warn!(name: "script.late", "a script did not end in time, its project goes without it");
 }
 
-/// The API a run carries does not decode because of `error`: the items it describes are told as bytes.
-pub(crate) fn bundle_not_read(error: &wire_weaver::shrink_wrap::Error) {
-    logweaver_marks::warn!(
-        name: "capture.bundle_not_read",
-        "an API a run carries does not decode: {error}",
-        error: str = Text::format(format_args!("{error:?}")).as_str()
-    );
+/// The project of a script closed, and what it switched on at `path` stays on.
+pub(crate) fn stays_on(path: &str) {
+    logweaver_marks::warn!(name: "script.stays_on", "a script left it on: {path}", path: str = head(path, PATH_HEAD_MAX));
 }

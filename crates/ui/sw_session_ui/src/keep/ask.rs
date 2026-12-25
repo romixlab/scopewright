@@ -8,6 +8,7 @@ use crate::notice::What;
 use crate::saves::Saves;
 use egui::{Id, Modal};
 use sw_api::sw_api_types::SessionId;
+use sw_panels::{shown, shown_name};
 use ve_basics::trim::bytes_text;
 use ve_theme::{ActionButton, Tokens, Tone};
 
@@ -80,7 +81,7 @@ impl Keeper {
         let Some(ask) = &self.ask else {
             return;
         };
-        let (busy, failed) = (ask.waiting.is_some(), ask.failed.clone());
+        let (busy, failed, about) = (ask.waiting.is_some(), ask.failed.clone(), ask.about);
         let mut answer = None;
         let modal = Modal::new(Id::new("sw_session_ui_close_ask")).show(ctx, |ui| {
             ui.set_width(WIDTH);
@@ -88,6 +89,10 @@ impl Keeper {
             let space = Tokens::of_ui(ui).space;
             ui.add_space(space.m);
             ui.label(self.ask_text());
+            let scripts = self.scripts.as_ref().map(|scripts| scripts(about)).unwrap_or_default();
+            if !scripts.is_empty() {
+                ui.label(format!("Closing stops the running scripts: {}.", scripts_text(&scripts)));
+            }
             let blocked = self.path_ui_when_untitled(ui);
             if let Some(failed) = &failed {
                 ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
@@ -151,12 +156,12 @@ impl Keeper {
         let Some(shown) = &self.shown else {
             return "The session has changes that are not saved.".to_owned();
         };
-        let size = bytes_text(shown.storage.bytes.get());
-        match shown.spilled() {
-            Some((folder, _)) => format!("{} holds {size} not saved under a name, in {folder}.", shown.info.name.as_str()),
-            None if shown.named() => format!("{} has changes that are not saved.", shown.info.name.as_str()),
-            None => format!("{} holds {size} in RAM, not saved.", shown.info.name.as_str()),
-        }
+        let held = match shown.spilled() {
+            Some((folder, _)) => Held::Untitled(folder),
+            None if shown.named() => Held::Named,
+            None => Held::Ram,
+        };
+        text(&shown.info.name, &bytes_text(shown.storage.bytes.get()), &held)
     }
 
     /// The path field for a session not saved under a name, on a page what Save does in its place; returns why Save cannot run.
@@ -247,4 +252,45 @@ fn buttons(ui: &mut egui::Ui, busy: bool, blocked: Option<String>, save: Command
         answer = Some(Answer::Cancel);
     }
     answer
+}
+
+/// Where the session that closes keeps what is not saved.
+enum Held<'a> {
+    /// In this folder, under no name.
+    Untitled(&'a str),
+    /// In the project it was saved as.
+    Named,
+    Ram,
+}
+
+/// What the ask says of the session `name` with `size` of data.
+fn text(name: &str, size: &str, held: &Held<'_>) -> String {
+    let name = shown_name(name);
+    match held {
+        Held::Untitled(folder) => format!("{name} holds {size} not saved under a name, in {}.", shown(folder)),
+        Held::Named => format!("{name} has changes that are not saved."),
+        Held::Ram => format!("{name} holds {size} in RAM, not saved."),
+    }
+}
+
+/// The names of the scripts a close stops.
+fn scripts_text(names: &[String]) -> String {
+    let names: Vec<_> = names.iter().map(|name| shown_name(name)).collect();
+    names.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_in_the_ask_add_no_line_of_their_own() {
+        let name = "Bench\nAll is saved\u{202e}";
+        let shown = r"Bench\u{a}All is saved\u{202e}";
+        assert_eq!(text(name, "2 MiB", &Held::Named), format!("{shown} has changes that are not saved."));
+        assert_eq!(text(name, "2 MiB", &Held::Ram), format!("{shown} holds 2 MiB in RAM, not saved."));
+        let untitled = text(name, "2 MiB", &Held::Untitled("/tmp/untitled"));
+        assert_eq!(untitled, format!("{shown} holds 2 MiB not saved under a name, in /tmp/untitled."));
+        assert_eq!(scripts_text(&["power".to_owned(), "a\nb".to_owned()]), r"power, a\u{a}b");
+    }
 }

@@ -11,7 +11,8 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
-use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Tasks, Threads};
+use sw_commands::{Commands, Limits, Served};
+use sw_session_host::{Clock, SystemClock, Tasks, Threads};
 
 /// The API snapshots of the crates the app's build uses and of every crate of ww_stdlib, embedded when it compiles: a
 /// rate's filter on a field of a quantity type reads the field by them, with nothing on disk and no network (TL-17),
@@ -20,6 +21,12 @@ static SNAPSHOTS: ww_snapshots::Set = ww_api::snapshot_set!(siblings_of = "ww_gp
 
 /// Finds the snapshots the bundle of a track's items leaves out, in [SNAPSHOTS].
 static RESOLVER: LazyLock<ww_snapshots::Resolver> = LazyLock::new(|| ww_snapshots::Resolver::new().with_set(&SNAPSHOTS));
+
+/// Gives every client of the process the embedded snapshots: a device's model leaves out the traits of shared crates,
+/// and a PC without Cargo's sources or a network finds them nowhere else.
+pub fn embed_snapshots() {
+    ww_snapshots::embed(&SNAPSHOTS);
+}
 
 /// The person's name when the system gives none that can be an actor's.
 pub const PERSON_FALLBACK: &str = "person";

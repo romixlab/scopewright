@@ -16,10 +16,16 @@ sw_decode_dbc = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }
+sw_process = { workspace = true }
+sw_script_process = { workspace = true }
+sw_script_rhai = { workspace = true }
 
 [dev-dependencies]
+ww_uart = { workspace = true, features = ["std"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_script = { workspace = true, features = ["test-support"] }
 ww_api = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["time"] }
+ww_si = { workspace = true, features = ["time", "counting"] }
 
 [lints]
 workspace = true

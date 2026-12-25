@@ -9,10 +9,8 @@ use crate::gate::Bindings;
 use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
 use crate::lines::Lines;
-use crate::lock::locked;
 use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
-use crate::{Clock, Tasks};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Actors, Connection, Moved};
@@ -21,8 +19,10 @@ use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
+use sw_session_host::lock::locked;
 use sw_session_host::recorders::Recorders;
 use sw_session_host::sessions::Sessions;
+use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
@@ -60,11 +60,15 @@ pub(crate) struct Process {
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
     /// The scripts of the sessions and their runs (SCR-1).
-    pub(crate) scripts: crate::scripts::Scripting,
+    pub(crate) scripts: Arc<crate::scripts::Scripting>,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
-    /// The lassos the person drew (AI-34).
-    pub(crate) lassos: Mutex<crate::pictures::Lassos>,
+    /// What the person drew around (PLAT-79).
+    pub(crate) areas: Arc<Mutex<crate::areas::Areas>>,
+    /// The app that shows the report window, once it said so (PLAT-80).
+    pub(crate) report_desk: Mutex<Option<Arc<dyn crate::reports::ReportDesk>>>,
+    /// The reports filled in, and what became of them.
+    pub(crate) drafts: Mutex<crate::reports::Drafts>,
     pub(crate) devices: Devices,
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
@@ -127,9 +131,11 @@ impl Process {
             files: Mutex::default(),
             arranger: Mutex::default(),
             updater: Mutex::default(),
-            scripts: crate::scripts::Scripting::default(),
+            scripts: common.scripts.clone(),
             photographer: Mutex::default(),
-            lassos: Mutex::default(),
+            areas: Arc::default(),
+            report_desk: Mutex::default(),
+            drafts: Mutex::default(),
             devices: Devices::default(),
             hub: Mutex::default(),
             demo: Mutex::default(),
@@ -165,6 +171,7 @@ impl Process {
             describers: self.describers.clone(),
             analysis: self.analysis.clone(),
             snapshots: self.snapshots.clone(),
+            scripts: self.scripts.clone(),
         }
     }
 
@@ -200,17 +207,18 @@ impl Process {
         seats.follow(&self.actors.connections());
         drop(seats);
         locked(&self.tabs).follow(&self.actors.connections());
-        self.end_left_scripts();
+        self.end_scripts();
         self.follow_presence();
     }
 
-    /// Stops the scripts whose agent left. From its leaving on they only read, so what one switched on stays on.
-    // TODO(SCR-1): such a script switches off what it switched on before it ends (P2482#24dec-0225e)
-    pub(crate) fn end_left_scripts(&self) {
-        self.scripts.end(&self.actors.scripts_left());
+    /// Ends the scripts that may do no more, since they or their agent were stopped or the agent left: each switches
+    /// off what it switched on before it ends.
+    pub(crate) fn end_scripts(&self) {
+        self.scripts.runs.stop_those_of(&self.actors.scripts_to_end());
     }
 
-    /// Takes the actors that left out of every session's view, and tells the callers that follow the presence there.
+    /// Takes the actors that left out of every session's view, tells the callers that follow the presence there, and
+    /// ends the runs of tracks those actors made (SCR-1).
     fn follow_presence(&self) {
         for session in self.sessions() {
             let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
@@ -218,12 +226,13 @@ impl Process {
             if moved {
                 session.publish_presence();
             }
+            crate::made::end_left(&session);
         }
     }
 
     /// The session the caller of `cx` acts on.
     pub(crate) fn session(&self, cx: &CallContext) -> Arc<Session> {
-        self.session_of(crate::calls::connection(cx))
+        self.session_of(sw_session_host::calls::connection(cx))
     }
 
     /// Notes a call of `connection` on session `id` that does more than read: the project is then no other caller's own.
@@ -338,6 +347,18 @@ impl Process {
         }
     }
 
+    /// Where a script's output goes that is no longer kept in memory (SCR-1); `None` for sessions in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn script_output(&self) -> Option<std::path::PathBuf> {
+        locked(&self.folders).as_ref().map(sw_paths::Folders::script_output)
+    }
+
+    /// The web keeps no files.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn script_output(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// The spilled untitled projects left in the untitled folder at start, still not opened or discarded (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn recoverable(&self) -> Vec<crate::recovery::Recoverable> {
@@ -354,10 +375,11 @@ impl Process {
     }
 
     /// Takes session `id` out, unless it is the only one; its connections move to the focused session, except those of
-    /// the agents in its tiles, which end first.
+    /// the agents in its tiles, which end first, and its scripts are stopped before their connections move.
     pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<Session>> {
         if self.with_sessions(|sessions| sessions.get(id).is_some() && !sessions.alone(id)) {
             self.end_seats(id);
+            self.scripts.forget(id);
         }
         let (removed, focus_moved) = self.with_sessions(|sessions| {
             let focused = sessions.focused_id();
@@ -371,9 +393,8 @@ impl Process {
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
             crate::page_files::forget(self, session);
-            self.scripts.forget(id);
             locked(&self.links).forget(id);
-            locked(&self.lassos).forget(id);
+            locked(&self.areas).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
             self.withdraw_moved();

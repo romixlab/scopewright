@@ -2,29 +2,36 @@
 
 use crate::api::Api;
 use crate::check::message;
+use crate::clean_up::CleansUp;
 use crate::control::Control;
 use crate::end::LeftOn;
 use crate::host::Host;
 use crate::language::{Fault, FaultKind, Language};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
-use crate::output::Output;
+use crate::output::{Output, OutputFile};
 use crate::run_host::RunHost;
+use crate::stopping::join_older;
 use crate::table::Table;
 use core::fmt;
 use core::future::poll_fn;
 use core::task::{Poll, Waker};
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
     LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision,
-    ScriptRunEventOwned, ScriptRunId, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
+    ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
 };
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Line;
-use ww_si::{Count, Index};
+use ww_si::{Count, Index, Nanos};
+
+/// Shortest time between two events that tell how a run goes, in nanoseconds; its end is told at once.
+const TOLD_EVERY: i64 = 200_000_000;
 
 /// The session's time, as a run waits on it.
 pub trait Time: Send + Sync {
@@ -35,14 +42,13 @@ pub trait Time: Send + Sync {
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()>;
 }
 
-/// What a run leaves behind when it ends, by the person's setting.
+/// What a run leaves behind when it ends, by the person's setting. One whose process died is always as [Self::PutBack].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AtEnd {
     /// Lists what is still on, each with what switches it off.
     #[default]
     ListLeftOn,
-    /// Puts back the values from before the run.
-    // TODO(SCR-1): the values from before; until the run keeps them, it lists what is on
+    /// Puts back the values of properties from before the run; lists the rest as [Self::ListLeftOn].
     PutBack,
     /// Says nothing.
     Nothing,
@@ -63,6 +69,8 @@ pub struct RunOf {
     pub actor: ActorId,
     /// Who started it.
     pub started_by: ActorId,
+    /// Where it runs.
+    pub on: ScriptRunOn,
 }
 
 /// All a run starts with.
@@ -83,6 +91,11 @@ pub struct NewRun {
     pub limits: Limits,
     /// What it leaves behind.
     pub at_end: AtEnd,
+    /// Lets it take back what it did also when whoever started it is stopped or left; `None` for a run whose rights
+    /// do not end.
+    pub cleans_up: Option<Arc<dyn CleansUp>>,
+    /// Where the output goes that is no longer kept: a folder of the app's data. `None` drops it.
+    pub output_folder: Option<PathBuf>,
     /// Dropped as the run ends: what holds the script's connection.
     pub keep: Box<dyn Send>,
 }
@@ -92,6 +105,8 @@ pub struct NewRun {
 pub enum StartError {
     /// [SCRIPT_RUNS_MAX] run already.
     Full,
+    /// Its project closes.
+    Closing,
     /// No thread for it: there is none on the web.
     Thread(std::io::Error),
 }
@@ -100,6 +115,7 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Full => write!(f, "{SCRIPT_RUNS_MAX} scripts run already"),
+            Self::Closing => f.write_str("the script's project closes"),
             Self::Thread(error) => write!(f, "no thread for the script: {error}"),
         }
     }
@@ -108,7 +124,7 @@ impl fmt::Display for StartError {
 impl core::error::Error for StartError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Full => None,
+            Self::Full | Self::Closing => None,
             Self::Thread(error) => Some(error),
         }
     }
@@ -122,19 +138,33 @@ pub(crate) struct Shown {
     pub(crate) steps: Steps,
     pub(crate) output: Output,
     pub(crate) left_on: LeftOn,
-    ended: Option<SessionTime>,
+    pub(crate) ended: Option<SessionTime>,
     /// Raised by each change a follower is told.
     version: u64,
+    /// When the followers were last woken for a step or a place.
+    ticked: SessionTime,
     wakers: Vec<Waker>,
+}
+
+impl Shown {
+    /// Wakes `waker` at the next change.
+    fn wake(&mut self, waker: &Waker) {
+        if !self.wakers.iter().any(|known| known.will_wake(waker)) {
+            self.wakers.push(waker.clone());
+        }
+    }
 }
 
 /// One run.
 pub(crate) struct Run {
     id: ScriptRunId,
-    of: RunOf,
+    pub(crate) of: RunOf,
     started: SessionTime,
+    pub(crate) time: Arc<dyn Time>,
     pub(crate) control: Control,
     pub(crate) shown: Mutex<Shown>,
+    /// Apart from what is shown: nobody who looks at the run waits for the disk.
+    file: Mutex<OutputFile>,
 }
 
 impl Run {
@@ -151,6 +181,77 @@ impl Run {
         }
     }
 
+    /// Changes what is shown, and wakes the followers only when they were not woken for this lately.
+    pub(crate) fn tick(&self, change: impl FnOnce(&mut Shown)) {
+        let now = self.time.now();
+        let is_due = {
+            let mut shown = locked(&self.shown);
+            change(&mut shown);
+            let is_due = now.raw().saturating_sub(shown.ticked.raw()) >= TOLD_EVERY;
+            if is_due {
+                shown.ticked = now;
+            }
+            is_due
+        };
+        if is_due {
+            self.change(|_| {});
+        }
+    }
+
+    /// Prints `text`; the lines that make room for it go to the file.
+    pub(crate) fn print(&self, text: &str) {
+        let now = self.time.now();
+        let mut gone = Vec::new();
+        self.change(|shown| gone = shown.output.print(now, text));
+        let written = locked(&self.file).add(&gone);
+        if let Err(error) = written {
+            self.no_file(&error);
+        }
+    }
+
+    /// Says once that the output goes to no file: the file takes nothing after an error.
+    fn no_file(&self, error: &std::io::Error) {
+        let now = self.time.now();
+        let text = format!("the older output is lost, its file cannot be written: {error}");
+        self.change(|shown| drop(shown.output.print(now, &text)));
+    }
+
+    /// Puts the lines still kept into the file too, when there is one.
+    fn finish_file(&self) {
+        if locked(&self.file).path().is_none() {
+            return;
+        }
+        let kept = locked(&self.shown).output.kept();
+        let written = locked(&self.file).finish(&kept);
+        if let Err(error) = written {
+            self.no_file(&error);
+            return;
+        }
+        let file = locked(&self.file);
+        let Some(path) = file.path().map(|path| path.display().to_string()) else {
+            return;
+        };
+        let left_out = file.left_out().get();
+        drop(file);
+        let text = if left_out == 0 {
+            format!("the whole output is in {path}")
+        } else {
+            format!("the output without {left_out} lines of its middle is in {path}")
+        };
+        let now = self.time.now();
+        self.change(|shown| drop(shown.output.print(now, &text)));
+    }
+
+    /// Wakes `waker` at the next change of what is shown, its end among them. False when it ended already.
+    pub(crate) fn wakes_at_end(&self, waker: &Waker) -> bool {
+        let mut shown = locked(&self.shown);
+        let goes_on = shown.ended.is_none();
+        if goes_on {
+            shown.wake(waker);
+        }
+        goes_on
+    }
+
     fn info(&self, shown: &Shown) -> ScriptRunOwned {
         ScriptRunOwned {
             run: self.id,
@@ -162,7 +263,7 @@ impl Run {
             started: self.started,
             ended: shown.ended,
             state: match &shown.state {
-                ScriptRunStateOwned::Computing if self.control.is_paused() => ScriptRunStateOwned::Paused,
+                ScriptRunStateOwned::Computing | ScriptRunStateOwned::Waiting if self.control.is_paused() => ScriptRunStateOwned::Paused,
                 state => state.clone(),
             },
             at: shown.at,
@@ -170,18 +271,32 @@ impl Run {
             steps: shown.steps,
             lines: shown.output.printed(),
             left_on: shown.left_on.list(),
+            on: self.of.on,
         }
     }
 }
 
 /// Every run of the app, the ended ones up to [RUNS_KEPT_MAX].
 #[derive(Default)]
-pub struct Runs(Mutex<Kept>);
+pub struct Runs(pub(crate) Arc<Mutex<Kept>>);
 
 #[derive(Default)]
-struct Kept {
-    runs: BTreeMap<ScriptRunId, Arc<Run>>,
+pub(crate) struct Kept {
+    pub(crate) runs: BTreeMap<ScriptRunId, Arc<Run>>,
     last: u32,
+    /// The sessions no run starts in, as they close; one that two callers close is there twice.
+    pub(crate) closing: Vec<SessionId>,
+}
+
+impl Kept {
+    /// The ended run that makes room for another: the oldest, one that left something on only after all others.
+    fn to_go(&self) -> Option<ScriptRunId> {
+        let ended = self.runs.iter().filter_map(|(id, run)| {
+            let shown = locked(&run.shown);
+            shown.ended.is_some().then(|| (!shown.left_on.list().is_empty(), *id))
+        });
+        ended.min().map(|(_, id)| id)
+    }
 }
 
 /// A run that started.
@@ -203,21 +318,26 @@ impl Runs {
     pub fn start(&self, new: NewRun) -> Result<Started, StartError> {
         let run = {
             let mut kept = locked(&self.0);
+            if kept.closing.contains(&new.of.session) {
+                return Err(StartError::Closing);
+            }
             let running = kept.runs.values().filter(|run| locked(&run.shown).ended.is_none()).count();
             if running >= SCRIPT_RUNS_MAX {
                 return Err(StartError::Full);
             }
             while kept.runs.len() >= RUNS_KEPT_MAX {
-                let ended = kept.runs.iter().find(|(_, run)| locked(&run.shown).ended.is_some()).map(|(id, _)| *id);
-                let Some(oldest) = ended else { break };
-                kept.runs.remove(&oldest);
+                let Some(ended) = kept.to_go() else { break };
+                kept.runs.remove(&ended);
             }
             kept.last += 1;
             let id = ScriptRunId(kept.last);
+            let started = new.time.now();
             let run = Arc::new(Run {
                 id,
                 of: new.of,
-                started: new.time.now(),
+                started,
+                time: new.time.clone(),
+                file: Mutex::new(OutputFile::new(new.output_folder.clone(), id.0.to_string(), &new.limits)),
                 control: Control::default(),
                 shown: Mutex::new(Shown {
                     state: ScriptRunStateOwned::Computing,
@@ -228,6 +348,7 @@ impl Runs {
                     left_on: LeftOn::default(),
                     ended: None,
                     version: 1,
+                    ticked: started,
                     wakers: Vec::new(),
                 }),
             });
@@ -236,7 +357,8 @@ impl Runs {
         };
         let id = run.id;
         let thread = std::thread::Builder::new().name(format!("script {}", id.0));
-        if let Err(error) = thread.spawn(move || work(new, &run)) {
+        let others = self.0.clone();
+        if let Err(error) = thread.spawn(move || work(new, &run, &others)) {
             locked(&self.0).runs.remove(&id);
             return Err(StartError::Thread(error));
         }
@@ -302,7 +424,7 @@ impl Runs {
         }
     }
 
-    /// Stops the runs whose calls are recorded as one of `actors`.
+    /// Stops every run whose calls are recorded as one of `actors`.
     pub fn stop_those_of(&self, actors: &[ActorId]) {
         for run in locked(&self.0).runs.values().filter(|run| actors.contains(&run.of.actor)) {
             run.control.stop();
@@ -315,19 +437,33 @@ impl Runs {
         Some(locked(&self.run(run)?.shown).output.page(from, limit))
     }
 
-    /// Follows `run`: its state as it is, then each change and each line.
+    /// The file with all output of `run`, once more was printed than is kept; it goes with the run.
+    #[must_use]
+    pub fn output_file(&self, run: ScriptRunId) -> Option<PathBuf> {
+        locked(&self.run(run)?.file).path().map(PathBuf::from)
+    }
+
+    /// Follows `run`: its state as it is, then how it goes at most five times a second, and each line.
     #[must_use]
     pub fn follow(&self, run: ScriptRunId) -> Option<Follow> {
         let run = self.run(run)?;
-        Some(Follow { run, told: 0, next: Index::new(0), lines: Vec::new() })
+        Some(Follow {
+            run,
+            told: 0,
+            quiet: None,
+            next: Index::new(0),
+            lines: Vec::new(),
+        })
     }
 }
 
 /// The events of one run.
 pub struct Follow {
     run: Arc<Run>,
-    /// The version last told.
+    /// The version last told; 0 before the first, and no run has that version.
     told: u64,
+    /// Ready once the next change may be told.
+    quiet: Option<BoxFuture<'static, ()>>,
     next: Index<Line, u32>,
     /// Lines taken and not told yet, the last first.
     lines: Vec<ScriptRunEventOwned>,
@@ -341,22 +477,29 @@ impl Follow {
                 return Poll::Ready(Some(line));
             }
             let mut shown = locked(&self.run.shown);
-            let page = shown.output.page(self.next, u16::try_from(LINES_PAGE_MAX).unwrap_or(u16::MAX));
-            if let Some(last) = page.lines.last() {
+            // the run first: who follows it takes the lines after that as its lines
+            let limit = u16::try_from(LINES_PAGE_MAX).unwrap_or(u16::MAX);
+            let page = (self.told > 0).then(|| shown.output.page(self.next, limit));
+            if let Some(page) = page
+                && let Some(last) = page.lines.last()
+            {
                 self.next = Index::new(last.line.get().saturating_add(1));
                 self.lines = page.lines.into_inner().into_iter().rev().map(ScriptRunEventOwned::Printed).collect();
                 return Poll::Ready(self.lines.pop());
             }
-            if self.told < shown.version {
+            // the end is told at once
+            self.quiet.take_if(|quiet| shown.ended.is_some() || quiet.as_mut().poll(cx).is_ready());
+            if self.told < shown.version && self.quiet.is_none() {
                 self.told = shown.version;
+                let now = self.run.time.now().raw();
+                let until = SessionTime::new(Nanos::new(now.saturating_add(TOLD_EVERY)));
+                self.quiet = Some(self.run.time.sleep_until(until));
                 return Poll::Ready(Some(ScriptRunEventOwned::Info(self.run.info(&shown))));
             }
             if shown.ended.is_some() {
                 return Poll::Ready(None);
             }
-            if !shown.wakers.iter().any(|waker| waker.will_wake(cx.waker())) {
-                shown.wakers.push(cx.waker().clone());
-            }
+            shown.wake(cx.waker());
             Poll::Pending
         })
         .await
@@ -375,7 +518,7 @@ impl fmt::Debug for Follow {
 /// Notes the end of a run also when its thread panics.
 struct Ending<'r> {
     run: &'r Run,
-    time: Arc<dyn Time>,
+    others: &'r Mutex<Kept>,
     at_end: AtEnd,
     result: Option<Result<(), Fault>>,
 }
@@ -384,7 +527,7 @@ impl Drop for Ending<'_> {
     fn drop(&mut self) {
         let broke = || {
             let message = "the script's thread broke: this is a bug of the app".to_owned();
-            Err(Fault { kind: FaultKind::Script, at: None, message })
+            Err(Fault { kind: FaultKind::Died, at: None, message })
         };
         let state = match self.result.take().unwrap_or_else(broke) {
             Ok(()) => ScriptRunStateOwned::Done,
@@ -394,23 +537,45 @@ impl Drop for Ending<'_> {
                 ScriptRunStateOwned::Failed { error }
             }
         };
-        let now = self.time.now();
+        self.run.finish_file();
+        let now = self.run.time.now();
+        // taken out: the lock of one run is never waited for while another is held
+        let mut left_on = core::mem::take(&mut locked(&self.run.shown).left_on);
+        if self.at_end == AtEnd::Nothing {
+            left_on = LeftOn::default();
+        } else {
+            join_older(self.others, &self.run.of, &mut left_on);
+        }
         self.run.change(|shown| {
             shown.state = state;
             shown.ended = Some(now);
-            if self.at_end == AtEnd::Nothing {
-                shown.left_on = LeftOn::default();
-            }
+            shown.left_on = left_on;
         });
     }
 }
 
 /// The work of a run's thread.
-fn work(new: NewRun, run: &Arc<Run>) {
-    let NewRun { text, language, api, table, time, limits, at_end, keep, .. } = new;
+fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
+    let NewRun { text, language, api, table, limits, at_end, cleans_up, keep, .. } = new;
     // the end is told first, then the script's connection leaves
     let _keep = keep;
-    let mut ending = Ending { run, time: time.clone(), at_end, result: None };
-    let host: Arc<dyn Host> = Arc::new(RunHost::new(run.clone(), (api, table), time, limits));
-    ending.result = Some(language.run(&text, &host, &limits));
+    let mut ending = Ending { run, others, at_end, result: None };
+    let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, cleans_up)));
+    let host: Arc<dyn Host> = own.clone();
+    // a language that panics is told as such, after the values are back
+    let ran = catch_unwind(AssertUnwindSafe(|| language.run(&text, &host, &limits)));
+    // its `on_end` did not run, so nothing else switches off what it left on: this is no choice of the settings
+    let has_died = match &ran {
+        Ok(ran) => matches!(ran, Err(fault) if fault.kind == FaultKind::Died),
+        Err(_) => true,
+    };
+    let at_end = if has_died { AtEnd::PutBack } else { at_end };
+    ending.at_end = at_end;
+    if at_end == AtEnd::PutBack {
+        own.put_back();
+    }
+    if at_end != AtEnd::Nothing {
+        own.tell_unlisted();
+    }
+    ending.result = ran.ok();
 }

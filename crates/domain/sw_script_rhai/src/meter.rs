@@ -18,9 +18,12 @@ type Look = Box<dyn Fn(Steps) -> Go + Send + Sync>;
 
 /// The steps of one engine.
 ///
+/// It counts them itself: a call that a native function makes, as `map` does for each item, counts on a copy of Rhai's
+/// own count, which then forgets it.
+///
 /// One thread runs the script, so its counters need no order between them.
 pub struct Meter {
-    /// The steps the machine counted.
+    /// All steps.
     now: AtomicU64,
     /// The count at the last look.
     looked: AtomicU64,
@@ -44,12 +47,13 @@ impl Meter {
             look,
         });
         let counting = meter.clone();
-        engine.on_progress(move |steps| counting.count(steps));
+        engine.on_progress(move |_| counting.count(Steps::new(1)));
         meter
     }
 
-    /// Notes that the machine is at `steps`; a value ends the script, and the script cannot catch it.
-    fn count(&self, steps: u64) -> Option<Dynamic> {
+    /// Counts `more` steps; a value ends the script, and the script cannot catch it.
+    fn count(&self, more: Steps) -> Option<Dynamic> {
+        let steps = self.now.load(Ordering::Relaxed).saturating_add(more.get());
         self.now.store(steps, Ordering::Relaxed);
         let done = steps.saturating_sub(self.looked.load(Ordering::Relaxed));
         if done >= STEPS_PER_LOOK.get() {
@@ -64,12 +68,18 @@ impl Meter {
         (self.ended.load(Ordering::Relaxed) != NONE).then_some(Dynamic::UNIT)
     }
 
+    /// Counts `steps` of work done outside the machine, before it is done; `false` when the script ends instead.
+    #[must_use]
+    pub fn spend(&self, steps: Steps) -> bool {
+        self.count(steps).is_none()
+    }
+
     /// Counts the limit anew: the script called a command or waited.
     pub fn restart(&self) {
         self.since.store(self.now.load(Ordering::Relaxed), Ordering::Relaxed);
     }
 
-    /// Starts over for a machine that counts from zero.
+    /// Starts over for the next call of a script.
     pub fn begin(&self) {
         for counter in [&self.now, &self.looked, &self.since] {
             counter.store(0, Ordering::Relaxed);
@@ -86,6 +96,19 @@ impl Meter {
     /// Ends the script at its next step: it was stopped.
     pub fn stopped(&self) {
         self.ended.store(STOPPED, Ordering::Relaxed);
+    }
+
+    /// What ended the script, in words.
+    pub fn why(&self) -> &'static str {
+        match self.ended.load(Ordering::Relaxed) {
+            STOPPED => "stopped",
+            _ => "too many steps without a command or a wait",
+        }
+    }
+
+    /// Whether the script used up its steps.
+    pub fn is_out_of_steps(&self) -> bool {
+        self.ended.load(Ordering::Relaxed) == STEPS
     }
 
     /// What ended the script, when the meter did.
