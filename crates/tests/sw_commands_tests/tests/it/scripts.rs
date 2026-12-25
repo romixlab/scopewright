@@ -65,7 +65,10 @@ impl Language for Lines {
         }
     }
 
-    fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+    /// `print N` prints N lines.
+    fn run(&self, text: &str, host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+        let printed = text.lines().filter_map(|line| line.strip_prefix("print ")?.parse::<u32>().ok()).sum();
+        (0..printed).for_each(|line| host.print(&line.to_string()));
         let from = Instant::now();
         while self.is_held.load(Ordering::Acquire) && from.elapsed() < WAIT_MAX {
             std::thread::sleep(Duration::from_millis(1));
@@ -147,7 +150,7 @@ pub(crate) fn with_scripts(bench: Bench) -> Bench {
 }
 
 /// The commands of scripts as one caller.
-pub(crate) struct As<'a>(pub(crate) &'a Bench, CallContext);
+pub(crate) struct As<'a>(pub(crate) &'a Bench, pub(crate) CallContext);
 
 pub(crate) fn person(bench: &Bench) -> As<'_> {
     As(bench, Bench::person())

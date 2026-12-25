@@ -20,7 +20,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::FakePortwright;
-use sw_script_api::{ScriptRunOn, ScriptRunSpec, Scripts as _};
+use sw_script_api::{ScriptRunEventOwned, ScriptRunOn, ScriptRunSpec, Scripts as _};
 use sw_session_api::{History as _, Project as _, Session as _};
 use sw_session_host::Tasks;
 use sw_settings::ScriptsSettings;
@@ -33,6 +33,7 @@ use wire_weaver::ww_api::mount::MountPresenceOwned;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
+use ww_si::Index;
 use ww_si::Millis;
 
 /// The context of an agent on another PC, which joins `bench`.
@@ -306,4 +307,35 @@ async fn an_agent_on_another_pc_is_told_names_not_places() {
     assert_eq!(Path::new(&*suggested.0).components().count(), 1, "{suggested:?}");
     let whole = session.project().suggest_path(&Bench::person()).await.expect("a path");
     assert_eq!(Path::new(&*whole.0), bench.root.path().join("projects").join(&*suggested.0), "the same file");
+}
+
+#[tokio::test]
+async fn an_agent_on_another_pc_reads_the_name_of_an_outputs_file_alone() {
+    const PRINTED: u32 = 10_500;
+    let bench = Bench::on_files();
+    let far = far(&bench);
+    bench.commands.use_scripts(Arc::new(Lines::default()), ScriptsSettings::default());
+    let by = crate::scripts::As(&bench, far);
+    let script = by.program(&format!("print {PRINTED}")).await;
+    let run = by.run(script, true).await.expect("it starts");
+    by.ended(run).await;
+    let scripts = bench.served.scripts();
+    let last = async |cx: &CallContext| {
+        let page = scripts.output(cx, run, Index::new(PRINTED), 1).await.expect("the run is kept");
+        page.lines[0].text.to_string()
+    };
+    let place = |line: &str| std::path::PathBuf::from(line.strip_prefix("the whole output is in ").expect("its file"));
+    let whole = place(&last(&Bench::person()).await);
+    assert!(whole.is_file(), "the person reads where: {whole:?}");
+    let name = Path::new(whole.file_name().expect("a file"));
+    assert_eq!(place(&last(&far).await), name);
+
+    let ((), mut events) = scripts.follow(&far, run).await.expect("served").expect("the run is kept");
+    let mut followed = None;
+    while let Some(event) = events.next().await {
+        if let ScriptRunEventOwned::Printed(line) = event.expect("an event") {
+            followed = Some(line.text.to_string());
+        }
+    }
+    assert_eq!(place(&followed.expect("a line")), name);
 }
