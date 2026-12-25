@@ -11,8 +11,9 @@ use super::strip::{Step, asked_step, key_area};
 use super::words::{failed, mono, push_utf8, read_part, sized, words};
 use crate::open::{FileSource, OpenFile};
 use crate::reading::{Reader, Reading};
+use core::mem;
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Frame, Grid, Label, Rect, ScrollArea, Stroke, Ui, UiBuilder, vec2};
+use egui::{FontId, Frame, Grid, Label, Rect, ScrollArea, Stroke, TextStyle, Ui, UiBuilder, vec2};
 use pulldown_cmark::HeadingLevel;
 use std::sync::Arc;
 use ve_theme::props::{hint, notice};
@@ -27,11 +28,12 @@ const PICTURES_KEPT_MAX: usize = 8;
 const PICTURES_MAX: usize = 32;
 /// How high a picture in a note is at most, in points.
 const PICTURE_HEIGHT_MAX: f32 = 480.0;
+/// The weight of the blocks out of view that a frame measures: a small part of the time a frame has.
+const MEASURED_WEIGHT_MAX: usize = 20_000;
+/// The least change of a height that another frame is drawn for, in points.
+const HEIGHT_CHANGE_MIN: f32 = 0.5;
 /// The narrowest a column of a table is made, in points.
 const COLUMN_WIDTH_MIN: f32 = 80.0;
-
-/// A change of the width that wraps text anew, in points.
-const WIDTH_STEP: f32 = 0.5;
 
 /// What a frame of a note says to the viewer around it.
 pub(super) enum Said {
@@ -74,10 +76,45 @@ struct Place {
     content: f32,
     /// How high the part in view is.
     view: f32,
-    /// How wide the blocks were when they were measured.
+    /// What the blocks were measured with.
+    look: Option<Look>,
+    /// How high each block is.
+    heights: Vec<Height>,
+    /// How much higher the blocks above the view turned out since the last frame.
+    shift: f32,
+    /// The person asked for the end, and it stays in view while blocks near it turn out higher than they were guessed.
+    keeps_end: bool,
+}
+
+/// How high a block is.
+#[derive(Debug, Clone, Copy)]
+struct Height {
+    points: f32,
+    /// It was laid out with the look there is; else this is a guess.
+    is_measured: bool,
+}
+
+/// What the height of a block depends on: another of these, and each block is measured anew.
+#[derive(Debug, Clone, PartialEq)]
+struct Look {
     width: f32,
-    /// How high each block is, once it was drawn at this width.
-    heights: Vec<Option<f32>>,
+    pixels_per_point: f32,
+    /// How high a line of text is, and the least height of a row.
+    line: f32,
+    row: f32,
+    bold: FontId,
+}
+
+impl Look {
+    fn of(ui: &Ui) -> Self {
+        Self {
+            width: ui.available_width(),
+            pixels_per_point: ui.ctx().pixels_per_point(),
+            line: ui.text_style_height(&TextStyle::Body),
+            row: ui.spacing().interact_size.y,
+            bold: brand_font(ui.ctx(), Tokens::of_ui(ui).type_scale.body.size),
+        }
+    }
 }
 
 /// A note in a tile.
@@ -116,7 +153,9 @@ impl NoteView {
     pub(super) fn ui(&mut self, ui: &mut Ui) -> Option<Said> {
         match self.reading.poll() {
             Some(Ok(Got::Note(note))) => {
-                self.place = Place { heights: vec![None; note.blocks.len()], ..Place::default() };
+                let line = Tokens::of_ui(ui).type_scale.body.line_height;
+                let guess = |block: &Block| Height { points: f32::from(block.lines_guessed) * line, is_measured: false };
+                self.place = Place { heights: note.blocks.iter().map(guess).collect(), ..Place::default() };
                 self.note = Some(note);
             }
             Some(Ok(Got::NoNote(why))) => return Some(Said::NoNote(why)),
@@ -170,26 +209,54 @@ fn read(file: &OpenFile) -> Result<Got, String> {
 fn scroll(ui: &mut Ui, name: &str, note: &Note, (place, pictures): (&mut Place, &mut Pictures)) -> Option<String> {
     let area = key_area(ui, ui.available_rect_before_wrap(), name);
     let mut scroll = ScrollArea::vertical().id_salt("note").auto_shrink(false);
+    let shift = mem::take(&mut place.shift);
+    if shift != 0.0 {
+        place.offset = (place.offset + shift).max(0.0);
+        scroll = scroll.vertical_scroll_offset(place.offset);
+    }
     if let Some(step) = asked_step(ui, &area) {
         let line = Tokens::of_ui(ui).type_scale.body.line_height;
         scroll = scroll.vertical_scroll_offset(offset_after(step, place, line));
+        place.keeps_end = step == Step::Last;
+    } else if place.keeps_end {
+        let is_moved = ui.input(|input| input.smooth_scroll_delta.y != 0.0 || input.pointer.any_down());
+        place.keeps_end = !is_moved;
+        if place.keeps_end {
+            scroll = scroll.vertical_scroll_offset((place.content - place.view).max(0.0));
+        }
     }
     let shown = scroll.show_viewport(ui, |ui, _| {
         let width = ui.available_width();
-        if (width - place.width).abs() > WIDTH_STEP {
-            place.width = width;
-            place.heights.fill(None);
+        let look = Look::of(ui);
+        if place.look.as_ref() != Some(&look) {
+            place.look = Some(look);
+            place.heights.iter_mut().for_each(|height| height.is_measured = false);
         }
-        let mut link = None;
+        let (mut link, mut measured, mut has_moved) = (None, 0, false);
         for (at, (block, height)) in note.blocks.iter().zip(&mut place.heights).enumerate() {
-            let known = height.or_else(|| height_before_drawn(ui, block));
-            if let Some(known) = known.filter(|known| !is_in_view(ui, *known)) {
-                ui.allocate_space(vec2(width, known));
+            if is_in_view(ui, height.points) {
+                let drawn = ui.push_id(at, |ui| draw_block(ui, block, pictures));
+                let points = drawn.response.rect.height();
+                has_moved |= (points - height.points).abs() > HEIGHT_CHANGE_MIN;
+                *height = Height { points, is_measured: true };
+                link = drawn.inner.or(link);
                 continue;
             }
-            let drawn = ui.push_id(at, |ui| draw_block(ui, block, pictures));
-            *height = Some(drawn.response.rect.height());
-            link = drawn.inner.or(link);
+            let before = height.points;
+            let is_above = ui.cursor().top() < ui.clip_rect().top();
+            // A picture is read once it comes into view, so its room stays a guess until then.
+            let can_measure = !height.is_measured && !matches!(block.what, What::Picture { .. });
+            if can_measure && measured < MEASURED_WEIGHT_MAX {
+                measured += block.weight;
+                *height = Height { points: measure(ui, (at, block), pictures), is_measured: true };
+                place.shift += if is_above { height.points - before } else { 0.0 };
+            }
+            // The room it had: what is in view moves in the next frame, together with the offset.
+            ui.allocate_space(vec2(width, before));
+        }
+        if measured > 0 || has_moved {
+            // More may be left to measure, and what comes after a new height stands right in the next frame only.
+            ui.ctx().request_repaint();
         }
         link
     });
@@ -213,9 +280,12 @@ fn offset_after(step: Step, place: &Place, line: f32) -> f32 {
     to.clamp(0.0, last)
 }
 
-/// A picture is read once it comes into view, so its room is guessed until then. Other blocks are measured by drawing.
-fn height_before_drawn(ui: &Ui, block: &Block) -> Option<f32> {
-    matches!(block.what, What::Picture { .. }).then(|| Tokens::of_ui(ui).type_scale.body.line_height)
+/// How high `block`, the one `at` its place, is once it is laid out where it comes next. Nothing of it shows.
+fn measure(ui: &mut Ui, (at, block): (usize, &Block), pictures: &mut Pictures) -> f32 {
+    let room = ui.available_rect_before_wrap();
+    let mut unseen = ui.new_child(UiBuilder::new().id_salt(at).max_rect(room).invisible());
+    draw_block(&mut unseen, block, pictures);
+    unseen.min_rect().height()
 }
 
 /// Whether a block of `height` that comes next shows in the view.
@@ -321,7 +391,7 @@ fn draw_pieces(ui: &mut Ui, pieces: &[Piece], bold: Option<f32>) -> Option<Strin
                 .text(format!("{}\nA click does not open it by itself.", words(address)))
                 .show(ui.link(job));
             if link.clicked() {
-                clicked = Some(address.clone());
+                clicked = Some(address.to_string());
             }
         }
     });
@@ -399,10 +469,15 @@ impl Pictures {
     }
 }
 
-/// Whether `address` leads out of the project: it names a scheme such as `https:` or `file:`, or another computer.
+/// Whether `address` leads out of the project, as it stands or with its `%2F` and the like decoded.
 fn is_elsewhere(address: &str) -> bool {
+    names_elsewhere(address) || decoded(address).is_some_and(|address| names_elsewhere(&address))
+}
+
+/// Whether `address` names a scheme such as `https:` or `file:`, or another computer.
+fn names_elsewhere(address: &str) -> bool {
     let address = address.trim_start();
-    if address.starts_with("//") || address.starts_with('\\') {
+    if address.starts_with("//") || address.starts_with('\\') || address.starts_with("/\\") {
         return true;
     }
     address.split_once(':').is_some_and(|(scheme, _)| {
@@ -447,6 +522,9 @@ mod tests {
             "//a/b.png",
             r"\\a\b",
             " ftp:a",
+            "%5C%5Chost%5Cshare%5Ca.png",
+            "%2F%2Fhost/a.png",
+            "https%3A//host/a.png",
         ];
         for address in elsewhere {
             assert!(is_elsewhere(address), "{address}");

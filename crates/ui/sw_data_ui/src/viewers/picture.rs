@@ -1,6 +1,6 @@
 //! A PNG or a JPEG, decoded off the frame and within bounds (DATA-3).
 
-use super::head::{Sides, sides_of};
+use super::head::{Sides, is_turned, sides_of};
 use super::words::{failed, read_part, sized, words};
 use crate::open::OpenFile;
 use crate::reading::{Reader, Reading};
@@ -40,13 +40,20 @@ struct Large {
 /// What a read of a picture gives.
 enum Looked {
     Large(Large),
-    Pixels(ColorImage),
+    Pixels(Pixels),
+}
+
+/// A picture decoded.
+struct Pixels {
+    image: ColorImage,
+    /// Its camera noted that it is to be turned, which the decoder does not do.
+    is_turned: bool,
 }
 
 enum State {
     Reading,
     Large(Large),
-    Shown(TextureHandle),
+    Shown { texture: TextureHandle, is_turned: bool },
     Failed(String),
 }
 
@@ -84,7 +91,7 @@ impl PictureView {
     pub(super) fn ui(&mut self, ui: &mut Ui, room: Vec2) {
         match self.reading.poll() {
             Some(Ok(Looked::Large(large))) => self.state = State::Large(large),
-            Some(Ok(Looked::Pixels(image))) => self.state = texture(ui, &self.name, image),
+            Some(Ok(Looked::Pixels(pixels))) => self.state = texture(ui, &self.name, pixels),
             Some(Err(why)) => self.state = State::Failed(why),
             None => {}
         }
@@ -95,7 +102,12 @@ impl PictureView {
                     hint(ui, "Reading the picture");
                 });
             }
-            State::Shown(texture) => draw(ui, (texture, &self.name), room),
+            State::Shown { texture, is_turned } => {
+                if *is_turned {
+                    hint(ui, "The camera noted that this picture is to be turned. It is shown as its pixels lie.");
+                }
+                draw(ui, (texture, &self.name), room.min(ui.available_size()));
+            }
             State::Failed(why) => {
                 if failed(ui, why) {
                     self.look();
@@ -113,7 +125,7 @@ impl PictureView {
 }
 
 /// `image` where the window's graphics can show it.
-fn texture(ui: &Ui, name: &str, image: ColorImage) -> State {
+fn texture(ui: &Ui, name: &str, Pixels { image, is_turned }: Pixels) -> State {
     let side_max = ui.input(|input| input.max_texture_side);
     let [width, height] = image.size;
     if width.max(height) > side_max {
@@ -121,7 +133,8 @@ fn texture(ui: &Ui, name: &str, image: ColorImage) -> State {
             "The graphics of this PC show at most {side_max} px a side, and the picture has {width} × {height} px."
         ));
     }
-    State::Shown(ui.ctx().load_texture(format!("data.picture {name}"), image, TextureOptions::LINEAR))
+    let texture = ui.ctx().load_texture(format!("data.picture {name}"), image, TextureOptions::LINEAR);
+    State::Shown { texture, is_turned }
 }
 
 fn draw(ui: &mut Ui, (texture, name): (&TextureHandle, &str), room: Vec2) {
@@ -193,10 +206,12 @@ pub(super) fn is_picture(media_type: &str) -> bool {
 }
 
 /// The pixels of `file`. The decoder refuses a side past [SIDE_MAX] before it takes memory for the pixels.
-fn decode(file: &OpenFile) -> Result<ColorImage, String> {
+fn decode(file: &OpenFile) -> Result<Pixels, String> {
     let bytes = read_part(&*file.source, Bytes::new(0), FILE_MAX)?;
     let picture = decode_picture(&bytes).map_err(|error| format!("{} can't be shown: {error}", file.name()))?;
-    image_of(&picture).ok_or_else(|| format!("{} can't be shown: its pixels lie in a way this viewer does not know.", file.name()))
+    let image = image_of(&picture)
+        .ok_or_else(|| format!("{} can't be shown: its pixels lie in a way this viewer does not know.", file.name()))?;
+    Ok(Pixels { image, is_turned: is_turned(&bytes) })
 }
 
 /// `picture` for the screen; `None` for one that no still is decoded to.
