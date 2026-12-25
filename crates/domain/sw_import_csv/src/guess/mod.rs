@@ -158,7 +158,7 @@ pub fn guess(sample: Sample<'_>) -> Result<Guessed, CsvError> {
 ///
 /// [Why] has reasons for the columns; those of the other choices are empty, as nobody guessed them. An error where the
 /// sample can't be read so, where no line is left to read, and where the choices contradict each other
-/// ([Choices::check]).
+/// ([Choices::check]). [CsvError::SampleShort] where the file goes on and the sample ends before its first row does.
 pub fn guess_columns(sample: Sample<'_>, dialect: Dialect, layout: Layout) -> Result<Guessed, CsvError> {
     let Sampled { records, .. } = sample.split(dialect)?;
     let rows: Vec<&Record> = records.iter().filter(|r| r.line.get() >= layout.first.get()).collect();
@@ -169,6 +169,9 @@ pub fn guess_columns(sample: Sample<'_>, dialect: Dialect, layout: Layout) -> Re
         *widths.entry(row.cells.len()).or_insert(0_usize) += 1;
     }
     let usual = widths.into_iter().max_by_key(|&(width, rows)| (rows, width)).map(|(width, _)| width);
+    if rows.is_empty() && !sample.whole {
+        return Err(CsvError::SampleShort);
+    }
     let width = usual.max(head.map(|r| r.cells.len())).ok_or_else(|| {
         let first = layout.first.get();
         CsvError::Choices(format!("nothing is left to read from line {first} on"))

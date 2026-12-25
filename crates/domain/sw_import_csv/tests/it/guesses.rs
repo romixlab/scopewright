@@ -1,7 +1,9 @@
 //! What is guessed, how sure it is, and what else fits.
 
 use crate::fuzzed::read;
-use sw_import_csv::{Choices, Decimal, Guessed, Kind, Quote, Role, SAMPLE_BYTES_MAX, Sample, Separator, Sureness, guess, guess_columns};
+use sw_import_csv::{
+    Choices, CsvError, Decimal, Guessed, Kind, Quote, Role, SAMPLE_BYTES_MAX, Sample, Separator, Sureness, guess, guess_columns,
+};
 
 fn guessed(text: &str) -> Guessed {
     guess(Sample { bytes: text.as_bytes(), whole: true }).expect("a table")
@@ -188,4 +190,13 @@ fn columns_are_not_guessed_where_no_line_is_left() {
     let layout = sw_import_csv::Layout { head: None, ..choices.layout };
     let error = guess_columns(sample, choices.dialect, layout).expect_err("the text ends before");
     assert!(error.to_string().contains("nothing is left to read"), "{error}");
+}
+
+#[test]
+fn columns_ask_for_a_longer_sample_where_the_file_goes_on() {
+    let choices = guessed("a,b\n1,2\n").choices;
+    let layout = sw_import_csv::Layout { head: None, ..choices.layout };
+    let short = Sample { bytes: b"a,b\n1,2,", whole: false };
+    let error = guess_columns(short, choices.dialect, layout).expect_err("the first row is cut off");
+    assert!(matches!(error, CsvError::SampleShort), "{error}");
 }
