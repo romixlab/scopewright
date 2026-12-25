@@ -7,6 +7,20 @@ use std::path::PathBuf;
 use ve_theme::props::Switch;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Bytes;
+use ww_si::exact_units::prefix::{FixedScale, Rational};
+use ww_si::exact_units::units::Byte;
+use ww_si::exact_units::{Fixed, Rounding};
+
+/// A KiB, a MiB and a GiB.
+const KIB: Bytes<u64> = Bytes::new(1 << 10);
+const MIB: Bytes<u64> = Bytes::new(1 << 20);
+const GIB: Bytes<u64> = Bytes::new(1 << 30);
+/// A tenth of a KiB.
+type TenthKibi = Rational<{ 1 << 9 }, 5>;
+/// A tenth of a MiB.
+type TenthMebi = Rational<{ 1 << 19 }, 5>;
+/// A tenth of a GiB.
+type TenthGibi = Rational<{ 1 << 29 }, 5>;
 
 /// The memory the parts left open are worked out with; they are the same for any amount.
 const MEMORY: Bytes<u64> = Bytes::new(1 << 30);
@@ -262,15 +276,26 @@ fn left(part: OpenPart) -> &'static str {
 
 /// `bytes` for a person, never less than it is.
 fn size(bytes: Bytes<u64>) -> String {
-    let units = [(1_u128 << 30, "GiB"), (1 << 20, "MiB"), (1 << 10, "KiB")];
-    let bytes = u128::from(bytes.get());
-    let Some((unit, name)) = units.into_iter().find(|(unit, _)| bytes >= *unit) else {
-        return format!("{bytes} bytes");
-    };
-    let tenths = (bytes * 10).div_ceil(unit);
-    match tenths % 10 {
-        0 => format!("{} {name}", tenths / 10),
-        tenth => format!("{}.{tenth} {name}", tenths / 10),
+    if bytes >= GIB {
+        format!("{} GiB", tenths::<TenthGibi>(bytes))
+    } else if bytes >= MIB {
+        format!("{} MiB", tenths::<TenthMebi>(bytes))
+    } else if bytes >= KIB {
+        format!("{} KiB", tenths::<TenthKibi>(bytes))
+    } else {
+        format!("{} bytes", bytes.get())
+    }
+}
+
+/// `bytes` in ten times the tenths `T`, rounded up; without the tenth where that is none.
+fn tenths<T: FixedScale>(bytes: Bytes<u64>) -> String {
+    let up: Fixed<Byte, T, u64> = bytes.to_saturating(Rounding::Ceil);
+    let tenths = up.get();
+    let (whole, tenth) = (tenths / 10, tenths % 10);
+    if tenth == 0 {
+        whole.to_string()
+    } else {
+        format!("{whole}.{tenth}")
     }
 }
 
