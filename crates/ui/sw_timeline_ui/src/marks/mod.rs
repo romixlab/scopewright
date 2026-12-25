@@ -6,6 +6,7 @@
 
 mod lane;
 mod look;
+mod pin;
 
 use egui::{Pos2, Rect, Sense, Ui, WidgetInfo, WidgetType};
 use eventfull_timeline::card::Card;
@@ -13,6 +14,8 @@ use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::{Orientation, ViewState, Viewport};
 use lane::MarksLane;
+pub use pin::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
+pub(crate) use pin::{Places, show as show_pin};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{ActorKind, EntryRef, MarkerKind, TrackId};

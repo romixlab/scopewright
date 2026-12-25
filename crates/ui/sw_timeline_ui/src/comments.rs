@@ -10,11 +10,12 @@ use eventfull_view::edit::EditError;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_api::sw_api_types::eventfull_core::{AnchorOwned, CommentOwned, ThreadState};
-use sw_api::sw_api_types::ww_si::Index;
+use sw_api::sw_api_types::eventfull_core::{AnchorOwned, CommentOwned, DrawingOwned, OnOwned, Place, ShapeOwned, ThreadState};
 use sw_api::sw_api_types::ww_si::units::Item;
-use sw_api::sw_api_types::{ActorId, EntryRef, TargetOwned};
+use sw_api::sw_api_types::ww_si::{Index, Nanos};
+use sw_api::sw_api_types::{ActorId, EntryRef, SHAPE_POINTS_MAX, SessionTime, ShapePieceOwned, TargetOwned, TimeRange};
 use sw_api::sw_session_api::{COMMENT_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX};
+use sw_capture::Tick;
 use sw_capture::eventfull_store::{Refused, Store, StoreError};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
@@ -26,8 +27,9 @@ pub(crate) const WAITING_MAX: usize = 16;
 /// Why an anchor is not sent: the command API names times on the session's clock and what the session holds.
 const NOT_NAMED: &str = "only what the session's commands name is sent: its tracks, items, times and comments";
 /// Why a comment on a drawn shape is not sent.
-// TODO(TL-12): send a drawn shape's outline with its comment.
-const NO_DRAWINGS: &str = "a comment on a drawn shape is not sent yet: select a range or items";
+const NO_LANE: &str = "the shape crosses a lane whose data is on no tape, or covers no time there: draw it on recorded lanes";
+/// Why a comment on a shape with many points is not sent.
+const TOO_FINE: &str = "the shape has too many points or crosses too many lanes: draw a simpler one";
 /// Why a change waits no longer.
 const TOO_MANY: &str = "too many comment changes wait to be sent: try again in a moment";
 /// Why a text is not sent.
@@ -43,6 +45,9 @@ type Text = MaxLen<String, COMMENT_MAX>;
 type Tags = MaxLen<Vec<MaxLen<String, TAG_MAX>>, TAGS_MAX>;
 /// A thread's targets as a command takes them.
 type Targets = MaxLen<Vec<TargetOwned>, TARGETS_MAX>;
+
+/// The pieces of a drawn shape, each with its lane and its time.
+type Drawings = Vec<(AnchorOwned, DrawingOwned)>;
 
 /// One change of the lane, as a command of the session takes it.
 #[derive(Debug, Clone, PartialEq)]
@@ -116,8 +121,7 @@ impl Outbox {
     /// The command of `write`.
     fn call_of(&self, write: CommentWrite) -> Result<Call, CommentError> {
         match write {
-            CommentWrite::Post { drawings, .. } if !drawings.is_empty() => Err(vetoed(NO_DRAWINGS)),
-            CommentWrite::Post { anchors, comment, .. } => self.post(&anchors, comment),
+            CommentWrite::Post { anchors, comment, drawings } => self.post((&anchors, drawings), comment),
             CommentWrite::Reply { root, comment } => Ok(Call::Reply { root, text: text(comment.text)?, state: comment.state }),
             CommentWrite::Edit { post, comment } => edit(&post, comment),
             CommentWrite::Attach { root, more } => self.attach(&root, &more),
@@ -125,13 +129,14 @@ impl Outbox {
         }
     }
 
-    /// A new thread on `anchors` that says `comment`.
-    fn post(&self, anchors: &[AnchorOwned], comment: CommentOwned) -> Result<Call, CommentError> {
-        Ok(Call::Post {
-            targets: self.targets(anchors)?,
-            text: text(comment.text)?,
-            tags: tags(comment.tags)?,
-        })
+    /// A new thread on `anchors` that says `comment`, with the pieces of the shape selected, if one was drawn.
+    fn post(&self, (anchors, drawings): (&[AnchorOwned], Drawings), comment: CommentOwned) -> Result<Call, CommentError> {
+        let targets = if drawings.is_empty() {
+            self.targets(anchors)?
+        } else {
+            self.shape_targets(anchors, drawings)?
+        };
+        Ok(Call::Post { targets, text: text(comment.text)?, tags: tags(comment.tags)? })
     }
 
     /// The anchors `more` added to the thread of `root` as read.
@@ -141,6 +146,36 @@ impl Outbox {
             read_at: root.version.0,
             targets: self.targets(more)?,
         })
+    }
+
+    /// The shape of `drawings` as a target and after it those of `anchors` it does not say: the items it covers. Its
+    /// pieces name the lanes and their time.
+    fn shape_targets(&self, anchors: &[AnchorOwned], drawings: Drawings) -> Result<Targets, CommentError> {
+        let points: usize = drawings.iter().map(|(_, drawing)| points_of(&drawing.shape)).sum();
+        if points > SHAPE_POINTS_MAX {
+            return Err(vetoed(TOO_FINE));
+        }
+        let pieces: Option<Vec<_>> = drawings.into_iter().map(|piece| self.piece(piece)).collect();
+        let pieces = MaxLen::new(pieces.ok_or_else(|| vetoed(NO_LANE))?).map_err(|_| vetoed(TOO_FINE))?;
+        let items: Vec<_> = anchors.iter().filter(|anchor| !matches!(anchor.on, OnOwned::Track(_))).cloned().collect();
+        let mut targets = vec![TargetOwned::Shape(pieces)];
+        targets.extend(self.targets(&items)?.into_inner());
+        MaxLen::new(targets).map_err(|_| vetoed(NOT_NAMED))
+    }
+
+    /// A piece of a drawn shape on its lane; `None` off the session's clock, on a lane no tape holds, or at an instant.
+    fn piece(&self, (anchor, drawing): (AnchorOwned, DrawingOwned)) -> Option<ShapePieceOwned> {
+        let Place::Span(span) = anchor.place else { return None };
+        let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
+        let range = TimeRange::new(at(span.start()), at(span.end())).ok().filter(|range| range.start < range.end)?;
+        if anchor.clock != self.commands.captures().clock().key() {
+            return None;
+        }
+        let track = match self.commands.targets_of(core::slice::from_ref(&anchor)).into_iter().next()?? {
+            TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => track,
+            _ => return None,
+        };
+        Some(ShapePieceOwned { track, range, shape: drawing.shape, values: drawing.values })
     }
 
     /// `anchors` as the targets of the command API; refused when one is off the session's clock or names what the
@@ -153,6 +188,14 @@ impl Outbox {
         let targets: Option<Vec<_>> = self.commands.targets_of(anchors).into_iter().collect();
         let targets = targets.filter(|targets| targets.len() == anchors.len()).ok_or_else(|| vetoed(NOT_NAMED))?;
         MaxLen::new(targets).map_err(|_| vetoed(NOT_NAMED))
+    }
+}
+
+/// How many points `shape` is told by.
+fn points_of(shape: &ShapeOwned) -> usize {
+    match shape {
+        ShapeOwned::Stroke(points) | ShapeOwned::Lasso(points) => points.len(),
+        _ => 2,
     }
 }
 

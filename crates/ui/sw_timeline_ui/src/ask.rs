@@ -1,41 +1,26 @@
-//! Ask an agent (AI-29): a line on the agent's prompt with a link to a lane or to the span selected. From the menu of
-//! the lane or of the selection, or by dragging either onto the agent's tile.
+//! Ask an agent (AI-29): a line on the agent's prompt with a link to a lane or to the span selected. From the lane's
+//! menu, or by dragging either onto the agent's tile; the selection's menu is in [crate::selected].
 
 use crate::drawn::Drawn;
 use crate::hints::time_at;
 use crate::names::lane_name;
 use crate::spans::session_span;
-use egui::{CursorIcon, Pos2, Ui};
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, LaneId, SelectionActions, Timeline};
+use egui::{CursorIcon, Pos2, Rect, Ui};
+use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, LaneId, Timeline};
 use eventfull_view::lanes::Entry;
 use eventfull_view::{LayoutOwned, Selection};
 use std::sync::Arc;
 use sw_agent::TileId;
 use sw_api_types::{TimeRange, TrackId};
-use sw_capture::TickSpan;
 use sw_commands::{Commands, HandOver};
 use sw_panels::carry::{self, Carried, Load};
 
-/// The submenu, with an entry per agent.
+/// The submenu of a lane's menu, with an entry per agent.
 const ASK: &str = "Ask";
-/// What the id of an entry starts with; the tile's number follows, and after a point the tracks the entry is about.
+/// What the id of such an entry starts with; the tile's number follows.
 const ENTRY: &str = "ask.";
 /// What a notice of a refusal is headed.
 const REFUSED: &str = "Not handed over";
-
-/// The entries of `rest` in the selection's menu and after them one per agent of the session `commands` shows; none
-/// without a selected range.
-pub(crate) fn offered(commands: Commands, rest: SelectionActions) -> SelectionActions {
-    Box::new(move |selection| {
-        let mut entries = rest(selection);
-        if selection.range().and_then(session_span).is_some() {
-            let tracks = selection.tracks().unwrap_or_default();
-            let agents = commands.agents_here().into_iter();
-            entries.extend(agents.map(|(tile, name)| entry(id_of(tile, tracks), name, "the span")));
-        }
-        entries
-    })
-}
 
 /// The entries of `rest` in a lane's menu and after them one per agent of the session `commands` shows.
 pub(crate) fn offered_on_lane(commands: Commands, rest: LaneActions) -> LaneActions {
@@ -47,53 +32,33 @@ pub(crate) fn offered_on_lane(commands: Commands, rest: LaneActions) -> LaneActi
                 off: lane
                     .project
                     .map(|_| "The lane is of a compared project: the agent's links lead into its own".to_owned()),
-                ..entry(id_of(tile, &[]), name, "the lane")
+                ..entry(tile, name)
             }
         }));
         entries
     })
 }
 
-/// The entry `id` of the agent `name`, which hands it `what`.
-fn entry(id: String, name: String, what: &str) -> LaneAction {
+/// The entry of a lane's menu that hands the lane to the agent `name` in `tile`.
+fn entry(tile: TileId, name: String) -> LaneAction {
     LaneAction {
-        id,
-        hover: format!("Put a link to {what} on {name}'s prompt; you add the question and press Enter"),
+        id: format!("{ENTRY}{}", tile.0),
+        hover: format!("Put a link to the lane on {name}'s prompt; you add the question and press Enter"),
         label: name,
         menu: vec![ASK.to_owned()],
         ..LaneAction::default()
     }
 }
 
-/// The id of the entry of the agent in `tile` about `tracks`; about every track with none.
-fn id_of(tile: TileId, tracks: &[TrackId]) -> String {
-    let tracks: Vec<String> = tracks.iter().map(|track| format!("{:x}", track.0)).collect();
-    format!("{ENTRY}{}.{}", tile.0, tracks.join(","))
-}
-
-/// The tile and the tracks of entry `id`, as [id_of] wrote them; `None` for another entry's id.
-fn read_id(id: &str) -> Option<(TileId, Vec<TrackId>)> {
-    let (tile, tracks) = id.strip_prefix(ENTRY)?.split_once('.')?;
-    let tracks = tracks.split(',').filter(|track| !track.is_empty());
-    let tracks = tracks.map(|track| u64::from_str_radix(track, 16).ok().map(TrackId)).collect::<Option<_>>()?;
-    Some((TileId(tile.parse().ok()?), tracks))
-}
-
-/// Hands `range` to the agent of entry `id` of the selection's menu over `timeline`; `None` for another entry's id, else
-/// the agent's tile, or the reason when it was not handed over.
-pub(crate) fn chosen(commands: &Commands, (id, range): (&str, TickSpan), timeline: &Timeline) -> Option<Result<TileId, String>> {
-    let (tile, tracks) = read_id(id)?;
-    let Some(span) = session_span(range) else {
-        return Some(Err("the selection is an instant".to_owned()));
-    };
-    let tracks = shown_of(timeline, |track| tracks.is_empty() || tracks.contains(&track));
-    Some(hand(commands, tile, (&tracks, Some(span))))
+/// The tile of entry `id`, as [entry] wrote it; `None` for another entry's id.
+fn read_id(id: &str) -> Option<TileId> {
+    id.strip_prefix(ENTRY)?.parse().ok().map(TileId)
 }
 
 /// Hands a lane to the agent of the entry `chosen` in its menu; `None` for another entry, else the agent's tile, or the
 /// reason when it was not handed over.
 pub(crate) fn chosen_on_lane(commands: &Commands, chosen: &LaneActionChosen) -> Option<Result<TileId, String>> {
-    let (tile, _) = read_id(&chosen.id)?;
+    let tile = read_id(&chosen.id)?;
     Some(hand(commands, tile, (&[chosen.track.track], None)))
 }
 
@@ -107,7 +72,7 @@ pub(crate) fn tell(ctx: &egui::Context, asked: Result<TileId, String>) {
 }
 
 /// Hands `tracks` over a span, or whole, to the agent in `tile`; that tile.
-fn hand(commands: &Commands, tile: TileId, what: (&[TrackId], Option<TimeRange>)) -> Result<TileId, String> {
+pub(crate) fn hand(commands: &Commands, tile: TileId, what: (&[TrackId], Option<TimeRange>)) -> Result<TileId, String> {
     let what = handed(commands, what)?;
     commands.hand_over(tile, what).map_err(|why| why.to_string())?;
     Ok(tile)
@@ -115,7 +80,7 @@ fn hand(commands: &Commands, tile: TileId, what: (&[TrackId], Option<TimeRange>)
 
 /// What to hand over of `tracks` over a span, or whole, by the names their lanes have; the reason for a lane without
 /// data.
-fn handed(commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Result<HandOver, String> {
+pub(crate) fn handed(commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Result<HandOver, String> {
     let captures = commands.captures();
     let what = commands.handed(tracks, |track| lane_name(&captures, track), span);
     what.ok_or_else(|| "the lane holds no data".to_owned())
@@ -217,9 +182,9 @@ fn pressed(ctx: &egui::Context, commands: &Commands, drawn: &Drawn) -> Option<He
 }
 
 /// The lane whose head is at `at`, or the selected span when `at` is on it, with the tracks it covers.
-fn grabbed(ctx: &egui::Context, (drawn, at): (&Drawn, Pos2)) -> Option<(Vec<TrackId>, Option<TimeRange>)> {
+pub(crate) fn grabbed(ctx: &egui::Context, (drawn, at): (&Drawn, Pos2)) -> Option<(Vec<TrackId>, Option<TimeRange>)> {
     let timeline = &drawn.timeline;
-    let is_at = |rect: Option<egui::Rect>| rect.is_some_and(|rect| rect.contains(at));
+    let is_at = |rect: Option<Rect>| rect.is_some_and(|rect| rect.contains(at));
     if let Some(track) = own_lanes(timeline).find(|track| is_at(timeline.head_rect(*track))) {
         return Some((vec![track], None));
     }
@@ -237,13 +202,13 @@ fn moves_others(timeline: &Timeline, track: TrackId) -> bool {
 }
 
 /// The tracks of [own_lanes] that `is_meant`, in the order their lanes are shown: the first are the ones a line names.
-fn shown_of(timeline: &Timeline, is_meant: impl Fn(TrackId) -> bool) -> Vec<TrackId> {
+pub(crate) fn shown_of(timeline: &Timeline, is_meant: impl Fn(TrackId) -> bool) -> Vec<TrackId> {
     own_lanes(timeline).filter(|track| is_meant(*track)).collect()
 }
 
 /// The tracks with a lane in `timeline`, without those of a project compared with the session's: a link leads into the
 /// session's own. In the order shown, the pinned ones first.
-fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = TrackId> + '_ {
+pub(crate) fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = TrackId> + '_ {
     let groups = &timeline.lanes().groups;
     let pinned = groups.iter().flat_map(|group| &group.pinned);
     pinned.chain(groups.iter().flat_map(|group| &group.entries)).filter_map(|entry| match entry {
@@ -254,29 +219,21 @@ fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = TrackId> + '_ {
 
 #[cfg(test)]
 mod tests {
-    use super::{entry, id_of, read_id};
+    use super::{entry, read_id};
     use sw_agent::TileId;
-    use sw_api_types::TrackId;
 
     #[test]
-    fn an_entry_names_its_agent_and_its_tracks() {
-        let tracks = vec![TrackId(0xab), TrackId(u64::MAX)];
-        let id = id_of(TileId(7), &tracks);
-        assert_eq!(read_id(&id), Some((TileId(7), tracks)));
-        assert_eq!(read_id(&id_of(TileId(7), &[])), Some((TileId(7), Vec::new())), "no track stands for all");
+    fn an_entry_of_a_lane_names_its_agent_and_who_presses_enter() {
+        let entry = entry(TileId(7), "Claude".to_owned());
+        assert_eq!(read_id(&entry.id), Some(TileId(7)));
+        assert_eq!((entry.label.as_str(), entry.menu.as_slice()), ("Claude", ["Ask".to_owned()].as_slice()));
+        assert!(entry.hover.contains("the lane") && entry.hover.contains("press Enter"), "{}", entry.hover);
     }
 
     #[test]
     fn an_entry_of_another_menu_is_none_of_an_agent() {
-        for id in ["span.5/rate", "ask.", "ask.x.5", "ask.7.zz", ""] {
+        for id in ["span.5/rate", "ask.", "ask.x", "ask.7.zz", ""] {
             assert_eq!(read_id(id), None, "{id}");
         }
-    }
-
-    #[test]
-    fn an_entry_says_who_is_asked_and_who_presses_enter() {
-        let entry = entry("ask.7.".to_owned(), "Claude".to_owned(), "the lane");
-        assert_eq!((entry.label.as_str(), entry.menu.as_slice()), ("Claude", ["Ask".to_owned()].as_slice()));
-        assert!(entry.hover.contains("the lane") && entry.hover.contains("press Enter"), "{}", entry.hover);
     }
 }

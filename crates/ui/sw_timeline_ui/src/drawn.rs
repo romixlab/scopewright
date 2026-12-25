@@ -79,6 +79,9 @@ pub(crate) struct Drawn {
     marked: Vec<LaneTrack>,
     /// The project's markers (TL-366).
     marks: crate::marks::Marks,
+    /// What the menu of the selection and a drawing on the lanes keep (PLAT-79).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) own: crate::selected::Own,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -147,6 +150,8 @@ impl Drawn {
             drawn: false,
             marked: Vec::new(),
             marks: crate::marks::Marks::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            own: crate::selected::Own::default(),
         };
         if places.put(&mut drawn, glide::recorded(commands))? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
@@ -215,6 +220,8 @@ impl Drawn {
             narrow_ruler: NarrowRuler::AsSet,
         };
         let rect = ui.available_rect_before_wrap();
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::selected::prepare(ui, commands, self);
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
         let mut switched = None;
         let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
@@ -230,12 +237,18 @@ impl Drawn {
         ui.advance_cursor_after_rect(rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
-        self.marks.show(ui, &theme, &mut self.view, (ruler, self.layout.arrangement.orientation))?;
+        let orientation = self.layout.arrangement.orientation;
+        self.marks.show(ui, &theme, &mut self.view, (ruler, orientation))?;
+        let places = crate::marks::Places { lanes: lanes_area, ruler, orientation };
+        crate::marks::show_pin(ui, &theme, (&self.view, commands.focused()), &places)?;
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
         drawing.end(ui.ctx());
-        let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
+        let picked = response.selection_action;
+        #[cfg(not(target_arch = "wasm32"))]
+        let picked = crate::selected::follow(ui, commands, self, picked);
+        let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }
 
