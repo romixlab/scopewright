@@ -37,7 +37,8 @@ pub(super) async fn bands(
     let span = Span::of(curve, within)?;
     let widths = span.widths(own)?;
     if !own.start.bands.is_empty() {
-        let bands = own.start.bands.iter().map(|band| {
+        let bands = own.start.bands.iter().zip(1_usize..).map(|(band, number)| {
+            span.holds(number, band.place)?;
             let height = band.height.unwrap_or_else(|| span.height(curve, band.place, own.baseline.is_some()));
             span.band(own, widths, &Seen { height, centre: band.place, width: band.width })
         });
@@ -90,6 +91,20 @@ impl Span {
         })
     }
 
+    /// Refuses the drawn band of this `number` that is not between two rows with a value.
+    fn holds(&self, number: usize, place: f64) -> Result<()> {
+        let [first, last] = self.ends;
+        if (first..=last).contains(&place) {
+            return Ok(());
+        }
+        let why = format!(
+            "Band {number} is outside the rows with a value, which run from {} to {} here. Move it or take it out.",
+            digits(first),
+            digits(last)
+        );
+        Err(refuse::<Own>(("start", why)))
+    }
+
     /// How high the curve is at `place`: above its least value where a baseline is fitted too, else above 0.
     fn height(&self, curve: &Curve<'_>, place: f64, has_baseline: bool) -> f64 {
         let nearest = curve.present().min_by(|(_, a, _), (_, b, _)| (a - place).abs().total_cmp(&(b - place).abs()));
@@ -106,18 +121,14 @@ impl Span {
         if greatest > 0.0 { greatest * HEIGHT_LEAST_SHARE } else { 1.0 }
     }
 
-    /// The bounds of a width; None where the settings have none, and those of the curve crate hold.
-    fn widths(&self, own: &Own) -> Result<Option<[f64; 2]>> {
-        if own.width_least.is_none() && own.width_most.is_none() {
-            return Ok(None);
-        }
+    /// The bounds of a width: those of the settings, and where they have none those of the curve crate.
+    fn widths(&self, own: &Own) -> Result<[f64; 2]> {
         let [first, last] = self.ends;
-        // the end that is not set is where the curve crate has it
         let (shortest, longest) = (self.spacing / 100.0, 2.0 * (last - first));
         let widths = [own.width_least.unwrap_or(shortest), own.width_most.unwrap_or(longest)];
         let [least, most] = widths;
         if most > least {
-            return Ok(Some(widths));
+            return Ok(widths);
         }
         let field = if own.width_least.is_some() { "width_least" } else { "width_most" };
         let why = format!(
@@ -128,19 +139,30 @@ impl Span {
         Err(refuse::<Own>((field, why)))
     }
 
-    /// The band `seen` as a start, with the bounds of the settings. A width outside `widths` is moved to the nearest.
-    fn band(&self, own: &Own, widths: Option<[f64; 2]>, seen: &Seen) -> Result<Band> {
+    /// From where to where a band at `centre` may move by `way`, within the rows with a value.
+    fn reach(&self, centre: f64, way: f64) -> Result<[f64; 2]> {
+        let [first, last] = self.ends;
+        let (from, to) = ((centre - way).max(first), (centre + way).min(last));
+        if to > from {
+            return Ok([from, to]);
+        }
+        let why = "The way is too short: the numbers of the axis cannot tell its two ends apart.";
+        Err(refuse::<Own>(("moves_most", why.to_owned())))
+    }
+
+    /// The band `seen` as a start, with the bounds of the settings. A width outside `least` and `most` is moved to the nearest.
+    fn band(&self, own: &Own, [least, most]: [f64; 2], seen: &Seen) -> Result<Band> {
         let height = Parameter::from(self.height_from(seen.height, own.falls));
         let height = if own.falls { height } else { height.between(0.0, f64::INFINITY) };
         let centre = Parameter::from(seen.centre);
-        let centre = own.moves_most.map_or(centre, |most| {
-            let [first, last] = self.ends;
-            centre.between((seen.centre - most).max(first), (seen.centre + most).min(last))
-        });
-        let width = |start: f64| match widths {
-            Some([least, most]) => Parameter::from(start.min(most).max(least)).between(least, most),
-            None => Parameter::from(start),
+        let centre = match own.moves_most {
+            Some(way) => {
+                let [from, to] = self.reach(seen.centre, way)?;
+                centre.between(from, to)
+            }
+            None => centre,
         };
+        let width = |start: f64| Parameter::from(start.min(most).max(least)).between(least, most);
         Ok(match own.shape().map_err(refuse::<Own>)? {
             Shape::Lorentz => Band::lorentz(height, centre, width(seen.width)),
             Shape::Gauss => Band::gauss(height, centre, width(seen.width)),
@@ -149,7 +171,7 @@ impl Span {
                 // both parts together are about as wide as the band
                 let part = 0.6 * seen.width;
                 // the Lorentz part may go: the band is a Gauss one then
-                let of_lorentz = widths.map_or(Parameter::from(part), |[_, most]| Parameter::from(part.min(most)).between(0.0, most));
+                let of_lorentz = Parameter::from(part.min(most)).between(0.0, most);
                 Band::voigt(height, centre, width(part), of_lorentz)
             }
         })
