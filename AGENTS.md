@@ -133,14 +133,7 @@ Conventional Commits with a scope: `feat(devices): list devices from the hub (DE
 the colon, at most 60 characters. The body says what and why in at most 5 lines and ends with a `Tested:` line.
 One logical change per commit; a move is never edited in the same commit.
 
-Three branches, named in repos.toml:
-
-- `nightly`: finished work lands here at once. All of it compiles and the changed tests passed; no full run is waited for.
-- `beta`: a point of `nightly` released as `X.Y.Z-beta.N`. The full tests run on it while people use it. A fix lands here
-  first, then `beta` is merged back into `nightly`.
-- `main`: stable. It moves by fast-forward to a beta whose full run is green and that proved itself.
-
-Work happens on a branch off `nightly`.
+Work happens on a branch off `nightly` and lands there. `beta` and `main` (stable): [BUILDING.md](BUILDING.md#branches).
 
 ## Versions
 

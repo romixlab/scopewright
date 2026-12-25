@@ -4,6 +4,17 @@ Scopewright is a Cargo workspace. On Linux, `cargo build --release -p scopewrigh
 installed; [README.md](README.md) shows how to run and install it. This page describes the build on Windows, which
 needs a few tools that Linux has by default.
 
+## Branches
+
+| Branch | Holds | Tests |
+|---|---|---|
+| `nightly` | finished work, as soon as it is done | all of it compiles, and the tests each change adds or touches passed |
+| `beta` | a point of `nightly`, released as `X.Y.Z-beta.N` | the full run goes on while the beta is in use |
+| `main` | the stable release | a beta whose full run is green and that proved itself in use |
+
+A fix for a beta lands on `beta` first; `beta` is then merged back into `nightly`. `main` only moves by fast-forward to
+a commit of `beta`.
+
 ## Building on Windows
 
 Scopewright builds on Windows 11 x86_64 with the Microsoft Visual C++ (MSVC) toolchain. All of its git dependencies
