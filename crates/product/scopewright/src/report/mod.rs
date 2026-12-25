@@ -257,7 +257,7 @@ impl Reports {
     /// Tells the session what became of the report `serial`, which may be closed since.
     fn became(own: Option<&mut Own>, (id, outcome): (Option<sw_api::sw_report_api::DraftId>, DraftOutcome), with: &With<'_>) {
         if let Some(own) = own {
-            own.is_out = true;
+            own.out = Some(own.draft.report());
         }
         if let Some(id) = id {
             with.commands.report_became(id, outcome);
@@ -314,7 +314,8 @@ impl Reports {
         let mut request = None;
         let mut draw = |ui: &mut Ui| {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                let close = ActionButton::new("Close", "Closes the report. Nothing leaves, and what you wrote is there when you open it again");
+                let close =
+                    ActionButton::new("Close", "Closes the report. Nothing leaves, and what you wrote is there when you open it again");
                 is_closed |= ui.add(close).clicked();
             });
             match &mut self.shown {
@@ -333,12 +334,14 @@ impl Reports {
         (is_closed, request)
     }
 
-    /// Closes the report. The person's own is put away unless it left the app; an agent hears that its draft was closed.
+    /// Closes the report. One the person wrote in is put away unless it left the app; an agent hears that its draft was
+    /// closed.
     fn close(&mut self, with: &With<'_>, notices: &mut Vec<Notice>) {
         let Some(Shown::Own(own)) = self.shown.take() else { return };
         if let Some(id) = own.id {
             with.commands.report_became(id, DraftOutcome::Closed);
-        } else if !own.is_out && own.draft.has_words() {
+        }
+        if own.is_unsaved() {
             self.put_away = Some(own);
             let kept = "Your report is kept until you quit: Help, Report a bug opens it again";
             notices.push(Notice::new(Tone::Neutral, kept.to_owned()));

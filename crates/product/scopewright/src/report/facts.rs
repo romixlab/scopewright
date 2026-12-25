@@ -55,7 +55,9 @@ fn last_lines() -> Vec<String> {
 #[cfg(not(target_arch = "wasm32"))]
 fn names() -> Result<Names, NameError> {
     let home = std::env::home_dir().ok_or(NameError::NoHome)?;
-    let user = ["USER", "LOGNAME", "USERNAME"].iter().find_map(|name| std::env::var(name).ok().filter(|user| !user.is_empty()));
+    let user = ["USER", "LOGNAME", "USERNAME"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|user| !user.is_empty()));
     // a service has no such variable, and most homes are named after their user
     let user = user.or_else(|| Some(home.file_name()?.to_string_lossy().into_owned()));
     Names::new(&home.to_string_lossy(), &user.ok_or(NameError::NoUser)?, &host().ok_or(NameError::NoHost)?)
@@ -99,7 +101,9 @@ fn versions(build: &BuildInfo, render: Option<&RenderState>) -> Versions {
         app: build.version.to_owned(),
         commit: build.git_sha.to_owned(),
         system: system(),
-        gpu: adapter.as_ref().map(|adapter| format!("{} ({} {})", adapter.name, adapter.driver, adapter.driver_info)),
+        gpu: adapter
+            .as_ref()
+            .map(|adapter| format!("{} ({} {})", adapter.name, adapter.driver, adapter.driver_info)),
         renderer: adapter.map(|adapter| adapter.backend.to_string()),
     }
 }

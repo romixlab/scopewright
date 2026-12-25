@@ -3,7 +3,7 @@
 use sw_api::sw_report_api::{DraftId, REPORT_AREAS_MAX};
 use sw_commands::{AreaHold, AreaKept, ReportFilled};
 use sw_report::{CONTEXT, LOG, NameError, Names, VALUES};
-use ve_report::{Body, Kind, Part};
+use ve_report::{Body, Kind, Part, Report};
 use ve_report_ui::{Draft, Filled, FilledBox, PICTURE, PictureSwitch, PictureWanted};
 
 use super::facts::ReportFacts;
@@ -23,8 +23,8 @@ pub(super) struct Own {
     pub(super) id: Option<DraftId>,
     /// Tells it from the report that was open before.
     pub(super) serial: u64,
-    /// It was saved or sent: closing it loses nothing.
-    pub(super) is_out: bool,
+    /// The report as it was saved or sent last: closing it as it was then loses nothing.
+    pub(super) out: Option<Report>,
     areas: Vec<AreaHold>,
     names: Result<Names, NameError>,
 }
@@ -42,7 +42,7 @@ impl Own {
             draft: Draft::new(app, time),
             id: None,
             serial,
-            is_out: false,
+            out: None,
             areas: Vec::new(),
             names,
         };
@@ -60,7 +60,6 @@ impl Own {
     pub(super) fn fill(&mut self, filled: ReportFilled) {
         let ReportFilled { id, by, draft, areas } = filled;
         self.id = Some(id);
-        self.is_out = false;
         let clean = |text: &str| match &self.names {
             Ok(names) => names.replace(text),
             Err(_) => text.to_owned(),
@@ -79,6 +78,11 @@ impl Own {
         let title = clean(draft.title.as_str());
         self.draft.fill(Filled { by, title, boxes: boxes.into() });
         self.set_areas(areas);
+    }
+
+    /// Whether closing it would lose words of the person that nobody has.
+    pub(super) fn is_unsaved(&self) -> bool {
+        self.draft.has_own_words() && self.out.as_ref() != Some(&self.draft.report())
     }
 
     /// Puts `area` beside those that are in.
@@ -123,7 +127,10 @@ impl Own {
             return;
         };
         let widgets = &kept.area.widgets;
-        for (id, part) in [(CONTEXT, sw_report::context(widgets, names)), (VALUES, sw_report::values(widgets, names))] {
+        for (id, part) in [
+            (CONTEXT, sw_report::context(widgets, names)),
+            (VALUES, sw_report::values(widgets, names)),
+        ] {
             match part {
                 Some(part) => {
                     let title = at.title(&part.title);

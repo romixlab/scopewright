@@ -18219,6 +18219,10 @@
           "description": "The file is no report this version reads."
         },
         {
+          "const": "NotNow",
+          "description": "The window holds it back for now and says why: a picture is not drawn yet, or the report changed just now."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."

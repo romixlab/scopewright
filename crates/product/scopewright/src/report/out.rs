@@ -175,12 +175,16 @@ impl Reports {
             // the person closed the dialog
             Ok(None) => return Ok(ReportAnswer::Done),
             Err(why) => {
-                say(own, notices, (Tone::Crit, format!("The report was not saved: {why}")), |own| own.draft.not_saved(why.as_str()));
+                say(own, notices, (Tone::Crit, format!("The report was not saved: {why}")), |own| {
+                    own.draft.not_saved(why.as_str())
+                });
                 return Err(ReportError::NotWritten);
             }
         };
         let shown = path.display().to_string();
-        say(own, notices, (Tone::Good, format!("Saved the report as {shown}")), |own| own.draft.saved(shown.as_str()));
+        say(own, notices, (Tone::Good, format!("Saved the report as {shown}")), |own| {
+            own.draft.saved(shown.as_str())
+        });
         let outcome = match issue {
             None => DraftOutcome::Saved,
             Some(address) => {
@@ -208,11 +212,7 @@ fn say(own: Option<&mut Own>, notices: &mut Vec<Notice>, (tone, text): (Tone, St
 
 /// Writes `report` to the new file `to`, under its own name in `folder`, or where the person says; the path it has.
 #[cfg(not(target_arch = "wasm32"))]
-fn write(
-    report: ve_report::Packed,
-    (to, folder): (Option<PathBuf>, Option<PathBuf>),
-    with: &With<'_>,
-) -> Promise<Option<PathBuf>, String> {
+fn write(report: ve_report::Packed, (to, folder): (Option<PathBuf>, Option<PathBuf>), with: &With<'_>) -> Promise<Option<PathBuf>, String> {
     let (commands, picker) = (with.commands.clone(), with.picker.clone());
     Promise::spawn(with.calls, "report.save", async move {
         let is_new = to.is_some();

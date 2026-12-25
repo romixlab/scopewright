@@ -11,7 +11,7 @@ use sw_api::sw_api_types::{
     TrackSeenOwned,
 };
 use sw_areas_api::{AREAS_MAX, Areas as _, AreasError};
-use sw_commands::{AREA_BYTES_MAX, AreaHold, FakePhotographer, Framed, Terminal, TileSeen, Viewer};
+use sw_commands::{AREA_BYTES_MAX, AreaHold, AreaPictures, FakePhotographer, Framed, ReportPngs, Terminal, TileSeen, Viewer};
 use sw_picture_api::{PICTURE_BYTES_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, Subject, TileNumber};
 use sw_view_api::{LinkId, View as _};
 use wire_weaver::ConnectionId;
@@ -235,6 +235,12 @@ async fn a_picture_is_saved_inside_the_projects_folder_alone() {
 
 /// Keeps an area whose picture has `length` bytes, as long as the answer lives.
 pub(crate) fn kept(bench: &Bench, length: usize) -> AreaHold {
+    let (area, picture) = drawn(bench, length);
+    bench.commands.keep_area(area, Arc::new(picture))
+}
+
+/// An area as the app gives it, with its picture of `length` bytes.
+fn drawn(bench: &Bench, length: usize) -> (AreaOwned, PictureOwned) {
     let session = bench.commands.focused();
     let mut picture = picture("Timeline", length);
     let track = |name: &str| TrackSeenOwned {
@@ -266,7 +272,7 @@ pub(crate) fn kept(bench: &Bench, length: usize) -> AreaHold {
         widgets_left_out: Count::new(0),
         time: None,
     };
-    bench.commands.keep_area(area, Arc::new(picture))
+    (area, picture)
 }
 
 /// Gives the agent in `to` an area whose picture has `length` bytes; only the link holds it then.
@@ -375,4 +381,33 @@ async fn the_oldest_areas_go_and_none_that_is_held() {
     let fit = AREA_BYTES_MAX / PICTURE_BYTES_MAX;
     let big: Vec<LinkId> = (0..=fit).map(|_| given(&bench, OWN, PICTURE_BYTES_MAX).1).collect();
     assert_eq!(still(&big), fit);
+}
+
+/// The pictures for a report take room as the one for an agent does, and no command answers with them.
+#[tokio::test(start_paused = true)]
+async fn the_pictures_for_a_report_count_and_stay_in_the_app() {
+    let bench = Bench::new();
+    let _own = seated(&bench, OWN, Arc::default());
+    let with_report = |each: usize| {
+        let (area, shown) = drawn(&bench, 4);
+        let png = |of: u8| vec![of; each];
+        let for_report = ReportPngs {
+            recorded: png(1),
+            neither: png(2),
+            terminals: png(3),
+            both: png(4),
+        };
+        let pictures = AreaPictures { shown: Arc::new(shown), for_report: Some(Arc::new(for_report)) };
+        bench.commands.keep_area(area, pictures)
+    };
+    let small = with_report(8);
+    let pngs = small.kept().for_report.clone().expect("the report window has them");
+    assert_eq!((pngs.recorded[0], pngs.neither[0], pngs.terminals[0], pngs.both[0]), (1, 2, 3, 4));
+    bench.commands.give_area(small.id(), OWN).expect("the agent runs");
+    let taken = bench.served.picture().take(&Bench::agent(), area(small.id()), FULL).await.expect("its own");
+    assert_eq!(taken.png.len(), 4, "the agent gets the shown picture alone");
+
+    let large: Vec<_> = (0..5).map(|_| with_report(AREA_BYTES_MAX / 16)).collect();
+    let still = large.iter().filter(|area| bench.commands.hold_area(area.id()).is_some()).count();
+    assert_eq!(still, 3, "each takes a quarter and a few bytes");
 }
