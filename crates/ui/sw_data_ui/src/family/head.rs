@@ -78,7 +78,11 @@ fn difference(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
     let reference = view.members.get(view.reference).map_or("", |member| member.legend.as_str());
     choice(ui, ("Reference", "The table that the others are compared to"), (reference, off), |ui| {
         for (at, member) in view.members.iter().enumerate() {
-            let option = ui.add(Button::selectable(at == view.reference, member.legend.as_str()));
+            let is_it = at == view.reference;
+            let option = ui.add(Button::selectable(is_it, member.legend.as_str()));
+            // The plot's legend has a button of the same text: a person who hears the names tells them apart.
+            let heard = format!("Compare to {}", member.legend);
+            option.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, is_it, &heard));
             if option.clicked() {
                 *change = Some(Change::Reference(at));
             }
@@ -172,7 +176,8 @@ fn rest(view: &FamilyView, ui: &mut Ui) {
         }
         if unseen > 0 {
             let most = super::found::CANDIDATES_MAX;
-            ui.weak(format!("{unseen} of them have no name here: a family is made of {most} tables at most."));
+            let why = format!("a family is made of {most} tables at most, and of fewer where they have many conditions");
+            ui.weak(format!("{unseen} of them have no name here: {why}."));
         }
     });
     let drawn = view.members.len();

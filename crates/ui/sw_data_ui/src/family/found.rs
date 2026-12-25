@@ -3,6 +3,8 @@
 use crate::open::OpenTable;
 use eventfull_dataset::Columns;
 use eventfull_dataset_view::{Candidate, Family};
+use std::collections::BTreeSet;
+use sw_api::sw_api_types::{DataPlaceOwned, DataRefOwned};
 use sw_panels::shown_name;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -11,9 +13,11 @@ use ww_si::units::Item;
 pub(super) const MEMBERS_MAX: usize = 32;
 /// Most tables that one family is made of; those after them are only counted.
 pub(super) const CANDIDATES_MAX: usize = 256;
-/// Most conditions of a table that is held against others: each is looked for in every other table. A table of more is
-/// in no family.
+/// Most conditions of different names in all tables of a family: each is looked for in every table, and a legend may
+/// name each. A table that has more alone is in no family.
 const CONDITIONS_MAX: usize = 64;
+/// Most conditions of all tables of a family, counted in each: every one is held against the others in a frame.
+const CONDITIONS_TOGETHER_MAX: usize = 4096;
 /// Most conditions that a title names; it counts the others.
 const NAMED_MAX: usize = 3;
 
@@ -36,7 +40,8 @@ pub(super) struct Found {
     pub(super) own: usize,
     /// The legends of those beyond [MEMBERS_MAX].
     pub(super) rest: Vec<String>,
-    /// How many tables with the same columns were not looked at, being beyond [CANDIDATES_MAX].
+    /// How many tables with the same columns were not looked at, being beyond [CANDIDATES_MAX] or
+    /// with more conditions than there is room for.
     pub(super) unseen: Count<Item, u64>,
 }
 
@@ -89,6 +94,8 @@ fn candidates(table: OpenTable, others: &[OpenTable]) -> Option<(Vec<OpenTable>,
         return None;
     }
     let columns = table.source.columns().clone();
+    let mut together = table.source.conditions().iter().len();
+    let mut names: BTreeSet<String> = table.source.conditions().iter().map(|condition| condition.name.clone()).collect();
     let mut tables = vec![table];
     let mut unseen = 0;
     for other in others {
@@ -96,7 +103,14 @@ fn candidates(table: OpenTable, others: &[OpenTable]) -> Option<(Vec<OpenTable>,
         if !may_join || tables.iter().any(|held| held.at == other.at) {
             continue;
         }
-        if tables.len() < CANDIDATES_MAX {
+        let conditions = other.source.conditions();
+        let of_its_own = conditions.iter().filter(|condition| !names.contains(&condition.name));
+        let new: Vec<String> = of_its_own.map(|condition| condition.name.clone()).collect();
+        let with_it = together + conditions.iter().len();
+        let has_room = names.len() + new.len() <= CONDITIONS_MAX && with_it <= CONDITIONS_TOGETHER_MAX;
+        if tables.len() < CANDIDATES_MAX && has_room {
+            together = with_it;
+            names.extend(new);
             tables.push(other.clone());
         } else {
             unseen += 1;
@@ -114,23 +128,48 @@ fn has_names_of(a: &Columns, b: &Columns) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.name == b.name)
 }
 
-/// The members of `family` in its order. Where two would be called the same, their paths follow.
+/// The members of `family` in its order. Where two would be called the same, it follows where they lie, and a number
+/// where that is the same as far as it is shown.
 fn kin(family: &Family, tables: &[OpenTable]) -> Vec<Kin> {
     let legends: Vec<String> = family.members.iter().map(|member| shown_name(&member.legend)).collect();
     let mut members = Vec::with_capacity(legends.len());
+    let mut taken = BTreeSet::new();
     for (member, legend) in family.members.iter().zip(&legends) {
         let Some(table) = tables.get(member.candidate) else {
             continue;
         };
         let is_twice = legends.iter().filter(|other| *other == legend).count() > 1;
         let legend = if is_twice {
-            format!("{legend} ({})", shown_name(&table.at.path.0))
+            format!("{legend} ({})", lies_at(&table.at))
         } else {
             legend.clone()
         };
+        let legend = untaken(legend, &taken);
+        taken.insert(legend.clone());
         members.push(Kin { table: table.clone(), legend });
     }
     members
+}
+
+/// Where a table lies: `data/efficiency`, `data/efficiency in lab` for one of an attached place.
+fn lies_at(at: &DataRefOwned) -> String {
+    let path = shown_name(&at.path.0);
+    match &at.place {
+        DataPlaceOwned::Project => path,
+        DataPlaceOwned::Pc => format!("{path} on this PC"),
+        DataPlaceOwned::Attached(name) => format!("{path} in {}", shown_name(name)),
+        DataPlaceOwned::Unknown(_) => format!("{path} in a place of a later version"),
+    }
+}
+
+/// `legend`, or with the first number from 2 on that none of `taken` has: `25 °C #2`.
+fn untaken(legend: String, taken: &BTreeSet<String>) -> String {
+    if !taken.contains(&legend) {
+        return legend;
+    }
+    // of one number more than there are legends, one is free
+    let mut numbered = (2..=taken.len() + 2).map(|number| format!("{legend} #{number}"));
+    numbered.find(|name| !taken.contains(name)).unwrap_or(legend)
 }
 
 /// The conditions `by` in words: `temperature`, `temperature and supply`; `name` for none.

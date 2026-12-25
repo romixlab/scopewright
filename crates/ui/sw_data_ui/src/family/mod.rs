@@ -11,13 +11,16 @@ use crate::open::OpenTable;
 use crate::plot::{Overlay, PlotView};
 use crate::reading::{Reader, Reading};
 use egui::Ui;
-use eventfull_dataset::{Columns, Role, TableSource};
+use eventfull_dataset::{Columns, Role, TableSource, TableState};
 use eventfull_dataset_view::PlotSpec;
 use head::Change;
 use reads::{Apart, Compared, Question, Tried};
 use std::sync::Arc;
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Millis};
+
+/// How often tables that grow are looked at for rows that their differences lack.
+const GROWTH_LOOK: Millis<u32> = Millis::new(250);
 
 /// What the plot shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +147,10 @@ impl FamilyView {
     /// A frame of the family in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll();
+        // a difference is held and does not grow, so its plot looks for no rows
+        if self.mode == Mode::Difference && self.is_growing() {
+            ui.ctx().request_repaint_after(GROWTH_LOOK.into());
+        }
         if let Some(change) = head::ui(self, ui) {
             self.apply(change);
         }
@@ -179,7 +186,7 @@ impl FamilyView {
         }
     }
 
-    /// Takes the members that can't be read off the plot; the others stay.
+    /// Takes the members that can't be read off the plot; the others stay, and all of them where none can be read.
     fn take_tried(&mut self, tried: Tried) {
         let mut is_changed = false;
         for (member, failed) in self.members.iter_mut().zip(tried.failed) {
@@ -288,7 +295,10 @@ impl FamilyView {
     fn layers(&self) -> Vec<Overlay> {
         match self.mode {
             Mode::Overlay => {
-                let readable = self.members.iter().filter(|member| member.is_ticked && member.failed.is_none());
+                let ticked = || self.members.iter().filter(|member| member.is_ticked);
+                // where none can be read the plot stays: its menus are the way to columns that can
+                let is_none_readable = ticked().all(|member| member.failed.is_some());
+                let readable = ticked().filter(|member| is_none_readable || member.failed.is_none());
                 let layer = |member: &Member| Overlay { legend: member.legend.clone(), table: member.table.clone() };
                 readable.map(layer).collect()
             }
@@ -296,7 +306,8 @@ impl FamilyView {
                 let layer = |(at, member): (usize, &Member)| {
                     let apart = self.apart(at)?.as_ref().ok()?;
                     let source = Arc::clone(&apart.table) as Arc<dyn TableSource>;
-                    // Its rows are those of the member, so what is picked in one is picked in the other.
+                    // Its rows are those of the member, so what is picked in one is picked in the other. Its columns are
+                    // not: those picked are places in the member's table, and a plot leaves them alone.
                     let table = OpenTable::new(member.table.at.clone(), source);
                     Some(Overlay { legend: member.legend.clone(), table })
                 };
@@ -358,6 +369,12 @@ impl FamilyView {
         Drawn { view, mode: self.mode, own, legends: Vec::new() }
     }
 
+    /// Whether rows may come to the reference or to a table that is compared to it.
+    fn is_growing(&self) -> bool {
+        let mut compared = self.wanted().map(|(_, member)| member).chain(self.members.get(self.reference));
+        compared.any(|member| member.table.source.state() == TableState::Growing)
+    }
+
     /// Whether a table has rows that its difference does not.
     fn has_grown(&self) -> bool {
         let Some(Ok(aparts)) = self.compared.as_ref().map(|compared| &compared.outcome) else {
@@ -374,7 +391,6 @@ impl FamilyView {
     /// What stands in the plot's place while there is none.
     fn nothing_drawn(&self) -> &'static str {
         match self.mode {
-            Mode::Overlay if self.members.iter().any(|member| member.is_ticked) => "None of the ticked tables can be read.",
             Mode::Overlay => "Tick a table to draw it.",
             Mode::Difference if self.wanted().next().is_none() => "Tick a table besides the reference to compare it.",
             Mode::Difference if self.comparing.is_reading() => "The differences are being worked out.",
