@@ -75,7 +75,10 @@ fn sent_in(ctx: &Context, tiles: &[(TileId, Place)]) -> Option<TileId> {
 /// Whether the person pressed `wanted` alone. The widget that has the keyboard took the event itself: what came in still
 /// has it.
 fn was_pressed(ctx: &Context, wanted: Key) -> bool {
-    let is_it = |event: &Event| matches!(event, Event::Key { key, pressed: true, repeat: false, modifiers, .. } if *key == wanted && modifiers.is_none());
+    let is_it = |event: &Event| match event {
+        Event::Key { key, pressed: true, repeat: false, modifiers, .. } => *key == wanted && modifiers.is_none(),
+        _ => false,
+    };
     ctx.input(|input| input.raw.events.iter().any(is_it))
 }
 

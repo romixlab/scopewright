@@ -8,6 +8,7 @@
 
 mod board;
 mod kept;
+mod offers;
 mod over;
 mod selection;
 mod wait;

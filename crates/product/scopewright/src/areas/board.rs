@@ -115,7 +115,10 @@ enum Asked {
 impl Asked {
     /// Asks the widgets of the window `ctx` draws about `outline`.
     fn of(ctx: &Context, outline: &Outline) -> Self {
-        context::ask(ctx, outline).map_or_else(|| Self::Told(Under::default()), |question| Self::Waiting(WindowId::of(ctx), question))
+        match context::ask(ctx, outline) {
+            Some(question) => Self::Waiting(WindowId::of(ctx), question),
+            None => Self::Told(Under::default()),
+        }
     }
 
     /// The window that has yet to answer.
@@ -352,7 +355,12 @@ pub(super) fn copy(ctx: &Context, window: WindowId, image: ColorImage) {
 
 /// Opens the composer of a comment on `area` of the project `session`, whose drawing is at `drawing` in `window`. It
 /// asks `commands`, those of that window, through `api`.
-pub(crate) fn write_comment(ctx: &Context, (window, session): (WindowId, SessionId), (area, drawing): (AreaHold, Rect), app: (Commands, Api)) {
+pub(crate) fn write_comment(
+    ctx: &Context,
+    (window, session): (WindowId, SessionId),
+    (area, drawing): (AreaHold, Rect),
+    app: (Commands, Api),
+) {
     let commands = app.0.clone();
     let composer = Some(Composer::new(area, drawing, app));
     with_board(ctx, |board| board.writing = Some(Writing { window, session, commands, composer }));
@@ -422,6 +430,12 @@ impl Done {
 }
 
 impl Board {
+    /// How many notices are on their way.
+    #[cfg(test)]
+    pub(super) fn notes_told(&self) -> usize {
+        self.notes.len()
+    }
+
     /// What the window `shown` draws; what it is told once is taken.
     pub(super) fn part(&mut self, shown: &Shown) -> Option<Part> {
         let commands = self.commands.clone()?;

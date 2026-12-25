@@ -18,6 +18,7 @@ use ve_picture::Outline;
 
 use super::board::{self, Did, DrawingId, Fresh, Mark, Note, Picked, Spot};
 use super::kept::area_of;
+use super::offers;
 use super::wait::{self, Next, Seen, WAITS_MAX, Wait, WaitId, Watch, What};
 use crate::context::Under;
 use crate::pictures::Pictures;
@@ -25,12 +26,6 @@ use crate::scene::{self, Shown, Tile};
 
 /// The title of the notice about a selection no agent got.
 const NOT_GIVEN: &str = "The selection was not given";
-
-/// Why a comment has nowhere to be saved.
-const NO_PROJECT: &str = "Open or record a project first: a comment is saved in it";
-
-/// Why there is no second comment.
-const IS_WRITING: &str = "Finish the comment you are writing first";
 
 /// How often the app looks whether an agent's prompt is ready.
 const LOOK_EVERY: ww_si::Millis<u32> = ww_si::Millis::new(200);
@@ -246,7 +241,7 @@ impl Areas {
                 None
             }
             Choice::CopyPicture => {
-                self.copying = Some((selection.spot.window, copied(around, area)));
+                self.copying = Some((selection.spot.window, offers::copied((around.commands, around.calls), area)));
                 None
             }
         }
@@ -307,7 +302,7 @@ impl Areas {
     /// A browser starts no program: its menus say so.
     #[cfg(target_arch = "wasm32")]
     fn start(&mut self, ctx: &Context, window: WindowId, _what: (What, Option<Spot>)) -> Option<Act> {
-        refuse(ctx, window, NO_PROGRAMS.to_owned());
+        refuse(ctx, window, offers::NO_PROGRAMS.to_owned());
         None
     }
 
@@ -388,7 +383,7 @@ impl Areas {
         board::show_picked(around.ctx, picked);
         let waits = self.waits.iter().filter_map(|wait| Some((wait.id, wait.spot.clone()?)));
         board::show_waits(around.ctx, waits.collect());
-        let offer = HostOffer { start_agent: can_start(), report: Ok(()), picture: can_copy() };
+        let offer = HostOffer { start_agent: offers::can_start(), report: Ok(()), picture: offers::can_copy() };
         sw_timeline_ui::offer_on_selections(around.ctx, offer);
     }
 }
@@ -446,74 +441,9 @@ fn offer(around: &Around<'_>, selection: &Selection, windows: &[Shown]) -> Offer
         // what needs it waits
         Photo::Coming(_) | Photo::Taken(_) | Photo::Kept(_) => Ok(()),
     };
-    let agents = around.commands.agents_in(selection.session);
-    let agents = if agents.is_empty() { can_start().map(|()| agents) } else { Ok(agents) };
     let open: Vec<WindowId> = windows.iter().map(|shown| shown.id).collect();
-    let comment = if board::is_writing(around.ctx, &open) {
-        Err(IS_WRITING.to_owned())
-    } else {
-        can_comment(around.commands, selection.session)
-    };
-    Offer {
-        agents: has_picture.clone().and(agents),
-        comment: has_picture.clone().and(comment),
-        report: has_picture.clone(),
-        picture: has_picture.and_then(|()| can_copy()),
-    }
-}
-
-/// Whether the project `session` takes a comment.
-fn can_comment(commands: &Commands, session: SessionId) -> Result<(), String> {
-    let info = commands.session_info(session).filter(|_| !commands.is_demo(session));
-    match info {
-        Some(info) if info.read_only => Err("The project is open read-only: another process writes it".to_owned()),
-        Some(info) if info.path.is_some() || info.unsaved => Ok(()),
-        _ => Err(NO_PROJECT.to_owned()),
-    }
-}
-
-/// Why no agent can be started in a browser.
-#[cfg(target_arch = "wasm32")]
-const NO_PROGRAMS: &str = "A browser starts no programs. The desktop app does";
-
-/// Whether an agent can be started here.
-fn can_start() -> Result<(), String> {
-    #[cfg(target_arch = "wasm32")]
-    return Err(NO_PROGRAMS.to_owned());
-    #[cfg(not(target_arch = "wasm32"))]
-    Ok(())
-}
-
-/// Whether a picture can be copied here.
-fn can_copy() -> Result<(), String> {
-    #[cfg(target_arch = "wasm32")]
-    return Err("Only the desktop app copies a picture".to_owned());
-    #[cfg(not(target_arch = "wasm32"))]
-    Ok(())
-}
-
-/// The pixels of the picture of `area`, for the clipboard.
-#[cfg(not(target_arch = "wasm32"))]
-fn copied(around: &Around<'_>, area: AreaHold) -> Promise<ColorImage, String> {
-    let commands = around.commands.clone();
-    Promise::spawn(around.calls, "copy picture", async move {
-        let unpack = move || pixels(&area.kept().picture.png);
-        commands.blocking(PICTURE_TASK, unpack).await.map_err(|why| why.to_string())?
-    })
-}
-
-/// A browser copies none: its menus say so.
-#[cfg(target_arch = "wasm32")]
-fn copied(_around: &Around<'_>, _area: AreaHold) -> Promise<ColorImage, String> {
-    Promise::error(can_copy().err().unwrap_or_default(), "copy picture")
-}
-
-/// The pixels of the file `png`.
-#[cfg(not(target_arch = "wasm32"))]
-fn pixels(png: &[u8]) -> Result<ColorImage, String> {
-    let image = eframe::icon_data::from_png_bytes(png).map_err(|why| why.to_string())?;
-    let side = |pixels: u32| usize::try_from(pixels).map_err(|why| why.to_string());
-    Ok(ColorImage::from_rgba_unmultiplied([side(image.width)?, side(image.height)?], &image.rgba))
+    let is_writing = board::is_writing(around.ctx, &open);
+    offers::offer(around.commands, selection.session, (has_picture, is_writing))
 }
 
 /// What a call that failed says.
@@ -581,7 +511,25 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_that_is_no_png_is_refused() {
-        assert!(pixels(b"not a picture").is_err());
+    fn only_so_many_wait_at_once() {
+        use sw_api::sw_api_types::TargetOwned;
+        use sw_commands::HandOver;
+
+        let across = sw_across::Across::default();
+        let ctx = Context::default();
+        let _joined = across.join(&ctx);
+        let (session, window) = (SessionId(1), WindowId::of(&ctx));
+        let mut areas = Areas::default();
+        let mut wait = |tile| {
+            let range = sw_api::sw_api_types::TimeRange {
+                start: sw_api::sw_api_types::SessionTime::new(ww_si::Nanos::new(0)),
+                end: sw_api::sw_api_types::SessionTime::new(ww_si::Nanos::new(1)),
+            };
+            let what = HandOver { target: TargetOwned::Range(range), name: String::new(), what: String::new() };
+            areas.wait(&ctx, window, (TileId(tile), What::Selection(session, what), None))
+        };
+        let taken = (0..=16).map(&mut wait).filter(|is_taken| *is_taken).count();
+        assert_eq!(taken, WAITS_MAX);
+        assert_eq!(board::with_board(&ctx, |board| board.notes_told()), 1, "the person is told of the one past them");
     }
 }
