@@ -3,6 +3,7 @@
 mod columns;
 mod columns_ui;
 mod controls;
+mod file;
 mod frame;
 mod read;
 mod rows;
@@ -19,6 +20,8 @@ use ve_theme::props::{PropertyRow, Segmented, hint, notice};
 use ve_theme::{ActionButton, Answers, Tokens, Tone};
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
+
+pub use file::{FileImportWindow, FileImportWish, FileTakeIn, PartTaken};
 
 /// What is to be taken in.
 #[derive(Debug, Clone, PartialEq, Eq)]

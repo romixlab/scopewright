@@ -30,10 +30,14 @@ sw_pcap = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ww_api = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std", "time", "counting"] }
+ww_si = { workspace = true, features = ["std", "time", "counting", "dimensionless"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# the settings of a reader the app has never seen
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_module_trial_api = { workspace = true }
+shrink_wrap = { workspace = true, features = ["std"] }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
 

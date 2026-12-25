@@ -93,6 +93,11 @@ impl Target {
         }
     }
 
+    /// The name offered for a table; empty where the name it came with is refused.
+    pub const fn table_name(&self) -> &String {
+        &self.table
+    }
+
     pub const fn is_changed(&self) -> bool {
         self.is_changed
     }
