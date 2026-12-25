@@ -2,6 +2,7 @@
 
 pub(crate) mod door;
 pub(crate) mod link;
+pub(crate) mod run;
 
 use crate::token::kept_name;
 use crate::{Preset, Seat, TileId, Token};

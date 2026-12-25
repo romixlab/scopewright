@@ -99,7 +99,8 @@ impl Bench {
             scale: Percent::new(100),
             length: Bytes::new(72),
         };
-        self.commands.keep_area(area, Arc::new(PictureOwned { size, about, png: cut_list(PNG) }))
+        let picture = PictureOwned { size, about, png: cut_list(PNG) };
+        self.commands.keep_area(area, Arc::new(picture)).expect("room for it")
     }
 
     /// The texts and the targets of the project's comments.

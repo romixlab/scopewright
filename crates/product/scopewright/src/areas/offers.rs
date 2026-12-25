@@ -11,28 +11,33 @@ use sw_commands::{AreaHold, Commands};
 /// Why a comment has nowhere to be saved.
 const NO_PROJECT: &str = "Open or record a project first: a comment is saved in it";
 
-/// Why there is no second comment.
-const IS_WRITING: &str = "Finish the comment you are writing first";
-
 /// What can be done with a drawing in the project `session`: with its picture or the reason there is none, while the
-/// person writes a comment or not.
-pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, is_writing): (Result<(), String>, bool)) -> Offer {
+/// person writes a comment in the project `writing` or none.
+pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, writing): (Result<(), String>, Option<SessionId>)) -> Offer {
     let agents = commands.agents_in(session);
     let agents = if agents.is_empty() {
         can_start().map(|()| agents)
     } else {
         Ok(agents)
     };
-    let comment = if is_writing {
-        Err(IS_WRITING.to_owned())
-    } else {
-        can_comment(commands, session)
+    let comment = match writing {
+        Some(written) => Err(is_writing(commands, session, written)),
+        None => can_comment(commands, session),
     };
     Offer {
         agents: has_picture.clone().and(agents),
         comment: has_picture.clone().and(comment),
         report: has_picture.clone(),
         picture: has_picture.and_then(|()| can_copy()),
+    }
+}
+
+/// Why the project `session` gets no second comment while one is written in `written`. The composer shows with its own
+/// project alone, so another one is named.
+fn is_writing(commands: &Commands, session: SessionId, written: SessionId) -> String {
+    match commands.session_info(written).filter(|_| written != session) {
+        Some(info) => format!("Finish the comment you are writing in {} first", info.name.as_str()),
+        None => "Finish the comment you are writing first".to_owned(),
     }
 }
 
@@ -93,6 +98,18 @@ fn pixels(png: &[u8]) -> Result<ColorImage, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::Session;
+
+    #[test]
+    fn a_comment_written_in_another_project_is_named_by_it() {
+        let session = Session::new("roman", [1; 16]);
+        let (commands, own) = (session.commands(), session.commands().focused());
+        let name = commands.session_info(own).expect("it is open").name.as_str().to_owned();
+        let why = |of| offer(commands, of, (Ok(()), Some(own))).comment.expect_err("one at a time");
+        assert_eq!(why(own), "Finish the comment you are writing first", "its composer is on the screen");
+        let other = SessionId(own.0 + 1);
+        assert_eq!(why(other), format!("Finish the comment you are writing in {name} first"));
+    }
 
     #[test]
     fn a_picture_that_is_no_png_is_refused() {

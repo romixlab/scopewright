@@ -11,7 +11,7 @@ use futures_lite::future::block_on;
 use std::path::Path;
 use sw_agent_ui::AgentWidget;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{AreaId, PictureAboutOwned, PictureRect, SessionTime, TargetOwned};
+use sw_api::sw_api_types::{AreaId, PictureAboutOwned, PictureRect, SelectionOwned, SessionTime, TargetOwned, TimeRange, cut_list};
 use sw_api::sw_picture_api::{PictureOwned, Pictures as _, Subject, TileInfoOwned};
 use sw_api::sw_session_api::{Session as _, Threads as _};
 use sw_api::sw_view_api::{LinkId, View as _};
@@ -363,6 +363,29 @@ fn esc_closes_the_menu_first_and_then_ends_the_selection() {
     assert!(h.query_by_label(PICKED).is_some(), "the selection stays");
     h.key_press(Key::Escape);
     until(&mut h, "the selection ends", |h| h.query_by_label(PICKED).is_none());
+}
+
+#[test]
+fn a_selection_on_a_timeline_ends_the_area() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h) = app(folder.path(), 0);
+    until(&mut h, "the hum's lane", |h| h.query_by_label(SOUND_LANE).is_some());
+    lasso_file(&mut h);
+    h.key_press(Key::Escape);
+    until(&mut h, "the menu closes", |h| h.query_by_label("Copy picture").is_none());
+    h.run_steps(3);
+    assert!(h.query_by_label(PICKED).is_some(), "the area is the selection");
+    // by an agent's call: no press in this window ends the area
+    let selection = SelectionOwned {
+        items: cut_list([]),
+        range: Some(TimeRange {
+            start: SessionTime::new(Nanos::new(1_000_000)),
+            end: SessionTime::new(Nanos::new(2_000_000)),
+        }),
+        tracks: cut_list([]),
+    };
+    while_drawn(&mut h, session.served().view().select(&CallContext::local(), selection)).expect("selected");
+    until(&mut h, "one selection over all windows", |h| h.query_by_label(PICKED).is_none());
 }
 
 #[test]

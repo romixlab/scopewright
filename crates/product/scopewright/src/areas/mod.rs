@@ -6,8 +6,11 @@
 //! agent gets a link on its prompt (AI-34); the app never presses Enter. An area given to an agent that is still to be
 //! started waits for its prompt ([`wait`]).
 
+mod asks;
 mod board;
+mod drawing;
 mod kept;
+mod made;
 mod offers;
 mod over;
 mod selection;

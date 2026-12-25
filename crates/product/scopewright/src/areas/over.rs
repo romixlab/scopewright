@@ -33,7 +33,7 @@ pub(crate) fn over_tiles(ctx: &Context) {
 /// each window, after its tiles.
 pub(crate) fn over(ctx: &Context) {
     let Some(shown) = scene::own(ctx) else { return };
-    board::follow_asked(ctx, &shown);
+    super::asks::follow_asked(ctx, &shown);
     board::draw_composer(ctx);
     let Some(part) = with_board(ctx, |board| board.part(&shown)) else {
         return;

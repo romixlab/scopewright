@@ -12,11 +12,11 @@ use sw_areas_ui::menu::{Choice, Offer};
 use sw_commands::{AreaHold, Commands};
 use sw_panels::Api;
 use sw_timeline_ui::TimeAsk;
-use ve_picture::{Drawing, Drawn, Ended, Outline, Place, Question};
+use ve_picture::{Drawing, Drawn, Ended, Outline, Place};
 use ww_si::{Count, units};
 
+use super::asks::{AskId, Asked, Asks};
 use super::wait::WaitId;
-use crate::context::{self, Under};
 use crate::scene::{self, Ground, Shown};
 
 /// Most outlines agents got on the windows: past it the oldest go. As many areas are kept.
@@ -94,6 +94,8 @@ pub(super) struct Fresh {
     pub(super) outline: Outline,
     /// It is the first since the person took the tool: its menu opens by itself.
     pub(super) is_first: bool,
+    /// What the widgets under it are asked.
+    pub(super) ask: AskId,
 }
 
 /// The keyboard on its way to the tile of an agent.
@@ -101,34 +103,6 @@ struct Keys {
     tile: TileId,
     /// The frames of the app it still waits for the tile.
     frames: Count<units::Frame, u8>,
-}
-
-/// What the widgets of a window are asked about the drawing just made there.
-enum Asked {
-    /// The window asks them in its next frame.
-    Wanted(WindowId, Outline),
-    /// They answer in the frames to come.
-    Waiting(WindowId, Question),
-    /// They answered.
-    Told(Under),
-}
-
-impl Asked {
-    /// Asks the widgets of the window `ctx` draws about `outline`.
-    fn of(ctx: &Context, outline: &Outline) -> Self {
-        match context::ask(ctx, outline) {
-            Some(question) => Self::Waiting(WindowId::of(ctx), question),
-            None => Self::Told(Under::default()),
-        }
-    }
-
-    /// The window that has yet to answer.
-    fn window(&self) -> Option<WindowId> {
-        match self {
-            Self::Wanted(window, _) | Self::Waiting(window, _) => Some(*window),
-            Self::Told(_) => None,
-        }
-    }
 }
 
 /// The comment being written.
@@ -157,7 +131,8 @@ pub(super) struct Board {
     notes: Vec<(WindowId, Note)>,
     /// The drawing just made, until the app takes it up.
     drawn: Option<Fresh>,
-    asked: Option<Asked>,
+    /// What the widgets under the drawings are asked.
+    pub(super) asks: Asks,
     writing: Option<Writing>,
     /// A picture on its way to the clipboard, from the window it was drawn in.
     copied: Option<(WindowId, ColorImage)>,
@@ -190,52 +165,18 @@ pub(crate) fn follow_drawing(ctx: &Context) {
         drawing.join(ctx, move || across.wake_window(here));
     }
     let Some(ended) = ve_picture::tool_ended(ctx) else { return };
-    // read before the tool hears of its end
-    let is_first = sw_areas_ui::tools::is_fresh(ctx);
-    sw_areas_ui::tools::ended(ctx, &ended);
+    // the tool may have been taken in another window than this one
+    let is_first = sw_areas_ui::tools::ended(ctx, &ended);
     if let Ended::Drawn(Drawn { outline, .. }) = ended {
         let window = WindowId::at(ctx, outline.window);
         // the widgets are asked now: what the person saw is kept, whatever the tiles show later
         let asked = Asked::of(ctx, &outline);
         sw_timeline_ui::offer_drawing(ctx, window, (&outline, is_first));
         with_board(ctx, |board| {
-            board.asked = Some(asked);
-            board.drawn = Some(Fresh { window, outline, is_first });
+            let ask = board.asks.add(asked);
+            board.drawn = Some(Fresh { window, outline, is_first, ask });
         });
         Across::of(ctx).wake_all();
-    }
-}
-
-/// Has the widgets of `window` asked about `outline`, which the person did not draw just now.
-pub(super) fn want_told(ctx: &Context, window: WindowId, outline: Outline) {
-    with_board(ctx, |board| board.asked = Some(Asked::Wanted(window, outline)));
-    Across::of(ctx).wake_window(window);
-}
-
-/// Asks the widgets of the window `ctx` draws, `shown`, about the drawing made there, and takes their answers.
-pub(super) fn follow_asked(ctx: &Context, shown: &Shown) {
-    let own = WindowId::of(ctx);
-    let mine = |asked: &mut Asked| asked.window() == Some(own);
-    // out of the board meanwhile: the widgets are asked without its lock
-    let Some(asked) = with_board(ctx, |board| board.asked.take_if(mine)) else {
-        return;
-    };
-    let asked = match asked {
-        Asked::Wanted(_, outline) => Asked::of(ctx, &outline),
-        Asked::Waiting(window, question) => {
-            context::told(ctx, question, &shown.tiles).map_or_else(|| Asked::Waiting(window, question), Asked::Told)
-        }
-        Asked::Told(under) => Asked::Told(under),
-    };
-    let is_told = asked.window().is_none();
-    with_board(ctx, |board| {
-        // a drawing made meanwhile asked anew
-        board.asked.get_or_insert(asked);
-    });
-    if is_told {
-        Across::of(ctx).change(|_: &mut Followed| ());
-    } else {
-        ctx.request_repaint();
     }
 }
 
@@ -244,16 +185,12 @@ pub(super) fn take_drawn(ctx: &Context) -> Option<Fresh> {
     with_board(ctx, |board| board.drawn.take())
 }
 
-/// What the widgets under the drawing just made told, once they did; given once. Those of a window that is not among
-/// `open` tell nothing more.
-pub(super) fn take_told(ctx: &Context, open: &[WindowId]) -> Option<Under> {
+/// Drops what the widgets were asked about drawings that are over: neither `live` nor still to be taken up.
+pub(super) fn keep_asks(ctx: &Context, mut live: Vec<AskId>) {
     with_board(ctx, |board| {
-        let is_over = |asked: &mut Asked| asked.window().is_none_or(|window| !open.contains(&window));
-        match board.asked.take_if(is_over)? {
-            Asked::Told(under) => Some(under),
-            Asked::Wanted(..) | Asked::Waiting(..) => Some(Under::default()),
-        }
-    })
+        live.extend(board.drawn.as_ref().map(|drawn| drawn.ask));
+        board.asks.keep(&live);
+    });
 }
 
 /// Lets go of what is over: the outline of an area that was dropped or whose agent ended, and the keyboard's way to a
@@ -370,9 +307,9 @@ pub(crate) fn write_comment(
     Across::of(ctx).wake_window(window);
 }
 
-/// Whether the person writes a comment on an area.
-pub(super) fn is_writing(ctx: &Context) -> bool {
-    with_board(ctx, |board| board.writing.is_some())
+/// The project the person writes a comment on an area in.
+pub(super) fn writing_in(ctx: &Context) -> Option<SessionId> {
+    with_board(ctx, |board| board.writing.as_ref().map(|writing| writing.session))
 }
 
 /// Lets go of a comment whose window is not among `open` or whose project closed. Without one no timeline shows a time
@@ -456,6 +393,12 @@ impl Board {
         self.notes.len()
     }
 
+    /// Puts a drawing there, as a window does once the person made it.
+    #[cfg(test)]
+    pub(super) fn draw(&mut self, drawn: Fresh) {
+        self.drawn = Some(drawn);
+    }
+
     /// What the window `shown` draws; what it is told once is taken.
     pub(super) fn part(&mut self, shown: &Shown) -> Option<Part> {
         let commands = self.commands.clone()?;
@@ -495,7 +438,11 @@ pub(super) fn follow_done(ctx: &Context, done: Done) {
         if let (Some((_, Did::Menu { is_open })), Some(picked)) = (did, &mut board.picked) {
             picked.has_menu = is_open;
         }
-        board.did = did.or(board.did);
+        board.did = match (board.did, did) {
+            // the press that begins the next drawing does not undo what was just chosen
+            (Some((id, Did::Chose(choice))), Some((of, _))) if of == id => Some((id, Did::Chose(choice))),
+            (before, did) => did.or(before),
+        };
     });
     // the app follows it, in the main window's frame
     Across::of(ctx).change(|_: &mut Followed| ());
@@ -503,13 +450,12 @@ pub(super) fn follow_done(ctx: &Context, done: Done) {
 
 /// Wakes the main window for what the person did with a drawing in another one.
 #[derive(Default)]
-struct Followed;
+pub(super) struct Followed;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
-    use ve_picture::{Arm, Tool};
 
     /// A frame of the window `ctx` that gets `events`.
     fn frame(ctx: &Context, events: Vec<Event>) {
@@ -530,15 +476,16 @@ mod tests {
         frame(&main, Vec::new());
         frame(&other, Vec::new());
 
-        ve_picture::arm_tool(&main, Arm::new(Tool::Lasso, "Draw"));
+        sw_areas_ui::tools::take_last(&main).expect("a tool that draws is never off");
         assert!(ve_picture::armed_tool(&other).is_some(), "each window lets the person draw");
         let corners = [pos2(10.0, 10.0), pos2(90.0, 10.0), pos2(90.0, 90.0), pos2(10.0, 90.0)];
         frame(&other, vec![button(corners[0], true)]);
         frame(&other, corners.map(Event::PointerMoved).to_vec());
         frame(&other, vec![button(corners[3], false)]);
 
-        let Fresh { window, .. } = take_drawn(&main).expect("the app takes it up");
+        let Fresh { window, is_first, .. } = take_drawn(&main).expect("the app takes it up");
         assert_eq!(window, WindowId::of(&other), "with the window it was drawn in");
+        assert!(is_first, "its menu opens by itself");
         assert!(ve_picture::armed_tool(&main).is_none(), "it is over in each window");
     }
 
@@ -553,6 +500,18 @@ mod tests {
         assert_eq!(take_did(&ctx, Some(DrawingId(1))), None, "it is not kept for later either");
         follow_done(&ctx, Done { did, ..Done::default() });
         assert_eq!(take_did(&ctx, Some(DrawingId(1))), Some(Did::Chose(Choice::CopyPicture)));
+    }
+
+    #[test]
+    fn a_press_right_after_a_choice_does_not_undo_it() {
+        let across = Across::default();
+        let ctx = Context::default();
+        let _joined = across.join(&ctx);
+        for did in [Did::Chose(Choice::Report), Did::Ended] {
+            let did = Some((DrawingId(1), did));
+            follow_done(&ctx, Done { did, ..Done::default() });
+        }
+        assert_eq!(take_did(&ctx, Some(DrawingId(1))), Some(Did::Chose(Choice::Report)));
     }
 
     #[test]
