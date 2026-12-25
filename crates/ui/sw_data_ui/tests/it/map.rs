@@ -1,1 +1,452 @@
 //! The map tile.
+
+use crate::tiles::{at, shown};
+use egui::accesskit::Role;
+use egui::epaint::Shape;
+use egui::{Color32, Key, Pos2, Rect, Theme, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use eventfull_dataset::{Axis, Conditions, MemoryGrid, PlaceIndex, Quantity, Unit};
+use eventfull_dataset_view::{HeldPlace, MapSpec, Scale, Shown, ValueRange};
+use eventfull_view::heatmap::ColourMap;
+use std::sync::Arc;
+use sw_data_ui::{MapView, OpenGrid};
+
+/// Frames enough for a read, for a menu and for a click that waits for a second one.
+const SETTLED: usize = 8;
+
+type Tile = Harness<'static, MapView>;
+
+fn tile(grid: MemoryGrid) -> Tile {
+    let grid = OpenGrid::new(at("data/efficiency"), Arc::new(grid));
+    let mut h = shown(|reader| MapView::new(reader, grid), |view, ui| view.ui(ui));
+    h.run_steps(SETTLED);
+    h
+}
+
+/// A grid of `level` in V over `axes`, whose cell at each place counted from 0 is what `cell` says.
+fn level(axes: Vec<Axis>, cell: impl Fn(u32) -> f64) -> MemoryGrid {
+    let count: u32 = axes.iter().map(Axis::count).product();
+    let quantity = Quantity { name: "level".into(), unit: Unit::from("V") };
+    MemoryGrid::new(axes, quantity, Conditions::default(), (0..count).map(cell).collect()).expect("a cell each")
+}
+
+fn even(name: &str, first: f64, count: u32) -> Axis {
+    Axis::regular(name, "", first, 1.0, count).expect("an even axis")
+}
+
+fn area(h: &Tile) -> Rect {
+    h.get_by_label_contains("Map of ").rect()
+}
+
+/// The place at the shares `across` from the left and `up` from the foot of the map.
+fn on_map(h: &Tile, across: f32, up: f32) -> Pos2 {
+    let area = area(h);
+    pos2(area.left() + across * area.width(), area.bottom() - up * area.height())
+}
+
+fn point(h: &mut Tile, at: Pos2) {
+    h.hover_at(at);
+    h.run_steps(2);
+}
+
+/// Presses and lets go at `at`.
+fn click(h: &Tile, at: Pos2) {
+    h.hover_at(at);
+    h.drag_at(at);
+    h.drop_at(at);
+}
+
+fn wheel(h: &mut Tile, at: Pos2, by: f32) {
+    h.hover_at(at);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, by),
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    });
+    h.run_steps(SETTLED);
+}
+
+/// Opens the menu `name` and clicks `entry`.
+fn choose(h: &mut Tile, name: &str, entry: &str) {
+    h.get_by_label(name).click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::Button, entry).click();
+    h.run_steps(SETTLED);
+}
+
+fn spec(h: &Tile) -> &MapSpec {
+    h.state().spec().expect("a map")
+}
+
+fn has(h: &Tile, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Each shape of the last frame, those within others too.
+fn each_shape(h: &Tile, mut take: impl FnMut(&Shape)) {
+    fn walk(shape: &Shape, take: &mut dyn FnMut(&Shape)) {
+        if let Shape::Vec(shapes) = shape {
+            shapes.iter().for_each(|shape| walk(shape, take));
+        } else {
+            take(shape);
+        }
+    }
+    h.output().shapes.iter().for_each(|clipped| walk(&clipped.shape, &mut take));
+}
+
+/// The colours the scale is drawn in, from its foot.
+fn scale_colours(h: &Tile) -> Vec<Color32> {
+    let scale = h.get_by_label_contains("Colours: ").rect();
+    let mut colours = Vec::new();
+    each_shape(h, |shape| {
+        if let Shape::Mesh(mesh) = shape
+            && scale.expand(1.0).contains_rect(mesh.calc_bounds())
+        {
+            colours.extend(mesh.vertices.iter().map(|vertex| vertex.color));
+        }
+    });
+    colours
+}
+
+/// The colour of the lowest step of the scale.
+fn lowest_of(map: ColourMap) -> Color32 {
+    let [r, g, b] = map.colour(0.5 / 64.0).expect("a colour");
+    Color32::from_rgb(r, g, b)
+}
+
+#[test]
+fn a_grid_is_a_map_with_its_scale_and_its_missing_cells_counted() {
+    let mut h = tile(MemoryGrid::efficiency());
+    h.get_by_label("Map of efficiency");
+    h.get_by_label("1 of 312 cells is missing (hatched).");
+    let ends = h.get_by_label_contains("Colours: ");
+    assert!(ends.rect().left() > area(&h).right(), "the scale is beside the map");
+    assert!(has(&h, " to ") && has(&h, " %"), "with both ends and the unit");
+    h.snapshot_options("data_map", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn the_cell_under_the_pointer_is_read_with_both_places() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let foot = on_map(&h, 0.01, 0.02);
+    point(&mut h, foot);
+    let label = h.get_by_label_contains(" % at load current 0.05 A, input voltage 8 V");
+    assert!(label.rect().top() >= area(&h).bottom());
+    let head = on_map(&h, 0.99, 0.98);
+    point(&mut h, head);
+    h.get_by_label("Missing at load current 3 A, input voltage 20 V");
+    let away = pos2(1.0, 1.0);
+    point(&mut h, away);
+    assert!(!has(&h, "Missing at"), "nothing is said of a cell the pointer left");
+}
+
+#[test]
+fn a_block_of_cells_says_its_least_and_its_greatest() {
+    let mut h = tile(level(vec![even("row", 0.0, 2), even("column", 0.0, 9_000)], f64::from));
+    let middle = on_map(&h, 0.5, 0.25);
+    point(&mut h, middle);
+    let label = h.get_by_label_contains(" cells at column ");
+    let text = label.accesskit_node().label().or_else(|| label.value()).expect("a text");
+    let (ends, places) = text.split_once(" V in ").expect("the ends with their unit, then how many cells");
+    let (least, greatest) = ends.split_once(" to ").expect("two ends");
+    assert!(least.parse::<f64>().expect("a number") < greatest.parse().expect("a number"), "{text}");
+    assert!(places.contains(", row 0"), "{text}");
+    choose(&mut h, "Block colour", "least");
+    assert_eq!(spec(&h).block, eventfull_dataset_view::BlockShown::Least);
+}
+
+#[test]
+fn the_shapes_do_not_grow_with_the_cells() {
+    let shapes = |side: u32| {
+        let h = tile(level(vec![even("row", 0.0, side), even("column", 0.0, side)], f64::from));
+        let mut count = 0;
+        each_shape(&h, |_| count += 1);
+        count
+    };
+    let (few, many) = (shapes(10), shapes(300));
+    assert!(many < few + 100, "{few} shapes for 100 cells, {many} for 90 000");
+}
+
+#[test]
+fn a_log_scale_spreads_the_places_by_their_ratio() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let fifth = on_map(&h, 0.2, 0.02);
+    point(&mut h, fifth);
+    assert!(!has(&h, "at load current 0.05 A"), "a fifth of the way is far above 0.05 A on a linear scale");
+    choose(&mut h, "Scale across", "Log");
+    assert_eq!(spec(&h).across_scale, Scale::Log);
+    let fifth = on_map(&h, 0.2, 0.02);
+    point(&mut h, fifth);
+    h.get_by_label_contains("at load current 0.05 A, input voltage 8 V");
+}
+
+#[test]
+fn a_log_scale_is_off_for_an_axis_with_a_place_at_0() {
+    let mut h = tile(level(vec![even("row", 1.0, 4), even("column", 0.0, 4)], f64::from));
+    choose(&mut h, "Scale across", "Log");
+    assert_eq!(spec(&h).across_scale, Scale::Linear);
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    choose(&mut h, "Scale up", "Log");
+    assert_eq!(spec(&h).up_scale, Scale::Log);
+}
+
+#[test]
+fn outliers_are_left_out_of_the_colours_when_asked() {
+    let cell = |at: u32| if at == 99 { 1e6 } else { f64::from(at + 1) };
+    let mut h = tile(level(vec![even("row", 0.0, 10), even("column", 0.0, 10)], cell));
+    h.get_by_label("Colours: 1 to 1000000 V");
+    choose(&mut h, "Colour range", "without outliers");
+    h.get_by_label("Colours: 2.98 to 98.02 V");
+    choose(&mut h, "Colour range", "all values");
+    h.get_by_label("Colours: 1 to 1000000 V");
+}
+
+#[test]
+fn the_colours_go_with_the_theme_until_one_is_chosen() {
+    let mut h = tile(MemoryGrid::efficiency());
+    h.ctx.set_theme(Theme::Dark);
+    h.run_steps(SETTLED);
+    assert!(scale_colours(&h).contains(&lowest_of(ColourMap::Magma)));
+    h.ctx.set_theme(Theme::Light);
+    h.run_steps(SETTLED);
+    assert!(scale_colours(&h).contains(&lowest_of(ColourMap::RedPurple)));
+    choose(&mut h, "Colours", "cividis");
+    assert_eq!(h.get_by_label("Colours").value().as_deref(), Some("cividis"));
+    assert!(scale_colours(&h).contains(&lowest_of(ColourMap::Cividis)));
+}
+
+/// `temperature` at 25, 60 and 85 °C, `row` and `column`; a cell counts up from 0.
+fn three_axes() -> MemoryGrid {
+    let temperature = Axis::listed("temperature", "°C", &[25.0, 60.0, 85.0]).expect("a rising axis");
+    level(vec![temperature, even("row", 0.0, 2), even("column", 0.0, 2)], f64::from)
+}
+
+#[test]
+fn an_axis_that_is_not_drawn_has_a_slider_with_its_value() {
+    let mut h = tile(three_axes());
+    h.get_by_label("25 °C");
+    let foot = on_map(&h, 0.1, 0.1);
+    point(&mut h, foot);
+    h.get_by_label("0 V at column 0, row 0");
+    h.get_by_label("temperature").focus();
+    h.key_press(Key::ArrowRight);
+    h.run_steps(SETTLED);
+    h.get_by_label("60 °C");
+    let held = HeldPlace { axis: "temperature".into(), place: PlaceIndex::new(1) };
+    assert_eq!(spec(&h).at, [held]);
+    let foot = on_map(&h, 0.1, 0.1);
+    point(&mut h, foot);
+    h.get_by_label("4 V at column 0, row 0");
+}
+
+#[test]
+fn the_axes_are_chosen_by_a_menu() {
+    let mut h = tile(three_axes());
+    choose(&mut h, "Up", "temperature");
+    assert_eq!((spec(&h).across.as_str(), spec(&h).up.as_str()), ("column", "temperature"));
+    let head = on_map(&h, 0.9, 0.95);
+    point(&mut h, head);
+    h.get_by_label("9 V at column 1, temperature 85 °C");
+    choose(&mut h, "Across", "temperature");
+    assert_eq!((spec(&h).across.as_str(), spec(&h).up.as_str()), ("temperature", "column"), "the two changed places");
+}
+
+#[test]
+fn the_wheel_zooms_about_the_pointer_and_keeps_the_colours() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let ends = |h: &Tile| {
+        let node = h.get_by_label_contains("Colours: ");
+        node.accesskit_node().label().expect("the ends")
+    };
+    let whole = ends(&h);
+    // 12 V is the fifth of 13 cells
+    let at = on_map(&h, 0.01, 4.5 / 13.0);
+    wheel(&mut h, at, 200.0);
+    let (across, up) = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
+    assert!(up.contains(12.0) && up.hi - up.lo < 7.0, "{up:?}");
+    assert!(across.hi < 2.0, "{across:?}");
+    h.get_by_label_contains("at load current 0.05 A, input voltage 12 V");
+    assert_eq!(ends(&h), whole, "a cell keeps its colour");
+    assert_eq!(spec(&h).range, None);
+    h.get_by_label("Show all").click();
+    h.run_steps(SETTLED);
+    assert_eq!((spec(&h).across_range, spec(&h).up_range), (None, None));
+}
+
+#[test]
+fn a_drag_moves_a_zoomed_map_and_a_double_click_shows_all() {
+    let mut h = tile(MemoryGrid::efficiency());
+    // a slow frame of the test's window is no slow second click
+    h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 1.0);
+    let middle = on_map(&h, 0.5, 0.5);
+    wheel(&mut h, middle, 200.0);
+    let before = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
+    let to = middle + vec2(60.0, 40.0);
+    h.hover_at(middle);
+    h.drag_at(middle);
+    h.hover_at(to);
+    h.drop_at(to);
+    h.run_steps(SETTLED);
+    let after = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
+    assert!(after.0.lo < before.0.lo, "to the right: lower loads come in");
+    assert!(after.1.lo > before.1.lo, "down: higher voltages come in");
+    let width = |range: ValueRange| range.hi - range.lo;
+    assert!((width(after.0) - width(before.0)).abs() < 1e-6, "a move is no zoom");
+    assert!(!has(&h, "Cut along load current at"), "a drag cuts nothing");
+
+    click(&h, middle);
+    click(&h, middle);
+    h.run_steps(SETTLED);
+    assert_eq!((spec(&h).across_range, spec(&h).up_range), (None, None));
+    assert!(!has(&h, "Cut along load current at"), "a double-click cuts nothing");
+}
+
+#[test]
+fn a_click_cuts_through_the_map_and_plots_the_cut_beneath() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let lines = |h: &Tile| {
+        let accent = ve_theme::Tokens::of(&h.ctx, h.ctx.theme()).colors.accent;
+        let area = area(h);
+        let mut ends = Vec::new();
+        each_shape(h, |shape| {
+            if let Shape::LineSegment { points, stroke } = shape
+                && stroke.color == accent
+                && area.expand(1.0).contains(points[0])
+                && area.expand(1.0).contains(points[1])
+            {
+                ends.push(*points);
+            }
+        });
+        ends
+    };
+    assert!(lines(&h).is_empty());
+    let twelve = on_map(&h, 0.5, 4.5 / 13.0);
+    click(&h, twelve);
+    h.run_steps(SETTLED);
+    let title = h.get_by_label("Cut along load current at input voltage 12 V");
+    assert!(title.rect().top() >= area(&h).bottom());
+    let [[from, to]] = lines(&h)[..] else { panic!("one line in the map") };
+    assert_eq!(from.y, to.y);
+    let share = (area(&h).bottom() - from.y) / area(&h).height();
+    assert!((share - 4.5 / 13.0).abs() < 0.01, "at 12 V: {share}");
+
+    choose(&mut h, "Cut along", "input voltage");
+    h.get_by_label("Cut along input voltage at load current 0.05 A");
+    let [[from, to]] = lines(&h)[..] else { panic!("one line in the map") };
+    assert_eq!(from.x, to.x);
+    h.get_by_label("Close cut").click();
+    h.run_steps(SETTLED);
+    assert!(!has(&h, "Cut along input voltage at"));
+}
+
+#[test]
+fn a_cut_is_made_and_moved_by_keys() {
+    let mut h = tile(MemoryGrid::efficiency());
+    h.get_by_label("Cut").focus();
+    h.key_press(Key::Enter);
+    h.run_steps(SETTLED);
+    h.get_by_label("Cut along load current at input voltage 8 V");
+    h.get_by_label("Cut at input voltage").focus();
+    h.key_press(Key::ArrowRight);
+    h.run_steps(SETTLED);
+    h.get_by_label("Cut along load current at input voltage 9 V");
+}
+
+#[test]
+fn a_complex_grid_shows_a_part_its_size_or_its_angle() {
+    let axes = vec![even("row", 0.0, 2), even("column", 0.0, 2)];
+    let grid = level(axes, |_| 3.0).complex(vec![4.0; 4]).expect("a part each");
+    let mut h = tile(grid);
+    for (entry, shown, said) in [
+        ("Imaginary part", Shown::Imaginary, "4 V at column 0, row 0"),
+        ("Magnitude", Shown::Magnitude, "5 V at column 0, row 0"),
+        ("Phase", Shown::Phase, "53.1301 ° at column 0, row 0"),
+        ("Real part", Shown::Value, "3 V at column 0, row 0"),
+    ] {
+        choose(&mut h, "Show", entry);
+        assert_eq!(spec(&h).shown, shown);
+        let foot = on_map(&h, 0.1, 0.1);
+        point(&mut h, foot);
+        h.get_by_label(said);
+    }
+}
+
+#[test]
+fn a_grid_of_single_numbers_has_no_parts_to_choose() {
+    let mut h = tile(MemoryGrid::efficiency());
+    h.get_by_label("Show").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Magnitude").is_none());
+}
+
+#[test]
+fn a_grid_of_one_axis_says_that_a_map_needs_two() {
+    let h = tile(level(vec![even("column", 0.0, 4)], f64::from));
+    h.get_by_label_contains("This grid has one axis, column. A map needs two.");
+    assert_eq!(h.state().spec(), None);
+}
+
+#[test]
+fn a_grid_of_missing_cells_says_so() {
+    let h = tile(level(vec![even("row", 0.0, 2), even("column", 0.0, 3)], |_| f64::NAN));
+    h.get_by_label("All 6 cells here are missing.");
+    assert!(!has(&h, "Colours: "), "no number, no scale");
+}
+
+#[test]
+fn a_part_of_the_grid_without_a_cell_says_so() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let nowhere = MapSpec { up_range: ValueRange::new(100.0, 200.0), ..spec(&h).clone() };
+    h.state_mut().set_spec(nowhere);
+    h.run_steps(SETTLED);
+    h.get_by_label_contains("No cell lies in this part of the grid.");
+}
+
+#[test]
+fn a_spec_that_does_not_fit_says_why() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let first = spec(&h).clone();
+    h.state_mut().set_spec(MapSpec { up: "humidity".into(), ..first.clone() });
+    h.run_steps(SETTLED);
+    h.get_by_label_contains("The map can't be shown: ");
+    let endless = ValueRange { lo: f64::NAN, hi: 1.0 };
+    h.state_mut().set_spec(MapSpec { up_range: Some(endless), ..first.clone() });
+    h.run_steps(SETTLED);
+    h.get_by_label_contains("is no range of numbers");
+    h.state_mut().set_spec(first);
+    h.run_steps(SETTLED);
+    h.get_by_label("Map of efficiency");
+}
+
+#[test]
+fn a_zoom_from_a_layout_has_the_colours_of_the_whole_map() {
+    let grid = || level(vec![even("row", 0.0, 10), even("column", 0.0, 10)], f64::from);
+    let mut h = tile(grid());
+    let part = MapSpec {
+        across_range: ValueRange::new(2.0, 4.0),
+        up_range: ValueRange::new(2.0, 4.0),
+        ..spec(&h).clone()
+    };
+    let open = OpenGrid::new(at("data/level"), Arc::new(grid()));
+    let with_part = |reader| {
+        let mut view = MapView::new(reader, open);
+        view.set_spec(part.clone());
+        view
+    };
+    h = shown(with_part, |view, ui| view.ui(ui));
+    h.run_steps(SETTLED);
+    h.get_by_label("Colours: 0 to 99 V");
+    h.get_by_label("None of 9 cells is missing.");
+    assert_eq!(spec(&h), &part);
+}
+
+#[test]
+fn a_name_that_would_turn_the_text_is_written_out() {
+    let mut h = tile(level(vec![even("row", 0.0, 2), even("\u{202e}column", 0.0, 2)], f64::from));
+    let foot = on_map(&h, 0.1, 0.1);
+    point(&mut h, foot);
+    h.get_by_label("0 V at \\u{202e}column 0, row 0");
+}
