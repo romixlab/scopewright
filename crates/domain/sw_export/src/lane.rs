@@ -15,21 +15,21 @@ const BATCH_MAX: NonZeroUsize = NonZeroUsize::new(1024).expect("not zero");
 
 /// One item of a lane.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LaneItem {
+pub(crate) struct LaneItem {
     /// The run it shows from, whose definition of the track tells what its bytes are.
-    pub run: RunId,
+    pub(crate) run: RunId,
     /// Where it lies, in session time; its start alone for an instant. An item that reaches into the span read is given
     /// whole.
-    pub span: TickSpan,
+    pub(crate) span: TickSpan,
     /// Its flags, which its track names.
-    pub flags: u32,
+    pub(crate) flags: u32,
     /// Its bytes, of its track's item type.
-    pub payload: Vec<u8>,
+    pub(crate) payload: Vec<u8>,
 }
 
 /// What comes next on a lane.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LaneEntry {
+pub(crate) enum LaneEntry {
     /// An item.
     Item(LaneItem),
     /// Nothing was recorded over this span of session time, or it does not read. What held before it is not known in it,
@@ -39,7 +39,7 @@ pub enum LaneEntry {
 
 impl LaneEntry {
     /// Where it begins, in session time.
-    pub fn start(&self) -> Tick {
+    pub(crate) fn start(&self) -> Tick {
         match self {
             Self::Item(item) => item.span.start(),
             Self::Missing(span) => span.start(),
@@ -49,7 +49,7 @@ impl LaneEntry {
 
 /// A lane being read ([lane]).
 #[derive(Debug)]
-pub struct LaneReader {
+pub(crate) struct LaneReader {
     cursor: Cursor,
     /// From the track's clock to the session's.
     shift: Ticks,
@@ -72,7 +72,7 @@ pub struct LaneReader {
 /// # Errors
 ///
 /// [CaptureError::Store] when the timeline does not read.
-pub fn lane_def(captures: &Captures, track: TrackId) -> Result<Option<TrackDefOwned>, CaptureError> {
+pub(crate) fn lane_def(captures: &Captures, track: TrackId) -> Result<Option<TrackDefOwned>, CaptureError> {
     let lane = captures.store().timeline()?.track(track)?;
     let defined = lane.layers.iter().rev().filter_map(|layer| captures.store().described(layer.run).ok());
     let mut defs = defined.filter_map(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track).cloned());
@@ -84,7 +84,7 @@ pub fn lane_def(captures: &Captures, track: TrackId) -> Result<Option<TrackDefOw
 /// # Errors
 ///
 /// [CaptureError::Store] when the timeline does not read, or `track` is a series.
-pub fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<LaneReader, CaptureError> {
+pub(crate) fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<LaneReader, CaptureError> {
     let lane = captures.store().timeline()?.track(track)?;
     let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
     let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
@@ -109,13 +109,13 @@ pub fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Resu
 impl LaneReader {
     /// The span read, in session time: the one asked for, or all the lane reaches. One still recorded reaches to the
     /// end of time.
-    pub fn span(&self) -> TickSpan {
+    pub(crate) fn span(&self) -> TickSpan {
         self.span
     }
 
     /// The last stretch missing of a track still recorded: from the last thing read to the end of the span. Nothing is
     /// known of it yet, so it is no loss. `None` until the lane is read to there, and for a track no longer recorded.
-    pub fn tail(&self) -> Option<TickSpan> {
+    pub(crate) fn tail(&self) -> Option<TickSpan> {
         self.tail
     }
 
@@ -124,7 +124,7 @@ impl LaneReader {
     /// # Errors
     ///
     /// [StoreError] when a part of the track does not load.
-    pub fn next_entry(&mut self) -> Result<Option<LaneEntry>, StoreError> {
+    pub(crate) fn next_entry(&mut self) -> Result<Option<LaneEntry>, StoreError> {
         while self.ready.is_empty() && !self.done {
             self.read()?;
         }
@@ -197,7 +197,7 @@ fn moved(span: TickSpan, by: Ticks) -> TickSpan {
 
 /// Several lanes read as one, in order of time. Each is read in pieces, one entry of it waiting.
 #[derive(Debug)]
-pub struct LanesReader {
+pub(crate) struct LanesReader {
     /// Each lane with its next entry.
     lanes: Vec<(LaneReader, Option<LaneEntry>)>,
     span: TickSpan,
@@ -209,7 +209,7 @@ pub struct LanesReader {
 /// # Errors
 ///
 /// As [lane].
-pub fn lanes(captures: &Captures, tracks: &[TrackId], span: Option<TickSpan>) -> Result<LanesReader, CaptureError> {
+pub(crate) fn lanes(captures: &Captures, tracks: &[TrackId], span: Option<TickSpan>) -> Result<LanesReader, CaptureError> {
     let reach = |track: &TrackId| lane(captures, *track, None).map(|lane| lane.span());
     let span = match span {
         Some(span) => span,
@@ -229,7 +229,7 @@ pub fn lanes(captures: &Captures, tracks: &[TrackId], span: Option<TickSpan>) ->
 
 impl LanesReader {
     /// The span read, in session time.
-    pub fn span(&self) -> TickSpan {
+    pub(crate) fn span(&self) -> TickSpan {
         self.span
     }
 
@@ -239,7 +239,7 @@ impl LanesReader {
     /// # Errors
     ///
     /// As [LaneReader::next_entry].
-    pub fn next_entry(&mut self) -> Result<Option<(usize, LaneEntry)>, StoreError> {
+    pub(crate) fn next_entry(&mut self) -> Result<Option<(usize, LaneEntry)>, StoreError> {
         let waiting = self.lanes.iter_mut().enumerate();
         let starts = waiting.filter_map(|(at, (lane, next))| Some((next.as_ref()?.start(), at, lane, next)));
         let Some((_, at, lane, next)) = starts.min_by_key(|(start, at, ..)| (*start, *at)) else {
@@ -251,7 +251,7 @@ impl LanesReader {
 }
 
 /// The crate and the name of the type `def`'s items are of; `None` where they have none, as those of a series.
-pub fn item_type(def: &TrackDefOwned) -> Option<(&str, &str)> {
+pub(crate) fn item_type(def: &TrackDefOwned) -> Option<(&str, &str)> {
     let ty = match &def.items {
         ItemsOwned::ShrinkWrap(ty) => ty,
         ItemsOwned::WireWeaver { item, .. } => item.as_ref()?,
