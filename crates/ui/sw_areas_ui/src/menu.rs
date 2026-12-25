@@ -1,6 +1,12 @@
 //! What a drawing offers: Comment, Send to agent, Prepare a bug report, Copy picture (PLAT-79).
+//!
+//! [entries] is the one list of it. [beside] draws the list next to a drawing; the menu of a timeline's selection takes
+//! the same entries, and names their choices by [Choice::id].
 
+use egui::containers::menu::menu_style;
+use egui::{Align, Area, AreaState, Button, Context, Frame, Id, Key, Layout, Modifiers, Order, Popup, Rect, Response, Ui, Vec2};
 use sw_agent::TileId;
+use ve_theme::{Tip, UiExt as _};
 
 /// The submenu with an entry for each of several agents.
 const SEND: &str = "Send to agent";
@@ -18,6 +24,38 @@ pub enum Choice {
     Report,
     /// Its picture goes to the clipboard.
     CopyPicture,
+}
+
+/// What stands before the number of the tile in the id of [Choice::Give].
+const GIVE: &str = "give.";
+
+impl Choice {
+    /// Its name for a menu that knows its entries by text, such as a timeline's.
+    pub fn id(self) -> String {
+        match self {
+            Self::Comment => "comment".to_owned(),
+            Self::Give(tile) => format!("{GIVE}{}", tile.0),
+            Self::StartAgent => "start_agent".to_owned(),
+            Self::Report => "report".to_owned(),
+            Self::CopyPicture => "copy_picture".to_owned(),
+        }
+    }
+
+    /// The choice [named](Self::id) `id`; none for another text.
+    pub fn of_id(id: &str) -> Option<Self> {
+        let tile = |id: &str| id.strip_prefix(GIVE)?.parse().ok().map(TileId);
+        let fixed = [Self::Comment, Self::StartAgent, Self::Report, Self::CopyPicture];
+        fixed.into_iter().find(|choice| choice.id() == id).or_else(|| tile(id).map(Self::Give))
+    }
+}
+
+/// How the menu ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuEnd {
+    /// The person chose this.
+    Chosen(Choice),
+    /// Esc, or a click elsewhere: nothing is done with the drawing.
+    Closed,
 }
 
 /// What can be done with a drawing now. A reason in place of a yes stands on the entry's card.
@@ -96,6 +134,117 @@ fn agents(agents: &Result<Vec<(TileId, String)>, String>) -> Vec<Entry> {
     }
 }
 
+/// The menu of this window as its last pass left it.
+#[derive(Debug, Clone, Copy)]
+struct Open {
+    /// The pass that drew it last.
+    pass: u64,
+    /// Its area: another one once its entries change.
+    area: Id,
+    /// What had the keyboard before it opened.
+    before: Option<Id>,
+}
+
+/// Draws the menu of what `offer` holds beside `drawing`, without covering it where the window has room; `head` says over
+/// the entries what they are about. Call it in each frame while the menu is open; none while it stays open.
+///
+/// It takes the keyboard as it opens: the arrows go through its entries, Enter chooses. Esc and a click elsewhere close
+/// it. The keyboard then goes back to what had it, but for a click, which gives it to what was clicked.
+pub fn beside(ctx: &Context, drawing: Rect, head: &str, offer: &Offer) -> Option<MenuEnd> {
+    let entries = entries(offer);
+    let labels: Vec<&str> = entries.iter().map(|entry| entry.label.as_str()).collect();
+    // an area keeps the width it first had, so other entries get another area
+    let id = Id::new(("sw_areas_ui::menu", ctx.viewport_id(), head, labels));
+    let (is_new, before) = follow_open(ctx, id);
+    // an open submenu takes the Esc and the click that close it
+    let has_submenu = Popup::is_any_open(ctx);
+
+    let size = AreaState::load(ctx, id).and_then(|state| state.size);
+    let at = ve_picture::beside(drawing, size.unwrap_or(Vec2::ZERO), ctx.content_rect());
+    let shown = Area::new(id).order(Order::Foreground).fixed_pos(at).constrain(true).show(ctx, |ui| {
+        let framed = Frame::popup(ui.style()).show(ui, |ui| {
+            menu_style(ui.style_mut());
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                ui.muted_label(head);
+                rows(ui, &entries, is_new)
+            })
+            .inner
+        });
+        framed.inner
+    });
+    if AreaState::load(ctx, id).and_then(|state| state.size) != size {
+        // it was placed by the size of the frame before
+        ctx.request_repaint();
+    }
+
+    let give_back = || {
+        if let Some(before) = before {
+            ctx.memory_mut(|memory| memory.request_focus(before));
+        }
+    };
+    if let Some(choice) = shown.inner {
+        give_back();
+        return Some(MenuEnd::Chosen(choice));
+    }
+    if has_submenu {
+        return None;
+    }
+    if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+        give_back();
+        return Some(MenuEnd::Closed);
+    }
+    (!is_new && shown.response.clicked_elsewhere()).then_some(MenuEnd::Closed)
+}
+
+/// Notes that this pass draws the menu in `area`: whether it was not there in the pass before, and what had the keyboard
+/// before the menu opened.
+fn follow_open(ctx: &Context, area: Id) -> (bool, Option<Id>) {
+    let key = Id::new(("sw_areas_ui::menu open", ctx.viewport_id()));
+    let (pass, focused) = (ctx.cumulative_pass_nr(), ctx.memory(|memory| memory.focused()));
+    let last = ctx.data(|data| data.get_temp::<Open>(key)).filter(|last| last.pass + 1 >= pass);
+    let before = last.map_or(focused, |last| last.before);
+    ctx.data_mut(|data| data.insert_temp(key, Open { pass, area, before }));
+    (last.is_none_or(|last| last.area != area), before)
+}
+
+/// The entries, those of one submenu under its button; the one chosen. The first that can be used gets the keyboard
+/// while `is_new`.
+fn rows(ui: &mut Ui, entries: &[Entry], is_new: bool) -> Option<Choice> {
+    let mut chosen = None;
+    let mut wants_keyboard = is_new;
+    for group in entries.chunk_by(|a, b| a.menu.is_some() && a.menu == b.menu) {
+        let Some(first) = group.first() else { continue };
+        let button = if let Some(menu) = first.menu {
+            let opened = ui.menu_button(menu, |ui| {
+                for entry in group {
+                    if row(ui, entry).clicked() {
+                        chosen = Some(entry.choice);
+                    }
+                }
+            });
+            Tip::new(menu).text("Pick the agent that gets it").show(opened.response)
+        } else {
+            let button = row(ui, first);
+            if button.clicked() {
+                chosen = Some(first.choice);
+            }
+            button
+        };
+        // not `button.enabled()`: egui measures the first pass with every widget off
+        let is_on = first.menu.is_some() || first.off.is_none();
+        if is_on && core::mem::take(&mut wants_keyboard) {
+            button.request_focus();
+        }
+    }
+    chosen
+}
+
+/// An entry as a button with its card; one that is off stays and says why.
+fn row(ui: &mut Ui, entry: &Entry) -> Response {
+    let button = ui.add_enabled(entry.off.is_none(), Button::new(entry.label.as_str()));
+    Tip::new(entry.label.as_str()).text(entry.about.as_str()).off_because(entry.off.as_deref()).show(button)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +284,23 @@ mod tests {
         assert_eq!(entries.len(), 4, "every entry stays");
         assert_eq!(entries[0].off, Some(why));
         assert_eq!(entries[1].off.as_deref(), Some("no project"));
+    }
+
+    #[test]
+    fn a_choice_is_found_again_by_its_id() {
+        let all = [
+            Choice::Comment,
+            Choice::Give(TileId(7)),
+            Choice::Give(TileId(u64::MAX)),
+            Choice::StartAgent,
+            Choice::Report,
+            Choice::CopyPicture,
+        ];
+        for choice in all {
+            assert_eq!(Choice::of_id(&choice.id()), Some(choice));
+        }
+        for other in ["", "give.", "give.x", "give.-1", "Comment"] {
+            assert_eq!(Choice::of_id(other), None, "{other:?} is no choice");
+        }
     }
 }
