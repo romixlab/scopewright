@@ -76,6 +76,11 @@ impl Follow {
         heard
     }
 
+    /// Whether it follows an input.
+    pub(crate) fn is_on(&self) -> bool {
+        !self.streams.is_empty()
+    }
+
     /// Whether a stream ended because the panel was not drawn: it opens again in the next [Self::poll].
     pub(crate) fn ran_out(&self) -> bool {
         self.streams.iter().any(Heeded::ran_out)

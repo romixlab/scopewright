@@ -65,12 +65,14 @@ pub use rate::{RATES_MAX, RateInfo, RateSettings};
 #[cfg(feature = "std")]
 pub use rate::{RateInfoOwned, RateSettingsOwned};
 pub use readings::{
-    ChannelReading, INPUT_CHOICES_MAX, INPUT_USERS_MAX, INPUT_WHY_MAX, InputBlock, InputChoice, InputFormat, InputInfo, InputRate,
-    InputRecording, InputScale, InputState, InputUser, READING_CHANNELS_MAX, READING_MAX, READING_MIN, READINGS_SOURCES_MAX, SourceReading,
-    WhenBack,
+    ChannelReading, INPUT_CHOICES_MAX, INPUT_USERS_MAX, INPUT_WHY_MAX, InputBlock, InputChoice, InputFormat, InputInfo, InputMode,
+    InputRate, InputRecording, InputScale, InputSharing, InputState, InputUser, READING_CHANNELS_MAX, READING_MAX, READING_MIN,
+    READINGS_SOURCES_MAX, SourceReading, WhenBack,
 };
 #[cfg(feature = "std")]
-pub use readings::{ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputUserOwned, SourceReadingOwned};
+pub use readings::{
+    ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputSharingOwned, InputUserOwned, SourceReadingOwned,
+};
 pub use scripted::{DecodeRate, SCRIPT_SETTINGS_MAX, SCRIPT_TRACKS_MAX, SCRIPTED_MAX, ScriptedInfo, ScriptedSettings};
 #[cfg(feature = "std")]
 pub use scripted::{ScriptedInfoOwned, ScriptedSettingsOwned};

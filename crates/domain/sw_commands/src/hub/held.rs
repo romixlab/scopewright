@@ -12,7 +12,7 @@ use futures_lite::Stream;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_devices::{Found, HubPort, ReadingsError, SOUND_KEY_PREFIX, SessionNow};
-use sw_session_api::WhenBack;
+use sw_session_api::{InputMode, WhenBack};
 use sw_session_host::lock::locked;
 use sw_session_host::recorders::source_ref;
 
@@ -164,7 +164,8 @@ pub(super) async fn set_alike(process: &Arc<Process>, port: &dyn HubPort, role: 
     }
 }
 
-/// Sets the rate and bits of the sound card `from` on `to`; does nothing for another device.
+/// Sets how the sound card `from` is recorded, alone at its rate and bits or shared, on `to`; does nothing for another
+/// device.
 async fn same_format(process: &Arc<Process>, port: &dyn HubPort, role: &str, (from, to): (&str, &str)) -> Result<(), ReadingsError> {
     let (Some(before), Some(after)) = (port.sound(from), port.sound(to)) else {
         return Ok(());
@@ -172,10 +173,13 @@ async fn same_format(process: &Arc<Process>, port: &dyn HubPort, role: &str, (fr
     let clock = Arc::clone(&process.clock);
     let now: SessionNow = Arc::new(move || clock.now());
     let source = source_ref(role, &samples());
-    let format = before.readings(source.clone(), Arc::clone(&now)).info().await?.format;
-    match format {
-        Some(format) => after.readings(source, now).set_format(format).await,
-        None => Ok(()),
+    let before = before.readings(source.clone(), Arc::clone(&now)).info().await?;
+    let after = after.readings(source, now);
+    after.set_mode(before.mode).await?;
+    match before.format {
+        // a shared recording is made at the system's
+        Some(format) if before.mode == InputMode::Exclusive => after.set_format(format).await,
+        _ => Ok(()),
     }
 }
 

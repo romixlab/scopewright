@@ -21,7 +21,8 @@ use std::sync::{Arc, Mutex};
 use std::task::Wake;
 use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{
-    ChannelReadingOwned, InputFormat, InputInfoOwned, InputScaleOwned, InputState, READING_MAX, READING_MIN, SourceReadingOwned, WhenBack,
+    ChannelReadingOwned, InputFormat, InputInfoOwned, InputMode, InputScaleOwned, InputState, READING_MAX, READING_MIN, SourceReadingOwned,
+    WhenBack,
 };
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
@@ -193,7 +194,10 @@ impl InputReadings for StreamReadings {
             second: None,
             when_back: WhenBack::Resume,
             recording: None,
-            listening_takes: false,
+            listens_when_asked: false,
+            mode: InputMode::Exclusive,
+            sharing: None,
+            asks_rates: false,
         };
         Box::pin(core::future::ready(Ok(info)))
     }

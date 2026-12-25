@@ -3,7 +3,7 @@
 use crate::{TALL, power};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use eventfull_audio_in::{FakeEndpoint, UMC202HD_ID};
+use eventfull_audio_in::{FakeEndpoint, Mode, UMC202HD_ID};
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::InputState;
 use sw_record_testkit::{Bench, SOUND, source};
@@ -13,8 +13,8 @@ use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 /// The frames of some seconds: the harness moves egui's time by a quarter of a second in each.
 const SECONDS: usize = 40;
 
-/// The button that shows a level.
-const SHOW_LEVEL: &str = "Show level";
+/// The control that listens to a card, one in each row.
+const PREVIEW: &str = "Preview";
 
 /// The ids of the three cards; each is under the role `audio` and its place here.
 const CARDS: [&str; 3] = [UMC202HD_ID, "fake:second", "fake:third"];
@@ -72,13 +72,13 @@ fn some_seconds(bench: &Bench, h: &mut Harness<'_, Tile>) {
     }
 }
 
-/// Clicks Show level of the card at `at`: the first one below the card's own row, wherever the list has it.
-fn show_level(bench: &Bench, h: &mut Harness<'_, Tile>, at: usize) {
-    seen(bench, h, "each card has the button", |h| h.query_all_by_label(SHOW_LEVEL).count() == CARDS.len());
+/// Clicks Preview of the card at `at`: the first one below the card's own row, wherever the list has it.
+fn preview(bench: &Bench, h: &mut Harness<'_, Tile>, at: usize) {
+    seen(bench, h, "each card has the button", |h| h.query_all_by_label(PREVIEW).count() == CARDS.len());
     let card = source(&format!("audio{at}"), "samples");
     let listed = bench.sources().into_iter().find(|listed| listed.source == card).expect("listed");
     let row = h.get_by_label(&format!("Record {}", listed.name.as_str())).rect().top();
-    let below = h.query_all_by_label(SHOW_LEVEL).filter(|button| button.rect().top() > row);
+    let below = h.query_all_by_label(PREVIEW).filter(|button| button.rect().top() > row);
     let button = below.min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
     button.expect("its button").click_accesskit();
 }
@@ -97,8 +97,6 @@ fn a_panel_that_is_drawn_opens_no_card() {
     for role in ["audio1", "audio2"] {
         assert!(!bench.is_open(role), "{role} was not connected");
     }
-    let why = "takes the card from other programs while it is shown";
-    assert_eq!(h.query_all_by_label_contains(why).count(), CARDS.len(), "each row says why it has no level");
     assert!(bench.sources().iter().any(|listed| listed.source == power()), "the dongles are listed beside them");
     let heard = |state: InputState| state == InputState::Listening;
     seen(&bench, &mut h, "a dongle's level needs no click", |_| heard(state(&bench, &power())));
@@ -113,23 +111,27 @@ fn state(bench: &Bench, input: &sw_api::sw_api_types::SourceRefOwned) -> InputSt
 }
 
 #[test]
-fn show_level_opens_that_card_alone() {
+fn preview_opens_that_card_alone_and_stops_with_a_second_click() {
     let bench = three_cards();
     let mut h = panel(&bench);
-    show_level(&bench, &mut h, 1);
+    preview(&bench, &mut h, 1);
     seen(&bench, &mut h, "the level of the second card", |h| {
         h.query_all_by_label_contains(" dB").next().is_some()
     });
     some_seconds(&bench, &mut h);
     assert_eq!(streaming(&bench), [1]);
     assert_eq!(bench.sound.opens(), 1, "opened once, and no other");
+    assert_eq!(bench.sound.open_modes(CARDS[1]), [Mode::Shared], "beside other programs");
+
+    preview(&bench, &mut h, 1);
+    seen(&bench, &mut h, "the same control stops it", |_| streaming(&bench).is_empty());
 }
 
 #[test]
 fn a_disconnected_card_stays_closed() {
     let bench = three_cards();
     let mut h = panel(&bench);
-    show_level(&bench, &mut h, 0);
+    preview(&bench, &mut h, 0);
     seen(&bench, &mut h, "the card listens", |_| streaming(&bench) == [0]);
     let opens = bench.sound.opens();
 
@@ -149,22 +151,25 @@ fn a_disconnected_card_stays_closed() {
     assert!(!bench.is_open(SOUND), "nobody connected it");
     assert_eq!(bench.sound.opens(), opens, "nobody opened it");
 
-    show_level(&bench, &mut h, 0);
+    preview(&bench, &mut h, 0);
     seen(&bench, &mut h, "the person asks for it again", |_| streaming(&bench) == [0]);
 }
 
 /// Disconnected behind another tile, the card is not taken by the streams that start as the panel is drawn again.
 #[test]
-fn a_card_disconnected_while_the_panel_is_hidden_stays_closed() {
+fn a_hidden_panel_turns_preview_off() {
     let bench = three_cards();
     let mut h = panel(&bench);
-    show_level(&bench, &mut h, 1);
+    preview(&bench, &mut h, 1);
     seen(&bench, &mut h, "the card listens", |_| streaming(&bench) == [1]);
     h.state_mut().1 = false;
     seen(&bench, &mut h, "a hidden panel lets it go", |_| streaming(&bench).is_empty());
     h.state_mut().1 = true;
-    seen(&bench, &mut h, "the choice lasts", |_| streaming(&bench) == [1]);
+    some_seconds(&bench, &mut h);
+    assert!(streaming(&bench).is_empty(), "Preview is off again");
 
+    preview(&bench, &mut h, 1);
+    seen(&bench, &mut h, "the person asks for it again", |_| streaming(&bench) == [1]);
     h.state_mut().1 = false;
     seen(&bench, &mut h, "it is let go again", |_| streaming(&bench).is_empty());
     let opens = bench.sound.opens();
@@ -176,7 +181,7 @@ fn a_card_disconnected_while_the_panel_is_hidden_stays_closed() {
 }
 
 #[test]
-fn a_card_records_without_show_level() {
+fn a_card_records_without_preview() {
     let bench = three_cards();
     let mut h = panel(&bench);
     let card = bench
@@ -196,4 +201,29 @@ fn a_card_records_without_show_level() {
     let opens = bench.sound.opens();
     some_seconds(&bench, &mut h);
     assert_eq!(bench.sound.opens(), opens, "its level was not asked for");
+}
+
+/// The choice stands in Set up with what it costs, and the row keeps saying it (REC-23).
+#[test]
+fn a_card_set_to_shared_says_what_its_recordings_are_not_fit_for() {
+    const FIT: &str = "Records shared: fit for voice notes, not for measurements.";
+    let bench = Bench::with_card(FakeEndpoint::umc202hd());
+    let mut h = panel(&bench);
+    let card = bench
+        .sources()
+        .into_iter()
+        .find(|listed| listed.source == source(SOUND, "samples"))
+        .expect("listed");
+    h.get_by_label(&format!("Set up {}", card.name.as_str())).click_accesskit();
+    seen(&bench, &mut h, "the choice", |h| h.query_by_label("Shared").is_some());
+    assert!(h.query_by_label_contains("Shared is fit for voice notes").is_some(), "its cost stands beside it");
+    assert!(h.query_by_label_contains(FIT).is_none(), "a recording is exclusive until somebody chooses");
+
+    h.get_by_label("Shared").click_accesskit();
+    seen(&bench, &mut h, "the row says it", |h| h.query_by_label_contains(FIT).is_some());
+    h.get_by_label(&format!("Record {}", card.name.as_str())).click_accesskit();
+    seen(&bench, &mut h, "it records", |_| matches!(bench.state(), CaptureState::Recording { .. }));
+    assert_eq!(bench.sound.open_modes(UMC202HD_ID), [Mode::Shared]);
+    assert!(h.query_by_label_contains(FIT).is_some(), "also while it records");
+    bench.stop();
 }

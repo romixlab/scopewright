@@ -3,11 +3,12 @@
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key, Shown};
 use crate::parts::Input;
-use crate::tracks;
+use crate::{mode, tracks};
 use egui::{CollapsingHeader, Ui};
 use sw_api::sw_devices_api::LABEL_MAX;
 use sw_api::sw_session_api::{
-    InputBlock, InputChoiceOwned, InputFormat, InputInfoOwned, InputRate, InputScaleOwned, InputState, SourceInfoOwned, SourceKind,
+    InputBlock, InputChoiceOwned, InputFormat, InputInfoOwned, InputMode, InputRate, InputScaleOwned, InputState, SourceInfoOwned,
+    SourceKind,
 };
 use ve_theme::props::{Facts, PropertyRow, Segmented, TextField};
 use ve_theme::{Tip, UiExt as _};
@@ -63,7 +64,9 @@ pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwne
             drawn.view.renamed = Some(renamed);
         }
         let mut ask = tracks::tracks(ui, input);
+        ask = ask.or(mode::mode(ui, input));
         ask = ask.or(quality(ui, shown, input));
+        ask = ask.or(mode::ask_rates(ui, input));
         if let Some(part) = drawn.parts.of(source) {
             ask = ask.or(part.set_up(ui, input));
         }
@@ -116,7 +119,7 @@ fn quality(ui: &mut Ui, shown: &Shown, input: Input<'_>) -> Option<Ask> {
         return None;
     }
     Tip::new(QUALITY).text("What the next recording of this input is made at").show(ui.strong(QUALITY));
-    let picked = if info.choices.is_empty() {
+    let picked = if info.choices.is_empty() || info.mode == InputMode::Shared {
         fixed(ui, info);
         None
     } else {
@@ -134,7 +137,7 @@ fn fixed(ui: &mut Ui, info: &InputInfoOwned) {
     let Some(format) = info.format else {
         return;
     };
-    let only = no_choice(info.state);
+    let only = no_choice(info);
     PropertyRow::new(RATE).tooltip("How often the input measures").inline().show(ui, |ui| {
         let text = kilohertz(format.rate);
         Tip::new(text.as_str()).text(only).show(ui.label(text.as_str()));
@@ -147,11 +150,15 @@ fn fixed(ui: &mut Ui, info: &InputInfoOwned) {
     }
 }
 
-/// Why an input in `state` tells no other rate and bits. One that is held or away cannot be asked for them.
-fn no_choice(state: InputState) -> &'static str {
-    match state {
+/// Why the input of `info` tells no other rate and bits. One that is held or away cannot be asked for them.
+fn no_choice(info: &InputInfoOwned) -> &'static str {
+    if info.mode == InputMode::Shared {
+        return "The system sets the rate and bits of a card it shares";
+    }
+    match info.state {
         InputState::Held => "Another program has the input: it tells its other rates and bits once that program lets go",
         InputState::Absent | InputState::Waiting => "The input is not connected: it tells its other rates and bits once it is back",
+        _ if info.asks_rates => "The card tells its other rates and bits once it is asked",
         _ => "The input offers no other",
     }
 }
@@ -373,7 +380,10 @@ mod tests {
             second: None,
             when_back: WhenBack::Resume,
             recording: None,
-            listening_takes: true,
+            listens_when_asked: true,
+            mode: InputMode::Exclusive,
+            sharing: None,
+            asks_rates: false,
         }
     }
 
@@ -413,9 +423,14 @@ mod tests {
 
     #[test]
     fn a_held_input_does_not_claim_to_offer_one_rate() {
-        assert!(no_choice(InputState::Held).starts_with("Another program"), "it was not asked");
-        assert!(no_choice(InputState::Absent).starts_with("The input is not connected"), "it was not asked");
-        assert_eq!(no_choice(InputState::Closed), "The input offers no other");
+        let said = |state| no_choice(&InputInfoOwned { state, ..card() });
+        assert!(said(InputState::Held).starts_with("Another program"), "it was not asked");
+        assert!(said(InputState::Absent).starts_with("The input is not connected"), "it was not asked");
+        assert_eq!(said(InputState::Closed), "The input offers no other");
+        let unasked = InputInfoOwned { asks_rates: true, ..card() };
+        assert!(no_choice(&unasked).contains("once it is asked"), "nobody asked it yet");
+        let shared = InputInfoOwned { mode: InputMode::Shared, ..card() };
+        assert!(no_choice(&shared).starts_with("The system sets"), "it is not the card's to choose");
     }
 
     #[test]

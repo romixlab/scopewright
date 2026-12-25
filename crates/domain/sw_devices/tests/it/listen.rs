@@ -21,7 +21,7 @@ use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::{Count, Millis};
 
 /// Longest a test waits for a reading or a state: far past the linger of a stream and any load.
-const WAIT_MAX: Duration = Duration::from_secs(60);
+pub(crate) const WAIT_MAX: Duration = Duration::from_secs(60);
 /// Time between two readings: one window of the meter.
 const EVERY: Millis<u32> = Millis::new(20);
 /// Blocks of 10 ms in one window of the meter.
@@ -30,23 +30,23 @@ const WINDOW_BLOCKS: u64 = 2;
 const NOW: i64 = 7_000;
 
 /// A sound card connected through the port.
-struct Bench {
-    input: Arc<FakeInput>,
+pub(crate) struct Bench {
+    pub(crate) input: Arc<FakeInput>,
     /// Kept as long as its card is open.
     _port: SoundPort<FakeInput>,
     /// The rate of a card nobody has set.
     default_rate: DefaultRate,
-    sound: Arc<dyn SoundInput>,
+    pub(crate) sound: Arc<dyn SoundInput>,
 }
 
 impl Bench {
-    /// `endpoint`, whose blocks come as the test lets them out.
+    /// `endpoint` as a card that can only be opened alone, whose blocks come as the test lets them out.
     fn new(endpoint: FakeEndpoint) -> Self {
-        Self::with(endpoint, |port| port)
+        Self::with(endpoint.exclusive_only(), |port| port)
     }
 
     /// `endpoint` behind the port as `made`.
-    fn with(endpoint: FakeEndpoint, made: impl FnOnce(SoundPort<FakeInput>) -> SoundPort<FakeInput>) -> Self {
+    pub(crate) fn with(endpoint: FakeEndpoint, made: impl FnOnce(SoundPort<FakeInput>) -> SoundPort<FakeInput>) -> Self {
         let input = Arc::new(FakeInput::new(endpoint.paced(FakePace::Stepped)));
         let default_rate = DefaultRate::default();
         let port = made(SoundPort::new(Arc::new(NoDevices), Arc::clone(&input)).with_default_rate(default_rate.clone()));
@@ -56,25 +56,25 @@ impl Bench {
         Self { input, _port: port, default_rate, sound }
     }
 
-    fn readings(&self) -> Arc<dyn InputReadings> {
+    pub(crate) fn readings(&self) -> Arc<dyn InputReadings> {
         let now: SessionNow = Arc::new(|| SessionTime::new(SessionSpan::new(NOW)));
         Arc::clone(&self.sound).readings(source(), now)
     }
 
-    fn info(&self) -> InputInfoOwned {
+    pub(crate) fn info(&self) -> InputInfoOwned {
         block_on(self.readings().info()).expect("told")
     }
 
-    fn follow(&self, take_over: bool) -> ItemStream<SourceReadingOwned> {
+    pub(crate) fn follow(&self, take_over: bool) -> ItemStream<SourceReadingOwned> {
         block_on(self.readings().follow(EVERY, take_over)).expect("followed")
     }
 
     /// Lets one window of sound out.
-    fn window(&self) {
+    pub(crate) fn window(&self) {
         self.input.release(UMC202HD_ID, WINDOW_BLOCKS);
     }
 
-    fn streams(&self) -> bool {
+    pub(crate) fn streams(&self) -> bool {
         self.input.streaming(UMC202HD_ID)
     }
 }
@@ -94,12 +94,12 @@ fn next_within(readings: &mut ItemStream<SourceReadingOwned>, limit: Duration) -
 }
 
 /// The next reading of `readings`, waited for at most [WAIT_MAX].
-fn next(readings: &mut ItemStream<SourceReadingOwned>) -> SourceReadingOwned {
+pub(crate) fn next(readings: &mut ItemStream<SourceReadingOwned>) -> SourceReadingOwned {
     next_within(readings, WAIT_MAX).expect("a reading in time")
 }
 
 /// The next reading of `readings` whose input stands at `state`.
-fn next_at(readings: &mut ItemStream<SourceReadingOwned>, state: InputState) -> SourceReadingOwned {
+pub(crate) fn next_at(readings: &mut ItemStream<SourceReadingOwned>, state: InputState) -> SourceReadingOwned {
     let deadline = Instant::now() + WAIT_MAX;
     loop {
         let reading = next(readings);
@@ -111,7 +111,7 @@ fn next_at(readings: &mut ItemStream<SourceReadingOwned>, state: InputState) -> 
 }
 
 /// Waits until `done`, at most [WAIT_MAX].
-fn until(what: &str, mut done: impl FnMut() -> bool) {
+pub(crate) fn until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + WAIT_MAX;
     while !done() {
         assert!(Instant::now() < deadline, "{what}: not within {WAIT_MAX:?}");
@@ -119,7 +119,7 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-fn asked(rate: u64, bits: u8) -> InputFormat {
+pub(crate) fn asked(rate: u64, bits: u8) -> InputFormat {
     InputFormat {
         rate: InputRate::new(rate * 1_000),
         bits: Some(Count::new(bits)),
