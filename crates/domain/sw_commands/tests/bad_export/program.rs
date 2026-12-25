@@ -201,8 +201,9 @@ fn module() -> Module {
     all.into_iter().fold(module, Module::format)
 }
 
+/// Serves the formats, or relays.
 #[expect(clippy::print_stderr, reason = "the relay's one error, as the app prints it")]
-fn main() -> ExitCode {
+pub(crate) fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     if args.next().is_some_and(|first| first == RELAY) {
         let error = eventfull_module_host::relay_main(args);

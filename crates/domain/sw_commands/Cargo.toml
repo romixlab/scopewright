@@ -17,7 +17,7 @@ test-support = []
 # an export program that hangs, floods and ends early, for this crate's tests
 [[bin]]
 name = "sw_bad_export"
-path = "tests/bad_export/program.rs"
+path = "tests/bad_export/bin.rs"
 test = false
 doc = false
 
