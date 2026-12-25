@@ -138,6 +138,7 @@ fn config_show_names_the_origin_of_each_value() {
         r#"timeline.spotlight_animation = "off"  # default"#.to_owned(),
         "timeline.torch_width = 24  # default".to_owned(),
         "timeline.card_update = 200  # default".to_owned(),
+        "timeline.xy_samples_max = 8000000  # default".to_owned(),
         "exports.groups = {}  # default".to_owned(),
         "exports.answer_max = 60  # default".to_owned(),
         r#"record.default_rate = "48000 Hz"  # default"#.to_owned(),

@@ -1,7 +1,8 @@
 //! How the timeline draws its lanes where a lane sets nothing of its own (TL-304), how its lanes fold (TL-318), and the
 //! light on what the pointer is over (TL-365).
 
-use exact_units::Millis;
+use exact_units::units::Sample;
+use exact_units::{Count, Millis};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,9 @@ pub struct TimelineSettings {
     /// How long the card's numbers stand before they change again while something moves under the pointer, in
     /// milliseconds, from 50 to 1000.
     pub card_update: CardUpdate,
+    /// The most samples an XY view draws of a run, from 1000 to 200000000. Of a longer run it draws the first and says so.
+    /// Each sample takes 20 to 40 bytes of memory.
+    pub xy_samples_max: XySamplesMax,
 }
 
 impl Default for TimelineSettings {
@@ -40,6 +44,7 @@ impl Default for TimelineSettings {
             spotlight_animation: SpotlightAnimation::default(),
             torch_width: TorchWidth::default(),
             card_update: CardUpdate::default(),
+            xy_samples_max: XySamplesMax::default(),
         }
     }
 }
@@ -214,6 +219,47 @@ impl TryFrom<u16> for CardUpdate {
             Ok(Self(time))
         } else {
             Err(format!("the card's numbers stand {} to {} ms, not {ms}", Self::MIN.get(), Self::MAX.get()))
+        }
+    }
+}
+
+/// The most samples an XY view draws of a run: [XySamplesMax::MIN] to [XySamplesMax::MAX].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "u32", into = "u32")]
+pub struct XySamplesMax(#[schemars(with = "u32")] Count<Sample, u32>);
+
+impl XySamplesMax {
+    /// The least.
+    pub const MIN: u32 = 1_000;
+    /// The most: 4 GB of memory.
+    pub const MAX: u32 = 200_000_000;
+
+    /// The number of samples.
+    pub const fn samples(self) -> Count<Sample, u32> {
+        self.0
+    }
+}
+
+impl Default for XySamplesMax {
+    fn default() -> Self {
+        Self(Count::new(8_000_000))
+    }
+}
+
+impl From<XySamplesMax> for u32 {
+    fn from(max: XySamplesMax) -> Self {
+        max.0.get()
+    }
+}
+
+impl TryFrom<u32> for XySamplesMax {
+    type Error = String;
+
+    fn try_from(samples: u32) -> Result<Self, String> {
+        if (Self::MIN..=Self::MAX).contains(&samples) {
+            Ok(Self(Count::new(samples)))
+        } else {
+            Err(format!("an XY view draws at most {} to {} samples, not {samples}", Self::MIN, Self::MAX))
         }
     }
 }

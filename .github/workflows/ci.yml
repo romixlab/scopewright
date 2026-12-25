@@ -43,9 +43,9 @@ jobs:
         id: spl
         with:
           path: ~/.cargo/bin/spl
-          key: spl-v0.21.1-${{ runner.os }}-${{ runner.arch }}
+          key: spl-v0.20.0-${{ runner.os }}-${{ runner.arch }}
       - if: steps.spl.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/romixlab/spirit_level --tag v0.21.1 spirit_level_cli
+        run: cargo install --locked --git https://github.com/romixlab/spirit_level --tag v0.20.0 spirit_level_cli
         env:
           CARGO_BUILD_WARNINGS: warn
       - run: spl tools needed --spec --missing | xargs -r cargo binstall -y

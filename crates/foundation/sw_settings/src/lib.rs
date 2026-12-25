@@ -30,7 +30,7 @@ pub use record::{RecordRate, RecordSettings};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
-pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth};
+pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth, XySamplesMax};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -174,6 +174,7 @@ mod tests {
             "timeline.spotlight_animation",
             "timeline.torch_width",
             "timeline.card_update",
+            "timeline.xy_samples_max",
             "exports.groups",
             "exports.answer_max",
             "record.default_rate",

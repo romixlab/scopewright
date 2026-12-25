@@ -47,6 +47,7 @@ mod uart;
 mod views;
 mod warning;
 mod xy;
+mod xy_long;
 
 use egui::vec2;
 use egui_kittest::Harness;

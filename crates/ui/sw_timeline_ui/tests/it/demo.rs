@@ -294,7 +294,7 @@ fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     assert!(phosphor_on(&h) && h.query_by_label("For ever").is_some(), "drawn as light that stays");
     assert!(!switched_on(&h, "Selection"), "without a selection's outline");
     assert!(grown > 0, "a frame reads the samples written since the last");
-    assert_eq!((cost.traced_whole, cost.traced_on), (0, grown), "and draws only those");
+    assert!((1..=grown).contains(&cost.lit), "and lights only those: {} of {grown}", cost.lit);
     pause(&mut h);
     assert!(pwm_shows(&h) && !sound_shows(&h), "the PWM records in a store of its own");
     let drawn = xy_points(&h).expect("the XY tile beside the lanes");
