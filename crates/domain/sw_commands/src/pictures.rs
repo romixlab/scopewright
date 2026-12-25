@@ -238,7 +238,8 @@ impl<'a> PictureArea<'a> {
             CallError::Common(common) => CallError::Common(common),
             other => Error::unavailable(other.to_string()).into(),
         };
-        crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
+        let named = crate::project::Named { path: named, extension: "png", arg: 2 };
+        crate::project::file_named(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
     }
 }
 

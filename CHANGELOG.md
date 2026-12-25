@@ -127,6 +127,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The light of an agent's tab says if it is connected; the "connected" line above its terminal is gone (AI-30).
 - A call to approve shows at the bottom of an agent's tile; the terminal's first line stays in place (AI-29).
+- Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
+- The card before a script's run says which commands write a file and in which folder (SCR-1).
 - Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
 - Spectrograms start at their noise floor by default: noise is dark, also while recording; levels you set stay (TL-304).
 - The light on the item pointed at and its card show at once, without an animation (TL-365).

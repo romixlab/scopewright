@@ -222,6 +222,13 @@ async fn a_picture_is_saved_inside_the_projects_folder_alone() {
     let outside = save(bench.root.path().join("../peak.png").display().to_string());
     bench.approve_next().await;
     assert_eq!(refused(outside.await.expect("the call runs")), Some(PictureError::PathRefused));
+    let hidden = save(".kept/peak.png".to_owned());
+    bench.approve_next().await;
+    let hidden = hidden.await.expect("the call runs");
+    assert!(
+        matches!(hidden, Err(wire_weaver::call::CallError::Common(_))),
+        "no part begins with a dot: {hidden:?}"
+    );
 }
 
 /// Gives the agent in `to` a lasso whose picture has `length` bytes.

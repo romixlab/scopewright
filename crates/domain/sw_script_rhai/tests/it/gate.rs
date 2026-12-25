@@ -54,7 +54,7 @@ impl Bench {
     }
 
     /// One that keeps its files under `root`, as the app does.
-    fn on_files(root: PathBuf) -> Self {
+    pub(crate) fn on_files(root: PathBuf) -> Self {
         let folders = Folders::under(root);
         Self::over(ScriptsSettings::default(), |actors, clock| {
             Commands::on_files(actors, clock, Arc::new(Threads), folders, [7; 16], Limits::default()).expect("its files are made")

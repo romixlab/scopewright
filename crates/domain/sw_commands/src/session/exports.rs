@@ -216,8 +216,9 @@ mod job {
     pub(super) fn file(process: &Process, cx: &CallContext, (path, extension): (&str, &str), replace: bool) -> Reply<PathBuf> {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let by = (cx, sw_actors::Access::Write);
+        let named = project::Named { path, extension, arg: PATH };
         // A person's path comes back as given; a relative one never means the folder the app was started in.
-        let file = folders.projects().join(project::file_named(&folders, &process.actors, by, (path, extension))?);
+        let file = folders.projects().join(project::file_named(&folders, &process.actors, by, named)?);
         if file.extension().is_some_and(|found| found.eq_ignore_ascii_case(project::EXTENSION)) {
             return Err(invalid(PATH, "a project's file is not exported over"));
         }

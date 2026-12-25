@@ -224,7 +224,8 @@ impl Bench {
 
     /// [Self::made] on a clock whose session time 0 is `wall_zero` in UTC.
     fn made_at(wall_zero: Tick, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
-        let root = tempfile::tempdir().expect("a scratch folder");
+        // no dot in front: an agent writes under no hidden folder
+        let root = tempfile::Builder::new().prefix("bench").tempdir().expect("a scratch folder");
         Self::made_on(root, wall_zero, make)
     }
 

@@ -7,6 +7,7 @@ mod decoders;
 mod effects;
 mod ends;
 mod examples;
+mod files;
 mod gate;
 mod limits;
 mod programs;
