@@ -51,6 +51,7 @@ mod glide;
 mod head;
 mod hints;
 mod histogram;
+mod kept;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;

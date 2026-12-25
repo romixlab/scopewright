@@ -4,6 +4,7 @@
 //!
 //! The values are read a share of events per frame, and the histogram follows a track that grows.
 
+use crate::kept::missing_ui;
 use crate::linked::{self, Bound, Follow, Reading};
 use crate::live::{self, Growth};
 use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
@@ -11,6 +12,7 @@ use eventfull_timeline::theme::Theme;
 use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
+use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
@@ -266,7 +268,7 @@ impl Widget for HistogramWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
         self.home = Home::of(cx);
-        self.follow.init(&self.home);
+        self.follow.init(cx, &self.home);
         self.logic(cx);
     }
 
@@ -305,11 +307,13 @@ impl Widget for HistogramWidget {
             return;
         };
         let wanted = (self.quantity.as_str(), self.log_log);
+        let captures = self.follow.captures(commands);
+        self.follow.look_for(ui.ctx(), &captures, &[bound.track()]);
         if let Some(missing) = self.follow.missing() {
-            ve_theme::props::notice(ui, Tone::Crit, missing);
+            self.shown = None;
+            missing_ui(ui, self, missing, (EVENT_HISTOGRAM, Some(WidgetSourceOwned::Track(bound.track()))));
             return;
         }
-        let captures = self.follow.captures(commands);
         let shown = self
             .shown
             .get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track(), wanted));

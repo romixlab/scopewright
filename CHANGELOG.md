@@ -91,6 +91,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
 - Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
 - An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).
 - An analysis that leaves nothing says why instead of ending as done (SCR-1).

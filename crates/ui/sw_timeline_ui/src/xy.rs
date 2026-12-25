@@ -10,6 +10,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod picture;
 
+use crate::kept;
 use crate::linked::{self, Follow};
 use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_look::Look;
@@ -20,17 +21,16 @@ use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
-use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
+use sw_api::sw_api_types::WidgetSourceOwned;
+use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::{Commands, XyViewLink, XyWanted};
 use sw_jobs::xy::XY_VIEW;
 use sw_panels::{Home, WidgetKind};
-use ve_theme::{Tip, Tone};
+use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
-use ww_api::prelude::MaxLen;
 
 /// What the XY view is called before it reads its pair.
 pub(crate) const TITLE: &str = "XY view";
@@ -224,17 +224,25 @@ impl XyWidget {
     }
 
     /// Offers to remove the view, which cannot show its pair.
-    // spirit-level: allow(ui-destructive-unconfirmed) it closes a view that shows nothing; the recorded data stays
     fn remove_ui(&self, ui: &mut egui::Ui) {
-        let remove = Tip::new("Remove")
-            .text("Closes this view and takes it out of the layout. The recorded data stays.")
-            .show(ui.button("Remove"));
-        if remove.clicked()
-            && let Ok(kind) = MaxLen::new(XY_VIEW.to_owned())
-        {
-            let source = self.bound.map(|bound| WidgetSourceOwned::Pair(bound.pair()));
-            sw_panels::ask_to_close(ui.ctx(), self, WidgetRefOwned { kind, source, instance: 0 });
+        kept::remove_ui(ui, self, (XY_VIEW, self.source()));
+    }
+
+    /// What a layout names the view bound to.
+    fn source(&self) -> Option<WidgetSourceOwned> {
+        self.bound.map(|bound| WidgetSourceOwned::Pair(bound.pair()))
+    }
+
+    /// Whether the pair the view draws, `pair`, is still in the project of `captures`. One that is not is let go and
+    /// read anew once it is back, and the selection is looked at again: it may cover another pair.
+    fn holds(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) -> bool {
+        let tracks = [pair.x, pair.y].map(|side| TrackRef { run: side.run, track: side.track });
+        self.follow.look_for(ctx, captures, &tracks);
+        let is_held = self.follow.missing().is_none();
+        if !is_held {
+            (self.shown, self.looked) = (None, None);
         }
+        is_held
     }
 
     /// What drawing the path took in the last frame.
@@ -334,7 +342,7 @@ impl Widget for XyWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
         self.home = Home::of(cx);
-        self.follow.init(&self.home);
+        self.follow.init(cx, &self.home);
         self.logic(cx);
         #[cfg(not(target_arch = "wasm32"))]
         self.pictures.init(cx, &self.home);
@@ -379,15 +387,17 @@ impl Widget for XyWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this XY view no command API.");
             return;
         };
-        if let Some(missing) = self.follow.missing() {
-            ve_theme::props::notice(ui, Tone::Crit, missing);
-            self.remove_ui(ui);
-            return;
-        }
         let captures = self.follow.captures(&commands);
         let drawing = linked::draws(ui.ctx(), captures.clock().key());
         self.look_at_selection(ui.ctx(), &captures, bound.pair());
         let pair = self.selected.unwrap_or_else(|| bound.pair());
+        if !self.holds(ui.ctx(), &captures, pair)
+            && let Some(missing) = self.follow.missing()
+        {
+            kept::missing_ui(ui, self, missing, (XY_VIEW, self.source()));
+            drawing.end(ui.ctx());
+            return;
+        }
         let shown = self.shown.get_or_insert_with(|| {
             let clock = captures.clock();
             Shown {

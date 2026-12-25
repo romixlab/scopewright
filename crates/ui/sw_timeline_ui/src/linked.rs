@@ -4,6 +4,7 @@
 //! the timeline draws them with, in the store of its own project ([Follow]): another project brought to the front
 //! leaves it as it was.
 
+use crate::kept::{Kept, REMOVED};
 use eventfull_time::Clock;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewContext;
@@ -21,6 +22,7 @@ use sw_commands::{Commands, Holding};
 use sw_panels::Home;
 use ve_theme::Tokens;
 use ve_widget::Owner;
+use ve_widget::context::Context;
 
 /// What a view says when no open project holds its run.
 const MISSING: &str = "What this view shows is in no open project: its project is not open, or its tape was removed.";
@@ -100,6 +102,8 @@ pub(crate) struct Follow {
     held: Option<Holding>,
     /// Whether the project it followed closed; it stays so, as the tile closes.
     closed: bool,
+    /// Whether the view's tracks are still in the project.
+    kept: Kept,
     /// The project as its tile's owner.
     owned: Owned,
 }
@@ -147,9 +151,20 @@ impl Follow {
         self.held.as_ref().is_some_and(|held| commands.is_demo(held.session))
     }
 
-    /// What the view says in place of its content when it looked and no open project holds its run.
+    /// Looks whether `tracks`, which the view shows, are still in the store of `captures`; [Self::missing] says it when
+    /// they are not. Call it in each frame before the view draws: the store wakes the window of `ctx` for the next look.
+    pub(crate) fn look_for(&mut self, ctx: &egui::Context, captures: &Captures, tracks: &[TrackRef]) {
+        self.kept.look(ctx, captures, tracks);
+    }
+
+    /// What the view says in place of its content when it looked and no open project holds its run, or its tracks were
+    /// removed from the project.
     pub(crate) fn missing(&self) -> Option<&'static str> {
-        (self.stores.is_some() && self.held.is_none()).then_some(MISSING)
+        if self.stores.is_some() && self.held.is_none() {
+            Some(MISSING)
+        } else {
+            self.kept.is_gone().then_some(REMOVED)
+        }
     }
 
     /// Why the view shows nothing: [Self::missing], else its `failed` read.
@@ -157,8 +172,9 @@ impl Follow {
         self.missing().map(str::to_owned).or(failed)
     }
 
-    /// Takes what its tile's owner needs from `home`, the window of its widget.
-    pub(crate) fn init(&mut self, home: &Home) {
+    /// Takes what it needs from `cx`, the widget's context, and `home`, the window of the widget.
+    pub(crate) fn init(&mut self, cx: &Context, home: &Home) {
+        self.kept = Kept::of(cx, home);
         self.owned.init(home);
     }
 
