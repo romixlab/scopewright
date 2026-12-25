@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Nine steps on curves: spikes, cut, resample, smooth, baseline, ripple, normalise, find and fit bands (DATA-16).
+- CSV files are read behind the contract of a reader; every guess is a setting and a note (DATA-15).
 - LabSpec .ngs files have a reader: settings become conditions, history becomes notes (DATA-13).
 - The settings of any module are one form, with units, ranges and a reset per value (DATA-19).
 - A step of a module runs on a table in memory, with progress and a stop (DATA-16).

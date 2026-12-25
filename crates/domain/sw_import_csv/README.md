@@ -2,7 +2,7 @@
 
 CSV and other separated text into columns of numbers, dates and text. It opens no file: a caller gives it bytes.
 
-1. `guess` looks at the first bytes of a file and says how they read: separator, head, units, and what each column holds, each with its reason, how sure it is, and the other reading where two fit.
+1. `guess` looks at the first bytes of a file and says how they read: separator, head, units, and what each column holds, each with its reason, how sure it is, and the other reading where two fit. `guess_with` does so beside choices that are made already.
 2. `preview` shows the first rows under those choices, as a person corrects them.
 3. `Reader` reads the whole file in pieces of any size and gives its rows as blocks of columns, then a report of what was missing or refused.
 

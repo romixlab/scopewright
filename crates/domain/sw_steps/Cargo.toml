@@ -17,6 +17,8 @@ wire = "w0.0"
 # the mathematics of the steps
 eventfull_curve = { workspace = true }
 eventfull_step_module = { workspace = true }
+# counts of rows, rounds and degrees whose range a form shows
+exact_units = { workspace = true, features = ["std", "shrink_wrap", "counting", "dimensionless"] }
 # the settings groups as wire types
 shrink_wrap = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
