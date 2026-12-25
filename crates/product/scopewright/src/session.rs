@@ -408,6 +408,17 @@ mod tests {
         }
     }
 
+    /// Firmware 0.38.1 of a Portwright sends the names of its API's parts alone, so each of them would be a part the app
+    /// cannot read (PLAT-77).
+    #[test]
+    fn the_app_knows_the_api_of_a_portwright_that_leaves_its_definitions_out() {
+        let has = |major, minor, patch| {
+            let is_it = |v: &FullVersionOwned| (v.version.major.0, v.version.minor.0, v.version.patch.0) == (major, minor, patch);
+            SNAPSHOTS.versions().any(|v| v.crate_id == "portwright_api" && is_it(&v))
+        };
+        assert!(has(0, 12, 3), "0.12.3 is embedded");
+    }
+
     #[test]
     fn a_name_that_cannot_be_an_actors_falls_back() {
         let session = Session::new("", [1; 16]);
