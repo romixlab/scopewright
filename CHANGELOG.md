@@ -6,8 +6,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
-## [0.36.0] - 2026-12-25
-
 ### Added
 
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
@@ -38,6 +36,35 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Answers and errors that hold texts of devices or files are marked for agents as data, not instructions (AI-31).
 - Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
 - A script can be an analysis: its tracks follow the lane, even during recording, its settings and its text (SCR-4).
+
+### Changed
+
+- Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
+- The card before a script's run says which commands write a file and in which folder (SCR-1).
+- A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
+- A script that takes too much memory or crashes ends only its own process; the app puts properties back (SCR-1).
+- A script's process gets nothing the app has open but its own input and output, on Linux and macOS (SCR-1).
+- Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
+- `just install` on Windows and macOS installs the worker too, which scripts need (SCR-1).
+- `next` and `wait_error` answer "Ended" when a stream is over, `()` only for a timeout (SCR-1).
+- `q.number` gives a quantity's number in its own unit; `q.value()` without a unit is gone (SCR-1).
+
+### Fixed
+
+- A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
+- Devices show all their items on a PC without the shared API files or a network (PLAT-77).
+- A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
+- A slow decoder is no longer ended for the time of a whole batch; it answers after each second (DEC-6).
+- Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
+- A refusal makes the person's own script wait for nothing; Resume ends a wait (AI-3).
+- Resume on a script lets the agent that started it ask again (AI-3).
+- An agent's scripts end with its program; those of another PC's agent stay in the app's folders (AI-32, AI-9).
+- A script asks before it ends a recording, and leaves a place for the person's projects (AI-3, AI-27).
+
+## [0.36.0] - 2026-12-25
+
+### Added
+
 - The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
 - The Agent panel shows each agent with its sign, and goes on with the last one (AI-38).
 - An agent tile's tab shows the sign of its program (AI-25).
@@ -127,15 +154,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
-- The card before a script's run says which commands write a file and in which folder (SCR-1).
-- A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
-- A script that takes too much memory or crashes ends only its own process; the app puts properties back (SCR-1).
-- A script's process gets nothing the app has open but its own input and output, on Linux and macOS (SCR-1).
-- Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
-- `just install` on Windows and macOS installs the worker too, which scripts need (SCR-1).
-- `next` and `wait_error` answer "Ended" when a stream is over, `()` only for a timeout (SCR-1).
-- `q.number` gives a quantity's number in its own unit; `q.value()` without a unit is gone (SCR-1).
 - The light of an agent's tab says if it is connected; the "connected" line above its terminal is gone (AI-30).
 - A call to approve shows at the bottom of an agent's tile; the terminal's first line stays in place (AI-29).
 - Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
@@ -169,15 +187,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
-- Devices show all their items on a PC without the shared API files or a network (PLAT-77).
-- A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
-- A slow decoder is no longer ended for the time of a whole batch; it answers after each second (DEC-6).
-- Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
-- A refusal makes the person's own script wait for nothing; Resume ends a wait (AI-3).
-- Resume on a script lets the agent that started it ask again (AI-3).
-- An agent's scripts end with its program; those of another PC's agent stay in the app's folders (AI-32, AI-9).
-- A script asks before it ends a recording, and leaves a place for the person's projects (AI-3, AI-27).
 - While recording, a loud moment no longer blackens a spectrogram's quieter parts (TL-304).
 - A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
 - An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; not on the web (AI-25).

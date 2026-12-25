@@ -7457,7 +7457,7 @@ dependencies = [
 
 [[package]]
 name = "sw_process"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "close_fds",
  "eventfull_module_host",
@@ -7606,7 +7606,7 @@ dependencies = [
 
 [[package]]
 name = "sw_script_process"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "sw_api_types",
  "sw_decode_api",
@@ -7921,7 +7921,7 @@ dependencies = [
 
 [[package]]
 name = "sw_track_reads"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "futures-lite",
  "logweaver_marks",
