@@ -81,16 +81,49 @@ impl Importer {
     /// A part of a file with very many large tables may have fewer first rows than [FIRST_ROWS_MAX](super::FIRST_ROWS_MAX)
     /// though it has more; [Looked::found] says how many there are.
     ///
-    /// It waits for a process: never call it in a frame of the native app.
+    /// It waits for a process: never call it in a frame of the native app. Where a person waits, [look_until](Self::look_until)
+    /// can be stopped.
     ///
     /// # Errors
     ///
     /// [ImportError::Module] names the module and what is wrong with it or with the file, [ImportError::Source] is of the
     /// file.
     pub fn look(&self, in_use: &[ReaderModule], file: &mut dyn FileBytes, read_as: &ReadAs) -> Result<Looked, ImportError> {
+        self.look_within(in_use, file, read_as, (self.patience, &|_| ControlFlow::Continue(())))
+    }
+
+    /// As [look](Self::look), but `go` is told the progress many times a second, also while the module is silent;
+    /// [ControlFlow::Break] stops it, which ends the module. The progress has no rows: none is taken in.
+    ///
+    /// # Errors
+    ///
+    /// Those of [look](Self::look), and [ImportError::Cancelled] of `go`.
+    pub fn look_until(
+        &self,
+        in_use: &[ReaderModule],
+        file: &mut dyn FileBytes,
+        read_as: &ReadAs,
+        go: &dyn Fn(Progress) -> ControlFlow<()>,
+    ) -> Result<Looked, ImportError> {
+        self.look_within(in_use, file, read_as, (NO_LIMIT, go))
+    }
+
+    /// Looks at `file`; the module may take `start_max` to start.
+    fn look_within(
+        &self,
+        in_use: &[ReaderModule],
+        file: &mut dyn FileBytes,
+        read_as: &ReadAs,
+        (start_max, go): (Millis<u32>, &dyn Fn(Progress) -> ControlFlow<()>),
+    ) -> Result<Looked, ImportError> {
         let (listed, info) = find(in_use, &read_as.reader)?;
-        let go = || ControlFlow::Continue(());
-        let started = self.open(listed, self.patience, &go)?;
+        let (given, of) = (Cell::new(Bytes::new(0)), file.size());
+        // a look may read a byte several times
+        let told = || {
+            let read = given.get().min(of);
+            go(Progress { read, of, rows: RowCount::new(0) })
+        };
+        let started = self.open(listed, start_max, &told)?;
         let cx = CallContext::local();
         let work = Work {
             listed,
@@ -98,9 +131,8 @@ impl Importer {
             module: &*started,
             cx: &cx,
             patience: self.patience,
-            go: &go,
+            go: &told,
         };
-        let given = Cell::new(Bytes::new(0));
         let mut asked = Asked { file, given: &given };
         let (mut opening, found) = work.begin(&mut asked, read_as)?;
         let mut firsts = Firsts::of(&found).map_err(|error| work.broke(error))?;

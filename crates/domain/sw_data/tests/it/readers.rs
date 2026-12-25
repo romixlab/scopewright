@@ -314,6 +314,22 @@ fn one_part_is_taken_in_alone_and_the_progress_rises_to_its_rows() {
 }
 
 #[test]
+fn a_look_tells_how_much_of_the_file_it_read() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let mut file = Memory::two_curves();
+    let (size, last) = (file.size(), Cell::new(Bytes::new(0)));
+    let go = |progress: Progress| {
+        assert_eq!((progress.of, progress.rows.get()), (size, 0));
+        assert!(last.get() <= progress.read && progress.read <= size, "{progress:?} after {:?}", last.get());
+        last.set(progress.read);
+        ControlFlow::Continue(())
+    };
+    let looked = Importer::in_place().look_until(&[module], &mut file, &counts(), &go).expect("a good file");
+    assert_eq!(looked.found.parts.len(), 2);
+    assert!(last.get().get() > 0, "it was not told");
+}
+
+#[test]
 fn a_look_leaves_a_long_table_after_its_first_rows() {
     let long: Vec<u16> = (0..60_000).collect();
     let mut file = Memory::new(counts_file(&[("a", &long), ("b", &long)], b""));
@@ -464,6 +480,10 @@ fn a_program_that_does_not_answer_is_stopped_or_given_up_in_every_call() {
         let importer = Importer::in_place();
         let error = take((&importer, &module), &mut Memory::two_curves(), &[0], &shelf, &stop).expect_err("it was stopped");
         assert!(matches!(error, ImportError::Cancelled), "{at:?}: {error:?}");
+        assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+        is_there.store(false, Ordering::Relaxed);
+        let looked = importer.look_until(std::slice::from_ref(&module), &mut Memory::two_curves(), &counts(), &stop);
+        assert!(matches!(looked, Err(ImportError::Cancelled)), "{at:?}: {looked:?}");
         assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
 
         let short = importer.patience(SHORT);
