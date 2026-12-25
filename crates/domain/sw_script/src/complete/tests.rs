@@ -58,7 +58,9 @@ fn areas_come_before_commands_with_arguments_and_docs() {
     assert!(of_app && is_sorted(&found[first_function..]), "by name");
     let new = has("session.^", "new");
     assert_eq!((new.takes.as_str(), new.kind), ("(name)", Offer::Command(CommandKind::Method)));
-    assert_eq!(new.summary, "Opens a new, empty session and binds the caller to it.");
+    let about = table().command("session.new").expect("a command").about();
+    assert!(about.ends_with('.'), "a sentence: {about}");
+    assert_eq!(new.summary, about);
 }
 
 #[test]

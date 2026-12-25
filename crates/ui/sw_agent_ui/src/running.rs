@@ -85,10 +85,10 @@ impl Sink for Feed {
     }
 
     fn ended(&mut self, end: End) {
+        // first: once the table says it is over, a tile may be asked to go on, and one that does not know yet would refuse
+        locked(&self.said).outcome = Some(outcome(&end, self.far.is_some()));
         (self.on_end)();
-        let mut said = locked(&self.said);
-        said.outcome = Some(outcome(&end, self.far.is_some()));
-        said.repainter.repaint();
+        locked(&self.said).repainter.repaint();
     }
 }
 
@@ -247,8 +247,10 @@ impl Area for TerminalArea {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_words, outcome};
-    use ve_pty::{End, StartError};
+    use super::{Access, Feed, Repainter, Said, SharedTerminal, Size, in_words, locked, outcome};
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+    use ve_pty::{End, Sink as _, StartError};
 
     #[cfg(unix)]
     use {
@@ -266,6 +268,25 @@ mod tests {
             let outcome = outcome(&end, false);
             assert_eq!((outcome.is_good, outcome.text.as_str()), (false, text));
         }
+    }
+
+    #[test]
+    fn a_tile_knows_the_end_before_the_table_offers_to_go_on() {
+        let said = Arc::new(Mutex::new(Said {
+            reports: VecDeque::new(),
+            outcome: None,
+            repainter: Repainter::new(egui::Context::default()),
+        }));
+        let (seen, sees) = std::sync::mpsc::channel();
+        let there = Arc::clone(&said);
+        let mut feed = Feed {
+            terminal: SharedTerminal::new(Size::CONSOLE, Access::PROGRAM),
+            said,
+            on_end: Box::new(move || seen.send(locked(&there).outcome.is_some()).expect("the test listens")),
+            far: None,
+        };
+        feed.ended(End::Code(0));
+        assert_eq!(sees.try_iter().collect::<Vec<_>>(), [true]);
     }
 
     #[test]

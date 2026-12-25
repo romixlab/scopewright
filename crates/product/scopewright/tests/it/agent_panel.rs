@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_agent::{Here, KeptHere, Preset, Remote, TileId};
 use sw_agent_ui::tile_of;
+use sw_api::sw_api_types::SessionId;
 
 use crate::keep::until;
 use crate::settled::TestSession;
@@ -178,28 +179,71 @@ fn all_settings_opens_one_start_page_with_the_folder_of_the_panel() {
     assert_eq!(tiles(&h), [None], "a second click brings the same one to the front");
 }
 
-#[test]
-fn a_projects_own_window_starts_its_agents_in_its_project() {
-    let root = tempfile::tempdir().expect("a scratch folder");
-    let (session, mut h, bench) = bench_in_its_window(root.path());
-    keep(&session, &programs(root.path()), root.path());
+/// An agent of the project `bench` that ran in the bench's own window and ended, once the panels of both windows offer it.
+/// The bench's window lies over the main one, card and all, so the pointer reaches the cards of the bench's window alone.
+fn ended_in_the_bench_window(root: &Path) -> (TestSession, App, SessionId) {
+    let (session, mut h, bench) = bench_in_its_window(root);
+    keep(&session, &programs(root), root);
     open(&mut h, 0);
     open(&mut h, 1);
     press(&mut h, "Gemini", 1);
     until(&mut h, "Gemini in the bench's window", |h| screens(h).contains("started:"));
-    let seats = session.commands().agents().seats();
-    assert_eq!(seats.iter().map(|seat| seat.session).collect::<Vec<_>>(), [bench]);
+    assert_eq!(seated(&session), [bench]);
     assert!(tiles(&h).is_empty(), "the main window has no tile of it");
-    assert_eq!(ran(root.path()), [real(root.path())], "in the folder of the project's file");
+    assert_eq!(ran(root), [real(root)], "in the folder of the project's file");
+    end(&mut h, (&session, root));
+    until(&mut h, "both panels offer it", |h| is_on(h, LAST, 0) && is_on(h, LAST, 1));
+    std::fs::remove_file(root.join("go")).expect("it was written");
+    (session, h, bench)
+}
 
+/// The projects of the agents that run.
+fn seated(session: &TestSession) -> Vec<SessionId> {
+    session.commands().agents().seats().iter().map(|seat| seat.session).collect()
+}
+
+#[test]
+fn a_projects_own_window_starts_its_agents_in_its_project() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, bench) = ended_in_the_bench_window(root.path());
+    press(&mut h, LAST, 1);
+    until(&mut h, "it goes on there", |_| seated(&session) == [bench]);
+    until(&mut h, "with its conversation", |h| screens(h).contains("--resume"));
     end(&mut h, (&session, root.path()));
-    until(&mut h, "one panel offers it", |h| is_on(h, LAST, 0));
-    std::fs::remove_file(root.path().join("go")).expect("it was written");
-    press(&mut h, LAST, 0);
-    until(&mut h, "it goes on there", |_| {
-        session.commands().agents().seats().iter().map(|seat| seat.session).collect::<Vec<_>>() == [bench]
-    });
+}
+
+#[test]
+fn the_main_windows_panel_goes_on_in_the_tile_of_another_window() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, bench) = ended_in_the_bench_window(root.path());
+    h.query_all_by_label(LAST).next().expect("the main window's card").click_accesskit();
+    until(&mut h, "it runs again", |_| !seated(&session).is_empty());
+    assert_eq!(seated(&session), [bench], "for the project of its tile");
+    until(&mut h, "with its conversation", |h| screens(h).contains("--resume"));
+    assert!(tiles(&h).is_empty(), "the main window opened no second tile of it");
     end(&mut h, (&session, root.path()));
+}
+
+/// The window that had the tile went, and the tile with it.
+#[test]
+fn the_main_windows_panel_opens_the_tile_that_no_window_has() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, bench) = bench_in_its_window(folder.path());
+    let mut here = programs(folder.path());
+    let kept = KeptHere {
+        preset: Some(Preset::Gemini),
+        folder: Some(folder.path().to_owned()),
+        ..KeptHere::default()
+    };
+    here.tiles.insert(TileId(7), kept);
+    keep(&session, &here, folder.path());
+    press(&mut h, PANEL, 0);
+    until(&mut h, "the panel offers it", |h| is_on(h, LAST, 0));
+    h.get_by_label(LAST).click_accesskit();
+    until(&mut h, "it runs", |_| !seated(&session).is_empty());
+    assert_ne!(seated(&session), [bench], "for the project of the window clicked");
+    assert_eq!(tiles(&h), [Some(TileId(7))]);
+    end(&mut h, (&session, folder.path()));
 }
 
 #[test]

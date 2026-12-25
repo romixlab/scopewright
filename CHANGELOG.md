@@ -13,6 +13,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Settings `data.ask_above`, `data.keep_free`, `data.paths_max`, `undo.step_over` and `agents.data_asks`, which nothing reads yet (DATA-9, DATA-12).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
 
+### Fixed
+
+- "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
+
 ## [0.37.0-beta.2] - 2026-12-25
 
 ### Changed

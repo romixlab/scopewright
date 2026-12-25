@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # how `next` is tested: started by hand on its newest commit; main moves to a commit whose run is green
+  # how `beta` is tested: started by hand on a release's commit; main moves to a commit whose run is green
   workflow_dispatch:
 
 permissions:

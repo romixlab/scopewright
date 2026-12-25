@@ -8,9 +8,9 @@ name: Release
 # and Arch containers. The web build (PLAT-6) is scopewright-VERSION-web.tar.gz, built and attested beside the others.
 #
 # - A tag vX.Y.Z makes a draft stable release, vX.Y.Z-beta.N a draft beta prerelease. The tag must name the version
-#   in Cargo.toml and a commit of next, or of beta for a beta. A stable one also needs a passed CI run of its commit;
+#   in Cargo.toml and a commit of nightly, or of beta. A stable one also needs a passed CI run of its commit;
 #   a beta is tried by people while its full tests run.
-# - A push to any branch but main that changes this file, the installer or the code it runs is a dry run: every
+# - A push to any branch but main and beta that changes this file, the installer or the code it runs is a dry run: every
 #   package, checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts.
 #   It creates no release and pushes no tag.
 # - Signing the manifest and publishing the draft is the release signing step on the owner's PC. So is the upload of the
@@ -19,8 +19,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    # main only fast-forwards to commits of next, whose dry run already ran
-    branches: ["**", "!main"]
+    # beta and main only take commits whose dry run already ran on nightly, or that a tag builds
+    branches: ["**", "!main", "!beta"]
     # path filters hold for branch pushes only: every tag push runs
     paths:
       - ".github/workflows/release.yml"
@@ -78,14 +78,13 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           TAG: ${{ steps.version.outputs.tag }}
         run: test "$REF_NAME" = "$TAG" || { echo "::error::tag $REF_NAME, Cargo.toml has $TAG"; exit 1; }
-      - name: Refuse a tag that is not on next, or on beta for a beta
+      - name: Refuse a tag that is not on nightly or beta
         if: github.ref_type == 'tag'
-        env:
-          CHANNEL: ${{ steps.version.outputs.channel }}
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/next && exit 0
-          test "$CHANNEL" = beta && git merge-base --is-ancestor "$GITHUB_SHA" origin/beta && exit 0
-          echo "::error::$GITHUB_SHA is not on the branch of the $CHANNEL channel"; exit 1
+          for branch in nightly beta; do
+            git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch" && exit 0
+          done
+          echo "::error::$GITHUB_SHA is on neither nightly nor beta"; exit 1
       - name: Refuse a stable release whose CI run did not pass
         if: github.ref_type == 'tag' && steps.version.outputs.channel == 'stable'
         env:
