@@ -131,6 +131,18 @@ fn the_history_and_further_texts_are_notes() {
 }
 
 #[test]
+fn settings_with_more_text_than_an_answer_holds_are_refused() {
+    let names: Vec<String> = (0..3500).map(|row| format!("{row:0250}")).collect();
+    let rows: Vec<&[u8]> = names.iter().map(String::as_bytes).collect();
+    // a letter of two bytes as UTF-8
+    let value = [0xe9; 254];
+    let values = vec![&value[..]; rows.len()];
+    let acq = table(b"Acq", &rows, &[(b"Value", Cells::Texts(0, &values))]);
+    let refused = refusal(&Made::new(vec![acq]).bytes());
+    assert!(matches!(refused, JobErrorOwned::TooLarge { .. }), "{refused:?}");
+}
+
+#[test]
 fn what_is_not_known_is_left_out_with_its_place() {
     let file = Made::full().bytes();
     let (found, _, _) = taken(&file, false).expect("a file that is read");
