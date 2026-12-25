@@ -17,6 +17,7 @@ sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "../crates/decoders/sw_decode_bq769x2" }
 sw_decode_usb_pd = { path = "../crates/decoders/sw_decode_usb_pd" }
 sw_import_csv = { path = "../crates/domain/sw_import_csv" }
+sw_import_labspec = { path = "../crates/domain/sw_import_labspec" }
 sw_items = { path = "../crates/contracts/sw_items" }
 sw_link = { path = "../crates/domain/sw_link" }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
@@ -42,6 +43,13 @@ bench = false
 [[bin]]
 name = "csv"
 path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "labspec"
+path = "fuzz_targets/labspec.rs"
 test = false
 doc = false
 bench = false

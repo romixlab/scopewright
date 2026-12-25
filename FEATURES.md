@@ -341,6 +341,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
 - 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
 - 📋 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo takes back work on data and can step over changes of settings, which it leaves as they are.
+- 🚧 [DATA-13 Spectra of LabSpec](features/data/DATA-13-labspec-spectra.md): An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. Nothing opens it yet.
 
 ## Network (`NET`)
 

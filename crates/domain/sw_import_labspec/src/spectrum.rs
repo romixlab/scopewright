@@ -1,0 +1,274 @@
+//! The file as a whole: its head, the curve and the blocks behind it.
+
+use exact_units::Bytes;
+
+use crate::cursor::{Cursor, agrees, known, size};
+use crate::{CodePage, Field, LabspecError, Settings, Step, Table, history, settings};
+
+/// The largest file read. A curve takes 64 KiB at most; the rest is room for blocks nobody knows yet.
+pub const FILE_MAX: Bytes<u64> = Bytes::new(4 << 20);
+
+/// The most points a curve has. The file has the bytes of a curve in 16 bits; how it holds a longer one is not known.
+pub const POINTS_MAX: usize = 16_383;
+
+/// The most blocks behind the curve.
+pub const BLOCKS_MAX: usize = 64;
+
+/// What every file begins with.
+const MAGIC: &[u8] = b"NGSNextGen";
+
+/// The bytes of the number of children a block ends with.
+const CHILDREN_LEN: usize = 4;
+
+/// One axis with the values of all points along it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Curve {
+    /// The axis: `Spectr`.
+    pub name: String,
+    /// The symbol of its unit as the file writes it: `1/cm`.
+    pub unit: String,
+    /// A value per point.
+    pub values: Vec<f32>,
+}
+
+/// Bytes of the file whose meaning is not known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unknown {
+    /// The part they stand in.
+    pub part: &'static str,
+    /// Where they begin in the file.
+    pub at: Bytes<u64>,
+    /// The bytes.
+    pub bytes: Vec<u8>,
+}
+
+/// A block of a class that is not known, as the file has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    /// Its class: `Baseline`.
+    pub class: String,
+    /// Its kind, which may be empty.
+    pub kind: String,
+    /// Its name.
+    pub name: String,
+    /// Where its body begins in the file.
+    pub at: Bytes<u64>,
+    /// Its body.
+    pub bytes: Vec<u8>,
+}
+
+/// A spectrum with all its file says about it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Spectrum {
+    /// Its name.
+    pub name: String,
+    /// The places of its points, evenly spaced: the file has the first and the last. A Raman shift for a Raman spectrum.
+    pub x: Curve,
+    /// The intensity at each.
+    pub y: Curve,
+    /// How it was measured.
+    pub settings: Settings,
+    /// What was done to it, from the measurement on.
+    pub history: Vec<Step>,
+    /// The tables that [Self::settings] and [Self::history] are read from, and any other, whole.
+    pub tables: Vec<Table>,
+    /// The blocks of classes that are not known.
+    pub blocks: Vec<Block>,
+    /// The numbers whose meaning is not known. Those that may say how to read on are not here: a file where they differ
+    /// from the known ones is [LabspecError::Unseen].
+    pub unknown: Vec<Unknown>,
+    /// The bytes of all texts that are another character in another [CodePage]. With none, the choice does not matter.
+    pub undecided: Bytes<u64>,
+}
+
+impl Spectrum {
+    /// Every row of the tables that say how it was measured, in the order of the file: known ones and others.
+    pub fn fields(&self) -> Vec<Field> {
+        settings::fields(&self.tables)
+    }
+}
+
+/// Reads the whole of an `.ngs` file, its texts in `page`.
+///
+/// ```
+/// use sw_import_labspec::{CodePage, LabspecError, read};
+///
+/// assert_eq!(read(b"Raman shift\tIntensity", CodePage::default()), Err(LabspecError::NotLabspec));
+/// ```
+pub fn read(file: &[u8], page: CodePage) -> Result<Spectrum, LabspecError> {
+    if !file.starts_with(MAGIC) {
+        return Err(LabspecError::NotLabspec);
+    }
+    if size(file) > FILE_MAX {
+        return Err(LabspecError::TooLarge { size: size(file) });
+    }
+    let mut from = Cursor::new(file, page);
+    from.take(MAGIC.len(), "the head")?;
+    for what in ["the first number of the version", "the second number of the version"] {
+        known(from.at(), what, from.u32(what)?, 1, "1")?;
+    }
+    let mut unknown = Vec::new();
+    let (name, x, y, children) = curve(&mut from, &mut unknown)?;
+    let (mut tables, mut blocks) = (Vec::new(), Vec::new());
+    for _ in 0..children {
+        match child(&mut from)? {
+            Child::Table(table) => tables.push(table),
+            Child::Other(block) => blocks.push(block),
+        }
+    }
+    from.end("the last block")?;
+    Ok(Spectrum {
+        name,
+        x,
+        y,
+        settings: Settings::of(&settings::fields(&tables)),
+        history: history::steps(&tables),
+        tables,
+        blocks,
+        unknown,
+        undecided: from.undecided,
+    })
+}
+
+/// Class, kind and name of a block, and the length of the rest of it.
+fn head(from: &mut Cursor<'_>) -> Result<([String; 3], usize), LabspecError> {
+    let names = [
+        from.text("a block's class")?,
+        from.text("a block's kind")?,
+        from.text("a block's name")?,
+    ];
+    Ok((names, from.len("the length of a block")?))
+}
+
+/// Refuses a class or a kind that is not the known one.
+fn is_named(at: Bytes<u64>, what: &'static str, met: &str, name: &'static str) -> Result<(), LabspecError> {
+    if met == name {
+        Ok(())
+    } else {
+        Err(LabspecError::Unseen { at, what, met: format!("{met:?}"), known: name })
+    }
+}
+
+/// The first block: the name of the spectrum, its axes and the number of blocks behind it.
+fn curve(from: &mut Cursor<'_>, unknown: &mut Vec<Unknown>) -> Result<(String, Curve, Curve, usize), LabspecError> {
+    let at = from.at();
+    let ([class, kind, name], len) = head(from)?;
+    is_named(at, "the class of the first block", &class, "DataMatrix")?;
+    is_named(at, "the kind of the first block", &kind, "Spectrum")?;
+    let behind = from.enter(len, "the first block")?;
+    let mut keep = |from: &mut Cursor<'_>, len: usize, part: &'static str| {
+        let at = from.at();
+        from.take(len, part).map(|bytes| unknown.push(Unknown { part, at, bytes: bytes.to_vec() }))
+    };
+
+    keep(from, 4, "the start of the curve")?;
+    known(from.at(), "the kind of the curve's values", from.u32("the kind of the curve's values")?, 8, "8")?;
+    keep(from, 4, "the kind of the curve's values")?;
+    let values = values(from)?;
+    let [x, y] = axes(from)?;
+    let ends = ends(from)?;
+    keep(from, 8, "the ends of the y axis")?;
+    known(from.at(), "the last list of the axes", from.u16("the last list of the axes")?.into(), 2, "2")?;
+    keep(from, 8, "the last list of the axes")?;
+
+    let at = from.at();
+    let children = from.u32("the number of blocks")? as usize;
+    if children > BLOCKS_MAX {
+        let met = children.to_string();
+        return Err(LabspecError::Unseen { at, what: "the number of blocks", met, known: "64 at most" });
+    }
+    from.leave(behind, "the first block")?;
+    let places = places(ends, values.len());
+    let x = Curve { name: x.0, unit: x.1, values: places };
+    let y = Curve { name: y.0, unit: y.1, values };
+    Ok((name, x, y, children))
+}
+
+/// The values of the points.
+fn values(from: &mut Cursor<'_>) -> Result<Vec<f32>, LabspecError> {
+    let at = from.at();
+    let what = "the number of points";
+    let points = from.u32(what)? as usize;
+    if !(2..=POINTS_MAX).contains(&points) {
+        return Err(LabspecError::Unseen { at, what, met: points.to_string(), known: "2 to 16383" });
+    }
+    let what = "the number of curves";
+    known(from.at(), what, from.u16(what)?.into(), 1, "1")?;
+    let (at, what) = (from.at(), "the number of points of the curve");
+    let again = from.u32(what)? as usize;
+    agrees(at, what, again, points)?;
+    let (at, what) = (from.at(), "the bytes of the curve");
+    let len = usize::from(from.u16(what)?);
+    agrees(at, what, len, points * 4)?;
+    let (values, _) = from.take(len, what)?.as_chunks::<4>();
+    Ok(values.iter().map(|v| f32::from_le_bytes(*v)).collect())
+}
+
+/// Name and unit of the x and the y axis.
+fn axes(from: &mut Cursor<'_>) -> Result<[(String, String); 2], LabspecError> {
+    let mut pair = |what: &'static str| {
+        let at = from.at();
+        let mut texts = from.texts(what)?.into_iter();
+        match (texts.len(), texts.next(), texts.next()) {
+            (2, Some(x), Some(y)) => Ok([x, y]),
+            (met, ..) => Err(LabspecError::Unseen { at, what, met: format!("a list of {met}"), known: "a list of 2" }),
+        }
+    };
+    let [x, y] = pair("the names of the axes")?;
+    let [x_unit, y_unit] = pair("the units of the axes")?;
+    let what = "the number of axis kinds";
+    known(from.at(), what, from.u16(what)?.into(), 2, "2")?;
+    let what = "the kind of the x axis";
+    known(from.at(), what, from.u32(what)?, 0x2_0000, "131072, evenly spaced")?;
+    let what = "the kind of the y axis";
+    known(from.at(), what, from.u32(what)?, 0, "0")?;
+    Ok([(x, x_unit), (y, y_unit)])
+}
+
+/// The first and the last place on the x axis.
+fn ends(from: &mut Cursor<'_>) -> Result<[f32; 2], LabspecError> {
+    let what = "the number before the ends of the axes";
+    known(from.at(), what, from.u32(what)?, 1, "1")?;
+    let what = "the number of ends of the axes";
+    known(from.at(), what, from.u16(what)?.into(), 4, "4")?;
+    let at = from.at();
+    let ends = [
+        from.f32("the first place on the x axis")?,
+        from.f32("the last place on the x axis")?,
+    ];
+    if ends.iter().all(|v| v.is_finite()) {
+        Ok(ends)
+    } else {
+        Err(LabspecError::Axis { at })
+    }
+}
+
+/// `points` places evenly spaced from the first to the last, rounded as LabSpec does when it writes them as text.
+fn places([first, last]: [f32; 2], points: usize) -> Vec<f32> {
+    let (first, last) = (f64::from(first), f64::from(last));
+    let steps = points.saturating_sub(1) as f64;
+    (0..points).map(|at| (first + at as f64 * (last - first) / steps) as f32).collect()
+}
+
+enum Child {
+    Table(Table),
+    Other(Block),
+}
+
+/// A block behind the curve.
+fn child(from: &mut Cursor<'_>) -> Result<Child, LabspecError> {
+    let ([class, kind, name], len) = head(from)?;
+    let behind = from.enter(len, "a block")?;
+    let at = from.at();
+    let child = if class == "Table" {
+        Child::Table(Table::read(from, kind, name)?)
+    } else {
+        let body = from.rest().len().saturating_sub(CHILDREN_LEN);
+        let bytes = from.take(body, "a block")?.to_vec();
+        Child::Other(Block { class, kind, name, at, bytes })
+    };
+    let what = "the number of blocks inside a block";
+    known(from.at(), what, from.u32(what)?, 0, "0")?;
+    from.leave(behind, "a block")?;
+    Ok(child)
+}

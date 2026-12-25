@@ -1,0 +1,19 @@
+[package]
+name = "sw_import_labspec"
+description = "Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the characters of the two Windows code pages a text may be in
+encoding_rs = { workspace = true }
+# bytes, accumulations and dates counted in types
+exact_units = { workspace = true, features = ["std", "counting", "information", "time"] }
+
+[lints]
+workspace = true
