@@ -33,19 +33,23 @@ pub fn pack(root: &Path) -> Result<Manifest, Error> {
         clear(folder)?;
     }
     bindgen(&wasm, &made)?;
-    let read = |name: &str| {
-        let path = made.join(name);
-        std::fs::read(&path).map_err(|error| Error::File(path, error))
-    };
-    let (module, wasm) = (read("scopewright.js")?, read("scopewright_bg.wasm")?);
-    let lock = root.join("Cargo.lock");
-    let lock = std::fs::read_to_string(&lock).map_err(|error| Error::File(lock, error))?;
-    let manifest = site::write(&out, env!("CARGO_PKG_VERSION"), libraries(&lock)?, &module, &wasm)?;
+    let (module, wasm) = (read(&made.join("scopewright.js"))?, read(&made.join("scopewright_bg.wasm"))?);
+    let manifest = site::write(&out, env!("CARGO_PKG_VERSION"), locked(root)?, &module, &wasm)?;
     let size = largest(&manifest);
     if size > BROTLI_MAX {
         return Err(Error::TooLarge { size });
     }
     Ok(manifest)
+}
+
+/// The [libraries] of the workspace at `root`.
+fn locked(root: &Path) -> Result<BTreeMap<String, String>, Error> {
+    let lock = root.join("Cargo.lock");
+    libraries(&std::fs::read_to_string(&lock).map_err(|error| Error::File(lock, error))?)
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path).map_err(|error| Error::File(path.to_owned(), error))
 }
 
 /// The size of the largest file as a browser loads it.
