@@ -26,8 +26,8 @@ use crate::who::Doer;
 use note::Note;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
-    ANCHORS_MAX, AnchorOwned, CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned, NewItemOwned,
-    ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
+    ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned,
+    NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
 use sw_capture::Actor;
@@ -52,6 +52,18 @@ pub struct Placed {
     pub entry: EntryRef,
 }
 
+/// What a comment has with it as a child of its own: the outline of a shape, what an area was drawn on. It is deleted,
+/// undone and copied with the comment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Child {
+    /// Where it sits; `None` for one about the comment as a whole.
+    pub on: Option<TargetOwned>,
+    /// The item.
+    pub payload: TypedItemOwned,
+    /// The bytes it names, put into the store before.
+    pub attachments: Vec<BlobRef>,
+}
+
 impl Tapes {
     /// Starts a comment thread of `by` on `targets`; none: about the whole session. On a comment alone it is a reply
     /// to that comment's thread, and has no tags.
@@ -60,11 +72,44 @@ impl Tapes {
     ///
     /// [ItemError] when a target names nothing, tags come with a reply, or the project refuses the comment.
     pub fn comment(&mut self, by: Editor<'_>, targets: &[TargetOwned], text: &str, tags: Vec<String>) -> Result<Placed, ItemError> {
+        let comment = CommentOwned { text: text.to_owned(), tags, state: None };
+        self.comment_with(by, targets, comment, &[])
+    }
+
+    /// [Self::comment] with `children`, all of them in the comment's entry: one undo takes them away together.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::comment], also for what a child sits on.
+    pub fn comment_with(
+        &mut self,
+        by: Editor<'_>,
+        targets: &[TargetOwned],
+        comment: CommentOwned,
+        children: &[Child],
+    ) -> Result<Placed, ItemError> {
         if targets.len() > ANCHORS_MAX {
             return Err(ItemError::Thread(ThreadError::TooManyTargets));
         }
-        let comment = CommentOwned { text: text.to_owned(), tags, state: None };
-        self.put(by, targets, &Note::Comment(comment))
+        let note = Note::Comment(comment);
+        let payload = note.payload()?;
+        let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
+        let on = |child: &Child| child.on.as_ref().map(|target| self.spot(target, by.now)).transpose();
+        let seats = children.iter().map(on).collect::<Result<Vec<_>, _>>()?;
+        let clock = self.captures().session().key();
+        let entry = self.edit(by, |model, at| {
+            let (anchors, parent) = place::anchored(model, &spots, &note, (by.now, clock))?;
+            let root = user_item((at, 0), anchors, parent, payload)?;
+            let id = root.id;
+            let mut items = vec![root];
+            for (k, (child, seat)) in children.iter().zip(&seats).enumerate() {
+                let anchor = seat.as_ref().map(|seat| seat.anchor(model, (by.now, clock))).transpose()?;
+                let item = user_item((at, k + 1), anchor.into_iter().collect(), Some(id), child.payload.clone())?;
+                items.push(UserItemOwned { attachments: child.attachments.clone(), ..item });
+            }
+            Ok(put_call(items))
+        })?;
+        placed(entry)
     }
 
     /// Puts a marker of `by` named `name` on `target`.
@@ -243,16 +288,30 @@ fn noted(model: &ProjectModel, id: EntryRef) -> Result<(&UserItemOwned, Note), I
 
 /// The entry `at` that puts the one item `payload` on `anchors`, a reply to `parent`.
 fn new_item(at: EntryRef, anchors: Vec<AnchorOwned>, parent: Option<EntryRef>, payload: TypedItemOwned) -> Result<CallOwned, ItemError> {
-    let id = at.item_id(0).ok_or(ItemError::ItemIds)?;
-    let item = UserItemOwned {
-        id,
+    Ok(put_call(vec![user_item((at, 0), anchors, parent, payload)?]))
+}
+
+/// The item `payload` on `anchors`, a child of `parent`, as number `k` of those the entry `at` puts.
+fn user_item(
+    (at, k): (EntryRef, usize),
+    anchors: Vec<AnchorOwned>,
+    parent: Option<EntryRef>,
+    payload: TypedItemOwned,
+) -> Result<UserItemOwned, ItemError> {
+    Ok(UserItemOwned {
+        id: at.item_id(k).ok_or(ItemError::ItemIds)?,
         anchors,
         parent,
         payload,
         based_on: None,
         attachments: Vec::new(),
-    };
-    Ok(CallOwned::PutItems(PutItemsOwned { items: vec![NewItemOwned { item, credit: None }] }))
+    })
+}
+
+/// The one entry that puts `items`.
+fn put_call(items: Vec<UserItemOwned>) -> CallOwned {
+    let items = items.into_iter().map(|item| NewItemOwned { item, credit: None }).collect();
+    CallOwned::PutItems(PutItemsOwned { items })
 }
 
 /// The item the entry `entry` of [new_item] put.

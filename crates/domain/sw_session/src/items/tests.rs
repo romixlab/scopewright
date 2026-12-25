@@ -308,3 +308,38 @@ fn discarded_edits_are_taken_back_to_the_last_save() {
     drop(tapes);
     assert_eq!(texts(&on(&path, 2)), ["kept", "also kept"]);
 }
+
+#[test]
+fn a_comment_and_what_it_is_about_come_and_go_in_one_entry() {
+    let mut tapes = tapes();
+    let picture = tapes.captures().store().put_attachment(b"a picture").expect("kept");
+    let note = CommentOwned { text: "a spike".to_owned(), tags: Vec::new(), state: None };
+    let child = Child {
+        on: None,
+        payload: TypedItemOwned {
+            ty: sw_items::type_ref_owned(sw_items::area_note::AREA_NOTE_PATH),
+            value: vec![1, 2],
+        },
+        attachments: vec![picture],
+    };
+    let shape = Child { on: Some(time(30)), attachments: Vec::new(), ..child.clone() };
+    let put = tapes.comment_with(by(ANNA), &[time(10)], note, &[child, shape]).expect("put");
+    let children = |tapes: &Tapes| tapes.captures().store().project().thread(put.item).map(|thread| thread.drawings);
+
+    let held = children(&tapes).expect("the thread is there");
+    assert_eq!(held.len(), 2);
+    assert!(held.iter().all(|item| item.parent == Some(put.item)));
+    assert_eq!(held.iter().map(|item| item.anchors.len()).collect::<Vec<_>>(), [0, 1], "each on its own place");
+    assert_eq!(held[0].attachments, [picture]);
+    assert_eq!(texts(&tapes), ["a spike"], "the children are no comments");
+
+    tapes.undo(by(ANNA)).expect("the one entry");
+    assert_eq!(children(&tapes), None);
+    assert!(tapes.captures().store().project().user_items().is_empty(), "one undo takes all of it");
+    tapes.redo(by(ANNA)).expect("the one undo");
+    assert_eq!(children(&tapes).map(|items| items.len()), Some(2));
+    assert_eq!(tapes.captures().store().attachment(&picture).expect("held"), b"a picture");
+
+    tapes.delete_items(by(ANNA), &[put.item]).expect("deleted");
+    assert!(tapes.captures().store().project().user_items().is_empty(), "the children go with the comment");
+}
