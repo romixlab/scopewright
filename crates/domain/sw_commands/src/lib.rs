@@ -12,6 +12,7 @@
 
 mod acting;
 mod actors;
+mod areas;
 mod asked;
 mod asking;
 mod capture;
@@ -34,8 +35,9 @@ mod extract;
 #[cfg(feature = "test-support")]
 mod fake_photographer;
 #[cfg(feature = "test-support")]
+mod fake_report_desk;
+#[cfg(feature = "test-support")]
 mod fake_tiler;
-mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 mod following;
@@ -74,6 +76,7 @@ mod record;
 mod recovery;
 mod regmaps;
 mod renaming;
+mod reports;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
@@ -99,6 +102,7 @@ mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
+mod threads_area;
 mod tiling;
 mod unbuilt;
 mod updates;
@@ -108,6 +112,7 @@ mod window;
 mod xy;
 
 pub use actors::ActorsArea;
+pub use areas::AreasArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(feature = "test-support")]
@@ -116,7 +121,8 @@ pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
-pub use feed::CHANGE_READERS_MAX;
+#[cfg(feature = "test-support")]
+pub use fake_report_desk::FakeReportDesk;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
 pub use hub::HubArea;
@@ -126,12 +132,15 @@ pub use library::LibraryArea;
 pub use links::{Followed, LinkCard};
 pub use memory::Limits;
 pub use page_files::{PageFile, PageFiles};
-pub use pictures::{Develop, Framed, LASSO_BYTES_MAX, LASSOS_MAX, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Wanted};
+pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Wanted};
 pub use places::{Anchor, Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
+#[cfg(not(target_arch = "wasm32"))]
+pub use recent::show as show_folder;
+pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use scripts::{ScriptDraft, ScriptsArea, ScriptsEnd, StaysOn};
@@ -142,9 +151,11 @@ pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
+pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
+pub use sw_session_host::feed::CHANGE_READERS_MAX;
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{

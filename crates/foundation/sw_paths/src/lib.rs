@@ -129,6 +129,11 @@ impl Folders {
         self.root.join("script_output")
     }
 
+    /// The bug reports kept as a public issue was opened, for the person to drop into it (PLAT-80).
+    pub fn reports(&self) -> PathBuf {
+        self.root.join("reports")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")

@@ -54,7 +54,7 @@ pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
-pub use items::{ArgumentError, Editor, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers};
+pub use items::{ArgumentError, Child, Editor, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers};
 pub use layout::ProjectLayoutError;
 pub use made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewKind, NewMade, NewSeries, Unfit, made_shape};
 pub use run::{DeviceTrack, Run, RunKind};

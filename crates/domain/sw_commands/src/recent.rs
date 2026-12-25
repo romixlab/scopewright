@@ -62,7 +62,11 @@ fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
 
 /// Shows `folder` in the system's file manager, making it first when it is not there yet. The manager runs on its
 /// own; a thread waits for it to end.
-pub(crate) fn show(folder: &Path) -> Result<(), std::io::Error> {
+///
+/// # Errors
+///
+/// When the folder cannot be made or the manager does not start.
+pub fn show(folder: &Path) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(folder)?;
     let mut manager = std::process::Command::new(opener()).arg(folder).spawn()?;
     std::thread::spawn(move || {

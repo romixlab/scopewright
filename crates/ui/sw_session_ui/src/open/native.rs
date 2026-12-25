@@ -1,7 +1,7 @@
 //! The system's file dialog.
 
 use super::{PickKind, Picker};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use wire_weaver::call::BoxFuture;
 
 /// The system's file dialog.
@@ -25,24 +25,39 @@ impl Picker for Dialog {
     }
 
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
-        Box::pin(async move {
-            let (_, label, extensions) = spec(PickKind::Project);
-            let mut dialog = rfd::AsyncFileDialog::new().set_title("Save the project as").add_filter(label, extensions);
-            if let Some(folder) = suggested.parent().filter(|folder| !folder.as_os_str().is_empty()) {
-                dialog = dialog.set_directory(folder);
-            }
-            if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
-                dialog = dialog.set_file_name(name);
-            }
-            Ok(dialog.save_file().await.map(|handle| handle.path().to_path_buf()))
-        })
+        save(suggested, "Save the project as", ("Projects", "wwt"))
     }
+
+    fn save_report(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        save(suggested, "Save the report as", ("Reports", "zip"))
+    }
+}
+
+/// The file the person picks in a dialog headed `title`, which opens on `suggested` and shows the files of `label`.
+fn save(
+    suggested: PathBuf,
+    title: &'static str,
+    (label, extension): (&'static str, &'static str),
+) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+    let dialog = rfd::AsyncFileDialog::new().set_title(title).add_filter(label, &[extension]);
+    Box::pin(async move { Ok(picked(dialog, &suggested).await) })
+}
+
+/// The file the person picks in `dialog`, which opens on `suggested`.
+async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Option<PathBuf> {
+    if let Some(folder) = suggested.parent().filter(|folder| !folder.as_os_str().is_empty()) {
+        dialog = dialog.set_directory(folder);
+    }
+    if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
+        dialog = dialog.set_file_name(name);
+    }
+    dialog.save_file().await.map(|handle| handle.path().to_path_buf())
 }
 
 /// The dialog's title and its one filter's label and extensions, for `kind`.
 fn spec(kind: PickKind) -> (&'static str, &'static str, &'static [&'static str]) {
     match kind {
-        PickKind::Project => ("Open a project", "Projects", &["wwt"]),
+        PickKind::Project => ("Open a project or a bug report", "Projects and reports", &["wwt", "zip"]),
         PickKind::Audio => ("Import an audio file", "Sound files", &["wav", "flac"]),
     }
 }
@@ -52,8 +67,8 @@ mod tests {
     use super::{PickKind, spec};
 
     #[test]
-    fn open_asks_for_a_project_import_audio_asks_for_sound_files() {
-        assert_eq!(spec(PickKind::Project).2, &["wwt"]);
+    fn open_asks_for_a_project_or_a_report_import_audio_asks_for_sound_files() {
+        assert_eq!(spec(PickKind::Project).2, &["wwt", "zip"]);
         assert_eq!(spec(PickKind::Audio).2, &["wav", "flac"]);
     }
 }

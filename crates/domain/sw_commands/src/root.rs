@@ -2,11 +2,13 @@
 
 use crate::Commands;
 use crate::actors::ActorsArea;
+use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::hub::HubArea;
 use crate::layouts::LayoutsArea;
 use crate::library::LibraryArea;
 use crate::pictures::PictureArea;
+use crate::reports::ReportsArea;
 use crate::scripts::ScriptsArea;
 use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
@@ -29,6 +31,8 @@ impl sw_api::Scopewright for Commands {
     type Updates<'a> = UpdatesArea<'a>;
     type Scripts<'a> = ScriptsArea<'a>;
     type Picture<'a> = PictureArea<'a>;
+    type Areas<'a> = AreasArea<'a>;
+    type Reports<'a> = ReportsArea<'a>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -68,6 +72,14 @@ impl sw_api::Scopewright for Commands {
 
     fn picture(&self) -> PictureArea<'_> {
         PictureArea::new(&self.process)
+    }
+
+    fn areas(&self) -> AreasArea<'_> {
+        AreasArea::new(self)
+    }
+
+    fn reports(&self) -> ReportsArea<'_> {
+        ReportsArea::new(&self.process)
     }
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {

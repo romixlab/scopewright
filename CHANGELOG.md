@@ -8,6 +8,18 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Help, Report a bug: a window shows everything the report has; you open an issue or save a file (PLAT-80).
+- A drawn area starts a bug report with its picture; terminals stay blank until you switch them on (PLAT-80).
+- An agent opens a bug report filled in; its text is marked and only you can send it (PLAT-80).
+- The notice of a crash starts a bug report with the crash note in it (PLAT-80).
+- `scopewright FILE` opens a project, a sound file or a saved bug report (PLAT-80).
+- Draw around anything in a window to comment, ask an agent, report a bug or copy its picture (PLAT-79).
+- A comment on something away from the timeline proposes its time, and keeps the picture and what lay there (TL-364).
+- The time of such a comment shows as a pin; a click on a ruler or lane picks another (TL-364).
+- The card of such a comment brings its tile to the front, or opens it again (TL-364).
+- A comment on a shape drawn on the timeline keeps its outline (TL-12).
+- A drawn area tells what its tiles hold: title, kind, source, rows and columns (AI-37).
+- `areas`: agents list, look at and drop what the person drew around and gave them; only people give one (PLAT-79).
 - Scripts and agents make sampled series with a period and channels, for the XY view, spectrum and spectrogram (SCR-1).
 - `capture.fields` lists the fields of a track that a filter, heat map and rate can read (TL-263, TL-264, TL-17).
 - The bottom bar names the script or agent that fills tracks, while it does (SCR-1, AI-3).
@@ -66,6 +78,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Send a drawn area to an agent from its menu, or start one and it waits for the prompt (PLAT-79).
+- The drawing tools are one set in the window's bottom bar, no longer one per timeline (PLAT-79).
 - `capture.create_tracks` takes kind `Series` only with a period and channels; values with times are Points or State (SCR-1).
 - A view opened on tracks that are gone, or that it cannot show, is refused with what they lack (SCR-1).
 - `layouts.open_widget` answers the number of the new tile beside its widget (AI-28).
@@ -91,6 +105,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
+- The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
 - Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
 - An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).
 - An analysis that leaves nothing says why instead of ending as done (SCR-1).

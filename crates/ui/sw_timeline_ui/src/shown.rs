@@ -28,6 +28,7 @@ use sw_across::Across;
 use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_api_types::{SELECTION_MAX, SelectionOwned, SessionId, SessionTime, TRACKS_SHOWN_MAX, TimeRange, TrackRef, ViewStateOwned};
 use sw_api::sw_session_api::ChangeKind;
+use sw_areas_ui::comment::{Followed, tell_followed};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
@@ -50,6 +51,8 @@ pub(crate) struct Shown {
     feed: Option<Feed<ViewStateOwned, Failed, Changes>>,
     selection: Part<Selection, SelectionOwned>,
     window: Part<TimeRange, TimeRange>,
+    /// Where it stands while it moves by itself, as a comment on an area asks (TL-364).
+    followed: Option<Arc<Followed>>,
 }
 
 /// One value of the timeline, `L`, and the same in the shared view, `S`.
@@ -216,6 +219,7 @@ impl Shown {
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
+        self.followed = standing(&drawn.view).filter(|_| moving).map(|now| tell_followed(ctx, session, now));
         self.await_calls(ctx);
         let failed = failed.map(|why| format!("the view did not take what the timeline shows: {why}"));
         failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
@@ -378,6 +382,12 @@ fn target(range: TimeRange, before: Option<TimeRange>) -> Option<TickSpan> {
 /// `range` in ticks of the session's clock, one a nanosecond; `None` for one that ends before it starts.
 fn span_of(range: TimeRange) -> Option<TickSpan> {
     TickSpan::new(Tick(range.start.raw()), Tick(range.end.raw()))
+}
+
+/// Where `view` stands: its cursor and its window.
+fn standing(view: &ViewState) -> Option<Followed> {
+    let cursor = view.cursor().map(|tick| SessionTime::new(Nanos::new(tick.0)));
+    Some(Followed { cursor, visible: range_of(view.visible().ok()?) })
 }
 
 /// `span` in session time.

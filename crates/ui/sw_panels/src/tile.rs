@@ -1,6 +1,6 @@
 //! What a tile in an OS window of its own tells the app of itself: the shell of the app's window has no more than a copy
 //! of it, and there the app draws only what it finds in the window's context ([tiles_told]). An agent's picture of the
-//! tile and a lasso around it need the place and the title.
+//! tile and an area drawn around it need the place and the title.
 //!
 //! It stays in the window's own memory: only the app's part in the same window reads it.
 
@@ -43,6 +43,8 @@ pub struct Told {
     pub owner: Option<String>,
     /// What it is.
     pub is: Is,
+    /// What a layout saves of it, which names its source (AI-37).
+    pub saved: Option<serde_json::Value>,
 }
 
 /// The tiles told in the running frame; none in a window nobody reads them in.
@@ -85,6 +87,7 @@ pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
         base_title: widget.base_title(),
         owner: widget.owner().map(|owner| owner.key),
         is,
+        saved: serde_json::to_value(widget).ok(),
     };
     ctx.data_mut(|data| {
         let Tiles(tiles) = data.get_temp_mut_or_default(key);

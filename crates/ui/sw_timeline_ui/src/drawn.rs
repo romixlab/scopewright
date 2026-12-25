@@ -79,6 +79,8 @@ pub(crate) struct Drawn {
     pub(crate) marked: Vec<LaneTrack>,
     /// The project's markers (TL-366).
     marks: crate::marks::Marks,
+    /// What the menu of the selection and a drawing on the lanes keep (PLAT-79).
+    pub(crate) own: crate::selected::Own,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -147,6 +149,7 @@ impl Drawn {
             drawn: false,
             marked: Vec::new(),
             marks: crate::marks::Marks::default(),
+            own: crate::selected::Own::default(),
         };
         if places.put(&mut drawn, glide::recorded(commands))? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
@@ -207,6 +210,8 @@ impl Drawn {
         } else {
             commands.session_name()
         };
+        let rect = ui.available_rect_before_wrap();
+        crate::selected::prepare(ui, commands, self);
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,
@@ -214,7 +219,6 @@ impl Drawn {
             run: self.run(now),
             narrow_ruler: NarrowRuler::AsSet,
         };
-        let rect = ui.available_rect_before_wrap();
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
         let mut switched = None;
         let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
@@ -230,13 +234,29 @@ impl Drawn {
         ui.advance_cursor_after_rect(rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
-        self.marks.show(ui, &theme, &mut self.view, (ruler, self.layout.arrangement.orientation))?;
+        self.show_marks(ui, (&theme, ruler), commands)?;
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
         drawing.end(ui.ctx());
-        let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
+        let picked = response.selection_action;
+        let picked = crate::selected::follow(ui, commands, self, picked);
+        let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
+    }
+
+    /// Draws the marks on the `ruler`, and the pin at the time a comment on an area is placed at.
+    fn show_marks(&mut self, ui: &mut egui::Ui, (theme, ruler): (&Theme, egui::Rect), commands: &Commands) -> Result<(), String> {
+        let orientation = self.layout.arrangement.orientation;
+        self.marks.show(ui, theme, &mut self.view, (ruler, orientation))?;
+        let places = crate::marks::Places { lanes: self.lanes_area, ruler, orientation };
+        crate::marks::show_pin(ui, theme, (&self.view, commands.focused()), &places)
+    }
+
+    /// Shows in the card of a comment on an area what it is about, read over `api` (TL-364).
+    pub(crate) fn tell_areas(&mut self, commands: &Commands, api: &sw_panels::Api) {
+        let mut cards = sw_areas_ui::comment::Cards::new(commands.clone(), api.clone());
+        self.timeline.set_thread_part(Some(Box::new(move |ui, comment| cards.show(ui, comment))));
     }
 
     /// The panel, and its [sw_panels::Home] with it, moved to the window of `ctx`: what the last window's GPU drew is made

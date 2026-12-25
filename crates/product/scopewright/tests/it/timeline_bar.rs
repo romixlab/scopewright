@@ -1,6 +1,6 @@
 //! The window's only timeline puts its readout bar in the app's bottom bar (TL-233): its readout, tools and width
 //! there beside the bar's own transport (TL-286), its own bar hidden; with two timelines side by side each keeps its
-//! own.
+//! own, and the window has one set of tools (PLAT-79).
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
@@ -24,10 +24,10 @@ const WIDTH: &str = "view width";
 /// The transport's buttons, as eventfull gives them (TL-237).
 const PLAY: &str = "Play";
 const PAUSE: &str = "Pause";
-/// The app bar's slots of the timeline's parts, by their names.
+/// The app bar's slots of the timeline's parts and of the window's tools, by their names.
 const TRANSPORT: &str = "Transport";
 const READOUT: &str = "Timeline readout";
-const TOOLS: &str = "Timeline tools";
+const TOOLS: &str = "Drawing tools";
 
 /// The top of the app's bottom bar.
 fn bar_top(h: &Harness<'_, Settled>) -> f32 {
@@ -53,6 +53,9 @@ fn one_timeline_puts_its_tools_and_width_in_the_app_bar() {
         Some(egui::accesskit::Toggled::True),
         "the timeline took the tool"
     );
+    // the tool waits for a drag anywhere in the window: Escape gives it back, and the bar takes clicks again
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     h.get_by_label_contains(WIDTH).click();
     h.run_steps(3);
     h.get_by_label("1 s").click();
@@ -68,14 +71,13 @@ fn two_timelines() -> Layout {
 }
 
 #[test]
-fn two_timelines_keep_their_own_bars() {
+fn two_timelines_keep_their_own_bars_and_share_the_tools() {
     let mut h = app_laid(two_timelines);
     h.run_steps(4);
     let top = bar_top(&h);
     let tools: Vec<egui::Rect> = h.query_all_by_label(RANGE).map(|n| n.rect()).collect();
-    assert_eq!(tools.len(), 2, "a tool strip per timeline: {tools:?}");
-    assert!(tools.iter().all(|r| r.max.y <= top + 0.5), "each in its timeline, over the app's bar: {tools:?}");
-    assert!(tools[0].center().x < tools[1].center().x, "one per side: {tools:?}");
+    assert_eq!(tools.len(), 1, "one set of tools for the window (PLAT-79): {tools:?}");
+    assert!(tools[0].min.y >= top - 0.5, "in the app's bar: {tools:?}");
     assert_eq!(h.query_all_by_label_contains(WIDTH).count(), 2, "a width per timeline");
     let plays: Vec<egui::Rect> = h.query_all_by_label(PLAY).map(|n| n.rect()).collect();
     let (own, bar): (Vec<egui::Rect>, Vec<egui::Rect>) = plays.into_iter().partition(|r| r.max.y <= top + 0.5);

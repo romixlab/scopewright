@@ -1,7 +1,7 @@
 //! The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area,
 //! each with its effect.
 //!
-//! [ScopewrightApi] joins the nine areas and mounts each connected device's own API under its role:
+//! [ScopewrightApi] joins the areas and mounts each connected device's own API under its role:
 //! `devices.pw0.plug.vbus_cycle`. A panel, the palette, a shortcut and an agent over MCP all call the same
 //! commands; `sw_commands` implements the root behind one gate.
 //!
@@ -14,12 +14,14 @@
 
 pub use sw_actors_api;
 pub use sw_api_types;
+pub use sw_areas_api;
 pub use sw_capture_api;
 pub use sw_devices_api;
 pub use sw_items;
 pub use sw_layouts_api;
 pub use sw_library_api;
 pub use sw_picture_api;
+pub use sw_report_api;
 pub use sw_script_api;
 pub use sw_session_api;
 pub use sw_updates_api;
@@ -58,6 +60,10 @@ pub trait ScopewrightApi {
     ww_impl!(scripts: sw_script_api::ScriptsApi);
     /// Pictures of what the app shows, each told in text (AI-33).
     ww_impl!(picture: sw_picture_api::PictureApi);
+    /// What the person drew around in a window, and the agents that got it (PLAT-79).
+    ww_impl!(areas: sw_areas_api::AreasApi);
+    /// Bug reports about the app: filled in by anyone, sent by the person alone (PLAT-80).
+    ww_impl!(reports: sw_report_api::ReportsApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

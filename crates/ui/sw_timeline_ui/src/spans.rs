@@ -2,14 +2,15 @@
 //! the call an entry sends. The entries of a result lane's span (TL-361): the calls that give it another or show it.
 
 use crate::analyse::{COMPUTE_AGAIN, Call, Done, spectrum_view};
+use crate::place::session_span;
 use sw_api::Caller;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{Analyses as _, AnalysisSettingsOwned, BurstsSettings, RateSettingsOwned};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
+use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
-use sw_capture::{Tick, TickSpan};
 use sw_jobs::respan::Entry;
 
 /// What the panel calls the command that computes a result lane over its whole track.
@@ -20,13 +21,6 @@ const SELECTION: &str = "Compute the selection";
 const SHOW: &str = "Show it";
 /// Show it leaves this part of the span free on either side, so both its ends are in view.
 const MARGIN_PARTS: i64 = 10;
-
-/// The span of session time `range` of the view's clock stands for: one tick a nanosecond from the session's zero.
-/// `None` for an instant.
-pub(crate) fn session_span(range: TickSpan) -> Option<TimeRange> {
-    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
-    TimeRange::new(at(range.start()), at(range.end())).ok()
-}
 
 /// The call of Analyse span entry `id` over `range` of the view's clock, said in words: the analysis of its track with
 /// the default settings of its kind, over that span alone. `None` for another entry's id, or a track that no longer

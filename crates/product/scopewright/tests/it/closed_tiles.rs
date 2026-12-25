@@ -6,6 +6,7 @@ use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RunId, TrackId, TrackRef};
 use sw_api::sw_session_api::{Project as _, Session as _};
+use sw_timeline_ui::EventTableWidget;
 use wire_weaver::CallContext;
 
 use crate::analysis::bursts;
@@ -70,7 +71,8 @@ fn a_tile_of_a_project_not_open_says_so() {
     let session = on_files(root.path());
     let mut h = app_on(session.clone());
     let elsewhere = TrackRef { run: RunId { record: [9; 16], nonce: 1 }, track: TrackId(1) };
-    open_table(&session, elsewhere);
+    // as a saved layout brings it: a command opens no view on such a track
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(EventTableWidget::on(elsewhere)));
     until(&mut h, "the reason in the tile", |h| {
         h.query_all_by_label_contains("is in no open project").next().is_some()
     });

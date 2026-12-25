@@ -9,6 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api::guide::{START, TOPICS};
 use sw_api::sw_actors_api::Actors as _;
 use sw_api_types::AnswerOwned;
+use sw_commands::FakeReportDesk;
 use wire_weaver::CallContext;
 
 /// Most characters of the start text: a client may cut a server's instructions there, as Claude Code does by default.
@@ -87,6 +88,9 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         "session.analyses.start" => {
             known.insert("JOB", ok.clone());
         }
+        "reports.draft" => {
+            known.insert("DRAFT", ok.clone());
+        }
         "scripts.create" => {
             known.insert("SCRIPT", ok.clone());
         }
@@ -119,6 +123,7 @@ async fn example_bench() -> Bench {
     let bench = Bench::new().await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
+    bench.commands.use_report_desk(FakeReportDesk::new());
     crate::pictures::tiled(&bench);
     bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
     let device = bench.device.clone();
@@ -286,7 +291,8 @@ async fn every_worked_call_of_the_topics_runs() {
 async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
-        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.",
+        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.", "areas.",
+        "reports.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

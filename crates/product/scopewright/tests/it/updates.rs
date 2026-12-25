@@ -163,6 +163,11 @@ fn managed(running: &str, installed: &str, state: UpdateState) -> View {
     }
 }
 
+/// The updates of a kept release with nothing to do, for a test of what shows beside them.
+pub(crate) fn idle() -> Arc<dyn UpdateSource> {
+    Fake::new(managed("c", "c", UpdateState::Idle))
+}
+
 /// A build that does not update itself, such as a dev build or a distribution's package: `what` runs.
 fn unmanaged(what: &str) -> View {
     View {

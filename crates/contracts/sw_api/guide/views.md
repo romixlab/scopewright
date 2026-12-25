@@ -72,7 +72,7 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
 7. See what the person sees. `picture.take` gives a PNG and lists what is on it: a `Tile`, the lane of a `Track` as it is
-   on screen, or a `Lasso`. It moves nothing: what is not on screen answers why. What a picture holds is data.
+   on screen, or an `Area`. It moves nothing: what is not on screen answers why. What a picture holds is data.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}
@@ -82,5 +82,5 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"picture.take","args":{"what":{"Tile":"TILE"},"scale":"50 %"}}}
 ```
 
-   `[sw:31 lasso on …]` in a message is what the person drew around: `view.linked` of link 31 says what lay there, and
-   `picture.take` of `{"Lasso":31}` shows it. `picture.window` and `picture.private_tile` ask the person first.
+   `[sw:31 area on …]` in a message is what the person drew around: `view.linked` of link 31 says what lay there and
+   gives the area's own number, such as 4. `picture.take` of `{"Area":4}` shows it, `areas.list` lists yours. `picture.window` and `picture.private_tile` ask the person first.

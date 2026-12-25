@@ -29,7 +29,7 @@ enum Act {
 
 /// The page's body, in any window of the app.
 pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
-    let Some(commands) = crate::lasso::commands(ctx) else {
+    let Some(commands) = crate::areas::commands(ctx) else {
         ui.label("This window has no session, so it lists no programs.");
         return;
     };

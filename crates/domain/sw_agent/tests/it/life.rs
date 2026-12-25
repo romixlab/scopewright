@@ -29,6 +29,21 @@ fn a_token_is_good_while_its_program_runs() {
 }
 
 #[test]
+fn a_run_is_over_with_its_program_and_not_with_its_tile() {
+    let agents = Agents::default();
+    assert!(agents.run(TileId(1)).is_none(), "nothing runs there");
+    let _first = start(&agents, 1, 1);
+    let first = agents.run(TileId(1)).expect("it runs");
+    assert!(first.is_running());
+    let _second = agents.sit(seat(1), token(2)).expect("it takes the place of the one before");
+    let second = agents.run(TileId(1)).expect("it runs");
+    assert!(!first.is_running() && second.is_running(), "the tile is the same, the program is not");
+    agents.on_end(&token(2))();
+    assert!(!second.is_running(), "it ended by itself");
+    assert!(agents.run(TileId(1)).is_none());
+}
+
+#[test]
 fn the_names_a_project_keeps_differ_too() {
     let agents = Agents::default();
     let there = |tile: u64, host: &str| Seat {

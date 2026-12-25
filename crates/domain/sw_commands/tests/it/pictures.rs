@@ -7,9 +7,13 @@ use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    PictureAboutOwned, PictureRect, SessionId, SessionTime, TargetOwned, TileNumber, TimeRange, TimelineSeenOwned, TrackSeenOwned,
+    AreaId, AreaOwned, AreaTool, Holds, PictureAboutOwned, PictureRect, SessionId, SessionTime, TargetOwned, TileNumber, TimeRange,
+    TimelineSeenOwned, TrackSeenOwned, WidgetContextOwned, cut_list, cut_text,
 };
-use sw_commands::{FakePhotographer, Framed, LASSO_BYTES_MAX, LASSOS_MAX, Terminal, TileSeen, Viewer};
+use sw_areas_api::{AREAS_MAX, Areas as _, AreasError};
+use sw_commands::{
+    AREA_BYTES_MAX, AreaHold, AreaNoRoom, AreaPictures, FakePhotographer, ForAgents, Framed, ReportPngs, Terminal, TileSeen, Viewer,
+};
 use sw_picture_api::{PICTURE_BYTES_MAX, PictureError, PictureOwned, PictureSize, Pictures as _, Subject};
 use sw_view_api::{LinkId, View as _};
 use wire_weaver::ConnectionId;
@@ -110,8 +114,8 @@ fn tile(number: u32) -> Subject {
     Subject::Tile(TileNumber(number))
 }
 
-fn lasso(link: LinkId) -> Subject {
-    Subject::Lasso(link)
+fn area(id: AreaId) -> Subject {
+    Subject::Area(id)
 }
 
 #[tokio::test(start_paused = true)]
@@ -231,8 +235,14 @@ async fn a_picture_is_saved_inside_the_projects_folder_alone() {
     );
 }
 
-/// Gives the agent in `to` a lasso whose picture has `length` bytes.
-fn given(bench: &Bench, to: TileId, length: usize) -> LinkId {
+/// Keeps an area whose picture has `length` bytes, as long as the answer lives.
+pub(crate) fn kept(bench: &Bench, length: usize) -> AreaHold {
+    let (area, picture) = drawn(bench, length);
+    bench.commands.keep_area(area, Arc::new(picture)).expect("room for it")
+}
+
+/// An area as the app gives it, with its picture of `length` bytes.
+fn drawn(bench: &Bench, length: usize) -> (AreaOwned, PictureOwned) {
     let session = bench.commands.focused();
     let mut picture = picture("Timeline", length);
     let track = |name: &str| TrackSeenOwned {
@@ -254,48 +264,259 @@ fn given(bench: &Bench, to: TileId, length: usize) -> LinkId {
         tracks_left_out: Count::new(3),
     };
     picture.about.timelines = MaxLen::new(vec![timeline]).expect("one");
-    bench.commands.give_lasso((session, to), Arc::new(picture)).expect("the agent runs")
+    let area = AreaOwned {
+        id: AreaId(0),
+        project: Some(session),
+        tool: AreaTool::Lasso,
+        outline: MaxLen::new(Vec::new()).expect("empty"),
+        about: picture.about.clone(),
+        widgets: MaxLen::new(Vec::new()).expect("empty"),
+        widgets_left_out: Count::new(0),
+        time: None,
+    };
+    (area, picture)
+}
+
+/// Gives the agent in `to` an area whose picture has `length` bytes; only the link holds it then.
+fn given(bench: &Bench, to: TileId, length: usize) -> (AreaId, LinkId) {
+    let area = kept(bench, length);
+    (area.id(), bench.commands.give_area(area.id(), to).expect("the agent runs"))
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_lasso_goes_to_one_agent_with_a_line_on_its_prompt() {
+async fn an_area_goes_to_one_agent_with_a_line_on_its_prompt() {
     let bench = Bench::new();
     let told = Arc::new(Told::default());
     let _own = seated(&bench, OWN, told.clone());
     let _other = seated(&bench, OTHER, Arc::default());
-    let link = given(&bench, OWN, 4);
+    let (id, link) = given(&bench, OWN, 4);
     assert_eq!(
         *told.0.lock().expect("no test panicked"),
-        ["[sw:1 lasso on Timeline: ch 1, ch 2 and 3 other lanes, 12 to 13 ms]"],
+        ["[sw:1 area on Timeline: ch 1, ch 2 and 3 other lanes, 12 to 13 ms]"],
         "no Enter"
     );
     let cx = Bench::agent();
-    let area = bench.served.picture();
-    assert_eq!(area.take(&cx, lasso(link), FULL).await.expect("its own").png.len(), 4);
+    let pictures = bench.served.picture();
+    assert_eq!(pictures.take(&cx, area(id), FULL).await.expect("its own").png.len(), 4);
     let linked = bench.served.view().linked(&cx, link).await.expect("made");
-    assert!(matches!(linked.target, TargetOwned::Lasso(_)));
-    assert_eq!(linked.lasso.expect("what lay under it").title.as_str(), "Timeline");
+    assert_eq!(linked.target, TargetOwned::Area { area: id, at: None });
+    assert_eq!(linked.area.expect("what lay under it").about.title.as_str(), "Timeline");
 
-    let others = given(&bench, OTHER, 4);
-    assert_eq!(refused(area.take(&cx, lasso(others), FULL).await), Some(PictureError::NotYourLasso));
-    let linked = bench.served.view().linked(&cx, others).await.expect("made");
-    assert_eq!(linked.lasso, None, "what lay under another agent's lasso is not told either");
-    assert!(area.take(&Bench::person(), lasso(others), FULL).await.is_ok());
+    let (others, link) = given(&bench, OTHER, 4);
+    assert_eq!(refused(pictures.take(&cx, area(others), FULL).await), Some(PictureError::NotYourArea));
+    let linked = bench.served.view().linked(&cx, link).await.expect("made");
+    assert_eq!(linked.area, None, "what lay under another agent's area is not told either");
+    assert!(pictures.take(&Bench::person(), area(others), FULL).await.is_ok());
+}
+
+/// An area over the terminal of [OTHER]: that agent gets all of it, the others get it without the terminal.
+#[tokio::test(start_paused = true)]
+async fn an_agent_gets_an_area_without_the_tiles_closed_to_it() {
+    let bench = Bench::new();
+    let told = Arc::new(Told::default());
+    let _own = seated(&bench, OWN, told.clone());
+    let _other = seated(&bench, OTHER, Arc::default());
+    let session = bench.commands.focused();
+    let under = |number: u32, line: &str| WidgetContextOwned {
+        tile: Some(TileNumber(number)),
+        kind: cut_text("a tile"),
+        title: cut_text(""),
+        source: None,
+        holds: Holds::Terminal,
+        line: cut_text(line),
+        fields: cut_list([]),
+        cells: None,
+    };
+    let (mut area_of, mut shown) = drawn(&bench, 4);
+    shown.about.title = cut_text("Claude 6");
+    area_of.about = shown.about.clone();
+    area_of.widgets = cut_list([under(4, "the other's text"), under(1, "the timeline")]);
+    let closed: Vec<TileSeen> = tiles(session).into_iter().filter(|tile| tile.tile == TileNumber(4)).collect();
+    let for_agents = Some(ForAgents { closed, picture: Arc::new(picture("Timeline", 3)) });
+    let held = bench.commands.keep_area(area_of, AreaPictures { for_agents, ..Arc::new(shown).into() });
+    let id = held.as_ref().expect("room for it").id();
+    let link = bench.commands.give_area(id, OWN).expect("the agent runs");
+    bench.commands.give_area(id, OTHER).expect("it runs too");
+
+    assert_eq!(
+        *told.0.lock().expect("no test panicked"),
+        ["[sw:1 area on Timeline]"],
+        "the line names no other agent"
+    );
+    let (cx, areas, pictures) = (Bench::agent(), bench.served.areas(), bench.served.picture());
+    assert_eq!(pictures.take(&cx, area(id), FULL).await.expect("its own").png.len(), 3, "the picture without it");
+    let looked = areas.look(&cx, id).await.expect("its own");
+    let lines = |area: &AreaOwned| area.widgets.iter().map(|widget| widget.line.as_str().to_owned()).collect::<Vec<_>>();
+    assert_eq!((looked.about.title.as_str(), lines(&looked)), ("Timeline", vec!["the timeline".to_owned()]));
+    let linked = bench.served.view().linked(&cx, link).await.expect("made").area.expect("its own");
+    assert_eq!(lines(&linked), ["the timeline"]);
+    assert_eq!(areas.list(&cx).await.expect("readable")[0].title.as_str(), "Timeline");
+
+    let person = areas.look(&Bench::person(), id).await.expect("the person's own");
+    assert_eq!(lines(&person).len(), 2, "the person sees all of it");
+    let all = held.expect("held").kept().picture.png.len();
+    assert_eq!(all, 4);
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_oldest_lassos_go() {
+async fn an_agent_lists_looks_at_and_drops_its_own_areas_alone() {
+    let bench = Bench::new();
+    let _own = seated(&bench, OWN, Arc::default());
+    let _other = seated(&bench, OTHER, Arc::default());
+    let ((mine, link), (others, _)) = (given(&bench, OWN, 4), given(&bench, OTHER, 4));
+    let (cx, areas) = (Bench::agent(), bench.served.areas());
+    let listed = areas.list(&cx).await.expect("readable");
+    assert_eq!(listed.iter().map(|info| (info.area, info.links.to_vec())).collect::<Vec<_>>(), [(mine, vec![link])]);
+    let all = areas.list(&Bench::person()).await.expect("readable");
+    assert_eq!(all.iter().map(|info| info.area).collect::<Vec<_>>(), [others, mine], "the newest first");
+    assert_eq!(areas.look(&cx, mine).await.expect("its own").id, mine);
+    assert_eq!(refused(areas.look(&cx, others).await), Some(AreasError::UnknownArea));
+    assert_eq!(refused(areas.drop(&cx, others).await), Some(AreasError::UnknownArea));
+    areas.drop(&cx, mine).await.expect("its own link");
+    assert_eq!(
+        refused(areas.look(&Bench::person(), mine).await),
+        Some(AreasError::UnknownArea),
+        "nothing held it more"
+    );
+    assert!(areas.look(&Bench::person(), others).await.is_ok(), "the other agent still has its own");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_person_alone_gives_an_area() {
+    let bench = Bench::new();
+    let (_seat, _app) = shown(&bench);
+    let held = kept(&bench, 4);
+    let areas = bench.served.areas();
+    let refused_call = areas.give(&Bench::agent(), held.id(), TileNumber(3)).await.expect_err("an agent gives none");
+    assert_eq!(refused_call.kind(), Some(ErrorKind::Denied), "{refused_call:?}");
+    assert!(
+        areas.list(&Bench::agent()).await.expect("readable").is_empty(),
+        "nor does it see one it did not get"
+    );
+    let link = areas.give(&Bench::person(), held.id(), TileNumber(3)).await.expect("the agent's tile");
+    assert!(bench.commands.keeps_area(bench.commands.focused(), link));
+    let to_none = areas.give(&Bench::person(), held.id(), TileNumber(1)).await;
+    assert_eq!(refused(to_none), Some(AreasError::NoAgent), "a timeline takes no area");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_area_goes_with_its_last_hold() {
     let bench = Bench::new();
     let _own = seated(&bench, OWN, Arc::default());
     let session = bench.commands.focused();
-    let links: Vec<LinkId> = (0..=LASSOS_MAX).map(|_| given(&bench, OWN, 4)).collect();
-    let kept = |links: &[LinkId]| links.iter().filter(|link| bench.commands.keeps_lasso(session, **link)).count();
-    assert_eq!((kept(&links), kept(&links[..1])), (LASSOS_MAX, 0));
-    let gone = bench.served.picture().take(&Bench::agent(), lasso(links[0]), FULL).await;
+    let first = kept(&bench, 4);
+    let (id, second) = (first.id(), first.clone());
+    drop(first);
+    assert!(bench.commands.hold_area(id).is_some(), "the copy holds it");
+    let link = bench.commands.give_area(id, OWN).expect("the agent runs");
+    drop(second);
+    assert!(bench.commands.keeps_area(session, link), "the link holds it");
+    bench.commands.drop_area(session, link);
+    assert!(bench.commands.hold_area(id).is_none(), "nothing holds it");
+    let gone = bench.served.picture().take(&Bench::person(), area(id), FULL).await;
     assert_eq!(refused(gone), Some(PictureError::Gone));
+}
 
-    let big: Vec<LinkId> = (0..=LASSO_BYTES_MAX / PICTURE_BYTES_MAX).map(|_| given(&bench, OWN, PICTURE_BYTES_MAX)).collect();
-    assert_eq!(kept(&big), LASSO_BYTES_MAX / PICTURE_BYTES_MAX);
-    bench.commands.drop_lasso(session, big[big.len() - 1]);
-    assert!(!bench.commands.keeps_lasso(session, big[big.len() - 1]));
+#[tokio::test(start_paused = true)]
+async fn the_oldest_areas_go_and_none_that_is_held() {
+    let bench = Bench::new();
+    let _own = seated(&bench, OWN, Arc::default());
+    let session = bench.commands.focused();
+    let selected = kept(&bench, 4);
+    let links: Vec<LinkId> = (0..AREAS_MAX).map(|_| given(&bench, OWN, 4).1).collect();
+    let still = |links: &[LinkId]| links.iter().filter(|link| bench.commands.keeps_area(session, **link)).count();
+    assert_eq!((still(&links), still(&links[..1])), (AREAS_MAX - 1, 0));
+    assert!(bench.commands.hold_area(selected.id()).is_some(), "the older one is held");
+    drop(selected);
+
+    let fit = AREA_BYTES_MAX / PICTURE_BYTES_MAX;
+    let big: Vec<LinkId> = (0..=fit).map(|_| given(&bench, OWN, PICTURE_BYTES_MAX).1).collect();
+    assert_eq!(still(&big), fit);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_area_is_never_dropped_for_a_new_one() {
+    let bench = Bench::new();
+    let _own = seated(&bench, OWN, Arc::default());
+    let session = bench.commands.focused();
+    let mut held: Vec<AreaHold> = (1..AREAS_MAX).map(|_| kept(&bench, 4)).collect();
+    let (_, link) = given(&bench, OWN, 4);
+    held.push(kept(&bench, 4));
+    assert!(!bench.commands.keeps_area(session, link), "one an agent alone has makes room");
+    let (area, picture) = drawn(&bench, 4);
+    assert_eq!(bench.commands.keep_area(area, Arc::new(picture)).err(), Some(AreaNoRoom));
+    assert!(held.iter().all(|area| bench.commands.hold_area(area.id()).is_some()), "each is still there");
+    held.pop();
+    kept(&bench, 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_area_costs_no_agent_its_own() {
+    let bench = Bench::new();
+    let _own = seated(&bench, OWN, Arc::default());
+    let fit = AREA_BYTES_MAX / PICTURE_BYTES_MAX;
+    let (_, link) = given(&bench, OWN, 4);
+    let _held: Vec<AreaHold> = (1..fit).map(|_| kept(&bench, PICTURE_BYTES_MAX)).collect();
+    let (area, shown) = drawn(&bench, 4);
+    let png = || vec![1; PICTURE_BYTES_MAX];
+    let for_report = ReportPngs { recorded: png(), neither: png(), terminals: png(), both: png() };
+    let pictures = AreaPictures { for_report: Some(Arc::new(for_report)), ..Arc::new(shown).into() };
+    assert_eq!(bench.commands.keep_area(area, pictures).err(), Some(AreaNoRoom));
+    assert!(bench.commands.keeps_area(bench.commands.focused(), link));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_next_program_in_a_tile_sees_nothing_of_the_one_before() {
+    let bench = Bench::new();
+    let session = bench.commands.focused();
+    let _first = seated(&bench, OWN, Arc::default());
+    let (cx, areas) = (Bench::agent(), bench.served.areas());
+    let held = kept(&bench, 4);
+    bench.commands.give_area(held.id(), OWN).expect("the agent runs");
+    let (alone, link) = given(&bench, OWN, 4);
+    assert_eq!(areas.list(&cx).await.expect("readable").len(), 2);
+
+    let _second = seated(&bench, OWN, Arc::default());
+    assert!(areas.list(&cx).await.expect("readable").is_empty(), "both went to the first");
+    assert_eq!(refused(areas.look(&cx, held.id()).await), Some(AreasError::UnknownArea));
+    let taken = bench.served.picture().take(&cx, area(held.id()), FULL).await;
+    assert_eq!(refused(taken), Some(PictureError::NotYourArea));
+    assert!(!bench.commands.keeps_area(session, link), "the ended agent holds nothing");
+    assert!(bench.commands.hold_area(alone).is_none());
+    let all = areas.list(&Bench::person()).await.expect("readable");
+    let told: Vec<_> = all.iter().map(|info| (info.area, info.links.len())).collect();
+    assert_eq!(told, [(held.id(), 0)], "the app still holds one, and no agent has it");
+
+    let link = bench.commands.give_area(held.id(), OWN).expect("the next one runs");
+    assert_eq!(areas.list(&cx).await.expect("readable")[0].links.to_vec(), [link]);
+}
+
+/// The pictures for a report take room as the one for an agent does, and no command answers with them.
+#[tokio::test(start_paused = true)]
+async fn the_pictures_for_a_report_count_and_stay_in_the_app() {
+    let bench = Bench::new();
+    let _own = seated(&bench, OWN, Arc::default());
+    let with_report = |each: usize| {
+        let (area, shown) = drawn(&bench, 4);
+        let png = |of: u8| vec![of; each];
+        let for_report = ReportPngs {
+            recorded: png(1),
+            neither: png(2),
+            terminals: png(3),
+            both: png(4),
+        };
+        let pictures = AreaPictures { for_report: Some(Arc::new(for_report)), ..Arc::new(shown).into() };
+        bench.commands.keep_area(area, pictures)
+    };
+    let small = with_report(8).expect("room for it");
+    let pngs = small.kept().for_report.clone().expect("the report window has them");
+    assert_eq!((pngs.recorded[0], pngs.neither[0], pngs.terminals[0], pngs.both[0]), (1, 2, 3, 4));
+    bench.commands.give_area(small.id(), OWN).expect("the agent runs");
+    let taken = bench.served.picture().take(&Bench::agent(), area(small.id()), FULL).await.expect("its own");
+    assert_eq!(taken.png.len(), 4, "the agent gets the shown picture alone");
+
+    let mut large: Vec<_> = (0..5).map(|_| with_report(AREA_BYTES_MAX / 16)).collect();
+    let refused = large.split_off(3);
+    assert!(large.iter().all(Result::is_ok), "each takes a quarter and a few bytes");
+    assert!(refused.iter().all(|area| matches!(area, Err(AreaNoRoom))), "{refused:?}");
 }

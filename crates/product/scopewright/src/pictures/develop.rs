@@ -1,14 +1,17 @@
 //! Cuts a picture out of a window's frame, packs it as PNG and tells what is on it. It runs off the window's thread.
 
-use eframe::egui::Rect;
+use eframe::egui::{Color32, Rect};
+use std::sync::Arc;
 use sw_api::sw_api_types::{
-    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, WidgetSeenOwned,
-    cut_list, cut_text,
+    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, SessionId,
+    WidgetSeenOwned, cut_list, cut_text,
 };
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
+use sw_commands::{AreaPictures, ForAgents, ReportPngs, TileSeen};
 use sw_timeline_ui::Looked;
-use ve_picture::{Outline, Part, Picture, Place, Shot, What, Why};
+use ve_picture::{Blank, Holds, Outline, Part, Picture, Place, Shot, What, Why};
 
+use crate::scene::{Shown, Tile};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Percent};
 
@@ -23,6 +26,16 @@ pub(super) enum Cut {
     Lasso(Outline),
 }
 
+impl Cut {
+    fn what(&self) -> What<'_> {
+        match self {
+            Self::Window => What::Window,
+            Self::Place(place) => What::Place(place),
+            Self::Lasso(outline) => What::Outline(outline),
+        }
+    }
+}
+
 /// Why `ve_picture` took none, as the command says it.
 pub(super) fn why(error: ve_picture::PictureError) -> PictureError {
     match error {
@@ -33,6 +46,58 @@ pub(super) fn why(error: ve_picture::PictureError) -> PictureError {
     }
 }
 
+/// The tiles on an area that some agent of its project does not see by itself, with where they were.
+#[derive(Default)]
+pub(super) struct Closed {
+    project: Option<SessionId>,
+    tiles: Vec<(TileSeen, Rect)>,
+    /// What the area is headed without them.
+    title: String,
+}
+
+impl Closed {
+    /// Those on what `outline` goes around in the window `shown`, for an area of `project`.
+    pub(super) fn on(shown: &Shown, outline: &Outline, project: SessionId) -> Self {
+        let is_closed = |tile: &Tile| tile.seen.terminal.is_some() || tile.seen.project != Some(project);
+        let on = |tile: &Tile| Some(tile.place?.rect).filter(|rect| rect.intersects(outline.bounds()));
+        let closed = shown.tiles.iter().filter(|tile| is_closed(tile));
+        let open = shown.tiles.iter().find(|tile| !is_closed(tile) && on(tile).is_some());
+        Self {
+            project: Some(project),
+            tiles: closed.filter_map(|tile| Some((tile.seen.clone(), on(tile)?))).collect(),
+            title: open.map_or("Window", |tile| &tile.seen.title).to_owned(),
+        }
+    }
+
+    /// These and the `later` ones.
+    pub(super) fn and(mut self, later: Self) -> Self {
+        self.tiles.extend(later.tiles);
+        self
+    }
+
+    /// Blanks them on `picture`, with a pixel around, and leaves out the widgets there.
+    fn blank(&self, picture: &mut Picture) {
+        let [width, height] = picture.size();
+        let rects: Vec<Rect> = self.tiles.iter().filter_map(|(_, rect)| picture.at(*rect)).collect();
+        for rect in rects {
+            let wide = rect.expand(1.0);
+            let (from, to) = (wide.min.floor(), wide.max.ceil());
+            let columns = (from.x.max(0.0) as usize)..(to.x.max(0.0) as usize).min(width);
+            let rows = (from.y.max(0.0) as usize)..(to.y.max(0.0) as usize).min(height);
+            for line in picture.image.pixels.chunks_exact_mut(width.max(1)).skip(rows.start).take(rows.len()) {
+                if let Some(pixels) = line.get_mut(columns.clone()) {
+                    pixels.fill(CLOSED);
+                }
+            }
+            picture.parts.retain(|part| !part.rect.intersect(rect).is_positive());
+            picture.blanked.push(ve_picture::Blanked { rect, why: Why::Secret });
+        }
+    }
+}
+
+/// What a closed tile is filled with: the grey of the other blanked spots.
+const CLOSED: Color32 = Color32::from_rgb(110, 110, 118);
+
 /// The picture of `cut` in `shot` at `scale`, headed `title`, with what the timelines on it told in `looked`.
 pub(super) fn develop(
     shot: &Shot,
@@ -40,13 +105,13 @@ pub(super) fn develop(
     looked: Vec<Looked>,
     (title, scale): (String, Percent<u8>),
 ) -> Result<PictureOwned, PictureError> {
-    let what = match cut {
-        Cut::Window => What::Window,
-        Cut::Place(place) => What::Place(place),
-        Cut::Lasso(outline) => What::Outline(outline),
-    };
-    let picture = shot.picture(what, f32::from(scale.get()) / 100.0, PICTURE_PIXELS_MAX);
-    let (picture, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
+    let picture = shot.picture(cut.what(), f32::from(scale.get()) / 100.0, PICTURE_PIXELS_MAX);
+    packed(picture.ok_or(PictureError::Hidden)?, looked, &title)
+}
+
+/// `picture` as the commands answer it, headed `title`.
+fn packed(picture: Picture, looked: Vec<Looked>, title: &str) -> Result<PictureOwned, PictureError> {
+    let (picture, png) = picture.png(PICTURE_BYTES_MAX).map_err(why)?;
     let [width, height] = picture.size().map(|pixels| u32::try_from(pixels).unwrap_or(u32::MAX));
     Ok(PictureOwned {
         size: PictureSize {
@@ -55,8 +120,47 @@ pub(super) fn develop(
             scale: Percent::new((picture.scale * 100.0).round().clamp(1.0, 100.0) as u8),
             length: Bytes::new(u32::try_from(png.len()).unwrap_or(u32::MAX)),
         },
-        about: about(picture, looked, &title),
+        about: about(picture, looked, title),
         png: MaxLen::new(png).map_err(|_over| PictureError::TooBig)?,
+    })
+}
+
+/// The pictures of the area `cut` in `shot`: as [develop] makes it, and those a bug report chooses from.
+pub(super) fn develop_area(
+    shot: &Shot,
+    cut: &Cut,
+    looked: Vec<Looked>,
+    (title, scale): (String, Percent<u8>),
+    closed: Closed,
+) -> Result<AreaPictures, PictureError> {
+    let for_agents = if closed.tiles.is_empty() {
+        None
+    } else {
+        let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
+        closed.blank(&mut picture);
+        let own = looked.iter().filter(|looked| Some(looked.project) == closed.project).cloned().collect();
+        let picture = Arc::new(packed(picture, own, &closed.title)?);
+        Some(ForAgents {
+            closed: closed.tiles.into_iter().map(|(seen, _)| seen).collect(),
+            picture,
+        })
+    };
+    let shown = develop(shot, cut, looked, (title, scale))?;
+    let without = |blank: Blank| {
+        let picture = shot.picture_without(blank, cut.what(), 1.0, PICTURE_PIXELS_MAX);
+        let (_, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
+        Ok::<_, PictureError>(png)
+    };
+    let (no_terminals, no_recorded) = (Blank::NOTHING.with(Holds::Terminal), Blank::NOTHING.with(Holds::Recorded));
+    Ok(AreaPictures {
+        for_agents,
+        for_report: Some(Arc::new(ReportPngs {
+            recorded: without(no_terminals)?,
+            neither: without(no_terminals.with(Holds::Recorded))?,
+            terminals: without(no_recorded)?,
+            both: without(Blank::NOTHING)?,
+        })),
+        shown: Arc::new(shown),
     })
 }
 

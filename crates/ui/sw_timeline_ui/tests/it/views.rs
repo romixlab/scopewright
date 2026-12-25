@@ -7,7 +7,7 @@ use crate::bursts::with_bursts;
 use crate::record::Bench;
 use crate::spectrogram::{choose_far, open_menu};
 use crate::{HELD_AT_NS, Side, State, harness, settle};
-use egui::{Pos2, pos2};
+use egui::{Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use eventfull_view::Shared;
@@ -16,12 +16,13 @@ use std::sync::atomic::Ordering;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_layouts_api::Layouts as _;
-use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_api_types::{ProposedTime, RunId, SessionTime, TimeFrom, TrackId, TrackRef};
 use sw_capture_api::Capture as _;
 use sw_commands::Commands;
-use sw_timeline_ui::{EVENT_HISTOGRAM, EVENT_TABLE, EventTableWidget, HistogramWidget};
+use sw_timeline_ui::{EVENT_HISTOGRAM, EVENT_TABLE, EventTableWidget, HistogramWidget, Shows};
+use ve_picture::{Answer, Holds, Region};
 use wire_weaver::CallContext;
-use ww_si::Second;
+use ww_si::{Nanos, Second};
 
 /// Against a hang only: the command that opens a widget is polled each frame and answers within a few.
 const FRAMES_MAX: usize = 64;
@@ -291,4 +292,106 @@ pub(crate) fn stop(bench: &Bench) {
     bench
         .run(async { served.capture().stop(&CallContext::local(), None).await })
         .expect("a recording runs");
+}
+
+/// What the widgets of the window tell of `region`.
+fn told(h: &mut Harness<'_, State>, region: Region) -> Vec<Answer> {
+    let asked = ve_picture::ask_about(&h.ctx, egui::ViewportId::ROOT, region).expect("no other is asked");
+    for _ in 0..FRAMES_MAX {
+        h.step();
+        if let Some(answers) = ve_picture::told(&h.ctx, asked) {
+            return answers.expect("the window draws").list;
+        }
+    }
+    panic!("the window told nothing");
+}
+
+/// What the table tells of `region`.
+fn table_told(h: &mut Harness<'_, State>, region: Region) -> Answer {
+    let is_table = |answer: &Answer| answer.told.kind() == "event table";
+    told(h, region).into_iter().find(is_table).expect("the table tells")
+}
+
+/// Row `r`'s start, as the table writes it.
+fn start_of(h: &Harness<'_, State>, r: usize) -> String {
+    let mut start = String::new();
+    table(h).table().expect("a table").cell(r, Column::Start, &mut start);
+    start
+}
+
+/// The table of the bursts of four clicks beside the timeline, with the track it is of.
+fn table_of_bursts(dir: &std::path::Path) -> (Harness<'static, State>, TrackRef) {
+    let (mut h, _, _, bursts) = with_bursts(dir);
+    beside(&mut h, Side::Table(Box::new(EventTableWidget::on(bursts.output))));
+    (h, bursts.output)
+}
+
+#[test]
+fn an_area_over_the_table_names_its_rows_and_columns() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, track) = table_of_bursts(dir.path());
+    let area = Rect::from_two_pos(row_at(&h, 1), row_at(&h, 2)).expand(1.0);
+    let answer = table_told(&mut h, Region::rect(area));
+    assert_eq!(answer.holds, Holds::Recorded);
+    assert!(answer.told.title().starts_with("Table of "), "{}", answer.told.title());
+    assert_eq!(answer.told.line(), "2 rows, 1 column");
+    let cells = answer.told.cells().expect("the rows");
+    assert_eq!(cells.columns(), ["start"]);
+    assert_eq!(cells.rows(), [[start_of(&h, 1)], [start_of(&h, 2)]]);
+    let second = table(&h).table().and_then(|table| table.row(1)).expect("a second row").span.start();
+    let shows = answer.told.value::<Shows>().expect("its track and time");
+    assert_eq!(shows.source, Some(WidgetSourceOwned::Track(track)));
+    let at = SessionTime::new(Nanos::new(second.0));
+    assert_eq!(shows.time, Some(ProposedTime { at, from: TimeFrom::Told }));
+}
+
+#[test]
+fn a_row_is_named_by_its_start_where_the_area_leaves_that_column_out() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _) = table_of_bursts(dir.path());
+    let duration = h.get_by_label("duration").rect().center().x;
+    let at = pos2(duration, row_at(&h, 1).y);
+    let answer = table_told(&mut h, Region::rect(Rect::from_center_size(at, vec2(2.0, 2.0))));
+    assert_eq!(answer.told.line(), "1 row, 1 column");
+    let cells = answer.told.cells().expect("the row");
+    assert_eq!(cells.columns(), ["start", "duration"]);
+    assert_eq!(cells.rows().first().and_then(|row| row.first()), Some(&start_of(&h, 1)));
+}
+
+#[test]
+fn a_stroke_over_the_table_names_the_rows_on_its_line_and_none_between() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _) = table_of_bursts(dir.path());
+    let (first, last) = (row_at(&h, 0), row_at(&h, 3));
+    // out of the table on its left, and back in two rows further down
+    let line = [first, pos2(first.x - 400.0, first.lerp(last, 0.5).y), last];
+    let answer = table_told(&mut h, Region::open(&line));
+    let cells = answer.told.cells().expect("two rows");
+    assert_eq!(cells.rows(), [[start_of(&h, 0)], [start_of(&h, 3)]]);
+}
+
+#[test]
+fn an_area_over_the_tables_heading_tells_the_table_and_no_row() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, track) = table_of_bursts(dir.path());
+    let heading = h.get_by_label_contains(": 4 events").rect();
+    let answer = table_told(&mut h, Region::rect(heading));
+    assert!(answer.told.cells().is_none() && answer.told.line().is_empty(), "{:?}", answer.told);
+    let shows = answer.told.value::<Shows>().expect("its track");
+    assert_eq!((&shows.source, shows.time), (&Some(WidgetSourceOwned::Track(track)), None));
+}
+
+#[test]
+fn an_area_over_the_lanes_names_them_and_their_time() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _, sound, _) = with_bursts(dir.path());
+    let lane = h.state().panel.lane_rect(sound).expect("the sound's lane");
+    let answers = told(&mut h, Region::rect(Rect::from_center_size(lane.center(), vec2(40.0, 4.0))));
+    let [answer] = answers.as_slice() else {
+        panic!("the timeline alone: {answers:?}")
+    };
+    assert_eq!((answer.told.kind(), answer.holds), ("timeline", Holds::Recorded));
+    assert!(answer.told.line().starts_with("1 lane: "), "{}", answer.told.line());
+    let time = answer.told.value::<Shows>().and_then(|shows| shows.time).expect("the time under it");
+    assert_eq!(time.from, TimeFrom::Drawing);
 }

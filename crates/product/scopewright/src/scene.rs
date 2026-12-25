@@ -1,5 +1,5 @@
 //! What the windows of the app show now. Each window runs on a thread of its own and holds its own tiles, so it tells the
-//! others of them at the end of its frame; the pictures (AI-33), the lassos (AI-34) and the commands that arrange the tiles
+//! others of them at the end of its frame; the pictures (AI-33), the drawn areas (AI-34) and the commands that arrange the tiles
 //! (PLAT-9) go by it.
 
 mod desks;
@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use sw_across::{Across, WindowId};
 use sw_agent::TileId;
 use sw_api::sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
+use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Commands, DeskKey, Order, Terminal, TileHere, TileSeen, TilesTold};
 use sw_layouts::tiles::Tiles;
 use sw_panels::tile::{Is, Told, held, tiles_told};
@@ -19,7 +20,10 @@ use ve_app::prelude::Widget;
 use ve_app::{Grid, Open, TileKey};
 use ve_picture::{Outline, Place};
 
+use crate::context::{self, Of};
+use crate::note_tiles as tiles;
 use crate::own_tabs;
+use crate::pages::Page;
 use crate::window::Window;
 use desks::DeskHere;
 use named::Names;
@@ -263,10 +267,11 @@ pub(crate) fn tiles_on(ctx: &Context, key: &DeskKey) -> Option<Tiles> {
     })
 }
 
-/// The window `ctx` draws, as it was drawn last.
+/// The window `ctx` draws, as it was drawn last; of several drawn in one, the one that told last.
 pub(crate) fn own(ctx: &Context) -> Option<Shown> {
-    let own = WindowId::of(ctx);
-    Across::of(ctx).with(|scene: &mut Scene| scene.windows.iter().find(|window| window.id == own).cloned())
+    let key = told_last(WindowId::of(ctx));
+    let told: sw_commands::Teller = ctx.data(|data| data.get_temp(key))?;
+    Across::of(ctx).with(|scene: &mut Scene| scene.windows.iter().find(|window| window.teller() == told).cloned())
 }
 
 /// Which window tells of itself.
@@ -281,6 +286,7 @@ pub(crate) struct Teller<'a> {
 /// Tells the others and the commands what `window` shows, at the end of its frame.
 pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
     let named = |tile| name_of(teller.commands, tile);
+    let on_pages = || Page::ALL.into_iter().flat_map(|page| window.shell.page_widgets(page.key()));
     let open: Vec<Open<'_>> = window.shell.open_widgets().collect();
     let widgets: Vec<&dyn Widget> = open.iter().map(|open| open.widget).collect();
     let shown = Shown {
@@ -293,6 +299,11 @@ pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
         desks: DeskHere::all(&window.shell),
         tiles: open.iter().map(|open| of_open(ctx, open, &named)).collect(),
     };
+    tiles::use_tiles(ctx, teller.commands);
+    tell_noted(ctx, |note| {
+        let shows = |widget: &dyn Widget| context::is_noted_by(note, widget);
+        on_pages().any(shows) || widgets.iter().any(|widget| shows(*widget))
+    });
     tell_shown(ctx, teller.commands, (shown, &widgets));
     if teller.is_main {
         forget_closed(ctx);
@@ -303,8 +314,24 @@ pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
     }
 }
 
+/// Tells the cards of comments which of the tiles they name `is_here`, in the window `ctx` draws.
+fn tell_noted(ctx: &Context, is_here: impl Fn(&AreaNoteOwned) -> bool) {
+    let asked = tiles::asked(ctx);
+    if !asked.is_empty() {
+        let shown: Vec<bool> = asked.iter().map(is_here).collect();
+        tiles::tell(ctx, &asked, &shown);
+    }
+}
+
+/// Where the context of a window keeps which one drawn in `window` told last: a project's window may be drawn inside the
+/// main one.
+fn told_last(window: WindowId) -> Id {
+    Id::new(("sw.scene.told", window))
+}
+
 fn tell_shown(ctx: &Context, commands: &Commands, (shown, widgets): (Shown, &[&dyn Widget])) {
     let (id, now) = (shown.teller(), sw_across::time(ctx));
+    ctx.data_mut(|data| data.insert_temp(told_last(shown.id), id));
     let told = Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown, widgets, now));
     commands.tell_tiles(id, Some(told));
 }
@@ -312,6 +339,13 @@ fn tell_shown(ctx: &Context, commands: &Commands, (shown, widgets): (Shown, &[&d
 /// Tells the others and the commands of the tiles in the window `ctx` draws, one of tiles alone, at the end of its frame.
 pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
     let named = |tile| name_of(commands, tile);
+    // taken once a frame: a second call finds none
+    let told = tiles_told(ctx);
+    tiles::use_tiles(ctx, commands);
+    tell_noted(ctx, |note| {
+        let shows = |told: &Told| context::is_noted(note, (told.kind, &told.title, told.base_title), || told.saved.clone());
+        told.iter().any(shows)
+    });
     let shown = Shown {
         id: WindowId::of(ctx),
         viewport: ctx.viewport_id(),
@@ -319,8 +353,8 @@ pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
         is_main: false,
         inside: None,
         page: Id::new(("sw.tiles", WindowId::of(ctx))),
+        tiles: told.into_iter().map(|told| of_told(ctx, told, &named)).collect(),
         desks: Vec::new(),
-        tiles: tiles_told(ctx).into_iter().map(|told| of_told(told, &named)).collect(),
     };
     tell_shown(ctx, commands, (shown, &[]));
 }
@@ -346,11 +380,17 @@ fn of_open(ctx: &Context, open: &Open<'_>, named: &dyn Fn(TileId) -> Option<Stri
     let place = open.frame.place(ctx);
     let terminal = (widget.typetag_name() == AGENT_WIDGET).then(|| sw_agent_ui::tile_of(widget).map_or(Terminal::Unused, Terminal::Of));
     let project = own_tabs::project_of(widget);
+    let (kind, base_title) = (widget.typetag_name(), widget.base_title());
+    let title = title_of(terminal, widget.widget_text().text(), base_title, named);
+    if let Some(place) = &place {
+        let of = Of { place, kind, title: &title, base_title };
+        context::tell(ctx, &of, || serde_json::to_value(widget).ok());
+    }
     Tile {
         seen: TileSeen {
             tile: TileNumber(0),
             project: own_tabs::session_of(project.as_deref().unwrap_or(open.owner)),
-            title: title_of(terminal, widget.widget_text().text(), widget.base_title(), named),
+            title,
             terminal,
             is_shown: place.is_some(),
         },
@@ -363,18 +403,26 @@ fn of_open(ctx: &Context, open: &Open<'_>, named: &dyn Fn(TileId) -> Option<Stri
 }
 
 /// The tile `told` in its own window.
-fn of_told(told: Told, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
+fn of_told(ctx: &Context, told: Told, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
     let terminal = match told.is {
         Is::Agent(tile) => Some(tile.map_or(Terminal::Unused, Terminal::Of)),
         Is::Panel | Is::Timeline => None,
     };
     let is_timeline = told.is == Is::Timeline;
     let owner = told.owner.filter(|_| !is_timeline);
+    let title = title_of(terminal, &told.title, told.base_title, named);
+    let of = Of {
+        place: &told.place,
+        kind: told.kind,
+        title: &title,
+        base_title: told.base_title,
+    };
+    context::tell(ctx, &of, || told.saved.clone());
     Tile {
         seen: TileSeen {
             tile: TileNumber(0),
             project: owner.as_deref().and_then(own_tabs::session_of),
-            title: title_of(terminal, &told.title, told.base_title, named),
+            title,
             terminal,
             is_shown: true,
         },
@@ -383,5 +431,59 @@ fn of_told(told: Told, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
         key: told.key,
         held: told.held,
         kind: told.kind,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::RawInput;
+    use std::sync::Arc;
+    use sw_api::sw_api_types::cut_text;
+    use sw_areas_ui::comment::Tiles;
+    use sw_devices_ui::DevicesWidget;
+    use ve_app::SlotId;
+    use ve_widget::ve_frame::note_drawn;
+
+    /// A frame of a window that shows the tile of `widget` alone.
+    fn frame(ctx: &Context, commands: &Commands, widget: &dyn Widget) {
+        let mut drawn = ctx.run_ui(RawInput::default(), |ui| {
+            note_drawn(ui.ctx(), TileKey { desk: 1, slot: SlotId(0) });
+            sw_panels::tile::tell(ui, widget, Is::Panel);
+            tell_tiles(ui.ctx(), commands);
+        });
+        drawn.textures_delta.clear();
+    }
+
+    /// A note about `widget`, which names no source.
+    fn note(widget: &dyn Widget, kind: &str) -> AreaNoteOwned {
+        AreaNoteOwned {
+            kind: cut_text(kind),
+            title: cut_text(widget.widget_text().text()),
+            source: None,
+            context: cut_text(""),
+        }
+    }
+
+    #[test]
+    fn a_window_of_tiles_tells_its_tile_while_comments_ask() {
+        let (ctx, widget) = (Context::default(), DevicesWidget::default());
+        let session = crate::session::Session::new("roman", [1; 16]);
+        let draw = || frame(&ctx, session.commands(), &widget);
+        // the first frame has the tiles told from the next one on
+        draw();
+        draw();
+        let tiles = || own(&ctx).expect("the window told").tiles.len();
+        assert_eq!(tiles(), 1, "no comment asks");
+
+        let cards = egui::Id::new("sw_areas_ui.comment.tiles");
+        let asks: Arc<dyn Tiles> = ctx.data(|data| data.get_temp(cards)).expect("the cards of the window ask the app");
+        let notes = [note(&widget, "decoders"), note(&widget, "devices"), note(&widget, "devices of old")];
+        for note in &notes {
+            assert!(!asks.is_open(note), "the window did not answer yet");
+        }
+        draw();
+        assert_eq!(notes.each_ref().map(|note| asks.is_open(note)), [false, true, false], "past the first note too");
+        assert_eq!(tiles(), 1, "the tile is told to the lassos too");
     }
 }

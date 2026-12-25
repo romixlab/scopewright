@@ -29,6 +29,7 @@ pub use kept::{FOLDERS_MAX, HERE_MAX, Here, KeptError, KeptHere, KeptTile, Proje
 pub use life::Ends;
 pub use life::door::{Door, DoorError, Opened};
 pub use life::link::{HoldError, Link, TILE_SESSIONS_MAX};
+pub use life::run::AgentRun;
 pub use life::{AGENTS_MAX, Agents, Calling, Calls, Host, Phase, Program, Shown, SitError, TellError, Working};
 pub use presets::{Preset, is_instructions};
 pub use proof::{End, Nonces, PROOF_TEXT_LEN, PROOF_WORD};

@@ -4,7 +4,7 @@
 //! A process gives its [Clock] and its [Tasks]: [SystemClock] and [Threads] in the app, others in a test.
 //! [sessions::Sessions] keeps the sessions open in the process and the session each connection acts on;
 //! [recorders::Recorders] says which session records each device stream; [fill::Fill] forecasts when a session's
-//! store in RAM reaches its limit. [calls] refuses a bad call and [latest] streams a value whose last state counts.
+//! store in RAM reaches its limit; [feed::Feed] tells its readers what changed in a session. [calls] refuses a bad call and [latest] streams a value whose last state counts.
 //! `sw_commands` builds each area of the command API on these.
 
 pub mod calls;
@@ -12,6 +12,7 @@ pub mod calls;
 mod clock;
 #[cfg(target_arch = "wasm32")]
 mod clock_web;
+pub mod feed;
 pub mod fill;
 #[cfg(feature = "test-support")]
 mod held_tasks;
