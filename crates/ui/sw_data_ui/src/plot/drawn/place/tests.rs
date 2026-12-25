@@ -220,6 +220,18 @@ fn a_height_has_a_handle_while_its_band_is_chosen() {
 }
 
 #[test]
+fn a_height_without_a_place_on_a_log_axis_has_no_handle() {
+    let mut axes = rising();
+    axes.up = ValueAxis { len_px: HIGH, ..log().across };
+    let has_height = |height| {
+        let handles = handles(&bands(&[(5.0, 2.0, Some(height))]), &axes, Some(0));
+        handles.iter().any(|handle| handle.part == Part::Height)
+    };
+    assert!(has_height(10.0));
+    assert!(!has_height(0.0), "a drag would do nothing");
+}
+
+#[test]
 fn a_press_takes_the_chosen_one_then_the_narrowest() {
     let handles = handles(&regions(&[(1.0, 9.0), (4.0, 6.0)]), &rising(), None);
     let at = |x: f32, chosen| hit(&handles, pos2(x, 5.0), chosen).map(|handle| (handle.at, handle.part));
