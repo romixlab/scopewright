@@ -1,6 +1,7 @@
-//! Pictures of the app (AI-33) and the lasso (AI-34) in the real app: what a picture of a tile says, what the person's
-//! lasso puts on an agent's prompt, and where the keyboard is then. The agents are shell scripts in a real pseudo
-//! terminal that ask for pastes in brackets, as the agents' own programs do.
+//! Pictures of the app (AI-33) and the areas the person draws around (PLAT-79) in the real app: what a picture of a tile
+//! says, what the menu of a drawing offers, what goes on an agent's prompt, where the keyboard is then, and what waits
+//! for an agent. The agents are shell scripts in a real pseudo terminal that ask for pastes in brackets, as the agents'
+//! own programs do.
 
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2};
@@ -29,8 +30,20 @@ const FULL: Percent<u8> = Percent::new(100);
 /// What an agent's script says once it reads its prompt.
 const READY: &str = "ready";
 
-/// The words of the chooser.
-const NO_AGENT: &str = "No agent works in this project";
+/// The menu's entry while no agent works in the project.
+const START: &str = "Start an agent";
+
+/// The menu's entry that holds one for each of several agents.
+const SEND: &str = "Send to agent";
+
+/// What the outline of a drawing is called until something takes it.
+const PICKED: &str = "Selection";
+
+/// What the outline of an area that waits for an agent is called.
+const WAITS: &str = "Waits for an agent";
+
+/// The title of the toast about a selection no agent got.
+const NOT_GIVEN: &str = "The selection was not given";
 
 /// What the terminals show, without the line breaks of a narrow tile.
 fn screens(h: &App) -> String {
@@ -46,7 +59,7 @@ fn command(h: &App) -> egui_kittest::Node<'_> {
         .expect("the start page")
 }
 
-/// The chooser's button of the agent `name`.
+/// The menu's entry called `name`.
 fn choice<'h>(h: &'h App, name: &'h str) -> egui_kittest::Node<'h> {
     let mut named = h.query_all_by_label(name);
     named
@@ -56,9 +69,14 @@ fn choice<'h>(h: &'h App, name: &'h str) -> egui_kittest::Node<'h> {
 
 /// Starts an agent in the start page shown: it reads lines and says each it got. Its script lies in `folder`.
 fn start(h: &mut App, folder: &Path) {
-    let file = folder.join("reads.sh");
     let script = format!("printf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n");
-    std::fs::write(&file, script).expect("the scratch folder takes it");
+    start_script(h, &folder.join("reads.sh"), &script);
+    until(h, "the script reads", |h| screens(h).contains(READY));
+}
+
+/// Starts the agent `script`, written to `file`, in the start page shown.
+fn start_script(h: &mut App, file: &Path, script: &str) {
+    std::fs::write(file, script).expect("the scratch folder takes it");
     until(h, "the start page looked at this PC", |h| {
         h.query_by_label("Command line").is_some() && h.query_all_by_label_contains("looking for the programs").next().is_none()
     });
@@ -69,7 +87,7 @@ fn start(h: &mut App, folder: &Path) {
     command(h).scroll_to_me();
     h.run_steps(4);
     command(h).click();
-    until(h, "the script reads", |h| screens(h).contains(READY));
+    h.run_steps(2);
 }
 
 /// The app with a sound lane on its timeline and `agents` agents, each in a tile of its own.
@@ -158,6 +176,36 @@ fn lane(h: &App) -> Rect {
     Rect::from_min_max(pos2(head.right() + 150.0, head.top()), pos2(head.right() + 350.0, head.bottom() + 20.0))
 }
 
+/// The lane of the hum and what is above it, up to the window's bars: more than a timeline's own selection.
+fn beyond_lane(h: &App) -> Rect {
+    let lane = lane(h);
+    Rect::from_min_max(pos2(lane.left(), 6.0), lane.max)
+}
+
+/// Draws around the File button and waits for the menu.
+fn lasso_file(h: &mut App) {
+    let button = rail_button(h, "File").rect().expand(4.0);
+    lasso(h, button);
+    until(h, "the menu", |h| h.query_by_label("Copy picture").is_some());
+    h.run_steps(3);
+}
+
+/// Has the menu start an agent, and waits for its tile's start page.
+fn start_from_menu(h: &mut App) {
+    choice(h, START).click();
+    until(h, "the area waits", |h| h.query_by_label("Command line").is_some());
+}
+
+/// Closes every tile of agents, as its tab's cross does once the person agreed.
+fn close_agents(h: &mut App) {
+    h.state_mut().app_mut().shell_mut().retain(|widget, _| widget.typetag_name() != "AgentWidget");
+}
+
+/// Whether link 1 of the project shown leads anywhere.
+fn is_given(session: &TestSession) -> bool {
+    session.commands().link_card(session.commands().focused(), LinkId(1)).is_some()
+}
+
 #[test]
 fn a_picture_of_the_timeline_says_its_lanes() {
     let folder = tempfile::tempdir().expect("a scratch folder");
@@ -190,8 +238,14 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
         .click();
     drop(tabs);
     until(&mut h, "the hum's lane", |h| h.query_by_label(SOUND_LANE).is_some());
-    let area = lane(&h);
+    let name = session.commands().agents().seats()[0].name.clone();
+    let area = beyond_lane(&h);
     lasso(&mut h, area);
+    let entry = format!("Send to {name}");
+    until(&mut h, "the menu", |h| h.query_by_label(&entry).is_some());
+    assert!(!is_given(&session), "not given unasked");
+    h.run_steps(3);
+    choice(&h, &entry).click();
     until(&mut h, "the line on the prompt", |h| screens(h).contains("[sw:1 area on "));
     until(&mut h, "the keyboard at the terminal", |h| {
         h.query_by_label("Terminal").is_some_and(|screen| screen.accesskit_node().is_focused())
@@ -223,16 +277,14 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
 fn the_person_picks_one_of_two_agents() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h) = app(folder.path(), 2);
-    let button = rail_button(&h, "File").rect().expand(4.0);
-    lasso(&mut h, button);
-    until(&mut h, "the chooser", |h| h.query_by_label("Give the lasso to").is_some());
+    lasso_file(&mut h);
     assert!(!screens(&h).contains("[sw:"), "no agent got it yet");
     let name = session.commands().agents().seats()[1].name.clone();
-    h.run_steps(3);
+    h.get_by_label_contains(SEND).click();
+    h.run_steps(4);
     choice(&h, &name).click();
-    h.run_steps(20);
     until(&mut h, "the line on its prompt", |h| screens(h).contains("[sw:1 area on "));
-    assert!(h.query_by_label("Give the lasso to").is_none(), "the chooser closed");
+    assert!(h.query_by_label("Copy picture").is_none(), "the menu closed");
     until(&mut h, "the outline with its number", |h| h.query_by_label("sw:1").is_some());
     assert!(names(&kept(&session, 1)).contains(&"File"), "what lay under it: {:?}", names(&kept(&session, 1)));
     h.key_press(Key::Enter);
@@ -240,33 +292,114 @@ fn the_person_picks_one_of_two_agents() {
 }
 
 #[test]
-fn a_lasso_waits_for_an_agent_and_esc_ends_it() {
+fn an_area_waits_for_the_agent_the_person_starts() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h) = app(folder.path(), 0);
-    until(&mut h, "the hum's lane", |h| h.query_by_label(SOUND_LANE).is_some());
-    let area = lane(&h);
-    lasso(&mut h, area);
-    until(&mut h, "the chooser", |h| h.query_by_label(NO_AGENT).is_some());
-    h.key_press(Key::Escape);
-    until(&mut h, "Esc closes it", |h| h.query_by_label(NO_AGENT).is_none());
-
-    let area = lane(&h);
-    lasso(&mut h, area);
-    until(&mut h, "the chooser again", |h| h.query_by_label(NO_AGENT).is_some());
-    h.get_by_label("Open an agent").click();
-    h.run_steps(4);
-    start(&mut h, folder.path());
-    until(&mut h, "the new agent is offered", |h| h.query_by_label("Give the lasso to").is_some());
-    // the question centres itself by its last size: with other words it moves once more
-    h.step();
-    assert_eq!(
-        session.commands().link_card(session.commands().focused(), LinkId(1)).map(|card| card.link.name),
-        None,
-        "not given unasked"
+    lasso_file(&mut h);
+    start_from_menu(&mut h);
+    h.run_steps(60);
+    assert!(!is_given(&session), "nobody is there to get it");
+    // it asks for no pastes in brackets before a line came: its prompt is not ready
+    let script = format!(
+        "echo early\nread -r first\nprintf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n"
     );
-    let name = session.commands().agents().seats()[0].name.clone();
-    choice(&h, &name).click();
+    start_script(&mut h, &folder.path().join("late.sh"), &script);
+    until(&mut h, "the program runs", |h| screens(h).contains("early"));
+    h.run_steps(60);
+    assert!(!screens(&h).contains("[sw:"), "the prompt is not ready: {}", screens(&h));
+
+    h.key_press(Key::Enter);
     until(&mut h, "the line on its prompt", |h| screens(h).contains("[sw:1 area on "));
+    h.run_steps(30);
+    assert!(screens(&h).contains(READY), "{}", screens(&h));
+    assert!(!screens(&h).contains("got "), "Enter is the person's: {}", screens(&h));
+    assert!(h.query_by_label(WAITS).is_none(), "it waits no more");
+    assert!(names(&kept(&session, 1)).contains(&"File"), "what lay under it when it was drawn");
+    assert!(h.query_by_label_contains(NOT_GIVEN).is_none(), "no toast");
+}
+
+#[test]
+fn a_tile_closed_before_its_prompt_is_ready_gives_a_toast() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h) = app(folder.path(), 0);
+    lasso_file(&mut h);
+    start_from_menu(&mut h);
+    h.run_steps(10);
+    assert!(h.query_by_label_contains(NOT_GIVEN).is_none(), "the tile is open");
+    close_agents(&mut h);
+    until(&mut h, "the toast", |h| h.query_by_label_contains(NOT_GIVEN).is_some());
+    assert!(h.query_by_label(WAITS).is_none(), "it waits no more");
+    assert!(!is_given(&session));
+}
+
+#[test]
+fn the_person_stops_what_waits() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h) = app(folder.path(), 0);
+    lasso_file(&mut h);
+    start_from_menu(&mut h);
+    until(&mut h, "its outline", |h| h.query_by_label(WAITS).is_some());
+    h.get_by_label(WAITS).click();
+    until(&mut h, "its menu", |h| h.query_by_label("Stop waiting").is_some());
+    h.get_by_label("Stop waiting").click();
+    until(&mut h, "the outline goes", |h| h.query_by_label(WAITS).is_none());
+    start(&mut h, folder.path());
+    h.run_steps(60);
+    assert!(!screens(&h).contains("[sw:"), "{}", screens(&h));
+    assert!(!is_given(&session));
+}
+
+#[test]
+fn esc_closes_the_menu_first_and_then_ends_the_selection() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h) = app(folder.path(), 0);
+    lasso_file(&mut h);
+    h.key_press(Key::Escape);
+    until(&mut h, "the menu closes", |h| h.query_by_label("Copy picture").is_none());
+    h.run_steps(3);
+    assert!(h.query_by_label(PICKED).is_some(), "the selection stays");
+    h.key_press(Key::Escape);
+    until(&mut h, "the selection ends", |h| h.query_by_label(PICKED).is_none());
+}
+
+#[test]
+fn a_comment_needs_a_project() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let mut h = app_on(on_files(folder.path()));
+    lasso_file(&mut h);
+    assert!(h.get_by_label("Comment").accesskit_node().is_disabled(), "nothing is open or recorded");
+    assert!(!choice(&h, START).accesskit_node().is_disabled(), "an agent needs none");
+}
+
+#[test]
+fn a_click_on_the_timeline_picks_the_time_of_a_comment() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h) = app(folder.path(), 0);
+    until(&mut h, "the hum's lane", |h| h.query_by_label(SOUND_LANE).is_some());
+    let at = lane(&h).center();
+    lasso_file(&mut h);
+    choice(&h, "Comment").click();
+    until(&mut h, "the composer", |h| h.query_by_label("Pick on the timeline").is_some());
+    h.get_by_label("Pick on the timeline").click();
+    until(&mut h, "the timeline takes the click", |h| h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_some());
+    drag(&mut h, &[at]);
+    until(&mut h, "one click picks one time", |h| h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none());
+    until(&mut h, "the pin on the timeline", |h| h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_some());
+    h.run_steps(10);
+    assert!(h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none(), "it is not armed again");
+    choice(&h, "Cancel").click();
+    until(&mut h, "the pin goes with the comment", |h| h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_none());
+}
+
+#[test]
+fn the_picture_goes_to_the_clipboard() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h) = app(folder.path(), 0);
+    lasso_file(&mut h);
+    choice(&h, "Copy picture").click();
+    let is_copied = |command: &egui::OutputCommand| matches!(command, egui::OutputCommand::CopyImage(image) if image.size[0] > 8);
+    until(&mut h, "the picture on the clipboard", |h| h.output().platform_output.commands.iter().any(is_copied));
+    assert!(h.query_by_label(PICKED).is_none(), "the selection is over");
 }
 
 #[test]
@@ -305,9 +438,11 @@ fn a_lasso_over_a_table_keeps_its_rows() {
     let text = row.value.as_str().to_owned();
     let cell = h.query_all_by_value(&text).next().expect("the cell").rect();
     lasso(&mut h, cell);
-    until(&mut h, "the line on the prompt", |_| {
-        session.commands().link_card(session.commands().focused(), LinkId(1)).is_some()
-    });
+    let entry = format!("Send to {}", session.commands().agents().seats()[0].name);
+    until(&mut h, "the menu", |h| h.query_by_label(&entry).is_some());
+    h.run_steps(3);
+    choice(&h, &entry).click();
+    until(&mut h, "the line on the prompt", |_| is_given(&session));
     let about = kept(&session, 1);
     assert!(about.widgets.iter().any(|widget| widget.value.as_str() == text), "{text}: {:?}", about.widgets);
     assert!(about.title.as_str().contains("Table of"), "{}", about.title.as_str());

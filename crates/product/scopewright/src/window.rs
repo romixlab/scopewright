@@ -361,7 +361,7 @@ impl Window {
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
         sw_panels::notice::show(ui.ctx());
-        crate::lasso::over(ui.ctx());
+        crate::areas::over(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let devices = self.follow_record(ui.ctx());
@@ -405,7 +405,9 @@ impl Window {
                 continue;
             }
             if fired.id == edit::LASSO {
-                crate::lasso::arm(ctx);
+                if let Err(why) = sw_areas_ui::tools::take_last(ctx) {
+                    sw_panels::notice::raise(ctx, "The tool cannot be used", why);
+                }
                 continue;
             }
             if fired.id == edit::REPORT {

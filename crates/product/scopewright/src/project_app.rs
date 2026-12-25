@@ -205,7 +205,7 @@ impl Runs {
     fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.look.frame(&ctx);
-        crate::lasso::follow_drawing(&ctx);
+        crate::areas::follow_drawing(&ctx);
         crate::pictures::take(&ctx);
         crate::puck::frame(&ctx);
         self.name(&ctx);
