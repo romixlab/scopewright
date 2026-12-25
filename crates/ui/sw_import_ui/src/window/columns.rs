@@ -87,7 +87,11 @@ pub(super) fn written(columns: &[Column]) -> Result<MaxLen<Vec<CsvColumnOwned>, 
             Role::Measured => ColumnRoleOwned::Measured,
         };
         // only numbers have a unit
-        let unit = if column.kind == CsvKind::Number { column.unit.clone() } else { String::new() };
+        let unit = if column.kind == CsvKind::Number {
+            column.unit.clone()
+        } else {
+            String::new()
+        };
         written.push(CsvColumnOwned {
             name: name(column)?,
             unit: MaxLen::new(unit).map_err(|error| too_long("unit", &error))?,

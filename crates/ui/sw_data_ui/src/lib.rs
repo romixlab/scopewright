@@ -24,13 +24,6 @@ mod undo_words;
 mod viewers;
 mod ways;
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use egui_tabular as _;
-use eventfull_image as _;
-use eventfull_picture as _;
-use eventfull_view as _;
-use pulldown_cmark as _;
-
 pub use empty::EMPTY_TITLE;
 pub use family::FamilyView;
 pub use limits::{Checked, lines as limit_lines};

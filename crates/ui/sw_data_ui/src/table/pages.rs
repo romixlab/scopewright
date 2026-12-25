@@ -27,7 +27,11 @@ impl Asked {
     fn new(number: u64, count: RowCount, columns: &[ColumnIndex]) -> Self {
         let start = number.saturating_mul(PAGE_ROWS);
         let end = start.saturating_add(PAGE_ROWS).min(count.get());
-        Self { number, rows: RowIndex::new(start)..RowIndex::new(end), columns: columns.to_vec() }
+        Self {
+            number,
+            rows: RowIndex::new(start)..RowIndex::new(end),
+            columns: columns.to_vec(),
+        }
     }
 
     /// Whether what was read for this holds all that `other` asks for.
@@ -41,8 +45,8 @@ impl Asked {
         let wanted = self.rows.end.get() - self.rows.start.get();
         // They rise, so with the right ends and the right number none is missing between them.
         let ends = (page.row(0), page.len().checked_sub(1).and_then(|last| page.row(last)));
-        let are_right = page.len() as u64 == wanted
-            && ends == (Some(self.rows.start), Some(RowIndex::new(self.rows.end.get().saturating_sub(1))));
+        let are_right =
+            page.len() as u64 == wanted && ends == (Some(self.rows.start), Some(RowIndex::new(self.rows.end.get().saturating_sub(1))));
         if !are_right {
             return Err(DatasetError::Damaged(format!("{wanted} rows were asked for and {} came", page.len())));
         }
@@ -119,7 +123,8 @@ impl Pages {
         let first = view.start.get() / PAGE_ROWS;
         let last = view.end.get().saturating_sub(1) / PAGE_ROWS;
         self.drop_far(first, last);
-        self.failed.retain(|&number, _| (first.saturating_sub(1)..=last.saturating_add(1)).contains(&number));
+        self.failed
+            .retain(|&number, _| (first.saturating_sub(1)..=last.saturating_add(1)).contains(&number));
         if self.reading.is_reading() {
             return;
         }

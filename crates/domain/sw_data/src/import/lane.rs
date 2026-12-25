@@ -106,7 +106,10 @@ impl Lane {
     }
 
     fn gone(&mut self) -> ImportError {
-        let why = self.running.take().map_or_else(|| "it ended".to_owned(), |running| running.gone().death.to_string());
+        let why = self
+            .running
+            .take()
+            .map_or_else(|| "it ended".to_owned(), |running| running.gone().death.to_string());
         ImportError::Gone { why }
     }
 }

@@ -272,7 +272,10 @@ mod tests {
         let form = Form::default();
         let long = "x".repeat(1 << 20);
         assert_eq!(form.text(Cell::Text(&long)).chars().count(), CELL_CHARS_MAX + 1);
-        assert!(!form.text(Cell::Text("safe\u{202e}exe")).contains('\u{202e}'), "the turn of the text is written out");
+        assert!(
+            !form.text(Cell::Text("safe\u{202e}exe")).contains('\u{202e}'),
+            "the turn of the text is written out"
+        );
         assert!(!form.text(Cell::Text("two\nlines")).contains('\n'));
     }
 

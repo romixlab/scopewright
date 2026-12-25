@@ -80,7 +80,11 @@ impl TextView {
             return;
         };
         if part.has_other_bytes {
-            notice(ui, Tone::Warn, r"This text is not all UTF-8. A byte that does not fit stands as its number, such as \x{e9}.");
+            notice(
+                ui,
+                Tone::Warn,
+                r"This text is not all UTF-8. A byte that does not fit stands as its number, such as \x{e9}.",
+            );
         }
         if part.goes_on {
             hint(ui, "This part lies inside one long line. The bytes of the file show all of it.");

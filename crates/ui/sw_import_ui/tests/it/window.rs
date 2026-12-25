@@ -27,19 +27,35 @@ fn text<const N: usize>(text: &str) -> MaxLen<String, N> {
 }
 
 fn source(name: &str) -> ImportSource {
-    ImportSource { from: ImportFromOwned::Text(text("a,b\n1,2\n")), name: name.to_owned(), size: Bytes::new(8 * 1024) }
+    ImportSource {
+        from: ImportFromOwned::Text(text("a,b\n1,2\n")),
+        name: name.to_owned(),
+        size: Bytes::new(8 * 1024),
+    }
 }
 
 fn column(name: &str, role: ColumnRoleOwned) -> CsvColumnOwned {
-    CsvColumnOwned { name: text(name), unit: text("V"), kind: CsvKind::Number, role, is_kept: true }
+    CsvColumnOwned {
+        name: text(name),
+        unit: text("V"),
+        kind: CsvKind::Number,
+        role,
+        is_kept: true,
+    }
 }
 
 /// The preview of `columns` with two rows below a head: each cell is `1.5`, the first of the second row `n/a`.
 fn preview(columns: Vec<CsvColumnOwned>) -> ImportPreviewOwned {
     let shown = columns.len().min(PREVIEW_COLUMNS_MAX);
     let row = |line: u64, first: &str| {
-        let cell = |at| PreviewCellOwned { text: text(if at == 0 { first } else { "1.5" }), is_refused: at == 0 && first == "n/a" };
-        PreviewRowOwned { line: Index::new(line), cells: MaxLen::new((0..shown).map(cell).collect()).expect("few cells") }
+        let cell = |at| PreviewCellOwned {
+            text: text(if at == 0 { first } else { "1.5" }),
+            is_refused: at == 0 && first == "n/a",
+        };
+        PreviewRowOwned {
+            line: Index::new(line),
+            cells: MaxLen::new((0..shown).map(cell).collect()).expect("few cells"),
+        }
     };
     let left_out = u32::try_from(columns.len() - shown).expect("few columns");
     ImportPreviewOwned {
@@ -376,7 +392,11 @@ fn lines_are_shown_from_1_and_sent_from_0() {
     type_in(&mut h, "Head line", "7");
     enter(&mut h);
     let choices = asked(&mut h);
-    assert_eq!((choices.head, choices.first), (Some(Index::new(6)), Index::new(7)), "the rows begin below the names");
+    assert_eq!(
+        (choices.head, choices.first),
+        (Some(Index::new(6)), Index::new(7)),
+        "the rows begin below the names"
+    );
     answer(&mut h, Ok(sweep()));
     type_in(&mut h, "Head line", "");
     h.key_press(Key::Backspace);
@@ -472,7 +492,10 @@ fn a_text_that_is_no_table_is_kept_as_it_is() {
 
 #[test]
 fn a_file_of_the_project_is_not_kept_twice() {
-    let kept = ImportSource { from: ImportFromOwned::Kept(path("files/sweep.csv")), ..source("sweep.csv") };
+    let kept = ImportSource {
+        from: ImportFromOwned::Kept(path("files/sweep.csv")),
+        ..source("sweep.csv")
+    };
     let h = open_in(Theme::Dark, kept);
     assert!(is_off(&h, "Keep as it is"));
 }
@@ -545,7 +568,11 @@ fn a_text_with_times_may_be_a_track() {
     h.run_steps(6);
     assert!(says(&h, "No column holds times"));
     let mut read = sweep();
-    read.times = Some(TimesColumnOwned { column: Index::new(0), why: text("the column holds dates"), first: None });
+    read.times = Some(TimesColumnOwned {
+        column: Index::new(0),
+        why: text("the column holds dates"),
+        first: None,
+    });
     let mut h = open("log.csv", read);
     click(&mut h, "As a track");
     click(&mut h, "Make a track");
@@ -581,7 +608,12 @@ fn a_click_beside_the_window_loses_no_correction() {
         h.hover_at(beside);
         for pressed in [true, false] {
             let modifiers = Modifiers::NONE;
-            h.event(egui::Event::PointerButton { pos: beside, button: egui::PointerButton::Primary, pressed, modifiers });
+            h.event(egui::Event::PointerButton {
+                pos: beside,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            });
         }
         h.run_steps(2);
     };

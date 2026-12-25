@@ -5,8 +5,8 @@ use egui::{DragAndDrop, Event, Key, Modifiers, OutputCommand, Pos2, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{
-    Cell, Column, ColumnIndex, ColumnKind, Columns, Conditions, DatasetError, Date, MemoryTable, Page, Role, RowCount,
-    RowIndex, TableSource, TableState, Values,
+    Cell, Column, ColumnIndex, ColumnKind, Columns, Conditions, DatasetError, Date, MemoryTable, Page, Role, RowCount, RowIndex,
+    TableSource, TableState, Values,
 };
 use eventfull_dataset_view::{ColumnLimit, Limits};
 use std::ops::Range;
@@ -59,7 +59,11 @@ impl TableSource for Long {
     }
 
     fn state(&self) -> TableState {
-        if self.is_growing.load(Ordering::SeqCst) { TableState::Growing } else { TableState::Finished }
+        if self.is_growing.load(Ordering::SeqCst) {
+            TableState::Growing
+        } else {
+            TableState::Finished
+        }
     }
 
     fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
@@ -357,7 +361,11 @@ fn dates_choices_and_texts_of_a_stranger_are_readable() {
         Column::new("remark", ColumnKind::Text),
     ];
     let mut tests = MemoryTable::growing(Columns::new(columns).expect("three columns")).expect("a table");
-    let row = [Cell::Date(Date::from_raw(86_400_000_000_000)), Cell::Text("fail"), Cell::Text("a\u{202e}b")];
+    let row = [
+        Cell::Date(Date::from_raw(86_400_000_000_000)),
+        Cell::Text("fail"),
+        Cell::Text("a\u{202e}b"),
+    ];
     tests.push(&row).expect("a row");
     tests.push(&[Cell::Missing; 3]).expect("a row");
     let h = rows_of(table("tests", tests));

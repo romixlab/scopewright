@@ -129,7 +129,11 @@ fn draw(ui: &mut Ui, (texture, name): (&TextureHandle, &str), room: Vec2) {
     let natural = pixels / ui.ctx().pixels_per_point();
     let scale = (room.x / natural.x).min(room.y / natural.y).clamp(0.0, 1.0);
     let shown = ui.add(Image::new((texture.id(), natural)).fit_to_exact_size(natural * scale).alt_text(name));
-    let text = if scale < 1.0 { "Made smaller to fit into the tile." } else { "Shown pixel by pixel." };
+    let text = if scale < 1.0 {
+        "Made smaller to fit into the tile."
+    } else {
+        "Shown pixel by pixel."
+    };
     Tip::new(name).value(format!("{} × {} px", pixels.x, pixels.y)).text(text).show(shown);
 }
 

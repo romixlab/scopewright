@@ -47,7 +47,9 @@ impl Typed {
         if !self.unit.trim().is_empty() {
             return Err(format!("The condition \"{name}\" has a unit, but its value is no number"));
         }
-        MaxLen::new(self.value.trim().to_owned()).map(ConditionSaysOwned::Text).map_err(|error| long(&error))
+        MaxLen::new(self.value.trim().to_owned())
+            .map(ConditionSaysOwned::Text)
+            .map_err(|error| long(&error))
     }
 }
 
@@ -77,7 +79,11 @@ impl Target {
         };
         Self {
             // a name that is refused whole is not offered in part
-            table: if file.is_ok() { offered(stem).unwrap_or_default() } else { String::new() },
+            table: if file.is_ok() {
+                offered(stem).unwrap_or_default()
+            } else {
+                String::new()
+            },
             file: file.unwrap_or_default(),
             name_refused,
             conditions: Vec::new(),

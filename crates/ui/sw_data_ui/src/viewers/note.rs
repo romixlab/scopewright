@@ -134,7 +134,11 @@ impl NoteView {
             return None;
         };
         if note.has_other_bytes {
-            notice(ui, Tone::Warn, r"This note is not all UTF-8. A byte that does not fit stands as its number, such as \x{e9}.");
+            notice(
+                ui,
+                Tone::Warn,
+                r"This note is not all UTF-8. A byte that does not fit stands as its number, such as \x{e9}.",
+            );
         }
         let link = scroll(ui, &self.name, note, (&mut self.place, &mut self.pictures));
         self.pictures.let_go();
@@ -146,7 +150,9 @@ impl NoteView {
 fn read(file: &OpenFile) -> Result<Got, String> {
     if file.size > Bytes::new(u64::from(NOTE_BYTES_MAX.get())) {
         let (length, most) = (sized(file.size), sized(Bytes::new(u64::from(NOTE_BYTES_MAX.get()))));
-        return Ok(Got::NoNote(format!("This note has {length}, more than the {most} that are drawn as a note. It is shown as text.")));
+        return Ok(Got::NoNote(format!(
+            "This note has {length}, more than the {most} that are drawn as a note. It is shown as text."
+        )));
     }
     let bytes = read_part(&*file.source, Bytes::new(0), NOTE_BYTES_MAX)?;
     if let Some(encoding) = other_encoding(&bytes) {
@@ -256,9 +262,13 @@ fn draw_what(ui: &mut Ui, block: &Block, pictures: &mut Pictures) -> Option<Stri
         }
         What::Paragraph(pieces) => draw_pieces(ui, pieces, None),
         What::Code(code) => {
-            Frame::new().fill(t.colors.surface_raised).corner_radius(t.radius.s).inner_margin(t.space.s).show(ui, |ui| {
-                ui.add(Label::new(LayoutJob::single_section(code.clone(), mono(&t, t.colors.text))).wrap());
-            });
+            Frame::new()
+                .fill(t.colors.surface_raised)
+                .corner_radius(t.radius.s)
+                .inner_margin(t.space.s)
+                .show(ui, |ui| {
+                    ui.add(Label::new(LayoutJob::single_section(code.clone(), mono(&t, t.colors.text))).wrap());
+                });
             None
         }
         What::Table(rows) => draw_table(ui, rows),
@@ -307,7 +317,9 @@ fn draw_pieces(ui: &mut Ui, pieces: &[Piece], bold: Option<f32>) -> Option<Strin
                 ui.add(Label::new(job).wrap());
                 continue;
             };
-            let link = Tip::new("Link").text(format!("{}\nA click does not open it by itself.", words(address))).show(ui.link(job));
+            let link = Tip::new("Link")
+                .text(format!("{}\nA click does not open it by itself.", words(address)))
+                .show(ui.link(job));
             if link.clicked() {
                 clicked = Some(address.clone());
             }
@@ -320,7 +332,11 @@ fn format_of(ui: &Ui, piece: &Piece, bold: Option<f32>) -> TextFormat {
     let t = Tokens::of_ui(ui);
     let ink = if piece.link.is_some() { t.colors.accent } else { t.colors.text };
     let line = Stroke::new(t.stroke.thin, ink);
-    let mut format = if piece.style.is_code { mono(&t, ink) } else { t.type_scale.body.format(ink) };
+    let mut format = if piece.style.is_code {
+        mono(&t, ink)
+    } else {
+        t.type_scale.body.format(ink)
+    };
     if piece.style.is_code {
         format.background = t.colors.surface_raised;
     } else if bold.is_some() || piece.style.is_strong {
@@ -341,12 +357,18 @@ impl Pictures {
     /// Draws the picture that the note names `address`, which is read once it is in view.
     fn draw(&mut self, ui: &mut Ui, address: &str, name: &str) {
         if is_elsewhere(address) {
-            hint(ui, format!("{name}: a picture outside the project, which is not loaded. Its address is {}", words(address)));
+            hint(
+                ui,
+                format!("{name}: a picture outside the project, which is not loaded. Its address is {}", words(address)),
+            );
             return;
         }
         let place = self.kept.iter().position(|kept| kept.address == address);
         if place.is_none() && self.kept.len() >= PICTURES_MAX {
-            hint(ui, format!("{name}: not shown, since {PICTURES_MAX} pictures are open. It shows once others are out of view."));
+            hint(
+                ui,
+                format!("{name}: not shown, since {PICTURES_MAX} pictures are open. It shows once others are out of view."),
+            );
             return;
         }
         let place = place.unwrap_or_else(|| {
@@ -417,7 +439,15 @@ mod tests {
 
     #[test]
     fn an_address_with_a_scheme_or_a_computer_leads_elsewhere() {
-        let elsewhere = ["https://a.example/b.png", "HTTP:x", "file:///a/b", "data:image/png,A", "//a/b.png", r"\\a\b", " ftp:a"];
+        let elsewhere = [
+            "https://a.example/b.png",
+            "HTTP:x",
+            "file:///a/b",
+            "data:image/png,A",
+            "//a/b.png",
+            r"\\a\b",
+            " ftp:a",
+        ];
         for address in elsewhere {
             assert!(is_elsewhere(address), "{address}");
         }

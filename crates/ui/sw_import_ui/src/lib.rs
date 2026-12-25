@@ -7,13 +7,7 @@ mod window;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_api as _;
-use sw_api_types as _;
-use sw_data as _;
 use sw_import_csv as _;
-use sw_panels as _;
 use sw_pcap as _;
-use ve_basics as _;
-use ve_theme as _;
-use ww_api as _;
 
 pub use window::{ImportSource, ImportWindow, ImportWish};

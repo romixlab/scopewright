@@ -175,7 +175,9 @@ impl<R: Read, S: TableSink> Import<R, S> {
     fn take(&mut self, cells: CellsOwned) -> Result<(), ImportError> {
         let len = rows(usize::try_from(cells.rows.get()).unwrap_or(usize::MAX));
         let values = values_of(cells, &self.kinds, self.progress.rows, self.sent)?;
-        let needs = values.iter().fold(Bytes::new(0), |all: Bytes<u64>, values| all.saturating_add(size_of_values(values)));
+        let needs = values
+            .iter()
+            .fold(Bytes::new(0), |all: Bytes<u64>, values| all.saturating_add(size_of_values(values)));
         if let Some(room) = self.sink.room()?.filter(|room| *room < needs) {
             return Err(SinkError::Full { needs, room }.into());
         }

@@ -335,7 +335,11 @@ impl ImportWindow {
     /// How the text is read, its columns and its first rows.
     fn table_ui(&mut self, ui: &mut Ui) {
         if let Some(why) = &self.failed {
-            notice(ui, Tone::Crit, format!("The text can't be read as a table: {why}. \"Keep as it is\" takes it in as a file."));
+            notice(
+                ui,
+                Tone::Crit,
+                format!("The text can't be read as a table: {why}. \"Keep as it is\" takes it in as a file."),
+            );
         }
         let is_reading = self.waiting.is_some() || self.due.is_some();
         let Some(read) = &mut self.read else {

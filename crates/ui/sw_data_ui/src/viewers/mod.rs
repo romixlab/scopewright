@@ -78,7 +78,15 @@ impl FileView {
             Kind::Text => Shown::Text(TextView::new(reader.clone(), file.clone())),
             Kind::Unknown => Shown::Unknown,
         };
-        Self { reader, file, shown, bytes: None, wants_bytes: false, instead: None, link: None }
+        Self {
+            reader,
+            file,
+            shown,
+            bytes: None,
+            wants_bytes: false,
+            instead: None,
+            link: None,
+        }
     }
 
     /// The address of the link in a note that was clicked since the last call. The viewer opens nothing: whoever

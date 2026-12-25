@@ -280,7 +280,11 @@ impl Read {
     /// Which column says when each row was taken, and why.
     pub fn times_text(&self) -> Option<String> {
         let times = self.times.as_ref()?;
-        Some(format!("Column {} says when: {}.", u64::from(times.column.get()).saturating_add(1), sw_panels::shown(times.why.as_str())))
+        Some(format!(
+            "Column {} says when: {}.",
+            u64::from(times.column.get()).saturating_add(1),
+            sw_panels::shown(times.why.as_str())
+        ))
     }
 
     /// The choices of the whole text, without a column.
@@ -313,7 +317,10 @@ impl Read {
 
     /// What else `part` may be, while its guess is open and nobody chose.
     pub fn open(&self, part: Part) -> Option<String> {
-        let guess = self.guesses.get(&part).filter(|guess| guess.sure == GuessSure::Open && !self.corrected.contains(&part))?;
+        let guess = self
+            .guesses
+            .get(&part)
+            .filter(|guess| guess.sure == GuessSure::Open && !self.corrected.contains(&part))?;
         let why = &guess.why;
         Some(guess.other.as_ref().map_or_else(|| format!("{why}."), |other| format!("{why}. Or: {other}.")))
     }

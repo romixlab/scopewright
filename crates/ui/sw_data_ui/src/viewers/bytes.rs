@@ -104,7 +104,10 @@ impl BytesView {
         let digits = offset_digits(self.file.size);
         head(ui, digits);
         let mut missing = None;
-        let rows = Rows { name: &self.name, total: Count::new(self.file.size.get().div_ceil(ROW_BYTES.get())) };
+        let rows = Rows {
+            name: &self.name,
+            total: Count::new(self.file.size.get().div_ceil(ROW_BYTES.get())),
+        };
         let (pages, size) = (&self.pages, self.file.size);
         self.strip.ui(ui, &rows, |ui, row| {
             let from = Bytes::new(row.get().saturating_mul(ROW_BYTES.get()));
@@ -205,7 +208,13 @@ fn hex(bytes: &[u8]) -> String {
 fn letters(bytes: &[u8]) -> String {
     bytes
         .iter()
-        .map(|byte| if byte.is_ascii_graphic() || *byte == b' ' { char::from(*byte) } else { '.' })
+        .map(|byte| {
+            if byte.is_ascii_graphic() || *byte == b' ' {
+                char::from(*byte)
+            } else {
+                '.'
+            }
+        })
         .collect()
 }
 

@@ -78,7 +78,10 @@ fn shown(
 fn row_out(row: PreviewRow) -> PreviewRowOwned {
     let cells = row.cells.into_iter().take(PREVIEW_COLUMNS_MAX);
     let cells = cells.map(|cell| PreviewCellOwned { text: cut(&cell.text), is_refused: cell.refused });
-    PreviewRowOwned { line: line_out(row.line), cells: MaxLen::new_unchecked(cells.collect()) }
+    PreviewRowOwned {
+        line: line_out(row.line),
+        cells: MaxLen::new_unchecked(cells.collect()),
+    }
 }
 
 fn why_out(of: GuessOf, reason: &Reason) -> GuessWhyOwned {

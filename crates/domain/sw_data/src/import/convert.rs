@@ -2,15 +2,13 @@
 //!
 //! The contract counts lines from 0 and the reader from 1, as an editor does. Only [line_in] and [line_out] cross that.
 
-use super::message::{
-    CHOICES_WHY_MAX, CellsOwned, FailureOwned, OutcomeOwned, REFUSED_TEXT_MAX, RefusedAtOwned, cut, rows,
-};
+use super::message::{CHOICES_WHY_MAX, CellsOwned, FailureOwned, OutcomeOwned, REFUSED_TEXT_MAX, RefusedAtOwned, cut, rows};
 use sw_data_api::{
     ColumnNameOwned, ColumnRoleOwned, CsvChoicesOwned, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvQuote, CsvSeparator,
 };
 use sw_import_csv::{
-    Block, CellCount, Cells, Choices, ColumnChoice, ColumnIndex, CsvError, DateForm, Decimal, Dialect, Encoding, Kind, Layout,
-    LineNumber, Quote, RefusedCell, Report, Role, RowCount, Separator,
+    Block, CellCount, Cells, Choices, ColumnChoice, ColumnIndex, CsvError, DateForm, Decimal, Dialect, Encoding, Kind, Layout, LineNumber,
+    Quote, RefusedCell, Report, Role, RowCount, Separator,
 };
 use ww_api::prelude::*;
 use ww_si::units::{Item, Line};
@@ -280,8 +278,7 @@ pub(crate) fn outcome_in(outcome: &OutcomeOwned, had: RowCount, choices: &Choice
     }
     let cells = CellCount::new(had.get().saturating_mul(rows(choices.columns.len()).get()));
     let count = |items: Count<Item, u64>| Some(CellCount::new(items.get())).filter(|count| *count <= cells);
-    let (Some(missing), Some(refused), Some(without_zone)) =
-        (count(outcome.missing), count(outcome.refused), count(outcome.without_zone))
+    let (Some(missing), Some(refused), Some(without_zone)) = (count(outcome.missing), count(outcome.refused), count(outcome.without_zone))
     else {
         return Err("it reports more cells than the table has".to_owned());
     };
@@ -291,7 +288,11 @@ pub(crate) fn outcome_in(outcome: &OutcomeOwned, had: RowCount, choices: &Choice
     let first_refused = outcome.first_refused.iter().map(|cell| {
         let is_column = choices.columns.len() as u64 > u64::from(cell.column.get());
         let line = line_in(cell.line).ok().filter(|_| is_column)?;
-        Some(RefusedCell { line, column: ColumnIndex::new(cell.column.get()), text: cell.text.as_str().to_owned() })
+        Some(RefusedCell {
+            line,
+            column: ColumnIndex::new(cell.column.get()),
+            text: cell.text.as_str().to_owned(),
+        })
     });
     let first_refused = first_refused.collect::<Option<Vec<_>>>().ok_or("it reports a cell where none can be")?;
     let first_not_text = outcome.first_not_text.map(line_in).transpose().map_err(|error| error.to_string())?;
@@ -313,9 +314,7 @@ pub(crate) fn failure_out(error: &CsvError) -> FailureOwned {
     match error {
         CsvError::Empty => FailureOwned::Empty,
         CsvError::SampleShort => FailureOwned::SampleShort,
-        CsvError::NotText { line, encoding } => {
-            FailureOwned::NotText { line: line_out(*line), encoding: encoding_out(*encoding) }
-        }
+        CsvError::NotText { line, encoding } => FailureOwned::NotText { line: line_out(*line), encoding: encoding_out(*encoding) },
         CsvError::LineTooLong { line } => FailureOwned::LineTooLong { line: line_out(*line) },
         CsvError::TooManyColumns { line } => FailureOwned::TooManyColumns { line: line_out(*line) },
         CsvError::OpenQuote { line } => FailureOwned::OpenQuote { line: line_out(*line) },
@@ -333,9 +332,7 @@ pub(crate) fn failure_in(failure: FailureOwned) -> Result<CsvError, CsvError> {
     Ok(match failure {
         FailureOwned::Empty => CsvError::Empty,
         FailureOwned::SampleShort => CsvError::SampleShort,
-        FailureOwned::NotText { line, encoding } => {
-            CsvError::NotText { line: line_in(line)?, encoding: encoding_in(encoding)? }
-        }
+        FailureOwned::NotText { line, encoding } => CsvError::NotText { line: line_in(line)?, encoding: encoding_in(encoding)? },
         FailureOwned::LineTooLong { line } => CsvError::LineTooLong { line: line_in(line)? },
         FailureOwned::TooManyColumns { line } => CsvError::TooManyColumns { line: line_in(line)? },
         FailureOwned::OpenQuote { line } => CsvError::OpenQuote { line: line_in(line)? },

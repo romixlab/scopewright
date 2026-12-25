@@ -237,7 +237,11 @@ fn roles(ui: &mut Ui, read: &Read, (at, now): (usize, Role)) -> Option<Role> {
             let role = Role::ErrorOf(Some(*of));
             let label = role_text(read, role);
             let option = ui.selectable_label(role == now, label.as_str());
-            if Tip::new(label).text("It says how far that column may be off, plus and minus").show(option).clicked() {
+            if Tip::new(label)
+                .text("It says how far that column may be off, plus and minus")
+                .show(option)
+                .clicked()
+            {
                 picked = Some(role);
             }
         }

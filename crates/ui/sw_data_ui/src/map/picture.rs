@@ -96,7 +96,11 @@ fn cells_of_pixels(edges: &[f64], length: f64, pixels: usize) -> Vec<Range<usize
     let mut cells: Vec<_> = (0..pixels)
         .map(|pixel| {
             let after = edges.partition_point(|edge| *edge <= (pixel as f64 + 0.5) * each);
-            if after == 0 || after >= edges.len() { 0..0 } else { after - 1..after }
+            if after == 0 || after >= edges.len() {
+                0..0
+            } else {
+                after - 1..after
+            }
         })
         .collect();
     for (cell, ends) in edges.windows(2).enumerate() {

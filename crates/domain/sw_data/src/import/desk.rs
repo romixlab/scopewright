@@ -114,12 +114,10 @@ impl Desk {
             RequestOwned::Preview { contract, .. } | RequestOwned::Start { contract, .. } if contract != VERSION => {
                 self.refuse(&format!("it is of version {VERSION}, and the app of version {contract}"));
             }
-            RequestOwned::Preview { bytes, is_whole, choices, .. } => {
-                match look(Sample { bytes: &bytes, whole: is_whole }, choices) {
-                    Ok(preview) => self.said.push_back(AnswerOwned::Previewed { preview }),
-                    Err(error) => self.fail(&error),
-                }
-            }
+            RequestOwned::Preview { bytes, is_whole, choices, .. } => match look(Sample { bytes: &bytes, whole: is_whole }, choices) {
+                Ok(preview) => self.said.push_back(AnswerOwned::Previewed { preview }),
+                Err(error) => self.fail(&error),
+            },
             RequestOwned::Start { choices, .. } => match Reading::new(&choices) {
                 Ok(reading) => {
                     self.reading = Some(Box::new(reading));

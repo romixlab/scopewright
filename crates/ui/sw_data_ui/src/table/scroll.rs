@@ -99,10 +99,7 @@ impl Scroll {
             return;
         }
         let style = ui.spacing().scroll;
-        let track = Rect::from_x_y_ranges(
-            rect.left() + style.bar_inner_margin..=rect.right() - style.bar_outer_margin,
-            rect.y_range(),
-        );
+        let track = Rect::from_x_y_ranges(rect.left() + style.bar_inner_margin..=rect.right() - style.bar_outer_margin, rect.y_range());
         let share = self.fits.get() as f64 / self.count.get().max(1) as f64;
         let thumb_points = (f64::from(track.height()) * share) as f32;
         let thumb_points = thumb_points.max(style.handle_min_length).min(track.height());

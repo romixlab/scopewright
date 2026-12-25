@@ -62,7 +62,11 @@ fn pick<T: Copy + PartialEq>(
         let choice = Segmented::new(&mut value).id_salt(("sw_import_ui.text", name));
         let choice = items.iter().fold(choice, |choice, (value, label, means, off)| {
             // the reason stands at what was guessed too, where the pointer is when a person doubts it
-            let tip = if *value == now { format!("{means}\n{about}") } else { (*means).to_owned() };
+            let tip = if *value == now {
+                format!("{means}\n{about}")
+            } else {
+                (*means).to_owned()
+            };
             choice.item_if(*value, *label, tip, *off)
         });
         choice.show(ui);
@@ -90,7 +94,12 @@ fn open(ui: &mut Ui, read: &mut Read, (part, name): (Part, &str)) {
 fn encoding(ui: &mut Ui, read: &mut Read) -> bool {
     let items = [
         (CsvEncoding::Utf8, "UTF-8", "What most programs write", None),
-        (CsvEncoding::Utf16Le, "UTF-16 LE", "Two bytes a character, the low one first: \"Unicode text\" of a spreadsheet", None),
+        (
+            CsvEncoding::Utf16Le,
+            "UTF-16 LE",
+            "Two bytes a character, the low one first: \"Unicode text\" of a spreadsheet",
+            None,
+        ),
         (CsvEncoding::Utf16Be, "UTF-16 BE", "Two bytes a character, the high one first", None),
         (CsvEncoding::Windows1252, "Windows-1252", "What older programs in western Europe write", None),
     ];
@@ -159,7 +168,10 @@ const GROUPS: [(&str, &str, &str); 4] = [
 fn grouping(ui: &mut Ui, read: &mut Read) -> bool {
     let now = match read.text.grouping.as_ref().map(|grouping| grouping.as_str()) {
         None => Grouping::Nothing,
-        Some(by) => GROUPS.iter().find(|(group, ..)| *group == by).map_or(Grouping::Other, |(group, ..)| Grouping::By(*group)),
+        Some(by) => GROUPS
+            .iter()
+            .find(|(group, ..)| *group == by)
+            .map_or(Grouping::Other, |(group, ..)| Grouping::By(*group)),
     };
     let sign = match read.text.decimal {
         CsvDecimal::Point => ".",
@@ -180,7 +192,9 @@ fn grouping(ui: &mut Ui, read: &mut Read) -> bool {
     PropertyRow::new(row.1).tooltip(about).inline().show(ui, |ui| {
         let choice = Segmented::new(&mut value).id_salt("sw_import_ui.grouping");
         let items = items.into_iter();
-        items.fold(choice, |choice, (value, label, means, off)| choice.item_if(value, label, means, off)).show(ui);
+        items
+            .fold(choice, |choice, (value, label, means, off)| choice.item_if(value, label, means, off))
+            .show(ui);
     });
     if value == now {
         return false;
@@ -244,7 +258,10 @@ fn line_field(ui: &mut Ui, read: &mut Read, (label, about): (&str, &str), (now, 
 }
 
 fn head(ui: &mut Ui, read: &mut Read) -> bool {
-    let about = read.about(Part::Head, "The line with the names of the columns, 1 the first of the text. Empty for a text without names.");
+    let about = read.about(
+        Part::Head,
+        "The line with the names of the columns, 1 the first of the text. Empty for a text without names.",
+    );
     let now = read.text.head;
     let row = PropertyRow::new("Line with the names").tooltip(about.clone()).inline();
     let typed = row.show(ui, |ui| line_field(ui, read, ("Head line", about.as_str()), (now, true))).inner;
@@ -279,7 +296,10 @@ fn first(ui: &mut Ui, read: &mut Read) -> bool {
 }
 
 fn units(ui: &mut Ui, read: &mut Read) -> bool {
-    let about = read.about(Part::Units, "The line that holds units alone, 1 the first of the text. Empty for a text without one.");
+    let about = read.about(
+        Part::Units,
+        "The line that holds units alone, 1 the first of the text. Empty for a text without one.",
+    );
     let now = read.text.units;
     let row = PropertyRow::new("Line with the units").tooltip(about.clone()).inline();
     let typed = row.show(ui, |ui| line_field(ui, read, ("Units line", about.as_str()), (now, true))).inner;

@@ -22,9 +22,7 @@ mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
-pub use data::{
-    DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far,
-};
+pub use data::{DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file};

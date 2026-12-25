@@ -91,7 +91,12 @@ impl Read {
         let size = Size { width: width as f64, height: height as f64 };
         let data = MapData::read(grid, &spec, size)?;
         let laid = Map::placed(&data, &spec, size)?;
-        let all = MapSpec { across_range: None, up_range: None, range: laid.range, ..spec.clone() };
+        let all = MapSpec {
+            across_range: None,
+            up_range: None,
+            range: laid.range,
+            ..spec.clone()
+        };
         let all = Map::placed(&data, &all, size)?;
         let whole = (all.across.values.range, all.up.values.range);
         let merged = laid.across.cells.iter().chain(&laid.up.cells).any(|cell| cell.count() > 1);
@@ -310,21 +315,18 @@ impl MapView {
     }
 
     /// Draws the picture with its axes, the cut and the scale of colours.
-    fn picture(
-        &mut self,
-        ui: &Ui,
-        spec: &MapSpec,
-        now: &Map,
-        (parts, pen, t): (&Parts, &Pen, &Tokens),
-        pixels: [usize; 2],
-    ) -> Response {
+    fn picture(&mut self, ui: &Ui, spec: &MapSpec, now: &Map, (parts, pen, t): (&Parts, &Pen, &Tokens), pixels: [usize; 2]) -> Response {
         let response = ui.interact(parts.area, ui.id().with("map"), Sense::click_and_drag());
         let name = words::quantity(&*self.grid.source, spec.shown);
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, format!("Map of {name}")));
         let Some(read) = &self.read else {
             return response;
         };
-        let theme = if ui.visuals().dark_mode { ColourMap::Magma } else { ColourMap::RedPurple };
+        let theme = if ui.visuals().dark_mode {
+            ColourMap::Magma
+        } else {
+            ColourMap::RedPurple
+        };
         let colours = self.choices.colours.unwrap_or(theme);
         let look = Look { range: now.range, colours, block: now.block, pixels };
         let texture = self.picture.show(ui.ctx(), &read.laid, look);
@@ -357,7 +359,10 @@ impl MapView {
         }
         ui.add(Label::new(cells).truncate());
         let pointed = response.hover_pos().and_then(|pos| {
-            let place = Place { x: f64::from(pos.x - area.left()), y: f64::from(pos.y - area.top()) };
+            let place = Place {
+                x: f64::from(pos.x - area.left()),
+                y: f64::from(pos.y - area.top()),
+            };
             let read = self.read.as_ref()?;
             Some(words::cell(now, &now.at(place)?, (&read.spec.across, &read.spec.up)))
         });

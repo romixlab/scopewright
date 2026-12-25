@@ -4,15 +4,8 @@
 //! or of a file on disk.
 
 // The edges of the crate map; each `as _` goes once code names the crate.
-use eventfull_dataset as _;
 use sw_api_types as _;
-use sw_data_api as _;
-use sw_import_csv as _;
-use sw_link as _;
-use sw_process as _;
-use ww_api as _;
 use ww_self as _;
-use ww_si as _;
 
 pub mod boxes;
 pub mod derive;

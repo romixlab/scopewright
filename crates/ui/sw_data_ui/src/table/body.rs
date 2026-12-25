@@ -75,12 +75,20 @@ impl Cells<'_> {
         let outside = self.checked.why_outside(row);
         let number = row.get();
         // The word keeps its room in every row, so that the numbers stand under each other.
-        let shown = if outside.is_some() { format!("{OUTSIDE} {number}") } else { number.to_string() };
+        let shown = if outside.is_some() {
+            format!("{OUTSIDE} {number}")
+        } else {
+            number.to_string()
+        };
         let picked = if is_picked { ", picked" } else { "" };
         let word = if outside.is_some() { format!(", {OUTSIDE}") } else { String::new() };
         let name = format!("row {number}{picked}{word}");
         cells.cell(ROW, |ui| {
-            let ink = if outside.is_some() { ui.visuals().warn_fg_color } else { ui.visuals().weak_text_color() };
+            let ink = if outside.is_some() {
+                ui.visuals().warn_fg_color
+            } else {
+                ui.visuals().weak_text_color()
+            };
             let text = RichText::new(shown).monospace().color(ink);
             let text = if is_picked { text.strong() } else { text };
             let label = ui.add(Label::new(text));

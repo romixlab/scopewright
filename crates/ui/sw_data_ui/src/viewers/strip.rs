@@ -53,7 +53,11 @@ pub(super) fn asked_step(ui: &Ui, area: &Response) -> Option<Step> {
     if is_under_pointer && ui.input(|input| input.pointer.primary_pressed()) {
         area.request_focus();
     }
-    let keeps = EventFilter { horizontal_arrows: true, vertical_arrows: true, ..EventFilter::default() };
+    let keeps = EventFilter {
+        horizontal_arrows: true,
+        vertical_arrows: true,
+        ..EventFilter::default()
+    };
     ui.memory_mut(|memory| memory.set_focus_lock_filter(area.id, keeps));
     let is_nobodys = ui.memory(|memory| memory.focused().is_none());
     if !area.has_focus() && !(is_under_pointer && is_nobodys) {
@@ -141,7 +145,10 @@ impl Strip {
         let room = ui.available_rect_before_wrap();
         let area = key_area(ui, room, rows.name);
         let in_view = ((room.height() / height).floor().max(1.0) as u64).min(ROWS_SHOWN_MAX.get());
-        let fit = Fit { rows: Count::new(in_view), last_top: Index::new(rows.total.get().saturating_sub(in_view)) };
+        let fit = Fit {
+            rows: Count::new(in_view),
+            last_top: Index::new(rows.total.get().saturating_sub(in_view)),
+        };
         self.top = self.top.min(fit.last_top);
         let beyond = asked_step(ui, &area).and_then(|step| self.go(step, fit));
         self.wheel(ui, room, (height, fit));
@@ -193,7 +200,11 @@ impl Strip {
         self.rest_points -= moved * height;
         let by = moved.abs() as u64;
         let top = self.top.get();
-        let to = if moved < 0.0 { top.saturating_sub(by) } else { top.saturating_add(by) };
+        let to = if moved < 0.0 {
+            top.saturating_sub(by)
+        } else {
+            top.saturating_add(by)
+        };
         self.top = Index::new(to.min(fit.last_top.get()));
     }
 

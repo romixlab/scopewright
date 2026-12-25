@@ -26,7 +26,11 @@ struct Shelf {
 
 impl Shelf {
     fn sink(&self) -> Keeps {
-        Keeps { shelf: self.clone(), columns: Columns::default(), cells: Vec::new() }
+        Keeps {
+            shelf: self.clone(),
+            columns: Columns::default(),
+            cells: Vec::new(),
+        }
     }
 
     fn listed(&self) -> Vec<HeldTable> {
@@ -268,7 +272,11 @@ fn a_stop_in_the_middle_lists_nothing() {
     let choices = guessed(&format!("{LINES_HEAD}000000000,00.50\n000000001,01.50\n"));
     let import = serving().start(source, len, choices, shelf.sink()).expect("it starts");
     let stop = |progress: sw_data::import::Progress| {
-        if progress.rows.get() > 0 { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        if progress.rows.get() > 0 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
     };
     let error = import.run(stop).expect_err("it was stopped");
     assert!(matches!(error, ImportError::Cancelled), "{error:?}");
@@ -279,7 +287,9 @@ fn a_stop_in_the_middle_lists_nothing() {
 #[test]
 fn an_import_dropped_between_two_steps_lists_nothing() {
     let shelf = Shelf::default();
-    let mut import = Importer::in_place().start(Cursor::new(TEXT), len_of(TEXT), guessed(TEXT), shelf.sink()).expect("it starts");
+    let mut import = Importer::in_place()
+        .start(Cursor::new(TEXT), len_of(TEXT), guessed(TEXT), shelf.sink())
+        .expect("it starts");
     while shelf.blocks() == 0 {
         match import.step().expect("a good file") {
             Step::Goes(next) => import = next,
@@ -343,7 +353,12 @@ fn lines_count_from_0_in_the_contract() {
 fn a_guess_gives_its_reasons_and_given_choices_come_back_as_they_are() {
     let preview = serving().preview(TEXT.as_bytes(), true, None).expect("a table");
     let of: Vec<_> = preview.guesses.iter().map(|guess| guess.of).collect();
-    for asked in [GuessOf::Separator, GuessOf::Head, GuessOf::Kind(Index::new(1)), GuessOf::Role(Index::new(1))] {
+    for asked in [
+        GuessOf::Separator,
+        GuessOf::Head,
+        GuessOf::Kind(Index::new(1)),
+        GuessOf::Role(Index::new(1)),
+    ] {
         assert!(of.contains(&asked), "no reason for {asked:?}");
     }
     assert!(preview.guesses.iter().all(|guess| !guess.why.is_empty()), "an empty reason: {:?}", preview.guesses);
@@ -380,7 +395,11 @@ fn a_column_of_dates_is_the_column_of_times() {
     assert_eq!(times.column, Index::new(1));
     assert_eq!(times.first.map(|at| at.raw()), Some(1_798_207_200_000_000_000));
     let choices = CsvChoicesOwned { utc_offset: Minutes::new(60), ..preview.choices };
-    let ahead = serving().preview(text.as_bytes(), true, Some(choices)).expect("a table").times.expect("the same column");
+    let ahead = serving()
+        .preview(text.as_bytes(), true, Some(choices))
+        .expect("a table")
+        .times
+        .expect("the same column");
     assert_eq!(ahead.first.map(|at| at.raw()), Some(1_798_203_600_000_000_000), "an hour ahead of UTC");
 }
 
@@ -426,7 +445,10 @@ fn choices_the_reader_cannot_hold_are_refused_in_words() {
     for (choices, why) in cases {
         let error = take(&Importer::in_place(), TEXT, choices.clone()).expect_err("no table").to_string();
         assert!(error.contains(why), "{error}");
-        let error = Importer::in_place().preview(TEXT.as_bytes(), true, Some(choices)).expect_err("no preview").to_string();
+        let error = Importer::in_place()
+            .preview(TEXT.as_bytes(), true, Some(choices))
+            .expect_err("no preview")
+            .to_string();
         assert!(error.contains(why), "{error}");
     }
 }
@@ -597,11 +619,17 @@ fn a_silent_process_hangs_and_can_be_stopped_before() {
     let silent = liar(|_| Vec::new());
     let error = fails(&silent.clone().patience(Millis::new(40)));
     assert!(matches!(error, ImportError::Hangs { .. }), "{error:?}");
-    let import = silent.start(Cursor::new(TEXT), len_of(TEXT), guessed(TEXT), Shelf::default().sink()).expect("it starts");
+    let import = silent
+        .start(Cursor::new(TEXT), len_of(TEXT), guessed(TEXT), Shelf::default().sink())
+        .expect("it starts");
     let mut asked = 0;
     let stop = |_| {
         asked += 1;
-        if asked > 2 { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        if asked > 2 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
     };
     let error = import.run(stop).expect_err("it was stopped");
     assert!(matches!(error, ImportError::Cancelled), "{error:?}");

@@ -245,7 +245,12 @@ impl Making {
 
     /// Adds `text`, safe to show, to the last piece where that is written the same way.
     fn piece(&mut self, text: String, is_code: bool) {
-        let style = Style { is_emphasis: self.emphasis > 0, is_strong: self.strong > 0, is_struck: self.struck > 0, is_code };
+        let style = Style {
+            is_emphasis: self.emphasis > 0,
+            is_strong: self.strong > 0,
+            is_struck: self.struck > 0,
+            is_code,
+        };
         match self.pieces.last_mut() {
             Some(last) if last.style == style && last.link == self.link => last.text.push_str(&text),
             _ => {
@@ -346,14 +351,18 @@ mod tests {
     fn html_is_text() {
         let made = blocks("<script>alert(1)</script>\n\nand <b>bold</b>\n");
         assert_eq!(made[0].what, What::Code("<script>alert(1)</script>".to_owned()));
-        let What::Paragraph(pieces) = &made[1].what else { panic!("a paragraph: {made:?}") };
+        let What::Paragraph(pieces) = &made[1].what else {
+            panic!("a paragraph: {made:?}")
+        };
         assert_eq!(text_of(pieces), "and <b>bold</b>");
     }
 
     #[test]
     fn styles_links_and_pictures_are_told_apart() {
         let made = blocks("a *b* **c** ~~d~~ `e` [f](g.md) ![h](i.png) [](https://j.example)");
-        let What::Paragraph(pieces) = &made[0].what else { panic!("a paragraph: {made:?}") };
+        let What::Paragraph(pieces) = &made[0].what else {
+            panic!("a paragraph: {made:?}")
+        };
         let style = |text: &str| pieces.iter().find(|piece| piece.text == text).expect(text).style;
         assert!(style("b").is_emphasis);
         assert!(style("c").is_strong);
@@ -361,14 +370,18 @@ mod tests {
         assert!(style("e").is_code);
         assert_eq!(pieces.iter().find(|piece| piece.text == "f").expect("f").link.as_deref(), Some("g.md"));
         assert_eq!(made[1].what, What::Picture { address: "i.png".to_owned(), name: "h".to_owned() });
-        let What::Paragraph(rest) = &made[2].what else { panic!("a paragraph: {made:?}") };
+        let What::Paragraph(rest) = &made[2].what else {
+            panic!("a paragraph: {made:?}")
+        };
         assert!(text_of(rest).contains("https://j.example"), "a link without words shows its address");
     }
 
     #[test]
     fn a_table_has_its_head_first() {
         let made = blocks("| a | b |\n|---|---|\n| 1 | 2 |\n");
-        let What::Table(rows) = &made[0].what else { panic!("a table: {made:?}") };
+        let What::Table(rows) = &made[0].what else {
+            panic!("a table: {made:?}")
+        };
         let rows: Vec<Vec<String>> = rows.iter().map(|row| row.iter().map(|cell| text_of(cell)).collect()).collect();
         assert_eq!(rows, [["a", "b"], ["1", "2"]]);
     }
@@ -376,7 +389,9 @@ mod tests {
     #[test]
     fn direction_characters_are_written_out() {
         let made = blocks("a\u{202e}b\n\n```\nc\u{202e}\td\n```\n");
-        let What::Paragraph(pieces) = &made[0].what else { panic!("a paragraph: {made:?}") };
+        let What::Paragraph(pieces) = &made[0].what else {
+            panic!("a paragraph: {made:?}")
+        };
         assert_eq!(text_of(pieces), r"a\u{202e}b");
         assert_eq!(made[1].what, What::Code(r"c\u{202e}    d".to_owned()));
     }

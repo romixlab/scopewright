@@ -251,7 +251,11 @@ fn the_axes_are_chosen_by_a_menu() {
     point(&mut h, head);
     h.get_by_label("9 V at column 1, temperature 85 °C");
     choose(&mut h, "Across", "temperature");
-    assert_eq!((spec(&h).across.as_str(), spec(&h).up.as_str()), ("temperature", "column"), "the two changed places");
+    assert_eq!(
+        (spec(&h).across.as_str(), spec(&h).up.as_str()),
+        ("temperature", "column"),
+        "the two changed places"
+    );
 }
 
 #[test]
@@ -328,14 +332,18 @@ fn a_click_cuts_through_the_map_and_plots_the_cut_beneath() {
     h.run_steps(SETTLED);
     let title = h.get_by_label("Cut along load current at input voltage 12 V");
     assert!(title.rect().top() >= area(&h).bottom());
-    let [[from, to]] = lines(&h)[..] else { panic!("one line in the map") };
+    let [[from, to]] = lines(&h)[..] else {
+        panic!("one line in the map")
+    };
     assert_eq!(from.y, to.y);
     let share = (area(&h).bottom() - from.y) / area(&h).height();
     assert!((share - 4.5 / 13.0).abs() < 0.01, "at 12 V: {share}");
 
     choose(&mut h, "Cut along", "input voltage");
     h.get_by_label("Cut along input voltage at load current 0.05 A");
-    let [[from, to]] = lines(&h)[..] else { panic!("one line in the map") };
+    let [[from, to]] = lines(&h)[..] else {
+        panic!("one line in the map")
+    };
     assert_eq!(from.x, to.x);
     h.get_by_label("Close cut").click();
     h.run_steps(SETTLED);

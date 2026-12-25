@@ -277,7 +277,9 @@ mod tests {
 
     #[test]
     fn without_outliers_leaves_out_both_ends() {
-        let ColourFit::Quantiles { low, high } = without_outliers() else { panic!("two shares") };
+        let ColourFit::Quantiles { low, high } = without_outliers() else {
+            panic!("two shares")
+        };
         assert_eq!((low.get(), high.get()), (0.02, 0.98));
     }
 }

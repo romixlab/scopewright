@@ -123,12 +123,7 @@ impl Importer {
     /// # Errors
     ///
     /// [ImportError::Csv] for a text or choices that do not read, else what went wrong with the process.
-    pub fn preview(
-        &self,
-        bytes: &[u8],
-        is_whole: bool,
-        choices: Option<CsvChoicesOwned>,
-    ) -> Result<ImportPreviewOwned, ImportError> {
+    pub fn preview(&self, bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, ImportError> {
         let looked_at = bytes.get(..SAMPLE_BYTES_MAX).unwrap_or(bytes);
         let mut talk = self.talk()?;
         talk.ask(RequestOwned::Preview {

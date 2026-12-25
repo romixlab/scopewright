@@ -4,8 +4,8 @@ use crate::Commands;
 use std::sync::Arc;
 use sw_api_types::SessionId;
 use sw_session_host::lock::locked;
-use sw_settings::{DataAsk, Settings};
 use sw_settings::project_keys::Base;
+use sw_settings::{DataAsk, Settings};
 
 impl Commands {
     /// Takes `base` as the app's settings, at the start and after each change; a project's lie on top of them in its own

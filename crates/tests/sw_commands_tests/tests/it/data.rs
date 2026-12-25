@@ -70,7 +70,9 @@ async fn no_agent_opens_a_file_outside_the_app() {
 /// Has agents ask before `acts`, and write anywhere while `write_anywhere`.
 fn use_asks(bench: &Bench, acts: &[DataAsk], write_anywhere: bool) {
     let data_asks = DataAsks::from(acts.to_vec());
-    bench.commands.use_agents_settings(AgentsSettings { write_anywhere, data_asks, ..AgentsSettings::default() });
+    bench
+        .commands
+        .use_agents_settings(AgentsSettings { write_anywhere, data_asks, ..AgentsSettings::default() });
 }
 
 fn in_project(at: &str) -> DataRefOwned {
@@ -191,7 +193,11 @@ async fn an_agent_is_asked_nothing_about_data_by_default() {
 #[tokio::test(start_paused = true)]
 async fn each_act_the_person_listed_asks_them_first() {
     for (act, asking, going) in [
-        (DataAsk::Remove, vec![(Does::Removes, "data.remove")], vec![Does::TakesOut("gain.csv"), Does::ReadsAFile]),
+        (
+            DataAsk::Remove,
+            vec![(Does::Removes, "data.remove")],
+            vec![Does::TakesOut("gain.csv"), Does::ReadsAFile],
+        ),
         (
             DataAsk::TakeOut,
             vec![(Does::TakesOut("gain.csv"), "data.take_out"), (Does::KeepsOnPc, "data.keep_on_pc")],
@@ -218,7 +224,12 @@ async fn each_act_the_person_listed_asks_them_first() {
 async fn a_person_is_asked_nothing_about_their_own_data() {
     let bench = Bench::on_files();
     use_asks(&bench, &[DataAsk::Remove, DataAsk::TakeOut, DataAsk::ReadFile], false);
-    for call in [Does::TakesOut("/lab/gain.csv"), Does::Removes, Does::ReadsAFile, Does::Attaches("/lab")] {
+    for call in [
+        Does::TakesOut("/lab/gain.csv"),
+        Does::Removes,
+        Does::ReadsAFile,
+        Does::Attaches("/lab"),
+    ] {
         assert_eq!(call.by(&bench.served, &Bench::person()).await, Went::ToTheCommand, "{call:?}");
     }
 }

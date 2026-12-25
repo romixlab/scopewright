@@ -83,7 +83,11 @@ pub(crate) fn values_of(cells: CellsOwned, kinds: &[Kind], had: RowCount, sent: 
     }
     let mut numbers = cells.numbers.into_inner().into_iter();
     let mut dates = cells.dates.into_inner().into_iter();
-    let mut texts = cells.texts.into_inner().into_iter().map(|text| Some(text.into_inner()).filter(|text| !text.is_empty()));
+    let mut texts = cells
+        .texts
+        .into_inner()
+        .into_iter()
+        .map(|text| Some(text.into_inner()).filter(|text| !text.is_empty()));
     let values = kinds.iter().map(|kind| match kind {
         Kind::Number => Values::Numbers(numbers.by_ref().take(len).collect()),
         Kind::Date(_) => Values::Dates(dates.by_ref().take(len).collect()),
@@ -100,7 +104,11 @@ pub(crate) fn values_of(cells: CellsOwned, kinds: &[Kind], had: RowCount, sent: 
 pub(crate) fn check_preview(preview: &ImportPreviewOwned, given: Option<&CsvChoicesOwned>) -> Result<(), ImportError> {
     let choices = &preview.choices;
     let is_asked = given.is_none_or(|given| {
-        let columns = if given.columns.is_empty() { &given.columns } else { &choices.columns };
+        let columns = if given.columns.is_empty() {
+            &given.columns
+        } else {
+            &choices.columns
+        };
         CsvChoicesOwned { columns: columns.clone(), ..choices.clone() } == *given
     });
     if !is_asked {
@@ -121,5 +129,9 @@ pub(crate) fn check_preview(preview: &ImportPreviewOwned, given: Option<&CsvChoi
         && u64::from(preview.left_out.get()) == (columns - shown) as u64
         && preview.guesses.iter().all(|guess| is_known(guess.of))
         && preview.times.as_ref().is_none_or(|times| is_column(times.column));
-    if is_right { Ok(()) } else { Err(nonsense("its preview contradicts itself")) }
+    if is_right {
+        Ok(())
+    } else {
+        Err(nonsense("its preview contradicts itself"))
+    }
 }

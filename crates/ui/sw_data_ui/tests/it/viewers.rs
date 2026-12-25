@@ -34,7 +34,12 @@ struct Fake {
 
 impl Fake {
     fn new(content: Content) -> Self {
-        Self { content, beside: Vec::new(), reads: Mutex::default(), looked_up: Mutex::default() }
+        Self {
+            content,
+            beside: Vec::new(),
+            reads: Mutex::default(),
+            looked_up: Mutex::default(),
+        }
     }
 
     fn of(content: impl Into<Vec<u8>>) -> Self {
@@ -377,7 +382,9 @@ fn a_link_shows_its_address_opens_nothing_and_is_given_to_the_caller() {
 #[test]
 fn a_picture_of_a_note_comes_from_beside_it() {
     let picture = Fake::of(jpeg(64, 48)).open("my plot.jpg", "image/jpeg").0;
-    let (file, source) = Fake::of("![the plot](my%20plot.jpg)").beside("my plot.jpg", picture).open("note.md", "text/markdown");
+    let (file, source) = Fake::of("![the plot](my%20plot.jpg)")
+        .beside("my plot.jpg", picture)
+        .open("note.md", "text/markdown");
     let h = open(file);
     h.get_by_label("the plot");
     assert_eq!(source.looked_up(), ["my%20plot.jpg", "my plot.jpg"]);

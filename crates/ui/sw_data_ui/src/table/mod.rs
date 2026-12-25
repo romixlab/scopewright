@@ -169,7 +169,11 @@ impl RowsView {
             if count == RowCount::new(0) {
                 let place = UiBuilder::new().id_salt("no rows").max_rect(body.shrink(gap.x)).layout(layout);
                 let is_growing = state == TableState::Growing;
-                let text = if is_growing { "No row has come yet." } else { "This table has no rows." };
+                let text = if is_growing {
+                    "No row has come yet."
+                } else {
+                    "This table has no rows."
+                };
                 hint(&mut ui.new_child(place), text);
             }
         }

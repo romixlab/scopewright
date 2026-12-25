@@ -49,8 +49,18 @@ impl Part {
     pub(super) fn of(at: Index<Chunk, u64>, bytes: &[u8]) -> Self {
         let own_from = usize::from(at.get() > 0);
         let own_to = own_from + PART_BYTES.get() as usize;
-        let begun = if own_from == 0 { Some(0) } else { next_line(bytes, 0).filter(|start| *start < own_to) };
-        let mut part = Self { at, has_other_bytes: false, goes_on: begun.is_none(), text: String::new(), lines: Vec::new() };
+        let begun = if own_from == 0 {
+            Some(0)
+        } else {
+            next_line(bytes, 0).filter(|start| *start < own_to)
+        };
+        let mut part = Self {
+            at,
+            has_other_bytes: false,
+            goes_on: begun.is_none(),
+            text: String::new(),
+            lines: Vec::new(),
+        };
         let mut next = Some(begun.unwrap_or(own_from));
         while let Some(start) = next.filter(|start| *start < own_to.min(bytes.len())) {
             next = next_line(bytes, start);

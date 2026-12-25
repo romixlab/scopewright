@@ -107,7 +107,9 @@ mod killed {
         std::os::unix::fs::symlink(PROGRAM, &program).expect("a second name of the program");
         let preview = Importer::new(PathBuf::from(PROGRAM)).preview(b"a,b\n1,2\n1,2\n", true, None);
         let choices = preview.expect("a table").choices;
-        let import = Importer::new(program.clone()).start(Endless(0), Bytes::new(1 << 40), choices, Rows::default()).expect("it starts");
+        let import = Importer::new(program.clone())
+            .start(Endless(0), Bytes::new(1 << 40), choices, Rows::default())
+            .expect("it starts");
         let mut is_killed = false;
         let ended = import.run(|progress| {
             if progress.rows.get() > 0 && !is_killed {

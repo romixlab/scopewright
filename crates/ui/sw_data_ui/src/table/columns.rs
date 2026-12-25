@@ -49,7 +49,10 @@ impl Heads {
         let infos = std::iter::once((ROW, number)).chain(heads);
         Self {
             infos: infos.collect(),
-            config: TableViewConfig { use_heterogeneous_row_heights: false, ..TableViewConfig::default() },
+            config: TableViewConfig {
+                use_heterogeneous_row_heights: false,
+                ..TableViewConfig::default()
+            },
             hidden: BTreeSet::new(),
             asked: Vec::new(),
             dragged: BTreeMap::new(),
@@ -192,7 +195,11 @@ impl Dragging {
 
 /// The characters the column `uid` with the head `info` has room for; `rows` are those of the last row's number.
 pub(super) fn chars(uid: ColumnUid, info: &ColumnInfo, form: Form, (rows, has_limits): (usize, bool)) -> usize {
-    let cells = if uid == ROW { rows + if has_limits { 1 + OUTSIDE.len() } else { 0 } } else { form.chars() };
+    let cells = if uid == ROW {
+        rows + if has_limits { 1 + OUTSIDE.len() } else { 0 }
+    } else {
+        form.chars()
+    };
     cells.max(info.name.chars().count())
 }
 
