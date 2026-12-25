@@ -381,6 +381,9 @@ impl Window {
             }
             self.files.answer(clicked);
         }
+        if let Some(action) = &did.action {
+            self.agents.open_at(action);
+        }
         let offered = did.action.as_deref() == Some(sw_session_ui::SAVE_AS);
         if self.keeper.take_save_as() || offered {
             self.fire(sw_session_ui::SAVE_AS);

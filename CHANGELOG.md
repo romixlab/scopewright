@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
 - A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
 - Export any numeric series to CSV, Excel or tab-separated text, exactly (FILE-16).
 - Export a series as WAV, FLAC or NumPy's NPY, with its rate, scale and names (FILE-16).
@@ -51,6 +52,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
 - Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
 - The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
 - An export replaces only the files named for it; the export window names every file it writes (FILE-15).
@@ -71,6 +73,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
+- The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).
 - An agent can export several files, or over one that is there, in the projects folder (FILE-15).
 - A device view's calls with several arguments wrap at the view's edge instead of widening the view (DEV-5).
 - A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).

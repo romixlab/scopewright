@@ -3,7 +3,7 @@
 //!
 //! Every action is a command of the actors area, sent through the gate as the person at the window, the same way
 //! an agent's calls go; the panel never changes the domain itself. It draws nothing over the work: a call that
-//! waits blinks its card here, and the app's shell follows the waiting calls with [Waiting] for its notices and
+//! waits blinks its card here, and the app's shell follows the waiting calls with [Waiting] for its messages and
 //! their count on the bottom bar. The app draws the panel in its Agents window; [AgentsWidget] puts it in the tiles.
 //!
 //! The panel reads the area when the session's change feed tells of a change in it, and when a call or a grant runs
@@ -48,13 +48,23 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// How often the time left of a call or a grant is drawn anew.
 const COUNTDOWN: Millis<u32> = Millis::new(1_000);
 
-/// A short notice for the app to show: a call that started to wait.
+/// What the app says of a call that asks the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Notice {
-    /// How it reads: [Tone::Warn] for a call that waits.
-    pub tone: Tone,
-    /// The text.
-    pub text: String,
+pub enum News {
+    /// The call `call` started to wait.
+    Waits {
+        /// Its approval.
+        call: ApprovalId,
+        /// Who waits, and for what, in words.
+        text: String,
+    },
+    /// The call `call`, told of before, waits no more.
+    Ended {
+        /// Its approval.
+        call: ApprovalId,
+        /// Whose call it was, and how it ended, in words.
+        text: String,
+    },
 }
 
 /// A command the panel's views ask for, with its words for the notice.
@@ -76,6 +86,8 @@ pub struct AgentsPanel {
     failed: Option<String>,
     reasons: approvals::Reasons,
     policy: policy::Editor,
+    /// The waiting call to scroll to, until its card is in view.
+    sought: Option<ApprovalId>,
     /// The size [`Self::fitted_ui`] last drew at.
     fitted: Vec2,
 }
@@ -92,6 +104,7 @@ impl AgentsPanel {
             failed: None,
             reasons: approvals::Reasons::default(),
             policy: policy::Editor::default(),
+            sought: None,
             fitted: Vec2::ZERO,
         }
     }
@@ -99,6 +112,11 @@ impl AgentsPanel {
     /// Calls waiting for an answer, as last read.
     pub fn waiting(&self) -> usize {
         self.shown.as_ref().map_or(0, |s| s.approvals.iter().filter(|a| is_pending(&a.state)).count())
+    }
+
+    /// Scrolls to the card of the waiting call `call`, once the panel read it.
+    pub fn seek(&mut self, call: ApprovalId) {
+        self.sought = Some(call);
     }
 
     /// A frame of the panel filling `ui`: reads when something changed, takes the answers of finished commands, and
@@ -134,7 +152,9 @@ impl AgentsPanel {
             self.read_error = Some(error);
         }
         let mut asks = Vec::new();
-        let Self { now, feed, shown, read_error, failed, reasons, policy, .. } = self;
+        let Self {
+            now, feed, shown, read_error, failed, reasons, policy, sought, ..
+        } = self;
         asks.extend(actors::stop_all(ui, shown.as_ref()));
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
@@ -155,7 +175,7 @@ impl AgentsPanel {
             ui.ctx().request_repaint_after(COUNTDOWN.into());
         }
         scroll.show(ui, |ui| {
-            approvals::waiting(ui, shown, at, reasons, &mut asks);
+            approvals::waiting(ui, shown, at, (reasons, sought), &mut asks);
             actors::connected(ui, shown, &mut asks);
             grants::list(ui, shown, at, &mut asks);
             policy.ui(ui, shown, &mut asks);

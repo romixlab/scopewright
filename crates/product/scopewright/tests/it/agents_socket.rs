@@ -110,7 +110,11 @@ fn a_socket_that_cannot_be_made_is_a_warning() {
     let mut h = app();
     h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(file));
     h.run_steps(4);
-    h.get_by_label_contains("Agents cannot connect");
+    h.get_by_label_contains("Messages: 0 errors, 1 warnings, Agents cannot connect");
+
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(folder.path().join("agents")));
+    h.run_steps(4);
+    h.get_by_label_contains("Messages: 0 errors, 0 warnings, Agents can connect again");
 }
 
 #[test]

@@ -6,6 +6,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
+mod asked;
 mod closed;
 mod lassoed;
 mod opened;
@@ -133,6 +134,8 @@ pub struct App {
     session: Session,
     /// Transient: the calls that wait for the person, for their entry on the bottom bar.
     waiting: Waiting,
+    /// Transient: the messages of those calls.
+    asked: asked::Asked,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     /// Transient: the connection of the page's device as the app starts (PLAT-6).
@@ -148,12 +151,17 @@ pub struct App {
     /// Transient: the socket agents connect to, open as long as the window.
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<sw_serve::McpHost>,
+    /// Transient: the message that agents cannot connect, until they can.
+    #[cfg(not(target_arch = "wasm32"))]
+    agents_off: Option<ve_dash::MessageHandle>,
     /// Transient: the folder of the agents' socket and the settings it runs with, once it was taken; a change of
     /// the settings opens it again.
     #[cfg(not(target_arch = "wasm32"))]
     agents_on: Option<(PathBuf, sw_settings::McpSettings)>,
     /// Transient: the bursts settings the session's presets were last made from (TL-15).
     bursts_given: sw_settings::BurstsSettings,
+    /// Transient: the warnings of what was left out of them.
+    bursts_told: Vec<ve_dash::MessageHandle>,
     /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
     session_given: (sw_settings::SessionSettings, Option<sw_settings::Bytes>),
     /// The top bar's mark; the texture lives as long as this handle.
@@ -246,7 +254,7 @@ impl App {
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
         let commands = session.commands().clone();
-        start::give_settings(&commands, &layered, &shell);
+        let bursts_told = start::give_settings(&commands, &layered, &shell);
         session.use_record_settings(layered.settings().record);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
@@ -289,6 +297,7 @@ impl App {
             reaching: Reaching::default(),
             session,
             waiting,
+            asked: asked::Asked::default(),
             guard,
             quitting: None,
             ending: None,
@@ -297,8 +306,11 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
+            agents_off: None,
+            #[cfg(not(target_arch = "wasm32"))]
             agents_on: None,
             bursts_given,
+            bursts_told,
             session_given,
             _logo: logo,
             _joined: joined,
@@ -318,9 +330,7 @@ impl App {
     /// What came since the last frame: the notices of the requests that wait, the main window's panels' answers,
     /// and a tab for each widget the layout gained.
     fn take_news(&mut self, ctx: &egui::Context) {
-        for notice in self.waiting.poll(ctx) {
-            self.main.shell.messages().push(Message::new(notice.tone, notice.text));
-        }
+        self.asked.follow(self.main.shell.messages(), self.waiting.poll(ctx));
         let notices = self.main.poll(ctx);
         self.main.tell(notices);
         self.main.show_desk();
@@ -366,9 +376,10 @@ impl App {
             commands.set_limits(sw_commands::Limits::of(&settings.session, machine));
         }
         if self.bursts_given != settings.bursts {
-            for problem in commands.use_bursts_presets(&settings.bursts) {
-                self.warn(format!("Settings: {problem}"));
+            for gone in self.bursts_told.drain(..) {
+                gone.withdraw();
             }
+            self.bursts_told = start::give_bursts(commands, &settings, &self.main.shell);
             self.bursts_given = settings.bursts.clone();
         }
         commands.use_session_settings(settings.session);
