@@ -3,8 +3,8 @@
 //!
 //! - A program lies in a folder of its own in `modules` beside the app or in the person's `Scopewright` folder. Nothing
 //!   else says so: a program that comes another way ends up there too.
-//! - What the person allowed is a file of the app's own folder for this, [Places::list]. No command writes it, allows a
-//!   program or takes a path into one of these folders ([closed]): only the app's window does, by a [PersonsAct].
+//! - What the person allowed is a file of the app's own folder for this, `Places::list`. No command writes it, allows a
+//!   program or takes a path into one of these folders ([closed]): only the app's window does, by a `PersonsAct`.
 //! - Each export has a program of its own, started for it and ended after it. The programs run on a runtime with threads
 //!   of its own, so a caller may wait on any thread but a window's.
 
