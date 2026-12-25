@@ -91,8 +91,6 @@ sw_view_api = { workspace = true, features = ["local"] }
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true }
-# the units of the tracks a caller makes, and the quantities appended to them (SCR-1)
-ww_quantity = { workspace = true }
 # feature expr: a refusal of a device's API as text on the Who track
 ww_self = { workspace = true, features = ["std", "expr"] }
 ww_si = { workspace = true, features = ["std"] }
@@ -149,6 +147,7 @@ sw_track_reads = { workspace = true, features = ["test-support"] }
 sw_tree = { workspace = true }
 tempfile = { workspace = true }
 ww_gpio = { workspace = true, features = ["std"] }
+ww_quantity = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]

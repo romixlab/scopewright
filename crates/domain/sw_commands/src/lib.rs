@@ -107,7 +107,6 @@ mod tiling;
 mod unbuilt;
 mod updates;
 mod view;
-mod wait;
 mod window;
 mod xy;
 

@@ -8059,6 +8059,7 @@ dependencies = [
  "logweaver_marks",
  "sw_api_types",
  "sw_capture",
+ "sw_capture_api",
  "sw_decode",
  "sw_describe",
  "sw_devices",
@@ -8068,8 +8069,10 @@ dependencies = [
  "sw_view_api",
  "tempfile",
  "ww_api",
+ "ww_quantity",
  "ww_si",
  "ww_tape",
+ "ww_version",
 ]
 
 [[package]]

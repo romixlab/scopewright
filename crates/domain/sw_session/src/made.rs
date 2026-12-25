@@ -2,17 +2,17 @@
 //! The run is listed on its tape by an entry of the caller, so an undo takes it back: [Tapes::resync] then sets the
 //! run aside, closed and hidden, and a redo takes it out again.
 
+use crate::made_series;
 use crate::tape_error::{AddedFull, TapeError};
 use core::num::NonZeroU16;
 use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::{EventsWriter, SeriesWriter, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, EventsTrack, PacedTrack, Tick, TrackHints, TrackShape};
+use sw_capture::{Capture, CaptureError, Captures, EventsTrack, Tick, TrackHints, TrackShape};
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_si::exact_units::{Ratio64, Rounding};
 use ww_si::units::{Byte, Item, Sample};
 use ww_si::{Count, Magnitude, Nanos};
-use ww_tape::Element;
 
 /// Bytes an item takes beside its payload, at most: its start, its end and its length.
 pub(crate) const ITEM_HEAD_BYTES: u64 = 24;
@@ -454,16 +454,7 @@ impl MadeTracks {
             ];
             let (track, writer) = match &new.kind {
                 NewKind::Series(series) => {
-                    let shape = PacedTrack {
-                        label: &new.name,
-                        dimensions: &dimensions,
-                        channels: series.channels,
-                        element: Element::F64,
-                        period: series.period,
-                        scale: series.scale,
-                        unit: series.unit.as_deref(),
-                    };
-                    let (track, writer) = capture.add_paced(&shape, Tick(series.start.raw()), TrackHints::default())?;
+                    let (track, writer) = made_series::add(capture, (&new.name, &dimensions), series)?;
                     (track, Writer::Series(writer))
                 }
                 NewKind::Points | NewKind::Spans | NewKind::State => {
