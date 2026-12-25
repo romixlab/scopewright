@@ -85,6 +85,7 @@ network, no import and no `eval`.
 
 - At a stop, a call that went to the device without an answer counts as done, so `on_end` may take it back. One that
   still waited for the person's yes does not.
+- An agent asks before it stops or holds a run of a person, or closes the project where one goes on.
 - A script writes the unit of a quantity; a plain number is refused. A wrong argument says what it takes and what came.
 - The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
   shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,

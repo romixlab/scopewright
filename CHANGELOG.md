@@ -38,6 +38,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A question that its caller takes back is put at most once in 10 s (AI-3).
 - A script takes back what its run did also where its agent may ask nothing (SCR-1).
 - A stopped agent's script also takes back a call that the device had not answered yet (SCR-1).
+- An agent asks before it closes a project where a person's script runs (SCR-1).
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
