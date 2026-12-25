@@ -61,7 +61,7 @@ impl Places {
 
 /// Whether `path` lies in a folder of export programs or of what the person allowed, which no agent, tool or script
 /// reads or writes over the API, whatever its reach. A path that does not resolve counts as inside.
-pub(crate) fn closed(folders: &Folders, path: &Path) -> bool {
+pub fn closed(folders: &Folders, path: &Path) -> bool {
     let places = Places::of(folders);
     let mut all = places.app.iter().chain([&places.person, &places.own]);
     all.any(|folder| sw_actors::lies_in(folder, path).unwrap_or(true) || is_same_by_case(folder, path))

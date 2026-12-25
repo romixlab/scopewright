@@ -22,18 +22,18 @@ mod programs;
 mod seen;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use places::closed;
+pub use places::closed;
 #[cfg(not(target_arch = "wasm32"))]
-pub use programs::{ExportProgramRow, ExportPrograms};
+pub use programs::{ExportProgramRow, ExportPrograms, Process};
 
 /// Whether `_file` lies where export programs do: never in a browser, which has none.
 #[cfg(target_arch = "wasm32")]
-pub(crate) const fn closed(_folders: &sw_paths::Folders, _file: &std::path::Path) -> bool {
+pub const fn closed(_folders: &sw_paths::Folders, _file: &std::path::Path) -> bool {
     false
 }
 
 /// The export modules in use, and on a PC the programs they come from.
-pub(crate) struct ExportModules {
+pub struct ExportModules {
     /// The app's own and the allowed programs.
     in_use: Mutex<Modules>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -42,7 +42,7 @@ pub(crate) struct ExportModules {
 
 impl ExportModules {
     /// The app's own module alone.
-    pub(crate) fn new() -> Arc<Self> {
+    pub fn new() -> Arc<Self> {
         Arc::new(Self {
             in_use: Mutex::new(Modules::built_in().expect("the app's own export module reads, as sw_export's tests hold")),
             #[cfg(not(target_arch = "wasm32"))]
@@ -51,13 +51,13 @@ impl ExportModules {
     }
 
     /// The modules in use now.
-    pub(crate) fn modules(&self) -> Modules {
+    pub fn modules(&self) -> Modules {
         locked(&self.in_use).clone()
     }
 
     /// The effects a call is judged by: those it `declared`, and outbound where it tells an export program that can open
     /// connections of the data. The call is its path, its arguments as text, and how much of them that text leaves out.
-    pub(crate) fn judged(&self, declared: Effects, (path, args, hidden): (&str, &str, Bytes<u32>)) -> Effects {
+    pub fn judged(&self, declared: Effects, (path, args, hidden): (&str, &str, Bytes<u32>)) -> Effects {
         // arguments not known whole may name any format
         let whole = (hidden == Bytes::new(0)).then_some(args);
         if self.sends((path, whole)) {
@@ -82,14 +82,14 @@ impl ExportModules {
 const TELLING: [&str; 3] = ["session.exports.preview", "session.exports.start", "session.exports.targets"];
 
 /// Who a failure of an export is told of: the program of its format, where it has one.
-pub(crate) struct Blame {
+pub struct Blame {
     label: Option<String>,
     program: Option<Arc<dyn Program>>,
 }
 
 impl Blame {
     /// Of `format`, as it is now: started or not.
-    pub(crate) fn of(format: &Chosen) -> Self {
+    pub fn of(format: &Chosen) -> Self {
         Self {
             label: format.program().map(str::to_owned),
             program: format.started(),
@@ -97,7 +97,7 @@ impl Blame {
     }
 
     /// Why the program did not start, as a person reads it.
-    pub(crate) fn not_started(&self, error: &StartFailed) -> String {
+    pub fn not_started(&self, error: &StartFailed) -> String {
         let label = self.label.as_deref().unwrap_or_default();
         #[cfg(not(target_arch = "wasm32"))]
         if let StartFailed::Failed(cause) = error {
@@ -107,7 +107,7 @@ impl Blame {
     }
 
     /// What a person reads of `error` where a program of its own caused it; `None` for any other failure.
-    pub(crate) fn words(&self, error: &ExportError) -> Option<String> {
+    pub fn words(&self, error: &ExportError) -> Option<String> {
         let label = self.label.as_deref()?;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(text) = programs::ended(label, error) {

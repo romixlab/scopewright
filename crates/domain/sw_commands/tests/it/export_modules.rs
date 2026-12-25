@@ -100,7 +100,7 @@ async fn allowed() -> (Bench, ExportWhatOwned) {
 async fn allowed_with(grants: Grants) -> (Bench, ExportWhatOwned) {
     let (bench, what) = installed().await;
     let (file, _) = row(&bench).module.expect("it reads");
-    bench.commands.allow_export_program(PersonsAct::by_the_person(), file, grants);
+    bench.commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert!(matches!(standing, Standing::Allowed(_)), "{standing:?}");
     (bench, what)
@@ -113,7 +113,7 @@ fn module_folder(bench: &Bench) -> PathBuf {
 
 /// The one program found.
 fn row(bench: &Bench) -> ExportProgramRow {
-    let shown = bench.commands.export_programs();
+    let shown = bench.commands.export_modules().programs();
     assert_eq!(shown.notice, None);
     let [row] = &*shown.programs else {
         panic!("one program: {:?}", shown.programs)
@@ -293,7 +293,7 @@ async fn a_changed_file_makes_an_allowed_program_new_again() {
     bytes.push(0);
     std::fs::remove_file(&program).expect("removed");
     std::fs::write(&program, bytes).expect("another program");
-    bench.commands.look_for_export_programs();
+    bench.commands.export_modules().look_again();
     let (_, standing) = row(&bench).module.expect("it reads");
     assert!(matches!(standing, Standing::Changed { .. }), "{standing:?}");
     let refused = start(&bench, &what, "honest", &bench.root.path().join("out")).await;
@@ -303,7 +303,7 @@ async fn a_changed_file_makes_an_allowed_program_new_again() {
 #[tokio::test]
 async fn a_forgotten_program_is_new() {
     let (bench, _) = allowed().await;
-    bench.commands.forget_export_program(MODULE.to_owned());
+    bench.commands.export_modules().forget(MODULE.to_owned());
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New);
 }
@@ -318,15 +318,15 @@ async fn a_change_during_a_look_is_made_after_it() {
     held.take().expect("the first look").await;
     let (file, _) = row(&bench).module.expect("it reads");
 
-    bench.commands.look_for_export_programs();
+    bench.commands.export_modules().look_again();
     let grants = Grants { unprotected: true, ..Grants::default() };
-    bench.commands.allow_export_program(PersonsAct::by_the_person(), file, grants);
+    bench.commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New, "the look still runs");
     held.take().expect("the second look").await;
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::Allowed(grants));
-    assert!(!held.has_held() && !bench.commands.export_programs().is_looking, "nothing is left to do");
+    assert!(!held.has_held() && !bench.commands.export_modules().programs().is_looking, "nothing is left to do");
 }
 
 #[tokio::test]

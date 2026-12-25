@@ -75,9 +75,9 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     async fn modules(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX>> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let (modules, clock) = (Arc::clone(&self.area.process.export_modules), Arc::clone(&self.area.process.clock));
+            let modules = Arc::clone(&self.area.process.export_modules);
             // looked for again, as a program may have come or changed since; while another look runs its last answer holds
-            if sw_session_host::host::blocking(&*self.area.process.tasks, TASK, move || modules.look(&*clock)).await? {
+            if sw_session_host::host::blocking(&*self.area.process.tasks, TASK, move || modules.look()).await? {
                 self.area.process.note(ChangeKind::Sessions);
             }
         }

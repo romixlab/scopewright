@@ -3,8 +3,6 @@
 use super::places::{Places, lock_list, make_private, read_list, write_list};
 use super::seen::{Marks, Seen};
 use super::{ExportModules, told};
-use crate::Commands;
-use crate::process::Process;
 use core::time::Duration;
 use eventfull_export_client::ExportProgram;
 use eventfull_module_host::{
@@ -20,9 +18,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_export::api::ExportModuleDyn;
 use sw_export::{ExportError, Installed, Program, StartFailed, StartedBy, Starts, Stopping};
-use sw_session_api::ChangeKind;
-use sw_session_host::Clock;
+use sw_paths::Folders;
 use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use wire_weaver::call::BoxFuture;
@@ -71,6 +69,15 @@ pub struct ExportProgramRow {
     pub module: Result<(ModuleFile, Standing), String>,
     /// Why it cannot be used, whatever the person allows.
     pub refusal: Option<String>,
+}
+
+/// What the programs use of the process they belong to.
+pub struct Process {
+    /// Runs the looks for programs and the changes.
+    pub tasks: Arc<dyn Tasks>,
+    pub clock: Arc<dyn Clock>,
+    /// Told after what is listed changed, on any thread.
+    pub changed: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// What is kept of the programs of this PC.
@@ -163,6 +170,7 @@ impl From<Found> for One {
 
 /// Starts programs, for exports of any session.
 struct Host {
+    process: Process,
     places: Places,
     relay: Relay,
     /// What the answers of the programs are bound by; shared with [Kept] through the settings.
@@ -341,7 +349,7 @@ impl Drop for Busy {
 
 impl ExportModules {
     /// Bounds each answer of a program by `answer_max`, from the next start on.
-    pub(crate) fn use_answer_max(&self, answer_max: Secs<u32>) {
+    pub fn use_answer_max(&self, answer_max: Secs<u32>) {
         *locked(&self.programs.answer_max) = Some(answer_max);
         if let Some(host) = self.programs.host.get() {
             *locked(&host.answer_max) = Duration::from_secs(answer_max.get().into());
@@ -356,9 +364,9 @@ impl ExportModules {
 
     /// Reads what lies in the module folders and what the person allowed. Whether that changed what is listed. It takes
     /// seconds. Without a host, while another look runs, or where the last one still holds, no program is read.
-    pub(crate) fn look(self: &Arc<Self>, clock: &dyn Clock) -> bool {
+    pub fn look(self: &Arc<Self>) -> bool {
         self.begin().is_some_and(|busy| {
-            let is_changed = !busy.holds(clock) && busy.look(clock);
+            let is_changed = !busy.holds() && busy.look();
             busy.finish() || is_changed
         })
     }
@@ -404,17 +412,19 @@ fn void_notice<'a>(void: impl Iterator<Item = &'a str>) -> Option<String> {
 
 impl Busy {
     /// Whether the last look still tells what lies in the folders.
-    fn holds(&self, clock: &dyn Clock) -> bool {
+    fn holds(&self) -> bool {
         let kept = &self.0.programs;
         let Some(seen) = locked(&kept.seen).clone() else {
             return false;
         };
-        let marks = kept.host.get().and_then(|host| Marks::of(&host.places));
-        marks.is_some_and(|marks| seen.holds(&marks, clock.now()))
+        let Some(host) = kept.host.get() else {
+            return false;
+        };
+        Marks::of(&host.places).is_some_and(|marks| seen.holds(&marks, host.process.clock.now()))
     }
 
     /// Reads every program and the list, by the one who may.
-    fn look(&self, clock: &dyn Clock) -> bool {
+    fn look(&self) -> bool {
         let Some(host) = self.0.programs.host.get() else {
             return false;
         };
@@ -423,7 +433,7 @@ impl Busy {
         let found = find(&host.places.modules()).into_iter().map(One::from).collect();
         *locked(&self.0.programs.found) = found;
         let is_changed = self.0.take(host, read_list(&host.places), None);
-        *locked(&self.0.programs.seen) = marks.map(|marks| Seen { marks, at: clock.now() });
+        *locked(&self.0.programs.seen) = marks.map(|marks| Seen { marks, at: host.process.clock.now() });
         is_changed
     }
 
@@ -456,26 +466,22 @@ impl Busy {
     }
 }
 
-/// What the app's window does with the programs. None of it is a command: an agent, a tool or a script reads
+/// What the app does with the programs. None of it is a command: an agent, a tool or a script reads
 /// `session.exports.modules` and can't change what is in it.
-impl Commands {
-    /// Uses the export programs of this PC, each started through `relay`: first what an earlier run left of them is
-    /// removed, then they are looked for, in the background. Called once, at the app's start.
-    pub fn use_export_programs(&self, relay: Relay) {
-        let modules = &self.process.export_modules;
-        let Some(folders) = locked(&self.process.folders).clone() else {
-            return;
-        };
-        let answer_max = locked(&modules.programs.answer_max).unwrap_or(sw_settings::ExportsSettings::default().answer_max);
-        let process = Arc::downgrade(&self.process);
+impl ExportModules {
+    /// Uses the export programs in `folders`, each started through `relay`, for `process`: first what an earlier run left
+    /// of them is removed, then they are looked for, in the background. Called once, at the app's start.
+    pub fn use_programs(self: &Arc<Self>, folders: &Folders, relay: Relay, process: Process) {
+        let answer_max = locked(&self.programs.answer_max).unwrap_or(sw_settings::ExportsSettings::default().answer_max);
+        let modules = Arc::downgrade(self);
         let look_again = move || {
-            if let Some(process) = process.upgrade() {
-                let clock = Arc::clone(&process.clock);
-                in_background(&process, move |busy| busy.look(&*clock));
+            if let Some(modules) = modules.upgrade() {
+                modules.look_again();
             }
         };
         let host = Host {
-            places: Places::of(&folders),
+            process,
+            places: Places::of(folders),
             relay,
             answer_max: Mutex::new(Duration::from_secs(answer_max.get().into())),
             runtime: Mutex::default(),
@@ -484,14 +490,13 @@ impl Commands {
             look_again: Box::new(look_again),
         };
         let places = host.places.clone();
-        let clock = Arc::clone(&self.process.clock);
-        if modules.programs.host.set(Arc::new(host)).is_err() {
+        if self.programs.host.set(Arc::new(host)).is_err() {
             return;
         }
-        in_background(&self.process, move |busy| {
+        self.in_background(move |busy| {
             let work = places.work();
             let cleared = make_private(&places.own).and_then(|()| make_private(&work)).and_then(|()| clear_work(&work));
-            let is_changed = busy.look(&*clock);
+            let is_changed = busy.look();
             if let Err(error) = cleared {
                 let notice = format!("What earlier export programs left is not removed: {error}");
                 locked(&busy.0.programs.shown).notice.get_or_insert(notice);
@@ -500,30 +505,28 @@ impl Commands {
         });
     }
 
-    /// The export programs as the window shows them.
-    pub fn export_programs(&self) -> ExportPrograms {
-        let kept = &self.process.export_modules.programs;
-        let is_looking = kept.busy.load(Ordering::Acquire);
-        ExportPrograms { is_looking, ..locked(&kept.shown).clone() }
+    /// The programs as the window shows them.
+    pub fn programs(&self) -> ExportPrograms {
+        let is_looking = self.programs.busy.load(Ordering::Acquire);
+        ExportPrograms { is_looking, ..locked(&self.programs.shown).clone() }
     }
 
-    /// Looks for export programs again, in the background.
-    pub fn look_for_export_programs(&self) {
-        let clock = Arc::clone(&self.process.clock);
-        in_background(&self.process, move |busy| busy.look(&*clock));
+    /// Looks for programs again, in the background.
+    pub fn look_again(self: &Arc<Self>) {
+        self.in_background(Busy::look);
     }
 
     /// Allows the program of `file` what `grants` say, by the person's `act`. It holds for these very files.
-    pub fn allow_export_program(&self, act: PersonsAct, file: ModuleFile, grants: Grants) {
-        self.change_programs(
+    pub fn allow(self: &Arc<Self>, act: PersonsAct, file: ModuleFile, grants: Grants) {
+        self.change(
             Way::Gives,
             Box::new(move |list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))),
         );
     }
 
     /// Takes `grant` back from the program of `module`, from its next start on.
-    pub fn take_back_from_export_program(&self, module: String, grant: Grant) {
-        self.change_programs(
+    pub fn take_back(self: &Arc<Self>, module: String, grant: Grant) {
+        self.change(
             Way::Takes,
             Box::new(move |list| {
                 list.take_back(&module, grant);
@@ -533,8 +536,8 @@ impl Commands {
     }
 
     /// Forgets that the person allowed `module`: it is new again.
-    pub fn forget_export_program(&self, module: String) {
-        self.change_programs(
+    pub fn forget(self: &Arc<Self>, module: String) {
+        self.change(
             Way::Takes,
             Box::new(move |list| {
                 list.forget(&module);
@@ -544,31 +547,30 @@ impl Commands {
     }
 
     /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
-    fn change_programs(&self, way: Way, make: Make) {
-        let kept = &self.process.export_modules.programs;
-        if !kept.wait(Change { way, make }) {
-            locked(&kept.shown).notice = Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
+    fn change(self: &Arc<Self>, way: Way, make: Make) {
+        if !self.programs.wait(Change { way, make }) {
+            locked(&self.programs.shown).notice =
+                Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
         }
-        in_background(&self.process, |_busy| false);
+        self.in_background(|_busy| false);
     }
-}
 
-/// Runs `work` and the changes that wait off this thread, unless a look or a change runs already: that one makes the changes
-/// then.
-fn in_background(process: &Arc<Process>, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
-    let modules = &process.export_modules;
-    let Some(busy) = modules.begin() else { return };
-    let weak = Arc::downgrade(process);
-    let run = Box::new(move || {
-        let is_worked = work(&busy);
-        let is_changed = busy.finish() || is_worked;
-        if let Some(process) = weak.upgrade().filter(|_| is_changed) {
-            process.note(ChangeKind::Sessions);
+    /// Runs `work` and the changes that wait off this thread, unless a look or a change runs already: that one makes the
+    /// changes then. Nothing without programs in use.
+    fn in_background(self: &Arc<Self>, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
+        let Some(host) = self.programs.host.get() else { return };
+        let Some(busy) = self.begin() else { return };
+        let changed = Arc::clone(&host.process.changed);
+        let run = Box::new(move || {
+            let is_worked = work(&busy);
+            if busy.finish() || is_worked {
+                changed();
+            }
+        });
+        if let Err(error) = host.process.tasks.blocking(TASK, run) {
+            // told as not done, so they are not made later
+            locked(&self.programs.waiting).clear();
+            locked(&self.programs.shown).notice = Some(format!("The export programs are neither read nor changed: {error}"));
         }
-    });
-    if let Err(error) = process.tasks.blocking(TASK, run) {
-        // told as not done, so they are not made later
-        locked(&modules.programs.waiting).clear();
-        locked(&modules.programs.shown).notice = Some(format!("The export programs are neither read nor changed: {error}"));
     }
 }

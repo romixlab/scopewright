@@ -34,7 +34,7 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
     };
     let asked = ctx.data_mut(|data| data.get_temp_mut_or_default::<Asked>(egui::Id::new("scopewright::export_modules")).clone());
     let mut asking_now = asked.lock().unwrap_or_else(PoisonError::into_inner);
-    let shown = commands.export_programs();
+    let shown = commands.export_modules().programs();
     // A question is about these very files: other ones there now are asked about anew.
     let is_there = |asking: &Asking| shown.programs.iter().any(|row| row.module.as_ref().is_ok_and(|(file, _)| file == asking.file()));
     asking_now.take_if(|asking| !is_there(asking));
@@ -63,10 +63,10 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
         });
     }
     match act {
-        Some(Act::Look) => commands.look_for_export_programs(),
+        Some(Act::Look) => commands.export_modules().look_again(),
         Some(Act::Ask(asking)) => *asking_now = Some(asking),
-        Some(Act::TakeBack(module, grant)) => commands.take_back_from_export_program(module, grant),
-        Some(Act::Forget(module)) => commands.forget_export_program(module),
+        Some(Act::TakeBack(module, grant)) => commands.export_modules().take_back(module, grant),
+        Some(Act::Forget(module)) => commands.export_modules().forget(module),
         None => return,
     }
     Across::of(ctx).wake_all();
@@ -92,7 +92,7 @@ fn told(ui: &mut egui::Ui, shown: &ExportPrograms) {
 /// Allows what the person answered with a click on the question's button: the one place that says they did.
 fn allow(commands: &Commands, asking: Asking) {
     let (file, grants) = asking.answered();
-    commands.allow_export_program(PersonsAct::by_the_person(), file, grants);
+    commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);
 }
 
 /// What the page is about, and the button that reads the folders again.

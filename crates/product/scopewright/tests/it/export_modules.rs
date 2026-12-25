@@ -93,7 +93,7 @@ fn page(root: &Path) -> (Harness<'static, Settled>, TestSession) {
 
 /// How the one program stands.
 fn standing(session: &TestSession) -> Standing {
-    let shown = session.commands().export_programs();
+    let shown = session.commands().export_modules().programs();
     let [row] = &*shown.programs else {
         panic!("one program: {:?}", shown.programs)
     };
@@ -234,5 +234,5 @@ fn the_persons_act_is_made_by_the_button_alone() {
         panic!("one place: {made:#?}")
     };
     assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
-    assert_eq!(line, "commands.allow_export_program(PersonsAct::by_the_person(), file, grants);");
+    assert_eq!(line, "commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);");
 }

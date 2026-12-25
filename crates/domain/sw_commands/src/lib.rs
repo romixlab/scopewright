@@ -28,6 +28,8 @@ mod devices;
 mod disk;
 mod edits;
 mod export_modules;
+#[cfg(not(target_arch = "wasm32"))]
+mod export_programs;
 mod extent;
 mod extract;
 #[cfg(feature = "test-support")]
