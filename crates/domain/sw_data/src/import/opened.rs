@@ -43,7 +43,8 @@ pub struct Offered {
     /// The readers, the surest first: one that knows the first bytes stands before one that goes by the extension. Those
     /// that say why it is not theirs stand last.
     pub readers: Vec<ReaderOffer>,
-    /// The one to start with. `None` where no reader takes it, or where the person has to choose between several.
+    /// The one to start with. `None` where no reader takes it, or where the person has to choose: between several, or whether
+    /// a program with the network may have the file.
     pub best: Option<Index<Item, u32>>,
 }
 

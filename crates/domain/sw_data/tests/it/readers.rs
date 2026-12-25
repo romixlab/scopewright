@@ -777,7 +777,9 @@ fn a_program_with_the_network_sees_no_file_before_the_person_chose_it() {
     });
     let in_use = [module.with_network(true)];
     let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
-    assert_eq!(offered.best, Some(Index::new(0)));
+    // a window looks with the best by itself, which would give it the file
+    assert_eq!(offered.best, None);
+    assert_eq!(offered.readers.len(), 1);
     assert_eq!(offered.readers[0].sure, Sure::Perhaps);
     assert!(!started.load(Ordering::Relaxed), "it was asked");
 }

@@ -94,7 +94,8 @@ impl Importer {
     /// Which readers of the modules `in_use` may take the file that `head` begins, the best first.
     ///
     /// A reader whose bytes are in the head stands before one that goes by the extension, and one that says why the file is
-    /// not its own stands last. [Offered::best] is there only where one fits better than every other.
+    /// not its own stands last. [Offered::best] is there only where one fits better than every other, and never a program with
+    /// the network: a window looks with the best by itself.
     ///
     /// A program with the network is not asked: it would get bytes of a file the person did not give it. Its readers are
     /// offered by what the app sees. A module that fails keeps no other from being offered: its readers stand last, with
@@ -109,13 +110,18 @@ impl Importer {
         if let Err(breach) = head.check() {
             return Err(ImportError::Source(io::Error::new(io::ErrorKind::InvalidInput, breach.to_string())));
         }
-        let mut ranked: Vec<_> = in_use.iter().flat_map(|module| self.offers_of(module, head)).collect();
+        let of_module = |module: &ReaderModule| {
+            let has_network = module.has_network;
+            self.offers_of(module, head).into_iter().map(move |(rank, offer)| (rank, offer, has_network))
+        };
+        let mut ranked: Vec<_> = in_use.iter().flat_map(of_module).collect();
         // those of one rank stay in the order of the modules, the app's own first
-        ranked.sort_by_key(|(rank, _)| Reverse(*rank));
-        let fits = |at: usize| ranked.get(at).map_or(Fits::Not, |(rank, _)| rank.fits);
-        let best = (fits(0) > fits(1)).then(|| Index::new(0));
+        ranked.sort_by_key(|(rank, ..)| Reverse(*rank));
+        let fits = |at: usize| ranked.get(at).map_or(Fits::Not, |(rank, ..)| rank.fits);
+        let has_network = ranked.first().is_some_and(|(.., has_network)| *has_network);
+        let best = (fits(0) > fits(1) && !has_network).then(|| Index::new(0));
         Ok(Offered {
-            readers: ranked.into_iter().map(|(_, offer)| offer).collect(),
+            readers: ranked.into_iter().map(|(_, offer, _)| offer).collect(),
             best,
         })
     }
