@@ -17,7 +17,8 @@ The folder is complete. You can copy it to any static web server as it is.
 | `app/VERSION/scopewright.js` | The JavaScript module that starts the app |
 | `app/VERSION/scopewright_bg.wasm` | The app itself, as WebAssembly |
 | `ui/API-MAJOR.MINOR/scopewright.js` | A one-line module for one device API, which loads the app above |
-| `manifest.json` | The size and SHA-256 hash of every file |
+| `app/VERSION/FILE.br`, `app/VERSION/FILE.gz` | The same file compressed, where that makes it smaller |
+| `manifest.json` | The size and SHA-256 hash of every file, and the version of `portwright_api` in the app |
 
 There is one app for all devices. The app learns what a device can do by asking it, so the paths under `ui/` differ
 only in name. They exist because the start page of a device asks for the app by the version of its own API. The list
@@ -39,9 +40,34 @@ folder must do the following:
 - Keep the two files under `app/VERSION/` next to each other. The module finds the WebAssembly file by its own
   address.
 
-Compress the WebAssembly file with Brotli if the server can. It is several times smaller that way, and it is almost
-the whole download. Files under `app/VERSION/` never change once published, so browsers may keep them for a year. The
+The WebAssembly file is almost the whole download, and several times smaller when compressed. Let the server send
+the `.br` or `.gz` file beside it to browsers that accept one, as nginx does with `brotli_static` and `gzip_static`.
+The start page and the modules under `ui/` have no compressed files. They are small, and each can then be replaced
+in one step. Files under `app/VERSION/` never change once published, so browsers may keep them for a year. The
 other files may change with a release, so browsers should check them on each visit.
+
+## Publishing a release
+
+Each release has the folder as an archive, `scopewright-VERSION-web.tar.gz`. `just release-sign VERSION` publishes the
+release and then copies the archive's files to https://scopewright.vhrd.tech. `just web-publish VERSION` does the
+second part alone. Use it in two cases:
+
+- An upload broke. The command sends only what is missing.
+- The site should go back to an older version. Name that version.
+
+Both commands need `rsync` and `ssh`. They ask before they change anything, and with `--dry-run` they only say what
+would change. They follow these rules:
+
+1. The archive must have the build attestation of the release workflow, and every file must match the manifest.
+2. The files under `app/VERSION/` go first. If the site has another file under one of these names, the command stops.
+3. The start page and the modules under `ui/` move last, each in one step. A visitor gets the old version or the
+   new one.
+4. A module `ui/portwright-X.Y/` moves only if the app holds `portwright_api` X.Y or newer. A Portwright leaves its
+   own definitions out of what it tells the app, so an older app could not show it.
+
+The upload key is an ssh key that you keep outside the repository. Set `SCOPEWRIGHT_WEB_KEY` to its path, or name it
+for the host in your ssh config. Without a key, the release is still signed and published, and the command says what
+is missing. A beta release does not change the site.
 
 ## How a device's page starts the app
 

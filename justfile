@@ -70,15 +70,29 @@ release-files:
     SW_RELEASE_FILES=1 cargo nextest run -p sw_api --no-capture -E 'test(=release::release_files)'
     {{ just_executable() }} api-snapshots
 
-# After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
-# checksum, signs the manifest with the minisign secret key, publishes the draft and moves the channel's manifest.
-# The key is the attachment scopewright.key of the entry "Scopewright signing key" in the KeePassXC database at
-# SCOPEWRIGHT_RELEASE_KDBX; ve-release reads it into memory, never into a file. ve-release comes from the vhrd_egui
-# commit Cargo.lock pins, as in the release workflow. FLAGS go to `ve-release sign`, such as `--dry-run`.
-# Sign and publish the release VERSION
-release-sign version *flags:
+# The site of the web build (PLAT-6) and its entry points. The upload key lies outside the repo: SCOPEWRIGHT_WEB_KEY holds
+# its path, or the ssh config names it for the host. A path of a Portwright API moves only to a build whose
+# portwright_api is that version or newer.
+web-site := "--web-host scopewright.vhrd.tech --web-user sw-site --web-key-env SCOPEWRIGHT_WEB_KEY --web-entry index.html --web-entry 'ui/portwright-{api}/scopewright.js=portwright_api' --web-entry 'ui/b135-{api}/scopewright.js'"
+
+# ve-release from the vhrd_egui commit Cargo.lock pins, as in the release workflow
+_release-tools:
     cargo install --quiet --locked --root target/release-tools --git https://github.com/vhrdtech/vhrd_egui --rev "$(grep -A2 '^name = "ve_launch"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" ve_release_cli
-    target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --key-database-env SCOPEWRIGHT_RELEASE_KDBX --key-entry "Scopewright signing key" --key-attachment scopewright.key --wait {{ flags }}
+
+# After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
+# checksum, signs the manifest with the minisign secret key, publishes the draft, moves the channel's manifest and
+# then the site of the web build. The key is the attachment scopewright.key of the entry "Scopewright signing key" in
+# the KeePassXC database at SCOPEWRIGHT_RELEASE_KDBX; ve-release reads it into memory, never into a file. FLAGS go to
+# `ve-release sign`, such as `--dry-run`.
+# Sign and publish the release VERSION, and its web build
+release-sign version *flags: _release-tools
+    target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --key-database-env SCOPEWRIGHT_RELEASE_KDBX --key-entry "Scopewright signing key" --key-attachment scopewright.key --wait {{ web-site }} --web-later "just web-publish {{ version }}" {{ flags }}
+
+# After an upload that broke, or to move the site back to an older version. It asks first. FLAGS go to
+# `ve-release web-publish`, such as `--dry-run`.
+# Move the site to the web build of the published release VERSION
+web-publish version *flags: _release-tools
+    target/release-tools/bin/ve-release web-publish --app scopewright --repo romixlab/scopewright --version {{ version }} {{ web-site }} {{ flags }}
 
 # LIB: eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency; every crate of its repo moves. ALSO:
 # crates of the git dependencies LIB shares, moved to their newest commit, as cargo moves the part LIB uses: one
