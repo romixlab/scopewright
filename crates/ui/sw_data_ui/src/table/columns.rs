@@ -71,40 +71,34 @@ impl Heads {
     /// Chooses the columns that fit in `room` points, `width_of` each: those asked for first, then from the left. The
     /// rest fold away.
     pub(super) fn fit(&mut self, room: f32, width_of: impl Fn(ColumnUid, &ColumnInfo) -> f32) {
-        let mut widths: BTreeMap<ColumnUid, f32> = BTreeMap::new();
-        for (uid, info) in &self.infos {
+        let width = |(uid, info): &(ColumnUid, ColumnInfo)| {
             let width = self.dragged.get(uid).copied().unwrap_or_else(|| width_of(*uid, info));
-            widths.insert(*uid, width);
-        }
+            (*uid, width)
+        };
+        let widths: BTreeMap<_, _> = self.infos.iter().map(width).collect();
         let ordered = self.ordered();
-        let (mut left, mut fitting) = (room, BTreeSet::new());
-        self.most.clear();
+        self.most = self.chosen(room, &ordered, &widths);
+        let is_folded = |uid: &ColumnUid| !self.most.contains_key(uid);
+        self.config.hidden_columns = ordered.iter().copied().filter(is_folded).collect();
+        self.config.column_widths = widths.into_iter().filter(|(uid, _)| !is_folded(uid)).collect();
+        self.shown = ordered.into_iter().filter(|uid| !is_folded(uid)).collect();
+    }
+
+    /// The columns of `ordered` that have a place in `room` points, each with the room there was when its turn came.
+    fn chosen(&self, room: f32, ordered: &[ColumnUid], widths: &BTreeMap<ColumnUid, f32>) -> BTreeMap<ColumnUid, f32> {
+        let width = |uid: ColumnUid| widths.get(&uid).copied().unwrap_or_default();
+        let is_wanted = |uid: &ColumnUid| !self.hidden.contains(uid);
+        let mut places = Places { left: room, taken: BTreeMap::new() };
         let first = ordered.iter().copied().filter(|uid| *uid == ROW).chain(self.asked.iter().copied());
-        for uid in first.filter(|uid| !self.hidden.contains(uid)) {
-            let width = widths.get(&uid).copied().unwrap_or_default();
-            // One column of the table shows in the narrowest window; it scrolls sideways there.
-            let is_first = !fitting.iter().any(|uid| *uid != ROW);
-            if (width <= left || is_first) && fitting.insert(uid) {
-                self.most.insert(uid, left);
-                left -= width;
-            }
+        for uid in first.filter(is_wanted) {
+            places.take(uid, width(uid));
         }
-        for uid in ordered.iter().copied().filter(|uid| !self.hidden.contains(uid)) {
-            if fitting.contains(&uid) {
-                continue;
-            }
-            let width = widths.get(&uid).copied().unwrap_or_default();
-            let is_first = !fitting.iter().any(|uid| *uid != ROW);
-            if (width > left && !is_first) || fitting.len() >= SHOWN_MAX {
+        for uid in ordered.iter().copied().filter(is_wanted) {
+            if places.taken.len() >= SHOWN_MAX || !places.take(uid, width(uid)) {
                 break;
             }
-            fitting.insert(uid);
-            self.most.insert(uid, left);
-            left -= width;
         }
-        self.config.hidden_columns = ordered.iter().copied().filter(|uid| !fitting.contains(uid)).collect();
-        self.config.column_widths = widths.into_iter().filter(|(uid, _)| fitting.contains(uid)).collect();
-        self.shown = ordered.into_iter().filter(|uid| fitting.contains(uid)).collect();
+        places.taken
     }
 
     /// Takes what the person did in the heads while the table was drawn: a column hidden, a width dragged or given
@@ -166,6 +160,31 @@ impl Heads {
         let placed: BTreeSet<_> = self.config.column_order.iter().copied().collect();
         let others = self.infos.iter().map(|(uid, _)| *uid).filter(|uid| !placed.contains(uid));
         self.config.column_order.iter().copied().chain(others).collect()
+    }
+}
+
+/// The room of the table as its columns take it, one after the other.
+struct Places {
+    /// The room left, points.
+    left: f32,
+    /// The columns that have a place, each with the room there was before it took its own.
+    taken: BTreeMap<ColumnUid, f32>,
+}
+
+impl Places {
+    /// Gives `uid` a place `width` points wide if there is room. Answers whether it has one, now or from before.
+    fn take(&mut self, uid: ColumnUid, width: f32) -> bool {
+        if self.taken.contains_key(&uid) {
+            return true;
+        }
+        // One column of the table shows in the narrowest window; it scrolls sideways there.
+        let is_first = self.taken.keys().all(|taken| *taken == ROW);
+        let has_room = width <= self.left || is_first;
+        if has_room {
+            self.taken.insert(uid, self.left);
+            self.left -= width;
+        }
+        has_room
     }
 }
 

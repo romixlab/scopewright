@@ -15,10 +15,8 @@ fn one(row: RowIndex) -> Range<RowIndex> {
 fn without(picked: &Picked, row: RowIndex) -> Picked {
     let mut rest = picked.clone();
     rest.clear_rows();
-    for stretch in picked.rows() {
-        rest.add_rows(stretch.start..stretch.end.min(row));
-        rest.add_rows(stretch.start.max(one(row).end)..stretch.end);
-    }
+    let around = |stretch: &Range<RowIndex>| [stretch.start..stretch.end.min(row), stretch.start.max(one(row).end)..stretch.end];
+    rest.add_all(picked.rows().iter().flat_map(around));
     rest
 }
 

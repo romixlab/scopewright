@@ -27,10 +27,10 @@ const TITLE_CHARS_MAX: usize = 32;
 const WIDTH_CHARS_MAX: usize = 32;
 /// The characters a column has room for before any of its cells was read.
 const WIDTH_CHARS_MIN: usize = 8;
-/// The nanoseconds of a day: a date without a time of day is shown as the day alone.
-const DAY_NANOS: i64 = 86_400_000_000_000;
-/// The nanoseconds that [date_text] leaves out: those below a thousandth of a second.
-const BELOW_MILLI: i64 = 1_000_000;
+/// A day: a date without a time of day is shown as the day alone.
+const DAY: Nanos<i64> = Nanos::new(86_400_000_000_000);
+/// The least that [date_text] writes: a thousandth of a second.
+const DATE_STEP: Nanos<i64> = Nanos::new(1_000_000);
 
 /// How the cells of a column are written, so that they keep their width and their digits stand under each other. It
 /// only grows as more of the column is read.
@@ -205,10 +205,10 @@ fn powers(v: f64) -> String {
 fn date_words(date: Date) -> String {
     let nanos = date.raw();
     let text = date_text(SessionTime::new(Nanos::new(nanos)), Nanos::new(0));
-    if nanos.rem_euclid(DAY_NANOS) == 0 {
+    if nanos.rem_euclid(DAY.get()) == 0 {
         return text.split(' ').next().unwrap_or_default().to_owned();
     }
-    match nanos.rem_euclid(BELOW_MILLI) {
+    match nanos.rem_euclid(DATE_STEP.get()) {
         0 => text,
         rest => format!("{text}{rest:06}"),
     }
@@ -262,7 +262,7 @@ mod tests {
     fn a_date_is_a_day_of_the_calendar() {
         let words = |nanos| date_words(Date::from_raw(nanos));
         assert_eq!(words(0), "1970-01-01");
-        assert_eq!(words(-DAY_NANOS), "1969-12-31");
+        assert_eq!(words(-DAY.get()), "1969-12-31");
         assert_eq!(words(1_500_000_000), "1970-01-01 00:00:01.500");
         assert_eq!(words(1_500_000_001), "1970-01-01 00:00:01.500000001");
     }
