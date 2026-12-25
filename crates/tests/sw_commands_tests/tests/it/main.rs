@@ -13,6 +13,7 @@ mod changes;
 mod clocks;
 mod closed;
 mod compare;
+mod data;
 mod decoders;
 mod defined;
 mod demo;

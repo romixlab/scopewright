@@ -635,6 +635,8 @@ pub enum ChangeKind {
     /// A script was made, changed or removed, or a run of one started or ended (SCR-1): read `scripts.list` and
     /// `scripts.runs` again.
     Scripts,
+    /// An entry of `data` was made, grew, changed or went (DATA-1): read `data.list` again.
+    Data,
 }
 
 /// What a user item says.

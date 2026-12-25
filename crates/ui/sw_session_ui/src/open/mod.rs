@@ -61,6 +61,7 @@ use ww_si::units::Entry;
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
 pub use folders::Folders;
 pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, NEW_TRACK, ONTO, START, TIME_FIELD};
+pub use model::opens;
 pub use placed::{KEEP, PLACED, Place};
 pub use placing::{ANCHOR_FIELD, ANCHOR_THEM, KEEP_APART, UNDATED};
 

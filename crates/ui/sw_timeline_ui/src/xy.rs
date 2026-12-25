@@ -91,7 +91,7 @@ impl PairBound {
     fn of(source: Option<&WidgetSourceOwned>) -> Option<Self> {
         match source? {
             WidgetSourceOwned::Pair(pair) => Some(Self::from(*pair)),
-            WidgetSourceOwned::Track(_) | WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
+            WidgetSourceOwned::Track(_) | WidgetSourceOwned::Device(_) | WidgetSourceOwned::Data(_) | WidgetSourceOwned::Unknown(_) => None,
         }
     }
 

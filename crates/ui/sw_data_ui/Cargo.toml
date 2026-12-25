@@ -1,0 +1,42 @@
+[package]
+name = "sw_data_ui"
+description = "The Data page: what a project keeps beside its recordings, listed, taken in, shown and plotted"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the list as a widget of the app's tiles: its entry in the open-widget menu, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# what the app's windows share: the rows picked in a table
+sw_across = { workspace = true }
+# the command API's local traits: the page calls the area `data` through the gate, as an agent would
+sw_api = { workspace = true, features = ["local"] }
+# which name a file may have
+sw_data = { workspace = true }
+sw_panels = { workspace = true }
+# the feed of the page's reads and commands
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_session_host = { workspace = true }
+sw_ui_testkit = { workspace = true }
+
+[lints]
+workspace = true

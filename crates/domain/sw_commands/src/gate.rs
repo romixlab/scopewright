@@ -43,14 +43,15 @@ const ACTING: Effects = Effects::ACTUATE
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
-/// than the actor was given (PLAT-79, PLAT-80).
-const PERSON_ONLY: [(&str, &str); 6] = [
+/// than the actor was given (PLAT-79, PLAT-80), or runs another program (DATA-1).
+const PERSON_ONLY: [(&str, &str); 7] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
     ("reports", "issue"),
     ("reports", "send"),
     ("reports", "open"),
+    ("data", "open_outside"),
 ];
 
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that

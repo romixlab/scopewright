@@ -1,0 +1,17 @@
+[package]
+name = "sw_data"
+description = "What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# names no file may have, and projects with data, for the tests of the crates over this one
+test-support = []
+
+[lints]
+workspace = true

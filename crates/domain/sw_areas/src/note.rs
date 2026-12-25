@@ -43,7 +43,7 @@ fn source_of(source: &WidgetSourceOwned) -> Option<AreaSourceOwned> {
         WidgetSourceOwned::Pair(pair) if pair.x.run == pair.y.run => {
             AreaSourceOwned::Pair { run: pair.x.run, x: pair.x.track, y: pair.y.track }
         }
-        WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Unknown(_) => return None,
+        WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Data(_) | WidgetSourceOwned::Unknown(_) => return None,
     })
 }
 

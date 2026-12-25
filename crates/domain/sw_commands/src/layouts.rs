@@ -21,14 +21,14 @@ use crate::xy;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    LAYOUT_NAME_MAX, LimitError, LookupError, RoleOwned, RunId, SeriesChannel, SessionId, SessionSpan, SourceRefOwned, TileNumber, TrackId,
-    TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
+    DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, LAYOUT_NAME_MAX, LimitError, LookupError, RoleOwned, RunId, SeriesChannel,
+    SessionId, SessionSpan, SourceRefOwned, TileNumber, TrackId, TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
 use sw_jobs::views::{self, NotShown};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts::tiles::{Goes, is_share};
-use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
+use sw_layouts::{Arrangement, Channel, Current, Kept, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{
     LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, OpenedWidgetOwned, WidgetPlace, XyGrid, XyScreen,
     XyTube,
@@ -139,6 +139,9 @@ impl<'a> LayoutsArea<'a> {
             let opened = WidgetRefOwned { kind, source, instance: widget.instance };
             // While the layout is held: who reads the widget from it finds its place.
             crate::places::place(self.process, cx, &opened, (place, at, share))?;
+            if shows_project_data(&opened) {
+                crate::places::settle(self.process, &opened, session.id);
+            }
             opened
         };
         self.process.note(ChangeKind::Layout);
@@ -402,6 +405,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         };
         self.current().close_widget(&kept).map_err(|e| api(e, 0))?;
         locked(&self.process.tiling).close(widget.clone());
+        crate::places::unsettle(self.process, &widget);
         self.process.note(ChangeKind::Layout);
         if who.is_agent() {
             self.process.told().gone(&widget).await;
@@ -447,20 +451,27 @@ pub(crate) fn xy_pairs(process: &Process) -> Vec<TrackPair> {
     pairs.collect()
 }
 
-/// The widgets of the current layout on tracks of the project `session` holds now.
+/// Whether `widget` shows data that a project keeps.
+fn shows_project_data(widget: &WidgetRefOwned) -> bool {
+    matches!(&widget.source, Some(WidgetSourceOwned::Data(data)) if data.place == DataPlaceOwned::Project)
+}
+
+/// The widgets of the current layout on tracks or data of the project `session` holds now.
 pub(crate) fn widgets_of(process: &Process, session: &Session) -> Vec<Widget> {
     let store = Arc::clone(session.tapes().captures().store());
     let holds = |run: RunId| store.described(run).is_ok();
     let current = locked(&process.layout);
-    let of_it = current
-        .layout()
-        .widgets
-        .iter()
-        .filter(|widget| match widget_ref(widget).and_then(|widget| widget.source) {
+    let of_it = current.layout().widgets.iter().filter(|widget| {
+        let Some(widget) = widget_ref(widget) else {
+            return false;
+        };
+        match &widget.source {
             Some(WidgetSourceOwned::Track(track)) => holds(track.run),
             Some(WidgetSourceOwned::Pair(pair)) => holds(pair.x.run),
+            Some(WidgetSourceOwned::Data(_)) => crate::places::home_of(process, &widget) == Some(session.id),
             _ => false,
-        });
+        }
+    });
     of_it.cloned().collect()
 }
 
@@ -470,6 +481,9 @@ pub(crate) fn close_widgets(process: &Process, widgets: &[Widget]) {
     // one the caller closed meanwhile is gone already
     let closed = widgets.iter().filter(|widget| current.close_widget(widget).is_ok()).count();
     drop(current);
+    for widget in widgets.iter().filter_map(widget_ref) {
+        crate::places::unsettle(process, &widget);
+    }
     if closed > 0 {
         process.note(ChangeKind::Layout);
     }
@@ -495,6 +509,18 @@ fn source_of(source: WidgetSourceOwned, arg: u8) -> Reply<Source> {
         WidgetSourceOwned::Device(source) => Source::Device { role: source.role.0.into_inner(), path: source.path.into_inner() },
         WidgetSourceOwned::Track(TrackRef { run, track }) => Source::Track { record: run.record, nonce: run.nonce, track: track.0 },
         WidgetSourceOwned::Pair(TrackPair { x, y }) => Source::Pair { x: kept_channel(x), y: kept_channel(y) },
+        WidgetSourceOwned::Data(data) => {
+            if DataRoot::split(data.path.0.as_str()).is_none() {
+                return Err(invalid(arg, "a path of data is files/, data/, scripts/ or settings/, then a name"));
+            }
+            let kept = match data.place {
+                DataPlaceOwned::Project => Kept::Project,
+                DataPlaceOwned::Pc => Kept::Pc,
+                DataPlaceOwned::Attached(name) => Kept::Attached(name.into_inner()),
+                DataPlaceOwned::Unknown(_) => return Err(invalid(arg, "a place of a later version")),
+            };
+            Source::Data { kept, data: data.path.0.into_inner() }
+        }
         WidgetSourceOwned::Unknown(_) => return Err(invalid(arg, "a widget's source of a later version")),
     })
 }
@@ -511,6 +537,14 @@ fn widget_source(source: &Source) -> Option<WidgetSourceOwned> {
             track: TrackId(*track),
         }),
         Source::Pair { x, y } => WidgetSourceOwned::Pair(TrackPair { x: series_channel(*x), y: series_channel(*y) }),
+        Source::Data { kept, data } => WidgetSourceOwned::Data(DataRefOwned {
+            place: match kept {
+                Kept::Project => DataPlaceOwned::Project,
+                Kept::Pc => DataPlaceOwned::Pc,
+                Kept::Attached(name) => DataPlaceOwned::Attached(MaxLen::new(name.clone()).ok()?),
+            },
+            path: DataPathOwned(MaxLen::new(data.clone()).ok()?),
+        }),
     })
 }
 

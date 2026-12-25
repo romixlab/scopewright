@@ -111,7 +111,7 @@ fn the_button_tells_of_a_recording_and_playback_runs_beside_it() {
     button(&h, PLAY).click();
     until(&mut h, "the timeline plays", |h| h.query_by_label(PAUSE).is_some());
     assert!(records(&h), "the recording goes on");
-    h.state_mut().app_mut().show_page(Page::Library);
+    h.state_mut().app_mut().show_page(Page::Data);
     h.run_steps(4);
     button(&h, PAUSE).click();
     until(&mut h, "the bar pauses it from another page", |h| h.query_by_label(PLAY).is_some());

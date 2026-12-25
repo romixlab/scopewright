@@ -1,5 +1,6 @@
 //! The worker's program, started as the app starts it.
 
+mod import;
 mod scripts;
 
 use std::path::Path;

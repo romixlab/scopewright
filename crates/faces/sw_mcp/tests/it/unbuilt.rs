@@ -99,6 +99,8 @@ async fn the_marked_commands_are_those_that_refuse() {
     let mut all = Vec::new();
     calls(&model, &model.root, ("", &[]), &mut all);
     assert!(all.len() > 100, "every area is walked: {}", all.len());
+    // Last: with the least arguments they take every right away.
+    all.sort_by_key(|(path, ..)| path.starts_with("actors."));
     let marked = marked(&bench).await;
     let root = ScopewrightByPath::new(bench.commands.clone().served()).with_api(model.clone());
     let mut refusing = BTreeSet::new();

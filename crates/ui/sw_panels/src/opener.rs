@@ -7,7 +7,7 @@ use crate::tile::held;
 use crate::{Api, Closing, Failed, Started, following, widget_kind};
 use egui::Context;
 use serde_json::Value;
-use sw_api::sw_api_types::{RunId, WidgetRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::{RunId, SessionId, WidgetRefOwned, WidgetSourceOwned};
 use sw_api::sw_layouts_api::LayoutError;
 use sw_api::sw_session_api::ChangeKind;
 use sw_commands::{Commands, Placement, REVEALS_MAX, Reveal};
@@ -24,6 +24,8 @@ pub struct Opened {
     pub widget: Box<dyn Widget>,
     /// The run of the track it is bound to, whose project it shows; `None` for one bound to a device or nothing.
     pub run: Option<RunId>,
+    /// The project whose data it shows; `None` for one on anything else, or in a layout loaded.
+    pub session: Option<SessionId>,
     /// Where it opens among the tiles; `None` for a tab.
     pub placement: Option<Placement>,
 }
@@ -220,13 +222,14 @@ fn build(widget: &WidgetRefOwned, commands: &Commands) -> Result<Opened, String>
     let run = widget.source.as_ref().and_then(|source| match source {
         WidgetSourceOwned::Track(track) => Some(track.run),
         WidgetSourceOwned::Pair(pair) => Some(pair.x.run),
-        WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
+        WidgetSourceOwned::Device(_) | WidgetSourceOwned::Data(_) | WidgetSourceOwned::Unknown(_) => None,
     });
     let placement = commands.take_placement(widget);
     Ok(Opened {
         named: widget.clone(),
         widget: (known.spawn)(widget.source.as_ref()),
         run,
+        session: commands.home_of(widget),
         placement,
     })
 }

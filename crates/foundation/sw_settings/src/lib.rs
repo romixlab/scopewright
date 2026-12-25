@@ -9,20 +9,24 @@ mod agents;
 mod analysis;
 mod bursts;
 mod calls;
+mod data;
 mod exports;
 mod mcp;
+pub mod project_keys;
 mod projects;
 mod record;
 mod scripts;
 mod session;
 mod start;
 mod timeline;
+mod undo;
 mod updates;
 
 pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
+pub use data::{DataAsk, DataAsks, DataSettings, PathsMax};
 pub use exports::ExportsSettings;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
@@ -31,6 +35,7 @@ pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
 pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth, XySamplesMax};
+pub use undo::{EditKind, UndoSettings};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -73,6 +78,10 @@ pub struct Settings {
     pub exports: ExportsSettings,
     /// What a sound card records at first, and when the Record panel calls a level fine (REC-3, REC-14).
     pub record: RecordSettings,
+    /// When a file kept in a project asks, and how much a project may hold beside its recordings (DATA-1).
+    pub data: DataSettings,
+    /// Which edits undo leaves alone (DATA-1).
+    pub undo: UndoSettings,
 }
 
 impl Settings {
@@ -117,6 +126,7 @@ mod tests {
             "mcp.remote_port",
             "agents.read_anywhere",
             "agents.write_anywhere",
+            "agents.data_asks",
             "scripts.confirm",
             "scripts.at_end",
             "bursts.presets",
@@ -182,6 +192,10 @@ mod tests {
             "record.level_to",
             "record.level_window",
             "record.level_hold",
+            "data.ask_above",
+            "data.keep_free",
+            "data.paths_max",
+            "undo.step_over",
         ];
         assert_eq!(names, expected);
         for key in &keys {
@@ -290,7 +304,9 @@ mod tests {
     fn agents_read_anywhere_and_write_inside_by_default() {
         use super::AgentsSettings;
         let loaded = tool("0.0.0").layers().load().expect("the defaults load");
-        assert_eq!(loaded.settings.agents(), AgentsSettings { read_anywhere: true, write_anywhere: false });
+        assert_eq!(loaded.settings.agents(), AgentsSettings::default());
+        assert!(loaded.settings.agents().read_anywhere);
+        assert!(!loaded.settings.agents().write_anywhere);
     }
 
     #[test]
@@ -300,7 +316,14 @@ mod tests {
         let file = "[agents]\nread_anywhere = false\nwrite_anywhere = true\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
-        assert_eq!(loaded.settings.agents(), AgentsSettings { read_anywhere: false, write_anywhere: true });
+        assert_eq!(
+            loaded.settings.agents(),
+            AgentsSettings {
+                read_anywhere: false,
+                write_anywhere: true,
+                ..AgentsSettings::default()
+            }
+        );
     }
 
     #[test]

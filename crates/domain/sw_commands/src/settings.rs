@@ -1,9 +1,24 @@
 //! The settings of the program the sessions follow, handed over at the start and after each change.
 
 use crate::Commands;
+use std::sync::Arc;
+use sw_api_types::SessionId;
 use sw_session_host::lock::locked;
+use sw_settings::Settings;
+use sw_settings::project_keys::Base;
 
 impl Commands {
+    /// Takes `base` as the app's settings, at the start and after each change; a project's lie on top of them in its own
+    /// session (DATA-1).
+    pub fn use_settings(&self, base: Base) {
+        locked(&self.process.settings).use_base(base);
+    }
+
+    /// The settings that hold in `session`: the app's, with those of its project.
+    pub fn settings_of(&self, session: SessionId) -> Arc<Settings> {
+        locked(&self.process.settings).settings_of(session)
+    }
+
     /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).
     pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
         *locked(&self.process.tape_settings) = settings;

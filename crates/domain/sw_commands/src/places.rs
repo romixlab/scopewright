@@ -58,6 +58,30 @@ pub(crate) struct Places {
     reveals: VecDeque<Reveal>,
     /// The projects whose timeline comes to the front, each once.
     timelines: Vec<SessionId>,
+    /// The project of each open widget on data kept in one, at most [LAYOUT_WIDGETS_MAX]: such a source names a path, and
+    /// every project has its own (DATA-1).
+    homes: VecDeque<(WidgetRefOwned, SessionId)>,
+}
+
+/// Notes that `widget`, just opened, shows data of the project `session`.
+pub(crate) fn settle(process: &Process, widget: &WidgetRefOwned, session: SessionId) {
+    let mut places = locked(&process.places);
+    places.homes.retain(|(settled, _)| settled != widget);
+    if places.homes.len() >= LAYOUT_WIDGETS_MAX {
+        places.homes.pop_front();
+    }
+    places.homes.push_back((widget.clone(), session));
+}
+
+/// The project whose data `widget` shows; `None` for one on anything else, and for one a loaded layout brought.
+pub(crate) fn home_of(process: &Process, widget: &WidgetRefOwned) -> Option<SessionId> {
+    let places = locked(&process.places);
+    places.homes.iter().find(|(settled, _)| settled == widget).map(|(_, session)| *session)
+}
+
+/// Forgets the project of `widget`, which closed.
+pub(crate) fn unsettle(process: &Process, widget: &WidgetRefOwned) {
+    locked(&process.places).homes.retain(|(settled, _)| settled != widget);
 }
 
 /// What a caller asked for its widget: the side, the tile and the share, where it named them.
@@ -110,6 +134,12 @@ impl Commands {
         let mut places = locked(&self.process.places);
         let at = places.opened.iter().position(|(opened, _)| opened == widget)?;
         places.opened.remove(at).map(|(_, placement)| placement)
+    }
+
+    /// The project whose data `widget` shows (DATA-1); `None` for one on a track, a device or data of this PC, and for one
+    /// a loaded layout brought.
+    pub fn home_of(&self, widget: &WidgetRefOwned) -> Option<SessionId> {
+        home_of(&self.process, widget)
     }
 
     /// Takes the widgets to bring to the front, in the order they were asked for.

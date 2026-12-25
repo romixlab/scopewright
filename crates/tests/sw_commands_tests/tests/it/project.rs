@@ -142,7 +142,9 @@ async fn agent_saves_as(bench: &Bench, to: &str) -> Result<(), CallError<Session
 
 /// Lets agents read anywhere while `read_anywhere`, and write anywhere while `write_anywhere`.
 pub(crate) fn reach(bench: &Bench, (read_anywhere, write_anywhere): (bool, bool)) {
-    bench.commands.use_agents_settings(AgentsSettings { read_anywhere, write_anywhere });
+    bench
+        .commands
+        .use_agents_settings(AgentsSettings { read_anywhere, write_anywhere, ..AgentsSettings::default() });
 }
 
 #[tokio::test(start_paused = true)]
