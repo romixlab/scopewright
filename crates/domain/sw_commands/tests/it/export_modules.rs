@@ -4,6 +4,7 @@
 //! The programs are real processes, so these tests run in real time. None decides by it: each waits for a state.
 
 mod agreed;
+mod named;
 
 use crate::project::{at, reach};
 use crate::sound::{clip, path};

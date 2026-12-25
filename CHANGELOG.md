@@ -183,6 +183,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An agent can export several files, or over one that is there, in the projects folder (FILE-15).
 - A device view's calls with several arguments wrap at the view's edge instead of widening the view (DEV-5).
 - A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
 - Devices show all their items on a PC without the shared API files or a network (PLAT-77).

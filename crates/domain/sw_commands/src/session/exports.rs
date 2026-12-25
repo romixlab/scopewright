@@ -376,14 +376,22 @@ mod job {
     pub(super) fn file(process: &Process, cx: &CallContext, argument: u8, (path, extension): (&str, &str)) -> Reply<PathBuf> {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let by = (cx, sw_actors::Access::Write);
-        let named = project::Named { path, extension, arg: argument };
+        let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let listed = (argument == FILES && me.kind != ActorKind::Person).then(|| in_projects(&folders, path)).flatten();
+        let named = project::Named { path: listed.unwrap_or(path), extension, arg: argument };
         // A person's path comes back as given; a relative one never means the folder the app was started in.
         let file = folders.projects().join(project::file_named(&folders, &process.actors, by, named)?);
-        let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         if me.kind != ActorKind::Person && closed(&folders, &file) {
             return Err(CallError::Api(SessionError::PathRefused));
         }
         never(&file).map_or(Ok(file), |why| Err(invalid(argument, why)))
+    }
+
+    /// `path` within the projects folder, for a whole path into it: `targets` lists whole paths, and an agent that writes in
+    /// that folder alone gives them back.
+    fn in_projects<'p>(folders: &sw_paths::Folders, path: &'p str) -> Option<&'p str> {
+        let projects = folders.projects().canonicalize().ok()?;
+        Path::new(path).strip_prefix(projects).ok()?.to_str()
     }
 
     /// Why `file` is never written, whatever the caller says; `None`: it can be.
