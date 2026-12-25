@@ -259,6 +259,16 @@ pub fn app_resumed(session: TestSession, storage: Option<&'static MemStorage>) -
     h
 }
 
+/// [app_on], drawn on a CPU rasteriser the app reaches: for what it draws off screen.
+pub fn app_drawn(session: TestSession) -> Harness<'static, Settled> {
+    let (builder, _state) = eventfull_headless::gpu_harness();
+    let mut h = builder
+        .with_size(vec2(1100.0, 700.0))
+        .build_eframe(|cc| Settled::new(cc, &session, |cx, with| App::with_session(cx, None, fixed, with, layered(&[]))));
+    h.run_steps(4);
+    h
+}
+
 /// [app_on] with the settings `layered`, such as ones from a scratch file.
 pub fn app_started(session: TestSession, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder()

@@ -11,7 +11,7 @@ code:
   - crates/product/scopewright/src/note_tiles.rs
 tests:
   - crates/ui/sw_areas_ui/tests/it/comment.rs
-  - crates/domain/sw_commands/tests/it/threads_area.rs
+  - crates/tests/sw_commands_tests/tests/it/threads_area.rs
   - crates/product/scopewright/tests/it/lasso.rs
 ---
 

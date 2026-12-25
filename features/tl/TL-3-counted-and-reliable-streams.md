@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_capture/src/head.rs
   - crates/domain/sw_capture/src/record/mod.rs
 tests:
-  - crates/domain/sw_commands/tests/it/record.rs
+  - crates/tests/sw_commands_tests/tests/it/record.rs
 related: [TL-9]
 ---
 
@@ -19,4 +19,4 @@ related: [TL-9]
   its arrival, else from the first item's arrival; again at each new session or clock epoch
   (`sw_capture/src/head.rs`).
 - Done: a loss the live run reports is a gap on the track up to the next item (`sw_capture/src/record/mod.rs`).
-  Tests: `sw_commands/tests/it/record.rs`.
+  Tests: `sw_commands_tests/tests/it/record.rs`.

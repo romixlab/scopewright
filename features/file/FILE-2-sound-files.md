@@ -16,9 +16,9 @@ code:
   - crates/ui/sw_session_ui/src/open
 tests:
   - crates/domain/sw_sound/tests/it
-  - crates/domain/sw_commands/tests/it/sound.rs
+  - crates/tests/sw_commands_tests/tests/it/sound.rs
   - crates/ui/sw_timeline_ui/tests/it/sound.rs
-  - crates/domain/sw_commands/tests/it/import.rs
+  - crates/tests/sw_commands_tests/tests/it/import.rs
   - crates/product/scopewright/tests/it/import.rs
 related: [PLAT-8, AI-9]
 ---
@@ -38,13 +38,13 @@ A WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), r
   (`sw_timeline_ui/src/play.rs`).
 - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
   like (`sw_sound/src/track.rs`, `sw_track_reads/src/lib.rs`).
-  Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
+  Tests: `sw_sound/tests/it`, `sw_commands_tests/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
 - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
   `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
 - Done: `session.tapes.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`,
   opened into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in,
   so RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
   with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v26. Tests:
-  `sw_commands/tests/it/import.rs`.
+  `sw_commands_tests/tests/it/import.rs`.
 - Done: the app asks on the bottom bar: Spill first, Keep in RAM or Don't open. The read shows among the bar's jobs
   with its progress; Cancel there cancels the job (`sw_session_ui/src/open`). Tests: `scopewright/tests/it/import.rs`.

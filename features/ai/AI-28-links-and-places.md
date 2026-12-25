@@ -16,9 +16,9 @@ code:
   - crates/ui/sw_panels/src/opener.rs
   - crates/domain/sw_tiling/src/plan.rs
 tests:
-  - crates/domain/sw_commands/tests/it/agents.rs
+  - crates/tests/sw_commands_tests/tests/it/agents.rs
   - crates/ui/sw_timeline_ui/tests/it/shown.rs
-  - crates/domain/sw_commands/tests/it/tiles.rs
+  - crates/tests/sw_commands_tests/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/link_chip.rs
 ---
 

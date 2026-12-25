@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_commands/src/asking.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/asking.rs
-  - crates/domain/sw_commands/tests/it/asking.rs
+  - crates/tests/sw_commands_tests/tests/it/asking.rs
 related: [DEV-27]
 ---
 

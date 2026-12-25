@@ -26,5 +26,6 @@ a hover readout, on egui_plot.
   blocking work.
 - Done: a span of more than `SPECTRUM_SAMPLES_MAX` samples is read in pieces spread evenly over it, and the heading
   says how much was read (`sw_sound/src/spectrum.rs`).
+- Done: Copy and "Export…" in the toolbar; the window starts with the spectrum shown and offers the rest (FILE-15).
 - Tests: `sw_timeline_ui/tests/it/spectrum.rs` (the tone's peak, clearing, Hold; the snapshot `spectrum_of_span`),
   `sw_sound/tests/it/spectrum.rs` (a span read in part).

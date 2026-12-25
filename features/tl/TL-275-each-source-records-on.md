@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_session_host/src/recorders.rs
   - crates/ui/sw_record_ui/src/row.rs
 tests:
-  - crates/domain/sw_commands/tests/it/record.rs
+  - crates/tests/sw_commands_tests/tests/it/record.rs
   - crates/ui/sw_record_ui/tests/it/list.rs
 ---
 
@@ -21,4 +21,4 @@ tests:
   streams go per start and are let go per stop (`sw_session_host/src/recorders.rs`).
 - Done: while a recording runs, each input's round button starts or stops that input alone, and Stop ends every one
   (REC-1).
-- Tests: `sw_commands/tests/it/record.rs`, `sw_record_ui/tests/it/list.rs`, `sw_session_host/src/recorders.rs`.
+- Tests: `sw_commands_tests/tests/it/record.rs`, `sw_record_ui/tests/it/list.rs`, `sw_session_host/src/recorders.rs`.

@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/reading.rs
   - crates/ui/sw_timeline_ui/src/notes.rs
 tests:
-  - crates/domain/sw_commands/tests/it/sound.rs
+  - crates/tests/sw_commands_tests/tests/it/sound.rs
   - crates/ui/sw_timeline_ui/tests/it/sound.rs
 related: [TL-249]
 ---
@@ -18,5 +18,5 @@ related: [TL-249]
   `sw_items::sound::SoundSource` (w1.8), the application item of the file run's record, so a saved project keeps it
   (`sw_sound/src/source.rs`, `sw_commands/src/reading.rs`, `sw_capture` `begin_holding`).
 - Done: the lane's card and info window name the track `sound · WAV · 48 kHz · 24-bit · 2 channels`, with File
-  and Tags rows (eventfull TL-250, `sw_timeline_ui/src/notes.rs`). Tests: `sw_commands/tests/it/sound.rs`,
+  and Tags rows (eventfull TL-250, `sw_timeline_ui/src/notes.rs`). Tests: `sw_commands_tests/tests/it/sound.rs`,
   `sw_timeline_ui/tests/it/sound.rs`.

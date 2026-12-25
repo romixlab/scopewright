@@ -49,6 +49,8 @@ sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 # the presets of the bursts lanes (TL-15)
 sw_settings = { workspace = true }
+# the spectrograms of sound tracks (TL-10); the browser computes none and reads what one was made with
+sw_sound = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
@@ -57,9 +59,6 @@ ww_snapshots = { workspace = true }
 # the samples of the series a script makes (SCR-4)
 ww_tape = { workspace = true, features = ["std"] }
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# the spectrograms of sound tracks (TL-10); the browser computes none
-sw_sound = { workspace = true }
 
 [lints]
 workspace = true

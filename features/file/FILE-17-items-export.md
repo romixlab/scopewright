@@ -14,4 +14,4 @@ related: [FILE-15, TL-1]
 - Done: a lane is read as it shows, from every run on it, with the stretches nothing was recorded over (`sw_capture`).
 - Done: the table: start, end, flags by name, the item in words and its fields. An item that does not decode keeps its
   times and its bytes (`sw_export/src/items.rs`).
-- Done: JSON (CORE-226 of eventfull).
+- Done: JSON (CORE-226 of eventfull); its preview is the start of the file (FILE-15).

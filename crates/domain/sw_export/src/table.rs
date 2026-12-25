@@ -1,8 +1,8 @@
-//! Any track as a table: what a format of tables writes of samples, frames and levels, and what a preview shows.
+//! Any track as a table: what a format of tables writes of samples, frames, levels and spectrograms, and what a preview shows.
 
 use crate::OpenError;
 use eventfull_export_host::api::{CanFramesOwned, ColumnOwned, DataOwned, Kind, Level, LevelsOwned, Role, ShapeOwned, TrackOwned};
-use eventfull_export_host::{Cell, Rows, SamplesTable, Source, SourceError};
+use eventfull_export_host::{Cell, GridTable, Rows, SamplesTable, Source, SourceError};
 
 /// Most bytes of a CAN frame.
 const FRAME_BYTES_MAX: u32 = 64;
@@ -12,6 +12,7 @@ pub(crate) fn table(source: Box<dyn Source>) -> Result<Box<dyn Source>, OpenErro
     let of = source.track();
     let (columns, names) = match &of.shape {
         ShapeOwned::Samples { .. } => return Ok(Box::new(SamplesTable::new(source).map_err(OpenError::Table)?)),
+        ShapeOwned::Grid { .. } => return Ok(Box::new(GridTable::new(source).map_err(OpenError::Grid)?)),
         ShapeOwned::CanFrames { buses, .. } => (frame_columns(), buses.clone()),
         ShapeOwned::Levels { signals, .. } => (level_columns(), signals.clone()),
         ShapeOwned::Table { .. } | ShapeOwned::Unknown(_) => return Ok(source),

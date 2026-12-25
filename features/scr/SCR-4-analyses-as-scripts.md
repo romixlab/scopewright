@@ -12,7 +12,7 @@ code:
   - crates/ui/sw_timeline_ui/src/scripted.rs
 tests:
   - crates/domain/sw_script_rhai/tests/it/analyses.rs
-  - crates/domain/sw_commands/tests/it/scripted.rs
+  - crates/tests/sw_commands_tests/tests/it/scripted.rs
 related: [SCR-1, DEC-6, TL-330]
 ---
 

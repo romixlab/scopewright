@@ -8,7 +8,7 @@ code:
   - crates/ui/sw_session_ui/src/projects
   - crates/ui/sw_session_ui/src/open/native.rs
 tests:
-  - crates/domain/sw_commands/tests/it/recover.rs
+  - crates/tests/sw_commands_tests/tests/it/recover.rs
   - crates/product/scopewright/tests/it/projects.rs
 related: [PLAT-20]
 ---
@@ -19,5 +19,5 @@ projects and the autosaved untitled ones (PLAT-20 spills), each marked which it 
 
 - Done: `session.recent` and `session.open_projects_folder` (`sw_session_api`, `sw_commands/src/recent.rs`);
   `Picker::save` and the Save as… action (`sw_session_ui/src/projects/`, `open/native.rs`); the Recent submenu on
-  vhrd_egui's dynamic menu entries (CHR-54, `Projects::menu`). Tests: `sw_commands/tests/it/recover.rs`,
+  vhrd_egui's dynamic menu entries (CHR-54, `Projects::menu`). Tests: `sw_commands_tests/tests/it/recover.rs`,
   `scopewright/tests/it/projects.rs`.

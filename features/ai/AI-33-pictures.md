@@ -10,16 +10,23 @@ code:
   - crates/faces/sw_mcp/src/pictures.rs
   - crates/product/scopewright/src/pictures.rs
   - crates/product/scopewright/src/pictures/develop.rs
+  - crates/product/scopewright/src/pictures/alone.rs
+  - crates/ui/sw_timeline_ui/src/portrait.rs
+  - crates/ui/sw_export_ui/src/photo.rs
   - crates/product/scopewright/src/scene.rs
 tests:
-  - crates/domain/sw_commands/tests/it/pictures.rs
+  - crates/tests/sw_commands_tests/tests/it/pictures.rs
   - crates/faces/sw_mcp/tests/it/pictures.rs
   - crates/product/scopewright/tests/it/lasso.rs
+  - crates/product/scopewright/tests/it/pictures_alone.rs
 ---
 
 - `picture.tiles` lists the open tiles with their numbers. `picture.take` gives the picture of a tile, a track's lane or an
   area the person drew (AI-34, PLAT-79), `picture.window` the whole window, `picture.private_tile` a tile the agent may not see by itself.
 - The picture is a frame the app drew, read back from the GPU, never the desktop. A scale of 1 to 100 % makes it smaller.
+- `picture.take` of a `Lane` draws any track of the caller's project over any span at a size asked; of an `Xy` two series
+  with the playhead at a time. Both are drawn off screen: no view has to show them, and none moves. A track of another
+  project is unknown to the caller.
 - With it comes text: each widget's kind, name, value and rectangle; each timeline's range and cursor; each lane's track,
   items and lowest and highest values. A list cut at its limit says how many are left out.
 - A hidden or closed tile answers why there is no picture. Taking one moves no view and no keyboard focus.

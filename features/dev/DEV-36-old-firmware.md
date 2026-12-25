@@ -15,7 +15,7 @@ tests:
   - crates/tests/sw_hub_testkit/src/old_firmware.rs
   - crates/domain/sw_devices/tests/it/page.rs
   - crates/domain/sw_devices/tests/it/ww_hub.rs
-  - crates/domain/sw_commands/tests/it/hub.rs
+  - crates/tests/sw_commands_tests/tests/it/hub.rs
   - crates/ui/sw_devices_ui/tests/it/list.rs
   - crates/product/scopewright/tests/it/devices.rs
 related: [DEV-1, DEV-7, DEV-8, PLAT-6]

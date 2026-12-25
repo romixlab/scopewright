@@ -47,8 +47,6 @@ enum Tool {
     Copy,
     /// The window that writes it to a file.
     Export,
-    /// The window that makes a picture of the view.
-    Picture,
 }
 
 /// The toolbar: Hold, the FFT's size, the window and the log axis, each with what it does. `computing` says that a
@@ -62,7 +60,6 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, (computing, off): (boo
         match out.picked {
             Some(Tool::Copy) => take = Some(Take::Copy),
             Some(Tool::Export) => take = Some(Take::Export),
-            Some(Tool::Picture) => take = Some(Take::Picture),
             Some(Tool::Hold) => look.hold = !look.hold,
             Some(Tool::LogFrequency) => look.log_frequency = !look.log_frequency,
             Some(Tool::Fft | Tool::Window) | None => {}
@@ -109,12 +106,8 @@ fn tools(look: Look, off: Off<'_>) -> Segments<Tool> {
         .menus([(Tool::Fft, fft), (Tool::Window, window)])
         .toggles([(Tool::LogFrequency, log, look.log_frequency)])
         .actions(
-            [
-                (Take::Copy, Tool::Copy),
-                (Take::Export, Tool::Export),
-                (Take::Picture, Tool::Picture),
-            ]
-            .map(|(take, tool)| (tool, Segment::text(take.name(), take.about()).off_because(off(take)))),
+            [(Take::Copy, Tool::Copy), (Take::Export, Tool::Export)]
+                .map(|(take, tool)| (tool, Segment::text(take.name(), take.about()).off_because(off(take)))),
         )
         .in_bar(TOOLBAR_PX)
 }

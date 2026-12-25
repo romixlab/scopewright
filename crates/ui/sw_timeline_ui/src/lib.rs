@@ -77,6 +77,8 @@ mod place;
 mod play;
 #[cfg(target_arch = "wasm32")]
 mod play_web;
+#[cfg(not(target_arch = "wasm32"))]
+mod portrait;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
@@ -136,6 +138,8 @@ pub use levels::give_levels;
 pub use looked::{Look, Looked, Shows, look_at, looked};
 pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
+#[cfg(not(target_arch = "wasm32"))]
+pub use portrait::Portrait;
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use selected::{
     AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,
@@ -215,10 +219,6 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     exports: exporting::Windows,
-    /// Transient: the picture window its lanes' menus opened (TL-61).
-    #[cfg(not(target_arch = "wasm32"))]
-    #[serde(skip)]
-    pictures: pictures::Pictures,
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
@@ -348,7 +348,7 @@ impl TimelinePanel {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = analyse::Analyses::span_actions(commands.clone());
         let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
-        let lanes = lane_entries::offered_again(commands.clone(), lanes_picture::offered_on_lane(lanes));
+        let lanes = lane_entries::offered_again(commands.clone(), lanes);
         (Some(lanes), Some(spans))
     }
 
@@ -442,7 +442,6 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.analyses = self.api.clone().map(analyse::Analyses::new);
-            self.pictures.init(cx, &self.home);
         }
     }
 
@@ -520,11 +519,9 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        let chosen = lanes_picture::frame(&mut self.pictures, ui, (&commands, &heads, now), drawn, chosen);
-        #[cfg(not(target_arch = "wasm32"))]
         menus::run(
-            (self.analyses.as_mut(), &mut self.exports, self.api.as_ref()),
-            (ui.ctx(), &commands),
+            (self.analyses.as_mut(), &mut self.exports, self.api.as_ref().map(|api| (api, &self.home))),
+            (ui, (&commands, &heads, now)),
             &chosen,
             drawn,
         );

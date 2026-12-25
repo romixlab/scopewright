@@ -9,12 +9,13 @@
 
 use crate::SoundError;
 use eventfull_core::{ClockSpan, FactRef, RunId, TrackId};
-use eventfull_spectrogram::{Producer, Settings, Threads};
+use eventfull_spectrogram::{Producer, Settings, TRACK_KEY, Threads};
 use eventfull_store::{Aborted, HeldRun, RunOptions, Store, StoreError};
 use std::sync::Arc;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
+use ww_tape::{TrackDefOwned, TrackKey, TrackKindOwned};
 
 /// How far a spectrogram got: its input's samples read, of all it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +58,11 @@ impl core::fmt::Debug for Spectrogram {
             .field("whole", &self.whole)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether `def` is the track of a spectrogram.
+pub fn is_spectrogram(def: &TrackDefOwned) -> bool {
+    def.key == TrackKey(TRACK_KEY) && matches!(&def.kind, TrackKindOwned::Series(grid) if grid.axes.len() == 1)
 }
 
 impl Spectrogram {

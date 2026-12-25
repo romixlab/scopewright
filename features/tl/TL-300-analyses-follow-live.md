@@ -18,7 +18,7 @@ tests:
   - crates/domain/sw_producers/tests/it/edge.rs
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
-  - crates/domain/sw_commands/tests/it/bursts.rs
+  - crates/tests/sw_commands_tests/tests/it/bursts.rs
 ---
 
 A spectrogram, the bursts, a rate, a filter and a heat map grow with the recording they read.

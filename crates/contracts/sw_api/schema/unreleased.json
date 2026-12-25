@@ -3950,7 +3950,7 @@
       }
     },
     "session.exports.preview": {
-      "description": "`what` as `start` would write it: its first rows, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title or the facts.",
+      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.",
       "effects": [
         "read"
       ],
@@ -9393,7 +9393,7 @@
       }
     },
     "picture.take": {
-      "description": "A picture of a lane, a tile of the caller's project or an area the person drew, scaled to `scale` of its size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.",
+      "description": "A picture of a lane, an XY view, a tile of the caller's project or an area the person drew, scaled to `scale` of its size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.",
       "effects": [
         "read"
       ],
@@ -13740,6 +13740,10 @@
           "description": "The levels of pins over time."
         },
         {
+          "const": "Spectrogram",
+          "description": "The levels of a spectrogram: at each step of time and each frequency."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -13999,9 +14003,34 @@
           "maxLength": 128,
           "description": "Its title, a free name for its file too. At most 128 bytes of UTF-8."
         },
+        "shown": {
+          "$ref": "#/$defs/ExportShown",
+          "description": "Which of the fields below show the file."
+        },
+        "says_file": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportFact"
+          },
+          "maxItems": 64,
+          "description": "What the file will be, as its format says: length, rate, shape, type, size. Empty where that is not known before."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Its first lines as they will stand in it; empty for a file that is no text. At most 4096 bytes of UTF-8."
+        },
+        "waves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportWave"
+          },
+          "maxItems": 8,
+          "description": "The course of each channel over the span; empty for a file that is no sound."
+        },
         "columns_total": {
           "type": "string",
-          "description": "How many columns it has. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "description": "How many columns it has; 0 where it is not shown as a table. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
           "x-quantity": "fixed",
           "x-unit": "entry",
           "x-storage": "u32"
@@ -14019,7 +14048,7 @@
               "x-storage": "u64"
             }
           ],
-          "description": "How many rows it has; `None` where that is known only once it is written."
+          "description": "How many rows, samples, frames, changes or steps it has; `None` where that is known only once it is written."
         },
         "columns": {
           "type": "array",
@@ -14077,6 +14106,10 @@
       },
       "required": [
         "title",
+        "shown",
+        "says_file",
+        "text",
+        "waves",
         "columns_total",
         "columns",
         "rows",
@@ -14266,6 +14299,41 @@
       "description": "A row of a preview: a cell per column shown, `None` for an empty one.",
       "title": "ExportRow"
     },
+    "ExportShown": {
+      "oneOf": [
+        {
+          "const": "Table",
+          "description": "As the table it is: `columns` and `rows`."
+        },
+        {
+          "const": "Text",
+          "description": "As its first lines: `text`."
+        },
+        {
+          "const": "Sound",
+          "description": "As sound: `says_file` and `waves`."
+        },
+        {
+          "const": "Arrays",
+          "description": "As arrays of numbers: `says_file`, then their first values in `columns` and `rows`."
+        },
+        {
+          "const": "Nothing",
+          "description": "Its format shows nothing before the export."
+        },
+        {
+          "const": "HeldBack",
+          "description": "Its format's program can open connections, so it gets no value before the export."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a preview shows a file.",
+      "title": "ExportShown"
+    },
     "ExportTarget": {
       "type": "object",
       "properties": {
@@ -14313,6 +14381,55 @@
       "additionalProperties": false,
       "description": "A setting an export cannot take, or nothing of the settings where the data itself does not go with the format.",
       "title": "ExportUnfit"
+    },
+    "ExportWave": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The channel's name. At most 128 bytes of UTF-8."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportWavePoint"
+          },
+          "maxItems": 240,
+          "description": "Equal parts of the span, in order."
+        }
+      },
+      "required": [
+        "name",
+        "points"
+      ],
+      "additionalProperties": false,
+      "description": "The course of one channel of a sound.",
+      "title": "ExportWave"
+    },
+    "ExportWavePoint": {
+      "type": "object",
+      "properties": {
+        "least": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127,
+          "description": "The least sample; 0 with `most` 0 where nothing is recorded."
+        },
+        "most": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127,
+          "description": "The greatest sample."
+        }
+      },
+      "required": [
+        "least",
+        "most"
+      ],
+      "additionalProperties": false,
+      "description": "The samples of one part of the span, in steps of 1/127 of the largest magnitude any channel reaches in it.",
+      "title": "ExportWavePoint"
     },
     "ExportWhat": {
       "oneOf": [
@@ -14380,6 +14497,19 @@
           ],
           "additionalProperties": false,
           "description": "The levels of some pins."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Spectrogram": {
+              "$ref": "#/$defs/SpectrogramExport"
+            }
+          },
+          "required": [
+            "Spectrogram"
+          ],
+          "additionalProperties": false,
+          "description": "The levels of a span of a spectrogram."
         },
         {
           "type": "string",
@@ -16730,6 +16860,46 @@
       "description": "Statistics by the kind of track.",
       "title": "KindStats"
     },
+    "LanePicture": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "What it shows; `None`: from the start of the track's first run to the end of its last."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX]."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its height in points, as `width`."
+        }
+      },
+      "required": [
+        "track",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "description": "A lane to draw for a picture alone, with its head and the time axis.",
+      "title": "LanePicture"
+    },
     "LayoutError": {
       "oneOf": [
         {
@@ -18249,6 +18419,10 @@
         {
           "const": "NotWritten",
           "description": "The file was not written: it is there already, or the disk refused it."
+        },
+        {
+          "const": "NotDrawn",
+          "description": "The lane or the XY view cannot be drawn: the track holds no recording, the span has no length, the two series are on two clocks, or the window has no GPU."
         },
         {
           "type": "string",
@@ -21124,6 +21298,32 @@
       "description": "A span of time to save as a tape of its own: the tracks' items that lie in it, at the times they have.",
       "title": "SpanSpec"
     },
+    "SpectrogramExport": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The spectrogram's track, not the one it is computed from."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span written, the steps that start in it; `None`: all of the track."
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "additionalProperties": false,
+      "description": "The stored levels of a span of a spectrogram's track.",
+      "title": "SpectrogramExport"
+    },
     "SpectrogramInfo": {
       "type": "object",
       "properties": {
@@ -21779,6 +21979,32 @@
           ],
           "additionalProperties": false,
           "description": "An area, as it was when the person drew it (PLAT-79). Its scale is that of the picture kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Lane": {
+              "$ref": "#/$defs/LanePicture"
+            }
+          },
+          "required": [
+            "Lane"
+          ],
+          "additionalProperties": false,
+          "description": "The lane of any track of the caller's project over a span, drawn for the picture: no view has to show it, and none moves."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Xy": {
+              "$ref": "#/$defs/XyPicture"
+            }
+          },
+          "required": [
+            "Xy"
+          ],
+          "additionalProperties": false,
+          "description": "Two series of the caller's project against each other, drawn for the picture: no XY view has to be open."
         },
         {
           "type": "string",
@@ -24574,6 +24800,50 @@
       ],
       "description": "The modulation whose constellation an XY view draws.",
       "title": "XyModulation"
+    },
+    "XyPicture": {
+      "type": "object",
+      "properties": {
+        "pair": {
+          "$ref": "#/$defs/TrackPair",
+          "description": "The two series, in the runs they are drawn from."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where the playhead stands on the path; `None`: nowhere."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX]."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its height in points, as `width`."
+        }
+      },
+      "required": [
+        "pair",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "description": "An XY view to draw for a picture alone, looking as the last one opened on the two series did. It draws as many samples as the setting `timeline.xy_samples_max` lets a view draw.",
+      "title": "XyPicture"
     },
     "XyScreen": {
       "oneOf": [

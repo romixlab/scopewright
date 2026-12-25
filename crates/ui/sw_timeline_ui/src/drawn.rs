@@ -27,7 +27,7 @@ use sw_commands::{Commands, RunsExtent};
 use ve_theme::Tokens;
 
 /// The session time a fresh panel shows.
-const WINDOW_SPAN: Secs<u32> = Secs::new(10);
+pub(crate) const WINDOW_SPAN: Secs<u32> = Secs::new(10);
 /// The reference clock's name in the ruler's head.
 pub(crate) const CLOCK_NAME: &str = "session time · 1 ns";
 
@@ -283,17 +283,7 @@ impl Drawn {
     /// draws no window box over it. A file placed past the session's time ends the run, so play from a cursor on it
     /// does not wrap to the start (FILE-7).
     pub(crate) fn run(&self, now: Now) -> Option<TickSpan> {
-        if now.empty {
-            return None;
-        }
-        let Some(runs) = now.runs else {
-            return TickSpan::new(Tick(0), self.run_end);
-        };
-        let end = match runs.end.map(tick) {
-            Some(end) if !runs.open => end,
-            closed => self.run_end.max(closed.unwrap_or(self.run_end)),
-        };
-        TickSpan::new(tick(runs.start), end)
+        run_of(now, self.run_end)
     }
 
     /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
@@ -345,6 +335,21 @@ impl Drawn {
         }
         Ok(())
     }
+}
+
+/// The run the session at `now` shows, one still written going on to `run_end` ([Drawn::run]).
+pub(crate) fn run_of(now: Now, run_end: Tick) -> Option<TickSpan> {
+    if now.empty {
+        return None;
+    }
+    let Some(runs) = now.runs else {
+        return TickSpan::new(Tick(0), run_end);
+    };
+    let end = match runs.end.map(tick) {
+        Some(end) if !runs.open => end,
+        closed => run_end.max(closed.unwrap_or(run_end)),
+    };
+    TickSpan::new(tick(runs.start), end)
 }
 
 /// What a frame's person chose: an entry of a lane's menu, Save or Discard on an unsaved lane's band, an entry of the

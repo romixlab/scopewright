@@ -29,7 +29,7 @@ impl Bench {
     fn new() -> Self {
         let ctx = Context::default();
         let joined = Across::default().join(&ctx);
-        let (pictures, _) = Pictures::new(&ctx);
+        let (pictures, _) = Pictures::new(&ctx, None);
         let (calls, manual) = Runtime::manual(Wake::None, Settings::default());
         Self {
             session: Session::new("roman", [1; 16]),

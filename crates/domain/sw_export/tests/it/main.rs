@@ -7,6 +7,7 @@
 mod frames;
 mod items;
 mod levels;
+mod previews;
 mod series;
 
 use calamine::{Data, Reader as _, Xlsx};
@@ -17,10 +18,12 @@ use sw_capture::{Captures, Tick};
 use sw_describe::Describers;
 use sw_export::api::{ColumnOwned, DataOwned, Kind, Role, ShapeOwned, TrackOwned};
 use sw_export::{
-    Cell, Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, Rows, Source, SourceError, WriteError, open, preview, ready,
-    text, text_format,
+    Asked, Cell, Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, Rows, Source, SourceError, WriteError, open, preview,
+    ready, text, text_format,
 };
-use sw_session_api::{EXPORT_TEXT_MAX, ExportRefused, ExportWhatOwned, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow};
+use sw_session_api::{
+    EXPORT_TEXT_MAX, ExportPreviewOwned, ExportRefused, ExportWhatOwned, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow,
+};
 use sw_sound::{SoundFile, SpectrumSettings, WindowKind};
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
@@ -64,6 +67,13 @@ fn origin() -> Origin {
 fn refused(captures: &Captures, what: &ExportWhatOwned) {
     let why = open(captures, what, &origin(), &Describers::default()).err();
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::WrongTrack))), "{what:?}: {why:?}");
+}
+
+/// The look at `what` of `captures` in `format`.
+fn previewed(captures: &Captures, what: &ExportWhatOwned, format: &Chosen) -> ExportPreviewOwned {
+    let (origin, describers) = (origin(), Describers::default());
+    let asked = Asked { captures, what, origin: &origin, describers: &describers };
+    preview(asked, format).expect("a preview")
 }
 
 /// Writes `opened` in `format` to `path`, also over a file there.
@@ -119,6 +129,11 @@ impl Bench {
 
     fn open(&self, fft: u32, channels: &[u16]) -> Opened {
         self.try_open(self.asked(fft, channels)).expect("a spectrum")
+    }
+
+    /// The look at the spectrum over 64 points in `format`.
+    fn preview(&self, format: &Chosen) -> ExportPreviewOwned {
+        previewed(&self.captures, &ExportWhatOwned::Spectrum(self.asked(64, &[])), format)
     }
 
     /// The same spectrum as the engine gives it: hertz and levels, a row per bin.
@@ -286,7 +301,7 @@ fn what_cannot_be_computed_is_refused_with_the_reason() {
 #[test]
 fn a_preview_shows_the_first_rows_as_the_file_has_them() {
     let bench = Bench::new(2);
-    let shown = preview(bench.open(64, &[]), &chosen("csv", ONE_DECIMAL)).expect("a preview");
+    let shown = bench.preview(&chosen("csv", ONE_DECIMAL));
     assert_eq!((shown.columns_total.get(), shown.rows_total.map(Count::get)), (3, Some(33)));
     let path = bench.dir.path().join("whole.csv");
     write(bench.open(64, &[]), chosen("csv", ONE_DECIMAL), &path, &on).expect("written");
@@ -362,7 +377,7 @@ fn a_text_past_the_clipboards_limit_is_refused() {
 fn a_contradiction_of_the_settings_is_told_in_the_preview_with_its_field() {
     let bench = Bench::new(1);
     let comma = chosen("csv", r#"{"eventfull.text": {"decimal_sign": "Comma"}}"#);
-    let shown = preview(bench.open(64, &[]), &comma).expect("a preview");
+    let shown = bench.preview(&comma);
     let refused = shown.says_refused.as_ref().expect("a separator that is the decimal sign too");
     assert!(!refused.group.is_empty() && !refused.field.is_empty(), "{refused:?}");
     let path = bench.dir.path().join("refused.csv");

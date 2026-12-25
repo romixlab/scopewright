@@ -1,6 +1,6 @@
 //! Why what is to be exported does not open.
 
-use eventfull_export_host::{ExportError, SamplesError};
+use eventfull_export_host::{ExportError, GridError, SamplesError};
 use eventfull_store::StoreError;
 use sw_capture::CaptureError;
 use sw_session_api::ExportRefused;
@@ -21,6 +21,8 @@ pub enum OpenError {
     Spectrum(SoundError),
     /// The samples do not make a table.
     Table(SamplesError),
+    /// The levels of a spectrogram do not make a table.
+    Grid(GridError),
 }
 
 impl core::fmt::Display for OpenError {
@@ -32,6 +34,7 @@ impl core::fmt::Display for OpenError {
             Self::Lane(e) => write!(f, "the track was not read: {e}"),
             Self::Spectrum(e) => write!(f, "the spectrum was not computed: {e}"),
             Self::Table(e) => write!(f, "the samples make no table: {e}"),
+            Self::Grid(e) => write!(f, "the spectrogram makes no table: {e}"),
         }
     }
 }
@@ -43,6 +46,7 @@ impl core::error::Error for OpenError {
             Self::Lane(e) => Some(e),
             Self::Spectrum(e) => Some(e),
             Self::Table(e) => Some(e),
+            Self::Grid(e) => Some(e),
             Self::Refused(_) | Self::NotSeries => None,
         }
     }

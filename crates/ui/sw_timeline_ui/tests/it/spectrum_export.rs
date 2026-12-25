@@ -2,6 +2,7 @@
 //! which writes the file the person's dialog answered, asks before it writes over one it did not ask about, and keeps
 //! a control that cannot be used in its place.
 
+use crate::export::{SIZE, answer_with, chosen, closed, ready, until};
 use crate::session::TestSession;
 use crate::sound::{RATE, opened_in, person_at_held};
 use crate::spectrogram::choose;
@@ -10,27 +11,12 @@ use crate::views::beside;
 use crate::{Side, State, harness_stepped, settle};
 use egui::OutputCommand;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use sw_export_ui::SavePicker;
+use egui_kittest::kittest::Queryable as _;
+use std::path::Path;
 use sw_timeline_ui::{SpectrumWidget, TimelinePanel};
-use wire_weaver::call::BoxFuture;
 
-/// Room for the whole export window.
-const SIZE: [f32; 2] = [1100.0, 900.0];
-/// Against a hang only: a call or a job answers within a few frames.
+/// Against a hang only: a call answers within a few frames.
 const FRAMES_MAX: usize = 200;
-
-/// Answers the save dialog with one path.
-struct Answers(PathBuf);
-
-impl SavePicker for Answers {
-    fn save(&self, _suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Option<PathBuf>> {
-        let path = self.0.clone();
-        Box::pin(async move { Some(path) })
-    }
-}
 
 /// The Spectrum view of a tone beside its timeline, with a span selected.
 fn shown(dir: &Path) -> Harness<'static, State> {
@@ -45,36 +31,14 @@ fn shown(dir: &Path) -> Harness<'static, State> {
     h
 }
 
-/// Steps until `done` holds.
-fn until(h: &mut Harness<'static, State>, what: &str, done: impl Fn(&Harness<'static, State>) -> bool) {
-    for _ in 0..FRAMES_MAX {
-        if done(h) {
-            return;
-        }
-        h.step();
-    }
-    let shown: Vec<_> = h.root().children_recursive().filter_map(|node| node.accesskit_node().label()).collect();
-    panic!("never: {what}; shown: {shown:?}");
-}
-
-/// Whether the button `label` is there and can be clicked.
-fn ready(h: &Harness<'static, State>, label: &str) -> bool {
-    h.query_by_label(label).is_some_and(|node| !node.accesskit_node().is_disabled())
-}
-
 /// Opens the export window and waits for its preview.
 fn open(h: &mut Harness<'static, State>) {
     // A dialog closed last frame still covers the view in this one.
     h.run_steps(2);
     choose(h, "Export…");
+    until(h, "the kinds", |h| chosen(h, "Spectrum"));
     until(h, "a preview", |h| h.query_by_label("Frequency (Hz)").is_some());
     h.run_steps(3);
-}
-
-/// Waits until the export window is gone, whichever of its stages it was in.
-fn closed(h: &mut Harness<'static, State>) {
-    let buttons = ["Close", "Replace file", "Cancel export"];
-    until(h, "the window closed", |h| buttons.iter().all(|label| h.query_by_label(label).is_none()));
 }
 
 #[test]
@@ -107,7 +71,7 @@ fn the_window_writes_the_file_the_dialog_answered() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let mut h = shown(dir.path());
     let to = dir.path().join("tone.csv");
-    sw_export_ui::set_picker(&h.ctx, Arc::new(Answers(to.clone())));
+    answer_with(&h, &to);
     open(&mut h);
     h.snapshot_options("spectrum_export", &sw_ui_testkit::snapshot_options());
 

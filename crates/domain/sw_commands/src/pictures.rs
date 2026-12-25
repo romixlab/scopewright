@@ -8,14 +8,16 @@
 use crate::Commands;
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::{ActorKind, AreaId, AreaOwned, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
+use sw_api_types::{ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
 use sw_areas::Seen;
-use sw_picture_api::{PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILES_MAX, TileInfoOwned};
+use sw_picture_api::{
+    LanePicture, PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILES_MAX, TileInfoOwned, XyPicture,
+};
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_tiling::{TileSeen, Viewer};
-use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
+use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
 use ww_si::Percent;
 
@@ -49,6 +51,8 @@ pub trait Photographer: Send + Sync {
 pub struct Wanted {
     /// The project of the caller.
     pub session: SessionId,
+    /// The caller's connection, on which that project is read ([Commands::on]).
+    pub connection: ConnectionId,
     /// What it shows.
     pub view: Framed,
     /// Who looks: the app answers [PictureError::Private] for a tile it does not see.
@@ -71,6 +75,10 @@ pub enum Framed {
     },
     /// The window that shows the project.
     Window,
+    /// A lane of the project, drawn for the picture alone.
+    Lane(LanePicture),
+    /// Two series of the project against each other, drawn for the picture alone.
+    Xy(XyPicture),
 }
 
 impl Commands {
@@ -115,7 +123,7 @@ impl<'a> PictureArea<'a> {
     async fn photograph(&self, cx: &CallContext, (view, viewer): (Framed, Viewer), scale: Percent<u8>) -> Reply<PictureOwned> {
         let photographer = self.photographer()?;
         let session = self.process.session(cx).id;
-        let taken = photographer.photograph(Wanted { session, view, viewer, scale });
+        let taken = photographer.photograph(Wanted { session, connection: cx.connection, view, viewer, scale });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
         sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, develop)
             .await?
@@ -138,10 +146,29 @@ impl<'a> PictureArea<'a> {
             Subject::Area(area) => return self.area(cx, area),
             Subject::Track(track) => Framed::Track(track),
             Subject::Tile(tile) => Framed::Tile { tile, title: None },
+            Subject::Lane(lane) => {
+                self.check_drawn(cx, lane.fault(), &[lane.track])?;
+                Framed::Lane(lane)
+            }
+            Subject::Xy(xy) => {
+                self.check_drawn(cx, xy.fault(), &[xy.pair.x.track, xy.pair.y.track])?;
+                Framed::Xy(xy)
+            }
             Subject::Unknown(_) => return Err(invalid(0, "a kind of subject this version does not know")),
         };
         check_scale(1, scale)?;
         self.photograph(cx, (view, self.viewer(cx)?), scale).await
+    }
+
+    /// Refuses what has a `fault`, and `tracks` with one the caller's project does not hold: an agent draws its own alone.
+    fn check_drawn(&self, cx: &CallContext, fault: Option<&'static str>, tracks: &[TrackId]) -> Reply<()> {
+        if let Some(fault) = fault {
+            return Err(invalid(0, fault));
+        }
+        let session = self.process.session(cx);
+        let known = |track: &TrackId| !sw_jobs::runs_over(session.tapes().captures().store(), *track).is_empty();
+        let lookup = LookupError::UnknownTrack;
+        tracks.iter().all(known).then_some(()).ok_or(CallError::Api(PictureError::Lookup { lookup }))
     }
 
     /// The kept picture of `area`, when the caller may see it.

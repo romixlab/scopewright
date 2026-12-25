@@ -281,7 +281,7 @@ impl App {
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
-        let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
+        let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
         commands.use_photographer(photographer);
         crate::areas::use_commands(&cc.egui_ctx, commands.clone());
         let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
@@ -478,7 +478,7 @@ impl WindowApp for App {
         // first: its picture is one of those taken next
         crate::areas::follow_drawing(&ctx);
         self.follow_areas(&ctx);
-        self.pictures.frame(&ctx);
+        self.pictures.frame(&ctx, self.session.commands());
         crate::pictures::take(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on

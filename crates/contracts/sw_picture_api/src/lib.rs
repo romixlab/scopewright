@@ -1,8 +1,9 @@
 //! Picture commands: what the app shows now, as a PNG and as text (AI-33).
 //!
 //! [PictureApi] is the `picture` area of the command API root (`sw_api`). A picture is the app's own frame read back,
-//! never the desktop, and taking one moves, raises and focuses nothing: what is not on screen has no picture, and the
-//! error says why. Password fields are blanked.
+//! never the desktop, and taking one moves, raises and focuses nothing: a tile that is not on screen has no picture, and
+//! the error says why. A lane over a span and an XY view at a time are drawn for the picture alone: they need no view on
+//! screen. Password fields are blanked.
 //!
 //! An agent sees its own project's tiles and its own terminal by itself. The whole window, another project's tile and
 //! any other terminal can show what the agent was not given, so those are commands of their own, which ask the person.
@@ -10,7 +11,7 @@
 
 #[cfg(feature = "std")]
 use sw_api_types::PictureAboutOwned;
-use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, TILE_TITLE_MAX, TileNumber, TrackId};
+use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, SessionTime, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId, TrackPair};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Percent};
 
@@ -18,6 +19,10 @@ use ww_si::{Bytes, Percent};
 pub const PICTURE_BYTES_MAX: usize = 1_048_576;
 /// Most pixels of a picture: a bigger one is scaled down.
 pub const PICTURE_PIXELS_MAX: usize = 2_400_000;
+/// Shortest side of a picture drawn for the call, in points: below it no axis has room.
+pub const PICTURE_SIDE_MIN: u16 = 100;
+/// Longest side of a picture drawn for the call, in points.
+pub const PICTURE_SIDE_MAX: u16 = 4096;
 /// Most tiles listed.
 pub const TILES_MAX: usize = 256;
 /// Longest path of a picture's file, in bytes.
@@ -30,8 +35,8 @@ pub trait PictureApi {
     #[effect(read)]
     fn tiles() -> Result<MaxLen<RefVec<'i, TileInfo<'i>>, TILES_MAX>, PictureError>;
 
-    /// A picture of a lane, a tile of the caller's project or an area the person drew, scaled to `scale` of its size:
-    /// 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.
+    /// A picture of a lane, an XY view, a tile of the caller's project or an area the person drew, scaled to `scale` of its
+    /// size: 100 is a pixel per pixel, 50 half as wide and high. A terminal is shown to the agent in it alone.
     #[effect(read)]
     fn take(what: Subject, scale: Percent<u8>) -> Result<Picture<'i>, PictureError>;
 
@@ -59,6 +64,60 @@ pub enum Subject {
     Tile(TileNumber),
     /// An area, as it was when the person drew it (PLAT-79). Its scale is that of the picture kept.
     Area(AreaId),
+    /// The lane of any track of the caller's project over a span, drawn for the picture: no view has to show it, and none
+    /// moves.
+    Lane(LanePicture),
+    /// Two series of the caller's project against each other, drawn for the picture: no XY view has to be open.
+    Xy(XyPicture),
+}
+
+/// A lane to draw for a picture alone, with its head and the time axis.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct LanePicture {
+    /// The track.
+    pub track: TrackId,
+    /// What it shows; `None`: from the start of the track's first run to the end of its last.
+    pub span: Option<TimeRange>,
+    /// Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX].
+    pub width: u16,
+    /// Its height in points, as `width`.
+    pub height: u16,
+}
+
+/// An XY view to draw for a picture alone, looking as the last one opened on the two series did. It draws as many samples
+/// as the setting `timeline.xy_samples_max` lets a view draw.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct XyPicture {
+    /// The two series, in the runs they are drawn from.
+    pub pair: TrackPair,
+    /// Where the playhead stands on the path; `None`: nowhere.
+    pub at: Option<SessionTime>,
+    /// Its width in points, a pixel each at a scale of 100 %: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX].
+    pub width: u16,
+    /// Its height in points, as `width`.
+    pub height: u16,
+}
+
+/// Why a picture of these sides, in points, draws nothing.
+fn side_fault(sides: [u16; 2]) -> Option<&'static str> {
+    let fits = |side: u16| (PICTURE_SIDE_MIN..=PICTURE_SIDE_MAX).contains(&side);
+    (!sides.into_iter().all(fits)).then_some("a side of a picture is 100 to 4096 points")
+}
+
+impl LanePicture {
+    /// Why it draws nothing: a side no axis has room in or longer than a window is, or a span that does not end after it
+    /// starts.
+    pub fn fault(&self) -> Option<&'static str> {
+        let is_empty = self.span.is_some_and(|span| span.start >= span.end);
+        side_fault([self.width, self.height]).or(is_empty.then_some("the span of a picture ends after it starts"))
+    }
+}
+
+impl XyPicture {
+    /// Why it draws nothing: a side no axis has room in or longer than a window is.
+    pub fn fault(&self) -> Option<&'static str> {
+        side_fault([self.width, self.height])
+    }
 }
 
 /// An open tile.
@@ -138,6 +197,9 @@ pub enum PictureError {
     PathRefused,
     /// The file was not written: it is there already, or the disk refused it.
     NotWritten,
+    /// The lane or the XY view cannot be drawn: the track holds no recording, the span has no length, the two series are on
+    /// two clocks, or the window has no GPU.
+    NotDrawn,
 }
 ww_api::api_error!(PictureError);
 

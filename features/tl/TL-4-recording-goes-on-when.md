@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/record/reopen.rs
 tests:
   - crates/domain/sw_capture/src/record/tests.rs
-  - crates/domain/sw_commands/tests/it/reconnect.rs
+  - crates/tests/sw_commands_tests/tests/it/reconnect.rs
 ---
 
 - Done: the stream is opened again when the device comes back under its role with the same API and, where known, the

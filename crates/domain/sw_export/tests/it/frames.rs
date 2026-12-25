@@ -52,7 +52,7 @@ fn standard() -> CanId {
 
 /// A session with two buses whose frames alternate, and their tracks: a frame of each shape a log has to tell, standard,
 /// extended, remote, and FD with both flags.
-fn two_buses() -> (Captures, [TrackRef; 2]) {
+pub fn two_buses() -> (Captures, [TrackRef; 2]) {
     let captures = session();
     let mut capture = captures.begin(1).expect("a run");
     let run = capture.id();
@@ -69,7 +69,7 @@ fn two_buses() -> (Captures, [TrackRef; 2]) {
 }
 
 /// The export of the frames of `tracks`.
-fn frames(tracks: &[TrackRef], span: Option<TimeRange>) -> ExportWhatOwned {
+pub fn frames(tracks: &[TrackRef], span: Option<TimeRange>) -> ExportWhatOwned {
     let tracks = MaxLen::new(tracks.to_vec()).expect("a few tracks");
     ExportWhatOwned::Frames(FramesExportOwned { tracks, span })
 }

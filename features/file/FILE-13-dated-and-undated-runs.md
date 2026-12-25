@@ -19,14 +19,14 @@ code:
   - crates/ui/sw_timeline_ui/src/folds.rs
 tests:
   - crates/domain/sw_sound/tests/it
-  - crates/domain/sw_commands/tests/it/onto.rs
-  - crates/domain/sw_commands/tests/it/record.rs
-  - crates/domain/sw_commands/tests/it/moves.rs
-  - crates/domain/sw_commands/tests/it/lanes.rs
+  - crates/tests/sw_commands_tests/tests/it/onto.rs
+  - crates/tests/sw_commands_tests/tests/it/record.rs
+  - crates/tests/sw_commands_tests/tests/it/moves.rs
+  - crates/tests/sw_commands_tests/tests/it/lanes.rs
   - crates/ui/sw_timeline_ui/tests/it/runs.rs
   - crates/ui/sw_timeline_ui/tests/it/views.rs
   - crates/product/scopewright/tests/it/dated.rs
-  - crates/domain/sw_commands/tests/it/files.rs
+  - crates/tests/sw_commands_tests/tests/it/files.rs
   - crates/ui/sw_timeline_ui/tests/it/folds.rs
 media:
   - crates/ui/sw_timeline_ui/tests/snapshots/three_days_folded.png
@@ -39,13 +39,13 @@ Zero is not a time, so an undated run never lands decades away from dated ones.
   and in a modified time alike (`sw_items::tape::DATED_FROM`, `sw_sound/src/made.rs`, `bext.rs`).
   `session.tapes.file_time` answers none for such a file, `FileTime` refuses it with `Undated`, and a drop on a
   lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound/tests/it`,
-  `sw_commands/tests/it/onto.rs`. A device's run is dated by the host's clock, but not when that clock reads
-  before 1981 (`sw_commands/src/session/mod.rs`; test: `sw_commands/tests/it/record.rs`).
+  `sw_commands_tests/tests/it/onto.rs`. A device's run is dated by the host's clock, but not when that clock reads
+  before 1981 (`sw_commands/src/session/mod.rs`; test: `sw_commands_tests/tests/it/record.rs`).
 - Done: each file run counts on a clock of its own, set on UTC by an offset where the file starts; a move puts a
   new offset, so its analyses move with it, and a copy written anew (FILE-10) keeps its clock
   (`sw_capture/src/files.rs`, `sw_session/src/file.rs`). A run stands where the clock of its tracks does
   (`Captures::place_of`); a table or histogram reads a file's events onto the session's clock
-  (`sw_timeline_ui/src/linked.rs`). Tests: `sw_commands/tests/it/moves.rs`, `lanes.rs`,
+  (`sw_timeline_ui/src/linked.rs`). Tests: `sw_commands_tests/tests/it/moves.rs`, `lanes.rs`,
   `sw_timeline_ui/tests/it/runs.rs`, `views.rs`.
 - Done: File, Import gives a file without the date its place needs no default start in a session holding a dated
   run: after the last run, at the cursor or at a typed time, a date in UTC or a session time. When the choices date a
@@ -56,7 +56,7 @@ Zero is not a time, so an undated run never lands decades away from dated ones.
   (`sw_items` `RunFile.dated`, w1.10; `sw_session/src/file.rs`). A time asked, now, or a move leaves it undated.
   `RunInfo.dated` says so, and a sound lane's info window has a Date row; a modified time may be wrong
   (`sw_commands/src/session/mod.rs`, `sw_timeline_ui/src/notes.rs`). Tests: `sw_session/src/file.rs`,
-  `sw_commands/tests/it/files.rs`, `onto.rs`.
+  `sw_commands_tests/tests/it/files.rs`, `onto.rs`.
 - Done: the timeline of a session holding a dated run folds the gaps of at least `session.fold_from`, 10 min by
   default; one of undated runs shows true time. The gear's choice holds until that changes
   (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.
