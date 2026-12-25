@@ -19,7 +19,8 @@ DRAFT is the answer.
 {"tool":"execute","arguments":{"path":"reports.draft","args":{"report":{"title":"The XY view stays empty","done":"Opened the XY view of two series tracks of one run.","expected":"A curve through their points.","seen":"An empty view. The table of each track shows its points.","guess":"The view reads a range without points.","areas":[]}}}}
 ```
 
-The same call again changes the report that is open, but no text the person changed. `Busy` means that another report is
+The same call again changes the report that is open, but no text the person changed. `NotNow` means that you changed it
+less than 10 seconds ago: the person reads it. `Busy` means that another report is
 open: the person closes it first.
 
 What became of it: `Open`, `Saved`, `Sent` or `Closed`. That is all you are told.

@@ -4,6 +4,7 @@
 use egui::accesskit::Role;
 use egui::{Key, Modifiers, OutputCommand, Rect, pos2, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use futures_channel::oneshot::{Receiver, channel};
 use futures_lite::future::block_on;
 use scopewright::ReportFacts;
 use std::path::{Path, PathBuf};
@@ -14,12 +15,13 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, Face, cut_list, cut_text};
 use sw_api::sw_report_api::{DraftId, DraftOutcome, ReportDraftOwned, ReportError, Reports as _};
 use sw_report::{Names, Versions};
+use sw_session_ui::{PickKind, Picker};
 use ve_launch::ReleaseId;
 use ve_launch::crash::{CrashNote, Ended};
 use ve_report::{App, Body, Report, UtcSeconds, read_file};
 use ve_report_ui::PICTURE;
 use ve_update::{CrashNotice, REPORT, Relaunch};
-use wire_weaver::call::CallError;
+use wire_weaver::call::{BoxFuture, CallError};
 use wire_weaver::{CallContext, ConnectionId};
 
 use crate::keep::{texts, until, while_drawn};
@@ -36,6 +38,9 @@ const SEND: &str = "Send privately";
 const INTRO: &str = "These parts, and nothing else, are in the report.";
 /// Frames in which a change has been on the screen long enough to leave: at least two seconds.
 const LOOKED_AT: usize = 140;
+
+/// Frames after which an agent may change its draft again: at least ten seconds.
+const AGENT_WAITS: usize = 610;
 
 /// What a report says in a test, on a PC of the user `ada`.
 fn facts() -> ReportFacts {
@@ -95,6 +100,11 @@ fn write(h: &mut Window, field: &str, text: &str) {
     h.run_steps(2);
     h.get_by_role_and_label(Role::TextInput, field).type_text(text);
     h.run_steps(2);
+}
+
+/// What the title says.
+fn title(h: &Window) -> Option<String> {
+    h.get_by_role_and_label(Role::TextInput, "Title").accesskit_node().value()
 }
 
 fn press(h: &mut Window, button: &str) {
@@ -205,8 +215,66 @@ fn what_the_person_wrote_outlives_the_window() {
     close(&mut h);
     until(&mut h, "it says so", |h| h.query_by_label_contains("Your report is kept until you quit").is_some());
     open(&mut h);
-    let title = h.get_by_role_and_label(Role::TextInput, "Title").accesskit_node().value();
-    assert_eq!(title.as_deref(), Some("The view is empty"));
+    assert_eq!(title(&h).as_deref(), Some("The view is empty"));
+}
+
+/// The person's report is still there after they wrote in the draft of an agent too.
+#[test]
+fn every_report_the_person_wrote_in_is_kept() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let session = session();
+    let mut h = app(&session);
+    h.state().app_mut().use_picker(Arc::new(Answers::new(folder.path().join("report.zip"))));
+    let agent = agent(&session);
+    open(&mut h);
+    write(&mut h, "Title", "Mine");
+    close(&mut h);
+    fill(&mut h, &session, &agent, "Of the agent").expect("the window opens");
+    until(&mut h, "the draft", is_open);
+    write(&mut h, "Title", " and mine");
+    close(&mut h);
+    open(&mut h);
+    assert!(title(&h).is_some_and(|title| title.contains("and mine")), "the one closed last");
+    h.run_steps(LOOKED_AT);
+    press(&mut h, SAVE);
+    until(&mut h, "the file", |h| h.query_by_label_contains("Saved as").is_some());
+    close(&mut h);
+    open(&mut h);
+    assert_eq!(title(&h).as_deref(), Some("Mine"));
+}
+
+/// A save dialog that stays open until the test answers it.
+struct Slow(Mutex<Option<Receiver<PathBuf>>>);
+
+impl Picker for Slow {
+    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
+        Box::pin(async { Vec::new() })
+    }
+
+    fn save(&self, _suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        let answer = self.0.lock().expect("not poisoned").take().expect("asked once");
+        Box::pin(async move { Ok(answer.await.ok()) })
+    }
+}
+
+#[test]
+fn words_written_while_the_save_dialog_is_open_are_not_lost() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (answer, dialog) = channel();
+    let mut h = app(&session());
+    h.state().app_mut().use_picker(Arc::new(Slow(Mutex::new(Some(dialog)))));
+    open(&mut h);
+    write(&mut h, "Title", "It stops");
+    h.run_steps(LOOKED_AT);
+    press(&mut h, SAVE);
+    write(&mut h, "Title", " after a minute");
+    let written = title(&h);
+    assert_eq!(written.as_deref(), Some("It stops after a minute"));
+    answer.send(folder.path().join("report.zip")).expect("the dialog waits");
+    until(&mut h, "the file", |h| h.query_by_label_contains("Saved as").is_some());
+    close(&mut h);
+    open(&mut h);
+    assert_eq!(title(&h), written, "the file has none of the later words, so they are kept");
 }
 
 #[test]
@@ -308,8 +376,10 @@ fn an_agent_changes_its_draft_but_not_the_persons_words() {
     let id = fill(&mut h, &session, &agent, "Empty view").expect("the window opens");
     until(&mut h, "the report window", is_open);
     write(&mut h, "Title", " in XY");
-    let title = |h: &Window| h.get_by_role_and_label(Role::TextInput, "Title").accesskit_node().value();
     let written = title(&h);
+    let at_once = fill(&mut h, &session, &agent, "Another title");
+    assert_eq!(refusal(at_once), ReportError::NotNow, "the person gets to read it between two changes");
+    h.run_steps(AGENT_WAITS);
     assert_eq!(fill(&mut h, &session, &agent, "Another title").expect("the same one"), id);
     h.run_steps(3);
     assert_eq!(title(&h), written, "the person's title stays");

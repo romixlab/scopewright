@@ -36,12 +36,22 @@ pub(super) struct Work {
     heard: Heard,
 }
 
+/// A report on its way out.
+struct Leaving {
+    /// Its number here.
+    serial: u64,
+    /// Its number as an agent's draft.
+    id: Option<DraftId>,
+    /// What it said when the person pressed the button.
+    said: Report,
+}
+
 enum Doing {
     /// A report is written; `None` when the person closed the dialog.
     Save {
         saved: Promise<Option<PathBuf>, String>,
-        /// The report, by its number here and as an agent's draft.
-        of: (u64, Option<DraftId>),
+        /// The report as it leaves.
+        of: Box<Leaving>,
         /// The page of the new issue, opened once the file is there.
         issue: Option<String>,
     },
@@ -82,7 +92,7 @@ impl Reports {
             own.draw(wanted);
             return;
         }
-        let of = (own.serial, own.id);
+        let of = Box::new(Leaving { serial: own.serial, id: own.id, said: own.draft.report() });
         let refused = match (request, self.works.len() < WORKS_MAX) {
             (Request::Send(_), _) => ReportError::NoInbox,
             #[cfg(not(target_arch = "wasm32"))]
@@ -165,10 +175,10 @@ impl Reports {
         &mut self,
         ctx: &Context,
         saved: Result<Option<PathBuf>, String>,
-        (of, issue): ((u64, Option<DraftId>), Option<String>),
+        (of, issue): (Box<Leaving>, Option<String>),
         (with, notices): (&With<'_>, &mut Vec<Notice>),
     ) -> Answered {
-        let (serial, id) = of;
+        let Leaving { serial, id, said } = *of;
         let own = self.known(serial);
         let path = match saved {
             Ok(Some(path)) => path,
@@ -197,7 +207,7 @@ impl Reports {
                 DraftOutcome::Sent
             }
         };
-        Self::became(self.known(serial), (id, outcome), with);
+        Self::became(self.known(serial), said, (id, outcome), with);
         Ok(ReportAnswer::Done)
     }
 }

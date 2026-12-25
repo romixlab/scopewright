@@ -13,14 +13,16 @@ mod facts;
 mod out;
 mod own;
 
+use core::time::Duration;
 use eframe::egui;
 use egui::{Align, CentralPanel, Context, Frame, Layout, Ui, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_across::Across;
-use sw_api::sw_report_api::{DraftOutcome, ReportError};
+use sw_api::sw_report_api::{DraftId, DraftOutcome, ReportError};
 use sw_commands::{AreaHold, Commands, ReportAnswer, ReportAsked, ReportDesk, ReportFilled};
 use sw_session_ui::{Notice, Picker};
+use ve_report::Report;
 use ve_report_ui::{Outside, Request, Way};
 use ve_theme::{ActionButton, Tokens, Tone};
 
@@ -32,6 +34,9 @@ use own::Own;
 
 /// Most reports asked for that wait for a frame.
 const STARTS_MAX: usize = 8;
+
+/// Most reports the person wrote in and closed that are kept.
+const PUT_AWAY_MAX: usize = 8;
 
 /// The window as it opens, in points.
 const WINDOW: egui::Vec2 = egui::vec2(820.0, 860.0);
@@ -105,8 +110,8 @@ pub(crate) struct Reports {
     /// Where the file of an issue goes; none without a data folder.
     folder: Option<Folder>,
     shown: Option<Shown>,
-    /// What the person wrote and closed without a way out.
-    put_away: Option<Box<Own>>,
+    /// What the person wrote and closed without a way out, the latest last.
+    put_away: Vec<Own>,
     /// The saves and reads on their way.
     works: Vec<Work>,
     /// The number of the report made last.
@@ -127,7 +132,7 @@ impl Reports {
             facts: Box::new(move || ReportFacts::now(&build, render.as_ref())),
             folder: None,
             shown: None,
-            put_away: None,
+            put_away: Vec::new(),
             works: Vec::new(),
             serial: 0,
             is_quiet: false,
@@ -181,9 +186,9 @@ impl Reports {
         self.is_raised = true;
         let (own, area) = match self.shown.take() {
             Some(Shown::Own(own)) => (own, area),
-            Some(Shown::Saved(..)) | None => match self.put_away.take() {
-                Some(own) => (own, area),
-                None => (Box::new(self.made(area.into_iter().collect())), None),
+            Some(Shown::Saved(..)) | None => match self.put_away.pop() {
+                Some(own) => (Box::new(own), area),
+                None => (Box::new(self.made((area.into_iter().collect(), false))), None),
             },
         };
         let Shown::Own(own) = self.shown.insert(Shown::Own(own)) else {
@@ -195,8 +200,8 @@ impl Reports {
         Ok(own)
     }
 
-    /// A new report on `areas`.
-    fn made(&mut self, areas: Vec<AreaHold>) -> Own {
+    /// A new report on the `areas` of an agent or of the person.
+    fn made(&mut self, areas: (Vec<AreaHold>, bool)) -> Own {
         self.serial = self.serial.wrapping_add(1);
         Own::new((self.facts)(), areas, self.serial)
     }
@@ -204,7 +209,7 @@ impl Reports {
     /// Does what a command `asked`; `answer` gets what came of it, at once or once a file is written or read.
     fn follow(&mut self, ctx: &Context, asked: ReportAsked, (answer, with): (futures_channel::oneshot::Sender<Answered>, &With<'_>)) {
         let now = match asked {
-            ReportAsked::Fill(filled) => self.fill(*filled),
+            ReportAsked::Fill(filled) => self.fill(*filled, Duration::try_from_secs_f64(ctx.input(|input| input.time)).unwrap_or_default()),
             ReportAsked::Set { part, on } => match &mut self.shown {
                 Some(Shown::Own(own)) => own.draft.switch(&part, on).then_some(ReportAnswer::Done).ok_or(ReportError::UnknownPart),
                 Some(Shown::Saved(..)) | None => Err(ReportError::NoneOpen),
@@ -225,14 +230,21 @@ impl Reports {
         let _unheard = answer.send(now);
     }
 
-    /// Shows what an agent filled in: a new report, or the one it opened before.
-    fn fill(&mut self, filled: ReportFilled) -> Answered {
+    /// Shows what an agent filled in at `now`: a new report, or the one it opened before.
+    fn fill(&mut self, filled: ReportFilled, now: Duration) -> Answered {
         match &mut self.shown {
-            Some(Shown::Own(own)) if own.id == Some(filled.id) => own.fill(filled),
+            Some(Shown::Own(own)) if own.id == Some(filled.id) => {
+                if !own.takes_words(now) {
+                    return Err(ReportError::NotNow);
+                }
+                own.fill(filled, now);
+            }
             Some(_) => return Err(ReportError::Busy),
+            // the person may write in this one too, and then it needs a place among those they closed
+            None if self.put_away.len() >= PUT_AWAY_MAX => return Err(ReportError::Busy),
             None => {
-                let mut own = Box::new(self.made(filled.areas.clone()));
-                own.fill(filled);
+                let mut own = Box::new(self.made((filled.areas.clone(), true)));
+                own.fill(filled, now);
                 self.is_quiet = true;
                 self.shown = Some(Shown::Own(own));
             }
@@ -254,10 +266,10 @@ impl Reports {
         let _unheard = answer.map(|answer| answer.send(Err(refused)));
     }
 
-    /// Tells the session what became of the report `serial`, which may be closed since.
-    fn became(own: Option<&mut Own>, (id, outcome): (Option<sw_api::sw_report_api::DraftId>, DraftOutcome), with: &With<'_>) {
+    /// Keeps that `own` left as the report `out`, unless it is gone since, and tells the session what became of the draft.
+    fn became(own: Option<&mut Own>, out: Report, (id, outcome): (Option<DraftId>, DraftOutcome), with: &With<'_>) {
         if let Some(own) = own {
-            own.out = Some(own.draft.report());
+            own.out = Some(out);
         }
         if let Some(id) = id {
             with.commands.report_became(id, outcome);
@@ -267,10 +279,10 @@ impl Reports {
     /// The report `serial`, on screen or put away.
     fn known(&mut self, serial: u64) -> Option<&mut Own> {
         let shown = match &mut self.shown {
-            Some(Shown::Own(own)) => Some(own),
+            Some(Shown::Own(own)) => Some(&mut **own),
             Some(Shown::Saved(..)) | None => None,
         };
-        shown.into_iter().chain(&mut self.put_away).find(|own| own.serial == serial).map(|own| &mut **own)
+        shown.into_iter().chain(&mut self.put_away).find(|own| own.serial == serial)
     }
 
     /// Draws the window while a report is open, and follows what the person does there.
@@ -337,13 +349,18 @@ impl Reports {
     /// Closes the report. One the person wrote in is put away unless it left the app; an agent hears that its draft was
     /// closed.
     fn close(&mut self, with: &With<'_>, notices: &mut Vec<Notice>) {
-        let Some(Shown::Own(own)) = self.shown.take() else { return };
-        if let Some(id) = own.id {
+        let Some(Shown::Own(mut own)) = self.shown.take() else { return };
+        // from here on it is the person's alone
+        if let Some(id) = own.id.take() {
             with.commands.report_became(id, DraftOutcome::Closed);
         }
         if own.is_unsaved() {
-            self.put_away = Some(own);
-            let kept = "Your report is kept until you quit: Help, Report a bug opens it again";
+            let kept = if self.put_away.is_empty() {
+                "Your report is kept until you quit: Help, Report a bug opens it again"
+            } else {
+                "Your report is kept until you quit: Help, Report a bug opens it again, and those before it once it is saved or sent"
+            };
+            self.put_away.push(*own);
             notices.push(Notice::new(Tone::Neutral, kept.to_owned()));
         }
     }
