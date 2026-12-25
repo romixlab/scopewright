@@ -34,6 +34,8 @@ pub(super) enum Problem {
     ErrorOfNone,
     ErrorOfItself,
     ErrorOfLeftOut,
+    ErrorWithoutNumbers,
+    ErrorOfNoNumbers,
     UnknownKind,
     UnknownRole,
 }
@@ -47,6 +49,8 @@ impl Problem {
             Self::ErrorOfNone => "It is the error of a column that is not there. Pick one",
             Self::ErrorOfItself => "It is the error of itself. Pick another column",
             Self::ErrorOfLeftOut => "It is the error of a column that is not kept. Keep that one or pick another",
+            Self::ErrorWithoutNumbers => "It is an error, so it has to hold numbers. Change its kind or its role",
+            Self::ErrorOfNoNumbers => "It is the error of a column that holds no numbers. Pick another",
             Self::UnknownKind => "This version does not know its kind. Pick one",
             Self::UnknownRole => "This version does not know its role. Pick one",
         }
@@ -121,6 +125,7 @@ pub(super) fn problems(columns: &[Column]) -> Vec<Option<Problem>> {
         None => Some(Problem::ErrorOfNone),
         Some(_) if of == Some(at) => Some(Problem::ErrorOfItself),
         Some(of) if !of.is_kept => Some(Problem::ErrorOfLeftOut),
+        Some(of) if of.kind != CsvKind::Number => Some(Problem::ErrorOfNoNumbers),
         Some(_) => None,
     };
     let problem = |(at, column): (usize, &Column)| match column.role {
@@ -129,6 +134,7 @@ pub(super) fn problems(columns: &[Column]) -> Vec<Option<Problem>> {
         _ if times_named.get(column.name.as_str()).is_some_and(|times| *times > 1) => Some(Problem::NameTwice),
         _ if matches!(column.kind, CsvKind::Unknown(_)) => Some(Problem::UnknownKind),
         Role::Unknown(_) => Some(Problem::UnknownRole),
+        Role::ErrorOf(_) if column.kind != CsvKind::Number => Some(Problem::ErrorWithoutNumbers),
         Role::ErrorOf(of) => of_error(at, of),
         Role::Independent | Role::Measured | Role::Label => None,
     };

@@ -36,10 +36,8 @@ pub(super) fn show(ui: &mut Ui, read: &Read, is_reading: bool) {
     let left_out = read.left_out().get();
     if left_out > 0 {
         let all = read.columns().len();
-        hint(
-            ui,
-            format!("The rows show the first columns only, {left_out} are left out. The list above has all {all}."),
-        );
+        let says = format!("The rows show the first columns only, {left_out} are left out. The list above has all {all}.");
+        hint(ui, format!("{says} Cells refused in those left out are not counted."));
     }
     if read.rows().is_empty() {
         hint(ui, "No row was found. Look at the line of the first row.");

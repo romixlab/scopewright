@@ -7,8 +7,12 @@ use sw_data_api::{
     CsvChoicesOwned, CsvDecimal, CsvEncoding, CsvKind, CsvQuote, CsvSeparator, GuessOf, GuessSure, ImportPreviewOwned, PreviewRowOwned,
     TimesColumnOwned,
 };
-use ww_si::units::Item;
-use ww_si::{Bytes, Count};
+use ww_api::prelude::MaxLen;
+use ww_si::units::{Item, Line};
+use ww_si::{Bytes, Count, Index, Minutes};
+
+/// A line of the text, 0 the first.
+type LineIndex = Index<Line, u64>;
 
 /// The bytes a number or a date takes in a table.
 const NUMBER_BYTES: usize = 8;
@@ -38,7 +42,7 @@ impl Part {
     }
 
     fn of(guess: GuessOf) -> Option<Self> {
-        let place = |column: ww_si::Index<Item, u32>| usize::try_from(column.get()).ok();
+        let place = |column: Index<Item, u32>| usize::try_from(column.get()).ok();
         Some(match guess {
             GuessOf::Encoding => Self::Encoding,
             GuessOf::Separator => Self::Separator,
@@ -72,10 +76,19 @@ pub(super) enum Correction {
     Kept(bool),
 }
 
+/// The lines a person or the guess meant. A head further down moves the first row and leaves out the units, and one
+/// further up again gives both back.
+#[derive(Debug, Clone, Copy)]
+struct Meant {
+    first: LineIndex,
+    units: Option<LineIndex>,
+}
+
 /// How the text is read.
 pub(super) struct Read {
     /// The choices of the whole text; their columns are always none, [Self::columns] has them.
     pub(super) text: CsvChoicesOwned,
+    meant: Meant,
     columns: Vec<Column>,
     problems: Vec<Option<Problem>>,
     /// Why the columns make no table, the first of the reasons.
@@ -87,8 +100,8 @@ pub(super) struct Read {
     times: Option<TimesColumnOwned>,
     /// The cells of the rows that do not fit a column kept.
     refused: usize,
-    /// Why what was typed in this frame was not taken: Enter, which ends the typing, takes nothing in then.
-    pub(super) not_taken: Option<&'static str>,
+    /// What was typed last and not taken, and why. Nothing is taken in until the person chose something else or saw it.
+    pub(super) not_taken: Option<String>,
     /// The column the list scrolls to in the next frame.
     pub(super) go_to: Option<usize>,
 }
@@ -100,6 +113,7 @@ impl Read {
         let mut text = preview.choices;
         let columns = columns::read(&core::mem::take(&mut *text.columns));
         let mut read = Self {
+            meant: Meant { first: text.first, units: text.units },
             text,
             columns,
             problems: Vec::new(),
@@ -115,6 +129,29 @@ impl Read {
         };
         read.check();
         read
+    }
+
+    /// Where a person starts whose text could not be guessed: what most texts are, no column and no row.
+    pub fn blank() -> Self {
+        Self::new(ImportPreviewOwned {
+            choices: CsvChoicesOwned {
+                encoding: CsvEncoding::Utf8,
+                separator: CsvSeparator::Comma,
+                quote: CsvQuote::Double,
+                decimal: CsvDecimal::Point,
+                grouping: None,
+                comment: None,
+                head: Some(Index::new(0)),
+                units: None,
+                first: Index::new(1),
+                columns: MaxLen::default(),
+                utc_offset: Minutes::new(0),
+            },
+            rows: MaxLen::default(),
+            left_out: Count::new(0),
+            guesses: MaxLen::default(),
+            times: None,
+        })
     }
 
     /// Takes the rows of a later preview, and its columns where they were `guessed` again. What was corrected stays, but
@@ -224,6 +261,30 @@ impl Read {
         self.check();
     }
 
+    /// Puts the names on `head`, or on no line. The rows begin below it, and a line of units stands between the two or
+    /// nowhere.
+    pub fn set_head(&mut self, head: Option<LineIndex>) {
+        let Meant { first, units } = self.meant;
+        self.text.head = head;
+        self.text.first = head.map_or(first, |head| first.max(Index::new(head.get().saturating_add(1))));
+        self.text.units = units.filter(|units| head.is_none_or(|head| *units > head));
+        self.chosen(Part::Head);
+    }
+
+    /// Begins the rows at `first`.
+    pub fn set_first(&mut self, first: LineIndex) {
+        self.meant.first = first;
+        self.text.first = first;
+        self.chosen(Part::First);
+    }
+
+    /// Reads the units from the line `units`, or from none.
+    pub fn set_units(&mut self, units: Option<LineIndex>) {
+        self.meant.units = units;
+        self.text.units = units;
+        self.chosen(Part::Units);
+    }
+
     /// Notes that the person chose `part` themself.
     pub fn chosen(&mut self, part: Part) {
         self.corrected.insert(part);
@@ -274,7 +335,7 @@ impl Read {
 
     /// Why the lines chosen can't be.
     fn lines_problem(&self) -> Option<&'static str> {
-        let is_below = |line: Option<ww_si::Index<ww_si::units::Line, u64>>| line.is_some_and(|line| line >= self.text.first);
+        let is_below = |line: Option<LineIndex>| line.is_some_and(|line| line >= self.text.first);
         if is_below(self.text.head) {
             Some("The line with the names has to stand above the first row")
         } else if is_below(self.text.units) {
@@ -300,6 +361,19 @@ impl Read {
 
     pub const fn times(&self) -> Option<&TimesColumnOwned> {
         self.times.as_ref()
+    }
+
+    /// Whether the column that says when is kept.
+    pub fn keeps_times(&self) -> bool {
+        let at = self.times.as_ref().and_then(|times| usize::try_from(times.column.get()).ok());
+        at.and_then(|at| self.columns.get(at)).is_some_and(|column| column.is_kept)
+    }
+
+    /// Whether column `at` came without its cells and without a reason, and nobody chose its kind.
+    pub fn is_unseen(&self, at: usize) -> bool {
+        let left_out = usize::try_from(self.left_out.get()).unwrap_or(usize::MAX);
+        let is_left_out = at >= self.columns.len().saturating_sub(left_out);
+        is_left_out && !self.guesses.contains_key(&Part::Kind(at)) && !self.corrected.contains(&Part::Kind(at))
     }
 
     /// Which column says when each row was taken, and why.
@@ -353,10 +427,16 @@ impl Read {
 
     /// About how many bytes a text of `size` takes as a table, going by the rows here; `None` without a row.
     pub fn stored(&self, size: Bytes<u64>) -> Option<Bytes<u64>> {
+        // a file in another encoding has other bytes for the same text
+        let in_file = |text: &str| match self.text.encoding {
+            CsvEncoding::Utf16Le | CsvEncoding::Utf16Be => text.encode_utf16().count().saturating_mul(2),
+            CsvEncoding::Windows1252 => text.chars().count(),
+            CsvEncoding::Utf8 | CsvEncoding::Unknown(_) => text.len(),
+        };
         let (mut read, mut stored) = (0_usize, 0_usize);
         for (cell, column) in self.rows.iter().flat_map(|row| row.cells.iter().zip(&self.columns)) {
             // each cell has a separator or a line end behind it
-            read = read.saturating_add(cell.text.len()).saturating_add(1);
+            read = read.saturating_add(in_file(&cell.text)).saturating_add(in_file(","));
             stored = stored.saturating_add(match column.kind {
                 _ if !column.is_kept => 0,
                 // a kind not known counts as its text; it is not taken in before a person picked another

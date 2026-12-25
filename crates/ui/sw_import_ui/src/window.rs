@@ -42,9 +42,10 @@ pub enum ImportWish {
     Preview(Option<Box<CsvChoicesOwned>>),
     /// It is taken in: as a table, or as it is ("Keep as it is"). The window stays until [ImportWindow::sent].
     TakeIn(Box<NewImportOwned>),
-    /// It becomes a track of the timeline instead, with the times its preview named; the window closes.
+    /// It becomes a track of the timeline instead, and the window closes. The times are those of the column the last
+    /// preview named in its `times`, which is always kept.
     AsTrack(Box<CsvChoicesOwned>),
-    /// The window closes and nothing is taken in.
+    /// The window closes. Nothing more is taken in; what [ImportWish::TakeIn] asked for before goes on.
     Close,
 }
 
@@ -86,6 +87,8 @@ pub struct ImportWindow {
     due: Option<Due>,
     /// The preview wished for and not answered.
     waiting: Option<Due>,
+    /// What the preview that failed was to bring: the next one brings it too.
+    lost: Option<Due>,
     target: Target,
     /// It was sent, and no refusal came.
     is_sent: bool,
@@ -106,6 +109,7 @@ impl ImportWindow {
             failed: None,
             due: Some(Due::Guess),
             waiting: None,
+            lost: None,
             is_sent: false,
             refused: None,
             is_typing: false,
@@ -119,18 +123,22 @@ impl ImportWindow {
             Ok(preview) => preview,
             Err(why) => {
                 self.failed = Some(sw_panels::shown(why.trim_end_matches('.')));
+                // a text that can't be guessed is read as the person says
+                self.read.get_or_insert_with(Read::blank);
+                self.lost = Some(asked.min(Due::Columns));
                 return;
             }
         };
-        self.failed = None;
+        (self.failed, self.lost) = (None, None);
         match &mut self.read {
-            None => self.read = Some(Read::new(preview)),
-            Some(read) => {
+            // what was corrected while a guess was on its way stays
+            Some(read) if asked < Due::Guess || read.is_corrected() => {
                 let is_older = read.take(preview, asked >= Due::Columns);
                 if is_older {
                     self.want(Due::Rows);
                 }
             }
+            _ => self.read = Some(Read::new(preview)),
         }
     }
 
@@ -193,7 +201,9 @@ impl ImportWindow {
         if self.waiting.is_some() {
             return None;
         }
-        let due = self.due?;
+        // what a preview that failed was to bring is still missing
+        let due = self.due?.max(self.lost.take().unwrap_or(Due::Rows));
+        self.due = Some(due);
         let choices = match (&self.read, due) {
             (None, _) | (_, Due::Guess) => None,
             (Some(read), _) if read.layout_problem().is_some() => return None,
@@ -230,7 +240,9 @@ impl ImportWindow {
     fn no_track(&self) -> Option<&'static str> {
         match &self.read {
             None => Some("The first rows are not read, so no column of times is known"),
+            Some(read) if read.columns().is_empty() => Some("The first rows are not read, so no column of times is known"),
             Some(read) if read.times().is_none() => Some("No column holds times"),
+            Some(read) if !read.keeps_times() => Some("The column that holds the times is not kept"),
             Some(_) => None,
         }
     }
@@ -243,7 +255,7 @@ impl ImportWindow {
         let Some(read) = &self.read else {
             return Some("The first rows are not read yet".to_owned());
         };
-        let problem = read.not_taken.or_else(|| read.layout_problem()).map(str::to_owned).or_else(|| read.problem());
+        let problem = read.not_taken.clone().or_else(|| read.layout_problem().map(str::to_owned)).or_else(|| read.problem());
         problem.or_else(|| (self.due.is_some() || self.waiting.is_some()).then(|| "The first rows are being read again".to_owned()))
     }
 
@@ -342,6 +354,14 @@ impl ImportWindow {
             );
         }
         let is_reading = self.waiting.is_some() || self.due.is_some();
+        if self.failed.is_some() {
+            let again = ActionButton::new("Read again", "Reads the first rows again: as chosen here, or with a new guess while nothing is");
+            let off = is_reading.then_some("The first rows are being read");
+            if ui.add(again.disabled_because(off)).clicked() {
+                let is_guess = self.read.as_ref().is_none_or(|read| read.columns().is_empty() && !read.is_corrected());
+                self.want(if is_guess { Due::Guess } else { Due::Rows });
+            }
+        }
         let Some(read) = &mut self.read else {
             if is_reading {
                 hint(ui, "Reading the first rows");
@@ -351,10 +371,14 @@ impl ImportWindow {
         let space = Tokens::of_ui(ui).space;
         ui.add_space(space.m);
         let text = text::show(ui, read);
-        ui.add_space(space.m);
-        let columns = columns_ui::show(ui, read);
-        ui.add_space(space.m);
-        rows::show(ui, read, is_reading);
+        let mut columns = None;
+        // while nothing was read there is only how to read it
+        if !(self.failed.is_some() && read.columns().is_empty()) {
+            ui.add_space(space.m);
+            columns = columns_ui::show(ui, read);
+            ui.add_space(space.m);
+            rows::show(ui, read, is_reading);
+        }
         if let Some(due) = text.max(columns) {
             self.want(due);
         }
@@ -374,7 +398,12 @@ impl ImportWindow {
             Becomes::File => ("Add the file", "Adds the file to the project, byte for byte"),
             Becomes::Track => ("Make a track", "Reads the whole text and adds a track to the timeline"),
         };
-        answers.button(ActionButton::new("Cancel", "Closes the window. Nothing is taken in").key("Esc"), Button::Close);
+        let close = if self.is_sent {
+            ActionButton::new("Close", "Closes the window. The import goes on")
+        } else {
+            ActionButton::new("Cancel", "Closes the window. Nothing is taken in")
+        };
+        answers.button(close.key("Esc"), Button::Close);
         answers.button(ActionButton::new(label, about).primary().key("Enter").disabled_because(off), Button::TakeIn);
     }
 }
