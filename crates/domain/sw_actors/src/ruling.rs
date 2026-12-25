@@ -247,6 +247,7 @@ impl Actors {
                 return refuse(Refusal::Stopped);
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
+            let takes_back = script.as_ref().is_some_and(|script| script.takes_back);
             // A script keeps the questions of the policy: the setting is about agents themselves.
             let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
             let decided = script.map_or_else(by_itself, |script| script.decided);
@@ -256,7 +257,7 @@ impl Actors {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-                Decision::Ask => ask(state, call, (&actor, of), (effects, decided.asked), (now, wait)),
+                Decision::Ask => ask(state, call, (&actor, of, takes_back), (effects, decided.asked), (now, wait)),
             }
         })
     }
@@ -273,11 +274,12 @@ impl Actors {
 }
 
 /// Decides the call of `actor`, made for `of`, that counts as `effects`, of which `asked` ask: a grant covers it, unless it
-/// asks each time, or it waits for a person at most `wait` from `now`.
+/// asks each time, or it waits for a person at most `wait` from `now`. One of a script that `takes_back` what its run did
+/// goes out where no question may be put.
 fn ask(
     state: &mut State,
     call: &Call<'_>,
-    (actor, of): (&ActorInfoOwned, ActorId),
+    (actor, of, takes_back): (&ActorInfoOwned, ActorId, bool),
     (effects, asked): (Effects, Effects),
     (now, wait): (SessionTime, SessionSpan),
 ) -> Ruling {
@@ -289,6 +291,8 @@ fn ask(
     }
     let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
     match unheard(state, (actor, of), &question, now) {
+        // what the run did is taken back all the same: nobody would hear the question
+        Some(_) if takes_back => Ruling::Allow { actor: actor.id, via: Authority::Policy },
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, actor.id, effects, asked), now, wait),
     }

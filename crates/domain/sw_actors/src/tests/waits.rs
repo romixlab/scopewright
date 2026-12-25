@@ -191,3 +191,21 @@ fn a_question_taken_back_is_put_once_in_ten_seconds() {
         "a new connection makes it no other question"
     );
 }
+
+#[test]
+fn what_a_run_did_is_taken_back_where_no_question_may_be_put() {
+    for silences in [false, true] {
+        let actors = bench();
+        let script = actors.join_script(SCRIPT, AGENT, ("one", Trust::Asks), at(1)).expect("it joins");
+        refused(&actors, SCRIPT, 1);
+        if silences {
+            actors.silence(Connection::LOCAL, script).expect("silenced");
+        }
+        assert!(!held(&actors.rule(&cycle(SCRIPT), at(2))), "it may not ask; silences: {silences}");
+        actors.cleans_up(SCRIPT, Some(cycle(SCRIPT).path));
+        let back = actors.rule(&cycle(SCRIPT), at(2));
+        assert!(matches!(back, Ruling::Allow { .. }), "silences: {silences}: {back:?}");
+        actors.cleans_up(SCRIPT, None);
+        assert!(!matches!(actors.rule(&cycle(SCRIPT), at(2)), Ruling::Allow { .. }), "it was answered");
+    }
+}

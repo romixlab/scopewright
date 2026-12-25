@@ -78,6 +78,8 @@ pub(crate) struct Ruled {
     pub(crate) of: ActorId,
     /// It or whoever started it is stopped, or is an agent that left, and the call takes back nothing the run did.
     pub(crate) stopped: bool,
+    /// It takes back what the run did, so it goes out also where no question may be put.
+    pub(crate) takes_back: bool,
 }
 
 impl Scripts {
@@ -142,7 +144,12 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     let behalf = state.scripts.of(actor.id)?;
     let refused = Decided::REFUSED;
     let Some(starter) = state.registry.get(behalf.of) else {
-        return Some(Ruled { decided: refused, of: behalf.of, stopped: true });
+        return Some(Ruled {
+            decided: refused,
+            of: behalf.of,
+            stopped: true,
+            takes_back: false,
+        });
     };
     let decided = if effects.contains(Effects::PERMANENT) {
         refused
@@ -164,6 +171,7 @@ impl Behalf {
     /// What holds for a call at `path` of `device` that is `decided` so, of a run that is `stopped`: when it takes back
     /// what the run did, it needs no question, which nobody would answer in time. A declared safe value that does more
     /// goes out where no question is needed: the stop came after the declaration. What the policy refuses stays refused.
+    /// While the run goes on, one that takes back asks where it may ask, and goes out where the person hears no question.
     fn ruled(&self, decided: Decided, (device, path): (Device<'_>, &str), stopped: bool) -> Ruled {
         let named = self.cleans_up.as_ref().filter(|(named, _)| named == path && !self.has_moved(device));
         let may = matches!(decided.decision, Decision::Allow | Decision::Ask);
@@ -173,9 +181,15 @@ impl Behalf {
             AtEnd::Safe => decided.decision == Decision::Allow,
         });
         if goes {
-            return Ruled { decided: Decided::ALLOWED, of: self.of, stopped: false };
+            return Ruled {
+                decided: Decided::ALLOWED,
+                of: self.of,
+                stopped: false,
+                takes_back: true,
+            };
         }
-        Ruled { decided, of: self.of, stopped }
+        let takes_back = named.is_some_and(|(_, at_end)| *at_end == AtEnd::TakesBack);
+        Ruled { decided, of: self.of, stopped, takes_back }
     }
 
     /// Whether `device` is a role that got another device since the run started.

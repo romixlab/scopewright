@@ -36,6 +36,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).
 - A question that its caller takes back is put at most once in 10 s (AI-3).
+- A script takes back what its run did also where its agent may ask nothing (SCR-1).
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
