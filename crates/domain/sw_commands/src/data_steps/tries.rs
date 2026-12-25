@@ -89,6 +89,9 @@ impl Work {
                 StepsErrorOwned::Step {
                     says_reason: said(&format!("it made more than {ROWS_OUT_MAX} rows, the most of a try")),
                 }
+            } else if stopping() {
+                // the call of a program that is stopped fails as one of a program that ended does
+                StepsErrorOwned::Stopped
             } else {
                 refused(&error)
             }

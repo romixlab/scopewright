@@ -1,6 +1,6 @@
 //! A step tried: at once or as a job, on tables that fit, with settings that count.
 
-use super::modules::{HOSTILE, WATCHED, hostile, watched};
+use super::modules::{HOSTILE, WATCHED, failing, hostile, watched};
 use super::{BASELINE, Does, OWN, agent, asked, bench_on, bench_with, number, table, trying};
 use crate::{Bench, TokioTasks};
 use futures_lite::future::block_on;
@@ -201,6 +201,33 @@ async fn a_cancel_stops_the_step_midway() {
     assert!(cancels.set(Box::new(cancel)).is_ok());
     tasks.take().expect("the step waits to run").await;
     assert_eq!(*seen.lock().expect("it ended"), [1], "it does not get to its second rest");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Cancelled);
+    let told = bench.served.data().steps().tried(&Bench::agent(), job).await;
+    assert!(matches!(told, Err(CallError::Api(StepsErrorOwned::Stopped))), "{told:?}");
+}
+
+/// The stop reaches a program in the middle of a call, which then fails: the try was stopped, the step did not fail.
+#[tokio::test(start_paused = true)]
+async fn a_cancel_in_the_middle_of_a_call_is_no_failure() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let cancels: Arc<OnceLock<Box<dyn Fn() + Send + Sync>>> = Arc::default();
+    let cancel = cancels.clone();
+    let module = failing(move || {
+        if let Some(cancel) = cancel.get() {
+            cancel();
+        }
+    });
+    let bench = bench_on(tasks.clone(), vec![module]);
+    let begin = async || job_of(&agent(&bench, "try_step", trying(WATCHED, "rest", table(5), &Value::Null)).await);
+    let failed = begin().await;
+    tasks.take().expect("the step waits to run").await;
+    assert!(matches!(bench.ended(failed).await, JobStateOwned::Failed { .. }), "without a stop it failed");
+
+    let job = begin().await;
+    let served = bench.served.clone();
+    let cancel = move || block_on(async { served.session().jobs().cancel(&Bench::agent(), job).await }).expect("its own job");
+    assert!(cancels.set(Box::new(cancel)).is_ok());
+    tasks.take().expect("the step waits to run").await;
     assert_eq!(bench.ended(job).await, JobStateOwned::Cancelled);
     let told = bench.served.data().steps().tried(&Bench::agent(), job).await;
     assert!(matches!(told, Err(CallError::Api(StepsErrorOwned::Stopped))), "{told:?}");

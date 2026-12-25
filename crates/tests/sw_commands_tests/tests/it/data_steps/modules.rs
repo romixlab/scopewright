@@ -8,7 +8,7 @@ use eventfull_step_module::api::{
 use eventfull_step_module::tables::{
     BandOwned, CellsOwned, ColumnAt, ColumnOwned, JobErrorOwned, KindOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place, Role,
 };
-use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, need, share, unfit};
+use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, failed, need, share, unfit};
 use std::sync::Arc;
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
@@ -252,5 +252,33 @@ impl Step for Watched {
 pub fn watched(told: impl Fn(u8) + Send + Sync + 'static) -> StepModule {
     let told: Arc<dyn Fn(u8) + Send + Sync> = Arc::new(told);
     let make = move || Module::new(WATCHED, "Watched", "1.0.0", "MIT").step(Watched(Arc::clone(&told)));
+    program(&make(), move |_| Ok(make()))
+}
+
+/// A step whose work fails right after it calls the test, as the call of a program that is stopped does.
+struct Fails(Arc<dyn Fn() + Send + Sync>);
+
+impl Step for Fails {
+    fn info(&self) -> StepInfoOwned {
+        info("rest", "Rest", &[])
+    }
+
+    fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {
+        Watched(Arc::new(|_| {})).check(request)
+    }
+
+    fn run(&self, _request: RequestOwned, _desk: Desk) -> Work<StepResult<FindingsOwned>> {
+        let told = Arc::clone(&self.0);
+        Box::pin(async move {
+            told();
+            Err(failed("the program ended"))
+        })
+    }
+}
+
+/// The module of [Fails] as an allowed program, by the id [WATCHED].
+pub fn failing(told: impl Fn() + Send + Sync + 'static) -> StepModule {
+    let told: Arc<dyn Fn() + Send + Sync> = Arc::new(told);
+    let make = move || Module::new(WATCHED, "Watched", "1.0.0", "MIT").step(Fails(Arc::clone(&told)));
     program(&make(), move |_| Ok(make()))
 }
