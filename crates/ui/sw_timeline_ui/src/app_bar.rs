@@ -155,19 +155,24 @@ impl WindowTools {
     /// the tool of the window's timelines.
     pub fn ui(self, ui: &egui::Ui) {
         let ctx = ui.ctx();
-        let clicked = self.buttons().show(ui, &theme(ctx)).or_else(|| self.taken_again(ui));
+        let clicked = self.buttons().show(ui, &theme(ctx)).or_else(|| taken_again(ctx, ui.id(), self.tool));
         if let Some(tool) = clicked {
             take(ctx, tool, self.has_timeline);
         }
     }
+}
 
-    /// The window's tool, when its own button was clicked: eventfull tells a click on another one alone, and here the
-    /// click arms the tool for the next drag again.
-    fn taken_again(self, ui: &egui::Ui) -> Option<SelectTool> {
-        let place = SelectTool::ALL.iter().position(|tool| *tool == self.tool)?;
-        let id = ui.id().with(egui::Id::new(BUTTONS_SALT)).with(place);
-        ui.ctx().read_response(id)?.clicked().then_some(self.tool)
-    }
+/// `picked`, when its own button in the ui `buttons` was clicked: eventfull tells a click on another one alone, and here
+/// the click arms the tool for the next drag again.
+fn taken_again(ctx: &egui::Context, buttons: egui::Id, picked: SelectTool) -> Option<SelectTool> {
+    let place = SelectTool::ALL.iter().position(|tool| *tool == picked)?;
+    let id = buttons.with(egui::Id::new(BUTTONS_SALT)).with(place);
+    ctx.read_response(id)?.clicked().then_some(picked)
+}
+
+/// The id of the ui `timeline` draws in, its own bar's buttons too: eventfull makes it from the timeline's name alone.
+fn own_ui(timeline: &Timeline) -> egui::Id {
+    egui::Id::new(("eventfull-timeline", timeline.id(), "ui"))
 }
 
 /// The timeline's theme for `ctx`'s light or dark look.
@@ -276,12 +281,17 @@ impl Hosting {
 }
 
 /// Gives `timeline`, the widget `id`, the window's tool. It keeps buttons of its own where the window draws none, as an
-/// OS window without an app bar; a tool picked there since the frame before is taken for the window first.
+/// OS window without an app bar; a tool picked there since the frame before, or clicked again, is taken for the window
+/// first.
 fn give_tool(ctx: &egui::Context, id: egui::Id, timeline: &mut Timeline) {
     let key = id.with("sw_timeline_ui::app_bar tool given");
     let last_given = ctx.data(|d| d.get_temp::<SelectTool>(key));
-    if timeline.own_tools() && last_given.is_some_and(|given| given != timeline.select_tool()) {
-        take(ctx, timeline.select_tool(), true);
+    if timeline.own_tools() {
+        let tool = timeline.select_tool();
+        let is_new = last_given.is_some_and(|given| given != tool);
+        if is_new || taken_again(ctx, own_ui(timeline), tool).is_some() {
+            take(ctx, tool, true);
+        }
     }
     let last_drawn = shared(ctx, |s| s.tools_pass);
     timeline.set_own_tools(!is_recent(ctx, last_drawn));
