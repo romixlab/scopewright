@@ -45,7 +45,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-42 Tests against a library commit](features/plat/PLAT-42-tests-against-a-library.md): `just test-against LIB REV` runs the full tests with LIB moved to REV in Cargo.lock.
 - ✅ [PLAT-43 Windows build](features/plat/PLAT-43-windows-build.md): Scopewright builds and runs on Windows 11 x86_64 with the MSVC toolchain, and `just install` has a Windows variant.
 - 🐛 [PLAT-44 A snapshot that follows the temp folder](features/plat/PLAT-44-a-snapshot-that-follows.md): `tabs_comparison` (`tests/it/tabs.rs`) fails where the temp folder's path is longer than `/tmp`, as on Windows.
-- ✅ [PLAT-45 Release builds](features/plat/PLAT-45-release-builds.md): A tag `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (beta) on a passed `next` builds the packages in `.github/workflows/release.yml`.
+- ✅ [PLAT-45 Release builds](features/plat/PLAT-45-release-builds.md): A tag `vX.Y.Z` on a commit with passed CI, or `vX.Y.Z-beta.N` with none needed, builds the packages in `.github/workflows/release.yml`.
 - ✅ [PLAT-46 Projects in `~/Scopewright`](features/plat/PLAT-46-projects-in-scopewright.md): Saved projects and untitled spills lie in `~/Scopewright/projects` and `~/Scopewright/untitled` (Windows: `%USERPROFILE%\Scopewright`); settings, logs, sounds and layouts stay in the data folder.
 - ✅ [PLAT-48 Updates in the app](features/plat/PLAT-48-updates-in-the-app.md): The top bar's build badge checks for updates, downloads and switches to them on its own thread, never delaying a frame.
 - 📋 [PLAT-49 Folders per update channel](features/plat/PLAT-49-folders-per-update-channel.md): The `[updates]` channel picks the app's folders through `sw_paths`, which names them per release channel.
