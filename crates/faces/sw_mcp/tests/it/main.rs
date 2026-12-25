@@ -49,6 +49,8 @@ const PIPE_BYTES: usize = 64 * 1024;
 /// The session clock on tokio's clock, which the tests pause.
 struct TokioClock {
     zero: Instant,
+    /// The test's runtime: the thread of a script, which is none of its own, waits on it for an approval.
+    runtime: tokio::runtime::Handle,
 }
 
 impl Clock for TokioClock {
@@ -63,6 +65,7 @@ impl Clock for TokioClock {
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
         let nanos = u64::try_from(at.raw()).unwrap_or(0);
+        let _in_it = self.runtime.enter();
         Box::pin(tokio::time::sleep_until(self.zero + Duration::from_nanos(nanos)))
     }
 }
@@ -101,7 +104,7 @@ impl Bench {
 
     /// [Self::new] with a face of `settings`.
     async fn with(settings: McpSettings) -> Self {
-        let clock = Arc::new(TokioClock { zero: Instant::now() });
+        let clock = Arc::new(TokioClock { zero: Instant::now(), runtime: tokio::runtime::Handle::current() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
         commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());

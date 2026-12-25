@@ -20,6 +20,16 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 {"tool":"execute","arguments":{"path":"scripts.run","args":{"spec":{"script":"SCRIPT","revision":"REVISION","on":"Session","seen":null}}}}
 ```
 
+2. Wait for its end, then find what it made. SERIES is its series `x`.
+
+```json
+{"tool":"follow","arguments":{"path":"scripts.follow","args":{"run":"RUN"},"limit":100,"wait_ms":5000}}
+```
+
+```json
+{"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{"name":"x"},"limit":100}}}
+```
+
 - `now()` is the time of the session. `append` takes up to 1,024 items a call, `append_samples` up to 16,384 numbers:
   fill in blocks, not one by one. Both go on in order of time.
 - `period` is a time, `q("125 us")`, or a rate. `at` in place of the last `()` leaves a gap in a series.
@@ -28,7 +38,7 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 - `capture.save_span` copies a range of time, with the tracks in it, to a tape with a name.
 - `capture.fields` names the fields a filter, a rate and a heat map of a track take.
 
-2. An analysis is a script with `fn analyse(input, settings)`. It reads one series and calls no commands. In it
+3. An analysis is a script with `fn analyse(input, settings)`. It reads one series and calls no commands. In it
    `input.mean(from, to)`, `min`, `max` and `edges(from, to, level)` read; `track(name, unit)` makes a series to `put`
    values on, `track(name)` one for `item(from, to, title, #{ .. })`. `fn settings()` gives defaults.
 
@@ -40,5 +50,5 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 {"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"SERIES","settings":{"Script":{"script":"SCRIPT","settings":""}}}}}
 ```
 
-3. A decoder is a script with `fn feed(chunk, out)`. It gets each chunk of a UART, `chunk.data`, keeps its state in
+4. A decoder is a script with `fn feed(chunk, out)`. It gets each chunk of a UART, `chunk.data`, keeps its state in
    `this`, and calls `out.put(first, last, title, #{ .. })`. `session.sources.attach_decoder` starts it.

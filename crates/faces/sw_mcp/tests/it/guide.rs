@@ -181,6 +181,21 @@ async fn arrived(bench: &Bench) {
     panic!("the recording does not get what the device sends");
 }
 
+/// Waits until the script of `run` is done.
+async fn done(bench: &Bench, run: &Value) {
+    for _try in 0..ARRIVE_TRIES_MAX {
+        let status = bench.ok("query", json!({ "path": "scripts.status", "args": { "run": run } })).await;
+        let state = &status["Ok"]["state"];
+        assert!(state != "Stopped" && state["Failed"].is_null(), "the example's script fails: {state}");
+        if state == "Done" {
+            return;
+        }
+        tokio::time::sleep(SENT_EVERY).await;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the example's script does not end");
+}
+
 /// Waits until `job` has read its file.
 async fn read_whole(bench: &Bench, job: &Value) {
     for _try in 0..ARRIVE_TRIES_MAX {
@@ -247,6 +262,7 @@ async fn run_all(name: &str, guide: &str) {
         learn(&mut known, path, &answer);
         match path {
             "capture.record" => arrived(&bench).await,
+            "scripts.follow" => done(&bench, &known["RUN"]).await,
             "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,
             _ => {}
         }
