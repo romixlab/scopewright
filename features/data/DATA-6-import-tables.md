@@ -5,8 +5,14 @@ status: wip
 summary: A CSV file becomes a table. How to read it is guessed with reasons, shown, corrected and then done.
 code:
   - crates/domain/sw_import_csv/src
+  - crates/domain/sw_data/src/import
+  - crates/product/sw_worker/src/import.rs
+  - crates/ui/sw_import_ui/src
 tests:
   - crates/domain/sw_import_csv/tests/it
+  - crates/domain/sw_data/tests/it/import.rs
+  - crates/product/sw_worker/tests/it/import.rs
+  - crates/ui/sw_import_ui/tests/it
   - fuzz/fuzz_targets/csv.rs
 related: [FILE-1, DATA-2]
 ---
@@ -28,5 +34,6 @@ process that has no files.
 - Done: a report of missing cells, of refused ones with their line, and of short and long rows.
 - Done: bounded memory. A line has at most 1 MiB, a table 4096 columns, a sample 1 MiB, a block of rows 262144 cells.
   How a file is cut into pieces never changes what is read. The fuzz target `csv` looks for both.
-- Left: a file whose rows are far shorter than its head becomes a table far larger than the file, so the import job has
-  to watch the disk; the import window and its job.
+- Done: the import runs in a process without files or network, and stops at the room the table has.
+- Done: the import window shows each guess with its reason; columns, names, units and conditions can be corrected.
+- Left: the store behind the import, and its job in the app.
