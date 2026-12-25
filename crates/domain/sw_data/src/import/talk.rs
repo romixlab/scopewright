@@ -1,6 +1,7 @@
 //! The reader of an import as the app asks it, in a process or in place, and what of its answers can be true.
 
 use super::convert::{choices_in, failure_in};
+#[cfg(any(target_arch = "wasm32", feature = "test-support"))]
 use super::desk::{Desk, Work};
 use super::error::{ImportError, nonsense};
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,6 +20,7 @@ pub(crate) enum Talk {
     #[cfg(not(target_arch = "wasm32"))]
     Process(Lane),
     /// In this one, a bounded piece of work at a time.
+    #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
     Here(Desk),
 }
 
@@ -28,6 +30,7 @@ impl Talk {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
             Self::Process(lane) => lane.ask(&request),
+            #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
             Self::Here(desk) => {
                 desk.ask(request);
                 Ok(())
@@ -40,6 +43,7 @@ impl Talk {
         let heard = match self {
             #[cfg(not(target_arch = "wasm32"))]
             Self::Process(lane) => lane.hear()?,
+            #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
             Self::Here(desk) => match desk.work() {
                 Work::Said(answer) => Some(answer),
                 Work::Goes => None,
