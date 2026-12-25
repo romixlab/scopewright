@@ -66,7 +66,8 @@ struct Gesture {
 #[derive(Debug)]
 pub(in crate::plot) struct Drawing {
     pub(super) value: Drawn,
-    /// What the caller gave last. The same again says nothing new, also before it took what changed here.
+    /// What the caller has: what it gave last, or took since. The same again says nothing new, also before it took what
+    /// changed here.
     given: Drawn,
     items_max: usize,
     /// Whether it changed since the caller took it.
@@ -129,7 +130,11 @@ impl Drawing {
 
     /// What is drawn, where the caller does not have it yet.
     pub(super) fn take(&mut self) -> Option<Drawn> {
-        std::mem::take(&mut self.is_fresh).then(|| self.value.clone())
+        std::mem::take(&mut self.is_fresh).then(|| {
+            // the value before is another one from here on: a caller that gives it again went back
+            self.given = self.value.clone();
+            self.value.clone()
+        })
     }
 
     pub(super) const fn kind(&self) -> Kind {
@@ -419,6 +424,21 @@ mod tests {
         drawing.end();
         drawing.set(on(drawn(&[]), 3));
         assert!(drawing.value.is_empty());
+    }
+
+    #[test]
+    fn a_caller_that_does_not_keep_a_change_is_shown_what_it_has() {
+        let start = drawn(&[(2.0, 4.0)]);
+        let mut drawing = drawing(&[(2.0, 4.0)]);
+        drawing.begin(held(&drawing, 0, Part::Whole));
+        drawing.drag(pos2(150.0, 5.0), axes(10.0));
+        assert!(drawing.take().is_some());
+        drawing.set(on(start.clone(), 3));
+        assert_eq!(drawing.value, drawn(&[(3.0, 5.0)]), "the hand has not let go");
+        drawing.end();
+        drawing.set(on(start.clone(), 3));
+        assert_eq!(drawing.value, start);
+        assert_eq!(drawing.take(), None, "the caller has it already");
     }
 
     #[test]
