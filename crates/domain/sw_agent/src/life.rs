@@ -262,7 +262,6 @@ pub struct Ends {
 impl Ends {
     /// Waits until every program is over, at most until `wait_max` after they were asked; whether all are. One whose
     /// thread never said it would tell ([Agents::on_end]) is not waited for.
-    // spirit-level: allow(exact-units-plain-number) set beside the time a pseudo terminal gives, and handed to a channel: both take std's
     pub fn wait(self, wait_max: Duration) -> bool {
         self.over.iter().fold(true, |all, over| {
             let left = wait_max.saturating_sub(self.asked.elapsed());
