@@ -30,6 +30,7 @@ mod puck;
 mod rate;
 mod recompute;
 mod record;
+mod removed;
 mod respan;
 mod runs;
 mod selected;

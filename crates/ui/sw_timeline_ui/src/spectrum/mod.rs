@@ -10,11 +10,13 @@ mod export;
 mod picture;
 mod plot;
 
+use crate::kept::{REMOVED, missing_ui};
 use crate::linked::{self, Bound, Follow};
 use eventfull_time::ClockKey;
 use eventfull_view::Shared;
 use export::Take;
 use serde::{Deserialize, Serialize};
+use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Sample;
@@ -270,6 +272,27 @@ impl SpectrumWidget {
         }
     }
 
+    /// Takes the selection and asks for its spectrum. Why there is none to show: the series read, or the one the view was
+    /// opened on, left the project. The spectrum shown is kept for its return.
+    fn missing(&mut self, ctx: &egui::Context, captures: &Captures) -> Option<&'static str> {
+        self.look_at_selection(ctx, captures);
+        self.ask(captures);
+        let read = self.asked.map(|asked| asked.target.track);
+        self.follow.look_for(ctx, captures, read.as_slice());
+        if self.follow.missing().is_some() && self.seen.take().is_some() {
+            // the selection may cover a series that is still there
+            self.look_at_selection(ctx, captures);
+            self.ask(captures);
+            let read = self.asked.map(|asked| asked.target.track);
+            self.follow.look_for(ctx, captures, read.as_slice());
+            if self.follow.missing().is_some() {
+                self.seen = None;
+            }
+        }
+        let is_held = holds(captures.store(), self.bound);
+        self.follow.missing().or_else(|| (!is_held).then_some(REMOVED))
+    }
+
     /// Looks at the selection when the view context changed.
     fn look_at_selection(&mut self, ctx: &egui::Context, captures: &Captures) {
         let context = linked::view_context(ctx, captures.clock().key());
@@ -434,7 +457,7 @@ impl Widget for SpectrumWidget {
         self.commands = sw_panels::commands(cx);
         self.home = Home::of(cx);
         self.api = sw_panels::api(cx, &self.home);
-        self.follow.init(&self.home);
+        self.follow.init(cx, &self.home);
         self.logic(cx);
     }
 
@@ -471,13 +494,13 @@ impl Widget for SpectrumWidget {
             return;
         };
         let captures = self.captures(&commands);
-        if !holds(captures.store(), self.bound) {
-            ve_theme::props::notice(ui, Tone::Crit, "The series this view was opened on is no longer in the project.");
+        let drawing = linked::draws(ui.ctx(), captures.clock().key());
+        if let Some(missing) = self.missing(ui.ctx(), &captures) {
+            let source = self.bound.map(|bound| WidgetSourceOwned::Track(bound.track()));
+            missing_ui(ui, self, missing, (SPECTRUM_VIEW, source));
+            drawing.end(ui.ctx());
             return;
         }
-        let drawing = linked::draws(ui.ctx(), captures.clock().key());
-        self.look_at_selection(ui.ctx(), &captures);
-        self.ask(&captures);
         self.poll();
         if self.computing.is_some() {
             ui.ctx().request_repaint();
@@ -492,7 +515,7 @@ impl Widget for SpectrumWidget {
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            led: self.failed.as_ref().map(|failed| (Status::Crit, failed.clone())),
+            led: self.follow.error_or(self.failed.clone()).map(|error| (Status::Crit, error)),
             about: ABOUT.to_owned(),
             ..FrameSpec::default()
         }

@@ -11,7 +11,13 @@ use ww_si::Millis;
 /// A feed of reads and commands that reads in the first frame, then when the session of `api` changed in a way
 /// `shows` is true for.
 pub fn following<T>(api: Api, shows: fn(&ChangeKind) -> bool) -> Feed<T, Failed, Changes> {
-    Feed::with_trigger(Changes::new(changes::opener(api), shows))
+    Feed::with_trigger(change_feed(api, shows))
+}
+
+/// The change feed of the session of `api`, for a widget that reads the session itself in each frame: it wakes the
+/// widget's window for a change `shows` is true for.
+pub fn change_feed(api: Api, shows: fn(&ChangeKind) -> bool) -> Changes {
+    Changes::new(changes::opener(api), shows)
 }
 
 /// Why the last read of `feed` failed, once its tries are spent, with the next read due `again` from now at the
