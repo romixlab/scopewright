@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
+- A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
+- `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).
+- The agents' guide has a topic for arranging the tiles (AI-31).
 - A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
@@ -54,6 +58,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `layouts.open_widget` answers the number of the new tile beside its widget (AI-28).
 - `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
 - Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
@@ -76,6 +81,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `layouts.close_widget` closes the widget's tile, which stayed open and in `picture.tiles` before (PLAT-9).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
 - The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).

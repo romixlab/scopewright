@@ -26,7 +26,9 @@ fn open(session: &TestSession, role: &str) -> WidgetRefOwned {
     };
     let kind = MaxLen::new(sw_panels::DEVICE_API.to_owned()).expect("short");
     let layouts = session.served().layouts();
-    block_on(layouts.open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Device(source)), None)).expect("a known kind")
+    block_on(layouts.open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Device(source)), None, None, None))
+        .expect("a known kind")
+        .widget
 }
 
 /// Asks for `widget` at the front, as an agent does.

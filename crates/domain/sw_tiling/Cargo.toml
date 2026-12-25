@@ -1,0 +1,30 @@
+[package]
+name = "sw_tiling"
+description = "The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# an app that arranges tiles without a window, for the tests of what orders it
+test-support = []
+
+[dependencies]
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+sw_agent = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_layouts = { workspace = true }
+sw_layouts_api = { workspace = true, features = ["std"] }
+# the clock, the locks, texts cut to their limits
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

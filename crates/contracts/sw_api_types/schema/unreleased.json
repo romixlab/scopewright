@@ -1754,6 +1754,13 @@
       "description": "What a command can point at.",
       "title": "Target"
     },
+    "TileNumber": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The number of an open tile of the app's windows. It goes with the tile, also to another window, and no other gets it.",
+      "title": "TileNumber"
+    },
     "TimeRange": {
       "type": "object",
       "properties": {

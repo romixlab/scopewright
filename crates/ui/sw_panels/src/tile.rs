@@ -8,6 +8,7 @@ use egui::{Context, Id, Ui};
 use sw_agent::TileId;
 use ve_picture::Place;
 use ve_widget::Widget;
+use ve_widget::ve_frame::{TileKey, drawn_tile};
 
 /// Most tiles told in one frame of a window.
 const TILES_MAX: usize = 64;
@@ -26,6 +27,10 @@ pub enum Is {
 /// A tile as it was drawn last.
 #[derive(Debug, Clone)]
 pub struct Told {
+    /// What tells it from every other tile of the app.
+    pub key: TileKey,
+    /// Where its widget is held in memory ([held]).
+    pub held: usize,
     /// Where it is.
     pub place: Place,
     /// The name its kind is saved by.
@@ -43,6 +48,11 @@ pub struct Told {
 /// The tiles told in the running frame; none in a window nobody reads them in.
 #[derive(Clone, Default)]
 struct Tiles(Vec<Told>);
+
+/// Where `widget` is held in memory, which tells it from the others while it is open, in whichever window.
+pub fn held(widget: &dyn Widget) -> usize {
+    core::ptr::from_ref(widget).cast::<()>().addr()
+}
 
 fn key(ctx: &Context) -> Id {
     Id::new(("sw_panels::tile", ctx.viewport_id()))
@@ -64,7 +74,11 @@ pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
     if !is_read {
         return;
     }
+    // drawn by no shell, it is no tile
+    let Some(tile) = drawn_tile(ctx) else { return };
     let told = Told {
+        key: tile,
+        held: held(widget),
         place: Place::of(ui, ui.max_rect(), ui.unique_id()),
         kind: widget.typetag_name(),
         title: widget.widget_text().text().to_owned(),

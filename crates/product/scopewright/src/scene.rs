@@ -1,21 +1,28 @@
 //! What the windows of the app show now. Each window runs on a thread of its own and holds its own tiles, so it tells the
-//! others of them at the end of its frame; the pictures (AI-33) and the lassos (AI-34) go by it.
+//! others of them at the end of its frame; the pictures (AI-33), the lassos (AI-34) and the commands that arrange the tiles
+//! (PLAT-9) go by it.
+
+mod desks;
+mod named;
 
 use eframe::egui;
 use egui::emath::GuiRounding as _;
 use egui::{Context, Id, ViewportId};
+use std::collections::BTreeSet;
 use sw_across::{Across, WindowId};
 use sw_agent::TileId;
-use sw_api::sw_api_types::SessionId;
-use sw_api::sw_picture_api::TileNumber;
-use sw_commands::{Commands, Terminal, TileSeen};
-use sw_panels::tile::{Is, Told, tiles_told};
-use ve_app::Open;
+use sw_api::sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
+use sw_commands::{Commands, DeskKey, Order, Terminal, TileHere, TileSeen, TilesTold};
+use sw_layouts::tiles::Tiles;
+use sw_panels::tile::{Is, Told, held, tiles_told};
+use ve_app::prelude::Widget;
+use ve_app::{Grid, Open, TileKey};
 use ve_picture::{Outline, Place};
 
 use crate::own_tabs;
-use crate::pages::Page;
 use crate::window::Window;
+use desks::DeskHere;
+use named::Names;
 
 /// The name `AgentWidget` is saved by, also of a tile no program ran in.
 const AGENT_WIDGET: &str = "AgentWidget";
@@ -32,7 +39,9 @@ pub(crate) struct Tile {
     pub(crate) place: Option<Place>,
     pub(crate) is_timeline: bool,
     /// What tells it from every other tile.
-    key: Id,
+    pub(crate) key: TileKey,
+    /// Where its widget is held in memory.
+    pub(crate) held: usize,
     /// The name its kind is saved by.
     kind: &'static str,
 }
@@ -65,8 +74,11 @@ pub(crate) struct Shown {
     pub(crate) is_main: bool,
     /// The page it is on.
     pub(crate) page: Ground,
-    /// The kinds of the tiles of the desk in front, those in windows of their own too.
-    kinds: Vec<&'static str>,
+    /// The pass of the window it is drawn inside of, for a project's window drawn in the main one: that is how to tell that it
+    /// closed.
+    inside: Option<u64>,
+    /// The desks it holds, whose tiles may be in windows of their own too.
+    desks: Vec<DeskHere>,
     pub(crate) tiles: Vec<Tile>,
 }
 
@@ -82,57 +94,172 @@ impl Shown {
     }
 }
 
-/// The windows, and the last number given to a tile since the start.
+/// The windows, and what their tiles are called.
 #[derive(Default)]
 struct Scene {
     windows: Vec<Shown>,
-    last: u32,
+    names: Names,
+    /// The windows that closed, for the main one to tell the commands.
+    closed: Vec<sw_commands::Teller>,
 }
 
 impl Scene {
-    /// Takes what a window shows now. A new tile gets the next number, and that of a closed one is not used again.
-    fn tell(&mut self, mut shown: Shown) {
-        let of_window = self.windows.iter_mut().find(|window| window.id == shown.id);
-        let before = of_window.as_ref().map_or(&[][..], |window| &window.tiles);
-        for tile in &mut shown.tiles {
-            let known = before.iter().find(|known| known.key == tile.key).map(|known| known.seen.tile);
-            tile.seen.tile = known.unwrap_or_else(|| {
-                self.last = self.last.checked_add(1).expect("no person opens four billion tiles");
-                TileNumber(self.last)
-            });
+    /// Every tile open now, drawn or not.
+    fn open(&self) -> BTreeSet<TileKey> {
+        let drawn = self.windows.iter().flat_map(|window| window.tiles.iter().map(|tile| tile.key));
+        let on_desks = self.windows.iter().flat_map(|window| window.desks.iter().flat_map(DeskHere::tiles));
+        drawn.chain(on_desks).collect()
+    }
+
+    /// Takes what a window shows now; what it is to tell the commands. `widgets` are the widgets of its tiles it can look into,
+    /// in their order.
+    fn tell(&mut self, shown: Shown, widgets: &[&dyn Widget], now: f64) -> TilesTold {
+        let id = shown.teller();
+        let at = self.windows.iter().position(|window| window.teller() == id).unwrap_or(self.windows.len());
+        if at < self.windows.len() {
+            self.windows[at] = shown;
+        } else {
+            self.windows.push(shown);
         }
-        match of_window {
-            Some(window) => *window = shown,
-            None => self.windows.push(shown),
+        let open = self.open();
+        let (window, names) = (&mut self.windows[at], &mut self.names);
+        for tile in &mut window.tiles {
+            tile.seen.tile = names.number(tile.key, &open);
+            names.draws(tile.key, (tile.held, tile.kind));
+        }
+        for tile in window.desks.iter().flat_map(DeskHere::tiles) {
+            names.number(tile, &open);
+        }
+        let mut missing = names.missing(&open, now);
+        for (tile, widget) in window.tiles.iter().zip(widgets) {
+            names.look(tile.key, *widget, &mut missing);
+        }
+        let size = |tile: &Tile| {
+            let drawn = tile.place.map(|place| desks::in_points(place.rect.size()));
+            window.desks.iter().find_map(|desk| desk.size(tile.key)).or(drawn)
+        };
+        let here = |tile: &Tile| TileHere {
+            seen: tile.seen.clone(),
+            widget: names.widget(tile.key).cloned(),
+            size: size(tile),
+        };
+        TilesTold {
+            tiles: window.tiles.iter().map(here).collect(),
+            desks: window.desks.iter().map(|desk| desk.told(|tile| names.known(tile))).collect(),
         }
     }
 
-    /// Gives a tile in a window of its own, which shows the project in front, the one of the window whose desk has it.
+    /// The desk that has the tile `key`.
+    fn desk_with(&self, key: TileKey) -> Option<&DeskKey> {
+        let mut desks = self.windows.iter().flat_map(|window| &window.desks);
+        desks.find(|desk| desk.tiles().any(|tile| tile == key)).map(DeskHere::key)
+    }
+
+    /// Gives a tile in a window of its own, which shows the project in front, the one whose desk has it.
     fn settle_projects(&mut self) {
-        let desks: Vec<_> = self.windows.iter().filter_map(|w| Some((w.session?, w.kinds.clone()))).collect();
-        for window in self.windows.iter_mut().filter(|window| window.session.is_none()) {
-            for tile in window.tiles.iter_mut().filter(|tile| tile.seen.project.is_none()) {
-                let kind = tile.kind;
-                tile.seen.project = desks.iter().find(|(_, kinds)| kinds.contains(&kind)).map(|(session, _)| *session);
+        for index in 0..self.windows.len() {
+            let settled: Vec<Option<SessionId>> = {
+                let tiles = self.windows[index].tiles.iter();
+                tiles.map(|tile| tile.seen.project.or_else(|| Some(self.desk_with(tile.key)?.session))).collect()
+            };
+            for (tile, project) in self.windows[index].tiles.iter_mut().zip(settled) {
+                tile.seen.project = project;
             }
         }
     }
 }
 
-/// The windows open now, each as it was drawn last, the main one first.
-pub(crate) fn windows(ctx: &Context) -> Vec<Shown> {
+impl Shown {
+    /// What the commands know it by. One drawn inside the main window has that one's `id` and a viewport of its own.
+    fn teller(&self) -> sw_commands::Teller {
+        sw_commands::Teller(Id::new((self.id, self.viewport)).value())
+    }
+}
+
+/// How many passes of the main window a window drawn inside it may miss before it counts as closed.
+const MISSED_MAX: u64 = 2;
+
+/// Lists each tile once: one in a window of its own may be told by that window and by the one whose desk has it.
+fn told_once(windows: &mut [Shown]) {
+    let drawn: BTreeSet<TileNumber> = {
+        let tiles = windows.iter().flat_map(|window| &window.tiles);
+        tiles.filter(|tile| tile.place.is_some()).map(|tile| tile.seen.tile).collect()
+    };
+    let mut seen = BTreeSet::new();
+    for window in windows {
+        window.tiles.retain(|tile| {
+            let number = tile.seen.tile;
+            (tile.place.is_some() || !drawn.contains(&number)) && seen.insert(number)
+        });
+    }
+}
+
+/// Forgets the windows that closed.
+fn forget_closed(ctx: &Context) {
     let across = Across::of(ctx);
     let known: Vec<WindowId> = across.with(|scene: &mut Scene| scene.windows.iter().map(|window| window.id).collect());
     // asked without the lock: it reads the other windows' contexts
     let open = across.passes(ctx, &known);
     across.with(|scene: &mut Scene| {
-        scene
-            .windows
-            .retain(|window| !known.contains(&window.id) || open.iter().any(|(id, _)| *id == window.id));
+        let is_open = |window: &Shown| {
+            let pass = open.iter().find(|(id, _)| *id == window.id).map(|(_, pass)| *pass);
+            pass.is_some_and(|pass| window.inside.is_none_or(|drawn| pass <= drawn + MISSED_MAX))
+        };
+        let closed: Vec<Shown> = scene.windows.extract_if(.., |window| known.contains(&window.id) && !is_open(window)).collect();
+        scene.closed.extend(closed.iter().map(Shown::teller));
+    });
+}
+
+/// The windows open now, each as it was drawn last, the main one first.
+pub(crate) fn windows(ctx: &Context) -> Vec<Shown> {
+    forget_closed(ctx);
+    Across::of(ctx).with(|scene: &mut Scene| {
         scene.settle_projects();
         let mut windows = scene.windows.clone();
         windows.sort_by_key(|window| !window.is_main);
+        told_once(&mut windows);
         windows
+    })
+}
+
+/// The tile `number` and the project whose desk has it.
+pub(crate) fn tile(ctx: &Context, number: TileNumber) -> Option<(TileKey, SessionId)> {
+    Across::of(ctx).with(|scene: &mut Scene| {
+        let key = scene.names.tile(number)?;
+        Some((key, scene.desk_with(key)?.session))
+    })
+}
+
+/// Notes that `opened`, the widget `named` of the layout, opens in one of the windows.
+pub(crate) fn note_opened(ctx: &Context, opened: &dyn Widget, named: WidgetRefOwned) {
+    let now = sw_across::time(ctx);
+    Across::of(ctx).with(|scene: &mut Scene| scene.names.opens(opened, named, now));
+}
+
+/// Notes the widgets of the current layout.
+pub(crate) fn note_layout(ctx: &Context, layout: &[WidgetRefOwned]) {
+    Across::of(ctx).with(|scene: &mut Scene| scene.names.set_layout(layout));
+}
+
+/// Where in memory the tile of `widget` of the layout is held, and the agent in it; `None` when no tile shows it.
+pub(crate) fn showing(ctx: &Context, widget: &WidgetRefOwned) -> Option<(usize, Option<TileId>)> {
+    Across::of(ctx).with(|scene: &mut Scene| {
+        let mut tiles = scene.windows.iter().flat_map(|window| &window.tiles);
+        let shown = tiles.find(|tile| scene.names.widget(tile.key) == Some(widget));
+        shown.map(|tile| (tile.held, tile.agent())).or_else(|| Some((scene.names.opening(widget)?, None)))
+    })
+}
+
+/// The tiles of `order` as the shell of its window takes them.
+pub(crate) fn grids(ctx: &Context, order: &Order) -> Vec<Grid> {
+    Across::of(ctx).with(|scene: &mut Scene| desks::grids_of(&order.tiles, &|number| scene.names.tile(number).map(|key| key.slot)))
+}
+
+/// The tiles of the desk `key` as its window told them last.
+pub(crate) fn tiles_on(ctx: &Context, key: &DeskKey) -> Option<Tiles> {
+    Across::of(ctx).with(|scene: &mut Scene| {
+        let mut desks = scene.windows.iter().flat_map(|window| &window.desks);
+        Some(desks.find(|desk| desk.is(key))?.told(|tile| scene.names.known(tile)).tiles)
     })
 }
 
@@ -151,24 +278,38 @@ pub(crate) struct Teller<'a> {
     pub(crate) commands: &'a Commands,
 }
 
-/// Tells the others what `window` shows, at the end of its frame.
+/// Tells the others and the commands what `window` shows, at the end of its frame.
 pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
     let named = |tile| name_of(teller.commands, tile);
-    let tiles = window.shell.open_widgets().map(|open| of_open(ctx, &open, (teller.viewport, &named)));
-    let kinds = Page::ALL.into_iter().flat_map(|page| window.shell.page_widgets(page.key()));
+    let open: Vec<Open<'_>> = window.shell.open_widgets().collect();
+    let widgets: Vec<&dyn Widget> = open.iter().map(|open| open.widget).collect();
     let shown = Shown {
         id: teller.id,
         viewport: teller.viewport,
         session: teller.session,
         is_main: teller.is_main,
+        inside: (teller.id != WindowId::at(ctx, teller.viewport)).then(|| ctx.cumulative_pass_nr()),
         page: Id::new((teller.session, window.page().key())),
-        kinds: kinds.map(|widget| widget.typetag_name()).collect(),
-        tiles: tiles.collect(),
+        desks: DeskHere::all(&window.shell),
+        tiles: open.iter().map(|open| of_open(ctx, open, &named)).collect(),
     };
-    Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown));
+    tell_shown(ctx, teller.commands, (shown, &widgets));
+    if teller.is_main {
+        forget_closed(ctx);
+        let closed = Across::of(ctx).with(|scene: &mut Scene| core::mem::take(&mut scene.closed));
+        for window in closed {
+            teller.commands.tell_tiles(window, None);
+        }
+    }
 }
 
-/// Tells the others of the tiles in the window `ctx` draws, one of tiles alone, at the end of its frame.
+fn tell_shown(ctx: &Context, commands: &Commands, (shown, widgets): (Shown, &[&dyn Widget])) {
+    let (id, now) = (shown.teller(), sw_across::time(ctx));
+    let told = Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown, widgets, now));
+    commands.tell_tiles(id, Some(told));
+}
+
+/// Tells the others and the commands of the tiles in the window `ctx` draws, one of tiles alone, at the end of its frame.
 pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
     let named = |tile| name_of(commands, tile);
     let shown = Shown {
@@ -176,11 +317,12 @@ pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
         viewport: ctx.viewport_id(),
         session: None,
         is_main: false,
+        inside: None,
         page: Id::new(("sw.tiles", WindowId::of(ctx))),
-        kinds: Vec::new(),
+        desks: Vec::new(),
         tiles: tiles_told(ctx).into_iter().map(|told| of_told(told, &named)).collect(),
     };
-    Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown));
+    tell_shown(ctx, commands, (shown, &[]));
 }
 
 /// The name of the agent in `tile`.
@@ -198,11 +340,9 @@ fn title_of(terminal: Option<Terminal>, title: &str, base: &str, named: &dyn Fn(
     }
 }
 
-/// The tile `open` of the window `viewport`. Its key holds its slot, and where it is held, as a desk laid out anew counts
-/// its slots again.
-fn of_open(ctx: &Context, open: &Open<'_>, (viewport, named): (ViewportId, &dyn Fn(TileId) -> Option<String>)) -> Tile {
+/// The tile `open`.
+fn of_open(ctx: &Context, open: &Open<'_>, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
     let widget = open.widget;
-    let held = core::ptr::from_ref(widget).cast::<()>().addr();
     let place = open.frame.place(ctx);
     let terminal = (widget.typetag_name() == AGENT_WIDGET).then(|| sw_agent_ui::tile_of(widget).map_or(Terminal::Unused, Terminal::Of));
     let project = own_tabs::project_of(widget);
@@ -216,7 +356,8 @@ fn of_open(ctx: &Context, open: &Open<'_>, (viewport, named): (ViewportId, &dyn 
         },
         place,
         is_timeline: sw_timeline_ui::is_timeline(widget),
-        key: Id::new((viewport, open.owner, open.page, open.slot.0, widget.typetag_name(), held)),
+        key: open.tile,
+        held: held(widget),
         kind: widget.typetag_name(),
     }
 }
@@ -239,7 +380,8 @@ fn of_told(told: Told, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
         },
         place: Some(told.place),
         is_timeline,
-        key: Id::new((told.place.window, told.place.root, told.kind)),
+        key: told.key,
+        held: told.held,
         kind: told.kind,
     }
 }

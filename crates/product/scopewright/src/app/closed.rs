@@ -11,11 +11,12 @@ use sw_agent::{KeptTile, Seat, TileId, Working};
 use sw_agent_ui::{AgentWidget, EndAnswer, EndQuestion, tile_of};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_layouts_api::WidgetPlace;
-use sw_commands::Placement;
 use sw_panels::Closing;
 use ve_app::prelude::Widget;
 
 use super::App;
+use crate::own_tabs::{Beside, Spot};
+use crate::scene;
 use crate::window::Window;
 
 /// A close that waits for the person's answer about the agents that would end with it.
@@ -67,6 +68,7 @@ impl App {
     /// open question, and an agent without a tile by then has lost it.
     pub(super) fn close_asked(&mut self, ctx: &Context) {
         let asked = sw_panels::take_closing(ctx);
+        self.close_by_command(ctx);
         if !asked.is_empty() {
             let working = self.working_agents(None);
             let (mut free, mut held) = (Vec::new(), Vec::new());
@@ -93,6 +95,28 @@ impl App {
         self.follow_ending(ctx);
     }
 
+    /// Closes the tiles of the widgets that `layouts.close_widget` took out of the layout since the last frame, first asking
+    /// about an agent that works in one.
+    fn close_by_command(&mut self, ctx: &Context) {
+        let closed = self.session.commands().take_closed();
+        let shown: Vec<_> = closed.iter().filter_map(|widget| scene::showing(ctx, widget)).collect();
+        if shown.is_empty() {
+            return;
+        }
+        let working = self.working_agents(None);
+        let is_held = |agent: Option<TileId>| agent.is_some_and(|tile| working.iter().any(|working| working.seat.tile == tile));
+        let (held, free): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, agent)| is_held(*agent));
+        if !free.is_empty() {
+            self.close_tiles(Arc::new(move |widget| free.iter().any(|(at, _)| *at == sw_panels::tile::held(widget))));
+            ctx.request_repaint(); // this frame drew them
+        }
+        let tiles: Vec<TileId> = held.into_iter().filter_map(|(_, agent)| agent).collect();
+        let of_held = working.into_iter().filter(|agent| tiles.contains(&agent.seat.tile));
+        if let Some(question) = EndQuestion::new(of_held.collect()) {
+            self.ask_first(ctx, Ending { question, what: Closes::Tiles { tiles, closings: Vec::new() } });
+        }
+    }
+
     /// Opens the tile of each agent that works and lost it again, beside the others of its project, and asks whether the
     /// agents shall end. The tile that opens keeps the program from its end.
     fn bring_back(&mut self, ctx: &Context) {
@@ -110,7 +134,8 @@ impl App {
             // the first stands beside the others, the next ones are its tabs
             let at = opened.iter().find(|(of, _)| *of == session).map(|(_, first)| *first);
             let place = if at.is_some() { WidgetPlace::Tab } else { WidgetPlace::Beside };
-            self.open_in(Some(session), (widget, Some(Placement { place, at })));
+            let spot = Spot { at: at.map(Beside::Agent), ..Spot::of(place) };
+            self.open_in(Some(session), (widget, Some(spot)));
             opened.push((session, tile));
         }
         if let Some(question) = EndQuestion::new(lost) {

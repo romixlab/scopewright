@@ -3,6 +3,7 @@
 //! [Opener::finder] tells which tile is it, in whichever window looks for it.
 
 use crate::changes::Changes;
+use crate::tile::held;
 use crate::{Api, Closing, Failed, Started, following, widget_kind};
 use egui::Context;
 use serde_json::Value;
@@ -17,6 +18,8 @@ use wire_weaver::call::CallError;
 
 /// A widget the layout gained.
 pub struct Opened {
+    /// The widget as the layout names it.
+    pub named: WidgetRefOwned,
     /// The widget, built from its kind, not yet initialized.
     pub widget: Box<dyn Widget>,
     /// The run of the track it is bound to, whose project it shows; `None` for one bound to a device or nothing.
@@ -99,9 +102,9 @@ impl Opener {
                 for widget in listed.iter().filter(|widget| !self.shown.contains(widget)) {
                     let built = build(widget, commands);
                     if let Ok(new) = &built {
-                        let at = address(new.widget.as_ref());
+                        let at = held(new.widget.as_ref());
                         // the place of one closed since is free for another
-                        self.built.retain(|(_, held)| *held != at);
+                        self.built.retain(|(_, place)| *place != at);
                         self.built.push((widget.clone(), at));
                     }
                     opened.push(built);
@@ -122,6 +125,11 @@ impl Opener {
             opened.push(Err(format!("The layout's widgets were not read: {failure}")));
         }
         opened
+    }
+
+    /// The widgets of the layout as last read.
+    pub fn shown(&self) -> &[WidgetRefOwned] {
+        &self.shown
     }
 
     /// Of the reveals `asked` now and those waiting, the ones whose widget [Self::poll] has handed over. The others wait:
@@ -177,7 +185,7 @@ pub struct Finder {
 impl Finder {
     /// Whether `tile` is the one [Opener::poll] built for the widget, not another that shows the same.
     pub fn is_built(&self, tile: &dyn Widget) -> bool {
-        self.at == Some(address(tile)) && Opener::is_shown_as(&self.widget, tile)
+        self.at == Some(held(tile)) && Opener::is_shown_as(&self.widget, tile)
     }
 
     /// Whether `tile` shows what the widget does and the layout has no other that does: also one that a saved
@@ -185,11 +193,6 @@ impl Finder {
     pub fn is_only(&self, tile: &dyn Widget) -> bool {
         self.is_alone && Opener::is_shown_as(&self.widget, tile)
     }
-}
-
-/// Where `widget` is held in memory.
-fn address(widget: &dyn Widget) -> usize {
-    core::ptr::from_ref(widget).cast::<()>().addr()
 }
 
 /// Whether the saved `tile` has what sets `fresh`, a widget on a source, apart from `blank`, the same on none. A field in
@@ -220,7 +223,12 @@ fn build(widget: &WidgetRefOwned, commands: &Commands) -> Result<Opened, String>
         WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
     });
     let placement = commands.take_placement(widget);
-    Ok(Opened { widget: (known.spawn)(widget.source.as_ref()), run, placement })
+    Ok(Opened {
+        named: widget.clone(),
+        widget: (known.spawn)(widget.source.as_ref()),
+        run,
+        placement,
+    })
 }
 
 #[cfg(test)]
@@ -252,7 +260,7 @@ mod tests {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new(String::new()).expect("short"),
         };
-        let mut opened = api.layouts().open_widget(kind, Some(WidgetSourceOwned::Device(source)), None);
+        let mut opened = api.layouts().open_widget(kind, Some(WidgetSourceOwned::Device(source)), None, None, None);
         manual.settle();
         assert!(opened.take().is_some_and(|opened| opened.is_ok()), "a kind of the app");
     }

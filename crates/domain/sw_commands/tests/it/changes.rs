@@ -162,7 +162,7 @@ async fn the_view_and_the_layout_are_changes() {
 
     let layouts = bench.served.layouts();
     let kind = MaxLen::new("terminal".to_owned()).expect("short");
-    let widget = layouts.open_widget(&cx, kind, None, None).await.expect("a known kind");
+    let widget = layouts.open_widget(&cx, kind, None, None, None, None).await.expect("a known kind").widget;
     assert_eq!(follower.seen(), [ChangeKind::Layout]);
     layouts.save(&cx, name("UART debug")).await.expect("a new name");
     assert_eq!(follower.seen(), [ChangeKind::View, ChangeKind::Layout], "the view names its layout");
