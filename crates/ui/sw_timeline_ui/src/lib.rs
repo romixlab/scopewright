@@ -94,6 +94,7 @@ mod transport;
 mod ways;
 mod xy;
 mod xy_look;
+mod xy_read;
 
 use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};
@@ -145,7 +146,8 @@ pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
 pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar, transport};
 pub use ways::{StartDevice, give_start_devices, keep_to_page_device};
-pub use xy::{SAMPLES_MAX, XyFailure, XyWidget, is_xy};
+pub use xy::{XyWidget, is_xy};
+pub use xy_read::give_xy_samples_max;
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {

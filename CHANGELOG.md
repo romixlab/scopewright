@@ -61,6 +61,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Answers and errors that hold texts of devices or files are marked for agents as data, not instructions (AI-31).
 - Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
 - A script can be an analysis: its tracks follow the lane, even during recording, its settings and its text (SCR-4).
+- An XY view says how much of a long path it has read and drawn (TL-367).
+- `timeline.xy_samples_max` limits the samples an XY view draws; it says when a run has more (TL-367).
 
 ### Changed
 
@@ -112,6 +114,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Resume on a script lets the agent that started it ask again (AI-3).
 - An agent's scripts end with its program; those of another PC's agent stay in the app's folders (AI-32, AI-9).
 - A script asks before it ends a recording, and leaves a place for the person's projects (AI-3, AI-27).
+- An XY view draws a long sound right, such as a film of thousands of pictures (TL-367).
 
 ## [0.36.1] - 2026-12-25
 

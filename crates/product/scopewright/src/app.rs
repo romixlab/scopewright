@@ -471,6 +471,7 @@ impl WindowApp for App {
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, shown.timeline);
         sw_timeline_ui::give_spotlight(&ctx, shown.timeline);
+        sw_timeline_ui::give_xy_samples_max(&ctx, shown.timeline);
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);

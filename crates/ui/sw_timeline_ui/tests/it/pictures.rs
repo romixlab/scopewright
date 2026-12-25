@@ -111,21 +111,32 @@ fn the_spectrum_makes_a_picture_from_its_toolbar() {
 
 #[test]
 fn the_xy_view_makes_a_picture_from_its_menu() {
+    // a square: each corner held for a quarter of the clip
+    let corners = [[9_000, 9_000], [-9_000, 9_000], [-9_000, -9_000], [9_000, -9_000]];
+    let frames: Vec<i64> = corners.into_iter().flat_map(|corner| std::iter::repeat_n(corner, 500)).flatten().collect();
+    assert!(xy_picture(&frames).starts_with(PNG), "a PNG");
+}
+
+/// A path drawn over many passes ends in a picture too (TL-367): it waits for the whole of it.
+#[test]
+fn the_picture_of_a_long_path_waits_for_all_of_it() {
+    let corners = [[9_000, 9_000], [-9_000, 9_000], [-9_000, -9_000], [9_000, -9_000]];
+    let frames: Vec<i64> = std::iter::repeat_n(corners, 150_000).flatten().flatten().collect();
+    assert!(xy_picture(&frames).starts_with(PNG), "a PNG");
+}
+
+/// The PNG that the menu of an XY view over a stereo clip of `frames` makes.
+fn xy_picture(frames: &[i64]) -> Vec<u8> {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (actors, clock) = person_at_held();
     let commands = TestSession::on_files(actors, clock, sw_paths::Folders::under(dir.path().to_owned()));
-    // a square: each corner held for a quarter of the clip
-    let frames: Vec<i64> = [[9_000, 9_000], [-9_000, 9_000], [-9_000, -9_000], [9_000, -9_000]]
-        .into_iter()
-        .flat_map(|corner| std::iter::repeat_n(corner, 500))
-        .flatten()
-        .collect();
-    let track = opened_channels(&commands, dir.path(), (RATE, 2), &frames, Nanos::new(0));
+    let track = opened_channels(&commands, dir.path(), (RATE, 2), frames, Nanos::new(0));
     let run = sound(&commands, track).run;
     let channel = |channel| SeriesChannel { run, track, channel };
     let mut h = harness_stepped(commands, TimelinePanel::default(), (SIZE, 1.0 / 60.0));
     settle(&mut h);
     beside(&mut h, Side::Xy(Box::new(XyWidget::on(TrackPair { x: channel(0), y: channel(1) }))));
+    until(&mut h, "the whole path", |h| h.query_by_label_contains("the path: ").is_none());
     h.run_steps(3);
     let at = match &h.state().side {
         Some(Side::Xy(xy)) => xy.screen_of(0).expect("drawn"),
@@ -133,8 +144,7 @@ fn the_xy_view_makes_a_picture_from_its_menu() {
     };
     right_click(&mut h, at);
     choose(&mut h, "Picture…");
-    let file = made(&mut h, "PNG", &dir.path().join("xy.png"));
-    assert!(file.starts_with(PNG), "a PNG");
+    made(&mut h, "PNG", &dir.path().join("xy.png"))
 }
 
 #[test]
