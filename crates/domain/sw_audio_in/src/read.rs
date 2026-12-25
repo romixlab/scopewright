@@ -89,11 +89,7 @@ pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
         return Ok(Reach::Unasked);
     }
     let probe = answered::<ProbeOwned>(&api, &role, &model, "probe").await?;
-    let probed = if at(&model, "probed").is_ok() {
-        answered::<Option<Probed>>(&api, &role, &model, "probed").await?
-    } else {
-        None
-    };
+    let probed = probed_of(&api, &role, &model).await?;
     let state = answered::<StateOwned>(&api, &role, &model, "state").await?;
     let notices = answered::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(&api, &role, &model, "notices").await?;
     let format = property::<Option<Format>>(&api, &role, &model, "format").await?;
@@ -127,6 +123,14 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
     let clock = answered::<Option<ClockReadingOwned>>(&api, &role, &model, "clock").await?;
     let take = take_of(&api, &role, &model).await?;
     Ok(Some(Readings { levels, counters, clock, take }))
+}
+
+/// When and why the card of `role` was probed last; `None` from a card whose API does not tell.
+async fn probed_of(api: &Caller, role: &str, model: &ApiBundleOwned) -> Result<Option<Probed>, String> {
+    if at(model, "probed").is_err() {
+        return Ok(None);
+    }
+    answered::<Option<Probed>>(api, role, model, "probed").await
 }
 
 /// The take the card of `role` serves; `None` from a card whose API has none.
