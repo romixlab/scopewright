@@ -399,7 +399,7 @@ async fn a_closed_card_is_connected_by_its_reader() {
 /// got a level of it (REC-13).
 #[tokio::test]
 async fn a_disconnected_card_is_not_opened_again_by_its_reader() {
-    let mut mute = FakeEndpoint::umc202hd();
+    let mut mute = FakeEndpoint::umc202hd().exclusive_only();
     mute.formats = Vec::new();
     for (endpoint, first) in [(FakeEndpoint::umc202hd(), InputState::Listening), (mute, InputState::Closed)] {
         let bench = Bench::new();

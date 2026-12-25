@@ -166,9 +166,45 @@ pub struct InputInfo<'i> {
     pub when_back: WhenBack,
     /// Its recording that runs, or its last one in the project.
     pub recording: Option<InputRecording>,
-    /// Whether listening to it takes it from the other programs of the computer, as it does a sound card that is opened
-    /// alone: a panel then listens only once a person asked for the level (REC-13). `false` for the input of a dongle.
-    pub listening_takes: bool,
+    /// Whether it is listened to only once a person or an agent asks: a sound card, so that nobody is heard unasked
+    /// (REC-13). `false` for the input of a dongle.
+    pub listens_when_asked: bool,
+    /// How its next recording uses it.
+    pub mode: InputMode,
+    /// How the system shares a sound card among programs; `None` where it does not, and for every other input.
+    pub sharing: Option<InputSharing<'i>>,
+    /// Whether it tells its rates and bits only once it is asked for them, because that opens a sound card alone for a
+    /// moment: `choices` is empty until then.
+    pub asks_rates: bool,
+}
+
+/// How a recording uses its input.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum InputMode {
+    /// Alone: the samples are kept exactly as the device gives them, and no other program has it meanwhile.
+    Exclusive,
+    /// Together with other programs, through the system: it may resample and change the gain, so the samples are not
+    /// exact. The rate is the system's.
+    Shared,
+}
+
+/// A sound card as the system shares it among programs.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct InputSharing<'i> {
+    /// What shares it, as it names itself.
+    pub engine: MaxLen<&'i str, SOURCE_NAME_MAX>,
+    /// The rate it runs the card at.
+    pub rate: InputRate,
+    /// The gain the system's sound settings apply to what programs hear of it; `None` while it is not told.
+    pub gain: Option<Db>,
+    /// Whether the system's sound settings mute it: programs that share it hear silence. An exclusive recording is not
+    /// changed by that.
+    pub is_muted: bool,
+    /// Whether its device changes how it plays while it is listened to, as a Bluetooth headset that goes to its call
+    /// profile.
+    pub switches_profile: bool,
+    /// Whether it can only be shared: an input of the system without a card a program could have alone.
+    pub is_only: bool,
 }
 
 /// What one channel gave over a reading's time.

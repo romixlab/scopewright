@@ -69,6 +69,9 @@ impl Readings {
 pub enum Reach {
     /// No device is connected under the role.
     Absent,
+    /// The card is connected and was not asked yet what it takes, because that opens it alone for a moment: nobody asked
+    /// for that (REC-23).
+    Unasked,
     /// The card is connected and says this.
     Up(Box<Card>),
 }
@@ -82,12 +85,11 @@ pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
     let Some(model) = model(&api, &role).await? else {
         return Ok(Reach::Absent);
     };
+    if opens_to_answer(&api, &role).await {
+        return Ok(Reach::Unasked);
+    }
     let probe = answered::<ProbeOwned>(&api, &role, &model, "probe").await?;
-    let probed = if at(&model, "probed").is_ok() {
-        answered::<Option<Probed>>(&api, &role, &model, "probed").await?
-    } else {
-        None
-    };
+    let probed = probed_of(&api, &role, &model).await?;
     let state = answered::<StateOwned>(&api, &role, &model, "state").await?;
     let notices = answered::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(&api, &role, &model, "notices").await?;
     let format = property::<Option<Format>>(&api, &role, &model, "format").await?;
@@ -123,6 +125,14 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
     Ok(Some(Readings { levels, counters, clock, take }))
 }
 
+/// When and why the card of `role` was probed last; `None` from a card whose API does not tell.
+async fn probed_of(api: &Caller, role: &str, model: &ApiBundleOwned) -> Result<Option<Probed>, String> {
+    if at(model, "probed").is_err() {
+        return Ok(None);
+    }
+    answered::<Option<Probed>>(api, role, model, "probed").await
+}
+
 /// The take the card of `role` serves; `None` from a card whose API has none.
 pub(crate) async fn take_of(api: &Caller, role: &str, model: &ApiBundleOwned) -> Result<Option<TakeOwned>, String> {
     if at(model, "take").is_err() {
@@ -138,6 +148,16 @@ async fn served_here(api: &Caller, role: &str) -> Option<bool> {
     let devices = api.hub().devices(&cx).await.ok()?.into_inner();
     let device = devices.iter().find(|device| device.role.as_ref().is_some_and(|bound| bound.0.as_str() == role))?;
     Some(device.key.0.starts_with(SOUND_KEY_PREFIX))
+}
+
+/// Whether the card of `role` was not asked yet what it takes, because that opens it alone.
+async fn opens_to_answer(api: &Caller, role: &str) -> bool {
+    let Ok(inputs) = api.session().inputs().list(&api.cx()).await else {
+        // the card itself says what is wrong
+        return false;
+    };
+    let samples = |source: &SourceRefOwned| source.role.0.as_str() == role && source.path.as_str() == SAMPLES;
+    inputs.into_inner().iter().any(|info| samples(&info.source) && info.asks_rates)
 }
 
 /// How the recordings of the card of `role` are laid out on tracks, as the session's sources tell it.

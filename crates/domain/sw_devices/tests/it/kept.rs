@@ -24,6 +24,7 @@ fn changed() -> KeptInput {
             bits: Some(Count::new(24)),
             block: InputBlock::Asked { length: Nanos::new(5_000_000) },
         }),
+        is_shared: true,
         has_knob: Some(false),
         setup: SetupOwned {
             channels: vec![

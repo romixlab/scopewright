@@ -4,6 +4,7 @@
 use crate::demo::{DemoDevice, DemoPlug};
 use crate::sound::SoundInput;
 use core::fmt;
+use eventfull_audio_in::EndpointOwned;
 use std::sync::Arc;
 pub use sw_api::sw_devices_api::{DeviceRoute as Route, FirmwareMismatch};
 use wire_weaver::call::BoxFuture;
@@ -211,6 +212,11 @@ pub trait HubPort: Send + Sync {
     /// The sound card's capture endpoint of `key`, while it is open; `None` for every other device (DEV-19).
     fn sound(&self, _key: &str) -> Option<Arc<dyn SoundInput>> {
         None
+    }
+
+    /// The sound cards' capture endpoints as the system lists them, open or not; none from a port without sound cards.
+    fn sound_endpoints(&self) -> Vec<EndpointOwned> {
+        Vec::new()
     }
 
     /// Plugs in the pretend device of the demo (PLAT-10) until the answer is dropped: a second caller shares the

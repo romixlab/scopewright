@@ -98,7 +98,7 @@ fn the_panel_records_the_umc202hd_at_96_khz_with_live_readings() {
     let api = session.commands().caller();
     let card = || match block_on(sw_audio_in::read::card(api.clone(), ROLE.to_owned())).expect("reads") {
         Reach::Up(card) => *card,
-        Reach::Absent => panic!("the card is connected"),
+        other => panic!("the card is connected: {other:?}"),
     };
     let act = |act: Act| block_on(sw_audio_in::act::act(api.clone(), ROLE.to_owned(), act)).expect("the card takes it");
     let readings = || block_on(sw_audio_in::read::readings(api.clone(), ROLE.to_owned())).expect("reads");

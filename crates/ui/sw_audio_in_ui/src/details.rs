@@ -9,10 +9,10 @@ use crate::look::{self, mono, toned};
 use crate::numbers;
 use crate::view::View;
 use egui::{Align, Button, CollapsingHeader, Grid, Layout, Popup, Response, RichText, Ui, WidgetType, vec2};
-use eventfull_audio_in::{ClockFitted, ClockOwned, ClockReadingOwned, CountersOwned, EndpointOwned, Period, TRUSTED_PPM};
+use eventfull_audio_in::{ClockFitted, ClockOwned, ClockReadingOwned, CountersOwned, EndpointOwned, Mode, Period, TRUSTED_PPM};
 use exact_units::{Millis, Nanos, Rounding};
 use sw_audio_in::place::{Listed, Place};
-use sw_audio_in::{Act, Card, words};
+use sw_audio_in::{Act, Card, Reach, words};
 use sw_record_ui::Input;
 use ve_dash::Readout;
 use ve_theme::props::{Segmented, TextField};
@@ -107,6 +107,9 @@ pub(crate) fn details(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<Act>
             offers(ui, card);
             surroundings(ui, card);
             identity(ui, &card.probe.endpoint);
+        }
+        None if matches!(view.reached, Some(Ok(Reach::Unasked))) => {
+            ui.muted_label("The card was not asked for its formats, driver and ids yet: Show rates asks it.");
         }
         None => {
             ui.muted_label("The device was not read yet: its formats, driver and ids show once it is connected.");
@@ -271,6 +274,9 @@ fn thread(ui: &mut Ui, counters: Option<&CountersOwned>) {
     };
     ui.label(if counters.info.realtime { "realtime" } else { "not realtime" });
     ui.muted_label(counters.info.backend.as_str());
+    if counters.info.mode == Mode::Shared {
+        ui.badge("shared", Tone::Warn, "Through the system, beside other programs: the samples may not be exact");
+    }
 }
 
 /// The eight counters, two columns of a name and its number; one above 0 stands out.

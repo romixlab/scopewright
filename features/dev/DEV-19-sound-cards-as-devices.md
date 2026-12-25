@@ -34,7 +34,7 @@ PipeWire through the device reservation while a take runs. It records from the R
   a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`). A take opens through
   the server's metered open, so every client reads its levels, counters and clock fit; each open
   endpoint's server probes again as the system tells changes (eventfull AUD-8). Not on Linux: ALSA opens the card to
-  probe it, so there it is probed on Connect, Show level, Record or "ask again" alone (REC-13).
+  probe it, so there it is probed on an exclusive Preview, Record, Show rates or "ask again" alone (REC-13).
 - The take: `sw_commands/src/sound_take.rs`, `sw_sound_take/src/lib.rs`; its sound item `sw_sound/src/card.rs`.
 - Tests: `sw_devices/tests/it/sound.rs`, `sw_sound_take/tests/it/main.rs`, `sw_commands_tests/tests/it/sound_card.rs` on
   eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).

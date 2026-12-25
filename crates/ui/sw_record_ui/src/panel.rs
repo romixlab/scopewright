@@ -61,6 +61,8 @@ pub struct RecordPanel {
     /// Whether the panel was hidden since `shown` was read: a card may have been disconnected meanwhile, so none is
     /// listened to before the next read.
     is_stale: bool,
+    /// Whether the panel was drawn since the host polled it last.
+    is_drawn: bool,
     shown: Option<Shown>,
     /// The tracks and formats asked for that `shown` would not hold yet.
     laid: Laid,
@@ -102,6 +104,7 @@ impl RecordPanel {
             parts: Parts::new(parts),
             follow: Follow::default(),
             is_stale: false,
+            is_drawn: false,
             shown: None,
             laid: Laid::default(),
             view: View::default(),
@@ -139,8 +142,25 @@ impl RecordPanel {
     }
 
     /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
-    /// frame the panel is hidden too, so the panel knows what recorded meanwhile. It listens to nothing.
+    /// frame, the panel hidden too, so the panel knows what recorded meanwhile. A panel that was not drawn since the
+    /// last call listens to nothing, and every Preview is off.
     pub fn poll(&mut self, ctx: &egui::Context) {
+        if !std::mem::take(&mut self.is_drawn) && (self.follow.is_on() || !self.view.previews.is_empty()) {
+            self.stop_listening(ctx);
+        }
+        self.read(ctx);
+    }
+
+    /// Lets every input go at once and turns every Preview off.
+    fn stop_listening(&mut self, ctx: &egui::Context) {
+        self.follow = Follow::default();
+        self.view.previews.clear();
+        self.is_stale = true;
+        self.feed.read_within(ctx, Duration::ZERO);
+    }
+
+    /// Reads when something changed and takes the answers of finished commands.
+    fn read(&mut self, ctx: &egui::Context) {
         let (api, laid) = (&self.api, &mut self.laid);
         let read = || {
             laid.read_begins();
@@ -160,9 +180,10 @@ impl RecordPanel {
         }
     }
 
-    /// A frame of the panel: [Self::poll], the levels that came, then draws; never blocks.
+    /// A frame of the panel: what changed, the levels that came, then draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
-        self.poll(ui.ctx());
+        self.is_drawn = true;
+        self.read(ui.ctx());
         self.hear(ui.ctx());
         let busy = self.feed.commands_waiting() > 0;
         let stopping = self.under_way.iter().any(|command| command.is_stop);
@@ -200,19 +221,21 @@ impl RecordPanel {
         let sources = self.shown.as_ref().map_or(&[][..], |shown| &shown.sources);
         self.parts.poll(ctx, sources);
         if self.follow.ran_out() {
-            self.is_stale = true;
-            self.feed.read_within(ctx, Duration::ZERO);
+            // nobody saw the levels meanwhile
+            self.stop_listening(ctx);
         }
         let followed = self.followed();
-        if self.shown.as_ref().is_some_and(|shown| followed.len() < shown.inputs.len()) {
+        // nor does one tell that the system's sound settings changed
+        let is_untold = |shown: &Shown| followed.len() < shown.inputs.len() || shown.inputs.values().any(|info| info.sharing.is_some());
+        if self.shown.as_ref().is_some_and(is_untold) {
             self.feed.read_within(ctx, UNHEARD_EVERY.into());
         }
         self.view.heard.retain(|key, _| followed.contains(key));
-        for reading in self.follow.poll(ctx, &self.api, followed, &self.view.take_over) {
+        for reading in self.follow.poll(ctx, &self.api, followed, &self.view.previews) {
             let key = Key::of(&reading.source);
             // found and not open: it did not connect, or was disconnected
             if reading.state == InputState::Absent && self.shown.as_ref().is_some_and(|shown| shown.is_closed(&key.role)) {
-                self.view.take_over.remove(&key);
+                self.view.previews.remove(&key);
             }
             self.view.heard.entry(key).or_default().take(reading);
         }
@@ -227,7 +250,7 @@ impl RecordPanel {
         let Some(shown) = &self.shown else {
             return BTreeSet::new();
         };
-        let waits = |info: &InputInfoOwned| self.is_stale && info.listening_takes;
+        let waits = |info: &InputInfoOwned| self.is_stale && info.listens_when_asked;
         let heard = shown.inputs.iter().filter(|(_, info)| self.view.hears(shown, info) && !waits(info));
         heard.map(|(key, _)| key.clone()).collect()
     }
@@ -320,7 +343,7 @@ impl RecordPanel {
     }
 
     /// Notes that a recording of `input` alone was refused. While another program has it, that program was asked and did
-    /// not give it up, as after Show level. Its level is not asked for by that.
+    /// not give it up, as after Preview, which is not turned on by that.
     fn take_refusal(&mut self, input: Option<Key>) {
         let Some(key) = input else { return };
         let told = self.shown.as_ref().and_then(|shown| shown.inputs.get(&key)).map(|info| info.state);

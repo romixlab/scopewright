@@ -91,6 +91,9 @@ impl InputParts for SoundParts {
         let Some(id) = part.shown().map(|card| card.probe.endpoint.id.clone()) else {
             match &part.view.reached {
                 Some(Err(why)) => ui.muted_label(format!("The sound card cannot be read: {why}")),
+                Some(Ok(Reach::Unasked)) => {
+                    ui.muted_label("The card was not asked for its gain, driver and rates yet: Show rates asks it.")
+                }
                 Some(Ok(_)) => ui.muted_label("No sound card is connected: its gain and set-up show once it is."),
                 None => ui.muted_label("Reading the sound card…"),
             };
@@ -471,7 +474,7 @@ impl CardPart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eventfull_audio_in::{Container, CountersOwned, Format, Gain, StreamInfoOwned, UMC202HD_ID};
+    use eventfull_audio_in::{Container, CountersOwned, Format, Gain, Mode, StreamInfoOwned, UMC202HD_ID};
     use exact_units::{Count, Index, Nanos};
     use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
@@ -479,6 +482,7 @@ mod tests {
     fn readings(stopped: Option<StopCauseOwned>) -> Readings {
         let counters = CountersOwned {
             info: StreamInfoOwned {
+                mode: Mode::Exclusive,
                 endpoint: UMC202HD_ID.to_owned(),
                 format: Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3),
                 period: Nanos::new(10_000_000),
