@@ -31,7 +31,7 @@ use ww_keyed as _;
 pub mod guide;
 
 /// The version of the command API's contract, the number of its snapshot `schema/v{VERSION}.json`.
-pub const VERSION: u32 = 45;
+pub const VERSION: u32 = 46;
 
 ww_codegen!(crate::ScopewrightApi, bundle = "with_docs");
 

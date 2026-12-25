@@ -30,4 +30,4 @@ pub use ww_self::Effects;
 pub use ww_si;
 
 /// The version of the shared types' contract, the number of its snapshot `schema/v{VERSION}.json`.
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
