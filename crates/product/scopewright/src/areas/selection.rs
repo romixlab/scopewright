@@ -212,9 +212,9 @@ impl Areas {
         match did {
             Some(Did::Chose(choice)) => {
                 // what could be done when the menu was drawn may be off now
-                let is_writing = self.is_writing(around.ctx);
+                let writing = self.writing_in(around.ctx);
                 let is_on = |selection: &mut Selection| {
-                    let entries = sw_areas_ui::menu::entries(&offer(around, selection, is_writing));
+                    let entries = sw_areas_ui::menu::entries(&offer(around, selection, writing));
                     entries.iter().any(|entry| entry.choice == choice && entry.off.is_none())
                 };
                 if let Some(selection) = self.selection.take_if(is_on) {
@@ -231,9 +231,10 @@ impl Areas {
         }
     }
 
-    /// Whether the person writes a comment on an area, or its composer is about to open.
-    fn is_writing(&self, ctx: &Context) -> bool {
-        board::is_writing(ctx) || self.acting.iter().any(|drawing| drawing.chosen == Some(Choice::Comment))
+    /// The project the person writes a comment on an area in, or is about to.
+    fn writing_in(&self, ctx: &Context) -> Option<SessionId> {
+        let coming = || self.acting.iter().find(|drawing| drawing.chosen == Some(Choice::Comment)).map(|drawing| drawing.session);
+        board::writing_in(ctx).or_else(coming)
     }
 
     /// Does what the person chose for the drawings whose areas are kept.
@@ -397,7 +398,7 @@ impl Areas {
             id: selection.id,
             spot: selection.spot.clone(),
             head: selection.head.clone(),
-            offer: offer(around, selection, self.is_writing(around.ctx)),
+            offer: offer(around, selection, self.writing_in(around.ctx)),
             has_menu: selection.has_menu,
         });
         board::show_picked(around.ctx, picked);
@@ -412,14 +413,14 @@ impl Areas {
     }
 }
 
-/// What can be done with `selection` now, while the person writes a comment or not.
-fn offer(around: &Around<'_>, selection: &Selection, is_writing: bool) -> Offer {
+/// What can be done with `selection` now, while the person writes a comment in the project `writing` or none.
+fn offer(around: &Around<'_>, selection: &Selection, writing: Option<SessionId>) -> Offer {
     let has_picture = match &selection.photo {
         Photo::Failed(why) => Err(format!("It was not kept: {why}")),
         // what needs it waits
         Photo::Coming(_) | Photo::Taken(_) | Photo::Kept(_) => Ok(()),
     };
-    offers::offer(around.commands, selection.session, (has_picture, is_writing))
+    offers::offer(around.commands, selection.session, (has_picture, writing))
 }
 
 /// The ids of `windows`.

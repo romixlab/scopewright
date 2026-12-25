@@ -308,9 +308,9 @@ pub(crate) fn write_comment(
     Across::of(ctx).wake_window(window);
 }
 
-/// Whether the person writes a comment on an area.
-pub(super) fn is_writing(ctx: &Context) -> bool {
-    with_board(ctx, |board| board.writing.is_some())
+/// The project the person writes a comment on an area in.
+pub(super) fn writing_in(ctx: &Context) -> Option<SessionId> {
+    with_board(ctx, |board| board.writing.as_ref().map(|writing| writing.session))
 }
 
 /// Lets go of a comment whose window is not among `open` or whose project closed. Without one no timeline shows a time
