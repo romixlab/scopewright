@@ -41,13 +41,17 @@ pub fn pack(root: &Path) -> Result<Manifest, Error> {
     let lock = root.join("Cargo.lock");
     let lock = std::fs::read_to_string(&lock).map_err(|error| Error::File(lock, error))?;
     let manifest = site::write(&out, env!("CARGO_PKG_VERSION"), libraries(&lock)?, &module, &wasm)?;
-    let packed = manifest.files.iter().map(|file| file.brotli.as_ref().map_or(file.bytes, |packed| packed.bytes));
-    let largest = packed.max().unwrap_or_default();
-    let size = Bytes::new(largest);
+    let size = largest(&manifest);
     if size > BROTLI_MAX {
         return Err(Error::TooLarge { size });
     }
     Ok(manifest)
+}
+
+/// The size of the largest file as a browser loads it.
+fn largest(manifest: &Manifest) -> Bytes<u64> {
+    let loaded = manifest.files.iter().map(|file| file.brotli.as_ref().map_or(file.bytes, |packed| packed.bytes));
+    Bytes::new(loaded.max().unwrap_or_default())
 }
 
 /// The version of each of [LIBRARIES] in the lock file `lock`. One that is locked at more than one version is left out:

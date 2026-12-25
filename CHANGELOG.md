@@ -128,7 +128,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- A save, recording, decoder, script start or wait ends with its project and never goes on in the next one (AI-27).
+- A save, recording, decoder, script start or wait ends with its project, never going on in the next (AI-27).
 - An agent on another PC reads file names without their folders on this PC (AI-32).
 - Agents rename or pin a device, or set how all projects record an input, only after the person's yes (AI-3).
 - A click on an agent's link opens the project the link was made in, whichever is in front (AI-28).

@@ -75,10 +75,10 @@ fn with_unfit(mut reason: Reason, unfit: usize) -> Reason {
 }
 
 /// `1 byte is`, `3 bytes are`.
-fn are(count: usize) -> String {
-    match count {
+fn are(bytes: usize) -> String {
+    match bytes {
         1 => "1 byte is".into(),
-        _ => format!("{count} bytes are"),
+        _ => format!("{bytes} bytes are"),
     }
 }
 

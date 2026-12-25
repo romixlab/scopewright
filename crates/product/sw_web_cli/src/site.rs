@@ -75,6 +75,24 @@ pub fn app_folder(version: &str) -> String {
     format!("app/{version}")
 }
 
+/// Writes the file `path` under `out`, with its compressed files beside it where it `packs`; its line in the manifest.
+fn write_entry(out: &Path, path: String, bytes: &[u8], packs: bool) -> Result<FileEntry, Error> {
+    write_file(&out.join(&path), bytes)?;
+    let [mut gz, mut br] = [None, None];
+    if packs {
+        let failed = |error| Error::File(out.join(&path), error);
+        gz = packed_file(out, &format!("{path}.gz"), &gzip(bytes).map_err(failed)?, bytes)?;
+        br = packed_file(out, &format!("{path}.br"), &brotli(bytes).map_err(failed)?, bytes)?;
+    }
+    Ok(FileEntry {
+        path,
+        bytes: bytes.len() as u64,
+        sha256: sha256(bytes),
+        gzip: gz,
+        brotli: br,
+    })
+}
+
 /// Writes the folder at `out` around the app's `module` and `wasm`; its manifest. `out` must be empty or new.
 ///
 /// Each file of the app's own folder gets its compressed files beside it. The start pages get none: they move from
@@ -100,23 +118,8 @@ pub fn write(out: &Path, version: &str, libraries: BTreeMap<String, String>, mod
     files.sort();
     let mut entries = Vec::with_capacity(files.len());
     for (path, bytes) in files {
-        write_file(&out.join(&path), &bytes)?;
-        let mut packed = [None, None];
-        if path.starts_with(&app) {
-            let failed = |error| Error::File(out.join(&path), error);
-            packed = [
-                packed_file(out, &format!("{path}.gz"), &gzip(&bytes).map_err(failed)?, &bytes)?,
-                packed_file(out, &format!("{path}.br"), &brotli(&bytes).map_err(failed)?, &bytes)?,
-            ];
-        }
-        let [gzip, brotli] = packed;
-        entries.push(FileEntry {
-            path,
-            bytes: bytes.len() as u64,
-            sha256: sha256(&bytes),
-            gzip,
-            brotli,
-        });
+        let packs = path.starts_with(&app);
+        entries.push(write_entry(out, path, &bytes, packs)?);
     }
     let apis = API_PATHS.map(str::to_owned).to_vec();
     let manifest = Manifest { version: version.to_owned(), apis, libraries, files: entries };

@@ -4,7 +4,9 @@
 
 use super::cards::{self, GoOn, State, Tile};
 use super::remote::{command_of, line_of};
-use super::shared::{self, Project};
+use super::shared;
+#[cfg(not(target_arch = "wasm32"))]
+use super::shared::Project;
 use super::{Choice, Last, Place, StartPage};
 use egui::{Align, Layout, Ui};
 use sw_agent::{KeptHere, Preset, Remote, TileId};

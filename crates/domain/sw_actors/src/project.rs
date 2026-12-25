@@ -34,13 +34,11 @@ const NTH_BITS: u32 = 32;
 
 impl ProjectKey {
     /// The project as one number, which the gate hands to the command it lets run.
-    // spirit-level: allow(exact-units-plain-number) two ids packed into the number a principal is
     pub fn to_bits(self) -> u64 {
         (u64::from(self.session.0) << NTH_BITS) | u64::from(self.nth.0)
     }
 
     /// The project of [Self::to_bits]; `None` for a number that names no session.
-    // spirit-level: allow(exact-units-plain-number) two ids packed into the number a principal is
     pub fn from_bits(bits: u64) -> Option<Self> {
         let session = u32::try_from(bits >> NTH_BITS).ok().filter(|session| *session != 0)?;
         let nth = u32::try_from(bits & u64::from(u32::MAX)).ok()?;
