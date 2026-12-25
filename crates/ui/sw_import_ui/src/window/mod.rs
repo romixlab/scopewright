@@ -3,25 +3,22 @@
 mod columns;
 mod columns_ui;
 mod controls;
+mod frame;
 mod read;
 mod rows;
 mod target;
 mod text;
 
-use egui::{Context, Event, Key, ScrollArea, Ui};
+use egui::{Context, Ui};
+use frame::{Button, Frame};
 use read::Read;
 use sw_api_types::DataRoot;
 use sw_data_api::{CsvChoicesOwned, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use target::Target;
 use ve_theme::props::{PropertyRow, Segmented, hint, notice};
-use ve_theme::{ActionButton, Answers, Dialog, DialogOutcome, Tokens, Tone};
+use ve_theme::{ActionButton, Answers, Tokens, Tone};
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
-
-/// Width of the window, in points.
-const WIDTH: f32 = 780.0;
-/// The share of the app's window the choices take at most; past it they scroll.
-const HEIGHT_SHARE: f32 = 0.7;
 
 /// What is to be taken in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +29,21 @@ pub struct ImportSource {
     pub name: String,
     /// How long it is.
     pub size: Bytes<u64>,
+}
+
+impl ImportSource {
+    fn title(&self) -> String {
+        if self.name.is_empty() {
+            "Import the pasted text".to_owned()
+        } else {
+            format!("Import {}", sw_panels::shown_name(&self.name))
+        }
+    }
+
+    /// Why it can't be kept as it is.
+    fn no_file(&self) -> Option<&'static str> {
+        matches!(self.from, ImportFromOwned::Kept(_)).then_some("The project keeps this file already")
+    }
 }
 
 /// What the person wants of the app.
@@ -66,13 +78,6 @@ enum Due {
     Columns,
     /// All of it is guessed.
     Guess,
-}
-
-/// What a button of the window answers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Button {
-    Close,
-    TakeIn,
 }
 
 /// One import, open in a window.
@@ -153,37 +158,20 @@ impl ImportWindow {
 
     /// A frame of the window over `ctx`; answers what the person wants, at most one thing a frame. Never waits.
     pub fn show(&mut self, ctx: &Context) -> Option<ImportWish> {
-        let (is_escape, is_typed) = ctx.input(|input| (input.key_pressed(Key::Escape), input.events.iter().any(is_typing)));
-        // Escape has already taken the keyboard from the field
-        let was_typing = self.is_typing;
-        let height = ctx.content_rect().height() * HEIGHT_SHARE;
-        let outcome = Dialog::new("sw_import_ui", self.title()).width(WIDTH).show(ctx, |ui, answers| {
-            // Without a least height it would keep that of the first frame, before the first rows are there.
-            ScrollArea::vertical()
-                .id_salt("sw_import_ui.choices")
-                .max_height(height)
-                .min_scrolled_height(height)
-                .show(ui, |ui| self.choices(ui));
-            self.answers(ui, answers);
-        });
-        self.is_typing = ctx.text_edit_focused() && (was_typing || is_typed);
-        let wish = match outcome {
-            Some(DialogOutcome::Answer(Button::TakeIn)) => self.take_in(),
-            Some(DialogOutcome::Answer(Button::Close)) => Some(ImportWish::Close),
-            // the first Escape ends the typing, and a click beside the window throws no corrections away
-            Some(DialogOutcome::Dismissed) if is_escape && was_typing || !is_escape && self.is_corrected() => None,
-            Some(DialogOutcome::Dismissed) => Some(ImportWish::Close),
+        let frame = Frame {
+            id: "sw_import_ui",
+            title: self.source.title(),
+            was_typing: self.is_typing,
+            is_corrected: self.is_corrected(),
+        };
+        let framed = frame.show(ctx, self, Self::choices, Self::answers);
+        self.is_typing = framed.is_typing;
+        let wish = match framed.button {
+            Some(Button::TakeIn) => self.take_in(),
+            Some(Button::Close) => Some(ImportWish::Close),
             None => None,
         };
         wish.or_else(|| self.next_preview())
-    }
-
-    fn title(&self) -> String {
-        if self.source.name.is_empty() {
-            "Import the pasted text".to_owned()
-        } else {
-            format!("Import {}", sw_panels::shown_name(&self.source.name))
-        }
     }
 
     /// Whether the person changed anything a click beside the window would lose.
@@ -231,11 +219,6 @@ impl ImportWindow {
         }
     }
 
-    /// Why it can't be kept as it is.
-    fn no_file(&self) -> Option<&'static str> {
-        matches!(self.source.from, ImportFromOwned::Kept(_)).then_some("The project keeps this file already")
-    }
-
     /// Why it can't be a track.
     fn no_track(&self) -> Option<&'static str> {
         match &self.read {
@@ -270,7 +253,7 @@ impl ImportWindow {
         }
         match self.becomes {
             Becomes::Table => self.no_table().or_else(|| self.target.problem(DataRoot::Data)),
-            Becomes::File => self.no_file().map(str::to_owned).or_else(|| self.target.problem(DataRoot::Files)),
+            Becomes::File => self.source.no_file().map(str::to_owned).or_else(|| self.target.problem(DataRoot::Files)),
             Becomes::Track => self.no_table().or_else(|| self.no_track().map(str::to_owned)),
         }
     }
@@ -322,7 +305,7 @@ impl ImportWindow {
     }
 
     fn becomes_ui(&mut self, ui: &mut Ui) {
-        let (no_file, no_track) = (self.no_file(), self.no_track());
+        let (no_file, no_track) = (self.source.no_file(), self.no_track());
         let track = self.read.as_ref().and_then(Read::times_text);
         let track = format!("A track of the timeline, each row at its time. {}", track.unwrap_or_default());
         let becomes = &mut self.becomes;
@@ -416,12 +399,4 @@ impl ImportWindow {
         answers.button(close.key("Esc"), Button::Close);
         answers.button(ActionButton::new(label, about).primary().key("Enter").disabled_because(off), Button::TakeIn);
     }
-}
-
-/// Whether `event` changes the text of the field that holds the keyboard.
-const fn is_typing(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Text(_) | Event::Paste(_) | Event::Cut | Event::Key { key: Key::Backspace | Key::Delete, pressed: true, .. }
-    )
 }
