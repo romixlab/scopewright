@@ -99,7 +99,7 @@ impl Work {
 
 /// How much of its work the module says is done.
 fn permille(progress: Progress) -> Permille<u16> {
-    let done = progress.done.map_or(0, |done| done.raw() / 1_000).min(1_000);
+    let done = progress.done.map_or(0, |done| done.get() / 1_000).min(1_000);
     Permille::new(u16::try_from(done).unwrap_or(1_000))
 }
 
