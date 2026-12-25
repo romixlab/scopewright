@@ -1,12 +1,12 @@
 //! Cuts a picture out of a window's frame, packs it as PNG and tells what is on it. It runs off the window's thread.
 
 use eframe::egui::Rect;
+use std::sync::Arc;
 use sw_api::sw_api_types::{
     Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, WidgetSeenOwned,
     cut_list, cut_text,
 };
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
-use std::sync::Arc;
 use sw_commands::{AreaPictures, ReportPngs};
 use sw_timeline_ui::Looked;
 use ve_picture::{Blank, Holds, Outline, Part, Picture, Place, Shot, What, Why};

@@ -252,6 +252,13 @@ impl Drawn {
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }
 
+    /// Shows in the card of a comment on an area what it is about, read over `api` (TL-364).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn tell_areas(&mut self, commands: &Commands, api: &sw_panels::Api) {
+        let mut cards = sw_areas_ui::comment::Cards::new(commands.clone(), api.clone());
+        self.timeline.set_thread_part(Some(Box::new(move |ui, comment| cards.show(ui, comment))));
+    }
+
     /// The panel, and its [sw_panels::Home] with it, moved to the window of `ctx`: what the last window's GPU drew is made
     /// again; the view, the selection and the folds stay.
     pub(crate) fn changed_window(&mut self, ctx: &egui::Context) {

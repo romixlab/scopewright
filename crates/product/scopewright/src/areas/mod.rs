@@ -11,6 +11,7 @@ mod kept;
 mod offers;
 mod over;
 mod selection;
+pub(crate) mod tiles;
 mod wait;
 
 pub(crate) use board::{follow_drawing, use_commands, write_comment};

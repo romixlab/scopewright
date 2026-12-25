@@ -76,7 +76,8 @@ impl Answer {
                 let _unheard = answer.send(work);
             }
             Self::Area(answer) => {
-                let work = exposed.map(|of| Box::new(move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale))) as DevelopArea);
+                let work =
+                    exposed.map(|of| Box::new(move || develop_area(&of.shot, &of.cut, of.looked, (of.title, of.scale))) as DevelopArea);
                 let _unheard = answer.send(work);
             }
         }
@@ -270,13 +271,9 @@ impl Here<'_> {
         let now = self.scene.aim(&sent.order);
         let exposed = match shot.map_err(develop::why).and_then(|shot| Ok((shot, now?))) {
             // between the ask and the pixels it stood still: they show it and nothing else
-            Ok((shot, now)) if aim.stayed(&now) => aim.narrowed(&seen).map(|(cut, title)| Exposed {
-                shot,
-                cut,
-                looked: seen,
-                title,
-                scale: aim.scale,
-            }),
+            Ok((shot, now)) if aim.stayed(&now) => {
+                aim.narrowed(&seen).map(|(cut, title)| Exposed { shot, cut, looked: seen, title, scale: aim.scale })
+            }
             Ok(_) if sent.tries < TRIES_MAX => return self.start(Sent { tries: sent.tries + 1, ..sent }),
             Ok(_) => Err(PictureError::Late),
             Err(why) => Err(why),

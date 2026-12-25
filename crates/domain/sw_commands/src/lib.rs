@@ -134,9 +134,9 @@ pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
-pub use recent::show as show_folder;
-#[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
+#[cfg(not(target_arch = "wasm32"))]
+pub use recent::show as show_folder;
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;

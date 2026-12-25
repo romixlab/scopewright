@@ -155,7 +155,10 @@ fn an_entry_that_is_off_stays_does_nothing_and_says_why() {
     let comment = h.get_by_label("Comment");
     assert!(comment.accesskit_node().is_disabled());
     let at = comment.rect().center();
-    assert!(h.get_by_label("Start an agent").accesskit_node().is_focused(), "the first that can be used has the keyboard");
+    assert!(
+        h.get_by_label("Start an agent").accesskit_node().is_focused(),
+        "the first that can be used has the keyboard"
+    );
     click(&mut h, at);
     h.run_steps(2);
     assert_eq!(h.state().ends, [], "a click on it neither chooses nor closes");

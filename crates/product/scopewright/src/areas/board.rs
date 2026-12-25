@@ -217,7 +217,9 @@ pub(super) fn follow_asked(ctx: &Context, shown: &Shown) {
     let own = WindowId::of(ctx);
     let mine = |asked: &mut Asked| asked.window() == Some(own);
     // out of the board meanwhile: the widgets are asked without its lock
-    let Some(asked) = with_board(ctx, |board| board.asked.take_if(mine)) else { return };
+    let Some(asked) = with_board(ctx, |board| board.asked.take_if(mine)) else {
+        return;
+    };
     let asked = match asked {
         Asked::Wanted(_, outline) => Asked::of(ctx, &outline),
         Asked::Waiting(window, question) => {

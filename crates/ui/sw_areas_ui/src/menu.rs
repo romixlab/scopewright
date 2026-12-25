@@ -242,7 +242,10 @@ fn rows(ui: &mut Ui, entries: &[Entry], is_new: bool) -> Option<Choice> {
 /// An entry as a button with its card; one that is off stays and says why.
 fn row(ui: &mut Ui, entry: &Entry) -> Response {
     let button = ui.add_enabled(entry.off.is_none(), Button::new(entry.label.as_str()));
-    Tip::new(entry.label.as_str()).text(entry.about.as_str()).off_because(entry.off.as_deref()).show(button)
+    Tip::new(entry.label.as_str())
+        .text(entry.about.as_str())
+        .off_because(entry.off.as_deref())
+        .show(button)
 }
 
 #[cfg(test)]

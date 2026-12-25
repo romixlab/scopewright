@@ -11,11 +11,14 @@ use ve_app::prelude::Widget;
 
 use super::App;
 use super::placing::{Hunt, Of};
-use crate::areas::{Act, Around, Commented, write_comment};
+use crate::areas::{Act, Around, Commented, tiles, write_comment};
 
 impl App {
     /// Follows the areas, before the frame draws.
     pub(super) fn follow_areas(&mut self, ctx: &egui::Context) {
+        for (session, note) in tiles::take_fronts(ctx) {
+            self.hunt(Hunt::new(session, Of::Noted(note), self.places_from(session)));
+        }
         let around = Around {
             ctx,
             commands: self.session.commands(),

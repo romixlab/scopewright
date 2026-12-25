@@ -13,6 +13,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent opens a bug report filled in; its text is marked and only you can send it (PLAT-80).
 - The notice of a crash starts a bug report with the crash note in it (PLAT-80).
 - `scopewright FILE` opens a project, a sound file or a saved bug report (PLAT-80).
+- Draw around anything in a window to comment on it, send it to an agent, report a bug or copy its picture (PLAT-79).
+- A comment on something away from the timeline proposes its time, and keeps the picture and what lay there (TL-364).
+- The time of such a comment shows as a pin; a click on a ruler or a lane picks another (TL-364).
+- The card of such a comment brings its tile to the front, or opens it again (TL-364).
+- A comment on a shape drawn on the timeline keeps its outline (TL-12).
+- A drawn area tells what its tiles hold: title, kind, source, rows and columns (AI-37).
 - `areas`: agents list, look at and drop what the person drew around and gave them; only a person gives one (PLAT-79).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
@@ -45,6 +51,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Send a drawn area to an agent from its menu, or start one and it waits for the prompt (PLAT-79).
+- The drawing tools are one set in the window's bottom bar, no longer one per timeline (PLAT-79).
 - Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
 - The card before a script's run says which commands write a file and in which folder (SCR-1).
 - A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).

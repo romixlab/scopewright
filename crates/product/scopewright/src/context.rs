@@ -14,7 +14,9 @@ use sw_api::sw_api_types::{
     SourceRefOwned, TileNumber, TimeFrom, TrackId, TrackPair, TrackRef, WidgetContextOwned, WidgetSourceOwned, cut_list, cut_text,
     role_is_valid,
 };
+use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_timeline_ui::Shows;
+use ve_app::prelude::Widget;
 use ve_picture::{Answer, Answers, Outline, Place, Question, Region, Told};
 use ww_api::prelude::MaxLen;
 
@@ -96,11 +98,7 @@ pub(crate) struct Under {
 impl Default for Under {
     /// Nothing told.
     fn default() -> Self {
-        Self {
-            widgets: Vec::new(),
-            left_out: Count::new(0),
-            time: None,
-        }
+        Self { widgets: Vec::new(), left_out: Count::new(0), time: None }
     }
 }
 
@@ -127,8 +125,49 @@ pub(crate) fn tell(ctx: &Context, tile: &Of<'_>, saved: impl Fn() -> Option<Valu
 /// What the tile saved as `kind`, whose kind is titled `base_title`, is called and holds; `None` for one the app does
 /// not know.
 fn known(kind: &str, base_title: &str) -> Option<(&'static str, Holds)> {
-    let (all, name) = if kind == DEVICE_PANEL { (&PANELS[..], base_title) } else { (&KINDS[..], kind) };
+    let (all, name) = if kind == DEVICE_PANEL {
+        (&PANELS[..], base_title)
+    } else {
+        (&KINDS[..], kind)
+    };
     all.iter().find(|(known, ..)| *known == name).map(|(_, called, holds)| (*called, *holds))
+}
+
+/// The kind `layouts.open_widget` knows the tile by that is called `called`; `None` for one it does not open.
+pub(crate) fn kind_of(called: &str) -> Option<&'static str> {
+    let is_called = |kind: &&sw_panels::WidgetKind| {
+        let blank = (kind.spawn)(None);
+        known(blank.typetag_name(), blank.base_title()).is_some_and(|(name, _)| name == called)
+    };
+    sw_panels::widget_kinds().find(is_called).map(|kind| kind.kind)
+}
+
+/// Whether the tile saved as `kind`, titled `title` and `base_title` as its kind, is the one `note` names: of the same
+/// kind on the same source, or by its title where the note names no source.
+pub(crate) fn is_noted(note: &AreaNoteOwned, (kind, title, base_title): (&str, &str, &str), saved: impl Fn() -> Option<Value>) -> bool {
+    if known(kind, base_title).is_none_or(|(called, _)| called != note.kind.as_str()) {
+        return false;
+    }
+    let Some(source) = &note.source else {
+        return title == note.title.as_str();
+    };
+    let shown = saved().as_ref().and_then(source_of);
+    match (sw_areas_ui::comment::source_of(source), shown) {
+        (Some(WidgetSourceOwned::Pair(noted)), Some(WidgetSourceOwned::Pair(shown))) => {
+            // a note does not keep the channels
+            let tracks = |pair: &TrackPair| [&pair.x, &pair.y].map(|side| (side.run, side.track));
+            tracks(&noted) == tracks(&shown)
+        }
+        (noted, shown) => noted.is_some() && noted == shown,
+    }
+}
+
+/// Whether `widget` is the tile `note` names.
+pub(crate) fn is_noted_by(note: &AreaNoteOwned, widget: &dyn Widget) -> bool {
+    let title = widget.widget_text();
+    is_noted(note, (widget.typetag_name(), title.text(), widget.base_title()), || {
+        serde_json::to_value(widget).ok()
+    })
 }
 
 /// `holds` as a picture blanks by it; what is not known is private.
@@ -236,10 +275,11 @@ fn context(answer: &Answer, part: Option<&Answer>, number: &dyn Fn(&Place) -> Op
     let tile = of_tile(answer);
     let more = part.unwrap_or(answer);
     let shown = || more.told.value::<Shows>()?.source.clone();
-    let fields = more.told.fields().iter().map(|(name, value)| ContextFieldOwned {
-        name: cut_text(name),
-        value: cut_text(value),
-    });
+    let fields = more
+        .told
+        .fields()
+        .iter()
+        .map(|(name, value)| ContextFieldOwned { name: cut_text(name), value: cut_text(value) });
     WidgetContextOwned {
         tile: tile.and_then(|tile| number(&tile.place)),
         kind: cut_text(answer.told.kind()),

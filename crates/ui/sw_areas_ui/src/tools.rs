@@ -330,7 +330,9 @@ impl egui::Plugin for Keys {
 
     fn on_begin_pass(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx();
-        let Some(fired) = self.windows.get_mut(&ctx.viewport_id()) else { return };
+        let Some(fired) = self.windows.get_mut(&ctx.viewport_id()) else {
+            return;
+        };
         let is_press = |event: &Event| matches!(event, Event::Key { pressed: true, .. });
         if !ctx.input(|input| input.events.iter().any(is_press)) {
             return;

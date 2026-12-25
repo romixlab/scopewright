@@ -13,6 +13,7 @@ use sw_agent_ui::AgentWidget;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{AreaId, PictureAboutOwned, PictureRect, SessionTime, TargetOwned};
 use sw_api::sw_picture_api::{PictureOwned, Pictures as _, Subject, TileInfoOwned};
+use sw_api::sw_session_api::{Session as _, Threads as _};
 use sw_api::sw_view_api::{LinkId, View as _};
 use wire_weaver::CallContext;
 use ww_si::{Nanos, Percent};
@@ -23,7 +24,7 @@ use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, hum};
 use crate::ui::{Settled, app_on, rail_button};
 
-type App = Harness<'static, Settled>;
+pub(crate) type App = Harness<'static, Settled>;
 
 const FULL: Percent<u8> = Percent::new(100);
 
@@ -126,7 +127,7 @@ fn drag(h: &mut App, line: &[Pos2]) {
 }
 
 /// The person presses the lasso's key and draws around `area`.
-fn lasso(h: &mut App, area: Rect) {
+pub(crate) fn lasso(h: &mut App, area: Rect) {
     h.key_press_modifiers(Modifiers::CTRL | Modifiers::SHIFT, Key::L);
     h.run_steps(2);
     assert!(ve_picture::armed_tool(&h.ctx).is_some(), "the key arms it");
@@ -300,9 +301,8 @@ fn an_area_waits_for_the_agent_the_person_starts() {
     h.run_steps(60);
     assert!(!is_given(&session), "nobody is there to get it");
     // it asks for no pastes in brackets before a line came: its prompt is not ready
-    let script = format!(
-        "echo early\nread -r first\nprintf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n"
-    );
+    let script =
+        format!("echo early\nread -r first\nprintf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n");
     start_script(&mut h, &folder.path().join("late.sh"), &script);
     until(&mut h, "the program runs", |h| screens(h).contains("early"));
     h.run_steps(60);
@@ -381,14 +381,22 @@ fn a_click_on_the_timeline_picks_the_time_of_a_comment() {
     choice(&h, "Comment").click();
     until(&mut h, "the composer", |h| h.query_by_label("Pick on the timeline").is_some());
     h.get_by_label("Pick on the timeline").click();
-    until(&mut h, "the timeline takes the click", |h| h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_some());
+    until(&mut h, "the timeline takes the click", |h| {
+        h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_some()
+    });
     drag(&mut h, &[at]);
-    until(&mut h, "one click picks one time", |h| h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none());
-    until(&mut h, "the pin on the timeline", |h| h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_some());
+    until(&mut h, "one click picks one time", |h| {
+        h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none()
+    });
+    until(&mut h, "the pin on the timeline", |h| {
+        h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_some()
+    });
     h.run_steps(10);
     assert!(h.query_by_label_contains(sw_timeline_ui::PICK_LABEL).is_none(), "it is not armed again");
     choice(&h, "Cancel").click();
-    until(&mut h, "the pin goes with the comment", |h| h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_none());
+    until(&mut h, "the pin goes with the comment", |h| {
+        h.query_by_label_contains(sw_timeline_ui::PIN_LABEL).is_none()
+    });
 }
 
 #[test]
@@ -398,7 +406,9 @@ fn the_picture_goes_to_the_clipboard() {
     lasso_file(&mut h);
     choice(&h, "Copy picture").click();
     let is_copied = |command: &egui::OutputCommand| matches!(command, egui::OutputCommand::CopyImage(image) if image.size[0] > 8);
-    until(&mut h, "the picture on the clipboard", |h| h.output().platform_output.commands.iter().any(is_copied));
+    until(&mut h, "the picture on the clipboard", |h| {
+        h.output().platform_output.commands.iter().any(is_copied)
+    });
     assert!(h.query_by_label(PICKED).is_none(), "the selection is over");
 }
 
@@ -446,4 +456,52 @@ fn a_lasso_over_a_table_keeps_its_rows() {
     let about = kept(&session, 1);
     assert!(about.widgets.iter().any(|widget| widget.value.as_str() == text), "{text}: {:?}", about.widgets);
     assert!(about.title.as_str().contains("Table of"), "{}", about.title.as_str());
+}
+
+/// The card of a comment on a tile brings the tile back once it is closed (TL-364).
+#[test]
+fn a_comment_on_a_table_opens_it_again() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let session = on_files(folder.path());
+    let output = crate::analysis::bursts(&session, folder.path());
+    let mut h = app_on(session.clone());
+    crate::project_layout::open_table(&session, output);
+    let has_table = |h: &App| h.query_by_label_contains(crate::project_layout::READ_TABLE).is_some();
+    until(&mut h, "the table reads its track", has_table);
+    let tiles = tiles(&mut h, &session);
+    let table = tiles
+        .iter()
+        .find(|tile| tile.is_shown && tile.title.as_str().contains("Table of"))
+        .expect("it shows");
+    let title = table.title.as_str().to_owned();
+    let at = h.get_by_label("Sort by start").rect();
+    lasso(&mut h, at);
+    until(&mut h, "the menu", |h| h.query_by_label("Comment").is_some());
+    choice(&h, "Comment").click();
+    until(&mut h, "the composer", |h| h.query_by_label_contains("Comment at ").is_some());
+    h.event(Event::Text("a long burst".to_owned()));
+    h.run_steps(3);
+    h.get_by_label_contains("Comment at ").click();
+    let threads = || {
+        let caller = session.commands().caller();
+        block_on(caller.session().threads().list(&caller.cx(), Default::default(), None, 50))
+            .expect("readable")
+            .threads
+            .into_inner()
+    };
+    until(&mut h, "the comment", |_| !threads().is_empty());
+    until(&mut h, "its mark", |h| h.query_by_label("comment a long burst").is_some());
+    h.get_by_label("comment a long burst").click();
+    let on = format!("On {title}");
+    until(&mut h, "its card names the open tile", |h| h.query_by_label(&on).is_some());
+
+    h.state_mut()
+        .app_mut()
+        .shell_mut()
+        .retain(|widget, _| !widget.widget_text().text().contains("Table of"));
+    let again = format!("Open {title} again");
+    until(&mut h, "the tile is closed", |h| h.query_by_label(&again).is_some() && !has_table(h));
+    h.get_by_label(&again).click();
+    until(&mut h, "the table is back", has_table);
+    until(&mut h, "the card knows it", |h| h.query_by_label(&on).is_some());
 }

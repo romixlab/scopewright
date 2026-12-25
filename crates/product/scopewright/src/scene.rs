@@ -7,12 +7,15 @@ use egui::{Context, Id, ViewportId};
 use sw_across::{Across, WindowId};
 use sw_agent::TileId;
 use sw_api::sw_api_types::SessionId;
+use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_api::sw_picture_api::TileNumber;
 use sw_commands::{Commands, Terminal, TileSeen};
 use sw_panels::tile::{Is, Told, tiles_told};
 use ve_app::Open;
+use ve_app::prelude::Widget;
 use ve_picture::{Outline, Place};
 
+use crate::areas::tiles;
 use crate::context::{self, Of};
 use crate::own_tabs;
 use crate::pages::Page;
@@ -156,22 +159,41 @@ pub(crate) struct Teller<'a> {
 pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
     let named = |tile| name_of(teller.commands, tile);
     let tiles = window.shell.open_widgets().map(|open| of_open(ctx, &open, (teller.viewport, &named)));
-    let kinds = Page::ALL.into_iter().flat_map(|page| window.shell.page_widgets(page.key()));
+    let on_pages = || Page::ALL.into_iter().flat_map(|page| window.shell.page_widgets(page.key()));
     let shown = Shown {
         id: teller.id,
         viewport: teller.viewport,
         session: teller.session,
         is_main: teller.is_main,
         page: Id::new((teller.session, window.page().key())),
-        kinds: kinds.map(|widget| widget.typetag_name()).collect(),
+        kinds: on_pages().map(|widget| widget.typetag_name()).collect(),
         tiles: tiles.collect(),
     };
+    tiles::use_tiles(ctx, teller.commands);
+    tell_noted(ctx, |note| {
+        let shows = |widget: &dyn Widget| context::is_noted_by(note, widget);
+        on_pages().any(shows) || window.shell.open_widgets().any(|open| shows(open.widget))
+    });
     Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown));
+}
+
+/// Tells the cards of comments which of the tiles they name `is_here`, in the window `ctx` draws.
+fn tell_noted(ctx: &Context, is_here: impl Fn(&AreaNoteOwned) -> bool) {
+    let asked = tiles::asked(ctx);
+    if !asked.is_empty() {
+        let shown: Vec<bool> = asked.iter().map(is_here).collect();
+        tiles::tell(ctx, &asked, &shown);
+    }
 }
 
 /// Tells the others of the tiles in the window `ctx` draws, one of tiles alone, at the end of its frame.
 pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
     let named = |tile| name_of(commands, tile);
+    tiles::use_tiles(ctx, commands);
+    tell_noted(ctx, |note| {
+        let mut told = tiles_told(ctx).into_iter();
+        told.any(|told| context::is_noted(note, (told.kind, &told.title, told.base_title), || told.saved.clone()))
+    });
     let shown = Shown {
         id: WindowId::of(ctx),
         viewport: ctx.viewport_id(),

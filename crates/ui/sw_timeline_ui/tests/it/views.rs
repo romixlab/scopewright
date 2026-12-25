@@ -387,7 +387,9 @@ fn an_area_over_the_lanes_names_them_and_their_time() {
     let (mut h, _, sound, _) = with_bursts(dir.path());
     let lane = h.state().panel.lane_rect(sound).expect("the sound's lane");
     let answers = told(&mut h, Region::rect(Rect::from_center_size(lane.center(), vec2(40.0, 4.0))));
-    let [answer] = answers.as_slice() else { panic!("the timeline alone: {answers:?}") };
+    let [answer] = answers.as_slice() else {
+        panic!("the timeline alone: {answers:?}")
+    };
     assert_eq!((answer.told.kind(), answer.holds), ("timeline", Holds::Recorded));
     assert!(answer.told.line().starts_with("1 lane: "), "{}", answer.told.line());
     let time = answer.told.value::<Shows>().and_then(|shows| shows.time).expect("the time under it");

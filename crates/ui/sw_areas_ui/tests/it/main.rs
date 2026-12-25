@@ -21,7 +21,9 @@ fn button<S>(h: &mut Harness<'_, S>, pos: Pos2, pressed: bool) {
 
 /// A drag along `line`, a frame for each step.
 fn drag<S>(h: &mut Harness<'_, S>, line: &[Pos2]) {
-    let (Some(first), Some(last)) = (line.first(), line.last()) else { return };
+    let (Some(first), Some(last)) = (line.first(), line.last()) else {
+        return;
+    };
     h.event(Event::PointerMoved(*first));
     h.step();
     button(h, *first, true);

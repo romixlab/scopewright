@@ -131,9 +131,7 @@ pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 #[cfg(not(target_arch = "wasm32"))]
-pub use selected::{
-    AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, take_agent_wanted, take_area_wanted,
-};
+pub use selected::{AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, take_agent_wanted, take_area_wanted};
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
 pub use sw_demo::NAME as DEMO_NAME;
@@ -395,10 +393,15 @@ impl TimelinePanel {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
             let menus = self.menus(commands);
-            self.drawn = Some(none.and_then(|_| {
-                let named = (self.seen.clock(), self.seen.id());
-                Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places)
-            })?);
+            let named = (self.seen.clock(), self.seen.id());
+            let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places))?;
+            let drawn = self.drawn.insert(drawn);
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(api) = &self.api {
+                drawn.tell_areas(commands, api);
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = drawn;
         }
         Ok(())
     }

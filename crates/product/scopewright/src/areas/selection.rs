@@ -2,7 +2,6 @@
 //! the person chose is done with it. There is one selection over all windows. What took it, such as a comment, a report,
 //! an agent's link or a wait, holds the area itself.
 
-
 use eframe::egui;
 use egui::{ColorImage, Context, Id, Rect};
 use im_promise::{Failure, Promise, Runtime};
@@ -104,6 +103,7 @@ impl Areas {
         board::follow_marks(ctx);
         let windows = scene::windows(ctx);
         board::follow_writing(ctx, &ids(&windows));
+        super::tiles::keep_windows(ctx, &ids(&windows));
         let mut acts = Vec::new();
         self.take_up(around, &windows);
         self.follow_photo(around, &windows);
@@ -382,7 +382,11 @@ impl Areas {
         board::show_picked(around.ctx, picked);
         let waits = self.waits.iter().filter_map(|wait| Some((wait.id, wait.spot.clone()?)));
         board::show_waits(around.ctx, waits.collect());
-        let offer = HostOffer { start_agent: offers::can_start(), report: Ok(()), picture: offers::can_copy() };
+        let offer = HostOffer {
+            start_agent: offers::can_start(),
+            report: Ok(()),
+            picture: offers::can_copy(),
+        };
         sw_timeline_ui::offer_on_selections(around.ctx, offer);
     }
 }
@@ -424,7 +428,11 @@ impl Selection {
 fn head_of(under: &Under) -> Option<String> {
     let first = under.widgets.iter().find(|widget| !widget.title.as_str().is_empty())?;
     let (title, line) = (first.title.as_str(), first.line.as_str());
-    let head = if line.is_empty() { title.to_owned() } else { format!("{title}: {line}") };
+    let head = if line.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title}: {line}")
+    };
     let told = u32::try_from(under.widgets.len()).unwrap_or(u32::MAX);
     match told.saturating_add(under.left_out.get()).saturating_sub(1) {
         0 => Some(head),
@@ -464,7 +472,11 @@ fn is_shown(spot: &Spot, windows: &[Shown]) -> bool {
 
 /// `window` while it is among `windows`, else the main one, which `ctx` draws.
 fn open_one(ctx: &Context, window: WindowId, windows: &[Shown]) -> WindowId {
-    if windows.iter().any(|shown| shown.id == window) { window } else { WindowId::of(ctx) }
+    if windows.iter().any(|shown| shown.id == window) {
+        window
+    } else {
+        WindowId::of(ctx)
+    }
 }
 
 /// Tells in `window` why no agent got the selection.
@@ -527,7 +539,11 @@ mod tests {
                 start: sw_api::sw_api_types::SessionTime::new(ww_si::Nanos::new(0)),
                 end: sw_api::sw_api_types::SessionTime::new(ww_si::Nanos::new(1)),
             };
-            let what = HandOver { target: TargetOwned::Range(range), name: String::new(), what: String::new() };
+            let what = HandOver {
+                target: TargetOwned::Range(range),
+                name: String::new(),
+                what: String::new(),
+            };
             areas.wait(&ctx, window, (TileId(tile), What::Selection(session, what), None))
         };
         let taken = (0..=16).map(&mut wait).filter(|is_taken| *is_taken).count();

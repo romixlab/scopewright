@@ -18,8 +18,16 @@ const IS_WRITING: &str = "Finish the comment you are writing first";
 /// person writes a comment or not.
 pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, is_writing): (Result<(), String>, bool)) -> Offer {
     let agents = commands.agents_in(session);
-    let agents = if agents.is_empty() { can_start().map(|()| agents) } else { Ok(agents) };
-    let comment = if is_writing { Err(IS_WRITING.to_owned()) } else { can_comment(commands, session) };
+    let agents = if agents.is_empty() {
+        can_start().map(|()| agents)
+    } else {
+        Ok(agents)
+    };
+    let comment = if is_writing {
+        Err(IS_WRITING.to_owned())
+    } else {
+        can_comment(commands, session)
+    };
     Offer {
         agents: has_picture.clone().and(agents),
         comment: has_picture.clone().and(comment),

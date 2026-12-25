@@ -114,11 +114,7 @@ impl Bench {
         let caller = self.commands.caller();
         let put = async {
             let cx = caller.cx();
-            caller
-                .session()
-                .threads()
-                .comment(&cx, cut_list([target]), cut_text("a spike"), cut_list([]))
-                .await
+            caller.session().threads().comment(&cx, cut_list([target]), cut_text("a spike"), cut_list([])).await
         };
         block_on(put).expect("put")
     }

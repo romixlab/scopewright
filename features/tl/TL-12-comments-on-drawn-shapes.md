@@ -1,8 +1,15 @@
 ---
 id: TL-12
 title: Comments on drawn shapes
-status: planned
+status: done
 summary: A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
+code:
+  - crates/ui/sw_timeline_ui/src/comments.rs
+  - crates/domain/sw_session/src/items/mod.rs
+tests:
+  - crates/ui/sw_timeline_ui/src/comments.rs
+  - crates/domain/sw_commands/tests/it/threads.rs
 ---
 
-The lane refuses one today, with the reason: the commands carry no outline yet.
+- `Target::Shape` of `session.threads.comment` carries the outline, a piece per lane with its time and values.
+- A shape with too many points, or over a lane whose data is on no tape, is refused with the reason.

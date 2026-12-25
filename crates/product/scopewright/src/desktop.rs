@@ -34,7 +34,10 @@ pub(crate) fn main() -> ExitCode {
             Err(format!("there is no file {}: for the commands, see scopewright --help", file.display()).into())
         }
         // an app has to start: a bad value falls back and is a warning in the window
-        None => return window(build, Layered::load(tool, sources), (Data::new(cli.data), cli.file)).unwrap_or_else(|error| exit(Err(error.into()))),
+        None => {
+            return window(build, Layered::load(tool, sources), (Data::new(cli.data), cli.file))
+                .unwrap_or_else(|error| exit(Err(error.into())));
+        }
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),

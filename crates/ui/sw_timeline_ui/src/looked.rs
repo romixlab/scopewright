@@ -13,8 +13,8 @@ use sw_across::{Across, WindowId};
 use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{
     ItemRef, ItemSeenOwned, PICTURE_CHANNELS_MAX, PICTURE_ITEMS_MAX, PICTURE_TRACKS_MAX, PictureRect, ProposedTime, RunId, SessionId,
-    SessionTime, TimeFrom, TimeRange, TimelineSeenOwned, TrackId, TrackRef, TrackSeenOwned, ValueRange, ValuesSeenOwned,
-    WidgetSourceOwned, cut_list, cut_text,
+    SessionTime, TimeFrom, TimeRange, TimelineSeenOwned, TrackId, TrackRef, TrackSeenOwned, ValueRange, ValuesSeenOwned, WidgetSourceOwned,
+    cut_list, cut_text,
 };
 use sw_capture::eventfull_store::describe;
 use sw_capture::{ClockKey, Tick};

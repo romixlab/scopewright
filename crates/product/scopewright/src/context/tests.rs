@@ -4,6 +4,7 @@ use super::*;
 use egui::{RawInput, pos2, vec2};
 use serde_json::json;
 use sw_api::sw_api_types::SessionTime;
+use sw_api::sw_items::area_note::AreaSourceOwned;
 use ve_app::prelude::Widget;
 use ww_si::Nanos;
 
@@ -45,7 +46,9 @@ fn tile(ui: &Ui, (kind, base_title): (&str, &str), saved: &Value) {
 
 /// The one widget `under` has.
 fn one(under: &Under) -> &WidgetContextOwned {
-    let [one] = under.widgets.as_slice() else { panic!("one tile: {under:?}") };
+    let [one] = under.widgets.as_slice() else {
+        panic!("one tile: {under:?}")
+    };
     one
 }
 
@@ -54,10 +57,7 @@ fn bound() -> Value {
 }
 
 fn track() -> TrackRef {
-    TrackRef {
-        run: RunId { record: [7; 16], nonce: 3 },
-        track: TrackId(9),
-    }
+    TrackRef { run: RunId { record: [7; 16], nonce: 3 }, track: TrackId(9) }
 }
 
 fn device(role: &str, path: &str) -> WidgetSourceOwned {
@@ -79,7 +79,10 @@ fn every_tile_the_app_opens_is_known() {
     ];
     let of_menus = menus.into_iter().map(|info| (info.spawn_fn)());
     let of_layouts = sw_panels::widget_kinds().map(|kind| (kind.spawn)(None));
-    let own: [Box<dyn Widget>; 2] = [Box::new(sw_timeline_ui::TimelinePanel::default()), Box::new(sw_timeline_ui::DemoXyWidget::default())];
+    let own: [Box<dyn Widget>; 2] = [
+        Box::new(sw_timeline_ui::TimelinePanel::default()),
+        Box::new(sw_timeline_ui::DemoXyWidget::default()),
+    ];
     for widget in of_menus.chain(of_layouts).chain(own) {
         let (kind, title) = (widget.typetag_name(), widget.base_title());
         assert!(known(kind, title).is_some(), "{kind}, titled {title}, is in no table");
@@ -131,7 +134,12 @@ fn a_table_and_its_tile_are_told_as_one() {
             rows.push(["1.2 µs", "0.5"]);
             rows.leave_out(2);
             let shows = Shows { source: None, time };
-            Some(Told::new("event table", "Table of bursts").with_line("3 rows, 2 columns").with_cells(rows).with_value(shows))
+            Some(
+                Told::new("event table", "Table of bursts")
+                    .with_line("3 rows, 2 columns")
+                    .with_cells(rows)
+                    .with_value(shows),
+            )
         });
         tile(ui, ("EventTableWidget", "Event table"), &json!({ "bound": bound() }));
     });
@@ -165,7 +173,12 @@ fn a_tile_beside_the_area_tells_nothing() {
     let under = asked(|ui| {
         let away = room().translate(vec2(0.0, 300.0));
         let place = Place::of(ui, away, ui.unique_id());
-        let of = Of { place: &place, kind: "HistogramWidget", title: "Histogram", base_title: "Histogram" };
+        let of = Of {
+            place: &place,
+            kind: "HistogramWidget",
+            title: "Histogram",
+            base_title: "Histogram",
+        };
         tell(ui.ctx(), &of, || panic!("what is saved of it is not asked for"));
     });
     assert!(under.widgets.is_empty(), "{under:?}");
@@ -190,4 +203,47 @@ fn a_source_is_read_from_what_a_layout_keeps() {
     for (saved, source) in cases {
         assert_eq!(source_of(&saved), source, "{saved}");
     }
+}
+
+fn note(kind: &str, title: &str, source: Option<AreaSourceOwned>) -> AreaNoteOwned {
+    AreaNoteOwned {
+        kind: cut_text(kind),
+        title: cut_text(title),
+        source,
+        context: cut_text(""),
+    }
+}
+
+#[test]
+fn a_noted_tile_is_told_by_its_kind_and_source() {
+    let bus = |path: &str| AreaSourceOwned::Device { role: cut_text("pw0"), path: cut_text(path) };
+    let tile = ("I2cWidget", "I2C1", "I2C");
+    let saved = || Some(json!({ "role": "pw0", "bus": "i2c[0]" }));
+    let is_it = |note: &AreaNoteOwned| is_noted(note, tile, saved);
+    assert!(is_it(&note("I2C commander", "whatever it was headed", Some(bus("i2c[0]")))));
+    assert!(!is_it(&note("I2C commander", "I2C1", Some(bus("i2c[1]")))), "another bus");
+    assert!(!is_it(&note("UART terminal", "I2C1", Some(bus("i2c[0]")))), "another kind");
+    assert!(is_it(&note("I2C commander", "I2C1", None)), "by its title without a source");
+    assert!(!is_it(&note("I2C commander", "I2C2", None)));
+}
+
+/// A comment keeps no channel of a pair, so either shows it.
+#[test]
+fn a_noted_pair_is_told_by_its_tracks() {
+    let side = |track: u64, channel: u16| json!({ "record": vec![7; 16], "nonce": 3, "track": track, "channel": channel });
+    let pair = AreaSourceOwned::Pair { run: track().run, x: TrackId(9), y: TrackId(4) };
+    let of = |y: u64| {
+        is_noted(&note("XY view", "", Some(pair.clone())), ("XyWidget", "XY", "XY"), || {
+            Some(json!({ "bound": { "x": side(9, 1), "y": side(y, 2) } }))
+        })
+    };
+    assert!(of(4));
+    assert!(!of(5));
+}
+
+#[test]
+fn a_tile_opens_again_by_the_kind_a_layout_knows() {
+    let kind = kind_of("event table").expect("a layout opens one");
+    assert!(sw_panels::widget_kind(kind).is_some());
+    assert_eq!(kind_of("no such tile"), None);
 }
