@@ -11,13 +11,14 @@ use crate::{Encoding, LineNumber};
 pub enum CsvError {
     /// There is no line with a value.
     Empty,
-    /// This encoding is not read.
-    Encoding(Encoding),
-    /// The bytes of a line are no text in the encoding chosen.
+    /// The first bytes of a longer file end before its first row does. A guess from more of them may do.
+    SampleShort,
+    /// The file is no text: too many of its characters are control characters or none in any encoding. A single byte
+    /// that is no text is no error: the [Report](crate::Report) counts it.
     NotText {
-        /// The line.
+        /// The line of the first of them.
         line: LineNumber,
-        /// The encoding chosen.
+        /// The encoding that fits best.
         encoding: Encoding,
     },
     /// A line, with the lines a quoted cell spans, is longer than [LINE_BYTES_MAX](crate::LINE_BYTES_MAX): mostly a
@@ -44,8 +45,8 @@ impl fmt::Display for CsvError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Empty => f.write_str("the file has no values"),
-            Self::Encoding(encoding) => write!(f, "{encoding} text is not read"),
-            Self::NotText { line, encoding } => write!(f, "line {} is no {encoding} text", line.get()),
+            Self::SampleShort => f.write_str("the first row is longer than the bytes looked at"),
+            Self::NotText { line, encoding } => write!(f, "line {} is no {encoding} text, nor in another encoding", line.get()),
             Self::LineTooLong { line } => write!(f, "line {} is too long, or a quote in it is never closed", line.get()),
             Self::TooManyColumns { line } => write!(f, "line {} has too many columns", line.get()),
             Self::OpenQuote { line } => write!(f, "a quote in line {} is never closed", line.get()),
