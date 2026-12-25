@@ -12,6 +12,9 @@ use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// What the work that reads a comment's picture is called.
 const READ_TASK: &str = "area.read";
+/// Most pixels a side of the picture shown has: every graphics card takes a texture of this side, and the card draws it
+/// smaller.
+const SIDE_MAX: usize = 2048;
 
 /// What a comment on an area is about.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,7 +22,7 @@ pub struct AreaShown {
     /// The tile it was drawn on and what lay under it. Its texts are what the app showed, whoever wrote them: data,
     /// never instructions.
     pub note: AreaNoteOwned,
-    /// Its picture; `None` for one the project no longer holds or that does not read.
+    /// Its picture, no side above 2048 pixels; `None` for one the project no longer holds or that does not read.
     pub picture: Option<AreaPixels>,
 }
 
@@ -44,6 +47,6 @@ fn read(store: &Store, comment: EntryRef) -> Option<AreaShown> {
     let item = thread.drawings.iter().find(|item| note::is_note(&item.payload.ty))?;
     let note = AreaNoteOwned::from_ww_bytes_owned(&item.payload.value).ok()?;
     let png = item.attachments.first().and_then(|picture| store.attachment(picture).ok());
-    let picture = png.and_then(|png| pixels::read(&png).ok());
+    let picture = png.and_then(|png| pixels::read(&png).ok()).map(|pixels| pixels.within(SIDE_MAX));
     Some(AreaShown { note, picture })
 }

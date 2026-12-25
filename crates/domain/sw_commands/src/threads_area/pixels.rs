@@ -129,7 +129,20 @@ impl AreaPixels {
         let wide = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let share = (wide(bytes_max).saturating_mul(900_000) / wide(length.max(1))).isqrt().clamp(100, 900);
         let share = usize::try_from(share).unwrap_or(100);
-        let size = self.size.map(|side| (side * share / 1000).max(1));
+        self.scaled(self.size.map(|side| (side * share / 1000).max(1)))
+    }
+
+    /// The picture with no side above `side_max` pixels, its shape kept as far as whole pixels allow.
+    pub(super) fn within(self, side_max: usize) -> Self {
+        let longest = self.size[0].max(self.size[1]);
+        if longest <= side_max {
+            return self;
+        }
+        self.scaled(self.size.map(|side| (side * side_max / longest).max(1)))
+    }
+
+    /// The picture in `size` pixels, no side longer than it is.
+    fn scaled(&self, size: [usize; 2]) -> Self {
         let mut rgb = Vec::with_capacity(size[0] * size[1] * 3);
         for y in 0..size[1] {
             for x in 0..size[0] {
@@ -198,6 +211,15 @@ mod tests {
         let small = plain.smaller(1000, 250);
         assert!(small.size[0] < 40);
         assert!(small.rgb.chunks_exact(3).all(|pixel| pixel == [200, 100, 50]));
+    }
+
+    #[test]
+    fn a_picture_with_a_long_side_is_scaled_to_the_limit() {
+        let long = noise([400, 20]);
+        assert_eq!(long.clone().within(400), long, "one at the limit stays as it is");
+        assert_eq!(long.within(100).size, [100, 5]);
+        let line = noise([1, 400]).within(100);
+        assert_eq!((line.size, line.rgb.len()), ([1, 100], 300), "a side never goes to nothing");
     }
 
     #[test]

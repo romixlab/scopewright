@@ -226,6 +226,15 @@ async fn an_agent_comments_on_an_area_given_to_it_alone() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_picture_with_a_side_no_graphics_card_takes_is_shown_smaller() {
+    let bench = Bench::new();
+    let hold = drawn(&bench, png(16_384, 4), |_| ());
+    let id = comment(&bench, &Bench::person(), &[target(&hold, Some(at(10)))]).await.expect("put");
+    let picture = shown(&bench, id).await.expect("on an area").picture.expect("it reads");
+    assert_eq!(picture.size, [2048, 1]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_comment_on_no_area_is_about_none() {
     let bench = Bench::new();
     let id = comment(&bench, &Bench::person(), &[time(1)]).await.expect("put");
