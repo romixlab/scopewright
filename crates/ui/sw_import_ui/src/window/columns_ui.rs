@@ -258,6 +258,7 @@ fn role_text(read: &Read, role: Role) -> String {
             Some(column) => format!("Error of {}", sw_panels::shown_name(&column.name)),
             None => "Error of nothing".to_owned(),
         },
+        Role::Unknown(role) => format!("Unknown role {role}"),
     }
 }
 

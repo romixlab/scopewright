@@ -12,6 +12,8 @@ pub(super) enum Role {
     Label,
     /// Of this column; `None` for one that is not there.
     ErrorOf(Option<usize>),
+    /// One of a later version, by its number there.
+    Unknown(u32),
 }
 
 /// A column of the text, and what becomes of it.
@@ -32,6 +34,8 @@ pub(super) enum Problem {
     ErrorOfNone,
     ErrorOfItself,
     ErrorOfLeftOut,
+    UnknownKind,
+    UnknownRole,
 }
 
 impl Problem {
@@ -43,6 +47,8 @@ impl Problem {
             Self::ErrorOfNone => "It is the error of a column that is not there. Pick one",
             Self::ErrorOfItself => "It is the error of itself. Pick another column",
             Self::ErrorOfLeftOut => "It is the error of a column that is not kept. Keep that one or pick another",
+            Self::UnknownKind => "This version does not know its kind. Pick one",
+            Self::UnknownRole => "This version does not know its role. Pick one",
         }
     }
 }
@@ -58,6 +64,7 @@ pub(super) fn read(choices: &[CsvColumnOwned]) -> Vec<Column> {
         ColumnRoleOwned::Measured => Role::Measured,
         ColumnRoleOwned::Label => Role::Label,
         ColumnRoleOwned::ErrorOf(of) => Role::ErrorOf(places.get(of.0.as_str()).copied()),
+        ColumnRoleOwned::Unknown(role) => Role::Unknown(*role),
     };
     let column = |column: &CsvColumnOwned| Column {
         name: column.name.as_str().to_owned(),
@@ -85,9 +92,10 @@ pub(super) fn written(columns: &[Column]) -> Result<MaxLen<Vec<CsvColumnOwned>, 
                 None => ColumnRoleOwned::Measured,
             },
             Role::Measured => ColumnRoleOwned::Measured,
+            Role::Unknown(role) => ColumnRoleOwned::Unknown(role),
         };
-        // only numbers have a unit
-        let unit = if column.kind == CsvKind::Number {
+        // of the kinds known only numbers have a unit
+        let unit = if matches!(column.kind, CsvKind::Number | CsvKind::Unknown(_)) {
             column.unit.clone()
         } else {
             String::new()
@@ -119,6 +127,8 @@ pub(super) fn problems(columns: &[Column]) -> Vec<Option<Problem>> {
         _ if !column.is_kept => None,
         _ if column.name.trim().is_empty() => Some(Problem::NoName),
         _ if times_named.get(column.name.as_str()).is_some_and(|times| *times > 1) => Some(Problem::NameTwice),
+        _ if matches!(column.kind, CsvKind::Unknown(_)) => Some(Problem::UnknownKind),
+        Role::Unknown(_) => Some(Problem::UnknownRole),
         Role::ErrorOf(of) => of_error(at, of),
         Role::Independent | Role::Measured | Role::Label => None,
     };

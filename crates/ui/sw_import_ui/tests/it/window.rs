@@ -356,6 +356,31 @@ fn a_kind_corrected_before_a_guess_reads_the_rows_once_more() {
 }
 
 #[test]
+fn what_a_later_version_sends_is_shown_as_unknown_and_never_sent_as_another() {
+    let mut read = sweep();
+    read.choices.separator = CsvSeparator::Unknown(9);
+    read.choices.columns[0].kind = CsvKind::Unknown(9);
+    read.choices.columns[1].role = ColumnRoleOwned::Unknown(9);
+    read.guesses = MaxLen::new(vec![guess(GuessOf::Encoding, "it fits", GuessSure::Unknown(9), None)]).expect("one reason");
+    let mut h = open("sweep.csv", read.clone());
+    assert!(h.query_by_label("Unknown").is_some(), "the separator");
+    assert!(is_off(&h, "Add the table") && says(&h, "This version does not know the separator"));
+    assert!(says(&h, "This version does not know its kind. Pick one.") && says(&h, "This version does not know its role. Pick one."));
+    assert!(says(&h, "Look at \"Encoding\""), "a guess of unknown sureness is looked at");
+    assert!(h.state().wishes.is_empty());
+    click(&mut h, "Tab");
+    let choices = asked(&mut h);
+    assert_eq!(choices.separator, CsvSeparator::Tab);
+    read.choices.separator = CsvSeparator::Tab;
+    answer(&mut h, Ok(read));
+    pick(&mut h, "Kind of column 1", "Number");
+    assert!(h.state().wishes.is_empty() && is_off(&h, "Add the table"), "the role is still unknown");
+    pick(&mut h, "Role of column 2", "Measured");
+    let columns = asked(&mut h).columns;
+    assert_eq!((columns[0].kind, &columns[1].role), (CsvKind::Number, &ColumnRoleOwned::Measured));
+}
+
+#[test]
 fn one_preview_is_on_its_way_and_the_newest_choices_follow_it() {
     let mut h = open("sweep.csv", sweep());
     click(&mut h, "Tab");
