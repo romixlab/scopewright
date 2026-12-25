@@ -45,7 +45,8 @@ impl Heads {
             .description("The place of the row in the table, 0 the first.")
             .sortable(false);
         let uids = columns.places().into_iter().map(|at| ColumnUid(at.get()));
-        let infos = std::iter::once((ROW, number)).chain(uids.zip(columns).map(|(uid, column)| (uid, form::head(column))));
+        let heads = uids.zip(columns).map(|(uid, column)| (uid, form::head(column)));
+        let infos = std::iter::once((ROW, number)).chain(heads);
         Self {
             infos: infos.collect(),
             config: TableViewConfig { use_heterogeneous_row_heights: false, ..TableViewConfig::default() },
@@ -97,7 +98,8 @@ impl Heads {
         self.shown = ordered.into_iter().filter(|uid| fitting.contains(uid)).collect();
     }
 
-    /// Takes what the person did in the heads while the table was drawn: a column hidden, a width dragged or given back.
+    /// Takes what the person did in the heads while the table was drawn: a column hidden, a width dragged or given
+    /// back.
     pub(super) fn take_changes(&mut self, before: &TableViewConfig) {
         let hidden = self.config.hidden_columns.difference(&before.hidden_columns).copied();
         for uid in hidden.collect::<Vec<_>>() {

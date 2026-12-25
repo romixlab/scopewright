@@ -63,13 +63,15 @@ impl RowsView {
         if !is_none {
             ui.label(format!("{} picked", rows_words(rows)));
         }
-        let go = ActionButton::new("Go to the picked rows", "Scrolls to the first picked row, and on to the next stretch.");
+        let does = "Scrolls to the first picked row, and on to the next stretch.";
+        let go = ActionButton::new("Go to the picked rows", does);
         if ui.add(go.disabled_because(is_none.then_some(NONE_PICKED))).clicked()
             && let Some(row) = self.hand.next_stretch(picked)
         {
             self.scroll.show(row);
         }
-        let copy = ActionButton::new("Copy", "Copies the picked rows with their heads, as text with tabs for a spreadsheet.");
+        let does = "Copies the picked rows with their heads, as text with tabs for a spreadsheet.";
+        let copy = ActionButton::new("Copy", does);
         let key = ui.ctx().format_shortcut(&super::COPY_KEY);
         if ui.add(copy.key(key).disabled_because(is_none.then_some(NONE_PICKED))).clicked() {
             self.copying.ask(&self.table, self.heads.copied(), picked);
@@ -82,7 +84,8 @@ fn state_words(ui: &mut Ui, state: TableState) {
     match state {
         TableState::Growing => {
             let label = ui.muted_label("still written");
-            Tip::new("Still written").text("New rows come at the end. The view follows them while it is at the end.").show(label);
+            let text = "New rows come at the end. The view follows them while it is at the end.";
+            Tip::new("Still written").text(text).show(label);
         }
         TableState::Finished => {}
         TableState::EndedEarly => {

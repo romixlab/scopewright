@@ -40,8 +40,8 @@ pub(super) struct Hand {
 }
 
 impl Hand {
-    /// Picks `row` as a click with `held` keys does: it alone; with Shift all rows from the one picked before; with Ctrl
-    /// it too, or no longer.
+    /// Picks `row` as a click with `held` keys does: it alone; with Shift all rows from the one picked before; with
+    /// Ctrl it too, or no longer.
     pub(super) fn click(&mut self, picked: &mut Picked, row: RowIndex, held: Modifiers) {
         self.at = Some(row);
         self.went = None;

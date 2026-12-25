@@ -167,8 +167,10 @@ impl RowsView {
             self.heads.config.minimum_row_height = text_points;
             self.draw(&mut inner, table, view, picked);
             if count == RowCount::new(0) {
-                let mut empty = ui.new_child(UiBuilder::new().id_salt("no rows").max_rect(body.shrink(gap.x)).layout(layout));
-                hint(&mut empty, if state == TableState::Growing { "No row has come yet." } else { "This table has no rows." });
+                let place = UiBuilder::new().id_salt("no rows").max_rect(body.shrink(gap.x)).layout(layout);
+                let is_growing = state == TableState::Growing;
+                let text = if is_growing { "No row has come yet." } else { "This table has no rows." };
+                hint(&mut ui.new_child(place), text);
             }
         }
         ui.advance_cursor_after_rect(area);
@@ -194,7 +196,7 @@ impl RowsView {
         let table = (&self.table.at, self.table.source.columns());
         let dragging = Dragging::before(ui, area, table);
         let before = self.heads.config.clone();
-        // Picks are ours, as the widget knows only the rows in view.
+        // The widget's own picks go, as it knows only the rows in view.
         self.view.clear_selection();
         let pointed = pointed_row(ui.ctx(), &self.table.at);
         self.view.set_linked_hover(pointed.map(|row| RowUid(row.get())));

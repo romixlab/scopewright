@@ -5,8 +5,8 @@ use egui::{DragAndDrop, Event, Key, Modifiers, OutputCommand, Pos2, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{
-    Cell, Column, ColumnIndex, ColumnKind, Columns, Conditions, DatasetError, Date, MemoryTable, Page, Role, RowCount, RowIndex,
-    TableSource, TableState, Values,
+    Cell, Column, ColumnIndex, ColumnKind, Columns, Conditions, DatasetError, Date, MemoryTable, Page, Role, RowCount,
+    RowIndex, TableSource, TableState, Values,
 };
 use eventfull_dataset_view::{ColumnLimit, Limits};
 use std::ops::Range;
@@ -267,11 +267,11 @@ fn a_growing_table_is_followed_only_at_its_end() {
     h.key_press(Key::PageUp);
     h.run_steps(4);
     assert!(h.query_by_label("row 499").is_none());
-    let place = h.get_by_label("row 470").rect();
+    let place = h.get_by_label("row 460").rect();
     long.rows.store(900, Ordering::SeqCst);
     h.run_steps(6);
     h.get_by_label("900 rows");
-    assert_eq!(h.get_by_label("row 470").rect(), place, "what is read does not jump");
+    assert_eq!(h.get_by_label("row 460").rect(), place, "what is read does not jump");
     h.key_press(Key::End);
     h.run_steps(4);
     long.rows.store(901, Ordering::SeqCst);

@@ -111,8 +111,8 @@ pub(super) fn whole_shown(cell: Cell<'_>) -> String {
     }
 }
 
-/// What the table widget calls a column of numbers: it puts them at the right edge of their cells, and everything else at
-/// the left.
+/// What the table widget calls a column of numbers: it puts them at the right edge of their cells, and everything
+/// else at the left.
 pub(super) fn number_type() -> VariantTy {
     VariantTy::Number(NumberTy::F64)
 }
