@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
+- The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 
 ## [0.37.0-beta.2] - 2026-12-25
 
