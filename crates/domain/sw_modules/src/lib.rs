@@ -6,4 +6,4 @@ mod in_use;
 mod listed;
 
 pub use in_use::{InUse, ReaderModule, StepModule};
-pub use listed::{Listed, StartError};
+pub use listed::{Listed, StartError, StartedBy, Stopping};

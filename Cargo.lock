@@ -8051,6 +8051,7 @@ dependencies = [
  "eventfull_step_api",
  "sw_readers",
  "sw_steps",
+ "ww_si",
 ]
 
 [[package]]
