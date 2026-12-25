@@ -441,6 +441,17 @@ fn an_error_and_its_column_hold_numbers() {
 }
 
 #[test]
+fn an_error_is_in_a_unit_that_goes_with_its_column() {
+    let mut h = open("sweep.csv", sweep());
+    type_in(&mut h, "Unit of column 3", "A");
+    enter(&mut h);
+    assert!(is_off(&h, "Add the table") && says(&h, "Column 3: Its unit does not go with that of the column"));
+    type_in(&mut h, "Unit of column 3", "mV");
+    enter(&mut h);
+    assert!(!is_off(&h, "Add the table"), "mV goes with V");
+}
+
+#[test]
 fn one_preview_is_on_its_way_and_the_newest_choices_follow_it() {
     let mut h = open("sweep.csv", sweep());
     click(&mut h, "Tab");
@@ -748,7 +759,7 @@ fn a_column_without_cells_or_a_reason_is_marked() {
     assert_eq!(marked(&h), 0, "those in view were looked at");
     click(&mut h, "Go to column 65");
     assert_eq!(marked(&h), 1, "column 66; at column 65 its problem comes first");
-    pick(&mut h, "Kind of column 66", "Number");
+    pick(&mut h, "Kind of column 66", "Text");
     assert_eq!(marked(&h), 0, "a person chose");
 }
 

@@ -41,7 +41,9 @@ pub(super) fn show(ui: &mut Ui, read: &mut Read) -> Option<Due> {
         read.not_taken = None;
     }
     not_taken(ui, read);
-    if is_changed || is_changed_below {
+    // a clock alone changes no column, but where none is known yet they are to be guessed
+    let is_guess = is_clock_changed && read.columns().is_empty();
+    if is_changed || is_changed_below || is_guess {
         Some(Due::Columns)
     } else {
         is_clock_changed.then_some(Due::Rows)

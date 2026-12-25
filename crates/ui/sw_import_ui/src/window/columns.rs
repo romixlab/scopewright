@@ -1,5 +1,6 @@
 //! The columns as the window corrects them, and what is wrong with them.
 
+use eventfull_dataset::Unit;
 use std::collections::HashMap;
 use sw_data_api::{COLUMNS_MAX, ColumnNameOwned, ColumnRoleOwned, CsvColumnOwned, CsvKind};
 use ww_api::prelude::MaxLen;
@@ -36,6 +37,7 @@ pub(super) enum Problem {
     ErrorOfLeftOut,
     ErrorWithoutNumbers,
     ErrorOfNoNumbers,
+    ErrorInOtherUnit,
     UnknownKind,
     UnknownRole,
 }
@@ -51,6 +53,7 @@ impl Problem {
             Self::ErrorOfLeftOut => "It is the error of a column that is not kept. Keep that one or pick another",
             Self::ErrorWithoutNumbers => "It is an error, so it has to hold numbers. Change its kind or its role",
             Self::ErrorOfNoNumbers => "It is the error of a column that holds no numbers. Pick another",
+            Self::ErrorInOtherUnit => "Its unit does not go with that of the column it is the error of. Change one of them",
             Self::UnknownKind => "This version does not know its kind. Pick one",
             Self::UnknownRole => "This version does not know its role. Pick one",
         }
@@ -145,18 +148,21 @@ fn role_problem(columns: &[Column], (at, column): (usize, &Column)) -> Option<Pr
         _ if matches!(column.kind, CsvKind::Unknown(_)) => Some(Problem::UnknownKind),
         Role::Unknown(_) => Some(Problem::UnknownRole),
         Role::ErrorOf(_) if column.kind != CsvKind::Number => Some(Problem::ErrorWithoutNumbers),
-        Role::ErrorOf(of) => error_problem(columns, at, of),
+        Role::ErrorOf(of) => error_problem(columns, (at, column), of),
         Role::Independent | Role::Measured | Role::Label => None,
     }
 }
 
-/// What keeps the column at `at` of `columns` from being the error of the one at `of`.
-fn error_problem(columns: &[Column], at: usize, of: Option<usize>) -> Option<Problem> {
+/// What keeps `column`, which is at `at` of `columns`, from being the error of the one at `of`.
+fn error_problem(columns: &[Column], (at, column): (usize, &Column), of: Option<usize>) -> Option<Problem> {
     match of.and_then(|of| columns.get(of)) {
         None => Some(Problem::ErrorOfNone),
         Some(_) if of == Some(at) => Some(Problem::ErrorOfItself),
         Some(of) if !of.is_kept => Some(Problem::ErrorOfLeftOut),
         Some(of) if of.kind != CsvKind::Number => Some(Problem::ErrorOfNoNumbers),
-        Some(_) => None,
+        Some(of) => {
+            let factor = Unit::from(column.unit.as_str()).factor_to(&Unit::from(of.unit.as_str()));
+            factor.is_none().then_some(Problem::ErrorInOtherUnit)
+        }
     }
 }
