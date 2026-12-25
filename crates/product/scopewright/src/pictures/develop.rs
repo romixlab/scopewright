@@ -96,6 +96,7 @@ impl Closed {
 }
 
 /// What a closed tile is filled with: the grey of the other blanked spots.
+// spirit-level: allow(ui-colour-literal) a blanked spot of a picture is the same grey in every theme, as in `ve_picture`
 const CLOSED: Color32 = Color32::from_rgb(110, 110, 118);
 
 /// The picture of `cut` in `shot` at `scale`, headed `title`, with what the timelines on it told in `looked`.
