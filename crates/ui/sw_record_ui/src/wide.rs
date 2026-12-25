@@ -2,7 +2,7 @@
 
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
-use crate::{inputs, list, meter, row, setup, trouble, verdict};
+use crate::{inputs, meter, row, setup, trouble, verdict};
 use egui::{
     Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
     WidgetInfo, WidgetType, pos2,
@@ -21,13 +21,14 @@ const LIST_WIDTH: f32 = 344.0;
 /// What the name above the large level says in its tooltip.
 const SELECTED: &str = "The input selected in the list. Click another one there to show it here";
 
-/// Draws the list and, beside it, the large level and the set-up of the selected input; what the person asked for.
-pub(crate) fn wide(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
+/// Draws the list with `list` and, beside it, the large level and the set-up of the selected input; what the person asked
+/// for.
+pub(crate) fn wide(ui: &mut Ui, drawn: &mut Drawn<'_>, list: impl FnOnce(&mut Ui, &mut Drawn<'_>) -> Option<Ask>) -> Option<Ask> {
     let source = selected(drawn);
     let (left, right) = columns(ui);
     let listed = column(ui, "inputs", left, |ui| {
         drawn.view.wide.beside = true;
-        let ask = list::list(ui, drawn);
+        let ask = list(ui, drawn);
         drawn.view.wide.beside = false;
         ask
     });

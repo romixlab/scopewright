@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
+- Unknown parts of a device's API are one line that unfolds; they no longer push Record and the inputs away (REC-1).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

@@ -15,6 +15,9 @@ use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
 use ve_theme::{Tip, Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
+/// What stands beside a part whose definition this app does not know; the line under its level says why.
+const CLOSED: &str = "closed: not known to this app";
+
 /// What the drawing of one frame reads and changes.
 pub(crate) struct Draw<'a> {
     pub(crate) model: &'a ApiBundleOwned,
@@ -41,6 +44,24 @@ pub(crate) fn level(draw: &mut Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at:
             one(draw, ui, item, &path, None);
         }
     }
+    unknown(draw, ui, level, at);
+}
+
+/// Tells the parts of `level` whose definition this app does not know, all in one line that unfolds.
+fn unknown(draw: &Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at: &Path) {
+    let hole = |item: &ApiItemOwned| Some((item.ident.clone(), sw_tree::hole_of(item, draw.model)?.to_string()));
+    let holes: Vec<(String, String)> = level.items.iter().filter_map(hole).collect();
+    // an empty line would still take the room between two
+    if holes.is_empty() {
+        return;
+    }
+    let parts: Vec<(&str, &str)> = holes.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
+    let called = if *at == Path::root() {
+        "This device".to_owned()
+    } else {
+        label::named(at, draw.model)
+    };
+    ui.push_id(folding::id(draw.base, at), |ui| sw_panels::unknown_parts(ui, &called, &parts));
 }
 
 /// The elements of the array `item` at `path` the mode shows: the one chosen, or every valid one.
@@ -115,11 +136,16 @@ fn trait_item(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path
         Ok(inner) => inner,
         Err(error) => {
             // A level the model cannot give breaks only its own row.
-            label::label(draw, ui, item, path, selector);
-            match sw_tree::hole_of(item, draw.model) {
-                Some(hole) => ve_theme::props::notice(ui, Tone::Warn, format!("Closed: {hole}.")),
-                None => ve_theme::props::notice(ui, Tone::Crit, format!("This trait is not in the API's model: {error}")),
-            };
+            let hole = sw_tree::hole_of(item, draw.model);
+            ui.horizontal_wrapped(|ui| {
+                label::label(draw, ui, item, path, selector);
+                if let Some(hole) = &hole {
+                    Tip::new("Closed").text(hole.to_string()).show(ui.muted_label(CLOSED));
+                }
+            });
+            if hole.is_none() {
+                ve_theme::props::notice(ui, Tone::Crit, format!("This trait is not in the API's model: {error}"));
+            }
             return;
         }
     };

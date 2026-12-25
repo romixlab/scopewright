@@ -9,7 +9,7 @@ use crate::parts::{InputParts, Parts};
 use crate::ticks::{Kept, Ticks};
 use crate::verdict::Heard;
 use crate::{empty, header, list, missing, model, wide};
-use egui::{ScrollArea, Ui};
+use egui::{Align, ScrollArea, Ui, vec2};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::InputState;
@@ -35,6 +35,11 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 
 /// How often the panel reads the free space again while something records, which no change tells.
 const DISK_EVERY: Millis<u32> = Millis::new(10_000);
+
+/// Below this height Record and Stop scroll with the list: pinned, they would leave no room for a row.
+const LOW: f32 = 160.0;
+/// The least height the message of the empty panel is centered in.
+const EMPTY_HEIGHT_MIN: f32 = 160.0;
 
 /// The button that puts a failure away.
 const DISMISS: &str = "Dismiss";
@@ -68,6 +73,8 @@ struct Failure {
     what: String,
     /// The line that tells it.
     text: String,
+    /// Whether it was not drawn yet: it scrolls into view once.
+    is_new: bool,
 }
 
 /// A command whose answer has not come.
@@ -148,11 +155,15 @@ impl RecordPanel {
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll(ui.ctx());
         self.hear(ui.ctx());
-        self.notices(ui);
         let busy = self.feed.commands_waiting() > 0;
         let stopping = self.under_way.iter().any(|command| command.is_stop);
+        let lines = self.unread();
+        let mut told = Notices { failures: &mut self.failures, lines };
         let Some(shown) = &self.shown else {
-            ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The inputs of the session"));
+            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                told.draw(ui);
+                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The inputs of the session"));
+            });
             return;
         };
         let mut drawn = Drawn {
@@ -163,12 +174,11 @@ impl RecordPanel {
             busy,
             stopping,
         };
-        missing::notices(ui, shown);
         let ask = if shown.sources.is_empty() {
-            self.way = empty::empty(ui, &shown.nothing).or(self.way);
+            self.way = nothing(ui, shown, &mut told).or(self.way);
             None
         } else {
-            inputs(ui, &mut drawn)
+            inputs(ui, &mut drawn, &mut told)
         };
         self.ticks.follow(&self.view.ticked);
         for ask in self.view.renamed.take().into_iter().chain(ask) {
@@ -191,19 +201,14 @@ impl RecordPanel {
         }
     }
 
-    /// What went wrong with the panel's own calls.
-    fn notices(&mut self, ui: &mut Ui) {
-        self.failures.retain(|failure| {
-            ve_theme::props::notice(ui, Tone::Crit, failure.text.as_str());
-            !ui.push_id(&failure.what, |ui| ui.add(ActionButton::new(DISMISS, DISMISS_TIP)).clicked()).inner
-        });
-        if let Some(error) = &self.read_error {
-            ve_theme::props::notice(ui, Tone::Crit, format!("The inputs could not be read: {error}"));
-        }
-        if let Some(why) = self.feed.trigger().refused() {
+    /// Why what the panel shows may not be how things are.
+    fn unread(&self) -> Vec<(Tone, String)> {
+        let read = self.read_error.as_ref().map(|error| (Tone::Crit, format!("The inputs could not be read: {error}")));
+        let followed = self.feed.trigger().refused().map(|why| {
             let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
-            ve_theme::props::notice(ui, Tone::Warn, text);
-        }
+            (Tone::Warn, text)
+        });
+        read.into_iter().chain(followed).collect()
     }
 
     /// Sends what the person asked; tracks and a format are shown at once and wait for an older ask of the same.
@@ -278,7 +283,7 @@ impl RecordPanel {
         if self.failures.len() == FAILURES_MAX {
             self.failures.remove(0);
         }
-        self.failures.push(Failure { what: what.to_owned(), text });
+        self.failures.push(Failure { what: what.to_owned(), text, is_new: true });
     }
 
     /// Notes that a recording of `input` alone was refused. While another program has it, that program was asked and did
@@ -293,13 +298,60 @@ impl RecordPanel {
     }
 }
 
-/// The panel with inputs: Record and Stop, which never scroll away, then the inputs, narrow or wide.
-fn inputs(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
+/// What went wrong with the panel's own calls. It scrolls with the list, so it never pushes the inputs out of reach.
+struct Notices<'a> {
+    failures: &'a mut Vec<Failure>,
+    lines: Vec<(Tone, String)>,
+}
+
+impl Notices<'_> {
+    /// Draws each failure with the button that puts it away, a new one scrolled into view, then the other lines.
+    fn draw(&mut self, ui: &mut Ui) {
+        self.failures.retain_mut(|failure| {
+            if std::mem::take(&mut failure.is_new) {
+                ui.scroll_to_cursor(Some(Align::Min));
+            }
+            ve_theme::props::notice(ui, Tone::Crit, failure.text.as_str());
+            !ui.push_id(&failure.what, |ui| ui.add(ActionButton::new(DISMISS, DISMISS_TIP)).clicked()).inner
+        });
+        for (tone, text) in &self.lines {
+            ve_theme::props::notice(ui, *tone, text.as_str());
+        }
+    }
+}
+
+/// The panel without an input: what went wrong, what the session lacks, and why there is none; where a click leads.
+fn nothing(ui: &mut Ui, shown: &Shown, told: &mut Notices<'_>) -> Option<Way> {
+    let room = ui.available_height();
+    let scrolled = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let top = ui.cursor().top();
+        told.draw(ui);
+        missing::notices(ui, shown);
+        let left = (room - (ui.cursor().top() - top)).max(EMPTY_HEIGHT_MIN);
+        ui.allocate_ui(vec2(ui.available_width(), left), |ui| empty::empty(ui, &shown.nothing)).inner
+    });
+    scrolled.inner
+}
+
+/// The panel with inputs: Record and Stop, which scroll away only in a very low panel, then the inputs, narrow or wide.
+fn inputs(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<Ask> {
+    if ui.available_height() < LOW {
+        let all = |ui: &mut Ui| header::header(ui, drawn).or(listed(ui, drawn, told));
+        return ScrollArea::vertical().auto_shrink(false).show(ui, all).inner;
+    }
     let ask = header::header(ui, drawn);
     let below = if ui.available_width() >= wide::WIDE_FROM {
-        wide::wide(ui, drawn)
+        wide::wide(ui, drawn, |ui, drawn| listed(ui, drawn, told))
     } else {
-        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| list::list(ui, drawn)).inner
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| listed(ui, drawn, told)).inner
     };
     ask.or(below)
+}
+
+/// What scrolls: what went wrong, the inputs, and at the end what the session lacks.
+fn listed(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<Ask> {
+    told.draw(ui);
+    let ask = list::list(ui, drawn);
+    missing::notices(ui, drawn.shown);
+    ask
 }

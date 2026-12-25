@@ -313,9 +313,7 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
         h.query_all_by_label_contains("Record b900c level").next().is_some()
     });
     // Its drawer comes by name alone, and no snapshot of the app has the definition.
-    crate::keep::until(&mut h, "the part it cannot open", |h| {
-        h.query_all_by_label_contains("does not know the definition of acme_api::Drawer").next().is_some()
-    });
+    crate::keep::until(&mut h, "the part it cannot open", |h| h.query_by_label("closed: not known to this app").is_some());
     crate::picture::picture(&mut h, "device_with_a_hole");
 }
 
