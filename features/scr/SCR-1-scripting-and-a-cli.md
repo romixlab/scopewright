@@ -34,6 +34,7 @@ tests:
   - crates/ui/sw_script_ui/tests/it/manages.rs
   - crates/product/scopewright/tests/it/quit_scripts.rs
   - crates/product/scopewright/tests/it/script_cli.rs
+  - crates/product/scopewright/tests/it/scripts_run.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
 ---
 
