@@ -6,8 +6,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+## [0.37.0-beta.2] - 2026-12-25
+
 ### Changed
 
+- 0.37.0-beta.1 has no packages; this beta is the first of 0.37 to install and holds all of it (PLAT-5).
 - The web build may be up to 32 MiB compressed (PLAT-6).
 
 ## [0.37.0-beta.1] - 2026-12-25
