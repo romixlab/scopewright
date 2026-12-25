@@ -2,8 +2,6 @@
 //! tracks opens a run of its own, listed on its tape by an entry of the caller; the items are those of a script
 //! ([sw_items::script::ScriptItemOwned]), so the timeline, the table and the search tell them like any other.
 
-mod values;
-
 use crate::edits::{Args, Made};
 use crate::memory::{Room, room_for};
 use crate::process::Process;
@@ -12,12 +10,11 @@ use std::sync::Arc;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
 use sw_capture::TrackShape;
 use sw_capture_api::{Appended, CaptureError, MADE_OPEN_MAX, MADE_TRACKS_MAX, MadeItemOwned, NewTrackOwned, NewTracksOwned};
-use sw_session::{AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewMade, Tape, TapeError, Tapes, Unfit};
+use sw_session::{AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewMade, Tape, TapeError, Tapes, Unfit, Unmade};
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_settings::Bytes;
 use sw_track_reads::too_many;
-use values::Unmade;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -72,7 +69,7 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
         (made.shape(), made.unit().to_owned())
     };
     // The items are read without the lock of the tapes, which checks the actor and the order again.
-    let payloads = values::payloads(items, shape, &unit).map_err(|unmade| unmade_answer(unmade, 1))?;
+    let payloads = sw_session::payloads(items, shape, &unit).map_err(|unmade| unmade_answer(unmade, 1))?;
     fits(&session, MadePayload::size(&payloads))?;
     let added = (added_by(caller.kind), locked(&session.limits).added_max);
     let held = session.change_tapes(|tapes| tapes.append_made((track, actor), added, &payloads)).map_err(answer)?;
@@ -193,7 +190,7 @@ fn answer(error: MadeError) -> CallError<CaptureError> {
 
 /// `track` as the session makes it; a refusal names it as track `nth` of the call, from 1.
 fn new_made(track: &NewTrackOwned, nth: u32) -> Reply<NewMade> {
-    values::new_made(track).map_err(|unmade| match unmade {
+    sw_session::new_made(track).map_err(|unmade| match unmade {
         Unmade::Why(why) => invalid(0, &format!("track {nth}: {why}")),
         unmade => unmade_answer(unmade, 0),
     })

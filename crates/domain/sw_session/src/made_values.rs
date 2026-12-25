@@ -1,6 +1,7 @@
 //! What a caller tells of a track to make and of its items (SCR-1), as the session makes and keeps them: units, exact
 //! periods, and values as the items of a script ([ScriptItemOwned]).
 
+use crate::made::{MadePayload, NewKind, NewMade, NewSeries};
 use core::num::NonZeroU16;
 use sw_api_types::cut_text;
 use sw_capture::TrackShape;
@@ -8,7 +9,6 @@ use sw_capture_api::{
     MADE_CHANNELS_MAX, MADE_PERIOD_MAX, MADE_PERIOD_MIN, MadeItemOwned, MadeValueOwned, NewTrackOwned, SampledOwned, TrackKind,
 };
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, UNIT_MAX, Verdict};
-use sw_session::{MadePayload, NewKind, NewMade, NewSeries};
 use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen, SerializeShrinkWrapOwned as _};
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity, same_quantity, whole_number};
 use ww_si::exact_units::{Ratio64, Unit};

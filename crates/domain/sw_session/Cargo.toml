@@ -17,6 +17,8 @@ ww_api = { workspace = true, features = ["std"] }
 # the layout of a comparison's view, kept as its project's item (PLAT-32)
 eventfull_view = { workspace = true }
 sw_capture = { workspace = true }
+# the tracks and items a caller tells, made into the session's own (SCR-1)
+sw_capture_api = { workspace = true }
 sw_describe = { workspace = true }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }
@@ -24,6 +26,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_layouts = { workspace = true }
 sw_session_api = { workspace = true }
 sw_view_api = { workspace = true, features = ["std"] }
+# the units of made tracks (SCR-1)
+ww_quantity = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
