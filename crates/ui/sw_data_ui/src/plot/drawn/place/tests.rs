@@ -114,6 +114,13 @@ fn a_band_never_loses_its_width() {
 }
 
 #[test]
+fn a_band_narrower_than_a_point_does_not_widen_by_an_edge_moved_inwards() {
+    let narrow = band(5.0, 0.001, None);
+    assert_eq!(moved(narrow, Part::High, &rising(), -1.0), Some(narrow));
+    assert_eq!(moved(narrow, Part::Low, &rising(), 1.0), Some(narrow));
+}
+
+#[test]
 fn a_height_moves_along_its_own_axis() {
     let high = band(5.0, 2.0, Some(10.0));
     assert_eq!(moved(high, Part::Height, &rising(), 20.0), Some(band(5.0, 2.0, Some(12.0))));

@@ -168,7 +168,11 @@ fn band_widened(axis: &ValueAxis, band: DrawnBand, part: Part, by: f64) -> Optio
     let edge = shifted(axis, if part == Part::Low { low } else { high }, by)?;
     let half = if part == Part::Low { band.place - edge } else { edge - band.place };
     let least = step(axis, edge);
-    Some(DrawnBand { width: rounded(2.0 * half, least).max(least), ..band })
+    // one narrower than a point does not get wider by an edge that goes inwards
+    Some(DrawnBand {
+        width: rounded(2.0 * half, least).max(least.min(band.width)),
+        ..band
+    })
 }
 
 /// `item` with its `part` moved by `by` points: to the right, or up for a height. `None` where the axis has no place
