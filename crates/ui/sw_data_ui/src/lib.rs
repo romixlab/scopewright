@@ -31,7 +31,7 @@ pub use map::MapView;
 pub use open::{DraggedColumn, FileSource, OpenFile, OpenGrid, OpenTable};
 pub use page::{DATA_INFO, DATA_TITLE, DataPanel, DataWidget, is_data};
 pub use picked::{PICKED_TABLES_MAX, Picked};
-pub use plot::{Overlay, PlotView};
+pub use plot::{Overlay, PlotView, plot_from_kept, plot_to_keep};
 pub use reading::{Reader, Reading};
 pub use sw_panels::Api;
 pub use table::{RowsView, TableTile};
