@@ -181,7 +181,7 @@ fn all_settings_opens_one_start_page_with_the_folder_of_the_panel() {
 
 /// An agent of the project `bench` that ran in the bench's own window and ended, once the panels of both windows offer it.
 /// The bench's window lies over the main one, card and all, so the pointer reaches the cards of the bench's window alone.
-fn ended_in_the_benchs_window(root: &Path) -> (TestSession, App, SessionId) {
+fn ended_in_the_bench_window(root: &Path) -> (TestSession, App, SessionId) {
     let (session, mut h, bench) = bench_in_its_window(root);
     keep(&session, &programs(root), root);
     open(&mut h, 0);
@@ -205,7 +205,7 @@ fn seated(session: &TestSession) -> Vec<SessionId> {
 #[test]
 fn a_projects_own_window_starts_its_agents_in_its_project() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let (session, mut h, bench) = ended_in_the_benchs_window(root.path());
+    let (session, mut h, bench) = ended_in_the_bench_window(root.path());
     press(&mut h, LAST, 1);
     until(&mut h, "it goes on there", |_| seated(&session) == [bench]);
     until(&mut h, "with its conversation", |h| screens(h).contains("--resume"));
@@ -215,7 +215,7 @@ fn a_projects_own_window_starts_its_agents_in_its_project() {
 #[test]
 fn the_main_windows_panel_goes_on_in_the_tile_of_another_window() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let (session, mut h, bench) = ended_in_the_benchs_window(root.path());
+    let (session, mut h, bench) = ended_in_the_bench_window(root.path());
     h.query_all_by_label(LAST).next().expect("the main window's card").click_accesskit();
     until(&mut h, "it runs again", |_| !seated(&session).is_empty());
     assert_eq!(seated(&session), [bench], "for the project of its tile");
