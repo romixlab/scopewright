@@ -454,6 +454,36 @@ fn choices_the_reader_cannot_hold_are_refused_in_words() {
 }
 
 #[test]
+fn a_preview_refuses_the_columns_an_import_refuses() {
+    let text = "x (V),y (V)\n1,2\n3,4\n";
+    let error_of_x = |change: fn(&mut CsvChoicesOwned)| {
+        let mut choices = guessed(text);
+        choices.columns[1].role = sw_data_api::ColumnRoleOwned::ErrorOf(choices.columns[0].name.clone());
+        change(&mut choices);
+        choices
+    };
+    let good = error_of_x(|_| {});
+    serving().preview(text.as_bytes(), true, Some(good.clone())).expect("an error of numbers in their unit");
+    take(&serving(), text, good).expect("a table");
+    let of_text = error_of_x(|choices| choices.columns[0].kind = CsvKind::Text);
+    let other_unit = error_of_x(|choices| choices.columns[1].unit = MaxLen::new("A".to_owned()).unwrap());
+    for choices in [of_text, other_unit] {
+        let shown = serving().preview(text.as_bytes(), true, Some(choices.clone())).expect_err("no preview");
+        let refused = take(&serving(), text, choices).expect_err("no table");
+        assert!(matches!(shown, ImportError::Columns(_)), "{shown:?}");
+        assert_eq!(shown.to_string(), refused.to_string());
+    }
+}
+
+#[test]
+fn a_guess_looks_at_the_first_65536_lines() {
+    let text = "1,2\n".repeat((1 << 16) + 9);
+    let preview = serving().preview(text.as_bytes(), true, None).expect("a table");
+    let separator = preview.guesses.iter().find(|guess| guess.of == GuessOf::Separator).expect("a reason");
+    assert!(separator.why.contains("65536 lines"), "{}", separator.why.as_str());
+}
+
+#[test]
 fn a_text_that_cannot_be_read_says_why_across_the_process() {
     let empty = serving().preview(b"\n\n", true, None).expect_err("nothing in it");
     assert!(matches!(empty, ImportError::Csv(CsvError::Empty)), "{empty:?}");

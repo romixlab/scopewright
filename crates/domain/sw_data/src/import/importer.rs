@@ -112,8 +112,8 @@ impl Importer {
         }
     }
 
-    /// How a text reads as a table: `bytes` are its first, at most [SAMPLE_BYTES_MAX] of them are looked at.
-    /// `is_whole` says that there are no more.
+    /// How a text reads as a table: `bytes` are its first, at most [SAMPLE_BYTES_MAX] of them and 65,536
+    /// line ends are looked at. `is_whole` says that there are no more.
     ///
     /// Without `choices` they are guessed, each with its reason. Choices without columns have these guessed under the
     /// rest, with reasons for the columns alone. Lines count from 0.
@@ -122,8 +122,12 @@ impl Importer {
     ///
     /// # Errors
     ///
-    /// [ImportError::Csv] for a text or choices that do not read, else what went wrong with the process.
+    /// [ImportError::Csv] for a text or choices that do not read, [ImportError::Columns] for corrected columns that make
+    /// no table, which [Self::start] would refuse too, else what went wrong with the process.
     pub fn preview(&self, bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, ImportError> {
+        if let Some(choices) = choices.as_ref().filter(|choices| !choices.columns.is_empty()) {
+            columns_of(&choices_in(choices)?).map_err(ImportError::Columns)?;
+        }
         let looked_at = bytes.get(..SAMPLE_BYTES_MAX).unwrap_or(bytes);
         let mut talk = self.talk()?;
         talk.ask(RequestOwned::Preview {
