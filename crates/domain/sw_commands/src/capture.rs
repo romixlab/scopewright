@@ -149,7 +149,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn wait_item(&self, cx: &CallContext, wait: WaitSpecOwned) -> Reply<WaitedOwned> {
-        crate::wait::item(self.process, cx, &wait).await
+        crate::wait::wait_item(self.process.session(cx), &wait).await
     }
 
     async fn questions(&self, _cx: &CallContext) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {

@@ -4,8 +4,6 @@
 //! It holds no session while it sleeps, so a project closes under it. An item may be written out of order, at a time
 //! the wait has looked at: a look counts the items there and reads them again once there are more.
 
-use crate::process::Process;
-use crate::state::Session;
 use core::future::poll_fn;
 use core::ops::Range;
 use futures_lite::future::or;
@@ -13,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_capture::Tick;
-use sw_capture::eventfull_store::{StoreError, Subscription};
+use sw_capture::eventfull_store::{Store, StoreError, Subscription};
 use sw_capture_api::{
     CaptureError, Detail, FieldOp, ItemFilterOwned, ItemViewOwned, SCAN_MAX, TrackKind, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned,
 };
@@ -21,8 +19,7 @@ use sw_reader::PlacedItem;
 use sw_session_host::Clock;
 use sw_session_host::calls::invalid;
 use sw_session_host::host::blocking;
-use sw_track_reads::{Opened, find, item_passes, tick, time, too_many, unread};
-use wire_weaver::CallContext;
+use sw_track_reads::{Opened, Reply, TrackHost, find, item_passes, tick, time, too_many, unread};
 use wire_weaver::call::{CallError, Error};
 use ww_si::units::Item;
 use ww_si::{Count, Millis, Nanos};
@@ -33,20 +30,25 @@ const LOOK_EVERY: Millis<u32> = Millis::new(10);
 /// The waits of the app.
 static WAITS: Waits = Waits(AtomicUsize::new(0));
 
-/// What these commands answer.
-type Reply<T> = Result<T, CallError<CaptureError>>;
-
-/// Waits for the item `wait` asks for.
-pub(crate) async fn item(process: &Arc<Process>, cx: &CallContext, wait: &WaitSpecOwned) -> Reply<WaitedOwned> {
-    let asked = process.clock.now();
+/// Waits for the item of `session` that `wait` asks for.
+///
+/// # Errors
+///
+/// [CaptureError] for a track the session does not have, or too many waits; a common error for a wait that names no track,
+/// is too long or compares as a later version does, and once the session closed.
+pub async fn wait_item(session: Arc<impl TrackHost + 'static>, wait: &WaitSpecOwned) -> Reply<WaitedOwned> {
+    let clock = Arc::clone(session.clock());
+    let asked = clock.now();
     check(wait)?;
     let _place = WAITS.enter()?;
     let mut waiting = Waiting {
-        session: Arc::downgrade(&process.session(cx)),
-        clock: process.clock.clone(),
+        session: Arc::downgrade(&session),
+        clock,
         news: None,
         deadline: later(asked, wait.at_most),
     };
+    // a project closes under a wait
+    drop(session);
     let mut search = Some(Search::new(wait, wait.after.unwrap_or(asked)));
     loop {
         let looked = waiting.clock.now();
@@ -111,34 +113,35 @@ impl Drop for Place<'_> {
 }
 
 /// One wait, between its looks.
-struct Waiting {
-    session: Weak<Session>,
+struct Waiting<S> {
+    session: Weak<S>,
     clock: Arc<dyn Clock>,
     /// Tells that the store changed, and which of the session's stores it is of.
-    news: Option<(u64, Subscription)>,
+    news: Option<(Weak<Store>, Subscription)>,
     deadline: SessionTime,
 }
 
-impl Waiting {
+impl<S: TrackHost + 'static> Waiting<S> {
     /// Runs `search` once, off the caller's thread, and gives it back with what it saw.
     async fn look(&mut self, search: Option<Search>) -> Reply<(Search, Seen)> {
         let session = self.session.upgrade().ok_or_else(|| Error::unavailable("the session closed".to_owned()))?;
         let mut search = search.ok_or_else(|| Error::internal("a look without its search".to_owned()))?;
         self.follow(&session);
-        let tasks = session.tasks.clone();
+        let tasks = Arc::clone(session.tasks());
         let (clock, deadline) = (self.clock.clone(), self.deadline);
         let looked = blocking(tasks.as_ref(), "wait for an item", move || {
-            let seen = search.look(&session, &|| clock.now() >= deadline)?;
+            let seen = search.look(&*session, &|| clock.now() >= deadline)?;
             Ok::<_, CallError<CaptureError>>((search, seen))
         });
         looked.await?
     }
 
     /// Follows the store `session` has now, and drops what it told before: from here on a change is news.
-    fn follow(&mut self, session: &Session) {
-        let store = session.stores.load(Ordering::Acquire);
-        if self.news.as_ref().is_none_or(|(of, _)| *of != store) {
-            self.news = Some((store, session.tapes().captures().store().subscribe()));
+    fn follow(&mut self, session: &S) {
+        let store = Arc::clone(session.tapes().captures().store());
+        let of_now = Arc::downgrade(&store);
+        if self.news.as_ref().is_none_or(|(of, _)| !of.ptr_eq(&of_now)) {
+            self.news = Some((of_now, store.subscribe()));
         }
         if let Some((_, news)) = &mut self.news {
             news.take();
@@ -302,7 +305,7 @@ impl Search {
 
     /// Looks at what each track holds now, until `is_over`. Of two items that start at once, the one of the track named
     /// first counts.
-    fn look(&mut self, session: &Session, is_over: &dyn Fn() -> bool) -> Reply<Seen> {
+    fn look(&mut self, session: &impl TrackHost, is_over: &dyn Fn() -> bool) -> Reply<Seen> {
         let mut first: Option<(Tick, Box<ItemViewOwned>)> = None;
         // the items of a track from here on are not looked at, so none there is the first for sure
         let mut part: Option<Tick> = None;
@@ -336,7 +339,7 @@ impl Search {
 }
 
 /// Whether the recording of `run` ended. Its writer stays open after that until the project is saved, but takes no item.
-fn has_ended(session: &Session, run: RunId) -> bool {
+fn has_ended(session: &impl TrackHost, run: RunId) -> bool {
     session.tapes().run(run).is_some_and(|(_, run)| run.end().is_some())
 }
 
