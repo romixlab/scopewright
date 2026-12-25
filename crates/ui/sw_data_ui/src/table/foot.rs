@@ -2,7 +2,7 @@
 
 use super::columns::Heads;
 use super::form::whole_shown;
-use super::{RowsView, pick};
+use super::RowsView;
 use crate::picked::Picked;
 use egui::{Popup, PopupCloseBehavior, ScrollArea, Ui};
 use eventfull_dataset::{Cell, RowCount, TableState};
@@ -58,7 +58,7 @@ impl RowsView {
 
     /// How many rows are picked, and what can be done with them.
     fn picks(&mut self, ui: &mut Ui, picked: &Picked) {
-        let rows = pick::count(picked);
+        let rows = self.picked_rows;
         let is_none = rows == RowCount::new(0);
         if !is_none {
             ui.label(format!("{} picked", rows_words(rows)));

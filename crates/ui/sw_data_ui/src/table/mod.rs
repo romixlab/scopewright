@@ -60,6 +60,9 @@ pub struct RowsView {
     heads: Heads,
     scroll: Scroll,
     hand: Hand,
+    /// What was picked at the end of the last frame, and how many rows that is.
+    picked: Picked,
+    picked_rows: RowCount,
     view: TableView,
     /// The rows the table widget was given last, and how often they changed.
     given: Range<RowIndex>,
@@ -78,6 +81,8 @@ impl RowsView {
             heads: Heads::new(table.source.columns()),
             scroll: Scroll::default(),
             hand: Hand::default(),
+            picked: Picked::default(),
+            picked_rows: RowCount::new(0),
             view: TableView::new(TableViewOptions {
                 tool_column: false,
                 read_only: true,
@@ -102,14 +107,21 @@ impl RowsView {
         if state == TableState::Growing {
             ui.ctx().request_repaint_after(GROWTH_LOOK.into());
         }
-        let before = Picked::of(ui.ctx(), &self.table.at);
-        let mut picked = before.clone();
+        let mut picked = Picked::of(ui.ctx(), &self.table.at);
+        if self.note(&picked) {
+            // Picked in the plot or another tile: the next click and key go on from there.
+            self.hand = Hand::default();
+        }
 
         let room = ui.available_rect_before_wrap();
         // A tile inside a scroll area has endless room.
         let bottom = room.bottom().min(room.top() + ui.ctx().content_rect().height());
         let middle = (bottom - self.foot_points).max(room.top());
         self.rows(ui, Rect::from_min_max(room.min, pos2(room.right(), middle)), (count, state), &mut picked);
+        if picked != self.picked {
+            self.note(&picked);
+            picked.clone().give(ui.ctx(), &self.table.at);
+        }
 
         let foot = Rect::from_min_max(pos2(room.left(), middle), pos2(room.right(), bottom.max(middle)));
         let layout = Layout::top_down(Align::Min);
@@ -121,9 +133,19 @@ impl RowsView {
             self.foot_points = foot.inner;
             ui.ctx().request_repaint();
         }
-        if picked != before {
-            picked.give(ui.ctx(), &self.table.at);
+    }
+
+    /// Notes what is picked now. Answers whether the rows are others than before; they are counted only then.
+    fn note(&mut self, picked: &Picked) -> bool {
+        if *picked == self.picked {
+            return false;
         }
+        let is_other = picked.rows() != self.picked.rows();
+        if is_other {
+            self.picked_rows = pick::count(picked);
+        }
+        self.picked = picked.clone();
+        is_other
     }
 
     /// The heads, the rows in view and the scroll bar in `area`.

@@ -113,15 +113,23 @@ impl Scroll {
         response.widget_info(|| WidgetInfo::slider(true, top, BAR));
         let grab_id = id.with("grab");
         if let Some(pointer) = response.interact_pointer_pos() {
-            if response.drag_started() || response.clicked() {
+            // Where the thumb is held, and where the pointer was when it last moved the rows.
+            let held = ui.data(|data| data.get_temp::<(f32, f32)>(grab_id));
+            let held = held.filter(|_| !ui.input(|i| i.pointer.any_pressed()));
+            let (grab, was) = held.map(|(grab, was)| (grab, Some(was))).unwrap_or_else(|| {
                 let now = thumb(self.top);
-                let is_on_thumb = now.y_range().contains(pointer.y);
-                let grab = if is_on_thumb { pointer.y - now.top() } else { thumb_points / 2.0 };
-                ui.data_mut(|data| data.insert_temp(grab_id, grab));
+                if now.y_range().contains(pointer.y) {
+                    (pointer.y - now.top(), Some(pointer.y))
+                } else {
+                    (thumb_points / 2.0, None)
+                }
+            });
+            ui.data_mut(|data| data.insert_temp(grab_id, (grab, pointer.y)));
+            // A point is thousands of rows of a long table, so a pointer that rests moves none.
+            if was.is_none_or(|was| (pointer.y - was).abs() > 0.0) {
+                let share = f64::from(pointer.y - grab - track.top()) / travel;
+                self.go(RowIndex::new((share.clamp(0.0, 1.0) * last as f64).round() as u64));
             }
-            let grab = ui.data(|data| data.get_temp::<f32>(grab_id)).unwrap_or(thumb_points / 2.0);
-            let share = f64::from(pointer.y - grab - track.top()) / travel;
-            self.go(RowIndex::new((share.clamp(0.0, 1.0) * last as f64).round() as u64));
         }
         let radius = CornerRadius::same((style.bar_width / 2.0) as u8);
         ui.painter().rect_filled(track, radius, ui.visuals().extreme_bg_color);

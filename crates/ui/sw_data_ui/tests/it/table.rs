@@ -96,6 +96,13 @@ fn picked(h: &Harness<'_, impl Sized>, name: &str) -> Vec<Range<u64>> {
     picked.rows().iter().map(|stretch| stretch.start.get()..stretch.end.get()).collect()
 }
 
+/// Has the rows scroll to what is picked.
+fn go(h: &mut Harness<'_, impl Sized>) {
+    h.run_steps(2);
+    h.get_by_label("Go to the picked rows").click();
+    h.run_steps(6);
+}
+
 /// Picks rows as the plot does.
 fn pick(h: &Harness<'_, impl Sized>, name: &str, rows: Range<u64>) {
     let mut picked = Picked::default();
@@ -194,6 +201,40 @@ fn the_wheel_and_the_bar_move_the_rows() {
 }
 
 #[test]
+fn a_press_on_the_thumb_moves_no_row_before_it_is_dragged() {
+    let mut h = long_rows(&Long::new(1_000_000, false));
+    pick(&h, "long", 500_000..500_001);
+    h.run_steps(2);
+    h.get_by_label("Go to the picked rows").click();
+    h.run_steps(4);
+    let place = h.get_by_label("row 500000, picked").rect();
+    // Beside the middle of the thumb, which is in the middle of the bar.
+    let press = h.get_by_label("Scroll the rows").rect().center() + vec2(0.0, 3.0);
+    h.hover_at(press);
+    h.drag_at(press);
+    h.run_steps(3);
+    assert_eq!(h.get_by_label("row 500000, picked").rect(), place, "pressed");
+    h.hover_at(press + vec2(0.0, 20.0));
+    h.run_steps(3);
+    assert!(h.query_by_label("row 500000, picked").is_none(), "dragged");
+    h.drop_at(press + vec2(0.0, 20.0));
+    h.run_steps(2);
+}
+
+#[test]
+fn a_page_that_reads_well_later_no_longer_says_that_it_failed() {
+    let long = Long::new(100, true);
+    long.is_broken.store(true, Ordering::SeqCst);
+    let mut h = long_rows(&long);
+    h.get_by_label_contains("Rows 0 to 99 can't be read");
+    long.is_broken.store(false, Ordering::SeqCst);
+    long.rows.store(110, Ordering::SeqCst);
+    h.run_steps(8);
+    assert_eq!(h.query_all_by_label("········").count(), 0, "the rows are there");
+    assert!(h.query_by_label_contains("can't be read").is_none());
+}
+
+#[test]
 fn rows_that_cannot_be_read_keep_their_place_and_say_why() {
     let long = Long::new(1_000, false);
     long.is_broken.store(true, Ordering::SeqCst);
@@ -258,6 +299,40 @@ fn rows_picked_in_the_plot_show_here_and_are_found() {
         h.get_by_label(&format!("row {row}, picked"));
     }
     h.get_by_label("row 700003");
+}
+
+#[test]
+fn picking_goes_on_from_what_the_plot_picked_last() {
+    let mut h = rows_of(sweep());
+    h.get_by_label("row 2").click();
+    h.run_steps(2);
+    pick(&h, "sweep", 5..7);
+    h.run_steps(2);
+    h.key_press(Key::ArrowDown);
+    h.run_steps(2);
+    assert_eq!(picked(&h, "sweep"), [5..7], "the arrow scrolls and drops nothing");
+    h.key_press(Key::Home);
+    h.run_steps(2);
+    h.get_by_label("row 9").click_modifiers(Modifiers::SHIFT);
+    h.run_steps(2);
+    assert_eq!(picked(&h, "sweep"), [5..10], "not from row 2");
+}
+
+#[test]
+fn the_first_of_new_picks_is_gone_to_first() {
+    let mut h = long_rows(&Long::new(1_000_000, false));
+    pick(&h, "long", 700_000..700_003);
+    go(&mut h);
+    h.get_by_label("row 700000, picked");
+    let mut both = Picked::default();
+    for rows in [300_000..300_002, 800_000..800_001] {
+        both.add_rows(RowIndex::new(rows.start)..RowIndex::new(rows.end));
+    }
+    both.give(&h.ctx, &at("data/long"));
+    go(&mut h);
+    h.get_by_label("row 300000, picked");
+    go(&mut h);
+    h.get_by_label("row 800000, picked");
 }
 
 #[test]
