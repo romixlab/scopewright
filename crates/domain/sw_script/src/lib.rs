@@ -34,6 +34,7 @@ pub mod output;
 pub mod run;
 pub mod run_host;
 mod since;
+pub mod stays;
 pub mod stopping;
 pub mod store;
 pub mod table;

@@ -178,10 +178,10 @@ fn named(api: &ApiBundleOwned, ids: &[u32]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{STAYS, check};
-    use crate::api;
+    use crate::Table;
+    use crate::fake::api;
     use std::sync::Arc;
     use sw_api_types::Effects;
-    use sw_script::Table;
     use ww_self::ApiBundleOwned;
 
     /// Every command of `api`, with the ids that lead to it.
