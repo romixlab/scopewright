@@ -6,11 +6,10 @@ summary: Every dongle as a tile by the computer it sits on, with cut, cycle and 
 code:
   - crates/ui/sw_portwright_ui/src/farm.rs
   - crates/ui/sw_portwright_ui/src/farm/
-  - crates/domain/sw_portwright/src/farm.rs
-  - crates/domain/sw_portwright/src/farm/
+  - crates/domain/sw_portwright_farm/src
 tests:
   - crates/ui/sw_portwright_ui/tests/it/farm/
-  - crates/domain/sw_portwright/src/farm/tests.rs
+  - crates/domain/sw_portwright_farm/src/tests.rs
 related: [DEV-4, DEV-34, PWR-1, PWR-2]
 ---
 

@@ -74,6 +74,12 @@
         "$ref": "#/$defs/ProjectScript"
       }
     },
+    "sw_items::export::ExportGroups": {
+      "description": "How a project's data is exported: a user item of the project.",
+      "value": {
+        "$ref": "#/$defs/ExportGroups"
+      }
+    },
     "sw_items::export::ExportSettings": {
       "description": "How a project's data is exported, each setting going before the program's own. A user item of the project without anchors, one per project.",
       "value": {
@@ -2813,6 +2819,22 @@
       "description": "Decimals of a number that is not whole. Since w1.16.",
       "title": "ExportDigits"
     },
+    "ExportGroups": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "A JSON object by the id of a settings group, each an object of the fields set: `{\"eventfull.values\": {\"decimals\": 3}}`. A field left out is the program's; a group of a module this version does not have is kept."
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false,
+      "description": "How a project's data is exported. Since w1.17.",
+      "title": "ExportGroups"
+    },
     "ExportSettings": {
       "type": "object",
       "properties": {
@@ -2904,7 +2926,7 @@
         "provenance"
       ],
       "additionalProperties": false,
-      "description": "How a project's data is exported; null: as the program's settings say. Since w1.16.",
+      "description": "How 0.36 kept what a project's exports are like; nothing writes or reads it any more. Since w1.16.",
       "title": "ExportSettings"
     },
     "AreaNote": {

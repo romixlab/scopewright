@@ -1,6 +1,6 @@
 //! Calls, reads, writes and watches, each sent to the fake device through the session's gate.
 
-use crate::{Bench, METER, NUMBERS, click, type_in};
+use crate::{Bench, METER, NUMBERS, click, disabled, type_in};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_fake_device::{Mode, Supply, TICKS, sample_time};
 
@@ -13,6 +13,16 @@ fn a_call_sends_its_arguments_and_shows_the_answer() {
     click(&mut h, "Call set_mode");
     assert_eq!(bench.device.mode(), Mode::Power);
     h.get_by_label("Ok(Mode::Power)");
+}
+
+#[test]
+fn a_struct_is_written_as_rust() {
+    let bench = Bench::new(true);
+    let h = bench.view();
+    for part in ["CanConfig { ", "termination: ", "listen_only: ", " }"] {
+        assert!(h.query_all_by_label(part).next().is_some(), "a literal has {part:?}");
+    }
+    assert!(h.query_all_by_label("Listen only:").next().is_none(), "words are for a form");
 }
 
 #[test]
@@ -46,6 +56,20 @@ fn a_value_that_does_not_parse_keeps_its_text_and_is_refused() {
     click(&mut h, "Write bank[0].threshold");
     assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
     assert!(h.query_by_label("written").is_none());
+}
+
+#[test]
+fn a_value_goes_back_to_the_default_of_its_type() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    let reset = "Reset Value of bank[0].threshold";
+    assert!(disabled(&h, reset), "a new value is the default");
+    type_in(&mut h, "Value of bank[0].threshold", "700");
+    assert!(!disabled(&h, reset), "it was changed");
+    click(&mut h, reset);
+    click(&mut h, "Write bank[0].threshold");
+    h.get_by_label("written");
+    assert_eq!(bench.device.bank_threshold(0), Some(0));
 }
 
 /// How many items of the stream `named` the view counts.

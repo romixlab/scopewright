@@ -11,8 +11,6 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-# the Spectrum view's plot (TL-291)
-egui_plot = { workspace = true }
 eventfull_gpu = { workspace = true }
 eventfull_table = { workspace = true }
 eventfull_time = { workspace = true }
@@ -29,8 +27,6 @@ sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
 sw_jobs = { workspace = true }
-# the window that exports a spectrum (FILE-15)
-sw_export_ui = { workspace = true }
 # the agents a stretch or a lane is handed to (AI-29)
 sw_agent = { workspace = true }
 sw_commands = { workspace = true }
@@ -57,13 +53,17 @@ ww_api = { workspace = true, features = ["std"] }
 # the app's API snapshots, passed to the demo loop's CAN scene (PLAT-61)
 ww_snapshots = { workspace = true }
 
-# sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
 # the clock and the background work the commands run on
 sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the Spectrum view's plot (TL-291)
+egui_plot = { workspace = true }
+# sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
 eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }
+# the window that exports a spectrum (FILE-15)
+sw_export_ui = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }

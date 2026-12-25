@@ -5,14 +5,17 @@ use super::{Reply, SessionArea};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::TrackId;
-use sw_export::{ExportError, Format, OpenError, Options, Origin, TextError};
-use sw_items::export::ExportSettings;
+use std::sync::atomic::{AtomicBool, Ordering};
+use sw_api_types::{ActorKind, TrackId};
+use sw_export::api::ExportErrorOwned;
+use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
+use sw_export_programs::Blame;
 use sw_session_api::{
-    ChangeKind, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_OFFERS_MAX, EXPORT_TEXT_MAX, ExportDefaults, ExportFormatOwned,
-    ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportWhatOwned, FilePathOwned, JobId, SessionError,
+    ChangeKind, EXPORT_FILES_MAX, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_GROUP_ID_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX,
+    EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
+    ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, SessionError,
 };
-use sw_session_host::calls::tape_error;
+use sw_session_host::calls::{connection, tape_error};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -20,8 +23,9 @@ use ww_api::prelude::MaxLen;
 
 /// The name of an export's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-export";
-/// The format the project's settings are checked against: it uses every one of them.
-const CHECKED: &str = "csv";
+
+/// The settings a call gives: a JSON object by group.
+type Settings = MaxLen<String, EXPORT_SETTINGS_MAX>;
 
 /// The `exports` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct ExportsLevel<'a> {
@@ -34,40 +38,73 @@ impl<'a> ExportsLevel<'a> {
         Self { area: SessionArea::new(process) }
     }
 
-    /// The format called `id`, and how it writes with `settings` over those of `session`'s project and the program.
-    fn how(&self, session: &Session, id: &str, settings: ExportSettings) -> Reply<(Format, Options)> {
-        let format = sw_export::format(id).ok_or_else(|| refused(ExportRefused::UnknownFormat))?;
-        let project = session.tapes().export_settings();
-        let under = sw_export::known(project).over(self.program());
-        let options = sw_export::options(sw_export::known(settings).over(under), &format).map_err(refused)?;
-        Ok((format, options))
+    /// The export modules in use now.
+    fn in_use(&self) -> Modules {
+        self.area.process.export_modules.modules()
     }
 
-    /// The program's settings.
-    fn program(&self) -> ExportSettings {
-        sw_export::program(&locked(&self.area.process.exports))
+    /// What `choose` makes of `settings` over those of `session`'s project and the program.
+    fn how(&self, session: &Session, settings: &str, choose: impl Fn(&Layers<'_>) -> Result<Chosen, ExportRefused>) -> Reply<Chosen> {
+        let project = session.tapes().export_settings();
+        let program = locked(&self.area.process.exports).clone();
+        let layers = Layers { program: Some(&program), project: &project, export: settings };
+        choose(&layers).map_err(refused)
+    }
+
+    /// The format commands call `id`, with `settings` over those of `session`'s project and the program.
+    fn format(&self, session: &Session, id: &str, settings: &str) -> Reply<Chosen> {
+        self.how(session, settings, |layers| self.in_use().choose(id, layers))
+    }
+
+    /// Who the caller of `cx` starts a program as. One that is not known is no person.
+    fn started_by(&self, cx: &CallContext) -> StartedBy {
+        let me = self.area.process.actors.me(connection(cx));
+        if me.is_ok_and(|me| me.kind == ActorKind::Person) {
+            StartedBy::Person
+        } else {
+            StartedBy::Other
+        }
     }
 }
 
 impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     async fn formats(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<ExportFormatOwned>, EXPORT_FORMATS_MAX>> {
-        Ok(MaxLen::new(sw_export::formats()).expect("sw_export holds at most EXPORT_FORMATS_MAX"))
+        Ok(self.in_use().formats())
+    }
+
+    async fn modules(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let modules = Arc::clone(&self.area.process.export_modules);
+            // looked for again, as a program may have come or changed since; while another look runs its last answer holds
+            if sw_session_host::host::blocking(&*self.area.process.tasks, TASK, move || modules.look()).await? {
+                self.area.process.note(ChangeKind::Sessions);
+            }
+        }
+        Ok(match self.started_by(cx) {
+            StartedBy::Person => self.in_use().list(),
+            StartedBy::Other => self.in_use().list_for_others(),
+        })
+    }
+
+    async fn group_model(&self, _cx: &CallContext, group: MaxLen<String, EXPORT_GROUP_ID_MAX>) -> Reply<MaxLen<Vec<u8>, EXPORT_MODEL_MAX>> {
+        self.in_use().group_model(&group).map_err(refused)
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>> {
-        let store = self.area.session(cx).tapes().captures().store().clone();
-        Ok(MaxLen::new(sw_export::offers(&store, track)).expect("a kind in each format is at most EXPORT_OFFERS_MAX"))
+        let captures = self.area.session(cx).tapes().captures().clone();
+        Ok(sw_export::offers(&self.in_use(), &captures, track))
     }
 
-    async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaults> {
+    async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaultsOwned> {
         let project = self.area.session(cx).tapes().export_settings();
-        Ok(ExportDefaults { program: self.program(), project })
+        let program = locked(&self.area.process.exports).clone();
+        sw_export::defaults(&self.in_use(), &program, project).map_err(refused)
     }
 
-    async fn set_project_settings(&self, cx: &CallContext, settings: ExportSettings) -> Reply<()> {
+    async fn set_project_settings(&self, cx: &CallContext, settings: Settings) -> Reply<()> {
         let session = self.area.session(cx);
-        let format = sw_export::format(CHECKED).ok_or_else(|| Error::internal("the CSV writer is gone"))?;
-        sw_export::options(sw_export::known(settings).over(self.program()), &format).map_err(refused)?;
+        let settings = sw_export::checked(&self.in_use(), settings).map_err(refused)?;
         session.change_tapes(|tapes| tapes.set_export_settings(settings)).map_err(tape_error)?;
         // the project has something new to save
         self.area.process.note(ChangeKind::Sessions);
@@ -79,32 +116,69 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         cx: &CallContext,
         what: ExportWhatOwned,
         format: MaxLen<String, EXPORT_FORMAT_ID_MAX>,
-        settings: ExportSettings,
+        settings: Settings,
     ) -> Reply<ExportPreviewOwned> {
         let session = self.area.session(cx);
-        let (format, options) = self.how(&session, &format, settings)?;
+        let mut format = self.format(&session, &format, &settings)?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
+        let describers = Arc::clone(&session.describers);
+        let (waits, by) = (Waits::new(), self.started_by(cx));
+        let stopping = waits.stopping();
         let work = move || {
-            let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::preview(&mut *source, &format, &options).map_err(not_written)
+            let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
+            let blame = started(&mut format, by, stopping)?;
+            sw_export::preview(opened, &format).map_err(|error| not_written(&blame, error))
+        };
+        let shown = sw_session_host::host::blocking(&*session.tasks, TASK, work).await;
+        drop(waits);
+        shown?
+    }
+
+    async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: Settings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
+        let session = self.area.session(cx);
+        let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
+        let captures = session.tapes().captures().clone();
+        let origin = origin(&session, &what);
+        let describers = Arc::clone(&session.describers);
+        let work = move || {
+            let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
+            sw_export::text(opened, &format).map_err(|error| not_written(&Blame::of(&format), error))
         };
         sw_session_host::host::blocking(&*session.tasks, TASK, work).await?
     }
 
-    async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: ExportSettings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
-        let session = self.area.session(cx);
-        let (_, options) = self.how(&session, sw_export::TEXT_FORMAT, settings)?;
-        let captures = session.tapes().captures().clone();
-        let origin = origin(&session, &what);
-        let work = move || {
-            let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::text(&mut *source, &options).map_err(|error| match error {
-                TextError::TooLong(why) => refused(why),
-                TextError::Export(error) => not_written(error),
-            })
-        };
-        sw_session_host::host::blocking(&*session.tasks, TASK, work).await?
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser writes no files by path"))]
+    async fn targets(
+        &self,
+        cx: &CallContext,
+        what: ExportWhatOwned,
+        format: MaxLen<String, EXPORT_FORMAT_ID_MAX>,
+        settings: Settings,
+        path: FilePathOwned,
+    ) -> Reply<MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let session = self.area.session(cx);
+            let mut format = self.format(&session, &format, &settings)?;
+            let path = job::file(self.area.process, cx, job::PATH, (&path.0, format.extension()))?;
+            let captures = session.tapes().captures().clone();
+            let origin = origin(&session, &what);
+            let describers = Arc::clone(&session.describers);
+            let (waits, by) = (Waits::new(), self.started_by(cx));
+            let stopping = waits.stopping();
+            let work = move || {
+                let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
+                let blame = started(&mut format, by, stopping)?;
+                let ready = sw_export::ready(opened, format, &path).map_err(|error| not_written(&blame, error))?;
+                job::listed(ready.targets())
+            };
+            let listed = sw_session_host::host::blocking(&*session.tasks, TASK, work).await;
+            drop(waits);
+            listed?
+        }
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser writes no files by path"))]
@@ -113,31 +187,69 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         cx: &CallContext,
         what: ExportWhatOwned,
         format: MaxLen<String, EXPORT_FORMAT_ID_MAX>,
-        settings: ExportSettings,
+        settings: Settings,
         path: FilePathOwned,
-        replace: bool,
+        files: MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>,
     ) -> Reply<JobId> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.area.session(cx);
-            let (format, options) = self.how(&session, &format, settings)?;
+            let format = self.format(&session, &format, &settings)?;
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
-            let path = job::file(self.area.process, cx, (&path.0, format.extension()), replace)?;
+            let named: Vec<&str> = files.iter().map(|target| target.path.0.as_str()).collect();
+            let to = job::files(self.area.process, cx, (&path.0, &named), format.extension())?;
+            if !crate::reaching::allowed(self.area.process, cx, &to.instructions) {
+                return Err(Error::denied(job::NOT_ALLOWED.to_owned()).into());
+            }
+            let path = to.path;
+            let agreed = job::Agreed::new(to.others.into_iter().zip(files.iter().map(|target| target.exists)).collect());
+            agreed.free(&path)?;
             let origin = origin(&session, &what);
-            job::start(&session, self.area.me(cx)?, job::Plan { what, format, options, path, replace, origin })
+            let by = self.started_by(cx);
+            job::start(&session, self.area.me(cx)?, job::Plan { what, format, by, path, agreed, origin })
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 }
 
+/// The files that the call `start` of the caller of `cx` with the JSON text `args` writes and that agents follow as
+/// instructions; none for a person, nor for a call that `start` refuses.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, args: &str) -> Vec<String> {
+    let Ok(args) = serde_json::from_str::<serde_json::Value>(args) else {
+        return Vec::new();
+    };
+    let text = |name: &str| args.get(name).and_then(serde_json::Value::as_str);
+    let (Some(id), Some(settings), Some(path)) = (text("format"), text("settings"), text("path")) else {
+        return Vec::new();
+    };
+    let files = args.get("files").and_then(serde_json::Value::as_array).into_iter().flatten();
+    let files: Vec<&str> = files.filter_map(|target| target.get("path")?.as_str()).collect();
+    let level = ExportsLevel::new(process);
+    let Ok(format) = level.format(&level.area.session(cx), id, settings) else {
+        return Vec::new();
+    };
+    job::files(process, cx, (path, &files), format.extension()).map_or_else(|_refused| Vec::new(), |to| to.instructions)
+}
+
+/// The browser writes no files by path.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn instructions(_process: &Arc<Process>, _cx: &CallContext, _args: &str) -> Vec<String> {
+    Vec::new()
+}
+
 /// Where `what` of `session` comes from, as its file says.
 fn origin(session: &Session, what: &ExportWhatOwned) -> Origin {
     let project = session.info().name.to_string();
-    let file = match what {
-        ExportWhatOwned::Spectrum(asked) => session.tapes().run(asked.track.run).and_then(|(_, run)| run.file().map(str::to_owned)),
-        ExportWhatOwned::Unknown(_) => None,
-    };
+    let tapes = session.tapes();
+    // Each file once: several tracks are often of one.
+    let mut files: Vec<String> = Vec::new();
+    for track in what.tracks() {
+        let file = tapes.run(track.run).and_then(|(_, run)| run.file().map(str::to_owned));
+        files.extend(file.filter(|file| !files.contains(file)));
+    }
+    let file = (!files.is_empty()).then(|| files.join(", "));
     Origin { project, file, app: env!("CARGO_PKG_VERSION").to_owned() }
 }
 
@@ -155,9 +267,44 @@ fn not_opened(error: OpenError) -> CallError<SessionError> {
     }
 }
 
-/// The answer to an export whose rows were not worded.
-fn not_written(error: ExportError) -> CallError<SessionError> {
-    Error::internal(error.to_string()).into()
+/// A call that waits for its answer. Dropped with the call, it stops the program that was started for it.
+struct Waits(Arc<AtomicBool>);
+
+impl Waits {
+    fn new() -> Self {
+        Self(Arc::new(AtomicBool::new(false)))
+    }
+
+    /// Whether the call is gone, for the start of its program.
+    fn stopping(&self) -> Stopping {
+        let is_gone = Arc::clone(&self.0);
+        Arc::new(move || is_gone.load(Ordering::Acquire))
+    }
+}
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// Starts the program of `format`, where it has one, for `by`, unless `stopping` says that the call is gone.
+fn started(format: &mut Chosen, by: StartedBy, stopping: Stopping) -> Reply<Blame> {
+    let begun = format.start(by, stopping);
+    let blame = Blame::of(format);
+    begun.map_err(|error| Error::internal(blame.not_started(&error)))?;
+    Ok(blame)
+}
+
+/// The answer to an export whose rows were not worded; a failure of its program names it, as `blame` words it.
+fn not_written(blame: &Blame, error: WriteError) -> CallError<SessionError> {
+    match error {
+        WriteError::Open(error) => not_opened(error),
+        WriteError::Export(ExportError::Module(ExportErrorOwned::Unfit { .. } | ExportErrorOwned::Setting { .. })) => {
+            refused(ExportRefused::Unfit)
+        }
+        WriteError::Export(error) => Error::internal(blame.words(&error).unwrap_or_else(|| error.to_string())).into(),
+    }
 }
 
 /// The export to a file, as a job of the session.
@@ -167,68 +314,170 @@ mod job {
     use crate::process::Process;
     use crate::project;
     use crate::state::Session;
+    use core::cell::Cell;
     use core::ops::ControlFlow;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicU16, Ordering};
-    use sw_api_types::{ActorId, LimitError};
+    use sw_api_types::{ActorId, ActorKind, LimitError};
     use sw_capture::Captures;
-    use sw_export::{ExportError, Format, OpenError, Options, Origin, Progress};
+    use sw_export::{Chosen, ExportError, Origin, Progress, StartFailed, StartedBy, WriteError, is_there};
+    use sw_export_programs::{Blame, closed};
     use sw_jobs::{Ended, Stop};
-    use sw_session_api::{ChangeKind, ExportWhatOwned, JOBS_MAX, JobId, SessionError};
-    use sw_session_host::calls::invalid;
+    use sw_session_api::{ChangeKind, EXPORT_FILES_MAX, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JOBS_MAX, JobId, SessionError};
+    use sw_session_host::calls::{connection, invalid};
     use sw_session_host::lock::locked;
     use wire_weaver::CallContext;
     use wire_weaver::call::{CallError, Error};
+    use ww_api::prelude::MaxLen;
     use ww_si::Permille;
 
     /// The command, as the job names it.
-    const COMMAND: &str = "session.exports.start";
+    const COMMAND: &str = crate::reaching::EXPORTING;
     /// The job's phase while the data is read and computed.
     const COMPUTING: &str = "computing";
+    /// The job's phase while the format's program starts.
+    const STARTING: &str = "starting";
     /// The job's phase while the file is written.
     const WRITING: &str = "writing";
-    /// The argument `path` of the command.
-    const PATH: u8 = 3;
+    /// The job's phase while the format works on after the last row.
+    const FINISHING: &str = "finishing";
+    /// The argument `path` of the commands.
+    pub(super) const PATH: u8 = 3;
+    /// The argument `files` of the command.
+    pub(super) const FILES: u8 = 4;
 
     /// An export to write.
     pub(super) struct Plan {
         pub(super) what: ExportWhatOwned,
-        pub(super) format: Format,
-        pub(super) options: Options,
+        pub(super) format: Chosen,
+        /// Who the program of the format is started for.
+        pub(super) by: StartedBy,
         /// The file, resolved for the caller.
         pub(super) path: PathBuf,
-        /// Whether a file there is written over.
-        pub(super) replace: bool,
+        pub(super) agreed: Agreed,
         pub(super) origin: Origin,
+    }
+
+    /// The files the caller of an export agreed to, resolved for them.
+    pub(super) struct Agreed {
+        all: Vec<PathBuf>,
+        /// Those of them that may be written over.
+        replace: Vec<PathBuf>,
+    }
+
+    impl Agreed {
+        /// Of `files`, each with whether it may be written over.
+        pub(super) fn new(files: Vec<(PathBuf, bool)>) -> Self {
+            let replace = files.iter().filter(|(_, may_replace)| *may_replace).map(|(file, _)| file.clone()).collect();
+            Self { all: files.into_iter().map(|(file, _)| file).collect(), replace }
+        }
+
+        /// Refuses `path` where a file is there already that may not be written over. The files beside it are known once the
+        /// format named them.
+        pub(super) fn free(&self, path: &Path) -> Reply<()> {
+            if is_there(path) && !self.replace.iter().any(|named| named == path) {
+                return Err(CallError::Api(SessionError::Exists));
+            }
+            Ok(())
+        }
+
+        /// The first of `targets` that is neither `path`, which the caller named, nor one of these.
+        fn other<'t>(&self, path: &Path, targets: &'t [PathBuf]) -> Option<&'t PathBuf> {
+            targets.iter().find(|target| *target != path && !self.all.contains(target))
+        }
     }
 
     /// Why an export left no file.
     enum Failed {
-        Open(OpenError),
-        Write(ExportError),
-        /// A file appeared at the path while the export ran.
-        Exists,
+        Write(WriteError),
+        /// The format's program was not started, ended early or refused: which and why.
+        Program(String),
+        /// The export was stopped.
+        Stopped,
+        /// One of the files must not be written over: why.
+        Never(&'static str),
+        /// The format has a file that the caller did not agree to.
+        Other(PathBuf),
     }
 
-    /// The file `path` names for the caller of `cx` to write, a relative one in the projects folder, with `extension`
-    /// where it has none. A project's file is never written over, whatever `replace` says.
-    pub(super) fn file(process: &Process, cx: &CallContext, (path, extension): (&str, &str), replace: bool) -> Reply<PathBuf> {
+    /// The file `path`, given as `argument`, names for the caller of `cx` to write, a relative one in the projects folder,
+    /// with `extension` where it has none. Only a person's lies among the export programs.
+    pub(super) fn file(process: &Process, cx: &CallContext, argument: u8, (path, extension): (&str, &str)) -> Reply<PathBuf> {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let by = (cx, sw_actors::Access::Write);
-        let named = project::Named { path, extension, arg: PATH };
+        let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let listed = (argument == FILES && me.kind != ActorKind::Person).then(|| in_projects(&folders, path)).flatten();
+        let named = project::Named { path: listed.unwrap_or(path), extension, arg: argument };
         // A person's path comes back as given; a relative one never means the folder the app was started in.
         let file = folders.projects().join(project::file_named(&folders, &process.actors, by, named)?);
+        if me.kind != ActorKind::Person && closed(&folders, &file) {
+            return Err(CallError::Api(SessionError::PathRefused));
+        }
+        never(&file).map_or(Ok(file), |why| Err(invalid(argument, why)))
+    }
+
+    /// Why an export ends whose instruction files no person allowed.
+    pub(super) const NOT_ALLOWED: &str = "a person must allow a file that agents follow as instructions";
+
+    /// The files an export names, resolved for its caller.
+    pub(super) struct Files {
+        pub(super) path: PathBuf,
+        pub(super) others: Vec<PathBuf>,
+        /// Those of them that agents follow as instructions, for a caller who is no person.
+        pub(super) instructions: Vec<String>,
+    }
+
+    /// The file `path` and the files `others` that an export with `extension` names for the caller of `cx`.
+    pub(super) fn files(process: &Process, cx: &CallContext, (path, others): (&str, &[&str]), extension: &str) -> Reply<Files> {
+        let mut instructions = Vec::new();
+        let is_person = process.actors.me(connection(cx)).is_ok_and(|me| me.kind == ActorKind::Person);
+        let mut resolved = |argument: u8, named: &str| -> Reply<PathBuf> {
+            let file = file(process, cx, argument, (named, extension))?;
+            // a link of such a name counts too: an agent reads what it leads to
+            let mut link = Path::new(named).to_owned();
+            if link.extension().is_none() {
+                link.set_extension(extension);
+            }
+            let follows = sw_agent::is_instructions(&link) || sw_agent::is_instructions(&file);
+            let shown = file.display().to_string();
+            if follows && !is_person && !instructions.contains(&shown) {
+                instructions.push(shown);
+            }
+            Ok(file)
+        };
+        let path = resolved(PATH, path)?;
+        let others = others.iter().map(|other| resolved(FILES, other)).collect::<Reply<_>>()?;
+        Ok(Files { path, others, instructions })
+    }
+
+    /// `path` within the projects folder, for a whole path into it: `targets` lists whole paths, and an agent that writes in
+    /// that folder alone gives them back.
+    fn in_projects<'p>(folders: &sw_paths::Folders, path: &'p str) -> Option<&'p str> {
+        let projects = folders.projects().canonicalize().ok()?;
+        Path::new(path).strip_prefix(projects).ok()?.to_str()
+    }
+
+    /// Why `file` is never written, whatever the caller says; `None`: it can be.
+    fn never(file: &Path) -> Option<&'static str> {
         if file.extension().is_some_and(|found| found.eq_ignore_ascii_case(project::EXTENSION)) {
-            return Err(invalid(PATH, "a project's file is not exported over"));
+            return Some("a project's file is not exported over");
         }
-        if file.is_dir() {
-            return Err(invalid(PATH, "a folder is there"));
-        }
-        if !replace && file.exists() {
-            return Err(CallError::Api(SessionError::Exists));
-        }
-        Ok(file)
+        file.is_dir().then_some("a folder is there")
+    }
+
+    /// The name of `file` alone: it lies beside the one asked for, and a long path would be cut.
+    fn named(file: &Path) -> String {
+        file.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    }
+
+    /// `targets` as the command answers them, each with whether a file is there.
+    pub(super) fn listed(targets: &[PathBuf]) -> Reply<MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>> {
+        let target = |path: &PathBuf| {
+            let text = MaxLen::new(path.display().to_string()).map_err(|_long| invalid(PATH, "the name of a file is too long"))?;
+            Ok(ExportTargetOwned { path: FilePathOwned(text), exists: is_there(path) })
+        };
+        let listed = targets.iter().map(target).collect::<Reply<Vec<_>>>()?;
+        MaxLen::new(listed).map_err(|_many| Error::internal("a format names more files than the contract allows").into())
     }
 
     /// Starts the job that writes `plan` for `actor`.
@@ -240,7 +489,7 @@ mod job {
         let task = Arc::clone(session);
         let work = Box::new(move || {
             let captures = task.tapes().captures().clone();
-            let written = write(&task, &captures, &plan, (job, &stop));
+            let written = write(&task, &captures, plan, (job, &stop));
             end(&task, job, written);
         });
         if let Err(error) = session.tasks.blocking(TASK, work) {
@@ -253,26 +502,65 @@ mod job {
     }
 
     /// Writes `plan` from `captures`, telling job `job` how far it got, until it is done or `stop` is asked.
-    fn write(session: &Session, captures: &Captures, plan: &Plan, (job, stop): (JobId, &Stop)) -> Result<(), Failed> {
-        let mut source = sw_export::open(captures, &plan.what, &plan.origin).map_err(Failed::Open)?;
-        if !plan.replace && plan.path.exists() {
-            return Err(Failed::Exists);
+    fn write(session: &Session, captures: &Captures, plan: Plan, (job, stop): (JobId, &Stop)) -> Result<(), Failed> {
+        let Plan { what, mut format, by, path, agreed, origin } = plan;
+        let tell = |done: u16, phase: &str| {
+            session.work.jobs().progress(job, Permille::new(done), phase);
+            session.note(ChangeKind::Jobs);
+        };
+        let opened =
+            sw_export::open(captures, &what, &origin, &session.describers).map_err(|error| Failed::Write(WriteError::Open(error)))?;
+        let blame = started((&mut format, by), stop, &tell)?;
+        let ready = sw_export::ready(opened, format, &path).map_err(|error| failed(&blame, error))?;
+        if let Some(why) = ready.targets().iter().find_map(|file| never(file)) {
+            return Err(Failed::Never(why));
         }
-        let told = AtomicU16::new(0);
+        if let Some(other) = agreed.other(&path, ready.targets()) {
+            return Err(Failed::Other(other.clone()));
+        }
+        let told = Cell::new((0, WRITING));
         let pace = |progress: Progress| {
             if stop.asked() {
                 return ControlFlow::Break(());
             }
-            let done = permille(progress);
-            if told.swap(done, Ordering::Relaxed) != done {
-                session.work.jobs().progress(job, Permille::new(done), WRITING);
-                session.note(ChangeKind::Jobs);
+            let now = progress
+                .end_permille
+                .map_or_else(|| (permille(progress), WRITING), |done| (done.min(1000), FINISHING));
+            if told.replace(now) != now {
+                tell(now.0, now.1);
             }
             ControlFlow::Continue(())
         };
-        sw_export::export(&mut *source, &plan.format, &plan.options, &plan.path, &pace)
-            .map(|_| ())
-            .map_err(Failed::Write)
+        ready.write(&agreed.replace, &pace).map_err(|error| failed(&blame, error))
+    }
+
+    /// Starts the program of `format`, where it has one, for `by`, unless `stop` is asked first; `tell` hears the phase.
+    fn started((format, by): (&mut Chosen, StartedBy), stop: &Stop, tell: &dyn Fn(u16, &str)) -> Result<Blame, Failed> {
+        if format.program().is_none() {
+            return Ok(Blame::of(format));
+        }
+        tell(0, STARTING);
+        let stop = stop.clone();
+        let begun = format.start(by, Arc::new(move || stop.asked()));
+        let blame = Blame::of(format);
+        begun.map_err(|error| match error {
+            StartFailed::Stopped => Failed::Stopped,
+            StartFailed::Failed(_) => Failed::Program(blame.not_started(&error)),
+        })?;
+        tell(0, WRITING);
+        Ok(blame)
+    }
+
+    /// Why no file is left for `error`, with the name of the program that `blame` says it is of.
+    fn failed(blame: &Blame, error: WriteError) -> Failed {
+        match error {
+            WriteError::Export(ExportError::Stopped) => Failed::Stopped,
+            WriteError::Export(error) => match blame.words(&error) {
+                Some(why) => Failed::Program(why),
+                None => Failed::Write(WriteError::Export(error)),
+            },
+            WriteError::Open(_) => Failed::Write(error),
+        }
     }
 
     /// How much of the rows `progress` wrote, in thousandths; none while their number is not known.
@@ -288,14 +576,15 @@ mod job {
     fn end(session: &Session, job: JobId, written: Result<(), Failed>) {
         let why = match written {
             Ok(()) => None,
-            Err(Failed::Write(ExportError::Stopped)) => {
+            Err(Failed::Stopped) => {
                 session.work.jobs().end(job, Ended::Cancelled);
                 session.note(ChangeKind::Jobs);
                 return;
             }
-            Err(Failed::Open(error)) => Some(error.to_string()),
             Err(Failed::Write(error)) => Some(error.to_string()),
-            Err(Failed::Exists) => Some(SessionError::Exists.to_string()),
+            Err(Failed::Program(why)) => Some(why),
+            Err(Failed::Never(why)) => Some(why.to_owned()),
+            Err(Failed::Other(file)) => Some(format!("it would also write {}, which was not agreed to", named(&file))),
         };
         if let Some(why) = &why {
             crate::marks::export_failed(why);

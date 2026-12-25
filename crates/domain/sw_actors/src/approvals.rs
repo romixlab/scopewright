@@ -289,6 +289,7 @@ mod tests {
             expires: at(expires),
             state: ApprovalStateOwned::Pending,
             grants: Some(Effects::ACTUATE),
+            instructions: MaxLen::new(Vec::new()).expect("none"),
         };
         Opening {
             approval,

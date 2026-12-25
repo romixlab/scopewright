@@ -3,7 +3,7 @@
 //! the names a rate's filter reads (TL-17).
 
 use eventfull_view::decode::{BURST_ENERGY_UNIT, burst_about, float};
-use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
 use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 
@@ -11,6 +11,16 @@ use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 pub const BURST_WHOLE: u8 = 0;
 /// Class of a burst cut at the longest burst, or where the input ends or breaks off.
 pub const BURST_CUT: u8 = 1;
+
+/// The fields of a burst: its quantities as [fields] gives them, and whether it was cut.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::number("peak", ""),
+    FieldDef::number("rise", "s"),
+    FieldDef::number("energy", BURST_ENERGY_UNIT),
+    FieldDef::number("centroid", "Hz"),
+    FieldDef::number("ratio", ""),
+    FieldDef::flag("cut"),
+];
 
 /// Tells a [Burst] in shrink_wrap bytes, as a bursts track stores it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -72,6 +82,10 @@ fn feature(told: &mut Description, name: &'static str, measured: FieldValue) {
 impl Describe for BurstDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: BURST_CRATE, path: BURST_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -175,5 +189,14 @@ mod tests {
             .collect();
         assert_eq!(bare, Vec::<&str>::new(), "fields with no description");
         assert_eq!(BurstDescriber.about("no such field"), None);
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = told(true);
+        let declared: Vec<_> = FIELDS.iter().map(|def| def.name).collect();
+        let named: Vec<_> = told.fields().iter().map(|field| &*field.name).collect();
+        assert_eq!(declared, named);
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

@@ -139,13 +139,25 @@ eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", default-f
 # The events of a track as a table, one row per event, linked to the timeline (TL-18)
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # Exports (FILE-15): the host that gives a module the data and puts its files in place, the kit of the module that is part
-# of the app, and that module's formats
+# of the app, that module's formats, and what any module says about itself with its settings merged over their layers
 eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-# A script's process reaches no file, no network and no other program: Landlock and a filter of system calls (SCR-1)
+eventfull_export_can = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_json = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_npy = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_picture = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_vcd = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_module_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A module of tests only, whose settings use every kind of field
+eventfull_module_trial_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A quantity's unit as text
+eventfull_field = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -191,6 +203,8 @@ ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = 
 # The API snapshots a type's bundle leaves out, found by crate version: the field a rate filters on (TL-17)
 ww_snapshots = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
+# How a number is written, as a setting of a module states it
+ww_numeric = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 # The addresses of this PC, to find the one in its tailnet (AI-32); no C: it calls the system through libc
 if-addrs = { version = "0.15", default-features = false }
 # The system's random bytes: the token of an agent's tile (AI-27)
@@ -338,6 +352,7 @@ sw_describe = { path = "crates/foundation/sw_describe" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
+sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }
@@ -348,6 +363,7 @@ sw_session = { path = "crates/domain/sw_session" }
 sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
+sw_export_programs = { path = "crates/domain/sw_export_programs" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

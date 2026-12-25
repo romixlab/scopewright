@@ -43,6 +43,8 @@ mod demo;
 mod demo_leave;
 mod demo_xy;
 mod drawn;
+#[cfg(not(target_arch = "wasm32"))]
+mod exporting;
 mod facts;
 mod folds;
 mod glide;
@@ -52,6 +54,9 @@ mod histogram;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
+#[cfg(not(target_arch = "wasm32"))]
+mod lanes_picture;
+mod last_frame;
 mod levels;
 mod linked;
 mod live;
@@ -63,6 +68,8 @@ mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod operators;
+#[cfg(not(target_arch = "wasm32"))]
+mod pictures;
 mod place;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
@@ -95,10 +102,8 @@ use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::theme;
-use eventfull_view::absence::Absence;
-use eventfull_view::comments::CommentView;
+use eventfull_view::PlayClock;
 use eventfull_view::status::LaneState;
-use eventfull_view::{PlayClock, Window};
 use head::Heads;
 use hints::Card;
 use play::Playback;
@@ -109,8 +114,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::Millis;
+use sw_capture::Tick;
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
-use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Home};
 use ve_widget::context::Context;
@@ -201,6 +206,14 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     analyses: Option<analyse::Analyses>,
+    /// Transient: the export windows its lanes' menus opened (FILE-15).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    exports: exporting::Windows,
+    /// Transient: the picture window its lanes' menus opened (TL-61).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    pictures: pictures::Pictures,
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
@@ -247,114 +260,6 @@ fn holds_none(store: &Store) -> Result<bool, StoreError> {
 }
 
 impl TimelinePanel {
-    /// Where `track`'s lane is on screen, when the last frame drew it.
-    pub fn lane_rect(&self, track: TrackId) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.lane_rect(track)
-    }
-
-    /// The state the light of `track`'s lane showed in the last frame; none for a lane without a light, or off screen.
-    pub fn lane_state(&self, track: TrackId) -> Option<&LaneState> {
-        let (_, status) = self.drawn.as_ref()?.timeline.lane_light(track)?;
-        status.top()
-    }
-
-    /// Where the light of `track`'s lane is on screen, when the last frame drew one.
-    pub fn lane_light_rect(&self, track: TrackId) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.lane_light(track).map(|(rect, _)| rect)
-    }
-
-    /// The stretches of `track`'s lane the last frame marked not recording, in ticks of the session's clock (TL-276).
-    pub fn not_recording(&self, track: TrackId) -> Vec<TickSpan> {
-        self.absent(track, Absence::NotRecording)
-    }
-
-    /// The stretches of `track`'s lane the last frame marked not computed, outside the span the lane covers (TL-361).
-    pub fn not_computed(&self, track: TrackId) -> Vec<TickSpan> {
-        self.absent(track, Absence::NotComputed)
-    }
-
-    /// The stretches of `track`'s lane the last frame marked with `absence`.
-    fn absent(&self, track: TrackId, absence: Absence) -> Vec<TickSpan> {
-        let Some(drawn) = &self.drawn else { return Vec::new() };
-        let marks = drawn.timeline.unrecorded(track).into_iter();
-        marks.filter(|mark| mark.absence == absence).map(|mark| mark.span).collect()
-    }
-
-    /// The commentary lane's threads, focus and draft, once the panel draws a track.
-    pub fn comments(&self) -> Option<&CommentView> {
-        self.drawn.as_ref()?.timeline.comments()
-    }
-
-    /// Where the commentary lane is on screen, when the last frame drew it.
-    pub fn comment_lane_rect(&self) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.comment_lane_rect()
-    }
-
-    /// Where the mark of the thread of `root` is on the commentary lane, when the last frame drew it.
-    pub fn comment_mark_rect(&self, root: sw_api_types::EntryRef) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.comment_mark_rect(root)
-    }
-
-    /// What the last change of the commentary lane that failed came to, until the next one goes through.
-    pub fn comment_failed(&self) -> Option<&str> {
-        self.sending.failed()
-    }
-
-    /// Where the head of `track`'s lane, with its name, was on screen in the last frame; a right-click there opens
-    /// its menu.
-    pub fn head_rect(&self, track: TrackId) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.head_rect(track)
-    }
-
-    /// Where the i button on `track`'s lane name was in the last frame; hovering it shows the lane's relations.
-    pub fn info_button(&self, track: TrackId) -> Option<egui::Rect> {
-        self.drawn.as_ref()?.timeline.info_button(track)
-    }
-
-    /// The lines a hovered head drew in the last frame to the lanes it derives from and those derived from it.
-    pub fn lineage_links(&self) -> &[eventfull_timeline::widget::LinkDrawn] {
-        self.drawn.as_ref().map_or(&[], |drawn| drawn.timeline.lineage_links())
-    }
-
-    /// Whether the last frame drew what the store holds, its reads done.
-    pub fn settled(&self) -> bool {
-        if let Some(settled) = self.start.settled() {
-            return settled;
-        }
-        self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
-    }
-
-    /// The session time the view shows, once the panel draws.
-    pub fn window(&self) -> Option<Window> {
-        Some(self.drawn.as_ref()?.view.window())
-    }
-
-    /// How the view shows gaps where no track has data, and the shortest it folds, once the panel draws (TL-50).
-    pub fn idle(&self) -> Option<(eventfull_view::IdleMode, eventfull_time::FloatSecs)> {
-        let view = &self.drawn.as_ref()?.view;
-        Some((view.idle(), view.settings().idle_min()))
-    }
-
-    /// The UTC of session time 0 the ruler reads dates from, once the panel draws: none in an undated session (FILE-13).
-    pub fn wall_zero(&self) -> Option<eventfull_time::Tick> {
-        self.drawn.as_ref()?.view.wall_zero()
-    }
-
-    /// Whether the view follows the session's time: it does while the session records.
-    pub fn follows(&self) -> bool {
-        self.drawn.as_ref().is_some_and(|d| d.view.transport().holds())
-    }
-
-    /// Where the cursor stood at the last frame, once the panel draws and the cursor is set.
-    pub fn cursor(&self) -> Option<Tick> {
-        self.drawn.as_ref()?.view.cursor()
-    }
-
-    /// Where the lanes were on screen in the last frame, once the panel draws.
-    pub fn lanes_rect(&self) -> Option<egui::Rect> {
-        Some(self.drawn.as_ref()?.lanes_area)
-    }
-
     /// Whether the session's store held no track at the last frame: the panel says what will show.
     pub fn is_empty(&self) -> bool {
         self.empty
@@ -440,8 +345,8 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = analyse::Analyses::span_actions(commands.clone());
-        let lanes =
-            lane_entries::offered_again(commands.clone(), ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes = lane_entries::offered_again(commands.clone(), lanes_picture::offered_on_lane(lanes));
         (Some(lanes), Some(spans))
     }
 
@@ -499,6 +404,21 @@ impl TimelinePanel {
         return None;
     }
 
+    /// Makes the timeline of the session of `commands` ready to draw; `false` where `ui` says why it is not.
+    fn prepare(&mut self, ui: &mut egui::Ui, commands: &Commands) -> bool {
+        if let Err(error) = self.rebuild(ui.ctx(), commands) {
+            ui.label(format!("{NOT_DRAWN}: {error}"));
+            self.error = Some(error);
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(analyses) = &mut self.analyses {
+            analyses.over(commands);
+            analyses.select(self.drawn.as_ref().and_then(|drawn| drawn.view.selection().range()));
+        }
+        true
+    }
+
     /// What the last keep of the timeline's layout that failed came to.
     fn layout_failed(&self) -> Option<&str> {
         self.drawn.as_ref()?.kept.failed()
@@ -520,6 +440,7 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.analyses = self.api.clone().map(analyse::Analyses::new);
+            self.pictures.init(cx, &self.home);
         }
     }
 
@@ -552,15 +473,8 @@ impl Widget for TimelinePanel {
             return;
         }
         let key = self.seen.draw();
-        if let Err(error) = self.rebuild(ui.ctx(), &commands) {
-            ui.label(format!("{NOT_DRAWN}: {error}"));
-            self.error = Some(error);
+        if !self.prepare(ui, &commands) {
             return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(analyses) = &mut self.analyses {
-            analyses.over(&commands);
-            analyses.select(self.drawn.as_ref().and_then(|drawn| drawn.view.selection().range()));
         }
         let heads = self.heads(&commands);
         let falling = self.falling();
@@ -604,7 +518,14 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        menus::run(self.analyses.as_mut(), (ui.ctx(), &commands), &chosen, drawn);
+        let chosen = lanes_picture::frame(&mut self.pictures, ui, (&commands, &heads, now), drawn, chosen);
+        #[cfg(not(target_arch = "wasm32"))]
+        menus::run(
+            (self.analyses.as_mut(), &mut self.exports, self.api.as_ref()),
+            (ui.ctx(), &commands),
+            &chosen,
+            drawn,
+        );
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(
             ui,

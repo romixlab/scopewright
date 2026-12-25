@@ -67,6 +67,7 @@ impl Asking {
             project: "bench",
             effects: Effects::ACTUATE,
             rights: Rights::Policy,
+            instructions: &[],
         };
         match actors.rule(&call, now) {
             Ruling::Held { waiter, .. } => waiter,

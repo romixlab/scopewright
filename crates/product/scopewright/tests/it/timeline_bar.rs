@@ -24,10 +24,10 @@ const WIDTH: &str = "view width";
 /// The transport's buttons, as eventfull gives them (TL-237).
 const PLAY: &str = "Play";
 const PAUSE: &str = "Pause";
-/// The app bar's slots of the timeline's parts, by their names.
+/// The app bar's slots of the timeline's parts and of the window's tools, by their names.
 const TRANSPORT: &str = "Transport";
 const READOUT: &str = "Timeline readout";
-const TOOLS: &str = "Timeline tools";
+const TOOLS: &str = "Drawing tools";
 
 /// The top of the app's bottom bar.
 fn bar_top(h: &Harness<'_, Settled>) -> f32 {

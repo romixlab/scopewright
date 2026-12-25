@@ -41,6 +41,8 @@ pub(crate) struct Places {
     opened: VecDeque<(WidgetRefOwned, Placement)>,
     /// The widgets to bring to the front, at most [REVEALS_MAX].
     reveals: VecDeque<Reveal>,
+    /// The projects whose timeline comes to the front, each once.
+    timelines: Vec<SessionId>,
 }
 
 /// Notes where `widget`, just opened by the caller of `cx`, goes: at `place`, else beside the caller's own tile. A caller
@@ -67,7 +69,20 @@ pub(crate) fn reveal(process: &Process, cx: &CallContext, widget: WidgetRefOwned
     places.reveals.push_back(Reveal { widget, session });
 }
 
+/// Asks the app to bring the timeline of `session` to the front.
+pub(crate) fn reveal_timeline(process: &Process, session: SessionId) {
+    let mut places = locked(&process.places);
+    if !places.timelines.contains(&session) {
+        places.timelines.push(session);
+    }
+}
+
 impl Commands {
+    /// Takes the projects whose timeline is to come to the front.
+    pub fn take_timeline_reveals(&self) -> Vec<SessionId> {
+        core::mem::take(&mut locked(&self.process.places).timelines)
+    }
+
     /// Takes where `widget` opens; `None` for a tab as always.
     pub fn take_placement(&self, widget: &WidgetRefOwned) -> Option<Placement> {
         let mut places = locked(&self.process.places);

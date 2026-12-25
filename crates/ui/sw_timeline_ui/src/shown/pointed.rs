@@ -1,6 +1,7 @@
 //! A link's chip and its target light up together (AI-28): [point_at] marks the target in the linked views while the
 //! pointer is over the chip, and [is_pointed] tells a chip that the pointer is over its target there. The timeline takes
-//! the mark back too ([sweep]), as a chip that is no longer drawn cannot.
+//! the mark back too ([sweep]), as a chip that is no longer drawn cannot. A target whose link was followed stays lit for
+//! a while without the pointer ([light]).
 
 use eventfull_view::{Highlight, SELECTION_ITEMS_MAX, Shared, ViewContext, ViewLink};
 use sw_across::{Across, WindowId};
@@ -14,6 +15,9 @@ use sw_commands::Commands;
 const AGE_MAX: Millis<u64> = Millis::new(1_000);
 /// The age at which that window is asked to draw.
 const AGE_HALF: Millis<u64> = Millis::new(500);
+
+/// How long the target of a followed link is lit.
+const LIT: Millis<u64> = Millis::new(2_000);
 
 /// The target the pointer is over on a chip, marked in the linked views until it leaves. Dropped, it takes back what it
 /// marked.
@@ -32,6 +36,8 @@ struct Pointed {
     at: Option<egui::Pos2>,
     /// Since when the other windows see the chip not drawn again, each by its own clock.
     seen: Vec<(WindowId, Millis<u64>)>,
+    /// Until when it is lit whatever the pointer does, on the clock of all windows: its link was followed.
+    lit_until: Option<Millis<u64>>,
 }
 
 impl Drop for Pointed {
@@ -68,6 +74,7 @@ impl Pointed {
             pass: ctx.cumulative_pass_nr(),
             at: ctx.pointer_latest_pos(),
             seen: Vec::new(),
+            lit_until: None,
         }
     }
 
@@ -87,6 +94,16 @@ impl Pointed {
     /// Whether the chip was not under the pointer in the last pass of its window. Asks for one more pass, which tells: at
     /// once when the pointer moved since.
     fn is_left(&mut self, ctx: &egui::Context) -> bool {
+        if let Some(until) = self.lit_until {
+            let rest = until.saturating_sub(sw_panels::window_time(ctx));
+            if rest > Millis::new(0) {
+                ctx.request_repaint_after(rest.into());
+                return false;
+            }
+            // a chip still under the pointer marks it anew
+            Across::of(ctx).wake_window(self.window);
+            return true;
+        }
         if WindowId::of(ctx) != self.window {
             return self.is_outlived(ctx);
         }
@@ -173,6 +190,18 @@ pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (Se
         *pointed = Some(Pointed::new((session, target), context, at, ctx));
         ctx.request_repaint();
     });
+}
+
+/// Lights `target` of session `session` for [LIT], as its link was followed.
+pub(super) fn light(ctx: &egui::Context, commands: &Commands, (session, target): (SessionId, &TargetOwned)) {
+    point_at(ctx, commands, (session, target));
+    let until = sw_panels::window_time(ctx).saturating_add(LIT);
+    Across::of(ctx).with(|Pointing(pointed)| {
+        if let Some(pointed) = pointed {
+            pointed.lit_until = Some(until);
+        }
+    });
+    ctx.request_repaint_after(LIT.into());
 }
 
 /// Whether the pointer is over `target` of session `session` in a view, or over another chip that leads to it.

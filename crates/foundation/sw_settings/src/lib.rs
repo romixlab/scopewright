@@ -23,9 +23,7 @@ pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
-pub use exports::{
-    Decimals, ExportDecimal, ExportDigits, ExportLineEnd, ExportSeparator, ExportTime, ExportUnits, ExportsSettings, Provenance,
-};
+pub use exports::ExportsSettings;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use record::{RecordRate, RecordSettings};
@@ -176,13 +174,8 @@ mod tests {
             "timeline.spotlight_animation",
             "timeline.torch_width",
             "timeline.card_update",
-            "exports.separator",
-            "exports.decimal",
-            "exports.line_end",
-            "exports.units",
-            "exports.time",
-            "exports.digits",
-            "exports.provenance",
+            "exports.groups",
+            "exports.answer_max",
             "record.default_rate",
             "record.level_from",
             "record.level_to",

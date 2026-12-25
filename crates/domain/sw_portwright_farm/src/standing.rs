@@ -1,9 +1,9 @@
 //! How one dongle stands, in a word and with its reason.
 
 use super::Presence;
-use crate::power::{HELD, Power, trip_reason, trip_word};
 use portwright_api::{GuardTrip, VbusState};
 use serde::{Deserialize, Serialize};
+use sw_portwright::power::{HELD, Power, trip_reason, trip_word};
 use sw_tree::live::Link;
 use ww_si::prefix::Milli;
 use ww_si::units::Ampere as AmpereUnit;

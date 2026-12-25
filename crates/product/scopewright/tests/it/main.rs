@@ -20,6 +20,7 @@ mod demo_tiles;
 mod desks;
 mod devices;
 mod drawing;
+mod export_modules;
 mod first_device;
 mod guide;
 mod headless;
@@ -30,6 +31,7 @@ mod keep;
 #[cfg(unix)]
 mod lasso;
 mod layouts;
+mod link_chip;
 mod log;
 mod onto;
 mod open;

@@ -1,12 +1,22 @@
 //! How a project's data is exported (FILE-15): a user item of the project, whose settings go before the program's own.
 //!
-//! The item is about the whole project, without anchors; one item per project, put again as the settings change. A
-//! setting left at `None` is the program's. What one export takes, its channels and span, is not kept here.
+//! The item is about the whole project, without anchors; one item per project, put again as the settings change. What
+//! one export takes, its channels and span, is not kept here.
 
 use ww_api::prelude::*;
 
-/// The type's path in [`ITEMS_CRATE`](crate::ITEMS_CRATE): `sw_items::ExportSettings`.
-pub const EXPORT_SETTINGS_PATH: &str = "ExportSettings";
+/// The path of [`ExportGroups`] in [`ITEMS_CRATE`](crate::ITEMS_CRATE).
+pub const EXPORT_GROUPS_PATH: &str = "ExportGroups";
+/// Longest text of the settings of a project or a command, in bytes: 64 KiB.
+pub const EXPORT_SETTINGS_MAX: usize = 65_536;
+
+/// How a project's data is exported.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Default))]
+pub struct ExportGroups<'i> {
+    /// A JSON object by the id of a settings group, each an object of the fields set: `{"eventfull.values":
+    /// {"decimals": 3}}`. A field left out is the program's; a group of a module this version does not have is kept.
+    pub groups: MaxLen<&'i str, EXPORT_SETTINGS_MAX>,
+}
 
 /// What stands between two values of a text table.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
@@ -68,7 +78,8 @@ pub enum ExportDigits {
     Fixed(u8),
 }
 
-/// How a project's data is exported; `None`: as the program's settings say.
+/// How 0.36 kept what a project's exports are like. Nothing writes or reads it any more, [`ExportGroups`] took its place;
+/// it stays as saved types are never removed.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default))]
 pub struct ExportSettings {
     /// What stands between two values.
@@ -85,20 +96,4 @@ pub struct ExportSettings {
     pub digits: Option<ExportDigits>,
     /// Whether the file says where its data comes from: project, track, parameters, version of the app.
     pub provenance: Option<bool>,
-}
-
-impl ExportSettings {
-    /// These settings, each that is not set taken from `under`.
-    #[must_use]
-    pub fn over(self, under: Self) -> Self {
-        Self {
-            separator: self.separator.or(under.separator),
-            decimal: self.decimal.or(under.decimal),
-            line_end: self.line_end.or(under.line_end),
-            units: self.units.or(under.units),
-            time: self.time.or(under.time),
-            digits: self.digits.or(under.digits),
-            provenance: self.provenance.or(under.provenance),
-        }
-    }
 }

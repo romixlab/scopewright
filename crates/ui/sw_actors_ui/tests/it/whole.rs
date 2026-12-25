@@ -14,7 +14,12 @@ fn held(bench: &Bench, args: &str, hidden: u32) -> Waiter {
 }
 
 /// [held], with the right `rights`.
-fn asked(bench: &Bench, (args, hidden): (&str, u32), rights: Rights) -> Waiter {
+fn asked(bench: &Bench, shown: (&str, u32), rights: Rights) -> Waiter {
+    asked_with(bench, shown, (rights, &[]))
+}
+
+/// [asked], for a call that writes the files `instructions` that agents follow.
+fn asked_with(bench: &Bench, (args, hidden): (&str, u32), (rights, instructions): (Rights, &[String])) -> Waiter {
     let call = Call {
         connection: AGENT,
         device: Device::Role { name: "pw0", key: None },
@@ -25,6 +30,7 @@ fn asked(bench: &Bench, (args, hidden): (&str, u32), rights: Rights) -> Waiter {
         project: "bench\u{202e}",
         effects: Effects::ACTUATE,
         rights,
+        instructions,
     };
     match bench.commands.actors().rule(&call, bench.commands.now()) {
         Ruling::Held { waiter, .. } => waiter,
@@ -35,6 +41,16 @@ fn asked(bench: &Bench, (args, hidden): (&str, u32), rights: Rights) -> Waiter {
 /// Arguments of many lines that end in `tail`.
 fn long(tail: &str) -> String {
     format!("{{\"script\":\"{}{tail}\"}}", "harmless; ".repeat(2_000))
+}
+
+#[test]
+fn a_file_agents_follow_is_shown_with_its_whole_path_and_why() {
+    let bench = Bench::new();
+    let folder = "a long folder name/".repeat(8);
+    let _call = asked_with(&bench, ("{}", 0), (Rights::Policy, &[format!("/{folder}CLAUDE.md")]));
+    let h = bench.harness();
+    h.get_by_label_contains(&format!("/{folder}CLAUDE.md: an agent started in this folder will follow this file"));
+    assert!(disabled(&h, "Grant for this session"), "it asks each time");
 }
 
 #[test]

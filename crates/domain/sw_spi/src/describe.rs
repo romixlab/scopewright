@@ -1,7 +1,7 @@
 //! An SPI frame as a person and an agent read it (AI-20): the bytes out and in, in hex, and how many. Which chip was
 //! selected the item does not say: that is its track's.
 
-use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_spi::SpiFrameOwned;
 
@@ -20,6 +20,14 @@ const SHOWN_FIRST: usize = 6;
 /// The bytes of a long frame a card shows from its end.
 const SHOWN_LAST: usize = 2;
 
+/// The fields of a frame.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::bytes("out"),
+    FieldDef::bytes("in"),
+    FieldDef::integer("length", "B"),
+    FieldDef::flag("truncated"),
+];
+
 /// Tells an [SpiFrameOwned] in shrink_wrap bytes, as a monitor's track stores it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameDescriber;
@@ -27,6 +35,10 @@ pub struct FrameDescriber;
 impl Describe for FrameDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: FRAME_CRATE, path: FRAME_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -138,5 +150,11 @@ mod tests {
         let cut = told(&[1], &[2], true);
         assert_eq!(cut.class, FRAME_CUT);
         assert!(cut.rows().iter().any(|row| row.name == "cut" && row.marked), "{cut:?}");
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = told(&[0x9F, 0], &[0xFF, 0xEF], true);
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

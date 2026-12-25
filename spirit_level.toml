@@ -201,7 +201,9 @@ level = "deny"
 #   each_track_of_a_script_says_why_its_job_failed (sw_jobs/src/why.rs); 80dcd764
 #   a_new_version_of_the_project_with_the_same_scripts_is_no_change (sw_script/src/store.rs); d9b557a2
 #   a_path_the_mock_does_not_serve_is_refused_with_its_cause (sw_demo_dongle/tests/it/main.rs)
-after = "fcf5ddc07c1c797be82dcdb4c8fc6ed8f2f06902"
+# ff1a8228f0bd of the export wave (pushed) mends a compile error of the wasm32 build, which CI's job "just web"
+# builds. The merge 198999ff is the first commit with it and fcf5ddc0 behind it
+after = "198999ffe1b463098f275df8db6951d6895e9206"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]

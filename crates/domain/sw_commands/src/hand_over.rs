@@ -138,7 +138,7 @@ impl Commands {
         }
         let name = MaxLen::new(link_name(&what.name)).expect("clipped to MARKER_NAME_MAX");
         let link = links::made(&self.process, session, (what.target, name)).map_err(HandOverError::Link)?;
-        let line = sw_agent::line_of(&links::text(link), &what.what);
+        let line = sw_agent::line_of(&links::short(link), &what.what);
         self.agents().tell(tile, &line).map_err(HandOverError::Tell)?;
         Ok(link)
     }

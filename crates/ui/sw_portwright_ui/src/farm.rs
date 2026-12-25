@@ -27,7 +27,7 @@ use sw_api::sw_devices_api::{DeviceInfoOwned, HubError};
 use sw_api::sw_session_api::ChangeKind;
 use sw_dfu::{FirmwareUpdater, Release, version_text};
 use sw_panels::{Api, Changes, Failed};
-use sw_portwright::farm::{Act, Dongle, FARM_MAX, Filter, Host, Listing, Standing, Target};
+use sw_portwright_farm::{Act, Dongle, FARM_MAX, Filter, Host, Listing, Standing, Target};
 use tile::Tile;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;

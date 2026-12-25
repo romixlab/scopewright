@@ -86,6 +86,7 @@ fn a_call_past_its_own_project_asks_for_every_agent_and_script() {
         effects: Effects::EDIT,
         device: Device::App,
         rights,
+        instructions: &[],
         ..cycle(connection)
     };
     for connection in [AGENT, SCRIPT] {

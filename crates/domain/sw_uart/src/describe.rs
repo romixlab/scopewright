@@ -3,7 +3,7 @@
 
 use crate::chunks::{errors, text};
 use sw_capture::END_ESTIMATED;
-use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_uart::RxChunkOwned;
 
@@ -20,6 +20,13 @@ pub const CHUNK_ERRORS: u8 = 1;
 /// The field of a chunk's length.
 const LENGTH: &str = "bytes";
 
+/// The fields of a chunk.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::text("text"),
+    FieldDef::integer(LENGTH, "B"),
+    FieldDef::text("line errors"),
+];
+
 /// Tells an [RxChunkOwned] in shrink_wrap bytes, as a port's `rx` track stores it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChunkDescriber;
@@ -27,6 +34,10 @@ pub struct ChunkDescriber;
 impl Describe for ChunkDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: CHUNK_CRATE, path: CHUNK_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -118,5 +129,11 @@ mod tests {
         let names: Vec<_> = clean.fields().iter().map(|field| &*field.name).collect();
         assert_eq!(names, ["text", "bytes", "line errors"]);
         assert_eq!(clean.numbers().collect::<Vec<_>>(), [("bytes", 4.0, "B")]);
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = told(&payload(b"ok", None), 0);
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

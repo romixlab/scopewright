@@ -1,228 +1,198 @@
-//! The settings of an export: the program's, the project's over them, and those of one export over both.
+//! The settings of an export: the module's own, the program's over them, the project's, and those of one export over all.
 
-use crate::Format;
-use eventfull_export_host::ExportError;
-use eventfull_export_module::module_api::GroupValueOwned;
-use eventfull_export_module::settings::{
-    CsvSettings, DECIMALS_MAX, DecimalSign, Group, LineEnd, OriginSettings, Separator, TextSettings, TimeForm, Units, ValueSettings, value,
-};
-use sw_items::export::{ExportDecimal, ExportDigits, ExportLineEnd, ExportSeparator, ExportSettings, ExportTime, ExportUnits};
-use sw_session_api::ExportRefused;
-use sw_settings as program;
+use crate::Modules;
+use eventfull_module_api::GroupValueOwned;
+use eventfull_module_host::{Dropped, GroupModel, GroupTexts, Layer, LayerText, Source};
+use serde_json::Value as Json;
+use sw_session_api::{EXPORT_DEFAULTS_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportRefused};
+use sw_settings::ExportsSettings;
+use ww_api::prelude::MaxLen;
+use ww_json::Codec;
+use ww_json::toml_edit::{Array, InlineTable, Item, Table, Value as Toml};
 
-/// The program's settings as a project would keep them: each one is set.
-pub fn program(settings: &program::ExportsSettings) -> ExportSettings {
-    ExportSettings {
-        separator: Some(match settings.separator {
-            program::ExportSeparator::Comma => ExportSeparator::Comma,
-            program::ExportSeparator::Semicolon => ExportSeparator::Semicolon,
-            program::ExportSeparator::Tab => ExportSeparator::Tab,
-        }),
-        decimal: Some(match settings.decimal {
-            program::ExportDecimal::Point => ExportDecimal::Point,
-            program::ExportDecimal::Comma => ExportDecimal::Comma,
-        }),
-        line_end: Some(match settings.line_end {
-            program::ExportLineEnd::Lf => ExportLineEnd::Lf,
-            program::ExportLineEnd::CrLf => ExportLineEnd::CrLf,
-        }),
-        units: Some(match settings.units {
-            program::ExportUnits::Header => ExportUnits::Header,
-            program::ExportUnits::Row => ExportUnits::Row,
-            program::ExportUnits::None => ExportUnits::None,
-        }),
-        time: Some(match settings.time {
-            program::ExportTime::Relative => ExportTime::Relative,
-            program::ExportTime::Absolute => ExportTime::Absolute,
-            program::ExportTime::Ticks => ExportTime::Ticks,
-        }),
-        digits: Some(match settings.digits {
-            program::ExportDigits::All => ExportDigits::All,
-            program::ExportDigits::Fixed(decimals) => ExportDigits::Fixed(decimals.get()),
-        }),
-        provenance: Some(settings.provenance.0),
-    }
+/// The settings above a module's own, weakest first.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Layers<'a> {
+    /// The program's; `None`: it changes nothing.
+    pub program: Option<&'a ExportsSettings>,
+    /// The project's, a JSON object by group; empty for none.
+    pub project: &'a str,
+    /// Those of this export, the same.
+    pub export: &'a str,
 }
 
-/// `settings` without the values this version does not know, as a project of a newer one may hold: each of those is
-/// the program's.
-pub fn known(settings: ExportSettings) -> ExportSettings {
-    ExportSettings {
-        separator: settings.separator.filter(|v| !matches!(v, ExportSeparator::Unknown(_))),
-        decimal: settings.decimal.filter(|v| !matches!(v, ExportDecimal::Unknown(_))),
-        line_end: settings.line_end.filter(|v| !matches!(v, ExportLineEnd::Unknown(_))),
-        units: settings.units.filter(|v| !matches!(v, ExportUnits::Unknown(_))),
-        time: settings.time.filter(|v| !matches!(v, ExportTime::Unknown(_))),
-        digits: settings.digits.filter(|v| !matches!(v, ExportDigits::Unknown(_))),
-        provenance: settings.provenance,
+/// The values of groups, and by group the fields not taken.
+pub(crate) type Merged = (Vec<GroupValueOwned>, Vec<(String, Dropped)>);
+
+/// The value of each group of `ids` with `layers` merged over the defaults, and by group the fields not taken.
+pub(crate) fn merged(groups: &[GroupModel], ids: &[String], layers: &Layers<'_>) -> Result<Merged, ExportRefused> {
+    let texts = |text| GroupTexts::parse(text).map_err(|_unread| ExportRefused::Settings);
+    let (project, export) = (texts(layers.project)?, texts(layers.export)?);
+    let (mut values, mut dropped) = (Vec::new(), Vec::new());
+    for group in groups.iter().filter(|group| ids.iter().any(|id| id == group.id())) {
+        let table = layers.program.and_then(|program| program_table(program, group.id()));
+        let above = [
+            table.as_ref().map(|table| (Source::Program, LayerText::Toml(table))),
+            project.get(group.id()).map(|text| (Source::Project, LayerText::Json(text))),
+            export.get(group.id()).map(|text| (Source::Use, LayerText::Json(text))),
+        ];
+        let above: Vec<Layer<'_>> = above.into_iter().flatten().map(|(source, text)| Layer { source, text }).collect();
+        let merged = group.merge(&above).map_err(|_unread| ExportRefused::Settings)?;
+        values.push(GroupValueOwned { group: group.id().to_owned(), value: merged.bytes });
+        dropped.extend(merged.dropped.into_iter().map(|field| (group.id().to_owned(), field)));
     }
+    Ok((values, dropped))
 }
 
-/// What `format` writes with `settings`; one not set, or not known, is the format's own default. A setting the format does
-/// not use contradicts no other.
+/// `settings` where it is a JSON object by group and each group a module of `modules` has reads; an object without a group
+/// as an empty text.
 ///
 /// # Errors
 ///
-/// [ExportRefused] for settings no file can be written with.
-pub fn options(settings: ExportSettings, format: &Format) -> Result<Options, ExportRefused> {
-    let base = Options::default();
-    let options = Options {
-        csv: CsvSettings {
-            separator: separator(settings.separator).unwrap_or(base.csv.separator),
-        },
-        text: TextSettings {
-            decimal_sign: decimal(settings.decimal).unwrap_or(base.text.decimal_sign),
-            line_end: line_end(settings.line_end).unwrap_or(base.text.line_end),
-        },
-        values: ValueSettings {
-            units: units(settings.units).unwrap_or(base.values.units),
-            time: time(settings.time).unwrap_or(base.values.time),
-            decimals: match settings.digits {
-                Some(ExportDigits::Fixed(decimals)) => Some(decimals),
-                Some(ExportDigits::All | ExportDigits::Unknown(_)) | None => None,
-            },
-        },
-        origin: OriginSettings { facts: settings.provenance.unwrap_or(base.origin.facts) },
+/// [ExportRefused::Settings].
+pub fn checked(
+    modules: &Modules,
+    settings: MaxLen<String, EXPORT_SETTINGS_MAX>,
+) -> Result<MaxLen<String, EXPORT_SETTINGS_MAX>, ExportRefused> {
+    let ids: Vec<String> = modules.groups().map(|group| group.id().to_owned()).collect();
+    let groups: Vec<GroupModel> = modules.groups().cloned().collect();
+    merged(&groups, &ids, &Layers { project: &settings, ..Layers::default() })?;
+    let none = GroupTexts::parse(&settings) == Ok(GroupTexts::default());
+    Ok(if none { MaxLen::default() } else { settings })
+}
+
+/// The layers below the one a call gives, as the command answers them: `program`'s over those of `modules`, and the
+/// `project`'s as it is.
+///
+/// # Errors
+///
+/// [ExportRefused::Settings] for settings of the program or a module that do not read.
+pub fn defaults(
+    modules: &Modules,
+    program: &ExportsSettings,
+    project: MaxLen<String, EXPORT_SETTINGS_MAX>,
+) -> Result<ExportDefaultsOwned, ExportRefused> {
+    let mut own = serde_json::Map::new();
+    let mut changed = GroupTexts::default();
+    for group in modules.groups() {
+        let codec = Codec::new(group.bundle());
+        let json = codec.to_json(group.defaults(), group.ty()).map_err(|_unread| ExportRefused::Settings)?;
+        own.insert(group.id().to_owned(), json);
+        let Some(table) = program_table(program, group.id()) else {
+            continue;
+        };
+        let layer = Layer { source: Source::Program, text: LayerText::Toml(&table) };
+        let set = group.merge(&[layer]).and_then(|merged| group.write_json(None, group.defaults(), &merged.value));
+        let set = set.map_err(|_unread| ExportRefused::Settings)?;
+        changed.set(group.id(), set).map_err(|_unread| ExportRefused::Settings)?;
+    }
+    let text = |text: String| MaxLen::<String, EXPORT_DEFAULTS_MAX>::new(text).ok().ok_or(ExportRefused::Settings);
+    Ok(ExportDefaultsOwned {
+        module: text(Json::Object(own).to_string())?,
+        program: text(changed.to_text())?,
+        project,
+    })
+}
+
+/// The program's settings of group `id` as the table of the settings file they were read from.
+fn program_table(program: &ExportsSettings, id: &str) -> Option<Table> {
+    let Json::Object(fields) = program.groups.get(id)? else {
+        return None;
     };
-    if format.uses::<CsvSettings>() && options.csv.separator == Separator::Comma && options.text.decimal_sign == DecimalSign::Comma {
-        return Err(ExportRefused::SameMark);
-    }
-    if options.values.decimals.is_some_and(|decimals| decimals > DECIMALS_MAX) {
-        return Err(ExportRefused::Decimals { max: DECIMALS_MAX });
-    }
-    Ok(options)
+    let fields = fields.iter().filter_map(|(name, value)| Some((name.as_str(), Item::Value(toml(value)?))));
+    Some(fields.collect())
 }
 
-/// The settings in force for one export: each group the formats read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Options {
-    /// What stands between two cells.
-    pub csv: CsvSettings,
-    /// How a text file writes numbers and lines.
-    pub text: TextSettings,
-    /// How the values are written.
-    pub values: ValueSettings,
-    /// Whether the file says where the data is from.
-    pub origin: OriginSettings,
-}
-
-impl Options {
-    /// The groups `format` reads, as its module takes them.
-    pub(crate) fn groups(&self, format: &Format) -> Result<Vec<GroupValueOwned>, ExportError> {
-        let groups = [
-            group(format, &self.csv),
-            group(format, &self.text),
-            group(format, &self.values),
-            group(format, &self.origin),
-        ];
-        groups.into_iter().flatten().collect()
-    }
-}
-
-/// `settings` as the module takes them; none where `format` does not read them.
-fn group<G: Group>(format: &Format, settings: &G) -> Option<Result<GroupValueOwned, ExportError>> {
-    let written = || value(settings).map_err(|e| ExportError::Answer(format!("{} does not write: {e:?}", G::ID)));
-    format.uses::<G>().then(written)
-}
-
-/// The separator of a format that `set` names; none for one not set or not known.
-fn separator(set: Option<ExportSeparator>) -> Option<Separator> {
-    match set? {
-        ExportSeparator::Comma => Some(Separator::Comma),
-        ExportSeparator::Semicolon => Some(Separator::Semicolon),
-        ExportSeparator::Tab => Some(Separator::Tab),
-        ExportSeparator::Unknown(_) => None,
-    }
-}
-
-/// The decimal sign of a format that `set` names; none for one not set or not known.
-fn decimal(set: Option<ExportDecimal>) -> Option<DecimalSign> {
-    match set? {
-        ExportDecimal::Point => Some(DecimalSign::Point),
-        ExportDecimal::Comma => Some(DecimalSign::Comma),
-        ExportDecimal::Unknown(_) => None,
-    }
-}
-
-/// The line end of a format that `set` names; none for one not set or not known.
-fn line_end(set: Option<ExportLineEnd>) -> Option<LineEnd> {
-    match set? {
-        ExportLineEnd::Lf => Some(LineEnd::Lf),
-        ExportLineEnd::CrLf => Some(LineEnd::CrLf),
-        ExportLineEnd::Unknown(_) => None,
-    }
-}
-
-/// Where a format writes units as `set` says; none for one not set or not known.
-fn units(set: Option<ExportUnits>) -> Option<Units> {
-    match set? {
-        ExportUnits::Header => Some(Units::Header),
-        ExportUnits::Row => Some(Units::Row),
-        ExportUnits::None => Some(Units::None),
-        ExportUnits::Unknown(_) => None,
-    }
-}
-
-/// How a format writes times as `set` says; none for one not set or not known.
-fn time(set: Option<ExportTime>) -> Option<TimeForm> {
-    match set? {
-        ExportTime::Relative => Some(TimeForm::Relative),
-        ExportTime::Absolute => Some(TimeForm::Absolute),
-        ExportTime::Ticks => Some(TimeForm::Ticks),
-        ExportTime::Unknown(_) => None,
-    }
+/// `value` as TOML, which it was read from; `None` for a null, which TOML does not have.
+fn toml(value: &Json) -> Option<Toml> {
+    Some(match value {
+        Json::Null => return None,
+        Json::Bool(yes) => (*yes).into(),
+        Json::Number(number) => match number.as_i64() {
+            Some(whole) => whole.into(),
+            None => number.as_f64()?.into(),
+        },
+        Json::String(text) => text.as_str().into(),
+        Json::Array(items) => Toml::Array(items.iter().filter_map(toml).collect::<Array>()),
+        Json::Object(fields) => {
+            let fields = fields.iter().filter_map(|(name, value)| Some((name.as_str(), toml(value)?)));
+            Toml::InlineTable(fields.collect::<InlineTable>())
+        }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format;
+    use eventfull_export_module::settings::{CsvSettings, Separator, TextSettings, ValueSettings};
+    use std::collections::BTreeMap;
 
-    /// The options of format `id` with `settings` of one export over a project's and the program's defaults.
-    fn in_force(id: &str, settings: ExportSettings, project: ExportSettings) -> Result<Options, ExportRefused> {
-        let under = known(project).over(program(&program::ExportsSettings::default()));
-        options(known(settings).over(under), &format(id).expect("a format"))
+    /// The program's settings of `text`, a TOML file's groups given as JSON.
+    fn program(groups: Json) -> ExportsSettings {
+        ExportsSettings {
+            groups: serde_json::from_value::<BTreeMap<_, _>>(groups).expect("groups"),
+            ..ExportsSettings::default()
+        }
+    }
+
+    fn csv(layers: &Layers<'_>) -> Result<crate::Chosen, ExportRefused> {
+        Modules::built_in().expect("built in").choose("tech.vhrd.scopewright/csv", layers)
     }
 
     #[test]
     fn a_setting_of_the_export_goes_before_the_projects_and_that_before_the_programs() {
-        let project = ExportSettings {
-            separator: Some(ExportSeparator::Semicolon),
-            decimal: Some(ExportDecimal::Comma),
-            ..ExportSettings::default()
+        let program = program(serde_json::json!({
+            "eventfull.csv": { "separator": "semicolon" },
+            "eventfull.text": { "decimal_sign": "comma", "line_end": "cr_lf" },
+            "eventfull.values": { "decimals": 3 },
+        }));
+        let layers = Layers {
+            program: Some(&program),
+            project: r#"{"eventfull.csv": {"separator": "Tab"}, "eventfull.values": {"decimals": 5}}"#,
+            export: r#"{"eventfull.values": {"decimals": null}}"#,
         };
-        let mine = ExportSettings {
-            separator: Some(ExportSeparator::Tab),
-            ..ExportSettings::default()
+        let chosen = csv(&layers).expect("settings");
+        assert_eq!(chosen.group::<CsvSettings>().separator, Separator::Tab, "the project's");
+        assert_eq!(chosen.group::<ValueSettings>().decimals, None, "the export's");
+        let text = TextSettings {
+            decimal_sign: eventfull_export_module::settings::DecimalSign::Comma,
+            line_end: eventfull_export_module::settings::LineEnd::CrLf,
         };
-        let options = in_force("csv", mine, project).expect("settings that agree");
-        assert_eq!((options.csv.separator, options.text.decimal_sign), (Separator::Tab, DecimalSign::Comma));
-        assert_eq!(options.text.line_end, LineEnd::Lf, "the program's");
+        assert_eq!(chosen.group::<TextSettings>(), text, "the program's");
+        assert!(chosen.dropped().is_empty(), "{:?}", chosen.dropped());
     }
 
     #[test]
-    fn a_comma_for_both_signs_is_refused_only_where_the_format_writes_both() {
-        let commas = ExportSettings { decimal: Some(ExportDecimal::Comma), ..ExportSettings::default() };
-        assert_eq!(in_force("csv", commas, ExportSettings::default()), Err(ExportRefused::SameMark));
-        assert!(in_force("tsv", commas, ExportSettings::default()).is_ok());
-        assert!(in_force("xlsx", commas, ExportSettings::default()).is_ok());
+    fn a_value_of_a_newer_version_is_named_and_the_layer_below_counts() {
+        let layers = Layers {
+            project: r#"{"eventfull.csv": {"separator": "Pipe"}}"#,
+            ..Layers::default()
+        };
+        let chosen = csv(&layers).expect("settings");
+        assert_eq!(chosen.group::<CsvSettings>().separator, Separator::Comma);
+        let [(group, field)] = chosen.dropped() else {
+            panic!("one: {:?}", chosen.dropped())
+        };
+        assert_eq!((group.as_str(), field.field.as_str()), ("eventfull.csv", "separator"));
     }
 
     #[test]
-    fn a_value_of_a_newer_version_is_the_programs() {
-        let newer = ExportSettings {
-            units: Some(ExportUnits::Unknown(9)),
-            ..ExportSettings::default()
-        };
-        assert_eq!(in_force("csv", ExportSettings::default(), newer).expect("agree").values.units, Units::Header);
+    fn settings_that_are_no_object_by_group_are_refused() {
+        for text in ["[]", "{\"eventfull.csv\": 3}", "{"] {
+            let refused = csv(&Layers { export: text, ..Layers::default() }).err();
+            assert_eq!(refused, Some(ExportRefused::Settings), "{text}");
+        }
     }
 
     #[test]
-    fn too_many_decimals_are_refused() {
-        let many = ExportSettings {
-            digits: Some(ExportDigits::Fixed(18)),
-            ..ExportSettings::default()
-        };
-        assert_eq!(in_force("csv", many, ExportSettings::default()), Err(ExportRefused::Decimals { max: 17 }));
+    fn the_defaults_name_every_field_and_what_the_program_changes() {
+        let modules = Modules::built_in().expect("built in");
+        let program = program(serde_json::json!({ "eventfull.csv": { "separator": "semicolon" }, "tech.vhrd.gone": { "a": 1 } }));
+        let project = MaxLen::new(r#"{"tech.vhrd.gone": {"b": 2}}"#.to_owned()).expect("short");
+        let given = defaults(&modules, &program, project).expect("defaults");
+        let read = |text: &str| serde_json::from_str::<Json>(text).expect("JSON");
+        assert_eq!(read(&given.module)["eventfull.csv"], serde_json::json!({ "separator": "Comma" }));
+        assert_eq!(read(&given.program), serde_json::json!({ "eventfull.csv": { "separator": "Semicolon" } }));
+        assert_eq!(given.project.as_str(), r#"{"tech.vhrd.gone": {"b": 2}}"#, "kept for a module that is not here");
     }
 }

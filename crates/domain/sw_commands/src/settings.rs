@@ -17,8 +17,10 @@ impl Commands {
     }
 
     /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
-    pub fn use_export_settings(&self, settings: sw_settings::ExportsSettings) {
-        *locked(&self.process.exports) = settings;
+    pub fn use_export_settings(&self, settings: &sw_settings::ExportsSettings) {
+        locked(&self.process.exports).clone_from(settings);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.process.export_modules.use_answer_max(settings.answer_max);
     }
 
     /// Lets agents and tools read and write files as far as `settings` reach (AI-9).

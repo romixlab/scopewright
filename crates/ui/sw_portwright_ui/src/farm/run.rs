@@ -4,7 +4,7 @@ use super::ask::Question;
 use super::member::{Member, Request};
 use std::collections::BTreeMap;
 use sw_dfu::{Run, Stage, Step};
-use sw_portwright::farm::{Act, Batch, Listing, Outcome, Target};
+use sw_portwright_farm::{Act, Batch, Listing, Outcome, Target};
 use ww_si::Millis;
 
 /// How long after a dongle took the request to cut its plug it may still say that the plug is on.
@@ -145,5 +145,5 @@ impl Running {
 
 /// Whether the dongle of `key` is no longer there.
 pub(super) fn has_left(listing: &Listing, key: &str) -> bool {
-    listing.get(key).is_none_or(sw_portwright::farm::Dongle::is_gone)
+    listing.get(key).is_none_or(sw_portwright_farm::Dongle::is_gone)
 }

@@ -1,23 +1,66 @@
 //! What of a track can be exported to which format.
 
-use crate::formats::formats;
-use crate::preview::bounded;
-use eventfull_store::Store;
+use crate::first::{bounded, first};
+use crate::{Chosen, Modules, frames, items, levels, series};
+use eventfull_export_host::api::{DataOwned, ExportErrorOwned, ShapeKind, TrackOwned};
+use eventfull_export_host::{ExportError, Source, SourceError};
 use sw_api_types::TrackId;
-use sw_session_api::{ExportKind, ExportOfferOwned};
+use sw_capture::Captures;
+use sw_session_api::{EXPORT_OFFERS_MAX, ExportKind, ExportOfferOwned};
+use ww_api::prelude::MaxLen;
 
 /// Why a track has no spectrum.
 const NO_SERIES: &str = "A spectrum needs a series of numbers sampled at a rate, such as a sound or an ADC channel.";
 
-/// Every kind of export of `track` in every format, with the reason where it cannot be written.
-pub fn offers(store: &Store, track: TrackId) -> Vec<ExportOfferOwned> {
-    let off = sw_jobs::series::series_of(store, track).is_none().then_some(NO_SERIES);
-    formats()
-        .into_iter()
-        .map(|format| ExportOfferOwned {
-            kind: ExportKind::Spectrum,
-            format: format.id,
-            off: off.map(bounded),
+/// Every kind of export of `track` in every format of `modules` that writes the kind, with the reason where the track
+/// does not allow it.
+pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX> {
+    let spectrum = sw_jobs::series::series_of(captures.store(), track).is_none().then_some(NO_SERIES);
+    let samples = series::head(captures, track);
+    let kinds = [
+        (ExportKind::Spectrum, ShapeKind::Table, spectrum),
+        (ExportKind::Series, ShapeKind::Samples, samples.as_ref().err().copied()),
+        (ExportKind::Items, ShapeKind::Table, items::off(captures, track)),
+        (ExportKind::Frames, ShapeKind::CanFrames, frames::off(captures, track)),
+        (ExportKind::Levels, ShapeKind::Levels, levels::off(captures, track)),
+    ];
+    // A format whose own settings do not read is a fault of its module, told when it is chosen.
+    let formats: Vec<Chosen> = modules.every().flatten().collect();
+    let of = |(kind, shape, off): (ExportKind, ShapeKind, Option<&'static str>)| {
+        let takes = formats.iter().filter(move |format| format.takes(shape) || format.takes(ShapeKind::Table));
+        let samples = samples.as_ref().ok();
+        takes.map(move |format| {
+            let off = off.map(str::to_owned);
+            // A type or a rate the format does not take, told before anything is written.
+            let unfit = || (kind == ExportKind::Series && format.takes(shape)).then(|| unfit(format, samples?)).flatten();
+            ExportOfferOwned {
+                kind,
+                format: bounded(format.id()),
+                off: off.or_else(unfit).as_deref().map(bounded),
+            }
         })
-        .collect()
+    };
+    first(kinds.into_iter().flat_map(of))
+}
+
+/// Why `format` does not take the samples of `track`; `None`: it does.
+fn unfit(format: &Chosen, track: &TrackOwned) -> Option<String> {
+    match format.check(&track.name, &[Box::new(Head(track.clone()))]) {
+        Ok(_) => None,
+        Err(ExportError::Module(ExportErrorOwned::Unfit { reason, .. } | ExportErrorOwned::Setting { reason, .. })) => Some(reason),
+        Err(error) => Some(error.to_string()),
+    }
+}
+
+/// A track without its data, which a question about its format does not need.
+struct Head(TrackOwned);
+
+impl Source for Head {
+    fn track(&self) -> &TrackOwned {
+        &self.0
+    }
+
+    fn next(&mut self) -> Result<Option<DataOwned>, SourceError> {
+        Ok(None)
+    }
 }

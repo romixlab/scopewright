@@ -14,6 +14,7 @@ mod context;
 mod decoders;
 mod drawing;
 mod edit;
+pub mod export_modules;
 mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;

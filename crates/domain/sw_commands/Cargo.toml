@@ -14,6 +14,13 @@ publish = false
 # CountingUpdater, an app's updater that counts what it is asked to do
 test-support = []
 
+# an export program that hangs, floods and ends early, for this crate's tests
+[[bin]]
+name = "sw_bad_export"
+path = "tests/bad_export/bin.rs"
+test = false
+doc = false
+
 [dependencies]
 # the questions over a project, and their JSON (AI-36)
 eventfull_query = { workspace = true }
@@ -40,6 +47,7 @@ sw_capture_api = { workspace = true, features = ["local"] }
 sw_decode = { workspace = true }
 # the session's data written to files of other programs (FILE-15)
 sw_export = { workspace = true }
+sw_export_programs = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
@@ -95,6 +103,11 @@ png = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's take: its run read back for its span (DEV-19)
 eventfull_audio_record = { workspace = true }
+# only for sw_bad_export, the program of the tests
+eventfull_export_module = { workspace = true }
+eventfull_export_program = { workspace = true }
+# what starts an export program confined, given by the app (FILE-15)
+eventfull_module_host = { workspace = true }
 # what a running take holds: its length and its gaps (REC-17)
 eventfull_audio_in = { workspace = true }
 # sound files opened as tapes (FILE-2); the browser opens no files by path
@@ -133,7 +146,7 @@ sw_track_reads = { workspace = true, features = ["test-support"] }
 sw_tree = { workspace = true }
 tempfile = { workspace = true }
 ww_gpio = { workspace = true, features = ["std"] }
-tokio = { workspace = true, features = ["macros", "sync", "test-util", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

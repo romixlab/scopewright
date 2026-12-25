@@ -14,6 +14,6 @@ mod selection;
 pub(crate) mod tiles;
 mod wait;
 
-pub(crate) use board::{follow_drawing, use_commands, write_comment};
+pub(crate) use board::{commands, follow_drawing, use_commands, write_comment};
 pub(crate) use over::{over, over_tiles};
 pub(crate) use selection::{Act, Areas, Around, Commented};

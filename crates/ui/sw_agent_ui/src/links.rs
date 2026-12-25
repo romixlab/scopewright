@@ -1,7 +1,8 @@
 //! The project's links in an agent's text (AI-28): `sw:12` as a chip with the target's name.
 //!
 //! The chip's card says what the target is, its time and its lane. The chip and the target light up together, and a click
-//! runs `view.show_link`, as the palette and an agent do.
+//! runs `view.show_link`, as the palette and an agent do. The agent writes the link's long text, `sw:12/the-reset`, which
+//! keeps the room for the name.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,6 +11,7 @@ use sw_api::sw_view_api::LinkId;
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started, clock};
 use ve_terminal::{Chip, LinkUse, Links, Target};
+use ve_theme::icons::{Icon, ph};
 
 /// Most lanes a card names; the number of the others follows.
 const LANES_NAMED_MAX: usize = 3;
@@ -80,6 +82,21 @@ fn what(target: &TargetOwned) -> String {
     }
 }
 
+/// The icon of the kind of `target`.
+fn icon(target: &TargetOwned) -> Icon {
+    let glyph = match target {
+        TargetOwned::Time(_) => ph::CLOCK,
+        TargetOwned::Range(_) | TargetOwned::Stretch { .. } => ph::ARROWS_HORIZONTAL,
+        TargetOwned::Item(_) | TargetOwned::Items { .. } => ph::WAVEFORM,
+        TargetOwned::Track(_) => ph::ROWS,
+        TargetOwned::Entry(_) => ph::FLAG,
+        TargetOwned::Area { .. } | TargetOwned::Shape(_) => ph::LASSO,
+        TargetOwned::Source(_) => ph::PLUG,
+        _ => ph::LINK_SIMPLE,
+    };
+    Icon::Glyph(glyph)
+}
+
 /// What `path` of the device `role` is, in words; an empty one is the device itself.
 fn from(path: &str, role: &str) -> String {
     if path.is_empty() {
@@ -96,6 +113,7 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
         lines.push("Deleted: it is no longer in the project".to_owned());
         return lines.join("\n");
     }
+    let is_moment = place.as_ref().is_some_and(|(range, _)| range.start == range.end);
     if let Some((range, lanes)) = place {
         let start = clock::text(range.start);
         lines.push(if range.start == range.end {
@@ -114,6 +132,7 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
     }
     lines.push(match target {
         TargetOwned::Source(_) => "A click opens the device's view".to_owned(),
+        _ if is_moment => "A click moves the playhead there".to_owned(),
         _ => "A click shows it in the timeline".to_owned(),
     });
     lines.join("\n")
@@ -139,6 +158,7 @@ impl Links for ProjectLinks<'_> {
         }
         Some(Chip {
             name: link.name.as_str().to_owned(),
+            icon: Some(icon(&link.target)),
             tooltip,
             is_gone: link.is_gone,
             is_lit: !link.is_gone && sw_timeline_ui::is_pointed(self.ctx, self.commands, (self.session, &link.target)),
@@ -208,7 +228,7 @@ mod tests {
         assert_eq!(text, said);
         let moment = TimeRange { start: at(5), end: at(5) };
         let text = card(&TargetOwned::Time(at(5)), Some((moment, Vec::new())), false);
-        assert_eq!(text, "A moment\nAt 00:00:00.005\nA click shows it in the timeline");
+        assert_eq!(text, "A moment\nAt 00:00:00.005\nA click moves the playhead there");
     }
 
     #[test]

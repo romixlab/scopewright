@@ -7,8 +7,8 @@ use egui::{Align2, Color32, FontId, Painter, Rect, Response, Sense, Stroke, Stro
 use std::sync::Arc;
 use std::time::Duration;
 use sw_dfu::version_text;
-use sw_portwright::farm::{Dongle, Host, Presence, Standing};
 use sw_portwright::meter::Trace;
+use sw_portwright_farm::{Dongle, Host, Presence, Standing};
 use ve_dash::{Status, StatusLight};
 use ve_device::{Kind, Lane, Number, PanelButton, State, WordSwitch, sign};
 use ve_theme::{Tip, Tokens, UiExt as _, number_font};

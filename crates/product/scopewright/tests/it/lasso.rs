@@ -47,7 +47,7 @@ const WAITS: &str = "Waits for an agent";
 const NOT_GIVEN: &str = "The selection was not given";
 
 /// What the terminals show, without the line breaks of a narrow tile.
-fn screens(h: &App) -> String {
+pub(crate) fn screens(h: &App) -> String {
     let screens = h.query_all_by_label("Terminal").filter_map(|screen| screen.accesskit_node().value());
     screens.collect::<String>().replace('\n', "")
 }
@@ -71,13 +71,14 @@ fn choice<'h>(h: &'h App, name: &'h str) -> egui_kittest::Node<'h> {
 /// Starts an agent in the start page shown: it reads lines and says each it got. Its script lies in `folder`.
 fn start(h: &mut App, folder: &Path) {
     let script = format!("printf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n");
-    start_script(h, &folder.join("reads.sh"), &script);
+    let file = folder.join("reads.sh");
+    std::fs::write(&file, script).expect("the scratch folder takes it");
+    run_script(h, &file);
     until(h, "the script reads", |h| screens(h).contains(READY));
 }
 
-/// Starts the agent `script`, written to `file`, in the start page shown.
-fn start_script(h: &mut App, file: &Path, script: &str) {
-    std::fs::write(file, script).expect("the scratch folder takes it");
+/// Starts the shell script `file` as the agent of the start page shown.
+pub(crate) fn run_script(h: &mut App, file: &Path) {
     until(h, "the start page looked at this PC", |h| {
         h.query_by_label("Command line").is_some() && h.query_all_by_label_contains("looking for the programs").next().is_none()
     });
@@ -303,7 +304,9 @@ fn an_area_waits_for_the_agent_the_person_starts() {
     // it asks for no pastes in brackets before a line came: its prompt is not ready
     let script =
         format!("echo early\nread -r first\nprintf '\\033[?2004h'\necho {READY}\nwhile read -r line; do echo \"got $line\"; done\n");
-    start_script(&mut h, &folder.path().join("late.sh"), &script);
+    let late = folder.path().join("late.sh");
+    std::fs::write(&late, script).expect("the scratch folder takes it");
+    run_script(&mut h, &late);
     until(&mut h, "the program runs", |h| screens(h).contains("early"));
     h.run_steps(60);
     assert!(!screens(&h).contains("[sw:"), "the prompt is not ready: {}", screens(&h));

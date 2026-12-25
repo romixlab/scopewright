@@ -3,26 +3,37 @@
 use sw_commands::Commands;
 use ve_app::Shell;
 use ve_basics::StartupGuard;
-use ve_dash::Message;
+use ve_dash::{Message, MessageHandle};
 use ve_theme::Tone;
 
 use crate::settings::Layered;
 
 /// Gives `commands` the settings of `layered`. Each problem of a setting is a warning in the bottom bar of `shell`.
-pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shell) {
-    let warn = |problem: String| shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
+/// Answers those of the bursts presets, as [give_bursts] does.
+pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shell) -> Vec<MessageHandle> {
     for problem in layered.problems() {
-        warn(problem.to_string());
+        warn(shell, &problem);
     }
     let settings = layered.settings();
-    for problem in commands.use_bursts_presets(&settings.bursts) {
-        warn(problem.to_string());
-    }
+    let told = give_bursts(commands, settings, shell);
     commands.use_session_settings(settings.session);
     commands.use_analysis_settings(settings.analysis);
-    commands.use_export_settings(settings.exports);
+    commands.use_export_settings(&settings.exports);
     commands.use_agents_settings(settings.agents());
     give_scripts(commands, settings);
+    told
+}
+
+/// Gives `commands` the bursts presets of `settings`. Each one left out is a warning in the bottom bar of `shell`; they
+/// are answered, to withdraw once the presets change.
+pub(super) fn give_bursts(commands: &Commands, settings: &sw_settings::Settings, shell: &Shell) -> Vec<MessageHandle> {
+    let left_out = commands.use_bursts_presets(&settings.bursts);
+    left_out.iter().map(|problem| warn(shell, problem)).collect()
+}
+
+/// Warns of a setting's `problem` in the bottom bar of `shell`.
+fn warn(shell: &Shell, problem: &impl core::fmt::Display) -> MessageHandle {
+    shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")))
 }
 
 /// Lets `commands` run scripts as `settings` say. A browser page has no process for a run, so there the

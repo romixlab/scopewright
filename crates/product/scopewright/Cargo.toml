@@ -96,6 +96,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 # the port to the devices: the WireWeaver hub of this PC's user, or the one device of a browser page
 sw_devices = { workspace = true }
+# the export programs as the Settings window lists them (FILE-15)
+sw_export_programs = { workspace = true }
 # the commands' answers: errors, bounded texts and sizes
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "counting"] }
@@ -110,6 +112,9 @@ sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# the export programs the Settings window lists and asks about (FILE-15)
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_module_host = { workspace = true }
 # the language of scripts, which checks them here, and the process each one runs in (SCR-1)
 sw_script_process = { workspace = true }
 sw_script_rhai = { workspace = true }
@@ -187,6 +192,8 @@ futures-lite = { workspace = true }
 # a library that logs through `log`, and the log's run read back from a scratch folder
 log = { workspace = true }
 logweaver_testkit = { workspace = true }
+# a module that is only listed, for the page of export programs (FILE-15)
+eventfull_export_module = { workspace = true }
 # the store's errors, as a refused log shows them
 eventfull_store = { workspace = true }
 tempfile = { workspace = true }

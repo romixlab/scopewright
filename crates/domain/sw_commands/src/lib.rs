@@ -28,6 +28,8 @@ mod devices;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
+#[cfg(not(target_arch = "wasm32"))]
+mod export_programs;
 mod extent;
 mod extract;
 #[cfg(feature = "test-support")]
@@ -126,7 +128,7 @@ pub use hub::HubArea;
 pub use keeper::Keeper;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
-pub use links::LinkCard;
+pub use links::{Followed, LinkCard};
 pub use memory::Limits;
 pub use page_files::{PageFile, PageFiles};
 pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer, Wanted};

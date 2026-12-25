@@ -102,6 +102,7 @@ impl Shared {
         }
         crate::puck::declare(s);
         crate::drawing::declare(ctx, s);
+        crate::export_modules::declare(ctx, s);
     }
 }
 

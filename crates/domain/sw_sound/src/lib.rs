@@ -52,6 +52,8 @@ pub use lane::{LaneSound, LaneStream};
 pub use made::{MadeSource, header_made, made};
 pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram};
-pub use spectrum::{FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, level, spectrum};
+pub use spectrum::{
+    FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, spectrum,
+};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks};
 pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};

@@ -9,10 +9,14 @@
 //! holds it, and shown in the comparison's time.
 
 mod card;
+mod followed;
 mod led;
+mod text;
 
 pub use card::LinkCard;
+pub use followed::Followed;
 pub(crate) use led::{Led, led};
+pub(crate) use text::short;
 
 use crate::Commands;
 use crate::process::Process;
@@ -26,11 +30,11 @@ use sw_api_types::{
 use sw_capture::eventfull_store::{ItemTimes, RunSnapshot};
 use sw_capture::{Captures, Tick};
 use sw_layouts::{LayoutsError, Source};
-use sw_session::{Mover, Tapes};
+use sw_session::{Cursor, Mover, Tapes};
 use sw_session_api::{ChangeKind, UserItemInfoOwned};
 use sw_session_host::calls::{invalid, wrong_state};
 use sw_session_host::lock::locked;
-use sw_view_api::{LINK_PREFIX, LINK_TEXT_MAX, LINKS_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, ViewError};
+use sw_view_api::{LINK_TEXT_MAX, LINKS_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -57,6 +61,8 @@ pub(crate) struct Links {
     made: HashMap<SessionId, Vec<Link>>,
     /// How often one was followed to a selection and to a window the view held already, by session.
     again: HashMap<SessionId, (u64, u64)>,
+    /// The one followed last to a place on the timeline, by session, until a timeline takes it.
+    followed: HashMap<SessionId, Followed>,
 }
 
 impl Links {
@@ -64,6 +70,7 @@ impl Links {
     pub(crate) fn forget(&mut self, session: SessionId) {
         self.made.remove(&session);
         self.again.remove(&session);
+        self.followed.remove(&session);
     }
 
     /// The number of the link to `target`, made when there is none; `None` past [LINKS_MAX].
@@ -90,7 +97,7 @@ impl Links {
     }
 }
 
-/// Makes a link of the caller's session to `target`; its text.
+/// Makes a link of the caller's session to `target`; its text with its name.
 pub(crate) fn link(
     process: &Process,
     cx: &CallContext,
@@ -103,7 +110,8 @@ pub(crate) fn link(
     if name.trim().is_empty() {
         return Err(invalid(1, "a link's name is not blank"));
     }
-    made(process, process.session(cx).id, (target, name)).map(text).map_err(CallError::Api)
+    let link = made(process, process.session(cx).id, (target, name.clone())).map_err(CallError::Api)?;
+    Ok(text::long(link, name.as_str()))
 }
 
 /// Why `target` names nothing in any project; `None` for one that may.
@@ -118,11 +126,6 @@ fn malformed(target: &TargetOwned) -> Option<&'static str> {
         TargetOwned::Unknown(_) => Some("a kind of target this version does not know"),
         _ => None,
     }
-}
-
-/// The text of a link: `sw:12`.
-pub(crate) fn text(link: LinkId) -> MaxLen<String, LINK_TEXT_MAX> {
-    MaxLen::new(format!("{LINK_PREFIX}{}", link.0)).expect("a prefix and at most ten digits")
 }
 
 /// Makes a link of `session` to the target with its name.
@@ -174,7 +177,8 @@ fn lookup(lookup: LookupError) -> CallError<ViewError> {
     CallError::Api(ViewError::Lookup { lookup })
 }
 
-/// Selects and shows, as `by`, the place of `target` on the timeline.
+/// Selects and shows, as `by`, the place of `target` on the timeline, puts the playhead at a moment, and asks the app to
+/// bring the timeline to the front.
 fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (&Look, &TargetOwned)) -> Result<(), CallError<ViewError>> {
     look.find(target).map_err(lookup)?;
     if matches!(target, TargetOwned::Area { .. }) && look.spot(target).is_err() {
@@ -187,10 +191,18 @@ fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (
         let shown = &before.visible;
         view.select(by, spot.selection())?;
         view.show(by, around(spot.range, shown.range), with_shown(&spot.tracks, &shown.tracks))?;
+        if let Some(at) = spot.moment() {
+            view.set_cursor(by, Cursor::Playhead, Some(at))?;
+        }
         let now = view.get();
         Ok((now.selection == before.selection, now.visible.range == shown.range))
     });
     asked_again(process, session, same.map_err(CallError::Api)?);
+    let followed = Followed::new(target, &spot, session.clock.now());
+    locked(&process.links).followed.insert(session.id, followed);
+    crate::places::reveal_timeline(process, session.id);
+    // after it is kept: the timeline that reads the view on this finds it
+    session.note(ChangeKind::View);
     session.publish_presence();
     Ok(())
 }
@@ -301,6 +313,12 @@ impl Spot {
     /// `range` on `tracks`.
     pub(crate) fn on(range: TimeRange, tracks: Vec<TrackRef>) -> Self {
         Self { range, tracks, items: Vec::new(), is_whole: false }
+    }
+
+    /// When it is, for one without a length.
+    fn moment(&self) -> Option<SessionTime> {
+        let is_moment = !self.is_whole && self.range.start == self.range.end;
+        is_moment.then_some(self.range.start)
     }
 
     /// The selection that is the target: its items, else its time on its tracks.

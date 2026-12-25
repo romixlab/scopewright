@@ -20,6 +20,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A comment on a shape drawn on the timeline keeps its outline (TL-12).
 - A drawn area tells what its tiles hold: title, kind, source, rows and columns (AI-37).
 - `areas`: agents list, look at and drop what the person drew around and gave them; only a person gives one (PLAT-79).
+- A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
+- An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
+- The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
+- A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
+- Export any numeric series to CSV, Excel or tab-separated text, exactly (FILE-16).
+- Export a series as WAV, FLAC or NumPy's NPY, with its rate, scale and names (FILE-16).
+- Export the items of any track as a table or JSON, a column per field (FILE-17).
+- Export CAN frames as a candump log, Vector ASC or pcapng for Wireshark (CAN-3).
+- Export pin levels as VCD for GTKWave, Surfer and PulseView (GPIO-3).
+- The timeline, the Spectrum view and the XY view export a picture as PNG or SVG (TL-61).
+- Export programs add formats; the Settings window lists them and asks before one starts (FILE-15).
+- The setting `exports.answer_max` limits how long an export program may take to answer (FILE-15).
+- `exports.groups` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
+- The export window names every file that is there already before it writes over them (FILE-15).
+- `session.exports` lists modules and formats, previews, copies and writes an export as a job, for agents too (FILE-15, AI-1).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
 - Closing the app or a project first ends its scripts with their `on_end` and tells what stays on (SCR-1, PLAT-8).
@@ -53,6 +68,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Send a drawn area to an agent from its menu, or start one and it waits for the prompt (PLAT-79).
 - The drawing tools are one set in the window's bottom bar, no longer one per timeline (PLAT-79).
+- `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
+- The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
+- Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
+- The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
+- An export replaces only the files named for it; the export window names every file it writes (FILE-15).
+- Extensions that open as programs are refused as export formats (FILE-15).
+- An export fails, naming the file, when its format would write one that was not listed (FILE-15).
+- Files from export programs are marked as downloaded on Windows (FILE-15).
+- A change of allowed programs waits two seconds for another Scopewright, then says so (FILE-15).
+- An agent or a script asks each time before it writes a file agents follow, such as `CLAUDE.md` (AI-9).
 - Files that agents and scripts write have their format's extension, and no path part begins with a dot (AI-9).
 - The card before a script's run says which commands write a file and in which folder (SCR-1).
 - A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
@@ -65,6 +90,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A floating terminal is as black as one in a tile (AI-27).
+- The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
+- The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).
+- An agent can export several files, or over one that is there, in the projects folder (FILE-15).
+- A device view's calls with several arguments wrap at the view's edge instead of widening the view (DEV-5).
 - A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
 - Devices show all their items on a PC without the shared API files or a network (PLAT-77).
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).

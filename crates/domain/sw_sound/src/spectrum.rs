@@ -124,6 +124,22 @@ pub fn channel_name(channel: usize, (channels, sound): (usize, bool)) -> String 
     }
 }
 
+/// The names of the channels of series `track` in `captures`; none where it is no series or its run does not open.
+pub fn channel_names(captures: &Captures, (run, track): (RunId, TrackId)) -> Vec<String> {
+    let Ok(described) = captures.store().described(run) else {
+        return Vec::new();
+    };
+    let Some(def) = described.track_by_id(track) else {
+        return Vec::new();
+    };
+    let TrackKindOwned::Series(grid) = &def.kind else {
+        return Vec::new();
+    };
+    let count = u16::try_from(grid.channels.0).map_or(0, usize::from);
+    let is_sound = crate::is_sound(def);
+    (0..count).map(|channel| channel_name(channel, (count, is_sound))).collect()
+}
+
 /// The spectrum of series track `track` in `captures` over `parts`, the runs it is read from and the span of the
 /// session's clock each is read over, cut to the samples it holds, with `settings`. Parts of more samples than
 /// `settings` allow are read in pieces spread evenly over them.

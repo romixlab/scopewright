@@ -2,6 +2,8 @@
 
 use super::App;
 use sw_settings::McpSettings;
+use ve_dash::Message;
+use ve_theme::Tone;
 
 impl App {
     /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning. A
@@ -12,18 +14,39 @@ impl App {
         }
         let dir = match dir {
             Ok(dir) => dir,
-            Err(error) => return self.warn(format!("Agents cannot connect: {}", sw_serve::HostError::Folder(error))),
+            Err(error) => return self.warn_no_agents(&sw_serve::HostError::Folder(error)),
         };
         self.agents_on = Some((dir.clone(), settings));
         if !settings.socket {
+            self.end_no_agents("Agents cannot connect: the setting is off");
             return self.tell_tiles();
         }
         let host = self.session.take_agents(settings, &dir);
         match host {
-            Ok(host) => self.agents = Some(host),
-            Err(error) => self.warn(format!("Agents cannot connect: {error}")),
+            Ok(host) => {
+                self.agents = Some(host);
+                self.end_no_agents("Agents can connect again");
+            }
+            Err(error) => self.warn_no_agents(&error),
         }
         self.tell_tiles();
+    }
+
+    /// Warns that agents cannot connect, for `error`: once, whatever kept them from it before.
+    fn warn_no_agents(&mut self, error: &sw_serve::HostError) {
+        let warning = Message::new(Tone::Warn, format!("Agents cannot connect: {error}"));
+        if let Some(told) = &self.agents_off {
+            told.change(warning);
+        } else {
+            self.agents_off = Some(self.main.shell.messages().push(warning));
+        }
+    }
+
+    /// Ends the warning that agents cannot connect, if there is one, with what became of it.
+    fn end_no_agents(&mut self, now: &str) {
+        if let Some(told) = self.agents_off.take() {
+            told.change(Message::new(Tone::Neutral, now));
+        }
     }
 
     /// Tells the tiles which window their agents connect to and whether a new conversation greets. Call it whenever the

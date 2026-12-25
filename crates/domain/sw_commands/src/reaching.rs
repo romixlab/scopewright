@@ -42,6 +42,9 @@ const WAITING: &str = "session.inputs.when_back";
 /// The command that gives the devices the roles of a layout, whichever those are, and arranges every window.
 const SEATING: &str = "layouts.load";
 
+/// The command that writes an export.
+pub(crate) const EXPORTING: &str = "session.exports.start";
+
 /// The commands that set how every project records an input.
 const INPUTS: [&str; 3] = ["session.sources.lay_out", "session.inputs.set_format", WAITING];
 
@@ -72,6 +75,20 @@ fn sets_for_all(process: &Process, cx: &CallContext, (path, args): (&str, Option
 /// Whether [asks] decides on the call at `path` by the project its caller is on: it then runs there alone.
 pub(crate) fn is_checked(path: &str) -> bool {
     path == CLOSING || ERASING.contains(&path)
+}
+
+/// The whole paths of the files that the call at `path` with `args` writes and that agents follow as instructions, for a
+/// caller who is no person: such a call asks each time. Only an export has them: every other command writes files of an
+/// extension that none of them has. `args` that are not known whole tell none, and the command then refuses them itself.
+pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, Option<&str>)) -> Vec<String> {
+    let args = args.filter(|_| path == EXPORTING);
+    args.map(|args| crate::session::instructions(process, cx, args)).unwrap_or_default()
+}
+
+/// Whether the caller of `cx` may export over the instruction files `files`: a person approved this call with them shown.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn allowed(process: &Process, cx: &CallContext, files: &[String]) -> bool {
+    files.is_empty() || locked(&process.bindings).take_allowed(&BindingKey::of(cx, Access::Call, EXPORTING), files)
 }
 
 /// The session of the caller of `cx`, for its call at `path`, one that [is_checked]; a call past no gate has it unasked.

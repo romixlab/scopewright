@@ -6,6 +6,9 @@
 //! the tube chosen beside it, over a grid. The look (module `xy_look`) is saved with the view, and commands change it.
 //! While the run records, each frame reads and draws only the samples the path grew by.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod picture;
+
 use crate::linked::{self, Follow};
 use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_look::Look;
@@ -305,6 +308,10 @@ pub struct XyWidget {
     /// Transient: where the commands leave what they want of its look.
     #[serde(skip)]
     link: Option<Arc<XyViewLink>>,
+    /// Transient: the picture window its menu opened (TL-61).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    pictures: crate::pictures::Pictures,
 }
 
 /// A view of its pair.
@@ -484,6 +491,8 @@ impl Widget for XyWidget {
         self.home = Home::of(cx);
         self.follow.init(&self.home);
         self.logic(cx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.pictures.init(cx, &self.home);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -553,6 +562,8 @@ impl Widget for XyWidget {
         }
         if let Some(shown) = &mut self.shown {
             shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));
+            #[cfg(not(target_arch = "wasm32"))]
+            self.picture(ui.ctx(), (&commands, &captures));
         }
         drawing.end(ui.ctx());
     }
@@ -564,7 +575,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it. A right-click offers a picture of the view.".to_owned(),
             ..FrameSpec::default()
         }
     }

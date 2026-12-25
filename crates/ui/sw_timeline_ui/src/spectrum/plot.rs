@@ -1,9 +1,9 @@
 //! What the Spectrum view draws: its toolbar, and the level of each channel against frequency on egui_plot, with zoom,
 //! pan and a readout of the frequency and the level under the pointer.
 
-use super::export::Take;
+use super::export::{Off, Take};
 use super::{FftSize, Look, Window};
-use egui_plot::{GridInput, GridMark, HoverPosition, Legend, Line, Plot, PlotPoints};
+use egui_plot::{GridInput, GridMark, HoverPosition, Legend, Line, Plot, PlotBounds, PlotPoints};
 use exact_units::Prefix;
 use exact_units::Unit as _;
 use exact_units::format::{Decimals, Field, Held, SignPlace};
@@ -47,12 +47,13 @@ enum Tool {
     Copy,
     /// The window that writes it to a file.
     Export,
+    /// The window that makes a picture of the view.
+    Picture,
 }
 
 /// The toolbar: Hold, the FFT's size, the window and the log axis, each with what it does. `computing` says that a
-/// change shows once the computation ends, `off` why the spectrum cannot be exported now. What of the export was
-/// clicked.
-pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, (computing, off): (bool, Option<&str>)) -> Option<Take> {
+/// change shows once the computation ends, `off` why a way out of the view cannot be taken now. The one clicked.
+pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, (computing, off): (bool, Off<'_>)) -> Option<Take> {
     let tokens = Tokens::of_ui(ui);
     let foot = egui::Stroke::new(tokens.stroke.thin, tokens.colors.line);
     let mut take = None;
@@ -61,6 +62,7 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, (computing, off): (boo
         match out.picked {
             Some(Tool::Copy) => take = Some(Take::Copy),
             Some(Tool::Export) => take = Some(Take::Export),
+            Some(Tool::Picture) => take = Some(Take::Picture),
             Some(Tool::Hold) => look.hold = !look.hold,
             Some(Tool::LogFrequency) => look.log_frequency = !look.log_frequency,
             Some(Tool::Fft | Tool::Window) | None => {}
@@ -85,8 +87,8 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, (computing, off): (boo
     take
 }
 
-/// The toolbar's segments as `look` stands; `off` is why nothing can be exported.
-fn tools(look: Look, off: Option<&str>) -> Segments<Tool> {
+/// The toolbar's segments as `look` stands; `off` is why a way out cannot be taken.
+fn tools(look: Look, off: Off<'_>) -> Segments<Tool> {
     let hold = Segment::text(
         "Hold",
         "Keeps the span shown while you select others on the timeline. Off, the view computes the spectrum of each new \
@@ -107,8 +109,12 @@ fn tools(look: Look, off: Option<&str>) -> Segments<Tool> {
         .menus([(Tool::Fft, fft), (Tool::Window, window)])
         .toggles([(Tool::LogFrequency, log, look.log_frequency)])
         .actions(
-            [(Take::Copy, Tool::Copy), (Take::Export, Tool::Export)]
-                .map(|(take, tool)| (tool, Segment::text(take.name(), take.about()).off_because(off))),
+            [
+                (Take::Copy, Tool::Copy),
+                (Take::Export, Tool::Export),
+                (Take::Picture, Tool::Picture),
+            ]
+            .map(|(take, tool)| (tool, Segment::text(take.name(), take.about()).off_because(off(take)))),
         )
         .in_bar(TOOLBAR_PX)
 }
@@ -129,8 +135,13 @@ fn fft_menu(ui: &mut egui::Ui, picked: &mut FftSize) {
 }
 
 /// The level of each channel of `spectrum` against frequency, as `look` draws it; those of a `sound` are named by side.
-/// The plot's response, for its menu.
-pub(super) fn spectrum_plot(ui: &mut egui::Ui, (spectrum, sound): (&Spectrum, bool), look: Look) -> egui::Response {
+/// The part of the axes shown is `held`, or the one the person moved it to. The plot's response, for its menu, and that
+/// part.
+pub(super) fn spectrum_plot(
+    ui: &mut egui::Ui,
+    (spectrum, sound): (&Spectrum, bool),
+    (look, held): (Look, Option<PlotBounds>),
+) -> (egui::Response, PlotBounds) {
     let tokens = Tokens::of_ui(ui);
     let colours = [tokens.colors.accent, tokens.colors.accent_alt];
     let colour = |channel: usize| {
@@ -164,8 +175,11 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, (spectrum, sound): (&Spectrum, bo
     let lanes = crate::linked::lane_theme(ui).colors.bg;
     ui.painter().rect_filled(ui.available_rect_before_wrap(), 0.0, lanes);
     ui.visuals_mut().extreme_bg_color = lanes;
-    plot.show(ui, |plot_ui| {
-        let bounds = plot_ui.plot_bounds();
+    let shown = plot.show(ui, |plot_ui| {
+        if let Some(held) = held {
+            plot_ui.set_plot_bounds(held);
+        }
+        let bounds = held.unwrap_or_else(|| plot_ui.plot_bounds());
         let view = View {
             from: bounds.min()[0],
             to: bounds.max()[0],
@@ -176,8 +190,8 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, (spectrum, sound): (&Spectrum, bo
             let name = names.get(channel).map_or("", String::as_str);
             plot_ui.line(Line::new(name, PlotPoints::from(points)).color(colour(channel)).width(1.0));
         }
-    })
-    .response
+    });
+    (shown.response, *shown.transform.bounds())
 }
 
 /// The part of the frequency axis on screen, in the plot's x, and the pixel columns it takes.

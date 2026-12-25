@@ -1,18 +1,16 @@
 //! The spectrum of a span of a series as a table: a row per frequency, a column per channel.
 
-use crate::{OpenError, Origin};
-use eventfull_export_host::api::{Clock, ColumnOwned, DataOwned, FactOwned, Kind, Ratio, Role, ScalarOwned, ShapeOwned, TrackOwned};
+use crate::about::{self, fact, text};
+use crate::{OpenError, Opened, Origin};
+use eventfull_export_host::api::{ColumnOwned, DataOwned, FactOwned, Kind, Role, ScalarOwned, ShapeOwned, TrackOwned};
 use eventfull_export_host::{Cell, Rows, Source, SourceError};
-use eventfull_store::{Store, describe};
+use eventfull_store::Store;
 use eventfull_time::{Tick, TickSpan};
-use sw_api_types::{RunId, TrackId};
+use sw_api_types::RunId;
 use sw_capture::Captures;
 use sw_session_api::{ExportRefused, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
-use ww_si::Nanos;
 
-/// Ticks a second of the session's clock.
-const TICK_HZ: u64 = 1_000_000_000;
 /// All of the session's time. Half of the clock's range each way, so a shift between two clocks stays in it.
 const EVERYTHING: (Tick, Tick) = (Tick(i64::MIN / 2), Tick(i64::MAX / 2));
 /// The unit of a level.
@@ -44,38 +42,43 @@ pub(crate) fn check(store: &Store, asked: &SpectrumExportOwned) -> Result<RunId,
     Ok(held.run)
 }
 
-impl SpectrumTable {
-    /// Computes the spectrum `asked` names in `captures`, which comes from `origin`.
-    pub(crate) fn open(captures: &Captures, asked: &SpectrumExportOwned, origin: &Origin) -> Result<Self, OpenError> {
-        let store = captures.store();
-        let track = asked.track.track;
-        let run = check(store, asked)?;
-        let span = asked.span.map_or(EVERYTHING, |span| (Tick(span.start.raw()), Tick(span.end.raw())));
-        let span = TickSpan::new(span.0, span.1).ok_or(OpenError::Spectrum(SoundError::Span))?;
-        let parts = sw_jobs::series::shown_over(captures, track, span).map_err(OpenError::Store)?;
-        let settings = SpectrumSettings {
-            fft: asked.fft,
-            window: window_of(asked.window),
-            ..SpectrumSettings::default()
-        };
-        let spectrum = sw_sound::spectrum(captures, track, &parts, settings).map_err(refused)?;
-        let channels = chosen(asked, spectrum.channels.len())?;
-        let (label, sound) = named(captures, run, track);
-        let columns = columns(&spectrum, &channels, sound);
-        let rows = Rows::new(&columns);
-        let track = TrackOwned {
-            name: format!("{label} spectrum"),
+/// Computes the spectrum `asked` names in `captures`, which comes from `origin`.
+pub(crate) fn open(captures: &Captures, asked: &SpectrumExportOwned, origin: &Origin) -> Result<Opened, OpenError> {
+    let store = captures.store();
+    let track = asked.track.track;
+    let run = check(store, asked)?;
+    let everything = TickSpan::new(EVERYTHING.0, EVERYTHING.1).expect("in order");
+    let span = about::span(asked.span)?.unwrap_or(everything);
+    let parts = sw_jobs::series::shown_over(captures, track, span).map_err(OpenError::Store)?;
+    let settings = SpectrumSettings {
+        fft: asked.fft,
+        window: window_of(asked.window),
+        ..SpectrumSettings::default()
+    };
+    let spectrum = sw_sound::spectrum(captures, track, &parts, settings).map_err(refused)?;
+    let channels = about::channels(&asked.channels, spectrum.channels.len())?;
+    let (label, sound) = about::named(captures, run, track);
+    let columns = columns(&spectrum, &channels, sound);
+    let table = SpectrumTable {
+        rows: Rows::new(&columns),
+        track: TrackOwned {
+            name: label.clone(),
             source: origin.file.clone().unwrap_or_default(),
-            clock: clock(captures),
+            clock: about::clock(captures),
             facts: facts(&spectrum, asked.window, (&label, origin)),
             shape: ShapeOwned::Table {
                 columns,
                 rows: Some(spectrum.channels.first().map_or(0, Vec::len) as u64),
             },
-        };
-        Ok(Self { track, rows, spectrum, channels, next: 0 })
-    }
+        },
+        spectrum,
+        channels,
+        next: 0,
+    };
+    Ok(Opened::of(format!("{label} spectrum"), Box::new(table)))
+}
 
+impl SpectrumTable {
     /// The row of bin `bin`: its frequency, and the level of each channel written.
     fn row(&self, bin: usize) -> Vec<Cell<'static>> {
         let powers = self.channels.iter().map(|channel| self.spectrum.channels.get(*channel)?.get(bin).copied());
@@ -128,30 +131,6 @@ fn refused(error: SoundError) -> OpenError {
     }
 }
 
-/// The channels `asked` names of the `held` ones, each once and rising; all of them where it names none.
-fn chosen(asked: &SpectrumExportOwned, held: usize) -> Result<Vec<usize>, OpenError> {
-    if asked.channels.is_empty() {
-        return Ok((0..held).collect());
-    }
-    if let Some(channel) = asked.channels.iter().find(|channel| usize::from(channel.get()) >= held) {
-        return Err(OpenError::Refused(ExportRefused::NoChannel { channel: *channel }));
-    }
-    let mut chosen: Vec<usize> = asked.channels.iter().map(|channel| usize::from(channel.get())).collect();
-    chosen.sort_unstable();
-    chosen.dedup();
-    Ok(chosen)
-}
-
-/// The name of the lane of `track`, else what run `run` calls it, and whether it holds a sound.
-fn named(captures: &Captures, run: RunId, track: TrackId) -> (String, bool) {
-    let described = captures.store().described(run).ok();
-    let def = described
-        .as_ref()
-        .and_then(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track));
-    let name = captures.lane_name(track).or_else(|| def.map(|def| def.label.clone()));
-    (name.unwrap_or_else(|| format!("track {:#x}", track.0)), def.is_some_and(sw_sound::is_sound))
-}
-
 /// The hertz from a bin to the next as a ratio; `None` for a rate whose parts are too large for one.
 fn bin_width(spectrum: &Spectrum) -> Option<(u64, u64)> {
     let (num, den) = spectrum.rate.parts();
@@ -191,16 +170,15 @@ fn columns(spectrum: &Spectrum, channels: &[usize], sound: bool) -> Vec<ColumnOw
 
 /// Where `spectrum` of the track called `label` comes from and what it was computed with.
 fn facts(spectrum: &Spectrum, window: SpectrumWindow, (label, origin): (&str, &Origin)) -> Vec<FactOwned> {
-    let fact = |name: &str, value: ScalarOwned, unit: &str| FactOwned { name: name.to_owned(), value, unit: unit.to_owned() };
-    let text = |name: &str, value: &str| fact(name, ScalarOwned::Text(value.to_owned()), "");
-    let count = |name: &str, value: u64, unit: &str| fact(name, ScalarOwned::Int(i128::from(value)), unit);
+    let with = |name: &str, value: ScalarOwned, unit: &str| FactOwned { name: name.to_owned(), value, unit: unit.to_owned() };
+    let count = |name: &str, value: u64, unit: &str| with(name, ScalarOwned::Int(i128::from(value)), unit);
     let (num, den) = spectrum.rate.parts();
     let mut facts = vec![text("Project", &origin.project), text("Track", label)];
     facts.extend(origin.file.as_deref().map(|file| text("File", file)));
     facts.extend([
-        fact("Span from", ScalarOwned::Time(spectrum.span.start().0), ""),
-        fact("Span to", ScalarOwned::Time(spectrum.span.end().0), ""),
-        fact("Sample rate", ScalarOwned::Ratio { num: i128::from(num), den }, "Hz"),
+        fact("Span from", ScalarOwned::Time(spectrum.span.start().0)),
+        fact("Span to", ScalarOwned::Time(spectrum.span.end().0)),
+        with("Sample rate", ScalarOwned::Ratio { num: i128::from(num), den }, "Hz"),
         count("FFT size", u64::from(spectrum.fft.get()), "samples"),
         text("Window", window_name(window)),
         text("Averaging", AVERAGING),
@@ -210,14 +188,4 @@ fn facts(spectrum: &Spectrum, window: SpectrumWindow, (label, origin): (&str, &O
         text("Scopewright", &origin.app),
     ]);
     facts
-}
-
-/// The session's clock: times are told from its zero, and as dates where that stands at one.
-fn clock(captures: &Captures) -> Clock {
-    let zero = captures.session().wall_zero().0;
-    Clock {
-        ticks_per_second: Ratio { num: TICK_HZ, den: 1 },
-        start: 0,
-        wall_zero: sw_items::tape::is_date(&Nanos::new(zero)).then_some(zero),
-    }
 }

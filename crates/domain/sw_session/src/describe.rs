@@ -1,7 +1,7 @@
 //! An act of the Who track as a person and an agent read it (AI-8, AI-20): its command, its class by outcome, who
 //! acted and on what authority.
 
-use sw_describe::{Describe, Description, Holds, ItemKind, Tone};
+use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind, Tone};
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -12,6 +12,19 @@ pub(crate) const ACT_OK: u8 = 0;
 pub(crate) const ACT_FAILED: u8 = 1;
 /// Class of an act the gate refused.
 pub(crate) const ACT_DENIED: u8 = 2;
+
+/// The fields of an act: its command, then those of [ActOwned::facts].
+const FIELDS: &[FieldDef] = &[
+    FieldDef::text("path"),
+    FieldDef::text("outcome"),
+    FieldDef::text("error"),
+    FieldDef::text("device"),
+    FieldDef::text("actor"),
+    FieldDef::text("allowed by"),
+    FieldDef::text("approved by"),
+    FieldDef::text("effects"),
+    FieldDef::text("arguments"),
+];
 
 /// Tells an [ActOwned] in shrink_wrap bytes, as the Who track stores it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -42,6 +55,10 @@ fn tone_of(outcome: &OutcomeOwned) -> Tone {
 impl Describe for ActDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: ITEMS_CRATE, path: ACT_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -125,5 +142,11 @@ mod tests {
     #[test]
     fn a_payload_that_is_no_act_is_told_as_none() {
         assert!(ActDescriber.describe(&[0xff, 0x01], 0, 3).is_none());
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = ActDescriber.describe(&payload(OutcomeOwned::Denied), 0, 3).expect("an act");
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

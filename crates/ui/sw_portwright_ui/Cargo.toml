@@ -17,6 +17,7 @@ sw_panels = { workspace = true }
 sw_across = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_portwright = { workspace = true }
+sw_portwright_farm = { workspace = true }
 sw_tree = { workspace = true }
 portwright_api = { workspace = true, features = ["std"] }
 # a number with its unit and its prefix

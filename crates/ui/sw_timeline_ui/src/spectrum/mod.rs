@@ -7,11 +7,13 @@
 //! on the UI's thread.
 
 mod export;
+mod picture;
 mod plot;
 
 use crate::linked::{self, Bound, Follow};
 use eventfull_time::ClockKey;
 use eventfull_view::Shared;
+use export::Take;
 use serde::{Deserialize, Serialize};
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
@@ -221,6 +223,9 @@ pub struct SpectrumWidget {
     /// Transient: the export of what it shows.
     #[serde(skip)]
     export: export::Export,
+    /// Transient: the picture window it opened (TL-61).
+    #[serde(skip)]
+    pictures: crate::pictures::Pictures,
 }
 
 impl SpectrumWidget {
@@ -329,8 +334,9 @@ impl SpectrumWidget {
     }
 
     fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures)) {
-        let off = export::off(self.shown.as_ref(), (commands, captures));
-        let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), off));
+        let shown = &self.shown;
+        let off = |take| export::off(take, shown.as_ref(), (commands, captures));
+        let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), &off));
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The spectrum could not be computed: {failed}"));
         }
@@ -340,9 +346,12 @@ impl SpectrumWidget {
                  cleared or, on Hold, another; how much of it when it is \
                  too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
                  FFT the level is averaged over.";
-            Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading));
-            let plot = plot::spectrum_plot(ui, (spectrum, sound), self.look);
-            take = take.or(export::menu(&plot, off));
+            Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading.as_str()));
+            let (plot, bounds) = plot::spectrum_plot(ui, (spectrum, sound), (self.look, None));
+            take = take.or(export::menu(&plot, &off));
+            if take == Some(Take::Picture) {
+                self.picture(commands, heading, (plot.rect.size(), bounds));
+            }
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
             ve_theme::props::hint(ui, text);
@@ -356,6 +365,7 @@ impl SpectrumWidget {
         if let (Some(shown), Some(api)) = (&self.shown, &self.api) {
             self.export.ui(ui.ctx(), api, take.map(|take| (take, export::request(ui.ctx(), captures, shown))));
         }
+        self.pictures.show(ui.ctx());
     }
 }
 
@@ -370,7 +380,7 @@ fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
     format!(
         "{name} · {} {}{share} · {} Hz · {} frames of {} points",
         source,
-        times_words(spectrum.span),
+        crate::names::times_words(spectrum.span),
         plot::trimmed(spectrum.hertz()),
         spectrum.frames.get(),
         spectrum.fft.get()
@@ -385,15 +395,6 @@ fn share_words(spectrum: &Spectrum) -> String {
     } else {
         format!("{} %", tenths / 10)
     }
-}
-
-/// `span` in seconds of session time, "3.00–5.00 s", to about a hundredth of its length.
-fn times_words(span: TickSpan) -> String {
-    #[expect(clippy::cast_precision_loss, reason = "shown to a hundredth of the span")]
-    let seconds = |ticks: i64| ticks as f64 / 1e9;
-    let length = span.len().map_or(1.0, |len| seconds(len.0));
-    let decimals = (1..9usize).find(|&d| length * 10f64.powf(d as f64) >= 100.0).unwrap_or(9);
-    format!("{:.decimals$}–{:.decimals$} s", seconds(span.start().0), seconds(span.end().0))
 }
 
 /// Computes the spectrum `ask` names of the series called `name` in `captures` on the pool for blocking work of
@@ -430,6 +431,7 @@ impl Widget for SpectrumWidget {
         self.api = sw_panels::api(cx, &self.home);
         self.follow.init(&self.home);
         self.logic(cx);
+        self.pictures.init(cx, &self.home);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -498,14 +500,6 @@ mod tests {
     use super::*;
     use sw_api_types::ww_si::exact_units::Ratio64;
     use sw_capture::Tick;
-
-    #[test]
-    fn times_are_told_to_about_a_hundredth_of_the_span() {
-        let words = |from: i64, to: i64| times_words(TickSpan::new(Tick(from), Tick(to)).expect("in order"));
-        assert_eq!(words(3_000_000_000, 13_000_000_000), "3.0–13.0 s");
-        assert_eq!(words(3_000_000_000, 5_000_000_000), "3.00–5.00 s");
-        assert_eq!(words(3_000_000_000, 3_001_000_000), "3.00000–3.00100 s");
-    }
 
     #[test]
     fn a_layout_keeps_an_offered_fft_size_and_another_becomes_the_default() {

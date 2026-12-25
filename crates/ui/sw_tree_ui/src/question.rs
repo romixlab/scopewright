@@ -208,6 +208,7 @@ mod tests {
             expires: SessionTime::new(ww_si::Nanos::new(0)),
             state: ApprovalStateOwned::Pending,
             grants: Some(Effects::RESET),
+            instructions: MaxLen::new(Vec::new()).expect("none"),
         }
     }
 

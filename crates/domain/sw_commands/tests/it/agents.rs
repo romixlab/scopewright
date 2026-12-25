@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TrackId, TrackRef,
-    WidgetRefOwned, WidgetSourceOwned,
+    EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TimeRange, TrackId,
+    TrackRef, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_commands::{Commands, HandOver, HandOverError, Placement, Reveal, SESSION};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
@@ -100,9 +100,13 @@ async fn a_link_keeps_its_number_and_leads_to_its_target() {
     let bench = Bench::new();
     let view = bench.served.view();
     let cx = Bench::agent();
-    assert_eq!(view.link(&cx, at(5), text("the dip")).await.expect("room").as_str(), "sw:1");
-    assert_eq!(view.link(&cx, at(9), text("the edge")).await.expect("room").as_str(), "sw:2");
-    assert_eq!(view.link(&cx, at(5), text("the drop")).await.expect("room").as_str(), "sw:1", "the same target");
+    assert_eq!(view.link(&cx, at(5), text("the dip")).await.expect("room").as_str(), "sw:1/the-dip");
+    assert_eq!(view.link(&cx, at(9), text("the edge")).await.expect("room").as_str(), "sw:2/the-edge");
+    assert_eq!(
+        view.link(&cx, at(5), text("the drop")).await.expect("room").as_str(),
+        "sw:1/the-drop",
+        "the same target"
+    );
     let linked = view.linked(&cx, LinkId(1)).await.expect("made");
     assert_eq!((linked.name.as_str(), linked.target, linked.is_gone), ("the drop", at(5), false));
     let unknown = view.linked(&cx, LinkId(3)).await.expect_err("never made");
@@ -145,7 +149,7 @@ async fn a_link_to_what_the_project_has_not_is_refused() {
     assert_eq!(lookup(view.link(&cx, run, text("no run")).await), Some(LookupError::UnknownTape));
     assert_eq!(lookup(view.link(&cx, source("pw7"), text("no device")).await), Some(LookupError::UnknownSource));
     let made = view.link(&cx, TargetOwned::Item(act), text("VBUS off")).await.expect("the act is there");
-    assert_eq!(made.as_str(), "sw:1", "a refused one took no number");
+    assert_eq!(made.as_str(), "sw:1/VBUS-off", "a refused one took no number");
 }
 
 #[tokio::test(start_paused = true)]
@@ -215,6 +219,33 @@ async fn a_link_to_a_span_selects_it_and_shows_its_time_and_lane() {
     let (seen, when) = (shown.visible.range, (when.start, when.end));
     assert!(seen.start <= when.0 && when.1 <= seen.end, "{seen:?} holds {when:?}");
     assert_eq!(lanes.len(), 1, "the chip names the lane");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_followed_link_moves_the_playhead_to_a_moment_and_waits_for_the_timeline_once() {
+    let bench = Bench::new();
+    let (view, person, session) = (bench.served.view(), Bench::person(), bench.commands.focused());
+    let before = view.get(&person).await.expect("readable");
+    let TargetOwned::Time(when) = at(5_000_000) else { panic!("a time") };
+    view.link(&person, at(5_000_000), text("the dip")).await.expect("room");
+    view.show_link(&person, LinkId(1)).await.expect("shown");
+    let shown = view.get(&person).await.expect("readable");
+    assert_eq!(shown.cursors.playhead, Some(when));
+    assert_eq!(bench.commands.take_timeline_reveals(), [session], "the timeline comes to the front");
+    assert_eq!(bench.commands.take_timeline_reveals(), [], "once");
+    assert_eq!(bench.commands.take_followed(session, &before), None, "a view read before the click");
+    let followed = bench.commands.take_followed(session, &shown).expect("it waits");
+    assert_eq!((followed.target, followed.playhead), (at(5_000_000), Some(when)));
+    assert_eq!(bench.commands.take_followed(session, &shown), None, "once");
+
+    let start = SessionTime::new(Nanos::new(0));
+    let stretch = TargetOwned::Range(TimeRange::new(start, when).expect("in order"));
+    view.link(&person, stretch, text("the ramp")).await.expect("room");
+    view.show_link(&person, LinkId(2)).await.expect("shown");
+    let shown = view.get(&person).await.expect("readable");
+    assert_eq!(shown.cursors.playhead, Some(when), "a stretch is no place for the playhead");
+    let followed = bench.commands.take_followed(session, &shown).expect("it waits");
+    assert_eq!(followed.playhead, None);
 }
 
 #[tokio::test(start_paused = true)]

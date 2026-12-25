@@ -1,9 +1,9 @@
 //! The farm's lists and words, on made up dongles.
 
 use super::*;
-use crate::power::Power;
 use portwright_api::{GuardTrip, MeterReading, PdSource, VbusMode, VbusState};
 use sw_devices_api::{DeviceInfoOwned, DeviceState};
+use sw_portwright::power::Power;
 use sw_tree::live::Link;
 use ww_api::prelude::MaxLen;
 use ww_si::{Ampere, Millis, Volt};

@@ -3,7 +3,7 @@
 
 use crate::model::{Command, Shown};
 use crate::{Ask, Waiting, actors, is_pending, text};
-use egui::{Button, RichText, TextEdit, TextWrapMode, Ui};
+use egui::{Align, Button, Rect, RichText, TextEdit, TextWrapMode, Ui};
 use sw_api::sw_api_types::{
     ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
 };
@@ -39,8 +39,14 @@ impl Reasons {
     }
 }
 
-/// "Waiting for you": a card per call that waits, newest first.
-pub(crate) fn waiting(ui: &mut Ui, shown: &Shown, now: SessionTime, reasons: &mut Reasons, asks: &mut Vec<Ask>) {
+/// "Waiting for you": a card per call that waits, newest first. Scrolls until the card `sought` is in view.
+pub(crate) fn waiting(
+    ui: &mut Ui,
+    shown: &Shown,
+    now: SessionTime,
+    (reasons, sought): (&mut Reasons, &mut Option<ApprovalId>),
+    asks: &mut Vec<Ask>,
+) {
     let waiting: Vec<&ApprovalOwned> = shown.approvals.iter().filter(|a| is_pending(&a.state)).collect();
     ui.section_header(
         format!("Waiting for you ({})", waiting.len()),
@@ -52,12 +58,27 @@ pub(crate) fn waiting(ui: &mut Ui, shown: &Shown, now: SessionTime, reasons: &mu
     }
     let lit = ve_theme::motion::blink(ui);
     for approval in waiting {
-        ui.push_id(approval.id.0, |ui| {
+        let drawn = ui.push_id(approval.id.0, |ui| {
             let reason = reasons.of(approval.id);
             card(ui, &shown.actors, approval, now, reason, lit, asks);
         });
+        if *sought == Some(approval.id) {
+            let card = drawn.response.rect;
+            if ui.is_visible() && is_in_view(card, ui.clip_rect()) {
+                *sought = None;
+            } else {
+                ui.scroll_to_rect(card, Some(Align::Min));
+            }
+        }
         ui.add_space(Tokens::of_ui(ui).space.s);
     }
+}
+
+/// Whether `card` shows whole in `view`, or fills the view from near its top when it is the higher one.
+fn is_in_view(card: Rect, view: Rect) -> bool {
+    let is_whole = view.top() <= card.top() && card.bottom() <= view.bottom();
+    let is_from_top = view.top() <= card.top() && card.top() <= view.top() + view.height() / 4.0;
+    is_whole || (card.height() > view.height() && is_from_top)
 }
 
 fn card(

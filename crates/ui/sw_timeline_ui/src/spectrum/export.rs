@@ -3,14 +3,12 @@
 //! span is a choice of the window.
 
 use super::Shown;
-use crate::linked;
+use crate::exporting::{Windows, range, spans};
 use std::sync::Arc;
 use sw_api::sw_session_api::{ExportWhatOwned, SpectrumExportOwned, SpectrumWindow};
-use sw_api_types::ww_si::Nanos;
-use sw_api_types::{SessionTime, TimeRange};
-use sw_capture::{Captures, TickSpan};
+use sw_capture::Captures;
 use sw_commands::Commands;
-use sw_export_ui::{ExportRequest, ExportWindow, SpanChoice};
+use sw_export_ui::ExportRequest;
 use sw_panels::{Api, Failed, notice};
 use sw_sound::{WindowKind, channel_name};
 use ve_basics::calls::im_promise::Promise;
@@ -24,7 +22,12 @@ pub(super) enum Take {
     Copy,
     /// The export window.
     Export,
+    /// The window that makes a picture of the view (TL-61).
+    Picture,
 }
+
+/// Why each way out of the view cannot be taken now, if it cannot.
+pub(super) type Off<'a> = &'a dyn Fn(Take) -> Option<&'static str>;
 
 impl Take {
     /// What its button says.
@@ -32,6 +35,7 @@ impl Take {
         match self {
             Self::Copy => "Copy",
             Self::Export => "Export…",
+            Self::Picture => "Picture…",
         }
     }
 
@@ -43,17 +47,15 @@ impl Take {
                  a spreadsheet pastes as cells."
             }
             Self::Export => "Writes the spectrum to a file for another program: asks the format, the span and where to.",
+            Self::Picture => "Writes the view as it shows now to a PNG or SVG file: asks the size, the colours and where to.",
         }
     }
 }
 
-/// Most exports followed at once: past it the oldest goes on without a notice at its end.
-const FOLLOWED_MAX: usize = 8;
-
 /// Transient: the view's export windows, the one open last and those whose jobs go on unseen, and the copy under way.
 #[derive(Default)]
 pub(super) struct Export {
-    windows: Vec<ExportWindow>,
+    windows: Windows,
     copying: Option<Promise<String, Failed>>,
 }
 
@@ -61,16 +63,14 @@ impl Export {
     /// Starts what was `taken`, and shows the window and tells of the copy as they go on.
     pub(super) fn ui(&mut self, ctx: &egui::Context, api: &Api, taken: Option<(Take, ExportRequest)>) {
         match taken {
-            Some((Take::Copy, request)) => self.copying = Some(sw_export_ui::copy(api, request.what)),
-            Some((Take::Export, request)) => {
-                if self.windows.len() == FOLLOWED_MAX {
-                    self.windows.remove(0);
-                }
-                self.windows.push(ExportWindow::new(request));
+            Some((Take::Copy, request)) => {
+                self.copying = request.whats.into_iter().next().map(|what| sw_export_ui::copy(api, what));
             }
-            None => {}
+            Some((Take::Export, request)) => self.windows.open(request),
+            // the view opens it
+            Some((Take::Picture, _)) | None => {}
         }
-        self.windows.retain_mut(|window| window.show(ctx, api));
+        self.windows.show(ctx, api);
         let Some(copying) = &mut self.copying else { return };
         if copying.is_waiting() {
             ctx.request_repaint();
@@ -88,23 +88,24 @@ impl Export {
     }
 }
 
-/// Why what is `shown` of `captures` cannot be exported now.
-pub(super) fn off(shown: Option<&Shown>, (commands, captures): (&Commands, &Captures)) -> Option<&'static str> {
+/// Why what is `shown` of `captures` cannot be taken out by `take` now. A picture needs no command, so it does not matter
+/// which project is in front.
+pub(super) fn off(take: Take, shown: Option<&Shown>, (commands, captures): (&Commands, &Captures)) -> Option<&'static str> {
     if shown.is_none_or(|shown| shown.spectrum.is_none()) {
         Some("No spectrum is shown yet: select a span on the timeline")
-    } else if !Arc::ptr_eq(captures.store(), commands.captures().store()) {
+    } else if take != Take::Picture && !Arc::ptr_eq(captures.store(), commands.captures().store()) {
         Some("This view shows another project than the one in front: bring its project to the front to export it")
     } else {
         None
     }
 }
 
-/// The menu of the `plot`; what was clicked in it. `off` says why nothing can be exported.
-pub(super) fn menu(plot: &egui::Response, off: Option<&str>) -> Option<Take> {
+/// The menu of the `plot`; what was clicked in it. `off` says why an entry cannot be taken.
+pub(super) fn menu(plot: &egui::Response, off: Off<'_>) -> Option<Take> {
     let mut taken = None;
     plot.context_menu(|ui| {
-        for take in [Take::Export, Take::Copy] {
-            if ui.add(LinkButton::new(take.name()).tooltip(take.about()).disabled_because(off)).clicked() {
+        for take in [Take::Export, Take::Copy, Take::Picture] {
+            if ui.add(LinkButton::new(take.name()).tooltip(take.about()).disabled_because(off(take))).clicked() {
                 taken = Some(take);
                 ui.close();
             }
@@ -116,27 +117,11 @@ pub(super) fn menu(plot: &egui::Response, off: Option<&str>) -> Option<Take> {
 /// What the view offers to export of what it has `shown`: as computed, over the span shown at first.
 pub(super) fn request(ctx: &egui::Context, captures: &Captures, shown: &Shown) -> ExportRequest {
     let target = shown.ask.target;
-    let window = linked::view_context(ctx, captures.clock().key()).get().1.window;
-    let visible = window
-        .ok_or_else(|| "No timeline shows a span yet".to_owned())
-        .and_then(|window| window.visible(captures.clock()).map_err(|error| error.to_string()));
-    let spans = vec![
-        SpanChoice {
-            label: "Selection",
-            about: "The span this view shows the spectrum of".to_owned(),
-            span: Ok(Some(range(target.span))),
-        },
-        SpanChoice {
-            label: "Visible",
-            about: "What the timeline shows now".to_owned(),
-            span: visible.map(|span| Some(range(span))),
-        },
-        SpanChoice {
-            label: "All",
-            about: "The whole series; of a long one, pieces spread evenly over it".to_owned(),
-            span: Ok(None),
-        },
+    let covered = [
+        "The span this view shows the spectrum of",
+        "The whole series; of a long one, pieces spread evenly over it",
     ];
+    let spans = spans(ctx, captures, (Some(target.span), covered));
     let count = shown.spectrum.as_ref().map_or(0, |spectrum| spectrum.channels.len());
     let what = SpectrumExportOwned {
         track: target.track,
@@ -146,16 +131,10 @@ pub(super) fn request(ctx: &egui::Context, captures: &Captures, shown: &Shown) -
         channels: MaxLen::default(),
     };
     ExportRequest {
-        what: ExportWhatOwned::Spectrum(what),
+        whats: vec![ExportWhatOwned::Spectrum(what)],
         spans,
         channels: (0..count).map(|channel| channel_name(channel, (count, shown.sound))).collect(),
     }
-}
-
-/// `span` in session time: a tick of the session's clock is a nanosecond.
-fn range(span: TickSpan) -> TimeRange {
-    let time = |ticks: i64| SessionTime::new(Nanos::new(ticks));
-    TimeRange { start: time(span.start().0), end: time(span.end().0) }
 }
 
 /// The commands' name of `window`.

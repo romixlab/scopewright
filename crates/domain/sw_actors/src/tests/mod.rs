@@ -78,6 +78,7 @@ fn cycle(connection: Connection) -> Call<'static> {
         project: "bench",
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
+        instructions: &[],
     }
 }
 
@@ -195,6 +196,7 @@ fn hard_rules_come_before_the_policy() {
     let set_policy = Call {
         effects: Effects::PERSIST,
         rights: Rights::Gives,
+        instructions: &[],
         device: Device::App,
         ..cycle(AGENT)
     };
@@ -367,6 +369,7 @@ fn cuts() -> Call<'static> {
         path: "session.project.close",
         effects: Effects::EDIT,
         rights: Rights::Asks,
+        instructions: &[],
         ..cycle(AGENT)
     }
 }
@@ -390,6 +393,12 @@ fn no_grant_covers_a_call_that_asks_each_time() {
     held(&actors.rule(&cuts(), at(2)));
     let edit = Call { rights: Rights::Policy, ..cuts() };
     assert!(matches!(actors.rule(&edit, at(2)), Ruling::Allow { .. }), "an ordinary edit goes on");
+    let files = ["/notes/CLAUDE.md".to_owned()];
+    held(&actors.rule(&Call { instructions: &files, ..edit }, at(2)));
+    let shown = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(2));
+    let shown = shown.first().expect("it asks");
+    assert_eq!(shown.instructions.iter().map(|file| file.0.as_str()).collect::<Vec<_>>(), files);
+    assert_eq!((shown.grants, shown.args_hidden), (None, Bytes::new(0)));
 }
 
 #[test]
