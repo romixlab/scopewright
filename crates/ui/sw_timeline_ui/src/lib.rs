@@ -54,6 +54,8 @@ mod histogram;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
+#[cfg(not(target_arch = "wasm32"))]
+mod lanes_picture;
 mod last_frame;
 mod levels;
 mod linked;
@@ -331,7 +333,7 @@ impl TimelinePanel {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
         let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
-        let lanes = lane_entries::offered_again(commands.clone(), pictures::offered_on_lane(lanes));
+        let lanes = lane_entries::offered_again(commands.clone(), lanes_picture::offered_on_lane(lanes));
         (Some(lanes), Some(spans))
     }
 
@@ -389,6 +391,21 @@ impl TimelinePanel {
         return None;
     }
 
+    /// Makes the timeline of the session of `commands` ready to draw; `false` where `ui` says why it is not.
+    fn prepare(&mut self, ui: &mut egui::Ui, commands: &Commands) -> bool {
+        if let Err(error) = self.rebuild(ui.ctx(), commands) {
+            ui.label(format!("{NOT_DRAWN}: {error}"));
+            self.error = Some(error);
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(analyses) = &mut self.analyses {
+            analyses.over(commands);
+            analyses.select(self.drawn.as_ref().and_then(|drawn| drawn.view.selection().range()));
+        }
+        true
+    }
+
     /// What the last keep of the timeline's layout that failed came to.
     fn layout_failed(&self) -> Option<&str> {
         self.drawn.as_ref()?.kept.failed()
@@ -443,15 +460,8 @@ impl Widget for TimelinePanel {
             return;
         }
         let key = self.seen.draw();
-        if let Err(error) = self.rebuild(ui.ctx(), &commands) {
-            ui.label(format!("{NOT_DRAWN}: {error}"));
-            self.error = Some(error);
+        if !self.prepare(ui, &commands) {
             return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(analyses) = &mut self.analyses {
-            analyses.over(&commands);
-            analyses.select(self.drawn.as_ref().and_then(|drawn| drawn.view.selection().range()));
         }
         let heads = self.heads(&commands);
         let falling = self.falling();
@@ -495,7 +505,7 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        let chosen = self.pictures.frame(ui, (&commands, &heads, now), drawn, chosen);
+        let chosen = lanes_picture::frame(&mut self.pictures, ui, (&commands, &heads, now), drawn, chosen);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(
             (self.analyses.as_mut(), &mut self.exports, self.api.as_ref()),

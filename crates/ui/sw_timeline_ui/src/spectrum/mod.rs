@@ -380,7 +380,7 @@ fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
     format!(
         "{name} · {} {}{share} · {} Hz · {} frames of {} points",
         source,
-        times_words(spectrum.span),
+        crate::names::times_words(spectrum.span),
         plot::trimmed(spectrum.hertz()),
         spectrum.frames.get(),
         spectrum.fft.get()
@@ -395,15 +395,6 @@ fn share_words(spectrum: &Spectrum) -> String {
     } else {
         format!("{} %", tenths / 10)
     }
-}
-
-/// `span` in seconds of session time, "3.00–5.00 s", to about a hundredth of its length.
-pub(crate) fn times_words(span: TickSpan) -> String {
-    #[expect(clippy::cast_precision_loss, reason = "shown to a hundredth of the span")]
-    let seconds = |ticks: i64| ticks as f64 / 1e9;
-    let length = span.len().map_or(1.0, |len| seconds(len.0));
-    let decimals = (1..9usize).find(|&d| length * 10f64.powf(d as f64) >= 100.0).unwrap_or(9);
-    format!("{:.decimals$}–{:.decimals$} s", seconds(span.start().0), seconds(span.end().0))
 }
 
 /// Computes the spectrum `ask` names of the series called `name` in `captures` on the pool for blocking work of
@@ -509,14 +500,6 @@ mod tests {
     use super::*;
     use sw_api_types::ww_si::exact_units::Ratio64;
     use sw_capture::Tick;
-
-    #[test]
-    fn times_are_told_to_about_a_hundredth_of_the_span() {
-        let words = |from: i64, to: i64| times_words(TickSpan::new(Tick(from), Tick(to)).expect("in order"));
-        assert_eq!(words(3_000_000_000, 13_000_000_000), "3.0–13.0 s");
-        assert_eq!(words(3_000_000_000, 5_000_000_000), "3.00–5.00 s");
-        assert_eq!(words(3_000_000_000, 3_001_000_000), "3.00000–3.00100 s");
-    }
 
     #[test]
     fn a_layout_keeps_an_offered_fft_size_and_another_becomes_the_default() {
