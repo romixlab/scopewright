@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
 - A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
 - `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).
+- The agents' guide has a topic for arranging the tiles (AI-31).
 - A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).

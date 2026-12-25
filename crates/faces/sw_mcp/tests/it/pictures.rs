@@ -5,8 +5,10 @@ use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_api::sw_api_types::{PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, TileNumber, WidgetSeenOwned};
+use sw_api::sw_layouts_api::TileSize;
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PictureOwned, PictureSize};
-use sw_commands::{FakePhotographer, TileSeen};
+use sw_commands::{Desk, DeskKey, FakePhotographer, HandsOn, TileHere, TileSeen, TilesTold};
+use sw_layouts::tiles::{Axis, Node, Part, TileWindow, Tiles, WindowNumber};
 use sw_settings::{McpSettings, ReplySize};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Percent};
@@ -65,6 +67,35 @@ fn showing(bench: &Bench, picture: PictureOwned) -> Arc<FakePhotographer> {
 /// Lets `bench` show a tile, for the worked calls of the guide.
 pub(crate) fn shown(bench: &Bench) {
     showing(bench, picture(1, vec![1]));
+}
+
+/// Lets `bench` show the timeline and the events beside each other, for the worked calls that arrange them.
+pub(crate) fn tiled(bench: &Bench) {
+    let project = bench.commands.focused();
+    let here = |tile, title: &str| TileHere {
+        seen: TileSeen {
+            tile,
+            project: Some(project),
+            title: title.to_owned(),
+            terminal: None,
+            is_shown: true,
+        },
+        widget: None,
+        size: Some(TileSize { width: 640, height: 480 }),
+    };
+    let (timeline, events) = (TileNumber(1), TileNumber(2));
+    let parts = [timeline, events].map(|tile| Part { weight: 1.0, node: Node::one(tile) });
+    let root = Node::Split { axis: Axis::Row, parts: parts.into() };
+    let desk = Desk {
+        key: DeskKey { session: project, page: "timeline".to_owned() },
+        is_shown: true,
+        tiles: Tiles {
+            windows: vec![TileWindow { root: Some(root), ..TileWindow::empty(WindowNumber::MAIN) }],
+        },
+        hands: HandsOn::default(),
+    };
+    let tiles = vec![here(timeline, "Timeline"), here(events, "Events")];
+    let _app = bench.commands.use_fake_tiler(TilesTold { tiles, desks: vec![desk] });
 }
 
 fn take() -> Value {

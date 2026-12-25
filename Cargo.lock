@@ -7486,6 +7486,7 @@ dependencies = [
  "sw_api_types",
  "sw_commands",
  "sw_fake_device",
+ "sw_layouts",
  "sw_script_rhai",
  "sw_session_host",
  "sw_settings",
