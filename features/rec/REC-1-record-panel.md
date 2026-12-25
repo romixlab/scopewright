@@ -29,6 +29,6 @@ related: [REC-2, REC-13, DEV-19, DEV-20]
 - A fold "Settings and states" at the end of each device holds its settings and states as sources.
 - The tooltip of the length tells the recording's number and its samples.
 - The title shows the disk space left. The time that fits stands beside the rate and bits.
-- Listening or recording connects the device, so Connect is no step of its own.
+- Show level or recording connects the device, so Connect is no step of its own.
 - What went wrong scrolls with the inputs, so it never pushes them out of reach.
 - The parts of a device's API that the app does not know are one line at the end of the list. It unfolds to every part, with the reason once.

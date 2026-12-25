@@ -18,6 +18,7 @@ pub trait InputsApi {
     /// source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the
     /// inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it
     /// records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader.
+    /// A sound card that is closed is connected as the stream starts, and not again once somebody disconnects it.
     #[effect(actuate)]
     #[stream(SourceReading)]
     fn readings(

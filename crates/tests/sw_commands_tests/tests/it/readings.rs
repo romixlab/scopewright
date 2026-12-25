@@ -395,6 +395,32 @@ async fn a_closed_card_is_connected_by_its_reader() {
     assert!(listed(&bench, &card()).await.expect("listed").format.is_some());
 }
 
+/// A reader connects a card once: after Disconnect it stays closed until somebody asks anew, also for a reader that never
+/// got a level of it (REC-13).
+#[tokio::test]
+async fn a_disconnected_card_is_not_opened_again_by_its_reader() {
+    let mut mute = FakeEndpoint::umc202hd();
+    mute.formats = Vec::new();
+    for (endpoint, first) in [(FakeEndpoint::umc202hd(), InputState::Listening), (mute, InputState::Closed)] {
+        let bench = Bench::new();
+        closed_card_of(&bench, Arc::new(FakeInput::new(endpoint))).await;
+        let mut readings = follow(&bench, &Bench::person(), vec![card()]).await.expect("followed");
+        until(&mut readings, |reading| reading.state == first).await;
+        let is_open = async || {
+            let devices = bench.served.hub().devices(&Bench::person()).await.expect("listed").into_inner();
+            devices.iter().any(|device| device.state == sw_devices_api::DeviceState::Open)
+        };
+        assert!(is_open().await, "its first reader connects it");
+
+        bench.served.hub().disconnect(&Bench::person(), role(CARD)).await.expect("disconnects");
+        // a device is looked for each second
+        for _ in 0..30 {
+            until(&mut readings, |_| true).await;
+        }
+        assert!(!is_open().await, "the reader opened it again: {first:?}");
+    }
+}
+
 /// Longest a test waits for a card: one that is back is tried once a second.
 const COMES_WITHIN: Duration = Duration::from_secs(30);
 

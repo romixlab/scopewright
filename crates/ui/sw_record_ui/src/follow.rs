@@ -60,18 +60,8 @@ impl Follow {
     /// since the last frame. An input whose stream ended gives one reading without channels, so no level stands still.
     ///
     /// The stream is opened again when either set changes and closed when `inputs` is empty; a panel that is not drawn
-    /// follows nothing. An input taken over is given back once the panel was hidden long enough for its stream to end, so
-    /// it leaves `take_over`.
-    pub(crate) fn poll(
-        &mut self,
-        ctx: &Context,
-        api: &Api,
-        inputs: BTreeSet<Key>,
-        take_over: &mut BTreeSet<Key>,
-    ) -> Vec<SourceReadingOwned> {
-        for stream in self.streams.iter().filter(|stream| stream.whole.take_over && stream.ran_out()) {
-            take_over.retain(|input| !stream.whole.inputs.contains(input));
-        }
+    /// follows nothing. Which inputs may be listened to is for the caller to say.
+    pub(crate) fn poll(&mut self, ctx: &Context, api: &Api, inputs: BTreeSet<Key>, take_over: &BTreeSet<Key>) -> Vec<SourceReadingOwned> {
         self.ask(streams_of(inputs, take_over));
         let mut heard = Vec::new();
         for mut stream in std::mem::take(&mut self.streams) {
@@ -84,6 +74,11 @@ impl Follow {
             self.before.clear();
         }
         heard
+    }
+
+    /// Whether a stream ended because the panel was not drawn: it opens again in the next [Self::poll].
+    pub(crate) fn ran_out(&self) -> bool {
+        self.streams.iter().any(Heeded::ran_out)
     }
 
     /// Why nothing is heard of `source`: the reason its stream was refused or broke, until it is open again.
@@ -432,7 +427,7 @@ mod tests {
         let refused = |follow: &Follow, input: &Key| follow.refused(&source(input)?).map(str::to_owned);
         let mut is_heard = false;
         for _ in 0..TURNS_MAX {
-            let heard = follow.poll(&ctx, &api, inputs.clone(), &mut BTreeSet::new());
+            let heard = follow.poll(&ctx, &api, inputs.clone(), &BTreeSet::new());
             is_heard |= heard.iter().any(|reading| Key::of(&reading.source) == sound && !reading.channels.is_empty());
             if is_heard && unknown.iter().all(|input| refused(&follow, input).is_some()) {
                 break;

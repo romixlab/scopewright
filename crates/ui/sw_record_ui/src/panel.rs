@@ -11,8 +11,9 @@ use crate::verdict::Heard;
 use crate::{empty, header, list, missing, model, wide};
 use egui::{Align, ScrollArea, Ui, vec2};
 use std::collections::BTreeSet;
+use std::time::Duration;
 use sw_api::sw_api_types::SourceRefOwned;
-use sw_api::sw_session_api::InputState;
+use sw_api::sw_session_api::{InputInfoOwned, InputState};
 use sw_panels::{Api, Changes, Failed};
 use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
@@ -36,6 +37,10 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// How often the panel reads the free space again while something records, which no change tells.
 const DISK_EVERY: Millis<u32> = Millis::new(10_000);
 
+/// How often the panel looks at the inputs it does not listen to while it is drawn: no change tells that another program
+/// starts or stops to use one.
+const UNHEARD_EVERY: Millis<u32> = Millis::new(2_000);
+
 /// Below this height Record and Stop scroll with the list: pinned, they would leave no room for a row.
 const LOW: f32 = 160.0;
 /// The least height the message of the empty panel is centered in.
@@ -53,6 +58,9 @@ pub struct RecordPanel {
     parts: Parts,
     feed: Feed<Done, Failed, Changes>,
     follow: Follow,
+    /// Whether the panel was hidden since `shown` was read: a card may have been disconnected meanwhile, so none is
+    /// listened to before the next read.
+    is_stale: bool,
     shown: Option<Shown>,
     /// The tracks and formats asked for that `shown` would not hold yet.
     laid: Laid,
@@ -93,6 +101,7 @@ impl RecordPanel {
             settings: RecordSettings::default(),
             parts: Parts::new(parts),
             follow: Follow::default(),
+            is_stale: false,
             shown: None,
             laid: Laid::default(),
             view: View::default(),
@@ -186,19 +195,41 @@ impl RecordPanel {
         }
     }
 
-    /// Follows the inputs and keeps what was heard.
+    /// Follows the inputs the panel may listen to ([View::hears]) and keeps what was heard.
     fn hear(&mut self, ctx: &egui::Context) {
         let sources = self.shown.as_ref().map_or(&[][..], |shown| &shown.sources);
         self.parts.poll(ctx, sources);
-        let inputs: BTreeSet<Key> = self.shown.iter().flat_map(|shown| shown.inputs.keys().cloned()).collect();
-        self.view.heard.retain(|key, _| inputs.contains(key));
-        for reading in self.follow.poll(ctx, &self.api, inputs, &mut self.view.take_over) {
-            self.view.heard.entry(Key::of(&reading.source)).or_default().take(reading);
+        if self.follow.ran_out() {
+            self.is_stale = true;
+            self.feed.read_within(ctx, Duration::ZERO);
+        }
+        let followed = self.followed();
+        if self.shown.as_ref().is_some_and(|shown| followed.len() < shown.inputs.len()) {
+            self.feed.read_within(ctx, UNHEARD_EVERY.into());
+        }
+        self.view.heard.retain(|key, _| followed.contains(key));
+        for reading in self.follow.poll(ctx, &self.api, followed, &self.view.take_over) {
+            let key = Key::of(&reading.source);
+            // found and not open: it did not connect, or was disconnected
+            if reading.state == InputState::Absent && self.shown.as_ref().is_some_and(|shown| shown.is_closed(&key.role)) {
+                self.view.take_over.remove(&key);
+            }
+            self.view.heard.entry(key).or_default().take(reading);
         }
         for info in self.shown.iter().flat_map(|shown| shown.inputs.values()) {
             let heard = self.view.heard.entry(Key::of(&info.source)).or_default();
             heard.refuse(self.follow.refused(&info.source));
         }
+    }
+
+    /// The inputs the panel listens to in this frame.
+    fn followed(&self) -> BTreeSet<Key> {
+        let Some(shown) = &self.shown else {
+            return BTreeSet::new();
+        };
+        let waits = |info: &InputInfoOwned| self.is_stale && info.listening_takes;
+        let heard = shown.inputs.iter().filter(|(_, info)| self.view.hears(shown, info) && !waits(info));
+        heard.map(|(key, _)| key.clone()).collect()
     }
 
     /// Why what the panel shows may not be how things are.
@@ -244,6 +275,8 @@ impl RecordPanel {
                 if let Some(before) = &self.shown {
                     shown.keep_away(before);
                 }
+                self.view.follow(self.shown.as_ref(), &shown);
+                self.is_stale = false;
                 self.ticks.read(&shown, &mut self.view.ticked);
                 self.shown = Some(shown);
             }
@@ -287,13 +320,13 @@ impl RecordPanel {
     }
 
     /// Notes that a recording of `input` alone was refused. While another program has it, that program was asked and did
-    /// not give it up, as after Show level.
+    /// not give it up, as after Show level. Its level is not asked for by that.
     fn take_refusal(&mut self, input: Option<Key>) {
         let Some(key) = input else { return };
         let told = self.shown.as_ref().and_then(|shown| shown.inputs.get(&key)).map(|info| info.state);
         let heard = self.view.heard.get(&key).and_then(Heard::last).map(|reading| reading.state);
         if heard.or(told) == Some(InputState::Held) {
-            self.view.take_over.insert(key);
+            self.view.refused.insert(key);
         }
     }
 }

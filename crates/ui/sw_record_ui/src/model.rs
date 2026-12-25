@@ -8,7 +8,7 @@ use std::future::Future;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, SOUND_KEY_PREFIX};
+use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{
     ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack,
 };
@@ -87,6 +87,22 @@ impl Shown {
     /// Whether the session records `source` now.
     pub(crate) fn records(&self, source: &SourceRefOwned) -> bool {
         self.recorded.contains(&Key::of(source))
+    }
+
+    /// Whether the hub finds the device of `role`, and it is not open.
+    pub(crate) fn is_closed(&self, role: &str) -> bool {
+        self.stands(role) == Some(DeviceState::Present)
+    }
+
+    /// Whether the device of `role` is open.
+    pub(crate) fn is_open(&self, role: &str) -> bool {
+        self.stands(role) == Some(DeviceState::Open)
+    }
+
+    /// Where the hub says the device of `role` stands; `None` for one it does not list.
+    fn stands(&self, role: &str) -> Option<DeviceState> {
+        let is_bound = |device: &&DeviceInfoOwned| device.role.as_ref().is_some_and(|bound| bound.0.as_str() == role);
+        self.listed.iter().find(is_bound).map(|device| device.state)
     }
 
     /// The name the person gave the device of `role`.

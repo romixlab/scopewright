@@ -61,7 +61,7 @@ impl Standing {
         match self {
             Self::Live => (ph::PULSE, "live", "The level is measured, nothing is saved.", Tone::Good),
             Self::Recording => (ph::RECORD, "recording", "Samples are being saved.", Tone::Crit),
-            Self::Quiet => (ph::EAR_SLASH, "not listening", "The level is not measured now.", Tone::Neutral),
+            Self::Quiet => (ph::EAR_SLASH, "not listening", "The level is not measured here now.", Tone::Neutral),
             Self::InUse => (
                 ph::EAR_SLASH,
                 "not listening",
@@ -174,16 +174,21 @@ fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
     match now {
         // it stopped, and the next reading has not come
         Some(InputState::Listening | InputState::Recording) => Standing::Live,
-        Some(InputState::Held) if drawn.view.take_over.contains(&Key::of(&source.source)) => Standing::Held,
+        Some(InputState::Held) if is_refused(drawn, &Key::of(&source.source)) => Standing::Held,
         Some(InputState::Held) => Standing::InUse,
         _ => Standing::Quiet,
     }
 }
 
+/// Whether the input `key` was asked for, by Show level or a recording: one that is still held was not given up.
+fn is_refused(drawn: &Drawn<'_>, key: &Key) -> bool {
+    drawn.view.take_over.contains(key) || drawn.view.refused.contains(key)
+}
+
 /// The state of `source` as its last reading says; a reading that says only that nothing is heard, as one does whose
 /// stream ended, does not hide why the list says so.
 fn state_now(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<InputState> {
-    let info = drawn.shown.input(&source.source).map(|info| info.state);
+    let info = drawn.listed(source);
     let heard = drawn.view.heard.get(&Key::of(&source.source)).and_then(verdict::Heard::last);
     match (heard.map(|heard| heard.state), info) {
         (None | Some(InputState::Closed), Some(away @ (InputState::Held | InputState::Waiting | InputState::Absent))) => Some(away),

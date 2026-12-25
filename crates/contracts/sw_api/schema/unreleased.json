@@ -2465,7 +2465,7 @@
       }
     },
     "session.inputs.readings": {
-      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader.",
+      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader. A sound card that is closed is connected as the stream starts, and not again once somebody disconnects it.",
       "effects": [
         "actuate"
       ],
@@ -20125,6 +20125,10 @@
             }
           ],
           "description": "Its recording that runs, or its last one in the project."
+        },
+        "listening_takes": {
+          "type": "boolean",
+          "description": "Whether listening to it takes it from the other programs of the computer, as it does a sound card that is opened alone: a panel then listens only once a person asked for the level (REC-13). `false` for the input of a dongle."
         }
       },
       "required": [
@@ -20133,7 +20137,8 @@
         "users",
         "scale",
         "choices",
-        "when_back"
+        "when_back",
+        "listening_takes"
       ],
       "additionalProperties": false,
       "description": "What an input tells beside its row in `session.sources.list`.",

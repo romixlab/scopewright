@@ -8,6 +8,7 @@ use sw_actors::{Actors, Settings};
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TapeRun};
 use sw_api::sw_capture_api::{CaptureState, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
+use sw_api::sw_devices_api::DeviceState;
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_commands::{Commands, Limits, SettledTasks};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
@@ -63,6 +64,8 @@ pub struct Bench {
     pub tasks: Arc<SettledTasks>,
     /// The fake sound system: unplugs the card, plugs it in, lets another program use it.
     pub sound: Arc<FakeInput>,
+    /// The port that lists the cards of [Self::sound].
+    pub port: Arc<SoundPort<FakeInput>>,
     /// The device whose plug measures a current.
     pub power: Arc<FakePortwright>,
     /// The device whose UARTs and I2C buses a test feeds.
@@ -92,7 +95,21 @@ impl Bench {
         let commands = Commands::new(actors, clock, tasks.clone(), [1; 16]);
         let root = tempfile::tempdir().expect("a scratch folder");
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
-        Self::connected(card, commands, tasks, root)
+        Self::connected(vec![card], commands, tasks, root)
+    }
+
+    /// [Self::new] with `cards` as the sound cards, each with an id of its own: the first under [SOUND], the next ones
+    /// under `audio1`, `audio2` and so on. The first alone is connected.
+    ///
+    /// # Panics
+    ///
+    /// When the session refuses to start, to bind a card or to connect the first one: the test cannot go on.
+    pub fn with_cards(cards: Vec<FakeEndpoint>) -> Self {
+        let (clock, actors, tasks) = started();
+        let commands = Commands::new(actors, clock, tasks.clone(), [1; 16]);
+        let root = tempfile::tempdir().expect("a scratch folder");
+        commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
+        Self::connected(cards, commands, tasks, root)
     }
 
     /// [Self::with_card] whose project is on a disk with `free` left.
@@ -107,22 +124,59 @@ impl Bench {
         let commands = Commands::on_files(actors, clock, tasks.clone(), folders, [1; 16], Limits::default());
         let commands = commands.expect("the scratch folder takes a project");
         commands.answer_disk_left(free);
-        Self::connected(card, commands, tasks, root)
+        Self::connected(vec![card], commands, tasks, root)
     }
 
-    /// The bench of `commands` with its three devices connected.
-    fn connected(card: FakeEndpoint, commands: Commands, tasks: Arc<SettledTasks>, root: tempfile::TempDir) -> Self {
-        let sound = Arc::new(FakeInput::new(card.paced(FakePace::Stepped)));
-        commands.use_hub(Arc::new(SoundPort::new(Arc::new(FakeHub::new()), sound.clone())));
+    /// The bench of `commands` with its devices connected, of the sound cards the first.
+    fn connected(cards: Vec<FakeEndpoint>, commands: Commands, tasks: Arc<SettledTasks>, root: tempfile::TempDir) -> Self {
+        let ids: Vec<String> = cards.iter().map(|card| card.endpoint.id.clone()).collect();
+        let endpoints = cards.into_iter().map(|card| card.paced(FakePace::Stepped)).collect();
+        let mut fakes = FakeInput::default();
+        fakes.endpoints = endpoints;
+        let sound = Arc::new(fakes);
+        let port = Arc::new(SoundPort::new(Arc::new(FakeHub::new()), sound.clone()));
+        commands.use_hub(port.clone());
         let (power, bus) = (Arc::new(FakePortwright::new()), Arc::new(FakePortwright::new()));
         commands.mount(POWER, power.clone()).expect("a role of its own");
         commands.mount(BUS, bus.clone()).expect("a role of its own");
 
         let api = commands.caller();
-        let key = DeviceKeyOwned(MaxLen::new(format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")).expect("short"));
-        block_on(api.hub().bind(&api.cx(), role(SOUND), key)).expect("the card is found");
-        block_on(api.hub().connect(&api.cx(), role(SOUND))).expect("the card connects");
-        Self { api, commands, tasks, sound, power, bus, _root: root }
+        for (at, id) in ids.iter().enumerate() {
+            let key = DeviceKeyOwned(MaxLen::new(format!("{SOUND_KEY_PREFIX}{id}")).expect("short"));
+            block_on(api.hub().bind(&api.cx(), role(&format!("audio{at}")), key)).expect("the card is found");
+        }
+        let bench = Self { api, commands, tasks, sound, port, power, bus, _root: root };
+        bench.connect(SOUND);
+        bench
+    }
+
+    /// Connects the device of `role`, as its button on the Devices page does.
+    ///
+    /// # Panics
+    ///
+    /// When the session refuses.
+    pub fn connect(&self, role: &str) {
+        block_on(self.api.hub().connect(&self.api.cx(), self::role(role))).expect("the device connects");
+    }
+
+    /// Disconnects the device of `role`, as its button on the Devices page does.
+    ///
+    /// # Panics
+    ///
+    /// When the session refuses.
+    pub fn disconnect(&self, role: &str) {
+        block_on(self.api.hub().disconnect(&self.api.cx(), self::role(role))).expect("the device disconnects");
+    }
+
+    /// Whether the hub lists the device of `role` as open.
+    ///
+    /// # Panics
+    ///
+    /// When the session refuses.
+    pub fn is_open(&self, role: &str) -> bool {
+        let devices = block_on(self.api.hub().devices(&self.api.cx())).expect("the devices are listed");
+        let of_role = devices.iter().find(|device| device.role.as_ref().is_some_and(|bound| bound.0.as_str() == role));
+        of_role.expect("the device is listed").state == DeviceState::Open
     }
 
     /// Connects a meter under `role`: two rails it measures, and its supply and limits, which are settings and states.

@@ -15,9 +15,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The card before a run and `script check` show the declared safe values (SCR-9).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
 
+### Changed
+
+- The Record panel listens to a sound card only after Show level or while it records (REC-13).
+- `session.inputs.list` tells per input whether listening takes it from other programs: `listening_takes` (REC-16).
+
 ### Fixed
 
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
+- A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
+- On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; they no longer push Record and the inputs away (REC-1).
 
 ## [0.37.0-beta.2] - 2026-12-25

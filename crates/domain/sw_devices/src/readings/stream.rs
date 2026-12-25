@@ -193,6 +193,7 @@ impl InputReadings for StreamReadings {
             second: None,
             when_back: WhenBack::Resume,
             recording: None,
+            listening_takes: false,
         };
         Box::pin(core::future::ready(Ok(info)))
     }
