@@ -10,7 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
 - `data`: commands for a project's files, tables and settings; only `list` and `settings` answer yet (DATA-1, DATA-9).
-- Settings `data.ask_above`, `data.keep_free`, `data.paths_max`, `undo.step_over` and `agents.data_asks`, which nothing reads yet (DATA-9, DATA-12).
+- Settings `data.ask_above`, `data.keep_free`, `data.paths_max`, `undo.step_over`, which nothing reads yet (DATA-12).
+- `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
 
 ### Fixed

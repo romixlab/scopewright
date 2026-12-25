@@ -4,7 +4,7 @@ use crate::Commands;
 use std::sync::Arc;
 use sw_api_types::SessionId;
 use sw_session_host::lock::locked;
-use sw_settings::Settings;
+use sw_settings::{DataAsk, Settings};
 use sw_settings::project_keys::Base;
 
 impl Commands {
@@ -38,12 +38,19 @@ impl Commands {
         self.process.export_modules.use_answer_max(settings.answer_max);
     }
 
-    /// Lets agents and tools read and write files as far as `settings` reach (AI-9).
+    /// Lets agents and tools read and write files as far as `settings` reach (AI-9), and has them ask before the acts on data
+    /// it lists (DATA-9).
     pub fn use_agents_settings(&self, settings: sw_settings::AgentsSettings) {
         let reach = sw_actors::Reach {
             read_anywhere: settings.read_anywhere,
             write_anywhere: settings.write_anywhere,
         };
         self.process.actors.set_reach(reach);
+        let asks = |act| settings.data_asks.has(act);
+        *locked(&self.process.data_rules) = sw_actors::DataRules {
+            remove: asks(DataAsk::Remove),
+            take_out: asks(DataAsk::TakeOut),
+            read_file: asks(DataAsk::ReadFile),
+        };
     }
 }
