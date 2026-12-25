@@ -17,6 +17,8 @@ eventfull_bursts = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
 # The trait the rate and the filter run through (TL-263)
 eventfull_follow = { workspace = true }
+# the fields of an events track that read as numbers (TL-263)
+eventfull_field = { workspace = true }
 # The events of a track whose field passes a filter (TL-263)
 eventfull_filter = { workspace = true }
 # The events of a track counted per bin of a field and per window: CAN frames per ID (TL-264)
@@ -36,6 +38,8 @@ sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the eventfull producers the analyses run (TL-15, TL-17, TL-263, TL-264)
 sw_producers = { workspace = true }
+# the items of a script's track, which name their fields themselves (SCR-1)
+sw_reader = { workspace = true }
 # the recipes of the derived tracks a save writes and an opened project computes again
 sw_items = { workspace = true, features = ["std"] }
 # the language and the text of an analysis written as a script (SCR-4)

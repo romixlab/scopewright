@@ -25,6 +25,12 @@ impl Commands {
         self.shown().tapes().runs_extent()
     }
 
+    /// The names of the scripts and agents that fill tracks they made in the shown session now (SCR-1).
+    pub fn track_writers(&self) -> Vec<String> {
+        let fillers = self.shown().tapes().fillers();
+        fillers.into_iter().filter_map(|actor| self.process.actors.name_of(actor)).collect()
+    }
+
     /// Whether session `id` is still being opened: the empty session it takes the place of has not closed yet.
     pub fn opens(&self, id: sw_api_types::SessionId) -> bool {
         let session = self.process.with_sessions(|sessions| sessions.get(id).cloned());

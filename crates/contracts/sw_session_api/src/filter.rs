@@ -15,7 +15,8 @@ pub const FIELD_NAMES_MAX: usize = 16;
 /// A numeric field of the input's events and the range it passes in: a burst's peak over 0.01 of full scale.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct FieldFilter<'i> {
-    /// The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a quantity
+    /// The field's name, as `capture.items` shows it and `capture.fields` lists it, its parts joined by dots: `peak`,
+    /// `header.length`; of an item a script wrote, a name the script gave. An item without it does not pass. A field of a quantity
     /// type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds.
     pub field: MaxLen<&'i str, FIELD_PATH_MAX>,
     /// An event passes only when its field is over this; `None`: no lower bound.

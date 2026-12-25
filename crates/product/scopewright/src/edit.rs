@@ -29,6 +29,9 @@ pub(crate) const SETTINGS: &str = "edit.settings";
 /// The bottom bar's entry of the calls that wait, while any does.
 pub(crate) const WAITING: &str = "agents.waiting";
 
+/// The bottom bar's entry of the made tracks that are being written, while any is.
+const WRITING: &str = "tracks.writing";
+
 /// What the id of a message's action starts with that opens the Agents window at a call: its approval follows.
 const ANSWER: &str = "agents.answer.";
 
@@ -169,4 +172,19 @@ pub(crate) fn waiting_item(waits: Waits) -> Option<Item> {
             .tone(tone)
             .hover("Calls of agents that wait for your answer; click to open the Agents window and answer them"),
     )
+}
+
+/// The bottom bar's entry of `writers`, the names of those who fill tracks they made, while any does: such a run
+/// moves neither the record light nor the playhead, so the bar tells of it.
+pub(crate) fn writing_item(writers: &[String]) -> Option<Item> {
+    let label = match writers {
+        [] => return None,
+        [one] => format!("{one} writes tracks"),
+        more => format!("{} scripts write tracks", more.len()),
+    };
+    let hover = format!(
+        "Tracks being filled by a script or an agent, not recorded from a device: {}. They end when it finishes them or stops",
+        writers.join(", ")
+    );
+    Some(Item::text(label).id(WRITING).hover(hover))
 }

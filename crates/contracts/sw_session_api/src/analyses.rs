@@ -276,6 +276,8 @@ pub trait AnalysesApi {
 
     /// Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's or operator's, with the project from now
     /// on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
+    ///
+    /// It writes no file: the next save of the project writes the data, a Save as in a project without a file.
     #[effect(edit)]
     fn keep(track: TrackRef) -> Result<(), SessionError>;
 

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_demo::{Take, Written};
-use sw_layouts_api::{LayoutError, Layouts as _};
+use sw_layouts_api::LayoutError;
 use sw_session::{FileRun, Joins};
 use sw_session_api::SessionError;
 use sw_session_host::calls::{connection, tape_error};
@@ -63,7 +63,7 @@ async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<
     let writer = Arc::clone(session);
     let written = sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
     analyse((session, actor), &written)?;
-    open_xy(process, cx, &written).await
+    open_xy(process, (cx, session), &written)
 }
 
 /// Writes each scene whole on a file's run of `session`, a tape each, one after another from now: each scene's run
@@ -133,7 +133,7 @@ fn spectrogram(_: (&Arc<Session>, ActorId), _: TrackRef) -> Reply<()> {
 
 /// Opens the XY view of the PWM outputs of `written`, where the process draws one: a process without the view, such
 /// as a command line, opens none.
-async fn open_xy(process: &Arc<Process>, cx: &CallContext, written: &[(RunId, Written)]) -> Reply<()> {
+fn open_xy(process: &Arc<Process>, on: (&CallContext, &Session), written: &[(RunId, Written)]) -> Reply<()> {
     let Some((run, (x, y))) = written.iter().find_map(|&(run, tracks)| Some((run, tracks.xy()?))) else {
         return Ok(());
     };
@@ -142,7 +142,7 @@ async fn open_xy(process: &Arc<Process>, cx: &CallContext, written: &[(RunId, Wr
         y: SeriesChannel { run, track: y, channel: 0 },
     };
     let kind = MaxLen::new(sw_jobs::xy::XY_VIEW.to_owned()).expect("a widget's kind fits");
-    match LayoutsArea::new(process).open_widget(cx, kind, Some(WidgetSourceOwned::Pair(pair)), None).await {
+    match LayoutsArea::new(process).open_on(on, (kind, Some(WidgetSourceOwned::Pair(pair))), None) {
         Ok(_) | Err(CallError::Api(LayoutError::UnknownWidgetKind)) => Ok(()),
         Err(error) => Err(Error::internal(format!("the XY view did not open: {error}")).into()),
     }

@@ -93,7 +93,7 @@ async fn an_actor_that_leaves_while_it_makes_tracks_leaves_no_open_run() {
         let (bench, clock) = meddled();
         let actors = bench.commands.actors().clone();
         clock.after(reads, Box::new(move || actors.leave(AGENT)));
-        let asked = tracks(None, vec![track("rail", TrackKind::Series, "V")]);
+        let asked = tracks(None, vec![track("rail", TrackKind::State, "V")]);
         // refused when the agent left before the call knew it
         let reply = bench.served.capture().create_tracks(&Bench::agent(), asked).await;
         if clock.still_waits() {
@@ -117,7 +117,7 @@ async fn an_actor_that_arrives_while_another_leaves_keeps_its_run() {
             Box::new(move || {
                 other_arrives(&actors);
                 let cx = CallContext::local().with_connection(OTHER);
-                let asked = tracks(None, vec![track("rail", TrackKind::Series, "V")]);
+                let asked = tracks(None, vec![track("rail", TrackKind::State, "V")]);
                 let made = block_on(poll_once(served.capture().create_tracks(&cx, asked)));
                 made.expect("answered at once").expect("made");
             }),

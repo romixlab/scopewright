@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Scripts and agents make sampled series with a period and channels, for the XY view, spectrum and spectrogram (SCR-1).
+- `capture.fields` lists the fields of a track that a filter, heat map and rate can read (TL-263, TL-264, TL-17).
+- The bottom bar names the script or agent that fills tracks, while it does (SCR-1, AI-3).
 - A click on an agent's link moves the playhead to a moment, shows the timeline and lights the target (AI-28).
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
@@ -54,6 +57,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `capture.create_tracks` takes kind `Series` only with a period and channels; values with times are Points or State (SCR-1).
+- A view opened on tracks that are gone, or that it cannot show, is refused with what they lack (SCR-1).
 - `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
 - Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
@@ -76,6 +81,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
+- An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).
+- An analysis that leaves nothing says why instead of ending as done (SCR-1).
+- Fit all and the playhead reach a made track's last item, open or finished, and no further (SCR-1, TL-139).
+- Filters, heat maps and rates take the field names `capture.items` shows; a refusal lists the fields (TL-263, TL-264, TL-17).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
 - The warnings that agents cannot connect and of a bursts preset end once a changed setting solves them (PLAT-2).

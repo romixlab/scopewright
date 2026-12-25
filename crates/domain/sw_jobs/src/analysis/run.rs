@@ -6,7 +6,7 @@
 use super::added::Added;
 use super::growth::Growth;
 use super::replace::{let_go, set_written, settle};
-use super::{Kind, Producer, Stepped, discard, failed, span};
+use super::{Kind, Producer, Stepped, discard, failed, runs_over, span};
 use crate::jobs::{Ended, Stop};
 use crate::work::Host;
 use eventfull_core::ClockSpan;
@@ -82,6 +82,13 @@ async fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Ca
         Ok(true) => show_whole(kind, captures, &mut job).map(|()| true),
         ended => ended,
     };
+    let ended = ended.and_then(|done| {
+        if done {
+            on_track(captures, job.input).map(|()| true)
+        } else {
+            Ok(false)
+        }
+    });
     for part in job.parts {
         end(kind, (session, captures), part, ended == Ok(true));
     }
@@ -92,6 +99,19 @@ async fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Ca
     };
     session.work().jobs().end(job.id, how);
     session.note(ChangeKind::Jobs);
+}
+
+/// Whether what a job read is still on its track, or still written: a result over a run that is not goes with it.
+///
+/// # Errors
+///
+/// That it is not, so the job leaves nothing.
+fn on_track(captures: &Captures, input: TrackRef) -> Result<(), String> {
+    if runs_over(captures.store(), input.track).contains(&input.run) {
+        Ok(())
+    } else {
+        Err("the run it read is no longer on the timeline, so no result is kept".to_owned())
+    }
 }
 
 /// What a job does after a round of its producers.

@@ -527,6 +527,7 @@ impl Window {
         let slots = storage
             .into_iter()
             .chain(edit::waiting_item(waits))
+            .chain(edit::writing_item(&commands.track_writers()))
             .chain(crate::drawing::item(&ctx))
             .fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);

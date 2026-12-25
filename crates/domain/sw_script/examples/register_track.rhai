@@ -1,9 +1,9 @@
-// scopewright 45
+// scopewright 46
 // Reads the temperature register of a sensor at 0x48 every 100 ms for 10 s, into a track.
 // Before the first run: VIO is on, and i2c[0] is a master.
 
 let made = capture.create_tracks(#{ tape: (), tracks: [
-    #{ name: "temperature", kind: "Series", unit: "K" },
+    #{ name: "temperature", kind: "State", unit: "K" },
 ] });
 
 let count = 100;

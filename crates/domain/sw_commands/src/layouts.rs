@@ -20,10 +20,11 @@ use crate::xy;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    LAYOUT_NAME_MAX, LimitError, RoleOwned, RunId, SeriesChannel, SessionId, SessionSpan, SourceRefOwned, TrackId, TrackPair, TrackRef,
-    WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
+    LAYOUT_NAME_MAX, LimitError, LookupError, RoleOwned, RunId, SeriesChannel, SessionId, SessionSpan, SourceRefOwned, TrackId, TrackPair,
+    TrackRef, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
+use sw_jobs::views::{self, NotShown};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{
@@ -70,6 +71,18 @@ const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a lay
 const _: () = assert!(sw_layouts::SERIAL_MAX == sw_devices_api::SERIAL_MAX, "a pin holds a hub's serial");
 const _: () = assert!(sw_layouts::WIDGETS_MAX == LAYOUT_WIDGETS_MAX, "`widgets` answers every widget of a layout");
 
+/// Refuses a view that draws nothing of the track it is asked for, saying what it lacks.
+fn shown(shows: Result<(), NotShown>) -> Reply<()> {
+    shows.map_err(|why| {
+        CallError::Api(match why {
+            NotShown::Unknown => LayoutError::Lookup { lookup: LookupError::UnknownTrack },
+            NotShown::NoSamples(track) => LayoutError::NoSamples { track },
+            NotShown::NoEvents(track) => LayoutError::NoEvents { track },
+            NotShown::NoChannel(track, channels) => LayoutError::NoChannel { track, channels },
+        })
+    })
+}
+
 /// The name of `layouts.import`'s read of the file, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const IMPORT_TASK: &str = "sw-layout-import";
 
@@ -99,6 +112,36 @@ pub struct LayoutsArea<'a> {
 }
 
 impl<'a> LayoutsArea<'a> {
+    /// Opens a widget of `kind` on the tracks `source` names in `session`, at `place` of the caller's window; refused for
+    /// a view that draws nothing of them.
+    pub(crate) fn open_on(
+        &self,
+        (cx, session): (&CallContext, &Session),
+        (kind, source): (MaxLen<String, WIDGET_KIND_MAX>, Option<WidgetSourceOwned>),
+        place: Option<WidgetPlace>,
+    ) -> Reply<WidgetRefOwned> {
+        let kept = source.clone().map(|source| source_of(source, 1)).transpose()?;
+        if !self.current().has_kind(&kind) {
+            return Err(CallError::Api(LayoutError::UnknownWidgetKind));
+        }
+        let store = Arc::clone(session.tapes().captures().store());
+        match &source {
+            Some(WidgetSourceOwned::Pair(pair)) => shown(views::shows_pair(&store, &kind, *pair))?,
+            Some(WidgetSourceOwned::Track(track)) => shown(views::shows(&store, &kind, *track))?,
+            _ => {}
+        }
+        let opened = {
+            let mut current = self.current();
+            let widget = current.open_widget(&kind, kept).map_err(|e| api(e, 0))?;
+            let opened = WidgetRefOwned { kind, source, instance: widget.instance };
+            // While the layout is held: who reads the widget from it finds its place.
+            crate::places::place(self.process, cx, &opened, place);
+            opened
+        };
+        self.process.note(ChangeKind::Layout);
+        Ok(opened)
+    }
+
     pub(crate) fn new(process: &'a Arc<Process>) -> Self {
         Self { process }
     }
@@ -299,17 +342,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         source: Option<WidgetSourceOwned>,
         place: Option<WidgetPlace>,
     ) -> Reply<WidgetRefOwned> {
-        let kept = source.clone().map(|source| source_of(source, 1)).transpose()?;
-        let opened = {
-            let mut current = self.current();
-            let widget = current.open_widget(&kind, kept).map_err(|e| api(e, 0))?;
-            let opened = WidgetRefOwned { kind, source, instance: widget.instance };
-            // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(self.process, cx, &opened, place);
-            opened
-        };
-        self.process.note(ChangeKind::Layout);
-        Ok(opened)
+        self.open_on((cx, &self.process.session(cx)), (kind, source), place)
     }
 
     async fn reveal(&self, cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
@@ -364,6 +397,34 @@ pub(crate) fn xy_pairs(process: &Process) -> Vec<TrackPair> {
         _ => None,
     });
     pairs.collect()
+}
+
+/// The widgets of the current layout on tracks of the project `session` holds now.
+pub(crate) fn widgets_of(process: &Process, session: &Session) -> Vec<Widget> {
+    let store = Arc::clone(session.tapes().captures().store());
+    let holds = |run: RunId| store.described(run).is_ok();
+    let current = locked(&process.layout);
+    let of_it = current
+        .layout()
+        .widgets
+        .iter()
+        .filter(|widget| match widget_ref(widget).and_then(|widget| widget.source) {
+            Some(WidgetSourceOwned::Track(track)) => holds(track.run),
+            Some(WidgetSourceOwned::Pair(pair)) => holds(pair.x.run),
+            _ => false,
+        });
+    of_it.cloned().collect()
+}
+
+/// Closes `widgets`, whose project closed: the app closed their tiles with it.
+pub(crate) fn close_widgets(process: &Process, widgets: &[Widget]) {
+    let mut current = locked(&process.layout);
+    // one the caller closed meanwhile is gone already
+    let closed = widgets.iter().filter(|widget| current.close_widget(widget).is_ok()).count();
+    drop(current);
+    if closed > 0 {
+        process.note(ChangeKind::Layout);
+    }
 }
 
 /// `name`, argument `arg` of the call, as a layout name.

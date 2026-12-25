@@ -27,6 +27,10 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/ends.rs
   - crates/domain/sw_commands/tests/it/script_ends.rs
   - crates/domain/sw_commands/tests/it/made/mod.rs
+  - crates/domain/sw_commands/tests/it/made/lanes.rs
+  - crates/domain/sw_commands/tests/it/made/samples.rs
+  - crates/domain/sw_commands/tests/it/made/fields.rs
+  - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/domain/sw_commands/tests/it/save_span.rs
   - crates/domain/sw_commands/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
@@ -85,8 +89,14 @@ network, no import and no `eval`.
   the card asks again. It says which commands write a file, and in which folder.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
-  tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is
+  tracks save with the project, and lie on the timeline while they fill and after. A saved span that does not fit the session's RAM limit spills it to disk, or is
   refused without one, so it never ends a recording.
+- A track of `Series` has a start, an exact period and channels, and takes samples in blocks. The XY view, the spectrum,
+  the spectrogram, analyses and exports read it as a recorded one. Points, spans and states take items with times.
+- A run of made tracks lies where its items lie, open or closed, whatever the session's time was as they were written.
+  An empty one lies nowhere. While one is open, the bottom bar names who writes it.
+- A view opened on a track it cannot show is refused at the call, which says what the track lacks.
+- A script that waits for an approval says so in its state and its tile.
 - What scripts and agents append, save as a span and compute has one limit per session: the setting `session.added_max`,
   4 GiB by default, or a quarter of the RAM limit where the session drops its oldest data. Appends, spans and results of
   analysis scripts that go past it are refused before they are written.
