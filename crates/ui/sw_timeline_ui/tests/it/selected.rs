@@ -1,0 +1,210 @@
+//! What a selection of the timeline offers (PLAT-79): a drawing whole on the lanes becomes it, the first one of a tool
+//! opens the menu, the right click has the same entries, and the app gets what it is to do.
+
+use crate::ask::{Bench, TALL, TILE, at_rest, gives, selection, session};
+use crate::comments::drag;
+use crate::session::TestSession;
+use crate::span::right_click;
+use crate::spectrogram::choose;
+use crate::{State, harness_stepped};
+use egui::{Key, Modifiers, Pos2, Rect, ViewportId, pos2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use sw_across::WindowId;
+use sw_api_types::{TargetOwned, TrackId};
+use sw_areas_ui::menu::Choice;
+use sw_areas_ui::tools::{self, WindowTool};
+use sw_timeline_ui::{HostOffer, TimelinePanel, drawing_taken, offer_drawing, offer_on_selections, take_agent_wanted, take_area_wanted};
+use ve_picture::{Outline, Tool};
+
+/// The entries of the menu for a selection and one agent, in their order.
+const ENTRIES: [&str; 4] = ["Comment", "Send to Claude", "Prepare a bug report", "Copy picture"];
+
+/// A window with the lanes of `commands`, at rest.
+fn window(commands: &TestSession) -> Harness<'static, State> {
+    let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
+    at_rest(&mut h, |state| &state.panel);
+    h
+}
+
+/// The point at a part of the lane of `track` along and across.
+fn at(h: &Harness<'static, State>, track: TrackId, (along, across): (f32, f32)) -> Pos2 {
+    let lane = h.state().panel.lane_rect(track).expect("on screen");
+    pos2(lane.left() + lane.width() * along, lane.top() + lane.height() * across)
+}
+
+/// The rectangle from `from` to `to`, parts of the lane of `track`.
+fn rectangle(h: &Harness<'static, State>, track: TrackId, (from, to): ((f32, f32), (f32, f32))) -> Outline {
+    Outline::new(ViewportId::ROOT, Tool::Rectangle, &[at(h, track, from), at(h, track, to)]).expect("no click")
+}
+
+/// Offers `outline` as the app does at the release, and draws until it is decided: whether a timeline took it.
+fn offered(h: &mut Harness<'static, State>, outline: &Outline, is_first: bool) -> bool {
+    offer_drawing(&h.ctx, WindowId::of(&h.ctx), (outline, is_first));
+    for _ in 0..8 {
+        h.step();
+        if let Some(is_taken) = drawing_taken(&h.ctx) {
+            // the shape is selected in the next frame, and its menu shows in the one after
+            h.run_steps(4);
+            return is_taken;
+        }
+    }
+    panic!("never decided");
+}
+
+fn escape(h: &mut Harness<'static, State>) {
+    h.key_press_modifiers(Modifiers::NONE, Key::Escape);
+    h.run_steps(3);
+}
+
+fn has_menu(h: &Harness<'static, State>) -> bool {
+    h.query_by_label("Copy picture").is_some()
+}
+
+/// Whether the entry `label` of the open menu can be used.
+fn is_on(h: &Harness<'static, State>, label: &str) -> bool {
+    !h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// An app that can do all of it.
+fn able() -> HostOffer {
+    HostOffer { start_agent: Ok(()), report: Ok(()), picture: Ok(()) }
+}
+
+#[test]
+fn a_drawing_on_the_lanes_is_the_timelines_selection_and_the_first_opens_the_menu() {
+    let bench = Bench::new(&["A1", "A2"]);
+    let mut h = window(&bench.commands);
+    let first = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &first, true), "whole on the lanes");
+    let selected = selection(&h.ctx, &bench.commands);
+    assert_eq!(selected.shape().expect("the drawn shape").tracks(), [bench.track(0)]);
+    for entry in ENTRIES {
+        assert!(h.query_by_label(entry).is_some(), "{entry}");
+    }
+
+    escape(&mut h);
+    assert!(!has_menu(&h), "Escape closes the menu");
+    assert_eq!(selection(&h.ctx, &bench.commands), selected, "and leaves the selection");
+
+    let second = rectangle(&h, bench.track(1), ((0.6, 0.2), (0.8, 0.8)));
+    assert!(offered(&mut h, &second, false));
+    let selected = selection(&h.ctx, &bench.commands);
+    assert_eq!(selected.shape().expect("the drawn shape").tracks(), [bench.track(1)]);
+    assert!(!has_menu(&h), "a later drawing opens none");
+    escape(&mut h);
+    assert!(selection(&h.ctx, &bench.commands).is_empty(), "Escape ends the selection");
+}
+
+#[test]
+fn a_drawing_partly_beside_the_lanes_is_the_apps_and_ends_the_selection() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let whole = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &whole, false));
+    assert!(!selection(&h.ctx, &bench.commands).is_empty());
+
+    // from the lane's head into the lane
+    let partly = rectangle(&h, bench.track(0), ((-0.05, 0.2), (0.2, 0.8)));
+    assert!(!offered(&mut h, &partly, true));
+    assert!(!has_menu(&h), "the app shows its own menu");
+    assert!(selection(&h.ctx, &bench.commands).is_empty(), "the app has one selection at a time");
+}
+
+#[test]
+fn the_first_time_range_after_its_tool_was_taken_opens_the_menu() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let lane = bench.track(0);
+    let range = |h: &mut Harness<'static, State>, from: f32, to: f32| {
+        let (from, to) = (at(h, lane, (from, 0.5)), at(h, lane, (to, 0.5)));
+        drag(h, from, to);
+        h.run_steps(3);
+    };
+    range(&mut h, 0.1, 0.2);
+    assert!(!selection(&h.ctx, &bench.commands).is_empty());
+    assert!(!has_menu(&h), "no tool was taken");
+
+    tools::take(&h.ctx, WindowTool::Range, true).expect("the window shows a timeline");
+    range(&mut h, 0.3, 0.5);
+    assert!(has_menu(&h), "the first");
+    escape(&mut h);
+    range(&mut h, 0.6, 0.8);
+    assert!(!has_menu(&h), "a later one");
+    assert!(!selection(&h.ctx, &bench.commands).is_empty());
+}
+
+#[test]
+fn the_menu_beside_a_drawing_hands_it_to_the_agent() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let outline = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &outline, true));
+    gives(&mut h, &bench, "Send to Claude");
+    assert!(bench.prompt.lines()[0].contains("A1"), "{:?}", bench.prompt.lines());
+    assert!(!has_menu(&h), "the choice closed it");
+}
+
+#[test]
+fn a_right_click_has_the_same_entries_and_says_what_the_app_cannot_do() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let outline = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &outline, false));
+    let middle = outline.bounds().center();
+    right_click(&mut h, middle);
+    let on = ENTRIES.map(|entry| is_on(&h, entry));
+    assert_eq!(on, [true, true, false, false], "the app did not say that it reports or copies");
+
+    offer_on_selections(&h.ctx, able());
+    h.run_steps(2);
+    assert_eq!(ENTRIES.map(|entry| is_on(&h, entry)), [true; 4]);
+    choose(&mut h, "Prepare a bug report");
+    let wanted = take_area_wanted(&h.ctx).expect("the app is to report it");
+    assert_eq!((wanted.choice, wanted.session), (Choice::Report, bench.commands.focused()));
+    assert_eq!(wanted.outline, outline, "the line as drawn");
+    assert_eq!(take_area_wanted(&h.ctx), None, "once");
+}
+
+#[test]
+fn the_picture_of_a_time_range_is_the_rectangle_of_its_lanes() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    offer_on_selections(&h.ctx, able());
+    let (from, to) = (at(&h, bench.track(0), (0.3, 0.5)), at(&h, bench.track(0), (0.5, 0.5)));
+    drag(&mut h, from, to);
+    h.run_steps(2);
+    right_click(&mut h, from + (to - from) / 2.0);
+    choose(&mut h, "Copy picture");
+    let wanted = take_area_wanted(&h.ctx).expect("the app is to copy it");
+    assert_eq!(wanted.choice, Choice::CopyPicture);
+    let (shown, lane): (Rect, _) = (wanted.outline.bounds(), h.state().panel.lane_rect(bench.track(0)).expect("on screen"));
+    // a drag may snap to a sample or an edge near its ends
+    let near = |a: f32, b: f32| (a - b).abs() < 12.0;
+    assert!(near(shown.left(), from.x) && near(shown.right(), to.x), "{shown} of {from} to {to}");
+    assert!(near(shown.top(), lane.top()) && near(shown.bottom(), lane.bottom()), "{shown} on {lane}");
+}
+
+#[test]
+fn without_an_agent_the_app_starts_one_for_the_selection() {
+    let (commands, lanes) = session(&["A1"]);
+    let track = lanes[0].0;
+    let mut h = window(&commands);
+    let outline = rectangle(&h, track, ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &outline, false));
+    let middle = outline.bounds().center();
+    right_click(&mut h, middle);
+    assert!(!is_on(&h, "Send to agent"), "the app cannot start one");
+
+    offer_on_selections(&h.ctx, able());
+    h.run_steps(2);
+    choose(&mut h, "Start an agent");
+    let (project, what) = take_agent_wanted(&h.ctx).expect("the app is to start one");
+    assert_eq!(project, commands.focused());
+    assert!(
+        matches!(&what.target, TargetOwned::Stretch { track: on, .. } if on.track == track),
+        "{:?}",
+        what.target
+    );
+    assert_eq!(commands.agents_here().iter().find(|(tile, _)| *tile == TILE), None, "none sits there yet");
+}
