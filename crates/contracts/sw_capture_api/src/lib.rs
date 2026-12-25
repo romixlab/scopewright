@@ -180,7 +180,7 @@ pub trait CaptureApi {
     #[effect(edit)]
     fn append_samples(
         track: TrackRef,
-        values: MaxLen<RefVec<'i, f64>, MADE_SAMPLES_MAX>,
+        values: MaxLen<RefVec<'i, f64>, MADE_NUMBERS_MAX>,
         at: Option<SessionTime>,
     ) -> Result<Appended, CaptureError>;
 

@@ -151,24 +151,18 @@ impl Asked {
         }
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
-        let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
-        let asks = match tiling::is_checked(&path) {
-            true => tiling::asks(process, cx, (&path, &payload(resource, true))),
-            false => reaching::asks(process, cx, (&path, args)),
-        };
+        let on_device = role.is_some() && !sink_item(resource);
+        let acting = on_device && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
-        let bound =
-            reaching::is_checked(&path) || !instructions.is_empty() || role.is_some() && declared != Effects::READ && !sink_item(resource);
+        // a device call that acts declares more than a read, so it is bound too
+        let bound = on_device && declared != Effects::READ || reaching::is_checked(&path) || !instructions.is_empty();
+        let asks = asks(process, cx, (resource, &path, args));
         Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
             rights: rights_here(resource, asks, is_on_a_persons_run),
-            args: if bound || acting {
-                clipped(args.text(), ARGS_TEXT_MAX)
-            } else {
-                String::new()
-            },
+            args: args.kept(bound),
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
@@ -529,6 +523,15 @@ impl<'r> Args<'r> {
         self.read.get_or_init(|| ArgsText::of(self.resource))
     }
 
+    /// The start of their text for the act of a call that is `bound`; another leaves none, so it stays empty.
+    fn kept(&self, bound: bool) -> String {
+        if bound {
+            clipped(self.text(), ARGS_TEXT_MAX)
+        } else {
+            String::new()
+        }
+    }
+
     /// Their text; `None` where it does not show them whole.
     pub(crate) fn whole(&self) -> Option<&str> {
         let read = self.read();
@@ -580,6 +583,15 @@ impl ArgsText {
 /// How long `bytes` are, or the most that fits.
 fn size(bytes: &[u8]) -> Bytes<u32> {
     Bytes::new(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
+}
+
+/// Whether the call of `resource` at `path` with `args` asks the person even where the policy allows it.
+fn asks(process: &Process, cx: &CallContext, (resource, path, args): (&Resource<'_>, &str, &Args<'_>)) -> bool {
+    if tiling::is_checked(path) {
+        tiling::asks(process, cx, (path, &payload(resource, true)))
+    } else {
+        reaching::asks(process, cx, (path, args))
+    }
 }
 
 /// How the call touches the actors' rights: the `actors` commands that give or take them pass hard rules, not the

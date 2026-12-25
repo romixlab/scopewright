@@ -11,16 +11,18 @@ use std::sync::Arc;
 use sw_api_types::TrackRef;
 use sw_capture::Ticks;
 use sw_capture::eventfull_store::{Described, Store};
-use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptItemOwned};
+use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptFieldOwned, ScriptItemOwned};
 use sw_reader::{ALL_TIME, ReadError, TrackReader, TrackSource};
 use sw_session_api::SessionError;
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_api::ww_error::DETAIL_TEXT_BYTES_MAX;
+use ww_si::Count;
+use ww_si::units::Item;
 use ww_tape::{ItemsOwned, TrackDefOwned};
 
 /// The first items of a script's track whose names are read.
-const NAMED_ITEMS_MAX: usize = 4096;
+const NAMED_ITEMS_MAX: Count<Item, u16> = Count::new(4096);
 /// Most items of a track that may have come late.
 const LATE_MAX: usize = 65_536;
 
@@ -110,34 +112,43 @@ fn in_type<H: Host>(session: &H, run: &Described, def: &TrackDefOwned) -> Vec<Ev
 
 /// The numbers and flags the first items of `track` name, in the order they come up.
 fn in_items<H: Host>(session: &H, store: &Arc<Store>, track: TrackRef) -> Result<Vec<EventField>, ReadError> {
-    // the items of a run still written are in its writer's memory alone
-    let written = session.tapes().run(track.run).and_then(|(_, run)| run.snapshot());
-    let source = match written {
-        Some(run) => TrackSource::Written { run, cache: Arc::clone(store.cache()) },
-        None => TrackSource::Stored { run: track.run, held: Box::new(store.read_relations(track.run)?) },
-    };
+    let source = source_of(session, store, track)?;
     let Some(reader) = TrackReader::open(&source, track.track, Ticks(0), LATE_MAX)? else {
         return Ok(Vec::new());
     };
     let mut fields: Vec<EventField> = Vec::new();
-    for item in reader.items(&ALL_TIME)?.take(NAMED_ITEMS_MAX) {
+    for item in reader.items(&ALL_TIME)?.take(usize::from(NAMED_ITEMS_MAX.get())) {
         let Ok(item) = ScriptItemOwned::from_ww_bytes_owned(&item?.payload) else {
             continue;
         };
-        for field in item.values.iter() {
-            let (unit, is_flag) = match &field.value {
-                FieldValueOwned::Flag(_) => ("", true),
-                FieldValueOwned::Integer { unit, .. } | FieldValueOwned::Number { unit, .. } => (unit.as_str(), false),
-                FieldValueOwned::Text(_) | FieldValueOwned::Unknown(_) => continue,
-            };
-            if fields.iter().all(|known| known.name != field.name.as_str()) {
-                fields.push(EventField {
-                    name: field.name.as_str().to_owned(),
-                    unit: unit.to_owned(),
-                    is_flag,
-                });
+        for field in item.values.iter().filter_map(number_in) {
+            if fields.iter().all(|known| known.name != field.name) {
+                fields.push(field);
             }
         }
     }
     Ok(fields)
+}
+
+/// Where the items of `track` are read: a run still written has them in its writer's memory alone.
+fn source_of<H: Host>(session: &H, store: &Arc<Store>, track: TrackRef) -> Result<TrackSource, ReadError> {
+    let written = session.tapes().run(track.run).and_then(|(_, run)| run.snapshot());
+    Ok(match written {
+        Some(run) => TrackSource::Written { run, cache: Arc::clone(store.cache()) },
+        None => TrackSource::Stored { run: track.run, held: Box::new(store.read_relations(track.run)?) },
+    })
+}
+
+/// The field a value of an item is, where it reads as a number.
+fn number_in(field: &ScriptFieldOwned) -> Option<EventField> {
+    let (unit, is_flag) = match &field.value {
+        FieldValueOwned::Flag(_) => ("", true),
+        FieldValueOwned::Integer { unit, .. } | FieldValueOwned::Number { unit, .. } => (unit.as_str(), false),
+        FieldValueOwned::Text(_) | FieldValueOwned::Unknown(_) => return None,
+    };
+    Some(EventField {
+        name: field.name.as_str().to_owned(),
+        unit: unit.to_owned(),
+        is_flag,
+    })
 }

@@ -22,31 +22,32 @@ use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_quantity::parse_quantity;
-use ww_si::{AnyQuantityOwned, Nanos};
+use ww_si::units::Frame;
+use ww_si::{AnyQuantityOwned, Count, Nanos};
 
 /// How long the session ran before the track is made.
-const BEGUN_NS: i64 = 643_000_000_000;
+const BEGUN: Nanos<i64> = Nanos::new(643_000_000_000);
 /// Calls of one row.
 const CALLS: i64 = 60;
 /// Time from one item to the next.
-const EVERY_NS: i64 = 1_000;
+const EVERY: Nanos<i64> = Nanos::new(1_000);
 /// The window.
 const SIZE: [f32; 2] = [1_600.0, 900.0];
 
-/// The host's clock on a session that has run for [BEGUN_NS] already.
+/// The host's clock on a session that has run for [BEGUN] already.
 struct LateClock(SystemClock);
 
 impl Clock for LateClock {
     fn now(&self) -> SessionTime {
-        SessionTime::new(Nanos::new(self.0.now().raw() + BEGUN_NS))
+        SessionTime::new(Nanos::new(self.0.now().raw() + BEGUN.get()))
     }
 
     fn wall_zero(&self) -> Tick {
-        Tick(self.0.wall_zero().0 - BEGUN_NS)
+        Tick(self.0.wall_zero().0 - BEGUN.get())
     }
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
-        self.0.sleep_until(SessionTime::new(Nanos::new(at.raw() - BEGUN_NS)))
+        self.0.sleep_until(SessionTime::new(Nanos::new(at.raw() - BEGUN.get())))
     }
 }
 
@@ -55,7 +56,7 @@ struct Took {
     whole: Duration,
     /// The longest call.
     longest: Duration,
-    frames: usize,
+    frames: Count<Frame, u32>,
 }
 
 fn session() -> (Commands, Arc<LateClock>) {
@@ -91,7 +92,7 @@ fn append(commands: &Commands, track: TrackRef, from: i64) -> (Duration, Duratio
     let mut longest = Duration::ZERO;
     for call in 0..CALLS {
         let item = |nth: i64| MadeItemOwned {
-            at: SessionTime::new(Nanos::new(from + (call * calls + nth) * EVERY_NS)),
+            at: SessionTime::new(Nanos::new(from + (call * calls + nth) * EVERY.get())),
             end: None,
             value: MadeValueOwned::Quantity(volt.clone()),
         };
@@ -156,10 +157,10 @@ fn row(from: From, drawn: bool) -> Took {
             took
         }
     });
-    let mut frames = 0;
+    let mut frames = Count::new(0);
     while let Some(window) = window.as_mut().filter(|_| !done.load(Ordering::Acquire)) {
         window.step();
-        frames += 1;
+        frames += Count::new(1);
     }
     let (whole, longest) = appends.join().expect("the appends end");
     Took { whole, longest, frames }

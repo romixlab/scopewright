@@ -9,7 +9,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SeriesChannel, SessionTime, TimeRange, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_capture_api::{
-    Appended, BlockTimesOwned, Capture as _, CaptureError, KindStatsOwned, MADE_SAMPLES_MAX, Measure, NewTrackOwned, SampledOwned,
+    Appended, BlockTimesOwned, Capture as _, CaptureError, KindStatsOwned, MADE_NUMBERS_MAX, Measure, NewTrackOwned, SampledOwned,
     SamplesSpec, TrackFilterOwned, TrackKind,
 };
 use sw_jobs::spectrum::SPECTRUM_VIEW;
@@ -81,7 +81,7 @@ pub(crate) async fn tones(bench: &Bench) -> [TrackRef; 2] {
         (0..TONE).map(at).collect::<Vec<f64>>()
     };
     for (track, shift) in made.iter().zip([0.0, 1.0]) {
-        for block in tone(shift).chunks(MADE_SAMPLES_MAX) {
+        for block in tone(shift).chunks(MADE_NUMBERS_MAX) {
             fill(bench, *track, block, None).await.expect("they go on");
         }
     }
