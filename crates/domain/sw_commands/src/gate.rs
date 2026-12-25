@@ -1,6 +1,7 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
+use crate::data_asks;
 use crate::held;
 use crate::marks;
 use crate::process::Process;
@@ -176,7 +177,8 @@ impl Asked {
     ///
     /// # Errors
     ///
-    /// The project it names closed, or it needs one, names none and its caller's default closed.
+    /// The project it names closed, or it needs one, names none and its caller's default closed; or [data_asks::ruled]
+    /// refuses it.
     fn of(
         process: &Arc<Process>,
         cx: &CallContext,
@@ -200,11 +202,12 @@ impl Asked {
         let instructions = reaching::instructions(process, cx, (&path, args));
         let bound = is_bound(on_device.then_some(declared), &path, &instructions);
         let asks = asks(process, cx, (resource, &path, args));
+        let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
             device: device.flatten(),
-            rights: rights_here(resource, asks != Asks::No, is_on_a_persons_run),
+            rights: on_data.rights(rights_here(resource, asks != Asks::No, is_on_a_persons_run)),
             once: asks == Asks::Once,
             args: args.kept(bound),
             acting,

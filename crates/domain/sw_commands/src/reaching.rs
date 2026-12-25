@@ -1,5 +1,6 @@
 //! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
+use crate::data_asks;
 use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use crate::state::Session;
@@ -101,9 +102,12 @@ pub(crate) fn is_checked(path: &str) -> bool {
 }
 
 /// The whole paths of the files that the call at `path` with `args` writes and that agents follow as instructions, for a
-/// caller who is no person: such a call asks each time. Only an export has them: every other command writes files of an
+/// caller who is no person: such a call asks each time. Only an export and data taken out have them: every other command writes files of an
 /// extension that none of them has. `args` that are not known whole tell none, and the command then refuses them itself.
 pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Vec<String> {
+    if path == data_asks::TAKING_OUT {
+        return data_asks::instructions(process, cx, args);
+    }
     let args = (path == EXPORTING).then(|| args.whole()).flatten();
     args.map(|args| crate::session::instructions(process, cx, args)).unwrap_or_default()
 }

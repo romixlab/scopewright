@@ -1,7 +1,10 @@
 //! What an agent asks the person about data, and what one on another PC may not do (DATA-9).
 
+use super::{AGENT, ARGS, BENCH, at, bench, refusal};
 use crate::data::{DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far};
-use sw_api_types::ActorKind;
+use crate::{Actors, Call, Connection, Device, Refusal, Rights, Ruling, Trust, default_policy};
+use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RuleOwned};
+use ww_api::prelude::MaxLen;
 
 const NOTHING: DataRules = DataRules { remove: false, take_out: false, read_file: false };
 const REMOVE: DataRules = DataRules { remove: true, ..NOTHING };
@@ -212,4 +215,86 @@ fn a_strangers_name_cannot_hide_its_ending_or_fill_the_question() {
     assert_eq!(asked(&long), expected, "64 characters, with both ends");
     let fits = format!("files/{}", "x".repeat(64));
     assert_eq!(asked(&fits), format!("wants to read the file {}", "x".repeat(64)));
+}
+
+/// A call of `connection` that takes data out and that the person's setting lets go on, with `effects`.
+fn settled(connection: Connection, effects: Effects) -> Call<'static> {
+    Call {
+        connection,
+        device: Device::App,
+        path: "data.take_out",
+        args: &ARGS,
+        project: Some(BENCH),
+        once: false,
+        effects,
+        rights: Rights::Settled,
+        instructions: &[],
+    }
+}
+
+/// Puts a rule of the person's own, `decision` before an agent persists, in front of the built-in ones.
+fn write_rule(actors: &Actors, decision: Decision) {
+    let own = RuleOwned {
+        actor: ActorMatch::Kind(ActorKind::Agent),
+        device: DeviceMatchOwned::Any,
+        effects: Effects::PERSIST,
+        decision,
+    };
+    let rules = core::iter::once(own).chain(default_policy().rules.into_inner()).collect();
+    let policy = PolicyOwned { rules: MaxLen::new(rules).expect("few rules") };
+    actors.set_policy(Connection::LOCAL, policy).expect("the person sets it");
+}
+
+#[test]
+fn a_settled_call_persists_without_a_question() {
+    let actors = bench();
+    assert!(matches!(actors.rule(&settled(AGENT, Effects::PERSIST), at(1)), Ruling::Allow { .. }));
+    let ordinary = Call { rights: Rights::Policy, ..settled(AGENT, Effects::PERSIST) };
+    assert!(matches!(actors.rule(&ordinary, at(1)), Ruling::Held { .. }), "any other call asks as before");
+}
+
+#[test]
+fn a_rule_the_person_wrote_holds_for_a_settled_call() {
+    let actors = bench();
+    write_rule(&actors, Decision::Ask);
+    assert!(matches!(actors.rule(&settled(AGENT, Effects::PERSIST), at(1)), Ruling::Held { .. }));
+    let actors = bench();
+    write_rule(&actors, Decision::Refuse);
+    let refused = refusal(actors.rule(&settled(AGENT, Effects::PERSIST), at(1)));
+    assert_eq!(refused, Refusal::Policy { effects: Effects::PERSIST });
+}
+
+#[test]
+fn a_settled_call_asks_for_every_other_effect() {
+    for beside in [Effects::DESTRUCTIVE, Effects::OUTBOUND, Effects::ACTUATE] {
+        let actors = bench();
+        let ruling = actors.rule(&settled(AGENT, Effects::PERSIST.union(beside)), at(1));
+        assert!(matches!(ruling, Ruling::Held { .. }), "{beside:?}: {ruling:?}");
+    }
+    let effects = Effects::PERSIST.union(Effects::PERMANENT);
+    assert_eq!(refusal(bench().rule(&settled(AGENT, effects), at(1))), Refusal::Policy { effects });
+}
+
+#[test]
+fn a_settled_call_over_a_file_of_instructions_asks() {
+    let files = ["/notes/CLAUDE.md".to_owned()];
+    let call = Call { instructions: &files, ..settled(AGENT, Effects::PERSIST) };
+    assert!(matches!(bench().rule(&call, at(1)), Ruling::Held { .. }));
+}
+
+#[test]
+fn a_script_takes_data_out_as_whoever_started_it() {
+    const SCRIPT: Connection = Connection(40);
+    for starter in [AGENT, Connection::LOCAL] {
+        let actors = bench();
+        actors.join_script(SCRIPT, starter, ("sweep", Trust::Asks), at(1)).expect("the script joins");
+        assert!(matches!(actors.rule(&settled(SCRIPT, Effects::PERSIST), at(2)), Ruling::Allow { .. }), "{starter:?}");
+        let asks = Call { rights: Rights::Asks, ..settled(SCRIPT, Effects::PERSIST) };
+        assert!(matches!(actors.rule(&asks, at(2)), Ruling::Held { .. }), "{starter:?}");
+    }
+    let actors = bench();
+    write_rule(&actors, Decision::Refuse);
+    actors.join_script(SCRIPT, AGENT, ("sweep", Trust::Every), at(1)).expect("the script joins");
+    let refused = refusal(actors.rule(&settled(SCRIPT, Effects::PERSIST), at(2)));
+    assert_eq!(refused, Refusal::Policy { effects: Effects::PERSIST }, "never more than its agent");
 }
