@@ -174,7 +174,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes the person's own script wait for nothing; Resume ends a wait (AI-3).
 - Resume on a script lets the agent that started it ask again (AI-3).
-- An agent's scripts end with its program; those of an agent on another PC stay in the app's folders (AI-32, AI-9).
+- An agent's scripts end with its program; those of another PC's agent stay in the app's folders (AI-32, AI-9).
 - A script asks before it ends a recording, and leaves a place for the person's projects (AI-3, AI-27).
 - While recording, a loud moment no longer blackens a spectrogram's quieter parts (TL-304).
 - A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
