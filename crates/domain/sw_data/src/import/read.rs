@@ -128,7 +128,8 @@ impl Importer {
     /// Takes the `parts` of `file` in, each a table of its own, read as `read_as` says. They are places in what
     /// [look](Self::look) found, each once; what comes back is in their order.
     ///
-    /// `sink` makes the place each table goes to. No table is [whole](TableSink::whole) before all of them have all their
+    /// `sink` makes the place each table goes to. It gets all that is known of the part, also more conditions than a table of
+    /// a project may have: nothing is dropped here, so it refuses the part or says what it leaves out. No table is [whole](TableSink::whole) before all of them have all their
     /// rows and the file is seen unchanged. `go` is told the progress many times a second, also while the module is silent;
     /// [ControlFlow::Break] stops it. After an error the module is ended and every sink is dropped without being whole.
     ///
