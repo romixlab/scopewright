@@ -9,6 +9,7 @@ code:
   - crates/domain/sw_sound_take/src/lib.rs
   - crates/domain/sw_sound/src/card.rs
   - crates/product/scopewright/src/session.rs
+  - crates/product/scopewright/src/cards.rs
   - crates/domain/sw_devices/src/none.rs
   - crates/ui/sw_devices_ui/src/sources.rs
   - crates/ui/sw_devices_ui/src/sound.rs
@@ -47,4 +48,6 @@ PipeWire through the device reservation while a take runs. It records from the R
   Remote Desktop session says so too, above the cards: Windows gives it Remote Audio, not this PC's own (eventfull
   AUD-12). Tests: `sw_devices/tests/it/sound.rs`, `sw_commands_tests/tests/it/sound_card.rs`,
   `sw_devices_ui/tests/it/sound.rs`, `scopewright/tests/it/devices.rs`.
+- `Session::with_sound_cards` gives a session other cards than this PC's: an app test with a device of its own takes
+  none (`scopewright/tests/it/settled.rs`), so its pictures are the same on every PC.
 - A known root trait opens as the whole device (`sw_tree/src/walk.rs`).

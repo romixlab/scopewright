@@ -296,7 +296,7 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
         });
     });
     let url = url.recv().expect("the device started");
-    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let mut h = app_on(TestSession::new("roman", [1; 16]).without_sound_cards());
     let (ctx, handle) = (h.ctx.clone(), runtime.handle().clone());
     let opened = Rc::new(RefCell::new(None));
     let hears = Rc::clone(&opened);
@@ -341,7 +341,7 @@ fn a_page_whose_device_has_older_firmware_says_so_and_tries_again() {
         });
     });
     let url = url.recv().expect("the device started");
-    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let mut h = app_on(TestSession::new("roman", [1; 16]).without_sound_cards());
     let (ctx, handle) = (h.ctx.clone(), runtime.handle().clone());
     let opened = Rc::new(RefCell::new(None));
     let hears = Rc::clone(&opened);
@@ -358,8 +358,7 @@ fn a_page_whose_device_has_older_firmware_says_so_and_tries_again() {
 
     update.send(()).expect("the device waits for it");
     is_updated.recv().expect("the device was updated");
-    // A sound card of the PC may be listed below it.
-    h.get_all_by_label("Connect").next().expect("the device's").click();
+    h.get_by_label("Connect").click();
     crate::keep::until(&mut h, "the updated device", |h| h.query_by_label("connected").is_some());
     assert!(h.query_by_label("versions differ").is_none());
 }
