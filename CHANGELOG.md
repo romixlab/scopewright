@@ -19,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data`: commands for a project's files, tables and settings; only `list` and `settings` answer yet (DATA-1, DATA-9).
 - Settings `data.ask_above`, `data.keep_free`, `data.paths_max`, `undo.step_over`, which nothing reads yet (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
+- Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
 - The card before a run and `script check` show the declared safe values (SCR-9).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).

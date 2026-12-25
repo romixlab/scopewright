@@ -59,7 +59,7 @@ pub enum DataAsk {
     Remove,
     /// It writes a file or a table to disk or to This PC.
     TakeOut,
-    /// It reads the content of a file.
+    /// It reads the content of a file, or opens one in a tile, where a picture of the screen shows it.
     ReadFile,
 }
 

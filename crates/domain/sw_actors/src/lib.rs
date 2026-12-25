@@ -25,7 +25,7 @@ pub use approvals::{Settled, Waiter};
 pub use data::{DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
-pub use paths::{Access, PathRefused, Reach, confine, confine_file};
+pub use paths::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use project::{Named, Nth, ProjectKey};

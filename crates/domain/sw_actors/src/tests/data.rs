@@ -31,7 +31,7 @@ const COMMANDS: [(&str, [bool; 3]); 30] = [
     ("derive", [true, false, false]),
     ("preview_import", [true, false, true]),
     ("import", [true, false, true]),
-    ("open", [false, false, false]),
+    ("open", [false, false, true]),
     ("plot", [false, false, false]),
     ("versions", [false, false, false]),
     ("go_back", [true, false, false]),
@@ -144,8 +144,11 @@ fn a_pasted_text_is_no_read_of_a_file() {
         }
         assert_eq!(asks(from(DataFrom::Text), READ_FILE, ActorKind::Agent), None, "{command}");
     }
+    let opened = |from| asks(DataCall { from, ..call("open", &[]) }, READ_FILE, ActorKind::Agent);
+    assert_eq!(opened(DataFrom::Kept), Some(DataReason::ReadsAFile), "a picture of the tile shows it");
+    assert_eq!(opened(DataFrom::NoFile), None, "a table");
     let read = DataCall { from: DataFrom::Text, ..call("read_file", &[]) };
-    assert!(asks(read, READ_FILE, ActorKind::Agent).is_some(), "only an import has a source");
+    assert!(asks(read, READ_FILE, ActorKind::Agent).is_some(), "it reads a file whatever is said");
 }
 
 #[test]
