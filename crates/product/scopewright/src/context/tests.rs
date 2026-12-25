@@ -227,6 +227,26 @@ fn a_noted_tile_is_told_by_its_kind_and_source() {
     assert!(!is_it(&note("I2C commander", "I2C2", None)));
 }
 
+/// A comment keeps no title of a terminal, for a program writes it (TL-364).
+#[test]
+fn a_noted_terminal_is_told_by_its_kind() {
+    let unbound = || Some(json!({}));
+    for (called, kind) in [
+        ("agent", "AgentWidget"),
+        ("script", "ScriptWidget"),
+        ("agents", "AgentsWidget"),
+        ("farm", "FarmWidget"),
+    ] {
+        let is_it = |called: &str| is_noted(&note(called, "", None), (kind, SECRET, "Its kind"), unbound);
+        assert!(is_it(called), "an open {called} tile, whatever it is headed");
+        assert!(!is_it("UART terminal"), "another kind");
+    }
+    let uart = ("UartWidget", SECRET, "UART terminal");
+    let on_port = || Some(json!({ "role": "pw0", "port": "uart[0]" }));
+    assert!(is_noted(&note("UART terminal", "", None), uart, unbound));
+    assert!(!is_noted(&note("UART terminal", "", None), uart, on_port), "the note would name its port");
+}
+
 /// A comment keeps no channel of a pair, so either shows it.
 #[test]
 fn a_noted_pair_is_told_by_its_tracks() {

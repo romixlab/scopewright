@@ -143,15 +143,20 @@ pub(crate) fn kind_of(called: &str) -> Option<&'static str> {
 }
 
 /// Whether the tile saved as `kind`, titled `title` and `base_title` as its kind, is the one `note` names: of the same
-/// kind on the same source, or by its title where the note names no source.
+/// kind on the same source, or by its title where the note names no source. The note of a terminal has no title, for a
+/// program writes it: any open one of the kind without a source is it.
 pub(crate) fn is_noted(note: &AreaNoteOwned, (kind, title, base_title): (&str, &str, &str), saved: impl Fn() -> Option<Value>) -> bool {
-    if known(kind, base_title).is_none_or(|(called, _)| called != note.kind.as_str()) {
+    let Some((_, holds)) = known(kind, base_title).filter(|(called, _)| *called == note.kind.as_str()) else {
         return false;
-    }
-    let Some(source) = &note.source else {
-        return title == note.title.as_str();
     };
-    let shown = saved().as_ref().and_then(source_of);
+    let shown = || saved().as_ref().and_then(source_of);
+    let Some(source) = &note.source else {
+        return match holds {
+            Holds::Terminal => shown().is_none(),
+            Holds::Plain | Holds::Recorded | Holds::Unknown(_) => title == note.title.as_str(),
+        };
+    };
+    let shown = shown();
     match (sw_areas_ui::comment::source_of(source), shown) {
         (Some(WidgetSourceOwned::Pair(noted)), Some(WidgetSourceOwned::Pair(shown))) => {
             // a note does not keep the channels
