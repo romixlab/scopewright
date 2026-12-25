@@ -11,11 +11,11 @@ use sw_actors::{Actors, Settings as ActorSettings};
 use sw_api::sw_api_types::ww_si::{Bytes, Count, Nanos, Percent};
 use sw_api::sw_api_types::{
     AreaId, AreaOwned, AreaTool, CursorId, EntryRef, Holds, PictureAboutOwned, RoleOwned, SessionId, SessionTime, SourceRefOwned,
-    TargetOwned, TileNumber, WidgetContextOwned, WidgetSourceOwned, cut_list, cut_text,
+    TargetOwned, TileNumber, TimeRange, WidgetContextOwned, WidgetSourceOwned, cut_list, cut_text,
 };
 use sw_api::sw_picture_api::{PictureOwned, PictureSize};
 use sw_api::sw_session_api::ThreadQueryOwned;
-use sw_areas_ui::comment::{Ask, Card, Composer, Stand};
+use sw_areas_ui::comment::{Ask, Card, Composer, Followed, Stand, tell_followed};
 use sw_commands::{AreaHold, Commands, SettledTasks};
 use sw_panels::Api;
 use sw_session_host::{Clock as _, SystemClock};
@@ -232,6 +232,30 @@ fn without_a_time_the_button_waits_for_a_pick() {
     h.state_mut().composer.pick(at(300));
     h.run_steps(3);
     assert!(is_on(&h, "Comment at 0.300 s"));
+}
+
+#[test]
+fn a_timeline_that_follows_offers_where_it_stood_as_the_composer_opened() {
+    let bench = Bench::new();
+    let project = bench.commands.focused();
+    let (api, manual) = bench.api();
+    let drawing = Rect::from_min_size(pos2(40.0, 40.0), vec2(120.0, 80.0));
+    let composer = Composer::new(bench.area(Some(project)), drawing, (bench.commands.clone(), api));
+    // the timeline moves on in each frame
+    let mut end = 9_000;
+    let ui = move |state: &mut Written, ui: &mut egui::Ui| {
+        end += 1_000;
+        let visible = TimeRange { start: at(end - 4_000), end: at(end) };
+        let _kept = tell_followed(ui.ctx(), project, Followed { cursor: None, visible });
+        state.is_open = state.composer.show(ui.ctx());
+    };
+    let state = Written { composer, is_open: true };
+    let mut h = sw_ui_testkit::settled_with(vec2(700.0, 500.0), (manual, bench.tasks.clone()), ui, state);
+    h.run_steps(1);
+    let first = h.state().composer.pin().expect("the middle of what it shows");
+    assert!(first >= at(8_000), "where it stands, not where the shared view is: {first:?}");
+    h.run_steps(5);
+    assert_eq!(h.state().composer.pin(), Some(first), "the time on the button does not run on");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! The composer of a comment on an area (TL-364): it proposes a time, says where that comes from, and places nothing
 //! before the person presses the button with the time.
 
-use super::{said, seconds};
+use super::{Followed, followed, said, seconds};
 use egui::{Align, Area, Context, Frame, Id, Key, Layout, Order, Rect, TextEdit, Ui, Vec2, vec2};
 use sw_api::sw_session_api::COMMENT_MAX;
 use sw_api_types::{EntryRef, ProposedTime, SessionTime, TargetOwned, TimeFrom, cut_list, cut_text};
@@ -46,7 +46,9 @@ pub struct Composer {
     commands: Commands,
     api: Api,
     text: String,
-    /// The times offered now, the one to propose first.
+    /// Where the timeline stood as the composer opened, if it moved by itself: the times offered do not run on with it.
+    followed: Option<Followed>,
+    /// The times offered now, the one to propose first; none before the first frame.
     times: Vec<ProposedTime>,
     /// Where the person wants the time from; `None` for the first that is offered.
     chosen: Option<TimeFrom>,
@@ -77,14 +79,14 @@ impl Composer {
     /// A comment on `area`, whose outline is within `drawing` of its window. `api` calls the commands of `commands` on
     /// the window's connection.
     pub fn new(area: AreaHold, drawing: Rect, (commands, api): (Commands, Api)) -> Self {
-        let times = commands.proposed_times(&area.kept().area);
         Self {
             area,
             drawing,
             commands,
             api,
             text: String::new(),
-            times,
+            followed: None,
+            times: Vec::new(),
             chosen: None,
             picked: None,
             is_picking: false,
@@ -123,7 +125,12 @@ impl Composer {
         if !self.placing.is_empty() {
             ctx.request_repaint();
         }
-        self.times = self.commands.proposed_times(&self.area.kept().area);
+        let area = &self.area.kept().area;
+        if self.is_new {
+            self.followed = area.project.and_then(|project| followed(ctx, project));
+        }
+        let moving = self.followed.map(|now| (now.cursor, now.visible));
+        self.times = self.commands.proposed_times(area, moving);
         let id = Id::new(("sw.area.comment", self.area.id().0));
         let size = ctx.memory(|memory| memory.area_rect(id)).map_or(FIRST_SIZE, |rect| rect.size());
         let at = ve_picture::beside(self.drawing, size, ctx.content_rect());

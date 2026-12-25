@@ -238,13 +238,13 @@ async fn the_times_offered_are_the_drawings_the_cursors_and_the_middle_of_the_ti
     let bench = Bench::new();
     let hold = drawn(&bench, png(8, 4), |_| ());
     let area = &hold.kept().area;
-    assert!(bench.commands.proposed_times(area).is_empty(), "nothing showed a time yet");
+    assert!(bench.commands.proposed_times(area, None).is_empty(), "nothing showed a time yet");
     let (view, cx) = (bench.served.view(), Bench::person());
     let range = TimeRange::new(at(100), at(300)).expect("a range");
     view.show(&cx, range, None).await.expect("shown");
     view.set_cursor(&cx, CursorId::Playhead, Some(at(120))).await.expect("placed");
     let offered = |area: &AreaOwned| -> Vec<_> {
-        let times = bench.commands.proposed_times(area);
+        let times = bench.commands.proposed_times(area, None);
         times.iter().map(|time| (time.from, time.at)).collect()
     };
     assert_eq!(offered(area), [(TimeFrom::Cursor, at(120)), (TimeFrom::Shown, at(200))]);
@@ -253,6 +253,23 @@ async fn the_times_offered_are_the_drawings_the_cursors_and_the_middle_of_the_ti
     assert_eq!(offered(&told.kept().area)[0], (TimeFrom::Told, at(150)), "what the tile told comes first");
     let none = drawn(&bench, png(8, 4), |area| area.project = None);
     assert!(offered(&none.kept().area).is_empty(), "an area of no project has no timeline");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timeline_that_moves_by_itself_offers_where_it_stands_now() {
+    let bench = Bench::new();
+    let hold = drawn(&bench, png(8, 4), |_| ());
+    let (view, cx) = (bench.served.view(), Bench::person());
+    let range = |start, end| TimeRange::new(at(start), at(end)).expect("a range");
+    view.show(&cx, range(100, 300), None).await.expect("shown");
+    view.set_cursor(&cx, CursorId::Playhead, Some(at(120))).await.expect("placed");
+    let offered = |moving| -> Vec<_> {
+        let times = bench.commands.proposed_times(&hold.kept().area, Some(moving));
+        times.iter().map(|time| (time.from, time.at)).collect()
+    };
+    let now = range(800, 1000);
+    assert_eq!(offered((None, now)), [(TimeFrom::Shown, at(900))], "not where it was before it moved");
+    assert_eq!(offered((Some(at(990)), now)), [(TimeFrom::Cursor, at(990)), (TimeFrom::Shown, at(900))]);
 }
 
 #[tokio::test(start_paused = true)]

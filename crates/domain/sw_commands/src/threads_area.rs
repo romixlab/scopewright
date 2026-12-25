@@ -156,14 +156,18 @@ impl Commands {
     /// The times to offer for a comment on `area`, the one to propose first: that of the drawing or of what its widgets
     /// told, the playhead of its project, the middle of what the project's timeline shows. Empty for an area of no open
     /// project. The person chooses: no comment is placed at one of them by itself.
-    pub fn proposed_times(&self, area: &AreaOwned) -> Vec<ProposedTime> {
+    ///
+    /// `moving` is the cursor and the window of a timeline that moves by itself: the shared view, which hears of them
+    /// once it rests, is not asked for them then.
+    pub fn proposed_times(&self, area: &AreaOwned, moving: Option<(Option<SessionTime>, TimeRange)>) -> Vec<ProposedTime> {
         let session = area.project.and_then(|id| self.process.with_sessions(|sessions| sessions.get(id).cloned()));
         let Some(session) = session else { return Vec::new() };
         let view = session.view();
         let state = view.get();
+        let (cursor, visible) = moving.unwrap_or((state.cursors.playhead, state.visible.range));
         let proposed = |from| move |at| ProposedTime { at, from };
-        let cursor = state.cursors.playhead.map(proposed(TimeFrom::Cursor));
-        let shown = middle(state.visible.range).map(proposed(TimeFrom::Shown));
+        let cursor = cursor.map(proposed(TimeFrom::Cursor));
+        let shown = middle(visible).map(proposed(TimeFrom::Shown));
         [area.time, cursor, shown].into_iter().flatten().collect()
     }
 }

@@ -4,10 +4,12 @@
 mod card;
 mod cards;
 mod composer;
+mod followed;
 
 pub use card::{Ask, Card, Stand};
 pub use cards::{Cards, Tiles, source_of, use_tiles};
 pub use composer::Composer;
+pub use followed::{Followed, followed, tell_followed};
 
 use sw_api_types::{SessionTime, TimeFrom};
 
