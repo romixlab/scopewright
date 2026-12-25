@@ -7,7 +7,7 @@ use crate::node::{self, Reach};
 use crate::value::span;
 use crate::waits;
 use rhai::grain::{Program, SharedProgram, Vm};
-use rhai::{CallFnOptions, Dynamic, Engine, FnPtr, INT, NativeCallContext, Scope};
+use rhai::{CallFnOptions, Dynamic, Engine, FnPtr, INT, Map, NativeCallContext, Scope};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::SessionTime;
 use sw_script::{Fault, Host, Limits};
@@ -57,7 +57,7 @@ fn call_end(vm: &mut Vm<'_>, program: &SharedProgram, given: &FnPtr) -> Result<(
         .map(|_| ())
 }
 
-/// Gives `engine` what only a program has: time, output, progress and `on_end`.
+/// Gives `engine` what only a program has: time, output, progress, `safe` and `on_end`.
 fn register(engine: &mut Engine, reach: &Reach, at_end: &AtEnd) {
     type Cx<'a> = NativeCallContext<'a>;
     let printing = reach.host.clone();
@@ -79,6 +79,8 @@ fn register(engine: &mut Engine, reach: &Reach, at_end: &AtEnd) {
         let count = |value: INT| Count::new(u64::try_from(value).unwrap_or(0));
         telling.progress(RunProgress { done: count(done), of: count(of) });
     });
+    // the check read its values from the text, and the app sets them: there is nothing to do here
+    engine.register_fn("safe", |_: Map| {});
     let given = at_end.clone();
     engine.register_fn("on_end", move |function: FnPtr| {
         *given.lock().unwrap_or_else(PoisonError::into_inner) = Some(function);

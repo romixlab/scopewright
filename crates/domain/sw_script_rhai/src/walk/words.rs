@@ -1,7 +1,7 @@
 //! The functions of the language by what they do with a value, and what a script may not write.
 
 /// Functions that give back no path, keep none, and leave their values as they are.
-const PLAIN: [&str; 47] = [
+const PLAIN: [&str; 48] = [
     "abs",
     "ceiling",
     "contains",
@@ -30,6 +30,7 @@ const PLAIN: [&str; 47] = [
     "progress",
     "q",
     "round",
+    "safe",
     "send",
     "sign",
     "sleep",

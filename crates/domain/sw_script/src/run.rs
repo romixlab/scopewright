@@ -11,6 +11,7 @@ use crate::limits::{Limits, Steps};
 use crate::lock::locked;
 use crate::output::{Output, OutputFile};
 use crate::run_host::RunHost;
+use crate::safe::{Declared, Safe};
 use crate::stopping::join_older;
 use crate::table::Table;
 use core::fmt;
@@ -91,6 +92,8 @@ pub struct NewRun {
     pub limits: Limits,
     /// What it leaves behind.
     pub at_end: AtEnd,
+    /// The values it declares as safe, each checked: the app sets those it wrote at any end, before [Self::at_end].
+    pub safe: Vec<Safe>,
     /// Lets it take back what it did also when whoever started it is stopped or left; `None` for a run whose rights
     /// do not end.
     pub cleans_up: Option<Arc<dyn CleansUp>>,
@@ -138,6 +141,7 @@ pub(crate) struct Shown {
     pub(crate) steps: Steps,
     pub(crate) output: Output,
     pub(crate) left_on: LeftOn,
+    pub(crate) safe: Declared,
     pub(crate) ended: Option<SessionTime>,
     /// Raised by each change a follower is told.
     version: u64,
@@ -315,7 +319,7 @@ impl Runs {
     /// # Errors
     ///
     /// [StartError].
-    pub fn start(&self, new: NewRun) -> Result<Started, StartError> {
+    pub fn start(&self, mut new: NewRun) -> Result<Started, StartError> {
         let run = {
             let mut kept = locked(&self.0);
             if kept.closing.contains(&new.of.session) {
@@ -346,6 +350,7 @@ impl Runs {
                     steps: Count::new(0),
                     output: Output::new(new.limits),
                     left_on: LeftOn::default(),
+                    safe: Declared::new(core::mem::take(&mut new.safe)),
                     ended: None,
                     version: 1,
                     ticked: started,
@@ -586,11 +591,6 @@ fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
     };
     let at_end = if has_died { AtEnd::PutBack } else { at_end };
     ending.at_end = at_end;
-    if at_end == AtEnd::PutBack {
-        own.put_back();
-    }
-    if at_end != AtEnd::Nothing {
-        own.tell_unlisted();
-    }
+    own.clean_up(at_end);
     ending.result = ran.ok();
 }

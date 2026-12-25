@@ -122,6 +122,7 @@ mod tests {
             revision: ScriptRevision(1),
             findings: MaxLen::new(lines.iter().map(finding).collect()).expect("few"),
             calls: MaxLen::new(Vec::new()).expect("none"),
+            safe: MaxLen::new(Vec::new()).expect("none"),
             more: false,
             seen: true,
             list: CallListId(7),

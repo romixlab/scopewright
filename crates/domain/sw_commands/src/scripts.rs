@@ -17,6 +17,7 @@ mod ending;
 mod listing;
 mod output;
 mod running;
+mod safe;
 mod texts;
 
 pub use drafts::ScriptDraft;
@@ -41,7 +42,7 @@ use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
-use sw_script::{Api, Checked, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, check, store};
+use sw_script::{Api, Checked, Language, Limits, Named, NewRun, RunOf, Runs, Safe, StartError, Started, Store, Table, check, store};
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
@@ -155,6 +156,7 @@ struct Ready {
     text: ScriptTextOwned,
     table: Table,
     trust: Trust,
+    safe: Vec<Safe>,
     language: Arc<dyn Language>,
     settings: ScriptsSettings,
     /// What the person saw of it; `None` for a run of an agent.
@@ -258,7 +260,9 @@ impl<'a> ScriptsArea<'a> {
         let checked = checked(self.process, language, text, table).await?;
         // the project may have closed while its script was checked
         self.process.session(cx)?;
-        Ok(checked)
+        let (table, mut checked) = checked;
+        safe::within_rights(self.process, connection(cx), &table, &mut checked);
+        Ok((table, checked))
     }
 
     /// The program `spec` names, checked, with what its starter lets it do.
@@ -280,7 +284,17 @@ impl<'a> ScriptsArea<'a> {
         }
         let seen = self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls))?;
         let trust = trust(settings.confirm, &checked.calls);
-        Ok(Ready { session, project, text, table, trust, language, settings, seen })
+        Ok(Ready {
+            session,
+            project,
+            text,
+            table,
+            trust,
+            safe: checked.safe,
+            language,
+            settings,
+            seen,
+        })
     }
 
     /// Whether the person who starts the script `text` saw what it does, `listed`; refuses while they did not. A list
@@ -447,6 +461,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
             time: Arc::new(ScriptTime(self.process.clock.clone())),
             limits: Limits::default(),
             at_end: ending::at_end(ready.settings.at_end),
+            safe: ready.safe,
             cleans_up: Some(Arc::new(TakesBack(self.process.clone(), held.0.caller))),
             output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left

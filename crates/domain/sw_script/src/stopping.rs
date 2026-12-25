@@ -12,9 +12,9 @@ use sw_script_api::{LeftOnOwned, ScriptRunOn};
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
 
-/// Longest the end of a run is waited for, in nanoseconds: its `on_end` and the values put back take 5 s each, the grace
-/// of its process 2 s. One that takes longer is a bug, and holds nobody.
-const ENDS_MAX: i64 = 15_000_000_000;
+/// Longest the end of a run is waited for, in nanoseconds: its `on_end`, its safe values and the
+/// values put back take 5 s each, the grace of its process 2 s. One that takes longer is a bug, and holds nobody.
+const ENDS_MAX: i64 = 20_000_000_000;
 
 /// While one is held, no run starts in its session.
 pub struct Closing {
@@ -120,9 +120,13 @@ impl Runs {
     #[must_use]
     pub fn written(&self, by: ActorId, path: &str, value: &Value) -> bool {
         for run in self.others(by) {
-            let is_taken = locked(&run.shown).left_on.taken_over(path);
+            let is_taken = {
+                let mut shown = locked(&run.shown);
+                let was_safe = shown.safe.taken_over(path);
+                shown.left_on.taken_over(path) || was_safe
+            };
             if is_taken {
-                run.print(&format!("`{path}` was set by someone else: the end of the script does not put it back"));
+                run.print(&format!("`{path}` was set by someone else: the end of the script leaves it so"));
             }
         }
         self.no_longer(|_| true, |left_on| left_on.written(path, value))

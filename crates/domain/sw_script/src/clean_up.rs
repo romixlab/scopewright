@@ -13,6 +13,10 @@ use std::collections::BTreeSet;
 pub trait CleansUp: Send + Sync {
     /// The call at `path` takes back what this run did; `None` once it is answered.
     fn cleans_up(&self, path: Option<&str>);
+
+    /// The next call, at `path`, gives a property this run wrote its declared safe value; `is_back` says that the value
+    /// switches it off or is the one from before the run. [Self::cleans_up] says once it is answered.
+    fn makes_safe(&self, path: &str, is_back: bool);
 }
 
 /// What a run did that was answered, and may be taken back.

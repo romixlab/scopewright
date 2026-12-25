@@ -30,6 +30,10 @@ impl CleansUp for TakesBack {
     fn cleans_up(&self, path: Option<&str>) {
         self.0.actors.cleans_up(self.1, path);
     }
+
+    fn makes_safe(&self, path: &str, is_back: bool) {
+        self.0.actors.makes_safe(self.1, path, is_back);
+    }
 }
 
 /// The connection of a run; it leaves when this drops.

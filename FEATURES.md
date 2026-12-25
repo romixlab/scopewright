@@ -353,6 +353,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [SCR-4 Analyses as scripts](features/scr/SCR-4-analyses-as-scripts.md): An analysis written in Rhai stands in the Analyse menu beside the built-in ones and writes tracks like them.
 - 📋 [SCR-5 Scripts converted to Rust or Python](features/scr/SCR-5-scripts-converted-to-rust-or-python.md): A script that keeps to a subset of Rhai is converted to Rust or Python automatically. `later`
 - 📋 [SCR-8 Undo of made tracks after a save](features/scr/SCR-8-undo-of-made-tracks-after-a-save.md): Tracks that a script or an agent made can be undone after the project was saved.
+- ✅ [SCR-9 Safe values of a script](features/scr/SCR-9-safe-values-of-a-script.md): A script declares safe values as data, and the app sets those it wrote however the script ends.
 
 ## Dropped and superseded
 

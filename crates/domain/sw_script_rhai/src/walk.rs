@@ -6,6 +6,7 @@
 mod calls;
 mod chain;
 mod held;
+mod safe;
 mod scan;
 mod smells;
 mod text;
@@ -48,7 +49,9 @@ pub fn check(text: &str, used_as: ScriptUse, table: &Table) -> Checked {
     Scan::new(table, &functions, &lines, is_program).run(ast.statements(), &mut checked);
     let of_lists = texts::calls_no_text_has(ast.statements(), &functions);
     checked.findings.extend(of_lists.into_iter().map(|(at, wrong)| error_at(place(at), wrong)));
+    safe::read(ast.statements(), &functions, is_program, &mut checked);
     if is_program {
+        sw_script::safe::check(&mut checked, table);
         checks::left_on(&mut checked, table);
     }
     checked

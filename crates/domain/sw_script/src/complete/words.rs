@@ -38,7 +38,7 @@ const DECODER: Option<ScriptUse> = Some(ScriptUse::Decoder);
 const INPUT: After = After::Name("input");
 
 /// The functions and properties `sw_script_rhai` gives a script.
-const WORDS: [Word; 59] = [
+const WORDS: [Word; 60] = [
     word(None, After::Nothing, "q", "(text)", "A number with its unit: q(\"3.3 V\")."),
     word(None, After::Nothing, "print", "(value)", "Writes a line to the output."),
     word(None, After::Nothing, "xor", "(data)", "The bytes of a text, or bytes, combined by exclusive or."),
@@ -195,6 +195,13 @@ const WORDS: [Word; 59] = [
         "on_end",
         "(function)",
         "Runs a function when the script ends, fails or is stopped.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "safe",
+        "(values)",
+        "Values the app sets when the script ends, fails, hangs or dies; it comes first in the script.",
     ),
     word(
         PROGRAM,

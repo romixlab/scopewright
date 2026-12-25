@@ -113,7 +113,7 @@ impl Names {
 }
 
 /// Calls `on` for each statement and expression of `body` and of `functions`.
-fn each(body: &[Stmt], functions: &[Function], mut on: impl FnMut(&ASTNode<'_>)) {
+pub fn each(body: &[Stmt], functions: &[Function], mut on: impl FnMut(&ASTNode<'_>)) {
     for statement in body.iter().chain(functions.iter().flat_map(|function| &function.body)) {
         statement.walk(&mut Vec::new(), &mut |path: &[ASTNode<'_>]| {
             path.last().into_iter().for_each(&mut on);

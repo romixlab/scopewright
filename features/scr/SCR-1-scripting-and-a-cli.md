@@ -39,7 +39,7 @@ tests:
   - crates/product/scopewright/tests/it/quit_scripts.rs
   - crates/product/scopewright/tests/it/script_cli.rs
   - crates/product/scopewright/tests/it/scripts_run.rs
-related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
+related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, SCR-9, DEC-6]
 ---
 
 A script calls the commands of `sw_api` and nothing beside them, so effects, approvals, undo and the Who track apply

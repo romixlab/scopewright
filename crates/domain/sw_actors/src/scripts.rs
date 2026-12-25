@@ -42,12 +42,23 @@ struct Behalf {
     trust: Trust,
     /// The roles that got another device since it started.
     moved: Vec<String>,
-    /// The path of the call that takes back what the run did, while the app makes it.
-    cleans_up: Option<String>,
+    /// The path of the call the app makes at the end of the run, while it makes it, and what the call does.
+    cleans_up: Option<(String, AtEnd)>,
     /// Whoever started it is an agent on another PC.
     is_far: bool,
     /// The agent or tool that started it left, for good: one that joins under its name later is another.
     is_left: bool,
+}
+
+/// What a call does that the app makes at the end of a run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AtEnd {
+    /// It takes back what the run did, at a time when the script may still ask.
+    TakesBack,
+    /// It sets a value the script declared as safe, and that takes back what the run did.
+    SafeBack,
+    /// It sets another value the script declared as safe.
+    Safe,
 }
 
 /// The scripts that run.
@@ -151,11 +162,17 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
 
 impl Behalf {
     /// What holds for a call at `path` of `device` that is `decided` so, of a run that is `stopped`: when it takes back
-    /// what the run did, it needs no question, which nobody would answer in time. What the policy refuses stays refused.
+    /// what the run did, it needs no question, which nobody would answer in time. A declared safe value that does more
+    /// goes out where no question is needed: the stop came after the declaration. What the policy refuses stays refused.
     fn ruled(&self, decided: Decided, (device, path): (Device<'_>, &str), stopped: bool) -> Ruled {
-        let is_back = self.cleans_up.as_deref() == Some(path) && !self.has_moved(device);
+        let named = self.cleans_up.as_ref().filter(|(named, _)| named == path && !self.has_moved(device));
         let may = matches!(decided.decision, Decision::Allow | Decision::Ask);
-        if stopped && is_back && may {
+        let goes = named.is_some_and(|(_, at_end)| match at_end {
+            AtEnd::TakesBack => stopped && may,
+            AtEnd::SafeBack => may,
+            AtEnd::Safe => decided.decision == Decision::Allow,
+        });
+        if goes {
             let decided = Decided { decision: Decision::Allow, asked: Effects::NONE };
             return Ruled { decided, of: self.of, stopped: false };
         }
@@ -237,13 +254,36 @@ impl Actors {
     /// script or whoever started it is stopped or left, on the device the role had when it started. `None` once the
     /// call is answered. Only the app's own host of the run says this, never a script.
     pub fn cleans_up(&self, connection: Connection, path: Option<&str>) {
+        self.ends_with(connection, path.map(|path| (path.to_owned(), AtEnd::TakesBack)));
+    }
+
+    /// The app says that the next call of the script on `connection`, at `path`, sets a value the script declared as
+    /// safe, on a property its run wrote. One that `is_back` switches it off or is its value from before the run: it
+    /// needs no question. Any other goes out after a stop too, when the policy allows it without one. Until
+    /// [Self::cleans_up] gets `None`.
+    pub fn makes_safe(&self, connection: Connection, path: &str, is_back: bool) {
+        let at_end = if is_back { AtEnd::SafeBack } else { AtEnd::Safe };
+        self.ends_with(connection, Some((path.to_owned(), at_end)));
+    }
+
+    fn ends_with(&self, connection: Connection, call: Option<(String, AtEnd)>) {
         let mut state = self.lock();
         let Some(script) = state.registry.on(connection).map(|info| info.id) else {
             return;
         };
         if let Some(behalf) = state.scripts.running.iter_mut().find(|behalf| behalf.script == script) {
-            behalf.cleans_up = path.map(str::to_owned);
+            behalf.cleans_up = call;
         }
+    }
+
+    /// Whether a script that the actor on `of` starts may make a call with `effects` on `device`, asked first or not.
+    pub fn script_may(&self, of: Connection, device: Device<'_>, effects: Effects) -> bool {
+        let state = self.lock();
+        state.registry.on(of).is_some_and(|starter| {
+            let effects = policy::counted_for(starter.kind, effects);
+            let decision = policy::decide(&state.rules, starter, device, effects).decision;
+            !effects.contains(Effects::PERMANENT) && matches!(decision, Decision::Allow | Decision::Ask)
+        })
     }
 
     /// The scripts that still run after they or whoever started them were stopped, or after the agent or tool that

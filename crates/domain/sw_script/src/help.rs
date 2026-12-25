@@ -44,12 +44,19 @@ pub struct Argument {
 /// The wait for an error, which the language has and no model.
 const WAIT_ERROR: &str = "session.wait_error";
 
+/// The declaration of safe values, which only the language has.
+pub(crate) const SAFE: &str = "safe";
+
 /// The help of the command `path` names, whatever stands in its indices; `devices.` before a role may be left out.
 #[must_use]
 pub fn help(path: &str, table: &Table) -> Option<Help> {
     let rooted = table.rooted(path);
     let Some(command) = table.command(&rooted) else {
-        return (rooted == WAIT_ERROR).then(wait_error);
+        return match rooted.as_str() {
+            WAIT_ERROR => Some(wait_error()),
+            SAFE => Some(safe()),
+            _ => None,
+        };
     };
     let docs: Vec<&str> = command.item.docs.iter().map(|line| line.strip_prefix(' ').unwrap_or(line)).collect();
     let takes = arguments_doc(command);
@@ -85,6 +92,27 @@ fn wait_error() -> Help {
         effects: Effects::READ,
         does: "changes nothing".to_owned(),
         example: format!("{WAIT_ERROR}(\"pw0\", q(\"1 s\"));"),
+    }
+}
+
+/// The help of the declaration of safe values.
+fn safe() -> Help {
+    let docs = "Declares the values that are safe. When the script ends, fails, is stopped, hangs or dies, the app sets each \
+                property that the script wrote to its value here, after `on_end`. It comes once, before anything else, with \
+                its values written out. Nothing sets them when Scopewright or the PC dies.";
+    Help {
+        path: SAFE.to_owned(),
+        docs: docs.to_owned(),
+        arguments: vec![Argument {
+            name: "values".to_owned(),
+            takes: "a map of properties and values".to_owned(),
+            about: "Each property by its path in quotes, with a value it takes.".to_owned(),
+            is_optional: false,
+        }],
+        value: String::new(),
+        effects: Effects::READ,
+        does: "sets what the script wrote, when it ends".to_owned(),
+        example: format!("{SAFE}(#{{ \"pw0.plug.vbus_mode\": \"ForceOff\" }});"),
     }
 }
 
@@ -233,6 +261,13 @@ mod tests {
             ["role", "at_most"]
         );
         assert_eq!(wait.does, "changes nothing");
+    }
+
+    #[test]
+    fn the_declaration_of_safe_values_has_help_too() {
+        let safe = told("safe");
+        assert_eq!(safe.example, r##"safe(#{ "pw0.plug.vbus_mode": "ForceOff" });"##);
+        assert!(safe.docs.contains("Nothing sets them when Scopewright or the PC dies"), "{}", safe.docs);
     }
 
     #[test]

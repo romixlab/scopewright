@@ -6,8 +6,8 @@ pub(crate) mod words;
 use crate::complete::cursor::{Cursor, Frame, Open, cursor};
 use crate::complete::words::{After, words};
 use crate::help::shape::{Kind, Shape, WRITTEN_VALUES_MAX, is_name, key, written};
-use crate::help::{arguments_doc, in_order, is_writable, value_doc};
-use crate::table::{Below, Command, CommandKind, Table, first_sentence};
+use crate::help::{SAFE, arguments_doc, in_order, is_writable, value_doc};
+use crate::table::{ANY_INDEX, Below, Command, CommandKind, Table, first_sentence};
 use crate::value::Value;
 use std::collections::BTreeSet;
 use sw_script_api::{ScriptUse, TextPlace};
@@ -137,6 +137,7 @@ fn wanted(cursor: &Cursor<'_>, table: &Table) -> Vec<Completion> {
             }
             value_doc(command).map_or_else(Vec::new, |doc| offers(vec![Shape::of(&doc)], within))
         }
+        Open::Call(SAFE) => safe(cursor, within, table),
         Open::Call(path) => {
             let path = table.rooted(path);
             if let Some(command) = table.command(&path) {
@@ -154,6 +155,33 @@ fn arguments<'d>(command: &Command, takes: Shape<'d>, call: &Frame<'_>, within: 
     let by_name = (call.place == 0 && within.first().is_some_and(|frame| frame.open == Open::Map)).then_some(takes);
     let in_place = in_order(command, takes).get(call.place).map(|member| member.shape);
     by_name.into_iter().chain(in_place).collect()
+}
+
+/// What fits in the map given to `safe`: the properties of the devices that can be written, and the values of each.
+fn safe(cursor: &Cursor<'_>, within: &[Frame<'_>], table: &Table) -> Vec<Completion> {
+    let Some((map, within)) = within.split_first().filter(|(map, _)| map.open == Open::Map) else {
+        return Vec::new();
+    };
+    if let Some(path) = map.key {
+        let doc = table.command(&table.rooted(path)).filter(|command| is_writable(command)).and_then(value_doc);
+        return doc.map_or_else(Vec::new, |doc| offers(vec![Shape::of(&doc)], within));
+    }
+    if !cursor.is_text && cursor.begun.contains('.') {
+        // a path without its quotes is no key
+        return Vec::new();
+    }
+    let properties = table.iter().filter(|command| command.is_of_device && is_writable(command));
+    let offers = properties.filter_map(|command| {
+        let path = command.path.strip_prefix("devices.")?.replace(ANY_INDEX, "[0]");
+        let doc = value_doc(command).filter(|_| !map.keys.contains(&path.as_str()))?;
+        Some(Completion {
+            name: key(&path),
+            kind: Offer::Key,
+            takes: Shape::of(&doc).words(),
+            summary: command.about(),
+        })
+    });
+    offers.collect()
 }
 
 /// What fits in the list given to the `send` of a sink.
