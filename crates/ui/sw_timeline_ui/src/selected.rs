@@ -6,7 +6,6 @@ use crate::ask::{grabbed, hand, handed, own_lanes, shown_of, tell};
 use crate::drawn::Drawn;
 use crate::spans::session_span;
 use egui::{Key, Modifiers, Pos2, Rect, Ui};
-use eventfull_time::Rounding;
 use eventfull_timeline::widget::{LaneAction, PathOver, Timeline};
 use eventfull_view::shape::{Shape, ShapeKind};
 use eventfull_view::{Orientation, Selection, ViewState, Viewport, Window};
@@ -36,8 +35,6 @@ const NO_COMMENTS: &str = "The timeline shows no comments";
 const NO_HOST: &str = "The app does not do this here";
 /// How many passes after the one a drawing was offered in decide it: the rest of that one, and a whole one.
 const DECIDED_AFTER: u64 = 2;
-/// How often the search for a time on the screen halves the lanes: to under a thousandth of a point.
-const HALVINGS: u8 = 24;
 
 /// What the app can do with a selection of a timeline, or why it cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -450,20 +447,10 @@ fn selected_area(drawn: &Drawn) -> Option<Rect> {
     shown.is_positive().then_some(shown)
 }
 
-/// How far along lanes `len` points long `view` shows `tick`, held to their ends. Folded gaps count as drawn.
+/// How far along lanes `len` points long `view` shows `tick`, held to their ends.
 fn along(view: &ViewState, len: f32, tick: Tick) -> Option<f32> {
-    let viewport = Viewport::new(f64::from(len))?;
-    let (mut low, mut high) = (0.0, len);
-    for _ in 0..HALVINGS {
-        let middle = f32::midpoint(low, high);
-        let at = view.tick_at_px(f64::from(middle), viewport, Rounding::NearestEven).ok()?;
-        if at < tick {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    Some(if low <= 0.0 { 0.0 } else { high })
+    let px = view.px_at_tick(tick, Viewport::new(f64::from(len))?).ok()?;
+    Some((px as f32).clamp(0.0, len))
 }
 
 #[cfg(test)]
