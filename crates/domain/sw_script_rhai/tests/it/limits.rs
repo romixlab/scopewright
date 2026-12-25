@@ -4,6 +4,7 @@ use crate::{run, run_within};
 use std::sync::Arc;
 use sw_script::FakeSamples;
 use sw_script::{FakeHost, FaultKind, Go, Language, Limits, Samples, Steps, Value};
+use sw_script_api::{ScriptUse, Severity};
 use sw_script_rhai::Rhai;
 use ww_si::Count;
 
@@ -224,4 +225,42 @@ fn mapping_to_a_shared_value_does_not_panic() {
 #[test]
 fn a_loop_that_prints_ends_at_its_steps() {
     assert_eq!(ends("loop { print(\"again\"); }"), FaultKind::Limit);
+}
+
+/// Whether `text` is refused before it runs, the same way by the check, a run and a decoder.
+#[track_caller]
+fn is_refused(text: &str) -> bool {
+    let table = sw_script::fake_table();
+    let checked = Rhai.check(text, ScriptUse::Program, &table);
+    let says_so = |message: &str| message.contains("too many constants, names or cases");
+    let of_check = checked.findings.iter().any(|found| found.severity == Severity::Error && says_so(&found.message));
+    let of_run = run(text, &Arc::new(FakeHost::default())).is_err_and(|fault| fault.kind == FaultKind::Limit && says_so(&fault.message));
+    let decoder = format!("{text}\nfn feed(chunk, out) {{ }}");
+    let made = Rhai.decoder("wide", &decoder, &Limits::default(), Arc::new(|| Go::On));
+    let of_decoder = made.is_err_and(|fault| fault.kind == FaultKind::Limit && says_so(&fault.message));
+    assert_eq!((of_check, of_check), (of_run, of_decoder), "one rule for all");
+    of_check
+}
+
+#[test]
+fn a_text_that_takes_long_to_compile_is_refused() {
+    let constants: String = (0..8_000).map(|number| format!("{number};")).collect();
+    assert!(is_refused(&constants), "each is compared with all before it");
+    let names: String = (0..5_000).map(|number| format!("x.a{number};")).collect();
+    assert!(is_refused(&names), "so is each name of a property");
+    let cases: String = (0..6_000).map(|number| format!("{number}=>1,")).collect();
+    assert!(is_refused(&format!("switch 1 {{ {cases} _ => 2 }}")), "so is each value of a switch");
+}
+
+#[test]
+fn a_text_whose_cases_multiply_is_refused() {
+    // eight values lead to each body, which holds the next switch
+    let nested = (0..14).fold("1".to_owned(), |body, _| format!("switch 1 {{ 1|2|3|4|5|6|7|8 => {body}, _ => 2 }}"));
+    assert!(is_refused(&nested));
+}
+
+#[test]
+fn a_long_table_in_a_text_runs() {
+    let entries: String = (0..1_500).map(|number| format!("t.push({});\n", number * 7)).collect();
+    assert!(!is_refused(&format!("let t = [];\n{entries}")));
 }

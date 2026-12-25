@@ -19,6 +19,7 @@ mod sizes;
 mod value;
 mod waits;
 mod walk;
+mod work;
 
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;

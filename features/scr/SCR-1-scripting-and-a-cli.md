@@ -8,6 +8,7 @@ code:
   - crates/domain/sw_script/src/run.rs
   - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
+  - crates/domain/sw_script_rhai/src/work.rs
   - crates/domain/sw_link/src/script/mod.rs
   - crates/domain/sw_script_process/src/lib.rs
   - crates/foundation/sw_process/src/lib.rs
@@ -83,6 +84,8 @@ A script is untrusted input. Its steps, the memory of a text, a list and a map, 
 and the time of its `on_end` each have a limit, and reaching one is an error with its line. It has no files, no
 network, no import and no `eval`.
 
+- What a text costs before it runs has a limit too: one with too many constants, names or `switch` cases is refused by the
+  check, a run, an analysis and a decoder alike.
 - At a stop, a call that went to the device without an answer counts as done, so `on_end` may take it back. One that
   still waited for the person's yes does not.
 - An agent asks before it stops or holds a run of a person, or closes the project where one goes on.
