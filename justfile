@@ -92,7 +92,7 @@ release-sign version *flags: _release-tools
 # `ve-release web-publish`, such as `--dry-run`.
 # Move the site to the web build of the published release VERSION
 web-publish version *flags: _release-tools
-    target/release-tools/bin/ve-release web-publish --app scopewright --repo romixlab/scopewright --version {{ version }} {{ web-site }} {{ flags }}
+    target/release-tools/bin/ve-release web-publish --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys {{ web-site }} {{ flags }}
 
 # LIB: eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency; every crate of its repo moves. ALSO:
 # crates of the git dependencies LIB shares, moved to their newest commit, as cargo moves the part LIB uses: one
