@@ -5,6 +5,7 @@
 mod corpus;
 mod encodings;
 mod fuzzed;
+mod given;
 mod guesses;
 mod times;
 

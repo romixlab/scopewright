@@ -23,6 +23,8 @@ shrink_wrap = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
 sw_import_labspec = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
+# lines, columns and clocks counted in types
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "time"] }
 
 [dev-dependencies]
 eventfull_table_host = { workspace = true }
