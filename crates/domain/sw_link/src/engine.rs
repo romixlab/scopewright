@@ -10,6 +10,9 @@ use ww_si::units::Item;
 
 /// Most bytes of the items a decoder may write for one batch.
 const PUT_BYTES_MAX: usize = 8 * 1_024 * 1_024;
+/// [Engine::feed_part] feeds no more once a step holds one part in this many of what it may: the rest is for what one
+/// item of the input makes.
+const PART: usize = 2;
 
 /// Why a decoder cannot go on.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,26 +84,58 @@ impl Engine {
     ///
     /// [EngineError] when the batch or what the decoder wrote does not fit its ports or a message.
     pub fn feed(&mut self, batch: &[WorkOwned]) -> Result<StepOwned, EngineError> {
+        self.feed_while(batch, |_, _| true).map(|(step, _)| step)
+    }
+
+    /// Feeds it `batch` until what it wrote is a large part of a step; gives that, and what of `batch` is not fed yet.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::feed], for what one item of the input makes.
+    pub fn feed_part<'b>(&mut self, batch: &'b [WorkOwned]) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
+        self.feed_part_while(batch, || true)
+    }
+
+    /// As [Self::feed_part], and only while `is_in_time` says so after an item: a slow decoder answers for the items it
+    /// took, before its host takes it for one that hangs.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::feed_part].
+    pub fn feed_part_while<'b>(
+        &mut self,
+        batch: &'b [WorkOwned],
+        is_in_time: impl Fn() -> bool,
+    ) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
+        self.feed_while(batch, |written, taken| taken.get() <= 1 && written.has_room() && is_in_time())
+    }
+
+    /// Feeds it `batch`, its first item at least, while `goes_on` says so of what it wrote and how many it took last.
+    fn feed_while<'b>(
+        &mut self,
+        batch: &'b [WorkOwned],
+        goes_on: impl Fn(&Written<'_>, Count<Item, u32>) -> bool,
+    ) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
         let mut written = Written::of(&self.kind);
         let mut refused: Count<Item, u64> = Count::new(0);
-        for work in batch {
-            match work {
-                WorkOwned::Item { port, start, end, item } => {
-                    let port = input(&self.kind, *port)?;
-                    let span = Span { start: *start, end: *end };
-                    if self.decoder.feed(Input { port, span, item }, &mut written).is_err() {
-                        refused = refused.saturating_add(Count::new(1));
-                    }
-                }
-                WorkOwned::Gap { port, lost } => self.decoder.gap(input(&self.kind, *port)?, *lost, &mut written),
-                // Work of a newer app: not taken, and counted
-                WorkOwned::Unknown(_) => refused = refused.saturating_add(Count::new(1)),
-            }
+        let mut rest = batch;
+        let mut takes_many = true;
+        while let Some((_, after)) = rest.split_first() {
+            // A decoder that takes many fills a step of its own, so it gets them for an empty one alone
+            let is_offered_many = takes_many && written.puts.is_empty();
+            let offered = if is_offered_many { rest } else { rest.get(..1).unwrap_or(rest) };
+            let (taken, more_refused) = offer((&mut *self.decoder, &self.kind), offered, &mut written, &mut takes_many)?;
+            refused = refused.saturating_add(more_refused);
+            // one at least, whatever the decoder says: this must end
+            rest = rest.get(taken.get().max(1) as usize..).unwrap_or(after);
             if let Some(why) = self.decoder.stopped() {
                 return Err(stopped(why, written, refused));
             }
+            if !goes_on(&written, taken) {
+                break;
+            }
         }
-        Ok(StepOwned { puts: written.end()?, refused })
+        Ok((StepOwned { puts: written.end()?, refused }, rest))
     }
 
     /// Tells it that nothing more comes.
@@ -118,12 +153,50 @@ impl Engine {
     }
 }
 
+/// Offers `decoder`, of `kind`, what `offered` begins with: its items, or the one work of another kind. How many it took,
+/// and how many of them it refused. `takes_many` is told whether it took more items than one.
+fn offer(
+    (decoder, kind): (&mut dyn Decoder, &DecoderKind),
+    offered: &[WorkOwned],
+    written: &mut Written<'_>,
+    takes_many: &mut bool,
+) -> Result<(Count<Item, u32>, Count<Item, u64>), EngineError> {
+    const ONE: Count<Item, u32> = Count::new(1);
+    Ok(match offered.first() {
+        Some(WorkOwned::Item { .. }) => {
+            let fed = decoder.feed_many(&inputs(kind, offered)?, written);
+            *takes_many = fed.taken.get() > 1;
+            (fed.taken, fed.refused)
+        }
+        Some(WorkOwned::Gap { port, lost }) => {
+            decoder.gap(input(kind, *port)?, *lost, written);
+            (ONE, Count::new(0))
+        }
+        // Work of a newer app: not taken, and counted
+        Some(WorkOwned::Unknown(_)) => (ONE, Count::new(1)),
+        None => (Count::new(0), Count::new(0)),
+    })
+}
+
 /// The decoder stopped by itself, with what it `written` before; or what it wrote does not fit.
 fn stopped(why: String, written: Written<'_>, refused: Count<Item, u64>) -> EngineError {
     match written.end() {
         Ok(puts) => EngineError::Stopped { why, step: Box::new(StepOwned { puts, refused }) },
         Err(error) => error,
     }
+}
+
+/// The items `batch` begins with, up to the first work that is none.
+fn inputs<'b>(kind: &'b DecoderKind, batch: &'b [WorkOwned]) -> Result<Vec<Input<'b>>, EngineError> {
+    let mut inputs = Vec::new();
+    for work in batch {
+        let WorkOwned::Item { port, start, end, item } = work else {
+            break;
+        };
+        let span = Span { start: *start, end: *end };
+        inputs.push(Input { port: input(kind, *port)?, span, item });
+    }
+    Ok(inputs)
 }
 
 /// The name of input `port` of `kind`.
@@ -153,6 +226,11 @@ impl<'k> Written<'k> {
             bytes: 0,
             failed: None,
         }
+    }
+
+    /// Whether it may take what one more item of the input makes.
+    fn has_room(&self) -> bool {
+        self.puts.len() < PUTS_MAX / PART && self.bytes < PUT_BYTES_MAX / PART
     }
 
     fn take(&mut self, port: &str, span: Span, item: &[u8]) -> Result<(), EngineError> {

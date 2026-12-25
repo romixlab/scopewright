@@ -11,7 +11,6 @@
 //! recording goes on through it. Both are off by default: `session.project.spill` and Save move it then. A spilled
 //! store keeps every piece.
 
-use crate::lock::locked;
 use crate::marks;
 use crate::project::Project;
 use crate::state::Session;
@@ -25,6 +24,7 @@ use sw_capture::eventfull_store::Subscription;
 use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{AtLimit, ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
 use sw_session_host::fill::{self, Fill};
+use sw_session_host::lock::locked;
 use sw_settings::{Bytes, MemoryFull, SessionSettings};
 use wire_weaver::call::BoxFuture;
 use ww_si::exact_units::Rounding;
@@ -60,6 +60,8 @@ pub struct Limits {
     pub memory_full: MemoryFull,
     /// How long before `memory_max` is expected a session tells it; 0 never.
     pub memory_warn: Secs<u32>,
+    /// Most bytes scripts and agents add to a session, their analyses included (SCR-1).
+    pub added_max: Bytes,
     /// How long a spilled untitled project stays in the untitled folder before it is removed unopened (PLAT-20).
     pub untitled_keep: Secs<u64>,
 }
@@ -81,6 +83,7 @@ impl Limits {
             memory_max: settings.memory_max.bytes(machine),
             memory_full: settings.memory_full,
             memory_warn: settings.memory_warn,
+            added_max: settings.added_max,
             untitled_keep: keep,
         }
     }
@@ -383,7 +386,6 @@ pub(crate) fn can_spill(session: &Session) -> bool {
 }
 
 /// Whether `bytes` more fit `session`'s store.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Room {
     /// They fit: in RAM below its limit, or on disk; in a store that drops, they fit its limit alone.
@@ -394,20 +396,23 @@ pub(crate) enum Room {
     Full(Bytes),
 }
 
-/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now; a store that drops makes room by dropping
-/// its oldest pieces, so only `bytes` count there.
-#[cfg(not(target_arch = "wasm32"))]
+/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now, chunks not sealed yet included; a store
+/// that drops makes room by dropping its oldest pieces, so only `bytes` count there.
 pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
-    let captures = session.tapes().captures().clone();
+    let (captures, open) = {
+        let tapes = session.tapes();
+        // Before the sealed pieces: a chunk sealed between the two counts twice, never not at all.
+        (tapes.captures().clone(), tapes.open_bytes())
+    };
     let (Some(held), Some(max)) = (captures.held(), captures.memory_max()) else {
         return Room::Fits;
     };
-    if captures.spilled_to().is_some() {
+    if on_disk(&captures) {
         return Room::Fits;
     }
     let held = match held {
         Ok(_) if captures.drops() => Bytes::new(0),
-        Ok(held) => held.bytes,
+        Ok(held) => Bytes::new(held.bytes.get().saturating_add(open.get())),
         Err(error) => {
             // The store still bounds what it takes, and says so when it is full.
             marks::project_failed("counted", &error);

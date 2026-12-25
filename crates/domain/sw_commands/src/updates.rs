@@ -4,9 +4,9 @@
 //! headless session or the web build, every command but `status` is refused, saying why. A restart while a capture
 //! of any open session records is refused unless the caller says `anyway`.
 
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
+use sw_session_host::lock::locked;
 use sw_updates_api::{CheckStateOwned, RELEASE_ID_MAX, UpdatesError, UpdatesStatusOwned};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};

@@ -4,7 +4,6 @@
 //! The name is the first opened file's, else the first device role's, with the date in UTC: `pw0-2026-12-17.wwt`.
 //! A name the person gave the session ([Session::rename_to]) is used as it is. A name taken already gets a number: `pw0-2026-12-17-2.wwt`.
 
-use crate::lock::locked;
 use crate::process::Process;
 use crate::project::EXTENSION;
 use crate::state::Session;
@@ -13,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sw_api_types::RunId;
 use sw_capture::eventfull_store::Store;
 use sw_session::{RunKind, Tape};
+use sw_session_host::lock::locked;
 #[cfg(target_arch = "wasm32")]
 use web_time::{SystemTime, UNIX_EPOCH};
 use ww_si::exact_units::{Rounding, prefix::One, units::Day};

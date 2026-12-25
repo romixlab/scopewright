@@ -52,7 +52,7 @@ fn mark(commands: &Commands, by: ActorKind, (target, name, kind): (TargetOwned, 
 /// The person and an agent on a session with files under `dir`, held at [HELD_AT_NS].
 fn on_files(dir: &Path) -> TestSession {
     let clock = Arc::new(SteppingClock::new(HELD_AT_NS));
-    let now = sw_commands::Clock::now(clock.as_ref());
+    let now = sw_session_host::Clock::now(clock.as_ref());
     let actors = Actors::new(PERSON, Settings::default(), now).expect("the person joins");
     let joining = Joining {
         name: "claude-code",

@@ -10,9 +10,10 @@ use sw_api::sw_api_types::{
     EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TrackId, TrackRef,
     WidgetRefOwned, WidgetSourceOwned,
 };
-use sw_commands::{Commands, HandOver, HandOverError, HeldTasks, Placement, Reveal, SESSION, Tasks};
+use sw_commands::{Commands, HandOver, HandOverError, Placement, Reveal, SESSION};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
 use sw_session_api::{History as _, Project as _, Session as _, Threads as _};
+use sw_session_host::{HeldTasks, Tasks};
 use sw_view_api::{LinkId, View as _, ViewError};
 use wire_weaver::ConnectionId;
 use wire_weaver::call::CallError;

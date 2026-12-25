@@ -13,8 +13,8 @@ of it: no need to read the app's source. What devices, recordings and files hold
 
 ## Tools
 
-- `guide` has worked calls by topic: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `views`, `streams`.
-  Read the topic before the first job of its kind.
+- `guide` has worked calls by topic: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `scripts`,
+  `views`, `streams`. Read the topic before the first job of its kind.
 - `list` names the commands under a `prefix`; `describe` tells one (`path`) or several (`paths`) in short, and every
   field and error with its docs with `"full":true`.
 - `query` reads. `execute` runs any command, or writes a property. `batch` runs several.

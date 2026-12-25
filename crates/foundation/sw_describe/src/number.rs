@@ -50,6 +50,16 @@ pub(crate) fn written(value: &FieldValue, decimals: Decimals) -> (String, Cow<'s
     }
 }
 
+/// `n` as a person reads it, its thousands apart by a thin space: `12 345`.
+// spirit-level: allow(exact-units-plain-number) the digits of any count, of whatever things
+#[must_use]
+pub fn count(n: u64) -> String {
+    match i64::try_from(n) {
+        Ok(n) => plain(form(Decimals::Places(0)).prefix(Prefix::Unit), n.into()),
+        Err(_) => n.to_string(),
+    }
+}
+
 /// The form of every number: its decimals always there, a place for a sign only where there is one.
 fn form(decimals: Decimals) -> Form {
     Form::live(decimals).sign(SignPlace::WhenNegative)
@@ -88,6 +98,14 @@ mod tests {
     #[test]
     fn significant_digits_take_a_power_of_ten() {
         assert_eq!(number(0.000_01, "FS²·s", Decimals::significant(3)), "10.00e−6 FS²·s");
+    }
+
+    #[test]
+    fn a_count_of_anything_has_its_thousands_apart() {
+        assert_eq!(count(0), "0");
+        assert_eq!(count(999), "999");
+        assert_eq!(count(25_310), "25\u{2009}310");
+        assert_eq!(count(u64::MAX), "18446744073709551615", "past what the format holds it is written as it is");
     }
 
     #[test]

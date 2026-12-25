@@ -27,7 +27,7 @@ pub struct SessionClock {
 }
 
 impl SessionClock {
-    /// The clock of the session of `record`, whose tick 0 is `wall_zero` on [WALL_CLOCK].
+    /// The clock of the session of `record`, whose tick 0 is `wall_zero` on UTC.
     pub fn new(record: [u8; 16], wall_zero: Tick) -> Self {
         let root = ww_tape::api_root_id(crate::PRODUCER);
         let key = ww_tape::clock_key(root, &[Segment::Name("session"), Segment::Key(&record)], 0).get();
@@ -39,7 +39,7 @@ impl SessionClock {
         self.key
     }
 
-    /// Where its tick 0 is on [WALL_CLOCK].
+    /// Where its tick 0 is on UTC.
     pub fn wall_zero(&self) -> Tick {
         self.wall_zero
     }

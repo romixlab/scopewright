@@ -328,6 +328,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [SCR-3 Python and Rust clients](features/scr/SCR-3-python-and-rust-clients.md): A Python package and a Rust crate drive a running Scopewright over one connection that stays open. `later`
 - 🚧 [SCR-4 Analyses as scripts](features/scr/SCR-4-analyses-as-scripts.md): An analysis written in Rhai stands in the Analyse menu beside the built-in ones and writes tracks like them.
 - 📋 [SCR-5 Scripts converted to Rust or Python](features/scr/SCR-5-scripts-converted-to-rust-or-python.md): A script that keeps to a subset of Rhai is converted to Rust or Python automatically. `later`
+- 📋 [SCR-8 Undo of made tracks after a save](features/scr/SCR-8-undo-of-made-tracks-after-a-save.md): Tracks that a script or an agent made can be undone after the project was saved.
 
 ## Dropped and superseded
 

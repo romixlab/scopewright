@@ -38,8 +38,9 @@ coverage:
 lint:
     spl check
 
-# Run the app from the workspace
+# Run the app from the workspace, with the worker beside it that runs scripts and decoders
 run:
+    cargo build --package scopewright --package sw_worker
     cargo run
 
 # Build the app for browsers into target/web, with a manifest of its files, sizes and hashes (PLAT-6)
@@ -107,11 +108,12 @@ install:
 
 # cargo puts it in ~/.cargo/bin (%USERPROFILE%\.cargo\bin on Windows), which rustup's installer adds to PATH. The
 # installers with kept releases on macOS and Windows are PLAT-5's packages.
-# Build scopewright and put it on PATH once
+# Build scopewright and put it on PATH once, with the worker beside it that runs scripts and decoders
 [macos]
 [windows]
 install:
     cargo install --locked --path crates/product/scopewright
+    cargo install --locked --path crates/product/sw_worker
 
 # Bring this PC up to main: pull, install, check the version against HEAD
 deploy:

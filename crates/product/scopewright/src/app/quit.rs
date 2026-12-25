@@ -4,7 +4,7 @@
 //! A close of the main window asks first about every open project with unsaved changes, in the window that shows it,
 //! one after the other, and waits for the saves that run ([App::ask_before_quit]). Discard is only noted until every
 //! project is answered about, so a Cancel leaves the projects as they were.
-//! The last question is about the agents that still work (AI-25).
+//! The last question is about the agents that still work (AI-25). Then the scripts end ([App::after_scripts]).
 
 #[cfg(not(target_arch = "wasm32"))]
 use core::time::Duration;
@@ -26,22 +26,23 @@ const SAVED_YET: Millis<u32> = Millis::new(100);
 /// How long a quit waits for the agents' programs: a program that ignores the hang-up is killed after
 /// [ve_pty::GRACE], and the app has to be there to do it.
 #[cfg(not(target_arch = "wasm32"))]
-// spirit-level: allow(exact-units-plain-number) made from the time ve_pty gives, one of std's
 const PROGRAMS_MAX: Duration = ve_pty::GRACE.saturating_add(Duration::from_secs(1));
 
 /// A close of the main window on its way.
 #[derive(Default)]
 pub(super) struct Quitting {
     /// The sessions the person answered about.
-    settled: Vec<SessionId>,
+    pub(super) settled: Vec<SessionId>,
     /// Those of them to discard, once nothing is left to ask and no save runs.
-    noted: Vec<SessionId>,
+    pub(super) noted: Vec<SessionId>,
     /// The discard of the noted ones, while it runs.
     discarding: Started<()>,
     /// The session asked about now.
     asking: Option<SessionId>,
     /// The question about the agents that work.
     agents: AgentsAsk,
+    /// The end of the scripts.
+    pub(super) scripts: sw_script_ui::QuitScripts,
     /// The person was told that a save is waited for.
     told: bool,
     /// Nothing is left to ask: the window closes.
@@ -61,7 +62,7 @@ enum AgentsAsk {
 }
 
 /// What a quit does next.
-enum Next {
+pub(super) enum Next {
     /// Asks about the session.
     Ask(SessionId),
     /// Waits for a save, or for an answer on its way.
@@ -114,6 +115,7 @@ impl App {
         let mut quitting = self.quitting.take().unwrap_or_default();
         if !quitting.over {
             let next = self.goes_on(&mut quitting).then(|| self.next_of(&quitting));
+            let next = next.and_then(|next| self.after_scripts(ctx, &mut quitting, next));
             let closes = matches!(next, Some(Next::Close));
             self.hand_ask(next.as_ref());
             if requested && !closes {
@@ -195,7 +197,7 @@ impl App {
             return next;
         }
         let agents = match &quitting.agents {
-            AgentsAsk::NotYet => EndQuestion::new(self.working_agents(None)),
+            AgentsAsk::NotYet => self.end_question(None),
             AgentsAsk::Open(question) => Some(question.clone()),
             AgentsAsk::Answered(_) => None,
         };

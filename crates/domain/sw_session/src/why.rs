@@ -2,7 +2,6 @@
 //! yet. The session remembers it while it runs: a project opened again does not say why its recordings ended.
 
 use crate::run::Stretch;
-use crate::tapes::Tapes;
 use std::collections::VecDeque;
 use sw_api_types::{RunId, SessionTime, TrackRef};
 
@@ -58,36 +57,10 @@ impl Stops {
 
     /// Why `track` does not record at `at`: how its last stretch before then ended. `None` before its first one and
     /// within one.
-    fn why(&self, track: TrackRef, at: SessionTime) -> Option<Stopped> {
+    pub(crate) fn why(&self, track: TrackRef, at: SessionTime) -> Option<Stopped> {
         let begun = self.0.iter().filter(|ended| ended.track == track && ended.since.raw() <= at.raw());
         let last = begun.max_by_key(|ended| ended.since.raw())?;
         (last.until.raw() <= at.raw()).then_some(last.why)
-    }
-}
-
-impl Tapes {
-    /// Why `track` does not record at `at`; `None` while it records, before it first did, and where this session does
-    /// not know.
-    pub fn why_stopped(&self, track: TrackRef, at: SessionTime) -> Option<Stopped> {
-        if self.live_since(track).is_some_and(|since| since.raw() <= at.raw()) {
-            return None;
-        }
-        self.stops.why(track, at)
-    }
-
-    /// The source `track` waits for while it records, as its device's role and stream: `pw0 · uart[0].received`;
-    /// `None` for a track that does not record. Whether an item came already the store says.
-    pub fn waits_for(&self, track: TrackRef) -> Option<String> {
-        self.live_since(track)?;
-        let (_, run) = self.run(track.run)?;
-        let device = run.devices.iter().find(|device| device.id == track.track)?;
-        Some(format!("{} · {}", device.source.role, device.source.stream.name))
-    }
-
-    /// Since when the running recording writes `track`; `None` where it does not.
-    fn live_since(&self, TrackRef { run, track }: TrackRef) -> Option<SessionTime> {
-        let (_, run) = self.run(run)?;
-        run.live.iter().find(|live| live.stretch.track == track).map(|live| live.stretch.since)
     }
 }
 

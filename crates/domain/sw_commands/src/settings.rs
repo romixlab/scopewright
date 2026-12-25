@@ -1,7 +1,7 @@
 //! The settings of the program the sessions follow, handed over at the start and after each change.
 
 use crate::Commands;
-use crate::lock::locked;
+use sw_session_host::lock::locked;
 
 impl Commands {
     /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).

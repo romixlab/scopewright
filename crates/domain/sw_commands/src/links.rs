@@ -15,8 +15,6 @@ pub use card::LinkCard;
 pub(crate) use led::{Led, led};
 
 use crate::Commands;
-use crate::calls::{invalid, wrong_state};
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::collections::HashMap;
@@ -30,6 +28,8 @@ use sw_capture::{Captures, Tick};
 use sw_layouts::{LayoutsError, Source};
 use sw_session::{Mover, Tapes};
 use sw_session_api::{ChangeKind, UserItemInfoOwned};
+use sw_session_host::calls::{invalid, wrong_state};
+use sw_session_host::lock::locked;
 use sw_view_api::{LINK_PREFIX, LINK_TEXT_MAX, LINKS_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};

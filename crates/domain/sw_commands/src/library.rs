@@ -1,12 +1,12 @@
 //! `library`: the I2C transaction lists saved per bus (I2C-1), in the library's I2C folder of `sw_i2c`'s shelf; the
 //! decoders and the register maps from their own modules.
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
 use sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX, I2cListOwned, LibraryError, RegmapInfoOwned, RegmapPageOwned};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -16,7 +16,6 @@ type Reply<T> = Result<T, CallError<LibraryError>>;
 
 /// The `library` area, as [Commands](crate::Commands) serves it.
 pub struct LibraryArea<'a> {
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web build has no folders to read"))]
     process: &'a Arc<Process>,
 }
 
@@ -97,12 +96,12 @@ fn listed<T, const N: usize>(all: Vec<T>) -> Reply<MaxLen<Vec<T>, N>> {
 }
 
 impl sw_library_api::Library for LibraryArea<'_> {
-    async fn decoders(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<DecoderInfoOwned>, 256>> {
-        listed(crate::decoders::list()?)
+    async fn decoders(&self, cx: &CallContext) -> Reply<MaxLen<Vec<DecoderInfoOwned>, 256>> {
+        listed(crate::decoders::list(self.process, self.process.session(cx).id)?)
     }
 
-    async fn decoder(&self, _cx: &CallContext, id: MaxLen<String, 64>) -> Reply<DecoderDetailOwned> {
-        crate::decoders::detail(&id)
+    async fn decoder(&self, cx: &CallContext, id: MaxLen<String, 64>) -> Reply<DecoderDetailOwned> {
+        crate::decoders::detail(self.process, &self.process.session(cx), &id).await
     }
 
     async fn regmaps(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<RegmapInfoOwned>, 256>> {

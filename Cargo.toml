@@ -141,6 +141,8 @@ eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A script's process reaches no file, no network and no other program: Landlock and a filter of system calls (SCR-1)
+eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -223,8 +225,13 @@ fs4 = { version = "~1.0", default-features = false, features = ["sync"] }
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # The signals a logout or a shutdown sends the app (PLAT-8); no C: it calls the system through libc
 signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
-# The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only
-rustix = { version = "1", default-features = false, features = ["std", "process"] }
+# Closes what is open in a process to the programs it starts; pure Rust over libc (SCR-1)
+close_fds = { version = "0.3.2", default-features = false }
+# The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
+# a script's process limits its own memory with it (SCR-1)
+rustix = { version = "1", default-features = false, features = ["std", "process", "param"] }
+# The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
+job-limits = { version = "=0.1.0", default-features = false }
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
 # Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
@@ -306,6 +313,7 @@ sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = 
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
 sw_producers = { path = "crates/domain/sw_producers" }
 sw_script = { path = "crates/domain/sw_script" }
+sw_script_process = { path = "crates/domain/sw_script_process" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
 sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
@@ -323,10 +331,12 @@ sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
+sw_process = { path = "crates/foundation/sw_process" }
 sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
+sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_sound = { path = "crates/domain/sw_sound" }

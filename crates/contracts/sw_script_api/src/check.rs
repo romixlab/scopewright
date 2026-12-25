@@ -53,13 +53,20 @@ pub struct CommandCall<'i> {
     /// Where the script calls it.
     pub at: TextPlace,
     /// Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is
-    /// made.
+    /// made, unless it only reads.
     pub path: Option<MaxLen<&'i str, PATH_MAX>>,
-    /// Its effects; those of a call that is not named count as destructive.
+    /// Its effects; those of a call that is not named count as destructive, except a read of a value
+    /// the check does not know, which counts as a read.
     pub effects: Effects,
     /// The agent that changed this line since the person last ran the script.
     pub changed_by: Option<ActorId>,
+    /// The script did it in no run the person started here; false while they started none.
+    pub is_new: bool,
 }
+
+/// Names one list of the commands a script calls: another text or another list has another one.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct CallListId(pub u64);
 
 /// What the check of a script found.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
@@ -74,4 +81,6 @@ pub struct CheckReport<'i> {
     pub more: bool,
     /// Whether the person saw this list of commands, or a longer one, and ran the script with it.
     pub seen: bool,
+    /// Names this list, for a run by a person who saw it.
+    pub list: CallListId,
 }

@@ -71,7 +71,7 @@ struct Watching {
     in_front: Mutex<Vec<SessionId>>,
 }
 
-impl sw_commands::Tasks for Watching {
+impl sw_session_host::Tasks for Watching {
     fn spawn(&self, name: &str, work: wire_weaver::call::BoxFuture<'static, ()>) -> std::io::Result<()> {
         crate::TokioTasks.spawn(name, work)
     }

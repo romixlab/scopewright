@@ -16,3 +16,6 @@ use sw_decode_dbc as _;
 use sw_decode_usb_pd as _;
 use sw_items as _;
 use sw_link as _;
+use sw_process as _;
+use sw_script_process as _;
+use sw_script_rhai as _;

@@ -22,7 +22,7 @@ mod watch;
 pub use approvals::{Settled, Waiter};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
-pub use paths::{Access, PathRefused, Reach, confine};
+pub use paths::{Access, PathRefused, Reach, confine, confine_file};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, Arrival, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
@@ -404,13 +404,14 @@ impl Actors {
         })
     }
 
-    /// Lifts the stop of an actor, its silence and the waits of its refused questions, for a script those of the agent or
-    /// tool that started it; a person only.
+    /// Lifts the stop of an actor, its silence and the waits of its refused questions, for a script the silence and the
+    /// waits of the agent or tool that started it; a person only.
     pub fn resume(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
         self.change(|state| {
             person(state, caller)?;
-            state.registry.set_silenced(who, false).ok_or(ActorsError::UnknownActor)?;
-            state.refusals.forget(asker(state, who));
+            let asks = asker(state, who);
+            state.registry.set_silenced(asks, false).ok_or(ActorsError::UnknownActor)?;
+            state.refusals.forget(asks);
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
     }

@@ -13,10 +13,16 @@ use sw_script_api::{ScriptUse, Severity, TextPlace};
 
 /// Reads the texts of scripts and runs them.
 pub trait Language: Send + Sync {
+    /// What this system does not close to a script that runs, as a sentence for the person who starts one; `None` when
+    /// there is nothing to say.
+    fn stays_open(&self) -> Option<String> {
+        None
+    }
+
     /// Checks `text` without running it.
     fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked;
 
-    /// Runs the program `text` on the calling thread, then the `on_end` it gave, also after an error and a stop.
+    /// Runs the program `text`, waited for on the calling thread, then the `on_end` it gave, also after an error and a stop.
     ///
     /// # Errors
     ///
@@ -37,12 +43,22 @@ pub trait Language: Send + Sync {
         go: Arc<dyn Fn() -> crate::Go + Send + Sync>,
     ) -> Result<Vec<MadeTrack>, Fault>;
 
-    /// The decoder `text` as a kind called `name`.
+    /// The settings the analysis `text` names, a map of name and value; [Value::Unit] when it names none, as in a
+    /// language without them.
+    ///
+    /// # Errors
+    ///
+    /// What ended it before its end.
+    fn settings(&self, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<Value, Fault> {
+        Ok(Value::Unit)
+    }
+
+    /// The decoder `text` as a kind called `name`, whose decoders run while `go` says to go on.
     ///
     /// # Errors
     ///
     /// When the text is no decoder.
-    fn decoder(&self, name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Fault>;
+    fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<DecoderKind, Fault>;
 }
 
 /// One thing a check noted.
@@ -87,6 +103,8 @@ pub enum FaultKind {
     Script,
     /// It passed one of its [Limits].
     Limit,
+    /// What ran it died, so its `on_end` did not run.
+    Died,
 }
 
 /// What ended a script before its end.

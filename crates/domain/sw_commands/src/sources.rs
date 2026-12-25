@@ -18,7 +18,6 @@ mod missing;
 pub(crate) use missing::missing;
 
 use crate::devices::Presences;
-use crate::host::Clock;
 use crate::locked;
 use crate::marks;
 use crate::process::Process;
@@ -31,7 +30,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::clipped;
 use sw_adc::{Converter, Timer};
-use sw_api_types::{RoleOwned, SessionTime, SourceRefOwned};
+use sw_api_types::{SessionTime, SourceRefOwned};
 use sw_devices::{
     Blocked, DeviceStream, DeviceStreams, Feed, InputReadings, ReadingClock, SOUND_KEY_PREFIX, SoundInput, StreamReadings, StreamsError,
     device_streams,
@@ -39,6 +38,8 @@ use sw_devices::{
 use sw_session_api::{
     ChangeKind, InputFormat, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack,
 };
+use sw_session_host::host::Clock;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
@@ -219,7 +220,7 @@ impl<D: ByPath> ByPath for Filled<D> {
 /// The sound card's input under `role`, while the hub's port has it open.
 pub(crate) fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
     let key = process.devices.key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
-    let hub = crate::lock::locked(&process.hub).clone()?;
+    let hub = sw_session_host::lock::locked(&process.hub).clone()?;
     hub.sound(&key)
 }
 
@@ -504,14 +505,6 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<Sourc
 /// `stream` of the device under `role`, which is away or not open: not live.
 pub(crate) fn away(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
     SourceInfoOwned { live: false, ..source_info(role, stream, takes) }
-}
-
-/// The name of `stream` of the device under `role` on the wire.
-pub(crate) fn source_ref(role: &str, stream: &DeviceStream) -> SourceRefOwned {
-    SourceRefOwned {
-        role: RoleOwned(MaxLen::new(role.to_owned()).expect("a mounted role is valid")),
-        path: MaxLen::new(stream.name.clone()).expect("sw_devices lists no path longer than SOURCE_PATH_MAX"),
-    }
 }
 
 fn block(blocked: Blocked) -> RecordBlock {

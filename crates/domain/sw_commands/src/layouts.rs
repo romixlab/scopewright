@@ -3,7 +3,7 @@
 //! The current layout is behind a lock; the files are read and written with no lock held. An agent's export and
 //! import paths are relative to the layouts folder, which holds the saved layouts in a folder of their own (AI-9). An
 //! import reads anywhere the user can while the setting `agents.read_anywhere` is on; an export stays inside the
-//! folder unless `agents.write_anywhere` is on.
+//! folder unless `agents.write_anywhere` is on, and writes a `.json` file, no part of its path beginning with a dot.
 //!
 //! A layout keeps the roles a person named or pinned (PLAT-9): a save takes them from the hub area, a load gives
 //! them back to it, and the roles find their devices again. It keeps the shell's arrangement too: a save asks the
@@ -13,9 +13,7 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
-use crate::calls::{connection, invalid};
 use crate::hub;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use crate::xy;
@@ -33,6 +31,8 @@ use sw_layouts_api::{
 };
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -70,7 +70,7 @@ const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a lay
 const _: () = assert!(sw_layouts::SERIAL_MAX == sw_devices_api::SERIAL_MAX, "a pin holds a hub's serial");
 const _: () = assert!(sw_layouts::WIDGETS_MAX == LAYOUT_WIDGETS_MAX, "`widgets` answers every widget of a layout");
 
-/// The name of `layouts.import`'s read of the file, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `layouts.import`'s read of the file, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const IMPORT_TASK: &str = "sw-layout-import";
 
 /// The saved layouts and where agents may read and write layout files.
@@ -114,12 +114,20 @@ impl<'a> LayoutsArea<'a> {
             .ok_or_else(|| Error::unavailable("no folder for layout files").into())
     }
 
-    /// The path the caller may use to `access` `path`: a person's as given, an agent's as its reach allows.
-    fn confined(&self, (cx, access): (&CallContext, Access), files: &Files, path: &str) -> Reply<std::path::PathBuf> {
+    /// The path the caller may use to `access` `path`: a person's as given, an agent's as its reach allows. An agent
+    /// or a script writes a layout file alone.
+    fn confined(&self, (cx, access): (&CallContext, Access), files: &Files, (arg, path): (u8, &str)) -> Reply<std::path::PathBuf> {
         let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
         let reach = (self.process.actors.reach_of(connection(cx)), access);
-        sw_actors::confine(me.kind, reach, &files.folders.layouts(), path).map_err(|_refused| CallError::Api(LayoutError::PathRefused))
+        let confined = sw_actors::confine_file(me.kind, reach, &files.folders.layouts(), (path, sw_layouts::EXTENSION));
+        confined.map_err(|refused| {
+            if refused.is_name() {
+                invalid(arg, &refused.to_string())
+            } else {
+                CallError::Api(LayoutError::PathRefused)
+            }
+        })
     }
 
     /// Notes that the layouts changed, and tells the view of each session the name of the current one.
@@ -265,15 +273,15 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     async fn export(&self, cx: &CallContext, name: Name, path: Path) -> Reply<()> {
         let name = layout_name(&name, 0)?;
         let files = self.files()?;
-        let to = self.confined((cx, Access::Write), &files, &path)?;
+        let to = self.confined((cx, Access::Write), &files, (1, &path))?;
         files.shelf.export(&name, &to).map_err(|e| api(e, 1))
     }
 
     async fn import(&self, cx: &CallContext, path: Path) -> Reply<LayoutInfoOwned> {
         let files = self.files()?;
-        let from = self.confined((cx, Access::Read), &files, &path)?;
+        let from = self.confined((cx, Access::Read), &files, (0, &path))?;
         let shelf = Arc::clone(&files);
-        let name = crate::host::blocking(&*self.process.tasks, IMPORT_TASK, move || shelf.shelf.import(&from))
+        let name = sw_session_host::host::blocking(&*self.process.tasks, IMPORT_TASK, move || shelf.shelf.import(&from))
             .await?
             .map_err(|e| api(e, 0))?;
         self.process.note(ChangeKind::Layout);

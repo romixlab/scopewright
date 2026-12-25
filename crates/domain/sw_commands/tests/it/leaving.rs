@@ -9,10 +9,10 @@ use crate::spectrogram::{SMALL, shows, sound, sound_of};
 use crate::{Bench, TokioTasks};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_commands::HeldTasks;
 use sw_session_api::{
     Analyses as _, JobId, JobStateOwned, Jobs as _, Project as _, ResultLane, Session as _, SpectrogramInfo, SpectrogramSettings,
 };
+use sw_session_host::HeldTasks;
 use sw_settings::SaveData;
 use ww_si::Count;
 

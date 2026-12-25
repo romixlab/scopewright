@@ -7,7 +7,6 @@
 //! person discards closes before the quit, so a recording not saved is on its tape in the file, also when nobody could
 //! be asked, as after a SIGTERM.
 
-use crate::lock::locked;
 use crate::process::Process;
 use crate::project::Project;
 use crate::state::Session;
@@ -17,6 +16,7 @@ use std::sync::atomic::Ordering;
 use sw_api::sw_api_types::SessionId;
 use sw_capture::Captures;
 use sw_session::Tapes;
+use sw_session_host::lock::locked;
 
 /// An open session a quit asks about or waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +45,11 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
 
 /// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
 /// it moves the store. A second quit waits for the first, so the process never ends with a file half closed.
+///
+/// The scripts end before all of them, on the sessions they belong to: a stop, their `on_end`, their values put back.
 pub(crate) fn quit(process: &Process) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _closing = crate::scripts::at_quit(process);
     for session in process.sessions() {
         // forced: after a panic in the first quit the session has left, and a second one goes on to the next
         session.ended.call_once_force(|_| end_open(&session));

@@ -18,6 +18,7 @@ pub const LAUNCHER: ve_launch::Launcher<'static> = ve_launch::Launcher {
         "mcp",
         "config",
         "check",
+        "script",
         "self",
         "--self-check",
     ],

@@ -12,6 +12,8 @@ use ww_si::{AnyQuantity, Count};
 pub const MADE_TRACKS_MAX: usize = 16;
 /// Most values one call appends to a track.
 pub const MADE_VALUES_MAX: usize = 1024;
+/// Most runs of made tracks open at once in a session.
+pub const MADE_OPEN_MAX: usize = 32;
 
 /// A track to make.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]

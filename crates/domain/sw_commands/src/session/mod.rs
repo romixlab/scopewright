@@ -21,10 +21,7 @@ pub(crate) use analyses::known as known_analyses;
 pub(crate) use sources::Decoders;
 pub use tapes::FILE_OPEN_TASK;
 
-use crate::calls::{connection, invalid};
 use crate::edits::{self, Args, Made};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use crate::{colour, compare, opening, reaching, similar, tabs};
@@ -38,6 +35,9 @@ use sw_session_api::{
     RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX,
     UntitledInfoOwned, ViewLayoutOwned,
 };
+use sw_session_host::calls::{connection, invalid};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -47,9 +47,9 @@ use ww_si::Nanos;
 use ww_si::Secs;
 use ww_si::units::Entry;
 
-/// The name of `session.open`'s work on the disk, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `session.open`'s work on the disk, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const OPEN_TASK: &str = "sw-project-open";
-/// The name of `session.recent`'s read of the projects folder, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `session.recent`'s read of the projects folder, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const RECENT_TASK: &str = "sw-projects-recent";
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
@@ -310,7 +310,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         {
             let (process, cx) = (Arc::clone(self.process), *cx);
             let tasks = Arc::clone(&process.tasks);
-            return crate::host::blocking(&*tasks, OPEN_TASK, move || opening::open(&process, &cx, &path.0)).await?;
+            return sw_session_host::host::blocking(&*tasks, OPEN_TASK, move || opening::open(&process, &cx, &path.0)).await?;
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
@@ -346,7 +346,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         let list = match folders {
             Some(folders) => {
                 let untitled = self.process.recoverable();
-                crate::host::blocking(&*self.process.tasks, RECENT_TASK, move || crate::recent::list(&folders, &untitled)).await?
+                sw_session_host::host::blocking(&*self.process.tasks, RECENT_TASK, move || crate::recent::list(&folders, &untitled)).await?
             }
             None => Vec::new(),
         };

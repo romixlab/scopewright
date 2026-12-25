@@ -21,6 +21,8 @@ pub struct AnalysisSettings {
     pub heat_map: AnalysisKind,
     /// The operators on series tracks (TL-283), such as a track's channels split into tracks of their own.
     pub operator: AnalysisKind,
+    /// The results of the analysis scripts (SCR-4).
+    pub script: AnalysisKind,
 }
 
 impl Default for AnalysisSettings {
@@ -32,6 +34,7 @@ impl Default for AnalysisSettings {
             filter: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             heat_map: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             operator: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+            script: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
         }
     }
 }
@@ -95,6 +98,7 @@ mod tests {
             settings.filter.save,
             settings.heat_map.save,
             settings.operator.save,
+            settings.script.save,
         ];
         assert!(saved.iter().all(|save| *save == SaveData::Always), "{saved:?}");
     }
@@ -109,6 +113,7 @@ mod tests {
             settings.filter,
             settings.heat_map,
             settings.operator,
+            settings.script,
         ];
         assert!(kinds.iter().all(|kind| kind.added == AddedRun::Compute), "{kinds:?}");
     }

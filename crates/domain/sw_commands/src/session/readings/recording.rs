@@ -1,7 +1,6 @@
 //! What the recordings of an input hold, for `session.inputs`: read from the tapes and the store, and for a sound card
 //! that records from the card itself.
 
-use crate::sources::source_ref;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{RunId, SessionId, SessionSpan, SessionTime, SourceRefOwned, TrackId};
@@ -9,6 +8,7 @@ use sw_capture::ClockKey;
 use sw_capture::eventfull_store::Store;
 use sw_devices::SoundInput;
 use sw_session_api::InputRecording;
+use sw_session_host::recorders::source_ref;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 

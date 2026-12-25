@@ -6,12 +6,12 @@
 //! RAM with a disk, is read only once the caller says whether the session spills first (FILE-2). Any other extension is
 //! refused, and the refusal says what opens. An agent on another PC opens a project with `session.open` alone.
 
-use crate::lock::locked;
 use crate::process::Process;
 use crate::{memory, opening, sound};
 use std::path::Path;
 use sw_api_types::SessionTime;
 use sw_session_api::{FileOpened, SessionError, Spill};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 
@@ -43,7 +43,9 @@ pub(crate) fn open(
 ) -> Result<FileOpened, CallError<SessionError>> {
     match kind(path) {
         // `session.open` asks the person first (AI-32); this command does not.
-        Some(Kind::Project) if process.actors.is_far(crate::calls::connection(cx)) => Err(CallError::Api(SessionError::NotOpenable)),
+        Some(Kind::Project) if process.actors.is_far(sw_session_host::calls::connection(cx)) => {
+            Err(CallError::Api(SessionError::NotOpenable))
+        }
         Some(Kind::Project) => opening::open(process, cx, path).map(FileOpened::Project),
         Some(Kind::Sound) => open_sound(process, cx, path, (at, spill)),
         None => Err(CallError::Api(SessionError::NotOpenable)),

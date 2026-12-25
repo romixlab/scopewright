@@ -56,7 +56,7 @@ pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::{STARTED_MAX, Started};
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use view::{DeviceView, ViewPanel};
-pub use whole::{no_grant, not_whole, refusal_only, shown, whole};
+pub use whole::{no_grant, not_whole, refusal_only, shown, shown_name, whole};
 
 /// For [role_panel!].
 #[doc(hidden)]
@@ -206,7 +206,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
-    use sw_commands::{Clock as _, SystemClock, Threads};
+    use sw_session_host::{Clock as _, SystemClock, Threads};
     use ve_basics::calls::im_promise::{self, Wake};
 
     #[test]

@@ -4,12 +4,12 @@ use super::Viewer;
 use crate::Commands;
 use crate::hand_over::{HandOver, HandOverError, names, span_text};
 use crate::links::Spot;
-use crate::lock::locked;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_agent::TileId;
 use sw_api_types::{LassoId, PictureAboutOwned, SessionId, TargetOwned};
 use sw_picture_api::PictureOwned;
+use sw_session_host::lock::locked;
 use sw_view_api::LinkId;
 
 /// Most lassos kept in all projects together: the oldest go first.
