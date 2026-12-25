@@ -10,7 +10,7 @@ code:
   - crates/ui/sw_devices_ui/src/lib.rs
 tests:
   - crates/domain/sw_devices/tests/it/ww_hub.rs
-  - crates/domain/sw_commands/tests/it/changes.rs
+  - crates/tests/sw_commands_tests/tests/it/changes.rs
   - crates/ui/sw_devices_ui/tests/it/hub.rs
   - crates/product/scopewright/tests/it/devices.rs
 ---
@@ -21,5 +21,5 @@ device plugged in or out, the hub gone or back.
 - The port tells its followers each listing, with where it looked, and `None` while the devices cannot be read
   (`sw_devices/src/port.rs`, `ww_hub/mod.rs`); the session notes either as a change of the devices
   (`sw_commands/src/hub.rs`). The panel: `sw_devices_ui/src/lib.rs`.
-- Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/changes.rs`, `sw_devices_ui/tests/it/hub.rs`,
+- Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands_tests/tests/it/changes.rs`, `sw_devices_ui/tests/it/hub.rs`,
   `scopewright/tests/it/devices.rs`.

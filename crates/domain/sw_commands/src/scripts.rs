@@ -302,7 +302,11 @@ impl<'a> ScriptsArea<'a> {
 
     /// The commands there are for the caller, and what a check finds in `text` with them.
     async fn checked(&self, cx: &CallContext, language: &Arc<dyn Language>, text: &ScriptTextOwned) -> Result<(Table, Checked), Error> {
-        let commands = Commands { process: self.process.clone(), caller: connection(cx) };
+        let commands = Commands {
+            process: self.process.clone(),
+            caller: connection(cx),
+            project: None,
+        };
         let table = commands.script_api().table().await?;
         let checked = checked(self.process, language, text, table).await?;
         // the project may have closed while its script was checked
@@ -395,7 +399,7 @@ impl<'a> ScriptsArea<'a> {
         let now = self.process.clock.now();
         let joined = self.process.actors.join_script(connection, of, (name, trust), now);
         let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
-        let commands = Commands { process: self.process.clone(), caller: connection };
+        let commands = Commands { process: self.process.clone(), caller: connection, project: None };
         let held = ScriptConnection(commands);
         locked(&self.process.seats).take_as(connection, seat);
         let project = self.process.open_project(project.session).filter(|(open, _)| *open == project);

@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_commands/src/source_names.rs
 tests:
   - crates/ui/sw_record_ui/tests/it/setup.rs
-  - crates/domain/sw_commands/tests/it/sound_card.rs
+  - crates/tests/sw_commands_tests/tests/it/sound_card.rs
 related: [REC-1, REC-5, REC-9]
 ---
 

@@ -2,14 +2,69 @@
 
 use crate::model::Loaded;
 use egui::Ui;
-use sw_api::sw_session_api::{ExportFormatOwned, ExportKind, ExportOfferOwned, ExportWhatOwned};
+use sw_api::sw_session_api::{ExportFormatOwned, ExportKind, ExportOfferOwned};
 use ve_theme::Tip;
 use ve_theme::props::Segmented;
 
 /// Most formats shown side by side; more are a list that opens.
-const SEGMENTS_MAX: usize = 6;
+const SEGMENTS_MAX: usize = 8;
+/// What a window can export, in the order it lists them.
+pub(crate) const KINDS: [Kind; 7] = [
+    Kind::Picture,
+    Kind::Data(ExportKind::Series),
+    Kind::Data(ExportKind::Items),
+    Kind::Data(ExportKind::Frames),
+    Kind::Data(ExportKind::Levels),
+    Kind::Data(ExportKind::Spectrum),
+    Kind::Data(ExportKind::Spectrogram),
+];
+/// The kinds a track has its own data in, the one that says most of it first.
+const TRACK_KINDS: [ExportKind; 5] = [
+    ExportKind::Spectrogram,
+    ExportKind::Series,
+    ExportKind::Frames,
+    ExportKind::Levels,
+    ExportKind::Items,
+];
+/// What the app's own formats start with, before their names.
+const BUILT_IN: &str = "tech.vhrd.scopewright/";
 /// Why a kind without a single format is off.
 const NO_FORMAT: &str = "This version of the app writes no format for it";
+
+/// What is exported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// The view itself.
+    Picture,
+    /// Data of the track.
+    Data(ExportKind),
+}
+
+/// The kind a track is exported as at first: one of its own data, else its picture.
+pub(crate) fn of_track(offers: &[ExportOfferOwned]) -> Kind {
+    let can = |kind: &ExportKind| off(offers, Some(*kind)).is_none();
+    TRACK_KINDS.into_iter().find(can).map_or(Kind::Picture, Kind::Data)
+}
+
+/// The sort of track the last format is kept for, and the app's own format first offered for it. A sound is a sort of its
+/// own among the samples.
+pub(crate) const fn sort(kind: ExportKind, is_sound: bool) -> (&'static str, &'static str) {
+    match kind {
+        ExportKind::Series if is_sound => ("sound", "wav"),
+        ExportKind::Series => ("samples", "csv"),
+        ExportKind::Items => ("items", "csv"),
+        ExportKind::Frames => ("frames", "candump"),
+        ExportKind::Levels => ("levels", "vcd"),
+        ExportKind::Spectrum => ("spectrum", "csv"),
+        ExportKind::Spectrogram => ("spectrogram", "csv"),
+        ExportKind::Unknown(_) => ("unknown", "csv"),
+    }
+}
+
+/// The app's own format `name` as the commands call it.
+pub(crate) fn built_in(name: &str) -> String {
+    format!("{BUILT_IN}{name}")
+}
 
 /// A format as the window lists it: what it is, and why it cannot be chosen.
 pub(crate) type Listed<'f> = (&'f ExportFormatOwned, Option<&'f str>);
@@ -22,6 +77,7 @@ const fn words(kind: Option<ExportKind>) -> (&'static str, &'static str) {
         Some(ExportKind::Items) => ("Items", "The track's items, a row each, with a column per field"),
         Some(ExportKind::Frames) => ("Frames", "The frames of the bus as a log other CAN programs replay"),
         Some(ExportKind::Levels) => ("Levels", "The pin's level over time, for a waveform viewer"),
+        Some(ExportKind::Spectrogram) => ("Spectrogram", "How much of each frequency there is over time, as the lane was computed"),
         Some(ExportKind::Unknown(_)) | None => ("Unknown", "A newer app knows this kind"),
     }
 }
@@ -71,12 +127,15 @@ pub(crate) fn formats(loaded: &Loaded, kind: Option<ExportKind>) -> Vec<Listed<'
     listed
 }
 
-/// The kinds of `whats` side by side, `picked` the place of the one chosen; one without a format says why.
-pub(crate) fn kind_ui(ui: &mut Ui, (whats, offers): (&[ExportWhatOwned], &[ExportOfferOwned]), picked: &mut usize) {
+/// The kinds side by side, `picked` the one chosen; one that cannot be chosen says why: `off` knows.
+pub(crate) fn kind_ui(ui: &mut Ui, off: &dyn Fn(Kind) -> Option<String>, picked: &mut Kind) {
     let choice = Segmented::new(picked).id_salt("sw_export_ui.kind");
-    let choice = whats.iter().enumerate().fold(choice, |choice, (at, what)| {
-        let (label, about) = words(what.kind());
-        choice.item_if(at, label, about, off(offers, what.kind()))
+    let choice = KINDS.into_iter().fold(choice, |choice, kind| {
+        let (label, about) = match kind {
+            Kind::Picture => ("Picture", "The view as an image, for a report or a bug"),
+            Kind::Data(kind) => words(Some(kind)),
+        };
+        choice.item_if(kind, label, about, off(kind))
     });
     choice.show(ui);
 }
@@ -130,6 +189,25 @@ mod tests {
         assert_eq!(off(&offers, Some(ExportKind::Series)), None);
         assert_eq!(off(&offers, Some(ExportKind::Items)).as_deref(), Some("No items"));
         assert_eq!(off(&offers, Some(ExportKind::Frames)).as_deref(), Some(NO_FORMAT));
+    }
+
+    #[test]
+    fn a_track_starts_with_what_it_is() {
+        let can = |kind| offer(kind, "csv", None);
+        assert_eq!(
+            of_track(&[can(ExportKind::Items), can(ExportKind::Frames)]),
+            Kind::Data(ExportKind::Frames),
+            "a bus"
+        );
+        assert_eq!(of_track(&[can(ExportKind::Items)]), Kind::Data(ExportKind::Items));
+        assert_eq!(of_track(&[offer(ExportKind::Items, "csv", Some("None"))]), Kind::Picture, "nothing of it is data");
+    }
+
+    #[test]
+    fn a_sound_starts_as_a_sound_file_and_other_samples_as_a_table() {
+        assert_eq!(sort(ExportKind::Series, true), ("sound", "wav"));
+        assert_eq!(sort(ExportKind::Series, false), ("samples", "csv"));
+        assert_ne!(sort(ExportKind::Items, true).0, sort(ExportKind::Series, true).0);
     }
 
     #[test]

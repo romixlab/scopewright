@@ -5,6 +5,9 @@
 //! before a sample is read.
 
 mod grid;
+mod wave;
+
+pub(crate) use wave::waves;
 
 use crate::about::{self, text};
 use crate::{OpenError, Opened, Origin};

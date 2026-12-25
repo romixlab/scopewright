@@ -1,0 +1,110 @@
+//! What a view offers the export window.
+
+use egui::Vec2;
+use eventfull_export_picture::PictureFact;
+use sw_api::sw_session_api::{ExportKind, ExportWhatOwned};
+use sw_api_types::TimeRange;
+
+/// What a view offers to export.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExportRequest {
+    /// The tracks it is of, one of them exported at a time: an XY view has one or two. Never empty.
+    pub sources: Vec<ExportSource>,
+    /// The pictures it can draw of itself.
+    pub picture: PictureRequest,
+    /// What is chosen at first.
+    pub first: First,
+    /// The spans the view has.
+    pub spans: ViewSpans,
+    /// Why no data can be exported, only a picture: the view is of another project than the one in front.
+    pub no_data: Option<String>,
+}
+
+/// What a window has chosen at first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum First {
+    /// What the track is: samples, frames, levels, items.
+    Track,
+    /// This kind.
+    Kind(ExportKind),
+    /// The picture.
+    Picture,
+}
+
+/// A track to export.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExportSource {
+    /// The name on its lane.
+    pub name: String,
+    /// What can be exported of it, a kind each. The span and the channels are the window's choice.
+    pub whats: Vec<ExportWhatOwned>,
+    /// The names of its channels, in order; a choice where there are several.
+    pub channels: Vec<String>,
+    /// Whether its samples are a sound, which goes to sound formats first.
+    pub is_sound: bool,
+    /// The runs that draw its lane, in order of their starts.
+    pub runs: Vec<RunChoice>,
+}
+
+impl ExportSource {
+    /// From the start of its first run to the end of its last; `None` without one.
+    pub fn hull(&self) -> Option<TimeRange> {
+        let spans = self.runs.iter().map(|run| run.span);
+        spans.reduce(|all, span| TimeRange { start: all.start.min(span.start), end: all.end.max(span.end) })
+    }
+}
+
+/// A run on a track.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunChoice {
+    /// The name of the file it is from; `None` for a recording.
+    pub name: Option<String>,
+    /// What it covers.
+    pub span: TimeRange,
+}
+
+/// The spans a view has, each with why it cannot be taken now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewSpans {
+    /// The span selected.
+    pub selection: Result<TimeRange, String>,
+    /// What that is in this view.
+    pub about_selection: &'static str,
+    /// What the timeline shows.
+    pub visible: Result<TimeRange, String>,
+}
+
+/// The pictures a view can draw of itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureRequest {
+    /// Each with a name of its own; never empty.
+    pub views: Vec<PictureView>,
+}
+
+/// A picture a view can draw.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureView {
+    /// What it is called: "This lane".
+    pub label: &'static str,
+    /// What it shows.
+    pub about: &'static str,
+    /// The first name of the file.
+    pub title: String,
+    /// Where it is from: they stand below the view and in the file. The window adds the span.
+    pub facts: Vec<PictureFact>,
+    /// The size first offered, in points.
+    pub points: Vec2,
+    /// Whether it is drawn over the span chosen; else as the view stood, with why.
+    pub no_span: Option<&'static str>,
+    /// What all of it covers where that is more than the track exported, as of a picture of every lane; `None`: the track.
+    pub extent: Option<TimeRange>,
+}
+
+/// The picture the window asks a view to draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PictureOf {
+    /// The place of the picture among [PictureRequest::views].
+    pub view: usize,
+    /// The span; `None`: as the view stood.
+    pub span: Option<TimeRange>,
+}

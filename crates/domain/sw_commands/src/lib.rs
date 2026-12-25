@@ -202,6 +202,8 @@ pub struct Commands {
     /// The connection this handle calls on and shows the session of: the main window's, else a window's
     /// ([Commands::on]).
     caller: sw_actors::Connection,
+    /// The project its reads take, for a handle of one ([Self::of_project]); else the one its window shows.
+    project: Option<sw_actors::ProjectKey>,
 }
 
 impl Commands {
@@ -243,7 +245,7 @@ impl Commands {
         first.ensure_colour(&[]);
         let process = Process::new(common, record, first);
         memory::keep(&process.focused());
-        Self { process, caller: sw_actors::Connection::LOCAL }
+        Self { process, caller: sw_actors::Connection::LOCAL, project: None }
     }
 
     /// [Self::within] on files: each session's untitled project in RAM until it spills to a scratch folder of its own
@@ -383,6 +385,11 @@ impl Commands {
         let session = self.shown();
         let tapes = session.tapes();
         Some(tapes.run(run)?.1.file()?.to_owned())
+    }
+
+    /// Where run `run` of the shown session starts, one still written too; `None` for a run it does not list.
+    pub fn run_start(&self, run: RunId) -> Option<SessionTime> {
+        Some(self.shown().tapes().run(run)?.1.start())
     }
 
     /// What dates run `run` of the shown session: where it stands is when it happened; `None` for an undated run, or

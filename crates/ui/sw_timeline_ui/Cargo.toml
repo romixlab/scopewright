@@ -93,10 +93,13 @@ sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt", "io-util"] }
 wire_weaver = { workspace = true, features = ["std"] }
+# a pin's edges, exported as levels (GPIO-3)
+ww_gpio = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 ww_tape = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
+ww_version = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 
 [lints]

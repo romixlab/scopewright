@@ -15,7 +15,7 @@ code:
 tests:
   - crates/tests/sw_fake_agent/tests/it/strip.rs
   - crates/tests/sw_fake_agent/tests/it/ask.rs
-  - crates/domain/sw_commands/tests/it/agents.rs
+  - crates/tests/sw_commands_tests/tests/it/agents.rs
 ---
 
 - The strip is a row at the bottom edge of the tile, under the terminal, never over its text (AI-25). It takes at most

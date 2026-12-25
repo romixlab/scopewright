@@ -6,6 +6,10 @@
 //! project's, and the one a call gives, each before the one named earlier. A command carries a layer as a JSON object by
 //! group with the fields set: `{"eventfull.csv": {"separator": "Semicolon"}}`; empty text for none.
 
+mod preview;
+
+pub use preview::*;
+
 #[cfg(feature = "std")]
 use crate::FilePathOwned;
 use crate::{FilePath, JobId, SessionError, SpectrumWindow};
@@ -78,6 +82,8 @@ pub enum ExportKind {
     Frames,
     /// The levels of pins over time.
     Levels,
+    /// The levels of a spectrogram: at each step of time and each frequency.
+    Spectrogram,
 }
 
 /// The spectrum of a span of a series track, as the Spectrum view shows it.
@@ -134,6 +140,15 @@ pub struct LevelsExport<'i> {
     pub span: Option<TimeRange>,
 }
 
+/// The stored levels of a span of a spectrogram's track.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct SpectrogramExport {
+    /// The spectrogram's track, not the one it is computed from.
+    pub track: TrackRef,
+    /// The span written, the steps that start in it; `None`: all of the track.
+    pub span: Option<TimeRange>,
+}
+
 /// What is exported.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
 pub enum ExportWhat<'i> {
@@ -147,6 +162,8 @@ pub enum ExportWhat<'i> {
     Frames(FramesExport<'i>),
     /// The levels of some pins.
     Levels(LevelsExport<'i>),
+    /// The levels of a span of a spectrogram.
+    Spectrogram(SpectrogramExport),
 }
 
 #[cfg(feature = "std")]
@@ -159,6 +176,7 @@ impl ExportWhatOwned {
             Self::Items(_) => Some(ExportKind::Items),
             Self::Frames(_) => Some(ExportKind::Frames),
             Self::Levels(_) => Some(ExportKind::Levels),
+            Self::Spectrogram(_) => Some(ExportKind::Spectrogram),
             Self::Unknown(_) => None,
         }
     }
@@ -171,6 +189,7 @@ impl ExportWhatOwned {
             Self::Items(asked) => core::slice::from_ref(&asked.track),
             Self::Frames(asked) => &asked.tracks,
             Self::Levels(asked) => &asked.tracks,
+            Self::Spectrogram(asked) => core::slice::from_ref(&asked.track),
             Self::Unknown(_) => &[],
         }
     }
@@ -355,9 +374,17 @@ pub struct ExportFact<'i> {
 pub struct ExportPreview<'i> {
     /// Its title, a free name for its file too.
     pub title: MaxLen<&'i str, EXPORT_NAME_MAX>,
-    /// How many columns it has.
+    /// Which of the fields below show the file.
+    pub shown: ExportShown,
+    /// What the file will be, as its format says: length, rate, shape, type, size. Empty where that is not known before.
+    pub says_file: MaxLen<RefVec<'i, ExportFact<'i>>, EXPORT_FACTS_MAX>,
+    /// Its first lines as they will stand in it; empty for a file that is no text.
+    pub text: MaxLen<&'i str, EXPORT_PREVIEW_TEXT_MAX>,
+    /// The course of each channel over the span; empty for a file that is no sound.
+    pub waves: MaxLen<RefVec<'i, ExportWave<'i>>, EXPORT_CHANNELS_MAX>,
+    /// How many columns it has; 0 where it is not shown as a table.
     pub columns_total: Count<Entry, u32>,
-    /// How many rows it has; `None` where that is known only once it is written.
+    /// How many rows, samples, frames, changes or steps it has; `None` where that is known only once it is written.
     pub rows_total: Option<Count<Entry, u64>>,
     /// Its first columns.
     pub columns: MaxLen<RefVec<'i, ExportColumn<'i>>, EXPORT_PREVIEW_COLUMNS_MAX>,
@@ -448,9 +475,9 @@ pub trait ExportsApi {
     #[effect(edit)]
     fn set_project_settings(settings: MaxLen<&'i str, EXPORT_SETTINGS_MAX>) -> Result<(), SessionError>;
 
-    /// `what` as `start` would write it: its first rows, what it says of itself, and what `format` does not hold
+    /// `what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold
     /// exactly. With a format of a program that has the network it counts as outbound too: the program learns the names
-    /// of the columns, never the title or the facts.
+    /// of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.
     #[effect(read)]
     fn preview(
         what: ExportWhat<'i>,

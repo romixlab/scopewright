@@ -16,7 +16,7 @@ tests:
   - crates/product/scopewright/tests/it/lasso.rs
   - crates/ui/sw_areas_ui/tests/it/
   - crates/ui/sw_timeline_ui/tests/it/selected.rs
-  - crates/domain/sw_commands/tests/it/pictures.rs
+  - crates/tests/sw_commands_tests/tests/it/pictures.rs
 ---
 
 - An area is what the person drew around, with its picture and what lay under it as the button was released. It is kept

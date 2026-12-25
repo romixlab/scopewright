@@ -21,7 +21,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [PLAT-9 Layouts](features/plat/PLAT-9-layouts.md): Save and load the whole arrangement by name: windows with size and monitor, tabs, tiles, widget state.
 - ✅ [PLAT-10 Demo dongle](features/plat/PLAT-10-demo-session.md): *Try the demo* also connects a pretend Portwright until the demo closes, so every device panel can be tried without hardware.
 - 📋 [PLAT-11 Captures page](features/plat/PLAT-11-captures-page.md): Saved sessions and imported files, to open, compare and export.
-- 📋 [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets.
 - 🚧 [PLAT-15 Own log](features/plat/PLAT-15-own-log.md): The app logs to a logweaver project, `logs/scopewright` under its data folder.
 - ✅ [PLAT-16 Async spans](features/plat/PLAT-16-async-spans.md): Calls held for a person, device calls and MCP tool calls each run as a logweaver async span, and a cancelled call records as dropped.
 - 📋 [PLAT-17 Own log on the timeline](features/plat/PLAT-17-own-log-on-the.md): Scopewright opens its own log as a tape through `logweaver_decoder`. `later`
@@ -310,7 +309,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Files (`FILE`)
 
-- 📋 [FILE-1 Import](features/file/FILE-1-import.md): CSV for CAN and I2C captures. `later`
+- 📋 [FILE-1 Import](features/file/FILE-1-import.md): CSV files as captures of CAN and I2C, and as tables. `later`
 - ✅ [FILE-2 Sound files](features/file/FILE-2-sound-files.md): A WAV or FLAC file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
 - ✅ [FILE-3 Open any file](features/file/FILE-3-open-any-file.md): One command opens any file by its extension, from the Open button, File, Open (Ctrl+O), the palette or a drop on the window.
 - ✅ [FILE-4 Files onto a track](features/file/FILE-4-files-onto-a-track.md): A sound file goes onto an earlier file's track, so recordings of several experiments lie on one lane.
@@ -324,9 +323,24 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-12 File menu: Save as…, projects folder, Recent](features/file/FILE-12-file-menu-save-as.md): The File menu saves through the system's dialog, shows the projects folder, and lists recent saved and autosaved projects to open.
 - 🚧 [FILE-13 Dated and undated runs](features/file/FILE-13-dated-and-undated-runs.md): A run is dated, by its file or its device, or undated.
 - ✅ [FILE-14 Rename a project from its tab](features/file/FILE-14-rename-a-project-from.md): Double-click on a project tab (or F2) edits its name in place, Enter keeps, Esc drops; the timeline's title shows the project's name.
-- ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and window; the Spectrum is first.
+- ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 - ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
+
+## Data of a project (`DATA`)
+
+- 📋 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
+- 📋 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
+- 📋 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Text, tables and pictures open in the app; any other file shows its size and opens outside.
+- 📋 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
+- 📋 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
+- 🚧 [DATA-6 Import of tables](features/data/DATA-6-import-tables.md): A CSV file becomes a table. How to read it is guessed with reasons, shown, corrected and then done.
+- 📋 [DATA-7 Selection to table](features/data/DATA-7-selection-to-table.md): What is selected on the timeline becomes a table that names its run and span.
+- 📋 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
+- 📋 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
+- 📋 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
+- 📋 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
+- 📋 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo takes back work on data and can step over changes of settings, which it leaves as they are.
 
 ## Network (`NET`)
 
@@ -342,6 +356,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Dropped and superseded
 
+- ❌ [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets. Superseded by DATA-1.
 - ❌ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it. Superseded by REC-21.
 - ❌ [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale. Superseded by TL-330.
 - ❌ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The Record panel's level bars follow the signal at the screen's frame rate while the card records. Superseded by REC-2.

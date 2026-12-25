@@ -13,7 +13,7 @@ code:
 tests:
   - crates/domain/sw_devices/tests/it/kept.rs
   - crates/domain/sw_devices/tests/it/sound.rs
-  - crates/domain/sw_commands/tests/it/sound_card.rs
+  - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/product/scopewright/src/sound.rs
 related: [REC-4, REC-9, REC-14]
 ---

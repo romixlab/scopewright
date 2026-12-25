@@ -9,7 +9,7 @@ code:
   - crates/ui/sw_session_ui/src/open/reads.rs
   - crates/ui/sw_session_ui/src/open/native.rs
 tests:
-  - crates/domain/sw_commands/tests/it/onto.rs
+  - crates/tests/sw_commands_tests/tests/it/onto.rs
   - crates/product/scopewright/tests/it/onto.rs
 related: [FILE-4]
 ---
@@ -23,4 +23,4 @@ related: [FILE-4]
   `sw_timeline_ui/src/glide.rs`, `sw_session_ui/src/open/reads.rs`).
 - Done: the Audio dialog picks several files, all imported, up to `PICKED_MAX` (64): one answer places all of
   them, or Each file asks about one after the other (`sw_session_ui/src/open/native.rs`, `model.rs`).
-  Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.
+  Tests: `sw_commands_tests/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.

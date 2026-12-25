@@ -11,6 +11,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agents work in every open project: a call names its `project`, and the answer says which it was (AI-27).
 - The card of an agent's light lists the projects the agent worked in (AI-30).
 - A question about what all projects share, such as a device's name, is asked once per agent program (AI-3).
+- `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
+- `just web-publish` takes only a release signed with a release key (PLAT-6).
+- The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
+- `just web` writes `.br` and `.gz` files beside the app's files and names the locked `portwright_api` (PLAT-6).
 - Help, Report a bug: a window shows everything the report has; you open an issue or save a file (PLAT-80).
 - A drawn area starts a bug report with its picture; terminals stay blank until you switch them on (PLAT-80).
 - An agent opens a bug report filled in; its text is marked and only you can send it (PLAT-80).
@@ -29,6 +33,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The `guide` topic `tracks` tells agents how to make, fill, analyse and finish tracks (SCR-1, AI-1).
 - A script that waits for an approval says so in its state, naming the command (SCR-1).
 - A script check finds a call that no text has, such as `text.remove(0)` (SCR-1).
+- `sw_import_csv` guesses how a CSV file reads, previews it and reads it in columns; no window uses it yet (DATA-6).
 - `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
 - A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
 - `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).
@@ -37,6 +42,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
 - A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
+- One Export… window for lanes, the Spectrum and the XY view: picture, samples, items, frames, levels, spectrum, spectrogram (FILE-15).
+- Export a spectrogram's levels by time and frequency, as a table, JSON or a NumPy array (FILE-15).
+- The export preview shows what the file will be: its first lines, its waveform, its shape or the picture (FILE-15).
+- An export takes runs picked from a list, several in a row, or two times typed (FILE-15).
+- Any lane exports as a picture over any span, at any size, also outside what is on screen (TL-61).
+- `picture.take` draws any lane over a span, or an XY view at a time; the person's views stay (AI-33).
 - Export any numeric series to CSV, Excel or tab-separated text, exactly (FILE-16).
 - Export a series as WAV, FLAC or NumPy's NPY, with its rate, scale and names (FILE-16).
 - Export the items of any track as a table or JSON, a column per field (FILE-17).
@@ -92,6 +103,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `layouts.open_widget` answers the number of the new tile beside its widget (AI-28).
 - `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
+- An export starts with the format that suits the track, WAV for a sound, or the one last chosen (FILE-15).
+- Picture… is a kind of the Export… window, no longer a button of its own (TL-61).
 - Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
 - The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
 - An export replaces only the files named for it; the export window names every file it writes (FILE-15).

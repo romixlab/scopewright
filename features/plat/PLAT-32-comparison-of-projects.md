@@ -10,7 +10,7 @@ code:
   - crates/contracts/sw_session_api/src/compare.rs
   - crates/ui/sw_timeline_ui/src/compared.rs
 tests:
-  - crates/domain/sw_commands/tests/it/compare.rs
+  - crates/tests/sw_commands_tests/tests/it/compare.rs
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
 ---
@@ -27,4 +27,4 @@ layout and keeps a change of it with `session.set_layout`; its tab is named `<a>
 inside one project still merge (TRK-21). Code: `sw_commands/src/compare.rs`, `sw_session/src/compare.rs`,
 `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`, `sw_timeline_ui/src/compared.rs`. It
 opens on the span of the compared projects' recordings (`Tapes::attached_span`). Tests:
-`sw_commands/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`, `scopewright/tests/it/opens_on_span.rs`.
+`sw_commands_tests/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`, `scopewright/tests/it/opens_on_span.rs`.

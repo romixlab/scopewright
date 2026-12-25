@@ -114,6 +114,8 @@ sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# draws a lane or an XY view off screen for a picture (AI-33)
+sw_export_ui = { workspace = true }
 # the export programs the Settings window lists and asks about (FILE-15)
 eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_module_host = { workspace = true }
@@ -186,6 +188,8 @@ ve_widget = { workspace = true }
 im_promise = { workspace = true, features = ["test-support"] }
 # a save held until the test runs it, for the bottom bar's save readout
 sw_commands = { workspace = true, features = ["test-support"] }
+# a rasteriser the app reaches, for what it draws off screen (AI-33)
+eventfull_headless = { workspace = true }
 # a hub in memory, for the Devices page
 sw_devices = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }

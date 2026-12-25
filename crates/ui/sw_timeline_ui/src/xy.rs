@@ -9,6 +9,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod picture;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use picture::Path;
 
 use crate::kept;
 use crate::linked::{self, Follow};
@@ -136,10 +138,14 @@ pub struct XyWidget {
     /// Transient: where the commands leave what they want of its look.
     #[serde(skip)]
     link: Option<Arc<XyViewLink>>,
-    /// Transient: the picture window its menu opened (TL-61).
+    /// Transient: the session's commands, for its export windows.
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
-    pictures: crate::pictures::Pictures,
+    api: Option<sw_panels::Api>,
+    /// Transient: the export windows its menu opened (FILE-15).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    exports: crate::exporting::Windows,
 }
 
 /// A view of its pair.
@@ -345,7 +351,9 @@ impl Widget for XyWidget {
         self.follow.init(cx, &self.home);
         self.logic(cx);
         #[cfg(not(target_arch = "wasm32"))]
-        self.pictures.init(cx, &self.home);
+        {
+            self.api = sw_panels::api(cx, &self.home);
+        }
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -419,9 +427,12 @@ impl Widget for XyWidget {
             ve_theme::props::notice(ui, Tone::Warn, limit);
         }
         if let Some(shown) = &mut self.shown {
-            shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));
+            let look = self.look.get_or_insert_with(|| first_look(&self.follow, &commands));
+            shown.ui(ui, look);
             #[cfg(not(target_arch = "wasm32"))]
-            self.picture(ui.ctx(), (&commands, &captures));
+            picture::tell_look(ui.ctx(), bound.pair(), *look);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.export(ui.ctx(), (&commands, &captures), pair);
         }
         drawing.end(ui.ctx());
     }
@@ -433,7 +444,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it. A right-click offers a picture of the view.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it. A right-click offers its export: a picture of the view, or the data of the two series.".to_owned(),
             ..FrameSpec::default()
         }
     }

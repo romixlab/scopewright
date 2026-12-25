@@ -25,5 +25,5 @@ summary: A window shows every part of a bug report whole; the person alone sends
 - An issue saves the file in the data folder's `reports` and shows the folder, then opens GitHub's page.
 - A saved report opens by File, Open, a drop on the window or `scopewright FILE`.
 - Missing: the private send, which waits for its inbox.
-- Tests: `scopewright/tests/it/report.rs`, `sw_report/tests/it/`, `sw_commands/tests/it/reports.rs`,
+- Tests: `scopewright/tests/it/report.rs`, `sw_report/tests/it/`, `sw_commands_tests/tests/it/reports.rs`,
   `sw_mcp/tests/it/guide.rs`.

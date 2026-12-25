@@ -12,7 +12,7 @@ code:
   - crates/ui/sw_decode_ui/src/rate.rs
 tests:
   - crates/domain/sw_script_rhai/tests/it/decoders.rs
-  - crates/domain/sw_commands/tests/it/script_decoders.rs
+  - crates/tests/sw_commands_tests/tests/it/script_decoders.rs
 related: [DEC-1, DEC-4, SCR-1, SCR-4]
 ---
 

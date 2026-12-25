@@ -12,7 +12,7 @@ code:
 tests:
   - crates/domain/sw_demo_dongle/tests/it/main.rs
   - crates/domain/sw_devices/tests/it/demo.rs
-  - crates/domain/sw_commands/tests/it/demo.rs
+  - crates/tests/sw_commands_tests/tests/it/demo.rs
   - crates/product/scopewright/tests/it/devices.rs
 related: [PLAT-60]
 ---

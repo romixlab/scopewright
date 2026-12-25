@@ -15,4 +15,5 @@ A column of time and one per channel, with every sample as it was recorded.
 - Done: integers and scaled values stay exact; a scale that does not fit is written as 64-bit floats and named as a
   loss. A stretch not recorded is missing, never zero (`sw_export/src/series.rs`).
 - Done: runs of different rates in one span are refused with the reason.
+- Done: a sound starts as WAV, any other series as CSV; the preview of a sound file shows its waveform (FILE-15).
 - Done: WAV, FLAC and NPY from the same source (CORE-227 and CORE-229 of eventfull).

@@ -33,6 +33,7 @@ pub mod scripted;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
+mod spectrogram_made;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrum;
 pub mod views;
@@ -50,6 +51,7 @@ pub use kinds::{drop_of_runs, fill, leave};
 pub use links::computing_unshown;
 pub use offer::{ANALYSE, OPERATORS, Offer};
 pub use offers::Known;
+pub use spectrogram_made::computed as spectrogram_computed;
 pub use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
 pub use sw_producers::follow::follows;
 pub use why::{NoResult, without_result};

@@ -7,7 +7,8 @@ use crate::drawn::Drawn;
 use crate::names::lane_name;
 use egui::{Id, LayerId, Rect, vec2};
 use eventfull_timeline::active::TimelineId;
-use eventfull_timeline::widget::{UnderItem, UnderTrack, UnderValues};
+use eventfull_timeline::widget::{Timeline, UnderItem, UnderTrack, UnderValues};
+use eventfull_view::ViewState;
 use std::sync::Arc;
 use sw_across::{Across, WindowId};
 use sw_api_types::ww_si::{Count, Nanos};
@@ -17,7 +18,7 @@ use sw_api_types::{
     cut_list, cut_text,
 };
 use sw_capture::eventfull_store::describe;
-use sw_capture::{ClockKey, Tick};
+use sw_capture::{Captures, ClockKey, Tick};
 use sw_commands::Commands;
 use ve_picture::{Holds, Told};
 
@@ -129,7 +130,7 @@ pub(crate) fn answer(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
         here.map(|asked| (asked.key, asked.look.clone())).collect()
     });
     for (key, look) in looks {
-        let answer = is_seen(ui, &look).then(|| of(commands, drawn, &look)).flatten();
+        let answer = is_seen(ui, &look).then(|| of(commands, On::from(drawn), &look)).flatten();
         let id = drawn.timeline.id();
         across.with(|Looks(all)| {
             let Some(asked) = all.iter_mut().find(|asked| asked.key == key) else {
@@ -146,7 +147,7 @@ fn tell(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
     ve_picture::tell(ui, ui.max_rect(), Holds::Recorded, |region| {
         let inside = region.clone();
         let look = Look::new(WindowId::of(ui.ctx()), region.bounds()).inside(move |rect| inside.touches(rect));
-        of(commands, drawn, &look).map(|looked| looked.summed_up())
+        of(commands, On::from(drawn), &look).map(|looked| looked.summed_up())
     });
 }
 
@@ -164,8 +165,32 @@ fn is_seen(ui: &egui::Ui, look: &Look) -> bool {
     shares.iter().any(|x| shares.iter().any(|y| on_top(seen.min + seen.size() * vec2(*x, *y))))
 }
 
+/// A timeline as last drawn.
+#[derive(Clone, Copy)]
+pub(crate) struct On<'a> {
+    pub(crate) timeline: &'a Timeline,
+    pub(crate) captures: &'a Captures,
+    pub(crate) view: &'a ViewState,
+}
+
+impl<'a> From<&'a Drawn> for On<'a> {
+    fn from(drawn: &'a Drawn) -> Self {
+        Self {
+            timeline: &drawn.timeline,
+            captures: &drawn.captures,
+            view: &drawn.view,
+        }
+    }
+}
+
+/// What all of a timeline drawn off screen for the session of `commands` shows, rectangles in the picture's points.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn whole(ctx: &egui::Context, commands: &Commands, drawn: On<'_>) -> Option<Looked> {
+    of(commands, drawn, &Look::new(WindowId::of(ctx), Rect::EVERYTHING))
+}
+
 /// What `look` shows of `drawn`; `None` when it touches none of its lanes.
-fn of(commands: &Commands, drawn: &Drawn, look: &Look) -> Option<Looked> {
+fn of(commands: &Commands, drawn: On<'_>, look: &Look) -> Option<Looked> {
     let lanes = drawn.timeline.bodies_rect()?;
     let under = drawn
         .timeline
@@ -194,13 +219,13 @@ fn past(all: usize, max: usize) -> u32 {
 
 /// Tells what lies under a look as the API's types.
 struct Teller<'a> {
-    drawn: &'a Drawn,
+    drawn: On<'a>,
     look: &'a Look,
 }
 
 impl Teller<'_> {
     fn track(&self, under: &UnderTrack) -> Option<LookedTrack> {
-        let timeline = &self.drawn.timeline;
+        let timeline = self.drawn.timeline;
         let lane = [timeline.head_rect(under.lane), timeline.lane_rect(under.lane)]
             .into_iter()
             .flatten()
@@ -220,7 +245,7 @@ impl Teller<'_> {
             rect: lane.intersect(self.look.area),
             seen: TrackSeenOwned {
                 track: cut_list(runs.iter().map(|run| TrackRef { run: *run, track })),
-                name: cut_text(&lane_name(&self.drawn.captures, track)),
+                name: cut_text(&lane_name(self.drawn.captures, track)),
                 rect: PictureRect { x: 0, y: 0, width: 0, height: 0 },
                 scale: under.scale.map(|(low, high)| ValueRange { low, high }),
                 items: cut_list(items.iter().map(|item| self.item(item, clock, only.map(|run| TrackRef { run, track })))),

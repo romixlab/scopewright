@@ -14,7 +14,7 @@ use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
 /// All of the session's time. Half of the clock's range each way, so a shift between two clocks stays in it.
 const EVERYTHING: (Tick, Tick) = (Tick(i64::MIN / 2), Tick(i64::MAX / 2));
 /// The unit of a level.
-const DBFS: &str = "dBFS";
+pub(crate) const DBFS: &str = "dBFS";
 /// What the averaging is called in the file.
 const AVERAGING: &str = "mean power of frames that overlap by half (Welch)";
 
@@ -113,7 +113,7 @@ fn window_of(window: SpectrumWindow) -> WindowKind {
 }
 
 /// The name of `window` in the file.
-const fn window_name(window: SpectrumWindow) -> &'static str {
+pub(crate) const fn window_name(window: SpectrumWindow) -> &'static str {
     match window {
         SpectrumWindow::Rectangular => "Rectangular",
         SpectrumWindow::BlackmanHarris => "Blackman-Harris",

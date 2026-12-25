@@ -13,8 +13,8 @@ code:
 tests:
   - crates/product/scopewright/tests/it/closed_tiles.rs
   - crates/product/scopewright/tests/it/replaced.rs
-  - crates/domain/sw_commands/tests/it/tabs.rs
-  - crates/domain/sw_commands/tests/it/layouts.rs
+  - crates/tests/sw_commands_tests/tests/it/tabs.rs
+  - crates/tests/sw_commands_tests/tests/it/layouts.rs
 related: [PLAT-8, DEV-27]
 ---
 

@@ -25,14 +25,14 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/files.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_script_rhai/tests/it/ends.rs
-  - crates/domain/sw_commands/tests/it/script_ends.rs
-  - crates/domain/sw_commands/tests/it/made/mod.rs
-  - crates/domain/sw_commands/tests/it/made/lanes.rs
-  - crates/domain/sw_commands/tests/it/made/samples.rs
-  - crates/domain/sw_commands/tests/it/made/fields.rs
+  - crates/tests/sw_commands_tests/tests/it/script_ends.rs
+  - crates/tests/sw_commands_tests/tests/it/made/mod.rs
+  - crates/tests/sw_commands_tests/tests/it/made/lanes.rs
+  - crates/tests/sw_commands_tests/tests/it/made/samples.rs
+  - crates/tests/sw_commands_tests/tests/it/made/fields.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
-  - crates/domain/sw_commands/tests/it/save_span.rs
-  - crates/domain/sw_commands/tests/it/wait_item.rs
+  - crates/tests/sw_commands_tests/tests/it/save_span.rs
+  - crates/tests/sw_commands_tests/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
   - crates/ui/sw_script_ui/tests/it/keeps.rs
   - crates/ui/sw_script_ui/tests/it/manages.rs
@@ -55,7 +55,7 @@ to it as to an agent. Its actor is a tool.
 - What happens to the device when a script stops or fails is a setting. The default: the script's `on_end` runs, then
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
-- Scripts live in the project, with copies in a folder of the person's library.
+- Scripts live in the project, on its Data page (DATA-1), with copies kept on this PC (DATA-8).
 - On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
   its scripts.
 

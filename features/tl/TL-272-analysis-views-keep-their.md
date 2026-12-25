@@ -8,7 +8,7 @@ code:
   - crates/ui/sw_timeline_ui/src/linked.rs
 tests:
   - crates/product/scopewright/tests/it/analysis.rs
-  - crates/domain/sw_commands/tests/it/windows.rs
+  - crates/tests/sw_commands_tests/tests/it/windows.rs
 related: [PLAT-68]
 ---
 
@@ -19,4 +19,4 @@ another project came to the front, since it read the store of the project in fro
   (`sw_commands/src/window.rs` `Commands::holding`, `sw_timeline_ui/src/linked.rs` `Follow`). That session is
   the owner of the view's tile (PLAT-68).
 - Tests: `scopewright/tests/it/analysis.rs` (`a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front`),
-  `sw_commands/tests/it/windows.rs`.
+  `sw_commands_tests/tests/it/windows.rs`.

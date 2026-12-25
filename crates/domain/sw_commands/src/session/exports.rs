@@ -126,9 +126,15 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let (waits, by) = (Waits::new(), self.started_by(cx));
         let stopping = waits.stopping();
         let work = move || {
-            let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
+            sw_export::check(&captures, &what).map_err(not_opened)?;
             let blame = started(&mut format, by, stopping)?;
-            sw_export::preview(opened, &format).map_err(|error| not_written(&blame, error))
+            let asked = sw_export::Asked {
+                captures: &captures,
+                what: &what,
+                origin: &origin,
+                describers: &describers,
+            };
+            sw_export::preview(asked, &format).map_err(|error| not_written(&blame, error))
         };
         let shown = sw_session_host::host::blocking(&*session.tasks, TASK, work).await;
         drop(waits);

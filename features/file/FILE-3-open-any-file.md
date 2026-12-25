@@ -10,7 +10,7 @@ code:
   - crates/ui/sw_session_ui/src/open
   - crates/ui/sw_session_ui/src/open/native.rs
 tests:
-  - crates/domain/sw_commands/tests/it/files.rs
+  - crates/tests/sw_commands_tests/tests/it/files.rs
   - crates/domain/sw_sound/tests/it
   - crates/product/scopewright/tests/it/open.rs
 related: [AI-9, FILE-1, NET-1]
@@ -23,7 +23,7 @@ One command opens a file by its extension; the app opens a file from the Timelin
   `.flac`) as `session.tapes.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`.
   A sound starts at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now
   (`sw_commands/src/file.rs`, `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract
-  v24. Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
+  v24. Tests: `sw_commands_tests/tests/it/files.rs`, `sw_sound/tests/it`.
 - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
   lane area (`sw_timeline_ui/src/hints.rs`). A drop anywhere on the window opens at the time under the pointer on
   the lanes, by its extension, whatever entry a path comes from.

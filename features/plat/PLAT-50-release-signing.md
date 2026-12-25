@@ -13,6 +13,7 @@ It waits for the release workflow, verifies each package's attestation and `.sha
 packages, signs it with the owner's minisign key, publishes the draft and puts `CHANNEL.json` and its `.minisig` on the
 fixed `manifest` release the app reads. A `vX.Y.Z-beta.N` tag publishes a pre-release and moves only `beta.json`.
 
+- It then publishes the web build to its site (PLAT-6). A site that fails leaves the release good.
 - The keys: `deploy/release-keys/release.pub` and `backup.pub`, made with stock `minisign -G`; the secret keys stay
   in the owner's KeePassXC, encrypted. `ve-release sign` reads the attachment `scopewright.key` of the entry
   "Scopewright signing key" from the database at `SCOPEWRIGHT_RELEASE_KDBX` into memory, never into a file. It asks
