@@ -10,10 +10,15 @@ fn tried(name, write) {
     try { write.call(name); print(`${name}: written`); } catch { print(`${name}: refused`); }
 }
 session.tapes.open_sound("tone.wav", (), false);
-let track = capture.tracks(#{ tape: (), source: (), name: "Sound" }, (), 1).tracks[0].track;
+// a job reads the file
+let found = [];
+while found.is_empty() {
+    sleep(q("5 ms"));
+    found = capture.tracks(#{ tape: (), source: (), name: "Sound" }, (), 1).tracks;
+}
+let track = found[0].track;
 let what = #{ Spectrum: #{ track: track, span: (), fft: 256, window: "Hann", channels: [] } };
-let as_set = #{ separator: (), decimal: (), line_end: (), units: (), time: (), digits: (), provenance: () };
-let table = |name| session.exports.start(what, "csv", as_set, name, false);
+let table = |name| session.exports.start(what, "tech.vhrd.scopewright/csv", "", name, []);
 for name in ["notes.md", ".tone.csv", ".kept/tone.csv", "tone.csv"] { tried(name, table); }
 layouts.save("bench");
 let layout = |name| layouts.export("bench", name);
