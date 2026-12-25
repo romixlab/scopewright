@@ -72,7 +72,7 @@ pub enum Rights {
     Asks,
     /// A setting of the person says when it asks, and it does not ask now: where a rule of the built-in policy asks before
     /// it for persisting alone, it runs. A rule a person wrote holds, and so does a refusal and a question for any other
-    /// effect or for a file of instructions.
+    /// effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
     Settled,
     /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
     TakesAway,
@@ -238,8 +238,10 @@ impl Actors {
                 return refuse(Refusal::Stopped);
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
-            let decided = script.map_or_else(|| policy::decide(&state.rules, &actor, call.device, effects), |script| script.decided);
-            let decided = asked_first(settled(decided, call.rights), call.asks_each_time(), (actor.kind, effects));
+            // A script keeps the questions of the policy: the setting is about agents themselves.
+            let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
+            let decided = script.map_or_else(by_itself, |script| script.decided);
+            let decided = asked_first(decided, call.asks_each_time(), (actor.kind, effects));
             let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },

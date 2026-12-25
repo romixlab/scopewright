@@ -291,14 +291,22 @@ fn a_settled_call_over_a_file_of_instructions_asks() {
 }
 
 #[test]
-fn a_script_takes_data_out_as_whoever_started_it() {
+fn a_script_is_asked_about_data_as_before() {
     const SCRIPT: Connection = Connection(40);
-    for starter in [AGENT, Connection::LOCAL] {
+    for (starter, trust) in [
+        (AGENT, Trust::Asks),
+        (AGENT, Trust::Every),
+        (Connection::LOCAL, Trust::Asks),
+        (Connection::LOCAL, Trust::Every),
+    ] {
         let actors = bench();
-        actors.join_script(SCRIPT, starter, ("sweep", Trust::Asks), at(1)).expect("the script joins");
-        assert!(matches!(actors.rule(&settled(SCRIPT, Effects::PERSIST), at(2)), Ruling::Allow { .. }), "{starter:?}");
-        let asks = Call { rights: Rights::Asks, ..settled(SCRIPT, Effects::PERSIST) };
-        assert!(matches!(actors.rule(&asks, at(2)), Ruling::Held { .. }), "{starter:?}");
+        actors.join_script(SCRIPT, starter, ("sweep", trust), at(1)).expect("the script joins");
+        let runs = |rights| {
+            let call = Call { rights, ..settled(SCRIPT, Effects::PERSIST) };
+            matches!(actors.rule(&call, at(2)), Ruling::Allow { .. })
+        };
+        assert_eq!(runs(Rights::Settled), runs(Rights::Policy), "{starter:?}");
+        assert!(!runs(Rights::Asks), "{starter:?}");
     }
     let actors = bench();
     write_rule(&actors, Decision::Refuse);

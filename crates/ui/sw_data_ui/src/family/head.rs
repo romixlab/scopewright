@@ -3,7 +3,7 @@
 use super::reads::METHOD;
 use super::{FamilyView, Member, Mode};
 use egui::{Button, ComboBox, ScrollArea, Ui, WidgetInfo, WidgetType};
-use eventfull_dataset::{RowCount as _};
+use eventfull_dataset::RowCount;
 use ve_theme::props::{Checkbox, Segmented, notice};
 use ve_theme::{ActionButton, Tip, Tone};
 
