@@ -10,10 +10,12 @@ use crate::{State, harness_stepped};
 use egui::{Key, Modifiers, Pos2, Rect, ViewportId, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_view::Window;
 use sw_across::WindowId;
 use sw_api_types::{TargetOwned, TrackId};
 use sw_areas_ui::menu::Choice;
 use sw_areas_ui::tools::{self, WindowTool};
+use sw_capture::{Tick, TickSpan};
 use sw_timeline_ui::{HostOffer, TimelinePanel, drawing_taken, offer_drawing, offer_on_selections, take_agent_wanted, take_area_wanted};
 use ve_picture::{Outline, Tool};
 
@@ -64,6 +66,17 @@ fn has_menu(h: &Harness<'static, State>) -> bool {
 /// Whether the entry `label` of the open menu can be used.
 fn is_on(h: &Harness<'static, State>, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// Shows a time long after the data, as a live view does that leaves the selection behind.
+fn move_away(h: &mut Harness<'static, State>, commands: &TestSession) {
+    let clock = commands.captures().clock().clone();
+    let span = TickSpan::new(Tick(100_000_000_000), Tick(101_000_000_000)).expect("in order");
+    let window = Window::of_ticks(&clock, span).expect("a second");
+    let context = sw_timeline_ui::view_context(&h.ctx, clock.key());
+    context.update(|shared| shared.window = Some(window)).expect("moved");
+    h.run_steps(3);
+    assert_eq!(h.state().panel.window(), Some(window), "the lanes moved");
 }
 
 /// An app that can do all of it.
@@ -142,6 +155,20 @@ fn the_menu_beside_a_drawing_hands_it_to_the_agent() {
     assert!(offered(&mut h, &outline, true));
     gives(&mut h, &bench, "Send to Claude");
     assert!(bench.prompt.lines()[0].contains("A1"), "{:?}", bench.prompt.lines());
+    assert!(!has_menu(&h), "the choice closed it");
+}
+
+#[test]
+fn the_menu_stays_where_it_opened_when_the_lanes_move_the_selection_away() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    let outline = rectangle(&h, bench.track(0), ((0.3, 0.2), (0.5, 0.8)));
+    assert!(offered(&mut h, &outline, true));
+    let before = h.get_by_label("Comment").rect();
+
+    move_away(&mut h, &bench.commands);
+    assert_eq!(h.get_by_label("Comment").rect(), before, "not under another entry than the one aimed at");
+    gives(&mut h, &bench, "Send to Claude");
     assert!(!has_menu(&h), "the choice closed it");
 }
 

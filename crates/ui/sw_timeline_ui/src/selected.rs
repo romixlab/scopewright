@@ -168,8 +168,16 @@ pub(crate) struct Own {
     /// A drawing taken, whose selection shows from the next frame on, and whether it opens the menu.
     taken: Option<(Outline, bool)>,
     path: Option<Path>,
-    /// The selection the menu beside it is open for, and what it is in one line.
-    menu: Option<(Selection, String)>,
+    menu: Option<OpenMenu>,
+}
+
+/// The menu open beside a selection. It stays where it opened: lanes that move under it take it neither along nor away.
+struct OpenMenu {
+    of: Selection,
+    /// What the selection is, in one line.
+    head: String,
+    /// Where the selection was on the screen.
+    beside: Rect,
 }
 
 /// The line a selection was drawn with, right while the selection and the time and lanes on the screen stay.
@@ -207,16 +215,15 @@ pub(crate) fn prepare(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
 pub(crate) fn follow(ui: &Ui, commands: &Commands, drawn: &mut Drawn, picked: Option<String>) -> Option<String> {
     let ctx = ui.ctx();
     if let Some((outline, opens_menu)) = drawn.own.taken.take() {
-        let selection = drawn.view.selection().clone();
-        if opens_menu {
-            open_menu((ctx, commands), drawn);
-        }
         drawn.own.path = Some(Path {
             outline,
-            selection,
+            selection: drawn.view.selection().clone(),
             window: drawn.view.window(),
             lanes: drawn.timeline.bodies_rect(),
         });
+        if opens_menu {
+            open_menu((ctx, commands), drawn);
+        }
     }
     if has_drawn(ui, drawn) && tools::is_fresh(ctx) {
         tools::used(ctx);
@@ -233,10 +240,15 @@ pub(crate) fn follow(ui: &Ui, commands: &Commands, drawn: &mut Drawn, picked: Op
 
 /// Opens the menu beside the selection of `drawn`, from the next frame on.
 fn open_menu((ctx, commands): (&egui::Context, &Commands), drawn: &mut Drawn) {
+    let Some(outline) = outline_of(ctx, drawn) else { return };
     // said once: it counts the items
     let what = selected(drawn).and_then(|(tracks, span)| handed(commands, (&tracks, Some(span))));
     let head = what.map_or_else(|_| HEAD.to_owned(), |what| what.what);
-    drawn.own.menu = Some((drawn.view.selection().clone(), head));
+    drawn.own.menu = Some(OpenMenu {
+        of: drawn.view.selection().clone(),
+        head,
+        beside: outline.bounds(),
+    });
     ctx.request_repaint();
 }
 
@@ -326,10 +338,10 @@ fn shape_on(ui: &Ui, timeline: &Timeline, outline: &Outline) -> Option<Shape> {
 /// Shows the menu beside the selection while it is open; what was chosen in it.
 fn beside(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn) -> Option<Choice> {
     let selection = drawn.view.selection();
-    let open = drawn.own.menu.take().filter(|(of, _)| of == selection)?;
-    let outline = outline_of(ctx, drawn)?;
+    let open = drawn.own.menu.take().filter(|open| open.of == *selection)?;
+    let is_shown = outline_of(ctx, drawn).is_some();
     let host = Across::of(ctx).with(|board: &mut Board| board.host.clone());
-    match menu::beside(ctx, outline.bounds(), &open.1, &offer(commands, selection, (&host, true))) {
+    match menu::beside(ctx, open.beside, &open.head, &offer(commands, selection, (&host, is_shown))) {
         None => {
             drawn.own.menu = Some(open);
             None
