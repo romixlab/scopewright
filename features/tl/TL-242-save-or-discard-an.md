@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_jobs/src/analysis/keep.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
-  - crates/domain/sw_commands/tests/it/derived.rs
+  - crates/tests/sw_commands_tests/tests/it/derived.rs
 related: [TL-230, AI-1]
 ---
 
@@ -19,4 +19,4 @@ Each goes through a session command, as every act does (AI-1).
   run goes. Save keeps it with `session.analyses.keep`, which saves its data into the project whatever its setting
   says; in an untitled session in RAM it is marked and its first Save As saves it (`sw_timeline_ui/src/analyse.rs`,
   `Analyses::unsaved`; `sw_jobs/src/analysis/keep.rs`, `keep_one`). Tests: `sw_timeline_ui/tests/it/spectrogram.rs`,
-  `sw_commands/tests/it/derived.rs`.
+  `sw_commands_tests/tests/it/derived.rs`.

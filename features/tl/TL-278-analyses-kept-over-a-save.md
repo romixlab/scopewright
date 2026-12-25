@@ -11,7 +11,7 @@ code:
   - crates/domain/sw_commands/src/state.rs
   - crates/ui/sw_timeline_ui/src/analyse.rs
 tests:
-  - crates/domain/sw_commands/tests/it/leaving.rs
+  - crates/tests/sw_commands_tests/tests/it/leaving.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
 related: [TL-230]
 ---
@@ -27,4 +27,4 @@ spectrogram was not drawn, and a new one was refused.
 - Done: a session that leaves a store asks its analysis jobs to stop and closes it (`sw_commands/src/state.rs`,
   `leave`; `sw_jobs/src/analysis/leave.rs`). A result still computed then is computed again from its recipe.
 - Done: a menu choice that starts nothing says so in the panel's status (`sw_timeline_ui/src/analyse.rs`).
-- Tests: `sw_commands/tests/it/leaving.rs`, `sw_timeline_ui/tests/it/spectrogram.rs`.
+- Tests: `sw_commands_tests/tests/it/leaving.rs`, `sw_timeline_ui/tests/it/spectrogram.rs`.

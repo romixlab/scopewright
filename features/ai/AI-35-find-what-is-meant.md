@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/found.rs
   - crates/domain/sw_commands/src/links/led.rs
 tests:
-  - crates/domain/sw_commands/tests/it/finding.rs
+  - crates/tests/sw_commands_tests/tests/it/finding.rs
 ---
 
 - `capture.find` takes `Selected`, `{"Link":12}` for `sw:12`, or `{"Named":"pw0 current"}`.

@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_commands/src/sound_take.rs
   - crates/ui/sw_record_ui/src/tracks.rs
 tests:
-  - crates/domain/sw_commands/tests/it/sound_card.rs
+  - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/ui/sw_record_ui/tests/it/setup.rs
 ---
 

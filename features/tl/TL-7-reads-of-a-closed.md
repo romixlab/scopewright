@@ -12,8 +12,8 @@ code:
   - crates/domain/sw_reader/src/steps.rs
   - crates/domain/sw_reader/src/numbers.rs
 tests:
-  - crates/domain/sw_commands/tests/it/closed.rs
-  - crates/domain/sw_commands/tests/it/lane_list.rs
+  - crates/tests/sw_commands_tests/tests/it/closed.rs
+  - crates/tests/sw_commands_tests/tests/it/lane_list.rs
   - crates/domain/sw_reader/src/read.rs
 ---
 

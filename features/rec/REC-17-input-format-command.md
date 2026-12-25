@@ -7,7 +7,7 @@ code:
   - crates/contracts/sw_session_api/src/inputs.rs
   - crates/domain/sw_commands/src/session/readings.rs
 tests:
-  - crates/domain/sw_commands/tests/it/readings.rs
+  - crates/tests/sw_commands_tests/tests/it/readings.rs
 related: [REC-14, REC-16, AI-1]
 ---
 

@@ -7,9 +7,9 @@ code:
   - crates/domain/sw_jobs/src/heat_map.rs
   - crates/domain/sw_demo/src/scene/can.rs
 tests:
-  - crates/domain/sw_commands/tests/it/heat_map.rs
+  - crates/tests/sw_commands_tests/tests/it/heat_map.rs
 ---
 
 - Done: eventfull's histogram settings keep `low_end_on_top` with the run (its AX-34), read back into the wire
   settings (`sw_jobs/src/heat_map.rs`); the demo's heat map sets it in its settings (`sw_demo/src/scene/can.rs`).
-- Tests: `sw_commands/tests/it/heat_map.rs` (`a_saved_project_opens_with_its_heat_maps_drawn_as_made`).
+- Tests: `sw_commands_tests/tests/it/heat_map.rs` (`a_saved_project_opens_with_its_heat_maps_drawn_as_made`).

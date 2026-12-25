@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_commands/src/session/readings.rs
   - crates/domain/sw_commands/src/sources/closed.rs
 tests:
-  - crates/domain/sw_commands/tests/it/readings.rs
+  - crates/tests/sw_commands_tests/tests/it/readings.rs
 related: [REC-13, REC-15, AI-1]
 ---
 

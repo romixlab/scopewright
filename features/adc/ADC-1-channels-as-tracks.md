@@ -14,7 +14,7 @@ code:
 tests:
   - crates/domain/sw_adc/tests/it/converter.rs
   - crates/domain/sw_adc/tests/it/edges.rs
-  - crates/domain/sw_commands/tests/it/adc.rs
+  - crates/tests/sw_commands_tests/tests/it/adc.rs
 ---
 
 - Done: each channel of a converter at the root of a device's API is a source, `adc.vdda`, listed beside the device's

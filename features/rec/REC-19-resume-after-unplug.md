@@ -10,8 +10,8 @@ code:
   - crates/domain/sw_commands/src/hub/held.rs
   - crates/ui/sw_record_ui/src/offer.rs
 tests:
-  - crates/domain/sw_commands/tests/it/resume.rs
-  - crates/domain/sw_commands/tests/it/readings.rs
+  - crates/tests/sw_commands_tests/tests/it/resume.rs
+  - crates/tests/sw_commands_tests/tests/it/readings.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-6, TL-4, DEV-19]
 ---

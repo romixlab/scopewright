@@ -13,7 +13,7 @@ code:
   - crates/ui/sw_timeline_ui/src/spans.rs
   - crates/ui/sw_timeline_ui/src/facts.rs
 tests:
-  - crates/domain/sw_commands/tests/it/span.rs
+  - crates/tests/sw_commands_tests/tests/it/span.rs
   - crates/ui/sw_timeline_ui/tests/it/respan.rs
 ---
 

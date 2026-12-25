@@ -9,8 +9,8 @@ code:
   - crates/domain/sw_commands/src/recovery.rs
   - crates/foundation/sw_paths/src/migrate.rs
 tests:
-  - crates/domain/sw_commands/tests/it/joining.rs
-  - crates/domain/sw_commands/tests/it/big.rs
+  - crates/tests/sw_commands_tests/tests/it/joining.rs
+  - crates/tests/sw_commands_tests/tests/it/big.rs
 related: [PLAT-46]
 ---
 
@@ -21,6 +21,6 @@ trash. A save as joins it first. A join that fails leaves the folder as it was.
 
 - Code: `sw_capture/src/project_file.rs`, `sw_commands/src/joining.rs`, `saving.rs`, `recovery.rs`,
   `sw_paths` (`Trash`, `migrate.rs`).
-- Tests: `sw_commands/tests/it/joining.rs` (a folder of two pieces saved and saved as; a real folder project named
+- Tests: `sw_commands_tests/tests/it/joining.rs` (a folder of two pieces saved and saved as; a real folder project named
   by `SCOPEWRIGHT_FOLDER_PROJECT`, ignored without it), `tests/it/big.rs` (a 700 MB sound import saved as one file,
   ignored as heavy), `sw_paths/src/migrate.rs`, `sw_capture/src/project_file.rs`.

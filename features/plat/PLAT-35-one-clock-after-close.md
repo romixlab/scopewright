@@ -6,10 +6,10 @@ summary: A session closed after a save went on untitled on the saved project's c
 code:
   - crates/domain/sw_commands/src/project.rs
 tests:
-  - crates/domain/sw_commands/tests/it/compare.rs
+  - crates/tests/sw_commands_tests/tests/it/compare.rs
 ---
 
 The comparison refused them (`CompareError::SharedClock`).
 
 - Done: the new untitled project gets a clock of its own, mixed from the session's record and how many stores it
-  has held (`sw_commands/src/project.rs`, `fresh`). Tests: `sw_commands/tests/it/compare.rs`.
+  has held (`sw_commands/src/project.rs`, `fresh`). Tests: `sw_commands_tests/tests/it/compare.rs`.

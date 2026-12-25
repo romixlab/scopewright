@@ -15,7 +15,7 @@ code:
   - crates/ui/sw_panels/src/role.rs
   - crates/ui/sw_panels/src/view.rs
 tests:
-  - crates/domain/sw_commands/tests/it/tree/following.rs
+  - crates/tests/sw_commands_tests/tests/it/tree/following.rs
   - crates/tests/sw_panel_testkit/src/bench.rs
 related: [PWR-2]
 ---

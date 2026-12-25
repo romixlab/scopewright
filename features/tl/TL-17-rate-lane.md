@@ -7,8 +7,8 @@ code:
   - crates/domain/sw_jobs/src/rate.rs
   - crates/ui/sw_timeline_ui/src/rate.rs
 tests:
-  - crates/domain/sw_commands/tests/it/made/fields.rs
-  - crates/domain/sw_commands/tests/it/rate.rs
+  - crates/tests/sw_commands_tests/tests/it/made/fields.rs
+  - crates/tests/sw_commands_tests/tests/it/rate.rs
   - crates/product/scopewright/tests/it/analysis.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
 related: [TL-16]
@@ -23,9 +23,9 @@ counted as far as it is sealed when the rate begins, as bursts are (TL-16).
   new run in place of the old. `session.analyses.list` lists them, also those of a saved project opened again, and
   `drop_rate` drops them (`sw_jobs/src/producer/rate.rs`, `sw_jobs/src/rate.rs`). A field of a quantity type, such
   as a burst's peak, reads by the API snapshots the app embeds (`Commands::set_snapshots`, eventfull's TL-228).
-  Tests: `sw_commands/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
+  Tests: `sw_commands_tests/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
 - Done: an events lane's menu offers Analyse ▸ Rate, also on a recording's lane; the rate lane's menu ticks the
   window and the step, says the filter, and removes it (`sw_timeline_ui/src/rate.rs`). Tests:
   `sw_timeline_ui/tests/it/rate.rs` on a bursts lane and a UART's `rx` lane.
 - Done: the filter's field takes the name `capture.items` shows, as well as its path; `capture.fields` lists
-  the fields a track has, and a refusal names them. Tests: `sw_commands/tests/it/made/fields.rs`.
+  the fields a track has, and a refusal names them. Tests: `sw_commands_tests/tests/it/made/fields.rs`.

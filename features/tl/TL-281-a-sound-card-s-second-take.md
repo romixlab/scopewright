@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_commands/src/sound_take.rs
   - crates/domain/sw_session/src/file.rs
 tests:
-  - crates/domain/sw_commands/tests/it/sound_card.rs
+  - crates/tests/sw_commands_tests/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
 related: [TL-273, TL-279]
 ---
@@ -18,5 +18,5 @@ alone. The first take's put showed the whole track, and the second's replaced it
 - Done: a take shows with an open put on its own clock from its first frame (`sw_commands/src/sound_take.rs`
   `Place::place`); Stop replaces it with one over the take's own span (`sw_session/src/file.rs` `add_recorded`). A
   take that fails takes the open put back.
-- Tests: `sw_commands/tests/it/sound_card.rs` (`a_cards_second_take_draws_live_and_leaves_the_first`),
+- Tests: `sw_commands_tests/tests/it/sound_card.rs` (`a_cards_second_take_draws_live_and_leaves_the_first`),
   `sw_timeline_ui/tests/it/sound_card.rs` (the snapshot `sound_card_second_take`).

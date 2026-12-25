@@ -15,7 +15,7 @@ code:
   - crates/ui/sw_export_ui/src/photo.rs
   - crates/product/scopewright/src/scene.rs
 tests:
-  - crates/domain/sw_commands/tests/it/pictures.rs
+  - crates/tests/sw_commands_tests/tests/it/pictures.rs
   - crates/faces/sw_mcp/tests/it/pictures.rs
   - crates/product/scopewright/tests/it/lasso.rs
   - crates/product/scopewright/tests/it/pictures_alone.rs

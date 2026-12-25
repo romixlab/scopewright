@@ -12,7 +12,7 @@ code:
   - crates/ui/sw_timeline_ui/src/onto.rs
   - crates/ui/sw_session_ui/src/open/placed.rs
 tests:
-  - crates/domain/sw_commands/tests/it/onto.rs
+  - crates/tests/sw_commands_tests/tests/it/onto.rs
   - crates/domain/sw_sound/tests/it
   - crates/product/scopewright/tests/it/onto.rs
 related: [FILE-10]
@@ -31,7 +31,7 @@ at a time, or at the time the file says it was made. A new track stays a choice.
   LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
   (`sw_sound/src/made.rs`, `sw_sound/src/bext.rs`).
 - Done: `session.tapes.remove_file_run(run)` takes a file's run back, so a placed file can be placed again. Contract
-  v33. Tests: `sw_commands/tests/it/onto.rs`, `sw_sound/tests/it`.
+  v33. Tests: `sw_commands_tests/tests/it/onto.rs`, `sw_sound/tests/it`.
 - Done: a file dragged over a sound lane shows its zones: the lane's body places it at the time under the pointer,
   which a line names; at the lane's end Append, At file time (the time read, with its source and "may be wrong"
   for a modified time) and New track, each with a tooltip (`sw_timeline_ui/src/onto.rs`).

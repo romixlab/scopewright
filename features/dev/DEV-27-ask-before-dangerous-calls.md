@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_commands/src/asking.rs
   - crates/ui/sw_tree_ui/src/question.rs
 tests:
-  - crates/domain/sw_commands/tests/it/asking.rs
+  - crates/tests/sw_commands_tests/tests/it/asking.rs
   - crates/ui/sw_tree_ui/tests/it/questions.rs
 related: [AI-3]
 ---
@@ -23,4 +23,4 @@ device or the view goes.
   read or a stream open never asks. Undeclared effects run for a person; agents are unchanged.
 - Other callers (the palette, shortcuts, other panels) still run these calls without asking (P2482#21dec-1253).
 - Code: `sw_actors/src/ruling.rs`, `policy.rs`; `sw_commands/src/asking.rs`; `sw_tree_ui/src/question.rs`.
-- Tests: `sw_commands/tests/it/asking.rs`, `sw_tree_ui/tests/it/questions.rs`.
+- Tests: `sw_commands_tests/tests/it/asking.rs`, `sw_tree_ui/tests/it/questions.rs`.

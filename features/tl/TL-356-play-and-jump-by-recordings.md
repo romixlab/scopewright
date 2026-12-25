@@ -12,7 +12,7 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/past_lane.rs
   - crates/ui/sw_timeline_ui/tests/it/transport.rs
-  - crates/domain/sw_commands/tests/it/view.rs
+  - crates/tests/sw_commands_tests/tests/it/view.rs
   - crates/product/scopewright/tests/it/timeline_bar.rs
 media:
   - crates/product/scopewright/tests/snapshots/record_panel.png

@@ -13,7 +13,7 @@ code:
   - crates/ui/sw_timeline_ui/src/lane_entries.rs
   - crates/ui/sw_timeline_ui/src/toasts.rs
 tests:
-  - crates/domain/sw_commands/tests/it/recompute.rs
+  - crates/tests/sw_commands_tests/tests/it/recompute.rs
   - crates/ui/sw_timeline_ui/tests/it/recompute.rs
 ---
 

@@ -9,8 +9,8 @@ code:
   - crates/domain/sw_commands/src/reading.rs
   - crates/domain/sw_session/src/file.rs
 tests:
-  - crates/domain/sw_commands/tests/it/onto.rs
-  - crates/domain/sw_commands/tests/it/lanes.rs
+  - crates/tests/sw_commands_tests/tests/it/onto.rs
+  - crates/tests/sw_commands_tests/tests/it/lanes.rs
   - crates/product/scopewright/tests/it/onto.rs
 ---
 
@@ -26,6 +26,6 @@ to 64-bit floats. No sample loses a bit.
 - Done: `onto_tracks` says per track how the file widens it (`Widening`), and the import dialog shows it under the
   track before the import starts: "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)"
   (`sw_session_ui/src/open/import.rs`). The spill ask counts the copies.
-- Tests: `sw_commands/tests/it/onto.rs` (32-bit onto 16-bit, float onto 32-bit, a ranged earlier run, a narrower
-  file), `sw_commands/tests/it/lanes.rs` (a spectrogram part per file), `scopewright/tests/it/onto.rs` (the dialog,
+- Tests: `sw_commands_tests/tests/it/onto.rs` (32-bit onto 16-bit, float onto 32-bit, a ranged earlier run, a narrower
+  file), `sw_commands_tests/tests/it/lanes.rs` (a spectrogram part per file), `scopewright/tests/it/onto.rs` (the dialog,
   snapshot `import_dialog_widens`).
