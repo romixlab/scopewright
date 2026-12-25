@@ -25,7 +25,6 @@ use eframe::egui;
 use egui::TextureHandle;
 use ve_app::{Shell, ShellOptions};
 use ve_basics::{BuildInfo, StartupGuard};
-use ve_dash::Message;
 use ve_native::{WindowApp, WindowCx, WindowFrame};
 use ve_theme::Tone;
 use ve_theme::panel::Shown;
@@ -469,7 +468,7 @@ impl WindowApp for App {
         let (_, asked) = self.main.frame(ui, &self.values, waits);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
-            self.main.shell.messages().push(Message::new(Tone::Good, news));
+            self.main.shell.messages().push(ve_dash::Message::new(Tone::Good, news));
         }
         self.follow_settings();
         self.follow_asked(asked);
