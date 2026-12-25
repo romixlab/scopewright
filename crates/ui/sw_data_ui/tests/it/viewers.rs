@@ -465,6 +465,21 @@ fn the_end_of_a_note_stays_in_view_when_a_picture_near_it_comes_in() {
     assert!(words.bottom() <= 600.0, "the end is still in view: {words:?}");
 }
 
+#[test]
+fn a_picture_is_as_large_far_down_in_a_note_as_at_its_top() {
+    let lines: String = (0..200).map(|number| format!("paragraph {number}.\n\n")).collect();
+    let size_in = |note: String, key: Key| {
+        let picture = Fake::of(jpeg(300, 200)).open("plot.jpg", "image/jpeg").0;
+        let mut h = open(Fake::of(note).beside("plot.jpg", picture).open("file", "text/markdown").0);
+        press(&mut h, "Note file", key);
+        h.get_by_label("the plot").rect().size()
+    };
+    let at_top = size_in(format!("![the plot](plot.jpg)\n\n{lines}"), Key::Home);
+    let far_down = size_in(format!("{lines}![the plot](plot.jpg)\n"), Key::End);
+    assert!(at_top.y > 100.0, "{at_top:?}");
+    assert!((at_top - far_down).length() < 1.0, "{at_top:?} at the top, {far_down:?} far down");
+}
+
 /// Each frame lays out what is in view and a few blocks more, never all of a long note.
 #[test]
 fn no_frame_lays_out_a_whole_note() {

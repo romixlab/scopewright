@@ -4,7 +4,7 @@ use super::head::{Sides, is_turned, sides_of};
 use super::words::{failed, read_part, sized, words};
 use crate::open::OpenFile;
 use crate::reading::{Reader, Reading};
-use egui::{ColorImage, Image, TextureHandle, TextureOptions, Ui, Vec2};
+use egui::{ColorImage, Image, TextureHandle, TextureOptions, Ui, Vec2, vec2};
 use eventfull_image::decode_picture;
 use eventfull_picture::{PICTURE_SIDE_MAX, Picture, PixelFormat};
 use std::sync::Arc;
@@ -103,10 +103,13 @@ impl PictureView {
                 });
             }
             State::Shown { texture, is_turned } => {
+                // What `ui` has left says nothing here: far down in a note it is no height at all.
+                let top = ui.cursor().top();
                 if *is_turned {
                     hint(ui, "The camera noted that this picture is to be turned. It is shown as its pixels lie.");
                 }
-                draw(ui, (texture, &self.name), room.min(ui.available_size()));
+                let taken = ui.cursor().top() - top;
+                draw(ui, (texture, &self.name), vec2(room.x, (room.y - taken).max(0.0)));
             }
             State::Failed(why) => {
                 if failed(ui, why) {
