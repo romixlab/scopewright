@@ -16,10 +16,10 @@ use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _};
 use sw_api::sw_view_api::View as _;
-use sw_api_types::{ActorKind, Face, ItemRef, MarkerKind, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActorKind, Face, ItemRef, MarkerKind, SessionId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_commands::Commands;
 use sw_sound::TrackSound;
-use sw_timeline_ui::TimelinePanel;
+use sw_timeline_ui::{PICK_LABEL, PIN_LABEL, TimeAsk, TimelinePanel, ask_time, take_time_picked};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -225,4 +225,75 @@ fn markers_too_close_to_tell_apart_are_counted_and_part_on_a_click() {
     click(&mut h, &format!("{far} in the overview"));
     settle(&mut h);
     assert!(h.query_by_label(far).is_some(), "the window went there");
+}
+
+/// The time a comment being written on an area has shows as a pin; while the person picks, a click on a lane or the
+/// ruler is the time and selects nothing (TL-364).
+#[test]
+fn a_click_picks_the_time_of_a_comment_and_a_pin_shows_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let commands = on_files(dir.path());
+    let track = sound(&commands, dir.path());
+    let mut h = harness(commands.clone());
+    settle(&mut h);
+    let session = commands.focused();
+    let ask = |pin, is_picking| Some(TimeAsk { session, pin, is_picking });
+    let pins = |h: &Harness<'_, State>| h.query_all_by_label_contains(PIN_LABEL).count();
+    let selected = |h: &Harness<'_, State>| {
+        let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+        !context.get().1.selection.is_empty()
+    };
+    assert_eq!(pins(&h), 0, "no comment is written");
+
+    let lane = h.state().panel.lane_rect(track).expect("the sound's lane");
+    let at = lane.center();
+    let (from, to) = sw_timeline_ui::shown_span(&h.ctx).expect("a timeline drew");
+    let middle = i64::midpoint(from.raw(), to.raw());
+    ask_time(&h.ctx, ask(Some(SessionTime::new(Nanos::new(middle))), false));
+    h.run_steps(2);
+    assert_eq!(pins(&h), 1);
+    assert!(h.query_by_label_contains(PICK_LABEL).is_none(), "a click is the timeline's");
+
+    ask_time(&h.ctx, ask(None, true));
+    h.run_steps(2);
+    assert_eq!(pins(&h), 0, "it has no time");
+    // a drag is no click: it picks nothing and selects nothing
+    drag(&mut h, at, egui::pos2(lane.left() + lane.width() * 0.8, at.y));
+    assert_eq!(take_time_picked(&h.ctx), None);
+    assert!(!selected(&h));
+
+    drag(&mut h, at, at);
+    let (of, picked) = take_time_picked(&h.ctx).expect("the click picked a time");
+    assert_eq!(of, session);
+    // the lane's middle is the window's, to a point
+    let point = (to.raw() - from.raw()) / 100;
+    assert!((picked.raw() - middle).abs() < point, "{picked:?} is not near {middle}");
+    h.run_steps(2);
+    assert_eq!(pins(&h), 1, "the pin is at the time picked");
+    assert!(h.query_by_label_contains(PICK_LABEL).is_none(), "one click picks one time");
+
+    ask_time(&h.ctx, ask(None, true));
+    h.run_steps(2);
+    let ruler = h.get_by_label(&format!("{PICK_LABEL} on the ruler")).rect().center();
+    drag(&mut h, ruler, ruler);
+    assert!(take_time_picked(&h.ctx).is_some(), "the ruler takes it too");
+
+    ask_time(&h.ctx, None);
+    h.run_steps(2);
+    assert_eq!(pins(&h), 0, "the comment is written or gone");
+}
+
+/// A comment on another project shows nothing here and takes no click.
+#[test]
+fn the_time_of_a_comment_on_another_project_is_not_picked_here() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let commands = on_files(dir.path());
+    sound(&commands, dir.path());
+    let mut h = harness(commands.clone());
+    settle(&mut h);
+    let other = SessionId(commands.focused().0 + 1);
+    ask_time(&h.ctx, Some(TimeAsk { session: other, pin: Some(ns(1.0)), is_picking: true }));
+    h.run_steps(2);
+    assert!(h.query_by_label_contains(PIN_LABEL).is_none());
+    assert!(h.query_by_label_contains(PICK_LABEL).is_none());
 }

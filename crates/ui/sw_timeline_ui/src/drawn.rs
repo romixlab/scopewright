@@ -237,7 +237,10 @@ impl Drawn {
         ui.advance_cursor_after_rect(rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
-        self.marks.show(ui, &theme, &mut self.view, (ruler, self.layout.arrangement.orientation))?;
+        let orientation = self.layout.arrangement.orientation;
+        self.marks.show(ui, &theme, &mut self.view, (ruler, orientation))?;
+        let places = crate::marks::Places { lanes: lanes_area, ruler, orientation };
+        crate::marks::show_pin(ui, &theme, (&self.view, commands.focused()), &places)?;
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
