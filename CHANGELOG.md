@@ -23,12 +23,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
 - The card before a run and `script check` show the declared safe values (SCR-9).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
+- Set up of a sound card offers Shared: it records beside other programs, for voice notes, not for measurements (REC-23).
+- `session.inputs.set_mode` and `ask_rates` set how a card is recorded and ask for its rates (REC-23).
 - `sw_import_labspec` reads spectra from LabSpec's `.ngs` files as tables with conditions; no window uses it yet (DATA-13).
 
 ### Changed
 
-- The Record panel listens to a sound card only after Show level or while it records (REC-13).
-- `session.inputs.list` tells per input whether listening takes it from other programs: `listening_takes` (REC-16).
+- The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
+- Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
+- `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
 
 ### Fixed
 

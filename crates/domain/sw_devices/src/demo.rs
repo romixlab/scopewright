@@ -213,6 +213,10 @@ impl HubPort for DemoPort {
         self.shared.inner.sound(key)
     }
 
+    fn sound_endpoints(&self) -> Vec<eventfull_audio_in::EndpointOwned> {
+        self.shared.inner.sound_endpoints()
+    }
+
     fn demo_apart(&self) -> BoxFuture<'_, Result<Option<Arc<dyn DemoDevice>>, Error>> {
         Box::pin(async move { self.shared.maker.start().await.map(Some) })
     }

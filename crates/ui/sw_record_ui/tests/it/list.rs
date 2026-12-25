@@ -152,7 +152,7 @@ fn the_round_button_starts_and_stops_one_input() {
 
 /// The session whose only input is a card that Reaper uses; `is_held` when Reaper does not give it up.
 fn used_by_reaper(is_held: bool) -> Bench {
-    let mut endpoint = FakeEndpoint::umc202hd().used_by(4_711, "Reaper");
+    let mut endpoint = FakeEndpoint::umc202hd().exclusive_only().used_by(4_711, "Reaper");
     endpoint.held = is_held;
     let bench = Bench::with_card(endpoint);
     bench.commands.unmount(POWER);
@@ -187,8 +187,8 @@ fn record_takes_over_an_input_another_program_uses() {
 fn record_is_off_for_an_input_a_program_does_not_give_up() {
     let bench = used_by_reaper(true);
     let mut h = panel(&bench);
-    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
-    click(&mut h, "Show level");
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Preview").is_some());
+    click(&mut h, "Preview");
     until_heard(&bench, &mut h, "it is held", |h| h.query_by_label("held").is_some());
     h.run_steps(2);
     assert!(is_off(&h, RECORD), "the program was asked and did not give it up");
@@ -200,14 +200,14 @@ fn record_is_off_for_an_input_a_program_does_not_give_up() {
 
 #[test]
 fn a_ticked_input_that_cannot_start_says_why_while_another_records() {
-    let mut endpoint = FakeEndpoint::umc202hd().used_by(4_711, "Reaper");
+    let mut endpoint = FakeEndpoint::umc202hd().exclusive_only().used_by(4_711, "Reaper");
     endpoint.held = true;
     let bench = Bench::with_card(endpoint);
     let mut h = panel(&bench);
     let (current, card) = (name(&bench, &power()), name(&bench, &sound()));
     tick(&mut h, &card);
-    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
-    click(&mut h, "Show level");
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Preview").is_some());
+    click(&mut h, "Preview");
     until_heard(&bench, &mut h, "it is held", |h| h.query_by_label("held").is_some());
 
     click(&mut h, &format!("Record {current}"));
@@ -222,12 +222,12 @@ fn a_ticked_input_that_cannot_start_says_why_while_another_records() {
 /// A refusal is news to the person, whatever else goes on: its line stays until they put it away.
 #[test]
 fn a_command_that_failed_stays_told_until_it_is_put_away() {
-    let mut endpoint = FakeEndpoint::umc202hd().used_by(4_711, "Reaper");
+    let mut endpoint = FakeEndpoint::umc202hd().exclusive_only().used_by(4_711, "Reaper");
     endpoint.held = true;
     let bench = Bench::with_card(endpoint);
     let mut h = panel(&bench);
     let (current, card) = (name(&bench, &power()), name(&bench, &sound()));
-    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Preview").is_some());
 
     click(&mut h, &format!("Record {card}"));
     until_heard(&bench, &mut h, "the card's recording failed", |h| h.query_by_label_contains(" failed: ").is_some());
@@ -239,12 +239,12 @@ fn a_command_that_failed_stays_told_until_it_is_put_away() {
     assert!(h.query_by_label_contains(" failed: ").is_none(), "put away");
 }
 
-/// Record itself finds out that the program keeps the input, without Show level before.
+/// Record itself finds out that the program keeps the input, without Preview before.
 #[test]
 fn a_refused_recording_shows_the_input_as_held() {
     let bench = used_by_reaper(true);
     let mut h = panel(&bench);
-    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Preview").is_some());
     assert!(!is_off(&h, RECORD), "nobody asked the program yet");
 
     click(&mut h, RECORD);

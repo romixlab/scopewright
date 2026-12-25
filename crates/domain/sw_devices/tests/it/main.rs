@@ -5,6 +5,7 @@ mod demo;
 mod kept;
 mod listen;
 mod page;
+mod shared;
 mod sound;
 mod stream_readings;
 mod streams;

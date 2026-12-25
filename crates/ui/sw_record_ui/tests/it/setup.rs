@@ -8,7 +8,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{InputFormat, SourceTakesOwned, TakeLayoutOwned, TakeOnto, TakeSpread};
-use sw_record_testkit::{AT_48K, Bench, SOUND, source};
+use sw_record_testkit::{AT_48K, BUS, Bench, POWER, SOUND, source};
 use sw_record_ui::RecordPanel;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -202,6 +202,11 @@ fn a_click_that_ends_the_typing_sets_the_name_and_its_own_choice() {
     let bench = Bench::new();
     bench.set_card_format(AT_48K);
     let mut h = card_set_up(&bench);
+    // one input of these devices is read anew every second, which moves what is below it: the click then lands beside
+    for device in [POWER, BUS] {
+        h.get_by_label(device).click_accesskit();
+        h.run_steps(2);
+    }
     h.get_by_role_and_label(Role::RadioButton, NEW_TRACKS).scroll_to_me();
     h.run_steps(2);
 

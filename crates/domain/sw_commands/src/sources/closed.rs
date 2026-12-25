@@ -4,6 +4,7 @@
 use super::{away, samples, streaming_under};
 use crate::hub::HubArea;
 use crate::process::Process;
+use eventfull_audio_in::EndpointOwned;
 use futures_channel::oneshot;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -22,6 +23,8 @@ pub(crate) struct ClosedCard {
     pub(crate) role: String,
     /// The hub's key of it.
     pub(crate) key: String,
+    /// The endpoint as the system lists it; `None` for one it does not list any more.
+    pub(crate) endpoint: Option<EndpointOwned>,
 }
 
 /// The sound cards that have a role and are found, but not open, as the hub finds them now; none without a hub and
@@ -32,10 +35,14 @@ pub(crate) async fn closed_cards(process: &Arc<Process>, cx: &CallContext) -> Ve
     };
     let closed = devices.into_inner().into_iter().filter(|device| device.state == DeviceState::Present);
     let cards = closed.filter(|device| device.key.0.starts_with(SOUND_KEY_PREFIX));
+    let port = locked(&process.hub).clone();
+    let endpoints = port.map(|port| port.sound_endpoints()).unwrap_or_default();
     cards
         .filter_map(|device| {
-            let role = device.role?.0.into_inner();
-            Some(ClosedCard { role, key: device.key.0.into_inner() })
+            let (role, key) = (device.role?.0.into_inner(), device.key.0.into_inner());
+            let id = key.strip_prefix(SOUND_KEY_PREFIX)?;
+            let endpoint = endpoints.iter().find(|endpoint| endpoint.id == id).cloned();
+            Some(ClosedCard { role, key, endpoint })
         })
         .collect()
 }

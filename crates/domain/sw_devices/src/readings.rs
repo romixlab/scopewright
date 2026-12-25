@@ -8,7 +8,7 @@ mod stream;
 pub use self::stream::{ReadingClock, Sent, StreamItem, StreamReadings, StreamTap, Told};
 
 use core::fmt;
-use sw_api::sw_session_api::{InputFormat, InputInfoOwned, SourceReadingOwned};
+use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputMode, SourceReadingOwned};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use ww_si::Millis;
 
@@ -25,6 +25,16 @@ pub trait InputReadings: Send + Sync {
 
     /// Sets what its next recordings record at, one of the choices [Self::info] tells.
     fn set_format(&self, format: InputFormat) -> BoxFuture<'_, Result<(), ReadingsError>>;
+
+    /// Sets how its next recordings use it, where it offers that.
+    fn set_mode(&self, _mode: InputMode) -> BoxFuture<'_, Result<(), ReadingsError>> {
+        Box::pin(core::future::ready(Err(ReadingsError::NotOffered)))
+    }
+
+    /// Asks it for its rates and bits, where [Self::info] says that it tells them only then.
+    fn ask_rates(&self) -> BoxFuture<'_, Result<(), ReadingsError>> {
+        Box::pin(core::future::ready(Ok(())))
+    }
 }
 
 /// Why an input is not read or set.

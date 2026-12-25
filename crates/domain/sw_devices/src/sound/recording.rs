@@ -3,7 +3,7 @@
 
 use super::card::{Card, Next, not_set, write};
 use super::listen::away;
-use super::{BLOCK_ITEM, FORMAT_ITEM, SoundError, SoundOpened, endpoint};
+use super::{BLOCK_ITEM, FORMAT_ITEM, SoundError, SoundOpened};
 use eventfull_audio_in::{AudioInput, CaptureStream as _, Format, NoticeOwned, Period, RefusalOwned, SourceOwned};
 use sw_api::sw_session_api::InputState;
 
@@ -16,7 +16,7 @@ where
     /// then the default rate goes on to count.
     pub(super) fn record(&self) -> Result<SoundOpened, SoundError> {
         let next = self.next().map_err(SoundError::Refused)?;
-        if self.server.format().is_some() {
+        if self.is_shared() || self.server.format().is_some() {
             return self.open_at(&next);
         }
         let before = self.server.period();
@@ -43,12 +43,14 @@ where
         if !blocking.is_empty() {
             return Err(SoundError::Blocked(blocking));
         }
-        let input = server.input();
-        let endpoint = endpoint(&**input, server.id()).map_err(SoundError::Refused)?;
-        let state = input.state(server.id()).map_err(SoundError::Refused)?;
+        let endpoint = self.endpoint().map_err(SoundError::Refused)?;
+        let state = server.input().state(server.id()).map_err(SoundError::Refused)?;
         let stream = server.open().map_err(|refusal| kept(refusal, held))?;
         server.forget_told();
-        self.keep(next);
+        if !self.is_shared() {
+            // the system's format is no choice of the person
+            self.keep(next);
+        }
         let source = SourceOwned::new(stream.info().clone(), endpoint, state, String::new()).with_setup(server.setup());
         Ok(SoundOpened { stream: Box::new(stream), source })
     }

@@ -80,7 +80,7 @@ impl Bench {
     fn card(&self) -> Card {
         match block_on(sw_audio_in::read::card(self.api.clone(), ROLE.to_owned())).expect("reads") {
             Reach::Up(card) => *card,
-            Reach::Absent => panic!("the card is connected"),
+            other => panic!("the card is connected: {other:?}"),
         }
     }
 

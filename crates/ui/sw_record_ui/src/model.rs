@@ -10,7 +10,8 @@ use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange}
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{
-    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack,
+    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputMode, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned,
+    WhenBack,
 };
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
@@ -167,6 +168,10 @@ pub enum Ask {
     LayOut(SourceRefOwned, TakeLayoutOwned),
     /// Record this input at another rate and bits from the next recording on.
     SetFormat(SourceRefOwned, InputFormat),
+    /// Have the next recordings of this input use it so: alone or shared.
+    SetMode(SourceRefOwned, InputMode),
+    /// Ask this input for the rates and bits it takes.
+    AskRates(SourceRefOwned),
     /// What happens when the device of this input comes back.
     WhenBack(SourceRefOwned, WhenBack),
     /// Name the device of `role`; `None` removes the name.
@@ -201,6 +206,8 @@ impl Ask {
             Self::Stop(None) => "Stop every input".to_owned(),
             Self::LayOut(input, _) => format!("Lay out the tracks of {}", called(input.role.0.as_str())),
             Self::SetFormat(input, _) => format!("Set the rate and bits of {}", called(input.role.0.as_str())),
+            Self::SetMode(input, _) => format!("Set how {} is used", called(input.role.0.as_str())),
+            Self::AskRates(input) => format!("Ask {} for its rates", called(input.role.0.as_str())),
             Self::WhenBack(input, _) => format!("Set what happens when {} comes back", called(input.role.0.as_str())),
             Self::Name { role, .. } => format!("Name {}", called(role)),
             Self::UseAs { role, .. } => format!("Use the device as {}", called(role)),
@@ -321,6 +328,8 @@ async fn set(api: &Caller, ask: Ask) -> Result<(), String> {
     let set = match ask {
         Ask::LayOut(input, layout) => session.sources().lay_out(&cx, input, layout).await,
         Ask::SetFormat(input, format) => inputs.set_format(&cx, input, format).await,
+        Ask::SetMode(input, mode) => inputs.set_mode(&cx, input, mode).await,
+        Ask::AskRates(input) => inputs.ask_rates(&cx, input).await,
         Ask::WhenBack(input, then) => inputs.when_back(&cx, input, then).await,
         Ask::Record(_) | Ask::Stop(_) | Ask::Name { .. } | Ask::UseAs { .. } | Ask::Show(_) => {
             return Err("it sets nothing of an input".to_owned());

@@ -39,7 +39,7 @@ pub use port::{FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal,
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use sound::{
-    DefaultRate, SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SessionNow, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream,
+    DefaultRate, SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SessionNow, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream, sharing,
 };
 pub use streams::{
     Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, Feed, GAPS_MAX, Gap, LEVELS_MAX, PATH_MAX, PROPERTIES_MAX,

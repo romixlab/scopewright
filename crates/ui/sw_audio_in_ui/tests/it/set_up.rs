@@ -88,7 +88,7 @@ fn drawn(bench: &Bench, shows: Shows, with: impl FnOnce(SoundParts) -> SoundPart
 fn card(bench: &Bench) -> Card {
     match block_on(sw_audio_in::read::card(bench.api.clone(), SOUND.to_owned())).expect("reads") {
         Reach::Up(card) => *card,
-        Reach::Absent => panic!("the card is connected"),
+        other => panic!("the card is connected: {other:?}"),
     }
 }
 
@@ -245,7 +245,7 @@ fn a_gain_beside_a_knob_and_a_mute_each_have_a_line_that_helps() {
     click(&mut h, "Unmute");
     click(&mut h, "Set to 0 dB");
     until(&mut h, "both lines went", |h| {
-        h.query_by_label_contains("in the computer").is_none() && master(&bench) == 0.0
+        h.query_all_by_label_contains("in the computer").next().is_none() && master(&bench) == 0.0
     });
     assert_eq!(card(&bench).state.mute, Some(false), "the card is heard again");
 }

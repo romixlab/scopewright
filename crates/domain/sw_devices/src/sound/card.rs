@@ -2,9 +2,12 @@
 
 use super::format::{self, DefaultRate};
 use super::remembered::Remembered;
-use super::{BLOCK_ITEM, FORMAT_ITEM, SessionNow, SoundError, SoundInput, SoundOpened, listen};
+use super::set_ups::PerCard;
+use super::{BLOCK_ITEM, FORMAT_ITEM, MODE_ITEM, SessionNow, SoundError, SoundInput, SoundOpened, endpoint, listen};
 use crate::readings::InputReadings;
-use eventfull_audio_in::{AudioInput, AudioInputServer, Format, NoticeOwned, Period, ProbeOwned, RefusalOwned, SetupOwned, TakeOwned};
+use eventfull_audio_in::{
+    AudioInput, AudioInputServer, EndpointOwned, Format, Mode, NoticeOwned, Period, ProbeOwned, RefusalOwned, SetupOwned, TakeOwned,
+};
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
@@ -28,6 +31,9 @@ pub(super) struct Card<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     pub(super) server: Arc<AudioInputServer<I>>,
     pub(super) default_rate: DefaultRate,
     pub(super) remembered: Arc<Remembered>,
+    pub(super) modes: Arc<PerCard<Mode>>,
+    /// Whether the backend opens the card to probe it: then only a person's or an agent's ask probes it (REC-13).
+    pub(super) opens_to_probe: bool,
 }
 
 impl<I> Card<I>
@@ -35,10 +41,52 @@ where
     I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,
 {
-    /// What its next recording takes: the format chosen, else the one it was used at last (REC-22), else the first one
-    /// for the default rate (REC-14).
+    /// The endpoint as the system lists it now.
+    pub(super) fn endpoint(&self) -> Result<EndpointOwned, RefusalOwned> {
+        endpoint(&**self.server.input(), self.server.id())
+    }
+
+    /// Whether its recordings share it with other programs.
+    pub(super) fn is_shared(&self) -> bool {
+        self.server.mode() == Mode::Shared
+    }
+
+    /// Whether its rates and bits are known, or are asked without opening it alone.
+    pub(super) fn tells_rates(&self) -> bool {
+        let opens_alone = || self.endpoint().is_ok_and(|endpoint| endpoint.offers(Mode::Exclusive));
+        !self.opens_to_probe || self.server.probed().is_some() || !opens_alone()
+    }
+
+    /// [Self::next] as far as it is known without opening the card.
+    pub(super) fn known(&self) -> Option<Next> {
+        let is_known = self.is_shared() || self.server.format().is_some() || self.tells_rates();
+        is_known.then(|| self.next().ok()).flatten()
+    }
+
+    /// What its next recording records at, as an input tells it: what it was used at last while the card was not asked.
+    pub(super) fn told_format(&self) -> Option<InputFormat> {
+        let known = self.known().map(|next| format::told(&next.format, next.period));
+        known.or_else(|| self.remembered.last(self.server.id()))
+    }
+
+    /// Has the next recordings use the card in `mode`, which it offers.
+    pub(super) fn set_mode(&self, mode: Mode) -> Result<(), Error> {
+        write(&self.server, MODE_ITEM, &mode)?;
+        self.modes.keep(self.server.id(), mode);
+        Ok(())
+    }
+
+    /// What its next recording takes: the system's format where it shares the card, else the format chosen, else the one it was
+    /// used at last (REC-22), else the first one for the default rate (REC-14).
     pub(super) fn next(&self) -> Result<Next, RefusalOwned> {
         let period = self.server.period();
+        if self.is_shared() {
+            let endpoint = self.endpoint()?;
+            let shared = endpoint
+                .shared()
+                .ok_or_else(|| RefusalOwned::Unsupported { what: "the system does not share the sound card now".to_owned() })?;
+            return Ok(Next { format: shared.format, period, missed: None });
+        }
         if let Some(format) = self.server.format() {
             return Ok(Next { format, period, missed: None });
         }
@@ -100,11 +148,11 @@ where
     I::Stream: Send + 'static,
 {
     fn format(&self) -> Option<Format> {
-        self.next().ok().map(|next| next.format)
+        self.known().map(|next| next.format)
     }
 
     fn input_format(&self) -> Option<InputFormat> {
-        self.next().ok().map(|next| format::told(&next.format, next.period))
+        self.told_format()
     }
 
     fn setup(&self) -> SetupOwned {
@@ -136,7 +184,7 @@ where
     }
 
     fn missed(&self) -> Option<InputFormat> {
-        self.remembered.missed(self.server.id()).or_else(|| self.next().ok()?.missed)
+        self.remembered.missed(self.server.id()).or_else(|| self.known()?.missed)
     }
 
     fn readings(self: Arc<Self>, source: SourceRefOwned, now: SessionNow) -> Arc<dyn InputReadings> {

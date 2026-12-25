@@ -1,9 +1,9 @@
-//! How the person set each sound card up on the hardware, remembered over the port's life (REC-22): a card starts with
-//! what was kept of it, and every change a client writes is told.
+//! What the person set of each sound card, remembered over the port's life (REC-22): how it is set up on the hardware and
+//! whether its recordings share it (REC-23). A card starts with what was kept of it, and every change is told.
 
-use super::SETUP_ITEM;
+use super::{MODE_ITEM, SETUP_ITEM};
 use crate::lock::locked;
-use eventfull_audio_in::{AudioInput, AudioInputServer, SetupOwned};
+use eventfull_audio_in::{AudioInput, AudioInputServer, Mode, SetupOwned};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use wire_weaver::CallContext;
@@ -13,47 +13,48 @@ use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
 
-/// Hears an endpoint's id and its new set-up.
-type SetUpTold = Box<dyn Fn(&str, &SetupOwned) + Send + Sync>;
+/// Hears an endpoint's id and what was set of it.
+type SettingTold<T> = Box<dyn Fn(&str, &T) + Send + Sync>;
 
-/// The set-up of each card, by endpoint id.
-pub(super) struct SetUps {
-    cards: Mutex<BTreeMap<String, SetupOwned>>,
-    told: SetUpTold,
+/// One setting of each card, by endpoint id.
+pub(super) struct PerCard<T> {
+    cards: Mutex<BTreeMap<String, T>>,
+    told: SettingTold<T>,
 }
 
-impl Default for SetUps {
+impl<T: Clone + Default + PartialEq> Default for PerCard<T> {
     /// Nothing remembered, and nobody told.
     fn default() -> Self {
         Self::new(BTreeMap::new(), Box::new(|_, _| {}))
     }
 }
 
-impl SetUps {
+impl<T: Clone + Default + PartialEq> PerCard<T> {
     /// `cards` by endpoint id; `told` hears each change.
-    pub(super) fn new(cards: BTreeMap<String, SetupOwned>, told: SetUpTold) -> Self {
+    pub(super) fn new(cards: BTreeMap<String, T>, told: SettingTold<T>) -> Self {
         Self { cards: Mutex::new(cards), told }
     }
 
-    /// The set-up kept of endpoint `id`.
-    pub(super) fn of(&self, id: &str) -> Option<SetupOwned> {
+    /// What is kept of endpoint `id`.
+    pub(super) fn of(&self, id: &str) -> Option<T> {
         locked(&self.cards).get(id).cloned()
     }
 
-    /// Endpoint `id` is set up as `setup`; told when it was not before.
-    fn keep(&self, id: &str, setup: SetupOwned) {
-        let before = locked(&self.cards).insert(id.to_owned(), setup.clone());
+    /// Endpoint `id` is set to `value`; told when it was not before.
+    pub(super) fn keep(&self, id: &str, value: T) {
+        let before = locked(&self.cards).insert(id.to_owned(), value.clone());
         // told without the lock: the teller may ask the port
-        if before.unwrap_or_default() != setup {
-            (self.told)(id, &setup);
+        if before.unwrap_or_default() != value {
+            (self.told)(id, &value);
         }
     }
 }
 
-/// The server of a card as a role mounts it: it keeps what a client writes as the set-up.
+/// The server of a card as a role mounts it: it keeps what a client writes as the set-up and the mode.
 pub(super) struct Mounted<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     pub(super) server: Arc<AudioInputServer<I>>,
-    pub(super) set_ups: Arc<SetUps>,
+    pub(super) set_ups: Arc<PerCard<SetupOwned>>,
+    pub(super) modes: Arc<PerCard<Mode>>,
 }
 
 impl<I> ByPath for Mounted<I>
@@ -66,11 +67,14 @@ where
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        let sets_up = matches!(op, PathOp::Write(_)) && path == [SETUP_ITEM];
+        let is_write = matches!(op, PathOp::Write(_));
         Box::pin(async move {
             let answer = self.server.request(cx, path, op).await?;
-            if sets_up {
+            if is_write && path == [SETUP_ITEM] {
                 self.set_ups.keep(self.server.id(), self.server.setup());
+            }
+            if is_write && path == [MODE_ITEM] {
+                self.modes.keep(self.server.id(), self.server.mode());
             }
             Ok(answer)
         })

@@ -7,7 +7,7 @@
 //! and mute at the open, and the setup the person gave.
 
 use crate::source::cut;
-use eventfull_audio_in::{Container, EndpointOwned, SampleKind, SourceOwned};
+use eventfull_audio_in::{Container, EndpointOwned, Mode, SampleKind, SourceOwned};
 use eventfull_core::RunRecordOwned;
 use exact_units::Count;
 use exact_units::units::{Channel, Item};
@@ -24,6 +24,9 @@ const ROLE_TAG: &str = "role";
 
 /// The tag of a take's number among its role's.
 const TAKE_TAG: &str = "take";
+
+/// What a take says that was recorded beside other programs (REC-23).
+const SHARED: &str = "shared: the system may have resampled and changed the samples";
 
 /// The sound card the run of `record` was recorded from, where it was then; `None` for a run that is no recording of one.
 pub fn card_of(record: &RunRecordOwned) -> Option<EndpointOwned> {
@@ -104,6 +107,9 @@ fn card_tags(source: &SourceOwned, name: &TakeName) -> Vec<(String, String)> {
         tags.push(("driver".to_owned(), format!("{} {} ({})", driver.provider, driver.version, driver.service)));
     }
     tags.push(("channel mask".to_owned(), format!("{:#x}", source.stream.format.mask.bits)));
+    if source.stream.mode == Mode::Shared {
+        tags.push(("recorded".to_owned(), SHARED.to_owned()));
+    }
     if let Some(volume) = &source.volume {
         tags.push(("device gain".to_owned(), format!("{} dB", volume.master.get())));
     }

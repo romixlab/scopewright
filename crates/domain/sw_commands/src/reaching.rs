@@ -47,7 +47,13 @@ const SEATING: &str = "layouts.load";
 pub(crate) const EXPORTING: &str = "session.exports.start";
 
 /// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin.
-const SHARED: [&str; 4] = ["session.sources.lay_out", "session.inputs.set_format", "hub.label", "hub.pin"];
+const SHARED: [&str; 5] = [
+    "session.sources.lay_out",
+    "session.inputs.set_format",
+    "session.inputs.set_mode",
+    "hub.label",
+    "hub.pin",
+];
 
 /// Whether a call asks the person even where the policy allows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

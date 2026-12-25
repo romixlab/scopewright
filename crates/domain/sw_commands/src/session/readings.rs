@@ -5,16 +5,15 @@
 //! follows each of its sources by itself ([Follower]), so a device that leaves ends no other's readings, and its own go
 //! on once it is back.
 
+mod listed;
 mod recording;
 
+use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recording};
 use self::recording::{Kept, Running, recording_of, running_in};
 use super::Reply;
 use crate::hub::HubArea;
 use crate::process::Process;
-use crate::sources::{
-    Away, ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, streaming,
-    streaming_under,
-};
+use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, streaming_under};
 use crate::state::Session;
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};
@@ -23,7 +22,7 @@ use sw_api_types::{LookupError, SessionSpan, SessionTime, SourceRefOwned};
 use sw_devices::{InputReadings, ReadingsError};
 use sw_devices_api::Hub as _;
 use sw_session_api::{
-    ChangeKind, InputFormat, InputInfoOwned, InputRecording, InputScaleOwned, InputState, READING_MAX, READING_MIN, READINGS_SOURCES_MAX,
+    ChangeKind, InputFormat, InputInfoOwned, InputMode, InputRecording, InputState, READING_MAX, READING_MIN, READINGS_SOURCES_MAX,
     SOURCES_MAX, SessionError, SourceReadingOwned, WhenBack,
 };
 use sw_session_host::calls::{invalid, too_many};
@@ -233,6 +232,26 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         Ok(())
     }
 
+    async fn set_mode(&self, cx: &CallContext, source: SourceRefOwned, mode: InputMode) -> Reply<()> {
+        if matches!(mode, InputMode::Unknown(_)) {
+            return Err(invalid(1, "this build does not know this mode"));
+        }
+        if recording_session(self.process, &source).is_some() {
+            return Err(CallError::Api(SessionError::Records));
+        }
+        let input = self.connected(cx, &source).await?.ok_or_else(|| Error::unavailable(AWAY))?;
+        input.readings.set_mode(mode).await.map_err(refused)?;
+        self.process.note(ChangeKind::Sources);
+        Ok(())
+    }
+
+    async fn ask_rates(&self, cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
+        let input = self.connected(cx, &source).await?.ok_or_else(|| Error::unavailable(AWAY))?;
+        input.readings.ask_rates().await.map_err(refused)?;
+        self.process.note(ChangeKind::Sources);
+        Ok(())
+    }
+
     // Kept by the device, so it holds for each of its inputs.
     async fn when_back(&self, cx: &CallContext, source: SourceRefOwned, then: WhenBack) -> Reply<()> {
         if matches!(then, WhenBack::Unknown(_)) {
@@ -249,82 +268,6 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         process.note(ChangeKind::Sources);
         Ok(())
     }
-}
-
-/// What the inputs of the open devices tell. One that does not answer is logged and left out, so it hides no other.
-async fn open_inputs(process: &Arc<Process>, cx: &CallContext) -> Vec<(InputInfoOwned, Kept)> {
-    let mut told = Vec::new();
-    for device in streaming(process, cx).await {
-        let when_back = process.inputs.when_back(&device_key(process, &device.role));
-        for stream in &device.streams {
-            let Some(readings) = readings_of(process, &device, stream) else {
-                continue;
-            };
-            let kept = device.sound.as_ref().map_or(Kept::Tracks, |sound| Kept::Takes(Some(Arc::clone(sound))));
-            match readings.info().await {
-                Ok(info) => told.push((InputInfoOwned { when_back, ..info }, kept)),
-                Err(error) => not_told(&device.role, &error),
-            }
-        }
-    }
-    told
-}
-
-/// The input under `role` is not told or read because of `error`.
-// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
-fn not_told(role: &str, error: &dyn core::fmt::Display) {
-    logweaver_marks::warn!(
-        name: "input.not_told",
-        "an input of {role} does not answer: {error}",
-        role: str = role,
-        error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
-    );
-}
-
-/// An input whose device tells nothing now.
-fn silent(source: SourceRefOwned, (state, scale): (InputState, InputScaleOwned), when_back: WhenBack) -> InputInfoOwned {
-    InputInfoOwned {
-        source,
-        state,
-        users: MaxLen::new(Vec::new()).expect("empty fits"),
-        scale,
-        format: None,
-        choices: MaxLen::new(Vec::new()).expect("empty fits"),
-        second: None,
-        when_back,
-        recording: None,
-        listening_takes: false,
-    }
-}
-
-/// The input of a sound card that is found but not open: its rates are told once it is.
-fn closed_card(process: &Process, card: &ClosedCard) -> (InputInfoOwned, Kept) {
-    let stands = (InputState::Closed, InputScaleOwned::FullScale);
-    let info = silent(source_ref(&card.role, &samples()), stands, process.inputs.when_back(&card.key));
-    (InputInfoOwned { listening_takes: true, ..info }, Kept::Takes(None))
-}
-
-/// The input `away`, whose recording waits for its device.
-fn waiting_input(process: &Process, away: Away) -> (InputInfoOwned, Kept) {
-    let source = away.info.source;
-    let is_card = source.path.as_str() == SOUND_SOURCE;
-    let (scale, kept) = if is_card {
-        (InputScaleOwned::FullScale, Kept::Takes(None))
-    } else {
-        (InputScaleOwned::Open, Kept::Tracks)
-    };
-    let when_back = process.inputs.when_back(&device_key(process, source.role.0.as_str()));
-    let info = silent(source, (InputState::Waiting, scale), when_back);
-    let info = InputInfoOwned { format: away.format, listening_takes: is_card, ..info };
-    (info, kept)
-}
-
-/// `info` with its recording: the one that runs in any session, or the last one of `own`. Reads the store.
-fn with_recording(process: &Process, own: &Arc<Session>, (info, kept): (InputInfoOwned, Kept)) -> InputInfoOwned {
-    let records = recording_session(process, &info.source);
-    let state = stands(info.state, records.is_some(), false);
-    let recording = recording_of(records.as_ref().unwrap_or(own), &info.source, &kept, records.is_some());
-    InputInfoOwned { state, recording, ..info }
 }
 
 /// Where an input stands whose device says `state`, as the session knows whether it `records` or `waits`. A source that

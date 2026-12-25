@@ -89,7 +89,7 @@ impl Bench {
     fn card(&self) -> sw_audio_in::Card {
         match self.reach() {
             Reach::Up(card) => *card,
-            Reach::Absent => panic!("the card is connected"),
+            other => panic!("the card is connected: {other:?}"),
         }
     }
 

@@ -1,4 +1,4 @@
-//! The tracks and the format the person asked for and the session's list does not hold yet. The panel shows them at
+//! The tracks, the format and the use the person asked for and the session's list does not hold yet. The panel shows them at
 //! once, so the next click builds on the last one. Each has one command on its way at a time, so none overtakes another.
 
 use crate::model::{Ask, Key, Shown};
@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 enum What {
     Tracks,
     Format,
+    Mode,
 }
 
 /// One thing of one input that is asked for: the newest ask takes the place of the one before.
@@ -24,6 +25,7 @@ impl Slot {
         let (input, what) = match ask {
             Ask::LayOut(input, _) => (input, What::Tracks),
             Ask::SetFormat(input, _) => (input, What::Format),
+            Ask::SetMode(input, _) => (input, What::Mode),
             _ => return None,
         };
         Some(Self { input: Key::of(input), what })
@@ -115,6 +117,11 @@ impl Laid {
                 Ask::SetFormat(_, format) => {
                     if let Some(info) = shown.inputs.get_mut(&slot.input) {
                         info.format = Some(*format);
+                    }
+                }
+                Ask::SetMode(_, mode) => {
+                    if let Some(info) = shown.inputs.get_mut(&slot.input) {
+                        info.mode = *mode;
                     }
                 }
                 _ => {}

@@ -3,7 +3,7 @@
 
 use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
-use crate::{inputs, meter, setup, trouble, verdict};
+use crate::{inputs, meter, preview, setup, trouble, verdict};
 use egui::{Label, RichText, Sides, Ui, WidgetInfo, WidgetType};
 use sw_api::sw_api_types::SessionSpan;
 use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputRecording, InputState, RecordBlock, SourceInfoOwned, SourceKind};
@@ -47,7 +47,7 @@ enum Standing {
     Live,
     Recording,
     Quiet,
-    /// Another program uses it: a recording takes it over, listening leaves it alone.
+    /// Another program uses it: a recording takes it over.
     InUse,
     /// The program that uses it did not give it up.
     Held,
@@ -65,7 +65,7 @@ impl Standing {
             Self::InUse => (
                 ph::EAR_SLASH,
                 "not listening",
-                "Another program uses the input, so its level is left alone. Recording takes it over.",
+                "Another program uses the input. Recording takes it over.",
                 Tone::Neutral,
             ),
             Self::Held => (ph::LOCK, "held", "Another program has the input.", Tone::Warn),
@@ -180,9 +180,9 @@ fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
     }
 }
 
-/// Whether the input `key` was asked for, by Show level or a recording: one that is still held was not given up.
+/// Whether the input `key` was asked for, by Preview or a recording: one that is still held was not given up.
 fn is_refused(drawn: &Drawn<'_>, key: &Key) -> bool {
-    drawn.view.take_over.contains(key) || drawn.view.refused.contains(key)
+    drawn.view.previews.contains(key) || drawn.view.refused.contains(key)
 }
 
 /// The state of `source` as its last reading says; a reading that says only that nothing is heard, as one does whose
@@ -295,12 +295,15 @@ fn round_stop(ui: &mut Ui, source: &SourceInfoOwned, is_stopping: bool) -> Optio
     ui.add(button).clicked().then(|| Ask::Stop(Some(vec![source.source.clone()])))
 }
 
-/// The rate and bits, the tracks and the time that fits, then the button that opens Set up.
+/// The rate and bits, the tracks and the time that fits, then the button that opens Set up, and Preview.
 fn second_line(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) {
     ui.horizontal_wrapped(|ui| {
         format_facts(ui, drawn, source);
         if !drawn.view.wide.beside() {
             set_up_button(ui, drawn, source);
+        }
+        if let Some(info) = drawn.shown.input(&source.source) {
+            preview::preview(ui, drawn, info);
         }
     });
 }
