@@ -233,6 +233,21 @@ async fn a_cancel_in_the_middle_of_a_call_is_no_failure() {
     assert!(matches!(told, Err(CallError::Api(StepsErrorOwned::Stopped))), "{told:?}");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_step_that_panics_ends_its_try() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), vec![failing(|| panic!("a fault of the step"))]);
+    let job = job_of(&agent(&bench, "try_step", trying(WATCHED, "rest", table(5), &Value::Null)).await);
+    let ran = tokio::spawn(tasks.take().expect("the step waits to run")).await;
+    assert!(ran.is_err_and(|error| error.is_panic()));
+    assert!(matches!(bench.ended(job).await, JobStateOwned::Failed { .. }), "the job does not run for ever");
+    let told = bench.served.data().steps().tried(&Bench::agent(), job).await;
+    let Err(CallError::Api(StepsErrorOwned::Step { says_reason })) = told else {
+        panic!("it says why: {told:?}")
+    };
+    assert!(says_reason.contains("broke off"), "{}", says_reason.as_str());
+}
+
 /// The list of jobs is read as the app's words, so it holds none of the module's.
 #[tokio::test(start_paused = true)]
 async fn a_job_that_failed_says_so_in_the_words_of_the_app() {

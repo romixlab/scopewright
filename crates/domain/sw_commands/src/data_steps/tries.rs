@@ -40,6 +40,9 @@ const WORKING: &str = "working";
 /// Why the job failed. A job's error is read as words of the app, so those of the module are in `data.steps.tried` alone.
 const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
 
+/// Why a try made nothing whose work ended without an outcome.
+const BROKE_OFF: &str = "the step broke off by a fault of its own, not of the table";
+
 /// A step to run.
 pub(super) struct Work {
     pub(super) module: StepModule,
@@ -171,17 +174,34 @@ fn run_as_job(process: &Weak<Process>, session: &Session, (job, stop): (JobId, S
         }
     };
     let stopping: Stopping = Arc::new(move || stop.asked());
-    let outcome = work.run(&stopping, &tell);
-    let ended = match &outcome {
-        Ok(_) => Ended::Done,
-        Err(StepsErrorOwned::Stopped) => Ended::Cancelled,
-        Err(_) => Ended::Failed(FAILED),
-    };
-    if let Some(process) = process.upgrade() {
-        process.tries.ended(session, job, outcome);
+    let mut ending = Ending { process, session, job, outcome: None };
+    ending.outcome = Some(work.run(&stopping, &tell));
+}
+
+/// The end of a try's job. Dropped, it keeps what the try came to and ends the job, also where the step panicked: else the
+/// try would run for ever and hold its place.
+struct Ending<'a> {
+    process: &'a Weak<Process>,
+    session: &'a Session,
+    job: JobId,
+    /// What the try came to; `None` until its work ended.
+    outcome: Option<Outcome>,
+}
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        let outcome = self.outcome.take().unwrap_or_else(|| Err(StepsErrorOwned::Step { says_reason: said(BROKE_OFF) }));
+        let ended = match &outcome {
+            Ok(_) => Ended::Done,
+            Err(StepsErrorOwned::Stopped) => Ended::Cancelled,
+            Err(_) => Ended::Failed(FAILED),
+        };
+        if let Some(process) = self.process.upgrade() {
+            process.tries.ended(self.session, self.job, outcome);
+        }
+        self.session.work.jobs().end(self.job, ended);
+        self.session.note(ChangeKind::Jobs);
     }
-    session.work.jobs().end(job, ended);
-    session.note(ChangeKind::Jobs);
 }
 
 /// A try that runs or ran as a job.
