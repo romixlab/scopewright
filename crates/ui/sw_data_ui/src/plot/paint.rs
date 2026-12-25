@@ -199,7 +199,7 @@ impl<'a> Canvas<'a> {
         let holds_left = self.scene.spec.curves.iter().any(|curve| curve.side == Side::Left);
         let axis = if holds_left { Some(&plot.left) } else { plot.right.as_ref() };
         for tick in axis.into_iter().flat_map(|axis| &axis.ticks) {
-            self.painter.hline(self.area.x_range(), self.area.bottom() - tick.at as f32, stroke);
+            self.painter.hline(self.area.x_range(), self.area.top() + tick.at as f32, stroke);
         }
         let edge = Stroke::new(self.tokens.stroke.thin, self.tokens.colors.line_strong);
         self.painter.rect_stroke(self.area, 0.0, edge, StrokeKind::Inside);

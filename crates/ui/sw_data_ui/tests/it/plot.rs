@@ -251,6 +251,48 @@ fn a_table_opens_with_the_plot_its_columns_choose() {
     h.snapshot_options("data_plot", &sw_ui_testkit::snapshot_options());
 }
 
+/// The numbers written beside `area`, at its left or at its right, with the height of their middles.
+fn numbers_beside<S>(h: &Harness<'_, S>, area: Rect, side: Side) -> Vec<(f32, f32)> {
+    let number = |shape| {
+        let Shape::Text(text) = shape else {
+            return None;
+        };
+        let place = Rect::from_min_size(text.pos, text.galley.size());
+        let is_beside = match side {
+            Side::Left => place.right() <= area.left(),
+            Side::Right => place.left() >= area.right(),
+        };
+        let is_here = is_beside && area.y_range().contains(place.center().y);
+        Some((text.galley.text().parse().ok().filter(|_| is_here)?, place.center().y))
+    };
+    shapes(h).into_iter().filter_map(number).collect()
+}
+
+#[test]
+fn every_line_of_an_axis_that_stands_has_its_number_and_lies_where_that_value_is() {
+    let two = vec![curve("current", Side::Left, Drawn::Line), curve("bias", Side::Right, Drawn::Line)];
+    let h = window(table("ten", ten()), Some(along("supply", two)));
+    let area = area(&h, "ten");
+    let line = |shape| match shape {
+        Shape::LineSegment { points: [a, b], .. } if a.y == b.y && (b.x - a.x).abs() > area.width() / 2.0 => Some(a.y),
+        _ => None,
+    };
+    let lines: Vec<f32> = shapes(&h).into_iter().filter_map(line).collect();
+    let left = numbers_beside(&h, area, Side::Left);
+    assert!(left.len() > 2, "{left:?}");
+    assert_eq!(left.len(), lines.len(), "a number for each line: {left:?}, {lines:?}");
+    for (value, middle) in left {
+        assert!((middle - spot(area, 0.0, value).y).abs() < 1.5, "{value} stands at {middle}");
+        assert!(lines.iter().any(|line| (line - middle).abs() < 1.5), "{value} has a line");
+    }
+    // the bias is twice the current, so its axis goes to twice as much
+    let right = numbers_beside(&h, area, Side::Right);
+    assert!(right.len() > 2, "{right:?}");
+    for (value, middle) in right {
+        assert!((middle - spot(area, 0.0, value / 2.0).y).abs() < 1.5, "{value} stands at {middle}");
+    }
+}
+
 #[test]
 fn the_wheel_zooms_every_axis_about_the_pointer() {
     let mut h = window(table("ten", ten()), Some(single()));
