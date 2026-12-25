@@ -343,6 +343,7 @@ sw_describe = { path = "crates/foundation/sw_describe" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
+sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }

@@ -7589,11 +7589,7 @@ version = "0.35.0"
 dependencies = [
  "inventory",
  "portwright_api",
- "serde",
- "sw_api_types",
  "sw_describe",
- "sw_devices_api",
- "sw_dfu",
  "sw_items",
  "sw_tree",
  "wire_weaver",
@@ -7604,6 +7600,23 @@ dependencies = [
  "ww_si",
  "ww_uart",
  "ww_user_info",
+]
+
+[[package]]
+name = "sw_portwright_farm"
+version = "0.35.0"
+dependencies = [
+ "portwright_api",
+ "serde",
+ "sw_api_types",
+ "sw_devices_api",
+ "sw_dfu",
+ "sw_portwright",
+ "sw_tree",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -7629,6 +7642,7 @@ dependencies = [
  "sw_panel_testkit",
  "sw_panels",
  "sw_portwright",
+ "sw_portwright_farm",
  "sw_session_host",
  "sw_tree",
  "sw_ui_testkit",

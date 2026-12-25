@@ -1,6 +1,6 @@
 [package]
 name = "sw_portwright"
-description = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers, many dongles at a glance"
+description = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -14,16 +14,10 @@ publish = false
 sw_tree = { workspace = true }
 # the dongle's values in words, for tracks and lists
 sw_describe = { workspace = true }
-# what a dongle says of its firmware, and the update of several
-sw_dfu = { workspace = true }
-# the devices the session lists
-sw_devices_api = { workspace = true, features = ["std"] }
 # the item of a decoded USB PD message, told as text
 sw_items = { workspace = true, features = ["std"] }
 # the describers are found by the app through it
 inventory = { workspace = true }
-# the filter of the farm is saved with its layout
-serde = { workspace = true }
 # the dongle's API: the types it sends and the errors it refuses with
 portwright_api = { workspace = true, features = ["std"] }
 wire_weaver = { workspace = true, features = ["std"] }
@@ -36,9 +30,6 @@ ww_user_info = { workspace = true, features = ["std"] }
 # how the plug's UART starts
 ww_uart = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
-
-[dev-dependencies]
-sw_api_types = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

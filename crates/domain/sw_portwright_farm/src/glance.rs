@@ -1,8 +1,8 @@
 //! What a tile follows of its dongle.
 
 use super::Console;
-use crate::power::Power;
 use sw_dfu::Firmware;
+use sw_portwright::power::Power;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;

@@ -2,7 +2,7 @@
 
 use egui::style::ScrollAnimation;
 use egui::{Color32, Frame, Key, RichText, Sense, Ui, vec2};
-use sw_portwright::farm::{Act, Outcome, Target};
+use sw_portwright_farm::{Act, Outcome, Target};
 use ve_device::PanelButton;
 use ve_theme::{Tip, Tokens, UiExt as _};
 

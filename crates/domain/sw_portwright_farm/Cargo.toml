@@ -1,0 +1,33 @@
+[package]
+name = "sw_portwright_farm"
+description = "Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# what a dongle says of its firmware
+sw_dfu = { workspace = true }
+# the devices the session lists
+sw_devices_api = { workspace = true, features = ["std"] }
+# the switch and the meter of one dongle
+sw_portwright = { workspace = true }
+# what a tile follows of its dongle, kept up to date
+sw_tree = { workspace = true }
+portwright_api = { workspace = true, features = ["std"] }
+# the filter is saved with its layout
+serde = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+ww_uart = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

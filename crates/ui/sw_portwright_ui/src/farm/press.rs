@@ -8,7 +8,7 @@ use egui::Context;
 use std::sync::Arc;
 use sw_api::Caller;
 use sw_panels::Failed;
-use sw_portwright::farm::{Act, Outcome, Target};
+use sw_portwright_farm::{Act, Outcome, Target};
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
 

@@ -4,7 +4,7 @@ use super::ask::{dongles, verb};
 use super::tile::tone_ink;
 use super::{Look, Row};
 use egui::{RichText, Ui, vec2};
-use sw_portwright::farm::{Act, Filter, Standing, Target};
+use sw_portwright_farm::{Act, Filter, Standing, Target};
 use ve_dash::{Status, StatusLight};
 use ve_device::{Choice, Number, PanelButton, State};
 use ve_theme::{Tip, UiExt as _, number_font};
