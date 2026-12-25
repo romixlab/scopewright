@@ -1,8 +1,8 @@
 //! The foot of the rows: how many there are, what is outside and picked, and the columns that fold away.
 
+use super::RowsView;
 use super::columns::Heads;
 use super::form::whole_shown;
-use super::RowsView;
 use crate::picked::Picked;
 use egui::{Popup, PopupCloseBehavior, ScrollArea, Ui};
 use eventfull_dataset::{Cell, RowCount, TableState};

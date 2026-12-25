@@ -7,8 +7,7 @@ use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{Cell, Column, Columns, Conditions, DatasetError, MemoryTable, Page, Role, RowCount, RowIndex};
 use eventfull_dataset::{ColumnIndex, TableSource};
 use eventfull_dataset_view::{
-    Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Limits, Mask, Plot, PlotData, PlotSpec, Scale, Side, Size, Table,
-    ValueRange,
+    Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Limits, Mask, Plot, PlotData, PlotSpec, Scale, Side, Size, Table, ValueRange,
 };
 use std::ops::Range;
 use std::sync::{Arc, Mutex};

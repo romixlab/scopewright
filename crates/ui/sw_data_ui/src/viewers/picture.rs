@@ -209,8 +209,8 @@ pub(super) fn is_picture(media_type: &str) -> bool {
 fn decode(file: &OpenFile) -> Result<Pixels, String> {
     let bytes = read_part(&*file.source, Bytes::new(0), FILE_MAX)?;
     let picture = decode_picture(&bytes).map_err(|error| format!("{} can't be shown: {error}", file.name()))?;
-    let image = image_of(&picture)
-        .ok_or_else(|| format!("{} can't be shown: its pixels lie in a way this viewer does not know.", file.name()))?;
+    let image =
+        image_of(&picture).ok_or_else(|| format!("{} can't be shown: its pixels lie in a way this viewer does not know.", file.name()))?;
     Ok(Pixels { image, is_turned: is_turned(&bytes) })
 }
 

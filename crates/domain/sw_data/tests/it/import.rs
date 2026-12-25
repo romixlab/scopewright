@@ -458,12 +458,14 @@ fn a_preview_refuses_the_columns_an_import_refuses() {
     let text = "x (V),y (V)\n1,2\n3,4\n";
     let error_of_x = |change: fn(&mut CsvChoicesOwned)| {
         let mut choices = guessed(text);
-        choices.columns[1].role = sw_data_api::ColumnRoleOwned::ErrorOf(choices.columns[0].name.clone());
+        choices.columns[1].role = sw_data_api::ColumnRoleOwned::ErrorOf(sw_data_api::ColumnNameOwned(choices.columns[0].name.clone()));
         change(&mut choices);
         choices
     };
     let good = error_of_x(|_| {});
-    serving().preview(text.as_bytes(), true, Some(good.clone())).expect("an error of numbers in their unit");
+    serving()
+        .preview(text.as_bytes(), true, Some(good.clone()))
+        .expect("an error of numbers in their unit");
     take(&serving(), text, good).expect("a table");
     let of_text = error_of_x(|choices| choices.columns[0].kind = CsvKind::Text);
     let other_unit = error_of_x(|choices| choices.columns[1].unit = MaxLen::new("A".to_owned()).unwrap());

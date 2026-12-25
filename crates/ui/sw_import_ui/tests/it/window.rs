@@ -427,7 +427,10 @@ fn columns_that_a_failed_preview_was_to_bring_are_asked_for_again() {
     answer(&mut h, Err("the reader ended".to_owned()));
     pick(&mut h, "Kind of column 1", "Text");
     let choices = asked(&mut h);
-    assert!(choices.separator == CsvSeparator::Tab && choices.columns.is_empty(), "guessed for the new separator");
+    assert!(
+        choices.separator == CsvSeparator::Tab && choices.columns.is_empty(),
+        "guessed for the new separator"
+    );
 }
 
 #[test]

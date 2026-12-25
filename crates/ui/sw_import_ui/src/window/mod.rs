@@ -255,7 +255,11 @@ impl ImportWindow {
         let Some(read) = &self.read else {
             return Some("The first rows are not read yet".to_owned());
         };
-        let problem = read.not_taken.clone().or_else(|| read.layout_problem().map(str::to_owned)).or_else(|| read.problem());
+        let problem = read
+            .not_taken
+            .clone()
+            .or_else(|| read.layout_problem().map(str::to_owned))
+            .or_else(|| read.problem());
         problem.or_else(|| (self.due.is_some() || self.waiting.is_some()).then(|| "The first rows are being read again".to_owned()))
     }
 

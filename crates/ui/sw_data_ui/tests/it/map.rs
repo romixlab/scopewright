@@ -126,7 +126,16 @@ fn a_grid_is_a_map_with_its_scale_and_its_missing_cells_counted() {
     assert!(ends.rect().left() > area(&h).right(), "the scale is beside the map");
     assert!(has(&h, " to ") && has(&h, " %"), "with both ends and the unit");
     let window = h.ctx.content_rect();
-    for part in ["Across", "Up", "Colours", "Colour range", "Block colour", "Cut along", "Cut", "Show all"] {
+    for part in [
+        "Across",
+        "Up",
+        "Colours",
+        "Colour range",
+        "Block colour",
+        "Cut along",
+        "Cut",
+        "Show all",
+    ] {
         assert!(window.contains_rect(h.get_by_label(part).rect()), "{part} is on the screen");
     }
     assert!(window.contains_rect(ends.rect()) && window.contains_rect(area(&h)));
@@ -250,7 +259,15 @@ fn an_axis_that_is_not_drawn_has_a_slider_with_its_value() {
 
 #[test]
 fn the_sliders_of_many_axes_stay_in_the_tile() {
-    let names = ["temperature", "input voltage", "board revision", "load current", "frequency", "row", "column"];
+    let names = [
+        "temperature",
+        "input voltage",
+        "board revision",
+        "load current",
+        "frequency",
+        "row",
+        "column",
+    ];
     let h = tile(level(names.iter().map(|name| even(name, 0.0, 2)).collect(), f64::from));
     let window = h.ctx.content_rect();
     for name in names.iter().take(5) {

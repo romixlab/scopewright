@@ -335,7 +335,10 @@ impl Making {
     /// A link without words shows its address, so that there is something to click.
     fn end_link(&mut self) {
         if mem::take(&mut self.is_link_left_out) {
-            self.piece(format!(" (the address of this link is longer than {ADDRESS_BYTES_MAX} bytes and is left out)"), false);
+            self.piece(
+                format!(" (the address of this link is longer than {ADDRESS_BYTES_MAX} bytes and is left out)"),
+                false,
+            );
         }
         if let Some(address) = self.link.clone() {
             let has_words = self.pieces.last().is_some_and(|last| last.link == self.link);
@@ -507,11 +510,15 @@ mod tests {
     fn a_long_address_is_kept_once_or_left_out() {
         let many = |address: &str| format!("[{}]({address})", "`a`b".repeat(500));
         let made = blocks(&many("https://a.example"));
-        let What::Paragraph(pieces) = &made[0].what else { panic!("a paragraph: {made:?}") };
+        let What::Paragraph(pieces) = &made[0].what else {
+            panic!("a paragraph: {made:?}")
+        };
         let first = pieces[0].link.as_ref().expect("a link");
         assert!(pieces.iter().all(|piece| piece.link.as_ref().is_some_and(|link| Arc::ptr_eq(link, first))));
         let made = blocks(&many(&"x".repeat(200_000)));
-        let What::Paragraph(pieces) = &made[0].what else { panic!("a paragraph: {made:?}") };
+        let What::Paragraph(pieces) = &made[0].what else {
+            panic!("a paragraph: {made:?}")
+        };
         assert!(pieces.iter().all(|piece| piece.link.is_none()));
         assert!(text_of(pieces).contains("longer than 2048 bytes"));
         let made = blocks(&format!("![a]({})", "x".repeat(200_000)));
@@ -522,7 +529,16 @@ mod tests {
     fn what_is_laid_out_at_once_is_bounded() {
         let made = blocks(&format!("```\n{}\n```\n", "some code\n".repeat(5_000)));
         assert!(made.iter().all(|block| block.weight <= CODE_BYTES_MAX + PIECE_WEIGHT));
-        let code: usize = made.iter().map(|block| if let What::Code(code) = &block.what { code.lines().count() } else { 0 }).sum();
+        let code: usize = made
+            .iter()
+            .map(|block| {
+                if let What::Code(code) = &block.what {
+                    code.lines().count()
+                } else {
+                    0
+                }
+            })
+            .sum();
         assert_eq!(code, 5_000, "no line is lost");
         let gap = format!("```\n{}\n\n\nb\n```\n", "a".repeat(CODE_BYTES_MAX - 3));
         let What::Code(first) = &blocks(&gap)[0].what else { panic!("code") };

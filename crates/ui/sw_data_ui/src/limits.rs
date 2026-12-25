@@ -76,7 +76,15 @@ pub fn lines(painter: &Painter, area: Rect, plot: &Plot, columns: &Columns, limi
     let painter = painter.with_clip_rect(area);
     let left = held(&plot.left, columns);
     let right = plot.right.as_ref().map_or_else(Vec::new, |right| held(right, columns));
-    let draw = Draw { painter, area, columns, left, right, ink: tokens.colors.warn, tokens: &tokens };
+    let draw = Draw {
+        painter,
+        area,
+        columns,
+        left,
+        right,
+        ink: tokens.colors.warn,
+        tokens: &tokens,
+    };
     for limit in limits.columns.iter().take(LIMITS_MAX) {
         draw.column(plot, limit);
     }
@@ -427,7 +435,11 @@ impl Edge<'_> {
             return;
         };
         let straight = self.across.scale == Scale::Linear && self.up.scale == Scale::Linear;
-        let count = if straight { 1.0 } else { ((end - start).abs() / PIECE).ceil().clamp(1.0, PIECES_MAX) };
+        let count = if straight {
+            1.0
+        } else {
+            ((end - start).abs() / PIECE).ceil().clamp(1.0, PIECES_MAX)
+        };
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "1 to PIECES_MAX")]
         let count = count as u32;
         let first = u32::from(!path.is_empty());

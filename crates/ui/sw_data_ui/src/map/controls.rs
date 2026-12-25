@@ -61,24 +61,20 @@ fn opens<R>(
     });
     let chosen = Popup::menu(&button).show(|ui| {
         let height = ui.spacing().combo_height;
-        ScrollArea::vertical().max_height(height).show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-            menu(ui)
-        })
-        .inner
+        ScrollArea::vertical()
+            .max_height(height)
+            .show(ui, |ui| {
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+                menu(ui)
+            })
+            .inner
     });
     Tip::new(name).value(text).text(about).off_because(off).show(button);
     chosen.and_then(|chosen| chosen.inner)
 }
 
 /// A menu of `choices` alone.
-fn menu<T: PartialEq + Clone>(
-    ui: &mut Ui,
-    names: (&str, &str),
-    now: &T,
-    choices: &[Choice<T>],
-    off: Option<&'static str>,
-) -> Option<T> {
+fn menu<T: PartialEq + Clone>(ui: &mut Ui, names: (&str, &str), now: &T, choices: &[Choice<T>], off: Option<&'static str>) -> Option<T> {
     let text = choices.iter().find(|choice| choice.value == *now).map_or("as set", |choice| choice.text.as_str());
     opens(ui, names, text, off, |ui| entries(ui, now, choices))
 }

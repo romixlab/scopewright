@@ -281,7 +281,11 @@ impl PlotView {
         // the legend names the curves that are drawn, also while those chosen are not read
         let shown = self.reads.shown(&self.tables, spec);
         let (tables, drawn) = shown.as_ref().map_or((&self.tables, spec), |(tables, drawn)| (tables, drawn));
-        let legend = Legend { tables, spec: drawn, is_older: !read::has_same_columns(drawn, spec) };
+        let legend = Legend {
+            tables,
+            spec: drawn,
+            is_older: !read::has_same_columns(drawn, spec),
+        };
         let count = legend.tables.all().count() * legend.spec.curves.len();
         if count < 2 {
             return;

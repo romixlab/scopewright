@@ -174,9 +174,7 @@ pub fn asks(call: DataCall<'_>, rules: DataRules, kind: ActorKind) -> Option<Dat
         (rules.take_out, DataReason::TakesOut),
         (rules.read_file, DataReason::ReadsAFile),
     ];
-    ruled
-        .into_iter()
-        .find_map(|(is_on, reason)| (is_on && gives(call, reason)).then_some(reason))
+    ruled.into_iter().find_map(|(is_on, reason)| (is_on && gives(call, reason)).then_some(reason))
 }
 
 /// Whether `call` does what `reason` names. One that nobody decided on does.

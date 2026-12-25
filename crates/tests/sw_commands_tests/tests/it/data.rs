@@ -7,7 +7,7 @@ use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
     ActorKind, ActorMatch, AnswerOwned, DataPathOwned, DataPlaceOwned, DataRefOwned, Decision, DeviceMatchOwned, Effects, MarkerKind,
-    PolicyOwned, RuleOwned, SessionTime, WidgetSourceOwned,
+    PolicyOwned, RuleOwned, SessionTime, TargetOwned, WidgetSourceOwned,
 };
 use sw_api::sw_data_api::{
     Data as _, DataError, EntryQueryOwned, EntrySort, ImportAsOwned, ImportFromOwned, NewImportOwned, NewPlaceOwned, PartWanted, PathError,
@@ -358,7 +358,8 @@ async fn an_agent_asks_before_it_takes_back_an_entry_under_the_rule_for_removing
     let bench = Bench::on_files();
     let mark = async || {
         let name = MaxLen::new("boot".to_owned()).expect("short");
-        let marked = bench.served.view().mark(&Bench::person(), SessionTime::new(Nanos::new(20)), name, MarkerKind::Flag).await;
+        let target = TargetOwned::Time(SessionTime::new(Nanos::new(20)));
+        let marked = bench.served.view().mark(&Bench::person(), target, name, MarkerKind::Flag).await;
         marked.expect("the person's marker")
     };
     let free = mark().await;

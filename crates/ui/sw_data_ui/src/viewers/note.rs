@@ -164,8 +164,14 @@ impl NoteView {
         match self.reading.poll() {
             Some(Ok(Got::Note(note))) => {
                 let line = Tokens::of_ui(ui).type_scale.body.line_height;
-                let guess = |block: &Block| Height { points: f32::from(block.lines_guessed) * line, is_measured: false };
-                self.place = Place { heights: note.blocks.iter().map(guess).collect(), ..Place::default() };
+                let guess = |block: &Block| Height {
+                    points: f32::from(block.lines_guessed) * line,
+                    is_measured: false,
+                };
+                self.place = Place {
+                    heights: note.blocks.iter().map(guess).collect(),
+                    ..Place::default()
+                };
                 self.note = Some(note);
             }
             Some(Ok(Got::NoNote(why))) => return Some(Said::NoNote(why)),
