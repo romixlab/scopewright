@@ -11,7 +11,7 @@ use std::sync::Arc;
 use sw_actors::actor_id;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Session as _, ThreadInfoOwned, ThreadQueryOwned, Threads as _};
-use sw_api_types::{EntryRef, SHAPE_POINTS_MAX, SessionTime, TargetOwned, TimeRange, TrackId};
+use sw_api_types::{EntryRef, SHAPE_PIECES_MAX, SHAPE_POINTS_MAX, SessionTime, TargetOwned, TimeRange, TrackId};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use wire_weaver::CallContext;
@@ -131,13 +131,17 @@ fn a_thread_posted_on_the_lane_is_the_persons_through_the_commands() {
     assert_eq!(resolved.iter().map(|t| t.root.id).collect::<Vec<_>>(), [root], "resolved as the person");
 }
 
-/// Selects a line of `points` points over a second of the lane of `track`, and writes `text` in the composer on it.
-fn comment_on_line(h: &mut Harness<'_, State>, (commands, track): (&Commands, TrackId), (points, text): (usize, &str)) {
+/// A line of `points` points over a second of the lane of `track`.
+fn line(track: TrackId, points: usize) -> ShapePiece {
     let span = TickSpan::new(Tick(2_000_000_000), Tick(3_000_000_000)).expect("in order");
     let part = |k: usize| k as f64 / (points - 1) as f64;
     let outline: Arc<[[f64; 2]]> = (0..points).map(|k| [part(k), 0.5]).collect();
-    let piece = ShapePiece { track, span, across: Across::Lane(0.2, 0.8), outline };
-    let shape = Shape::new(ShapeKind::Stroke, vec![piece]).expect("a line");
+    ShapePiece { track, span, across: Across::Lane(0.2, 0.8), outline }
+}
+
+/// Selects the shape of `pieces`, and writes `text` in the composer on it.
+fn comment_on(h: &mut Harness<'_, State>, commands: &Commands, (pieces, text): (Vec<ShapePiece>, &str)) {
+    let shape = Shape::new(ShapeKind::Stroke, pieces).expect("a line");
     let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
     context.update(|shared| shared.selection = Selection::shaped(shape, [])).expect("selected");
     h.hover_at(pos2(crate::SIZE[0] / 2.0, crate::SIZE[1] - 2.0));
@@ -158,7 +162,7 @@ fn a_comment_on_a_drawn_shape_is_sent_with_it() {
     let lane = commands.who_lane(actor_id(PERSON)).expect("the person's act opened their lane");
     let mut h = harness(commands.clone());
     settle(&mut h);
-    comment_on_line(&mut h, (&commands, lane), (16, "this edge"));
+    comment_on(&mut h, &commands, (vec![line(lane, 16)], "this edge"));
     assert_eq!(h.state().panel.comment_failed(), None);
     let made = threads(&commands, ThreadQueryOwned::default());
     let [thread] = made.as_slice() else {
@@ -173,14 +177,27 @@ fn a_comment_on_a_drawn_shape_is_sent_with_it() {
     assert!(thread.targets.iter().any(is_on_lane), "{:?}", thread.targets);
 }
 
-/// A shape of more points than a command takes is refused on the composer's card, and nothing is sent.
+/// A line of more points than a command takes goes with fewer of them.
 #[test]
-fn a_comment_on_a_shape_of_too_many_points_is_refused() {
+fn a_comment_on_a_shape_of_too_many_points_is_sent_simplified() {
     let commands = cycled();
     let lane = commands.who_lane(actor_id(PERSON)).expect("the person's act opened their lane");
     let mut h = harness(commands.clone());
     settle(&mut h);
-    comment_on_line(&mut h, (&commands, lane), (SHAPE_POINTS_MAX + 1, "this edge"));
-    assert!(h.query_by_label_contains("draw a simpler one").is_some(), "the card says why");
+    comment_on(&mut h, &commands, (vec![line(lane, SHAPE_POINTS_MAX + 1)], "this edge"));
+    assert_eq!(h.state().panel.comment_failed(), None);
+    let made = threads(&commands, ThreadQueryOwned::default());
+    assert_eq!(made.iter().map(|thread| thread.root.text.as_str()).collect::<Vec<_>>(), ["this edge"]);
+}
+
+/// A shape of more pieces than a command takes is refused on the composer's card with that reason, and nothing is sent.
+#[test]
+fn a_comment_on_a_shape_of_too_many_pieces_is_refused() {
+    let commands = cycled();
+    let lane = commands.who_lane(actor_id(PERSON)).expect("the person's act opened their lane");
+    let mut h = harness(commands.clone());
+    settle(&mut h);
+    comment_on(&mut h, &commands, (vec![line(lane, 2); SHAPE_PIECES_MAX + 1], "this edge"));
+    assert!(h.query_by_label_contains("crosses too many lanes").is_some(), "the card says why");
     assert!(threads(&commands, ThreadQueryOwned::default()).is_empty());
 }

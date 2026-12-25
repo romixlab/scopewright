@@ -54,15 +54,31 @@ impl Default for HostOffer {
     }
 }
 
-/// A selection whose picture the app is to report or copy: as if it was drawn in the window and that entry chosen.
+/// A selection just made on a timeline, at the release: the app takes its picture and what is under it now, since a live
+/// timeline moves on before an entry is chosen.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AreaWanted {
+pub struct AreaMade {
     /// The project of the timeline.
     pub session: SessionId,
     /// The window it is in.
     pub window: WindowId,
     /// Where it is on the screen.
     pub outline: Outline,
+    /// Its number, from 1; no other selection gets it.
+    pub number: u64,
+}
+
+/// A selection whose picture the app is to report or copy: as if it was drawn in the window and that entry chosen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AreaWanted {
+    /// The project of the timeline.
+    pub session: SessionId,
+    /// The window it is in; for an [AreaMade], the one it was made in.
+    pub window: WindowId,
+    /// Where it is on the screen; for an [AreaMade], where it was at the release.
+    pub outline: Outline,
+    /// The number of its [AreaMade]; 0, which none has, when no release made it: the keyboard or an agent did.
+    pub number: u64,
     /// [Choice::Report] or [Choice::CopyPicture].
     pub choice: Choice,
 }
@@ -92,9 +108,25 @@ struct Offered {
 struct Board {
     offered: Option<Offered>,
     sole: Option<Sole>,
+    /// Whether a timeline's selection ended the app's area, until the app took it.
+    has_ended_area: bool,
     host: HostOffer,
     agent: Option<(SessionId, HandOver)>,
     area: Option<AreaWanted>,
+    /// The newest selection made at a release, until the app took it.
+    made: Option<AreaMade>,
+    /// How many were made.
+    made_count: u64,
+}
+
+impl Board {
+    /// Tells the app of a selection made on a timeline of `session` in `window`, where `outline` is.
+    fn make(&mut self, (session, window): (SessionId, WindowId), outline: Outline) -> AreaMade {
+        self.made_count += 1;
+        let made = AreaMade { session, window, outline, number: self.made_count };
+        self.made = Some(made.clone());
+        made
+    }
 }
 
 /// Offers what the person drew in `window` to the timelines there. The one on whose lanes it lies whole selects it;
@@ -134,9 +166,16 @@ pub fn drawing_taken(ctx: &egui::Context) -> Option<bool> {
         board.offered = None;
         if !is_taken {
             board.sole = Some(Sole::Area);
+            board.has_ended_area = false;
         }
     });
     Some(is_taken)
+}
+
+/// Whether a selection on a timeline of any window became the only one since the app's area was drawn, once: the area is
+/// to go.
+pub fn selected_elsewhere(ctx: &egui::Context) -> bool {
+    Across::of(ctx).show(ctx, |board: &mut Board| core::mem::take(&mut board.has_ended_area))
 }
 
 /// Says what the app does with a selection of a timeline; the entries it cannot follow are off with the reason. Called
@@ -153,6 +192,11 @@ pub fn take_agent_wanted(ctx: &egui::Context) -> Option<(SessionId, HandOver)> {
     Across::of(ctx).show(ctx, |board: &mut Board| board.agent.take())
 }
 
+/// The selection a release just made on a timeline of any window, once.
+pub fn take_area_made(ctx: &egui::Context) -> Option<AreaMade> {
+    Across::of(ctx).show(ctx, |board: &mut Board| board.made.take())
+}
+
 /// The selection whose picture is to be reported or copied, once.
 pub fn take_area_wanted(ctx: &egui::Context) -> Option<AreaWanted> {
     Across::of(ctx).show(ctx, |board: &mut Board| board.area.take())
@@ -166,10 +210,20 @@ pub(crate) struct Own {
     /// Where a drag that may select began on the lanes, and the selection then.
     press: Option<(Pos2, Selection)>,
     /// A drawing taken, whose selection shows from the next frame on, and whether it opens the menu.
-    taken: Option<(Outline, bool)>,
+    taken: Option<(AreaMade, bool)>,
+    /// The selection a release made, while it stays, and what the app was told of it.
+    made: Option<(Selection, AreaMade)>,
     path: Option<Path>,
-    /// The selection the menu beside it is open for, and what it is in one line.
-    menu: Option<(Selection, String)>,
+    menu: Option<OpenMenu>,
+}
+
+/// The menu open beside a selection. It stays where it opened: lanes that move under it take it neither along nor away.
+struct OpenMenu {
+    of: Selection,
+    /// What the selection is, in one line.
+    head: String,
+    /// Where the selection was on the screen.
+    beside: Rect,
 }
 
 /// The line a selection was drawn with, right while the selection and the time and lanes on the screen stay.
@@ -195,7 +249,7 @@ pub(crate) fn prepare(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
     if sole.is_some_and(|sole| sole != mine) && is_old && !selection.is_empty() {
         drawn.view.select(Selection::default());
     }
-    let (commands, is_shown) = (commands.clone(), outline_of(ctx, drawn).is_some());
+    let (commands, is_shown) = (commands.clone(), has_picture(ctx, drawn));
     drawn.timeline.set_comment_entries(Some(Box::new(move |selection| {
         let entries = menu::entries(&offer(&commands, selection, (&host, is_shown)));
         entries.into_iter().map(action).collect()
@@ -206,24 +260,30 @@ pub(crate) fn prepare(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
 /// what was `picked` on a right click. Another entry's id comes back.
 pub(crate) fn follow(ui: &Ui, commands: &Commands, drawn: &mut Drawn, picked: Option<String>) -> Option<String> {
     let ctx = ui.ctx();
-    if let Some((outline, opens_menu)) = drawn.own.taken.take() {
+    if let Some((made, opens_menu)) = drawn.own.taken.take() {
         let selection = drawn.view.selection().clone();
-        if opens_menu {
-            open_menu((ctx, commands), drawn);
-        }
+        drawn.own.made = Some((selection.clone(), made.clone()));
         drawn.own.path = Some(Path {
-            outline,
+            outline: made.outline,
             selection,
             window: drawn.view.window(),
             lanes: drawn.timeline.bodies_rect(),
         });
+        if opens_menu {
+            open_menu((ctx, commands), drawn);
+        }
     }
-    if has_drawn(ui, drawn) && tools::is_fresh(ctx) {
-        tools::used(ctx);
-        open_menu((ctx, commands), drawn);
+    if has_drawn(ui, drawn) {
+        let place = (commands.focused(), WindowId::of(ctx));
+        let made = outline_of(ctx, drawn).map(|outline| Across::of(ctx).change(|board: &mut Board| board.make(place, outline)));
+        drawn.own.made = made.map(|made| (drawn.view.selection().clone(), made));
+        if tools::is_fresh(ctx) {
+            tools::used(ctx);
+            open_menu((ctx, commands), drawn);
+        }
     }
     claim(ctx, drawn);
-    take_offered(ui, drawn);
+    take_offered(ui, commands, drawn);
     let Some(choice) = picked.as_deref().and_then(Choice::of_id) else {
         return picked;
     };
@@ -233,10 +293,15 @@ pub(crate) fn follow(ui: &Ui, commands: &Commands, drawn: &mut Drawn, picked: Op
 
 /// Opens the menu beside the selection of `drawn`, from the next frame on.
 fn open_menu((ctx, commands): (&egui::Context, &Commands), drawn: &mut Drawn) {
+    let Some(outline) = outline_of(ctx, drawn) else { return };
     // said once: it counts the items
     let what = selected(drawn).and_then(|(tracks, span)| handed(commands, (&tracks, Some(span))));
     let head = what.map_or_else(|_| HEAD.to_owned(), |what| what.what);
-    drawn.own.menu = Some((drawn.view.selection().clone(), head));
+    drawn.own.menu = Some(OpenMenu {
+        of: drawn.view.selection().clone(),
+        head,
+        beside: outline.bounds(),
+    });
     ctx.request_repaint();
 }
 
@@ -276,13 +341,18 @@ fn claim(ctx: &egui::Context, drawn: &mut Drawn) {
     let is_new = drawn.own.before.as_ref().is_some_and(|before| before != selection);
     let (across, mine) = (Across::of(ctx), Some(Sole::Timelines(drawn.view.clock().key())));
     if is_new && !selection.is_empty() && across.with(|board: &mut Board| board.sole != mine) {
-        across.change(|board: &mut Board| board.sole = mine);
+        across.change(|board: &mut Board| {
+            board.has_ended_area |= board.sole == Some(Sole::Area);
+            board.sole = mine;
+        });
     }
     drawn.own.before = Some(selection.clone());
+    // the same span selected again later is another selection
+    drawn.own.made.take_if(|(of, _)| of != selection);
 }
 
 /// Selects the drawing offered in the window of `ui` when it lies whole on the lanes of `drawn`.
-fn take_offered(ui: &Ui, drawn: &mut Drawn) {
+fn take_offered(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
     let ctx = ui.ctx();
     let (across, here) = (Across::of(ctx), WindowId::of(ctx));
     let is_here = |offered: &&Offered| offered.window == here && !offered.is_taken;
@@ -292,13 +362,14 @@ fn take_offered(ui: &Ui, drawn: &mut Drawn) {
     let Some(shape) = shape_on(ui, &drawn.timeline, &outline) else {
         return;
     };
-    let is_taken = across.change(|board: &mut Board| {
-        let offered = board.offered.as_mut().filter(|offered| !offered.is_taken);
-        offered.map(|offered| offered.is_taken = true).is_some()
+    let session = commands.focused();
+    let made = across.change(|board: &mut Board| {
+        board.offered.as_mut().filter(|offered| !offered.is_taken)?.is_taken = true;
+        Some(board.make((session, here), outline))
     });
-    if is_taken {
+    if let Some(made) = made {
         drawn.timeline.select_shape(shape);
-        drawn.own.taken = Some((outline, is_first));
+        drawn.own.taken = Some((made, is_first));
         ctx.request_repaint();
     }
 }
@@ -326,10 +397,10 @@ fn shape_on(ui: &Ui, timeline: &Timeline, outline: &Outline) -> Option<Shape> {
 /// Shows the menu beside the selection while it is open; what was chosen in it.
 fn beside(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn) -> Option<Choice> {
     let selection = drawn.view.selection();
-    let open = drawn.own.menu.take().filter(|(of, _)| of == selection)?;
-    let outline = outline_of(ctx, drawn)?;
+    let open = drawn.own.menu.take().filter(|open| open.of == *selection)?;
+    let is_shown = has_picture(ctx, drawn);
     let host = Across::of(ctx).with(|board: &mut Board| board.host.clone());
-    match menu::beside(ctx, outline.bounds(), &open.1, &offer(commands, selection, (&host, true))) {
+    match menu::beside(ctx, open.beside, &open.head, &offer(commands, selection, (&host, is_shown))) {
         None => {
             drawn.own.menu = Some(open);
             None
@@ -394,9 +465,10 @@ fn act(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn, choice: Choi
             what.map(|what| Across::of(ctx).change(|board: &mut Board| board.agent = Some((commands.focused(), what))))
         }
         Choice::Report | Choice::CopyPicture => {
-            let (session, window) = (commands.focused(), WindowId::of(ctx));
-            let wanted = outline_of(ctx, drawn).map(|outline| AreaWanted { session, window, outline, choice });
-            let wanted = wanted.ok_or_else(|| NOT_SHOWN.to_owned());
+            let now = |outline| (commands.focused(), WindowId::of(ctx), outline, 0);
+            let made = made_of(drawn).cloned().map(|made| (made.session, made.window, made.outline, made.number));
+            let made = made.or_else(|| outline_of(ctx, drawn).map(now)).ok_or_else(|| NOT_SHOWN.to_owned());
+            let wanted = made.map(|(session, window, outline, number)| AreaWanted { session, window, outline, number, choice });
             wanted.map(|wanted| Across::of(ctx).change(|board: &mut Board| board.area = Some(wanted)))
         }
     };
@@ -411,6 +483,16 @@ fn selected(drawn: &Drawn) -> Result<(Vec<TrackId>, TimeRange), String> {
     let selection = drawn.view.selection();
     let span = span_of(selection).ok_or_else(|| NO_SPAN.to_owned())?;
     Ok((shown_of(&drawn.timeline, |track| selection.covers(track)), span))
+}
+
+/// What the app was told of the selection of `drawn` at the release that made it.
+fn made_of(drawn: &Drawn) -> Option<&AreaMade> {
+    drawn.own.made.as_ref().filter(|(of, _)| of == drawn.view.selection()).map(|(_, made)| made)
+}
+
+/// Whether the app can have a picture of the selection of `drawn`: from its release, or of what shows now.
+fn has_picture(ctx: &egui::Context, drawn: &Drawn) -> bool {
+    made_of(drawn).is_some() || outline_of(ctx, drawn).is_some()
 }
 
 /// Where the selection of `drawn` is on the screen: the line it was drawn with while nothing moved since, else a
@@ -499,6 +581,7 @@ mod tests {
             session: SessionId(3),
             window: WindowId::of(&ctx),
             outline: drawn(),
+            number: 1,
             choice: Choice::Report,
         };
         Across::of(&ctx).change(|board: &mut Board| board.area = Some(wanted.clone()));
