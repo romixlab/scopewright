@@ -10,7 +10,7 @@ use sw_across::Across;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Sample;
 use sw_api_types::{SeriesChannel, TrackPair};
-use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
+use sw_capture::eventfull_store::{HeldRun, StoreError};
 use sw_capture::{Captures, Tick, Ticks};
 use sw_settings::{TimelineSettings, XySamplesMax};
 
@@ -118,7 +118,8 @@ impl PairRead {
         };
         let mut path = XyPath::new(false);
         read.take(&mut path, (grows, max))?;
-        let name = format!("{} against {}", label_of(&described, pair.x), label_of(&*store.described(pair.y.run)?, pair.y));
+        let label = |c| sw_jobs::xy::channel_label(captures, c);
+        let name = format!("{} against {}", label(pair.x), label(pair.y));
         Ok((read, XyLayer { name, path: Arc::new(path) }))
     }
 
@@ -217,9 +218,4 @@ impl Placed {
         }
         Ok(())
     }
-}
-
-/// The label of channel `c` in `described` ([sw_jobs::xy::channel_label]).
-fn label_of(described: &Described, c: SeriesChannel) -> String {
-    sw_jobs::xy::channel_label(described, c).unwrap_or_else(|| format!("track {:016x}", c.track.0))
 }
