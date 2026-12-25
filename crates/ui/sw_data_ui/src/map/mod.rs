@@ -199,13 +199,14 @@ impl MapView {
     /// A frame of the map in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.take();
+        let width = ui.available_width();
         let Some(mut spec) = self.spec.clone() else {
-            EmptyState::new("No map").text(self.no_map()).show(ui);
+            let _clicked = EmptyState::new("No map").text(self.no_map()).show(ui).clicked;
             return;
         };
         let merged = self.read.as_ref().is_some_and(|read| read.merged);
         controls::ui(ui, &*self.grid.source, &mut spec, &mut self.choices, merged);
-        self.map(ui, &mut spec);
+        self.map(ui, width, &mut spec);
         if self.spec.as_ref() != Some(&spec) {
             // what changed below the controls shows in the next frame
             ui.ctx().request_repaint();
@@ -261,14 +262,15 @@ impl MapView {
     }
 
     /// The map, the lines beneath it and the cut.
-    fn map(&mut self, ui: &mut Ui, spec: &mut MapSpec) {
+    /// It is `width` wide, the room before the controls: a control wider than the tile does not widen the map.
+    fn map(&mut self, ui: &mut Ui, width: f32, spec: &mut MapSpec) {
         if ![spec.across_range, spec.up_range, spec.range].iter().flatten().all(is_range) {
             notice(ui, Tone::Crit, "The range of this map or of its colours is no range of numbers.");
             return;
         }
         let t = Tokens::of_ui(ui);
         let pen = Pen::of(ui, &t);
-        let room = ui.available_size().max(Vec2::ZERO);
+        let room = vec2(width, ui.available_height()).max(Vec2::ZERO);
         let lines = 2.0 * (ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y);
         let cut = if self.choices.cut.is_some() { room.y * CUT_SHARE } else { 0.0 };
         let size = vec2(room.x, (room.y - lines - cut).max(0.0));
