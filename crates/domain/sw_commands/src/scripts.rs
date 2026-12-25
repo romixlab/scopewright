@@ -16,6 +16,7 @@ mod drafts;
 mod ending;
 mod listing;
 mod output;
+mod running;
 mod texts;
 
 pub use drafts::ScriptDraft;
@@ -23,6 +24,7 @@ pub use drafts::ScriptDraft;
 pub(crate) use ending::at_quit;
 pub use ending::{ScriptsEnd, StaysOn};
 pub(crate) use ending::{acted, closed, end_of, left_by};
+pub(crate) use running::Told;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use texts::opened;
 pub(crate) use texts::project_changed;
@@ -33,28 +35,26 @@ use crate::working::Program;
 use crate::{Commands, Served};
 use listing::{is_new, listed, trust, writer_of};
 use output::Reader;
+use running::{ScriptConnection, ScriptTime, TakesBack};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey, Trust};
 use sw_api::ScopewrightByPath;
-use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId, SessionTime};
-use sw_script::{
-    Api, Checked, CleansUp, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, store,
-};
+use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
+use sw_script::{Api, Checked, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, check, store};
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned,
 };
 use sw_session_api::ChangeKind;
-use sw_session_host::Clock;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use sw_settings::{ConfirmScript, ScriptsSettings};
 use texts::{List, Place, Texts, Write};
 use wire_weaver::CallContext;
-use wire_weaver::call::{BoxFuture, CallError, Error, ItemStream};
+use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::units::Line;
@@ -121,61 +121,6 @@ impl Scripting {
     /// The language scripts are written in, once the app gave one.
     pub(crate) fn language(&self) -> Option<Arc<dyn Language>> {
         locked(&self.language).as_ref().map(|(language, _)| language.clone())
-    }
-}
-
-/// The session's clock as a run waits on it.
-struct ScriptTime(Arc<dyn Clock>);
-
-impl Time for ScriptTime {
-    fn now(&self) -> SessionTime {
-        self.0.now()
-    }
-
-    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
-        self.0.sleep_until(at)
-    }
-}
-
-/// Tells the actors which calls of the script on this connection take back what its run did.
-struct TakesBack(Arc<Process>, Connection);
-
-impl CleansUp for TakesBack {
-    fn cleans_up(&self, path: Option<&str>) {
-        self.0.actors.cleans_up(self.1, path);
-    }
-}
-
-/// The connection of a run; it leaves when this drops.
-struct ScriptConnection(Commands);
-
-impl Drop for ScriptConnection {
-    fn drop(&mut self) {
-        self.0.process.actors.leave(self.0.caller);
-    }
-}
-
-/// Tells the session that a run started, and that it ended when this drops.
-pub(crate) struct Told {
-    process: Arc<Process>,
-    session: SessionId,
-}
-
-impl Told {
-    pub(crate) fn new(process: &Arc<Process>, session: SessionId) -> Self {
-        Self { process: process.clone(), session }
-    }
-
-    fn note(&self) {
-        if let Some(session) = self.process.with_sessions(|sessions| sessions.get(self.session).cloned()) {
-            session.note(ChangeKind::Scripts);
-        }
-    }
-}
-
-impl Drop for Told {
-    fn drop(&mut self) {
-        self.note();
     }
 }
 
