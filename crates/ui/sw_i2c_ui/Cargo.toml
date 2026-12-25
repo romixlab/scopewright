@@ -44,6 +44,7 @@ sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

@@ -6,13 +6,15 @@ use crate::marks;
 use crate::process::Process;
 use crate::reaching;
 use crate::read_only;
+use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
 use sw_api_types::{
-    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId, SessionTime,
-    TimeRange,
+    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId,
+    SessionTime, TimeRange,
 };
+use sw_script_api::ScriptRunId;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use ww_api::prelude::MaxLen;
@@ -34,8 +36,16 @@ const ACTING: Effects = Effects::ACTUATE
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
-/// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says.
+/// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that
+/// ends the run of a script a person started ([ON_A_RUN]).
 const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];
+
+/// The commands that end or hold a run of a script. For anyone but a person they count as acting on a device when a
+/// person started the run: what it holds on or does to a device changes with it.
+const ON_A_RUN: [&str; 2] = ["scripts.stop", "scripts.pause"];
+
+/// The command that stops an actor, or all: it ends the runs of the scripts among them, so it counts as [ON_A_RUN] does.
+const STOPS: &str = "actors.stop";
 
 /// Decides each call of the command API with the actors.
 pub struct Gate {
@@ -119,30 +129,29 @@ pub(crate) struct Asked {
 
 impl Asked {
     fn of(process: &Process, cx: &CallContext, resource: &Resource<'_>) -> Self {
-        let declared = match resource.access {
-            Access::Read | Access::Observe | Access::Introspect => Effects::READ,
-            Access::Call | Access::Write | Access::Stream => resource.effects(),
-        };
-        let effects = counted(declared);
         let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
         let session = process.session(cx);
-        let path = match (resource.mount, &role) {
-            (Some(mount), Some(role)) => {
-                let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
-                device_path(role, mount.api, below)
-            }
-            _ => app_path(resource),
-        };
+        let path = path_of(resource, role.as_deref());
+        let args = Args::of(resource);
+        let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, &args));
+        let mut declared = declared(resource);
+        if is_on_a_persons_run {
+            declared = declared.union(Effects::ACTUATE);
+        }
+        let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
-        let args = Args::of(resource);
         let whole = (args.hidden == Bytes::new(0)).then_some(args.text.as_str());
         let asks = reaching::asks(process, cx, (&path, whole));
         Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
-            rights: if asks { Rights::Asks } else { rights(resource) },
+            rights: match rights(resource) {
+                _ if asks => Rights::Asks,
+                Rights::TakesAway if is_on_a_persons_run => Rights::Policy,
+                rights => rights,
+            },
             args,
             acting,
             key: BindingKey::of(cx, resource.access, &path),
@@ -191,7 +200,7 @@ impl Asked {
             payload: self.payload,
             session: self.session,
         };
-        crate::lock::locked(&process.bindings).put(self.key, binding);
+        sw_session_host::lock::locked(&process.bindings).put(self.key, binding);
     }
 
     /// Writes the act of a call that ended before it ran: refused, timed out.
@@ -374,6 +383,74 @@ fn sink_item(resource: &Resource<'_>) -> bool {
         _ => false,
     };
     resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
+}
+
+/// What a call of `resource` declares: a read changes nothing.
+fn declared(resource: &Resource<'_>) -> Effects {
+    match resource.access {
+        Access::Read | Access::Observe | Access::Introspect => Effects::READ,
+        Access::Call | Access::Write | Access::Stream => resource.effects(),
+    }
+}
+
+/// The path of `resource` as the actors know it: below its device's `role`, or an app command's.
+fn path_of(resource: &Resource<'_>, role: Option<&str>) -> String {
+    let (Some(mount), Some(role)) = (resource.mount, role) else {
+        return app_path(resource);
+    };
+    let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
+    device_path(role, mount.api, below)
+}
+
+/// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`.
+/// Arguments that cannot be read count as naming one.
+fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str, &Args)) -> bool {
+    let is_stop = path == STOPS;
+    if !is_stop && !ON_A_RUN.contains(&path) {
+        return false;
+    }
+    if process.actors.me(Connection(cx.connection.0)).is_ok_and(|caller| caller.kind == ActorKind::Person) {
+        return false;
+    }
+    let Ok(args) = serde_json::from_str::<Value>(&args.text) else {
+        return true;
+    };
+    if is_stop {
+        stops_a_persons_run(process, cx, args.get("actor"))
+    } else {
+        is_of_a_person(process, args.get("run"))
+    }
+}
+
+/// Whether `run`, as a call names it, is one a person started. One that is not known has nothing to stop.
+fn is_of_a_person(process: &Process, run: Option<&Value>) -> bool {
+    let run = run.and_then(Value::as_u64).and_then(|run| u32::try_from(run).ok());
+    let Some(run) = run else { return true };
+    process.scripts.runs.of(ScriptRunId(run)).is_some_and(|of| is_a_person(process, of.started_by))
+}
+
+/// Whether a stop of `actor`, as the caller of `cx` names it, ends a run that a person started; none named stops all. An
+/// actor the caller does not see is none of them: the stop leaves it alone.
+fn stops_a_persons_run(process: &Process, cx: &CallContext, actor: Option<&Value>) -> bool {
+    let seen = process.actors.seen_by(Connection(cx.connection.0));
+    let runs_for_one = |script: ActorId| {
+        let starter = process.actors.acts_for(script).filter(|_| seen.has(script));
+        starter.is_some_and(|starter| is_a_person(process, starter))
+    };
+    match actor {
+        None | Some(Value::Null) => process.actors.list().iter().any(|actor| runs_for_one(actor.id)),
+        Some(actor) => id_of(actor).is_none_or(|actor| runs_for_one(ActorId(actor))),
+    }
+}
+
+/// The number `id` is: as JSON tells it, a string beyond 2^53.
+fn id_of(id: &Value) -> Option<u64> {
+    id.as_u64().or_else(|| id.as_str()?.parse().ok())
+}
+
+/// Whether `actor` is a person; one that is not known any more counts as one.
+fn is_a_person(process: &Process, actor: ActorId) -> bool {
+    process.actors.get(actor).is_none_or(|info| info.kind == ActorKind::Person)
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.

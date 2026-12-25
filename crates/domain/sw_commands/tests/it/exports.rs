@@ -172,3 +172,18 @@ async fn a_sound_is_offered_in_every_format() {
     assert_eq!(offers.len(), formats.len());
     assert!(offers.iter().all(|offer| offer.off.is_none()), "{offers:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_exports_a_file_of_the_format_alone() {
+    let bench = Bench::on_files();
+    let what = spectrum(&bench).await;
+    let projects = bench.root.path().join("projects");
+    for name in ["notes.md", "tones.csv.txt", ".tones.csv", ".kept/tones.csv"] {
+        let refused = agent_exports(&bench, &what, name).await;
+        assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument, {name}: {refused:?}");
+        assert!(!projects.join(name).exists(), "{name}");
+    }
+    let job = start(&bench, &Bench::person(), &what, ("notes.md", false)).await.expect("a person names any file");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    assert!(projects.join("notes.md").is_file());
+}

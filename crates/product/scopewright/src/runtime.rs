@@ -3,7 +3,7 @@
 
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use sw_commands::{Tasks, Threads};
+use sw_session_host::{Tasks, Threads};
 use wire_weaver::call::BoxFuture;
 
 /// The name of the runtime's worker threads.

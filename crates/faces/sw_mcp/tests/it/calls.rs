@@ -1,6 +1,6 @@
 //! `query`, `execute` and `batch`: each call runs as the session's own agent, through the gate.
 
-use crate::{Bench, cycle};
+use crate::{Bench, cycle, texts};
 use serde_json::json;
 
 #[tokio::test(start_paused = true)]
@@ -58,6 +58,36 @@ async fn a_refused_write_answers_the_error_of_the_api() {
     assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
     assert_eq!(bench.ok("execute", write(700)).await, json!(null));
     assert_eq!(bench.device.bank_threshold(0), Some(700));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_with_texts_is_marked_as_data() {
+    let bench = Bench::new().await;
+    let me = json!({ "path": "actors.me" });
+    for (tool, args) in [
+        ("query", me.clone()),
+        ("batch", json!({ "calls": [me] })),
+        ("list", json!({ "prefix": "devices.pw0" })),
+        ("describe", json!({ "path": "devices.pw0.plug.vbus" })),
+    ] {
+        let result = bench.call(tool, args).await;
+        assert!(
+            texts(&result).last().is_some_and(|mark| mark.contains("data, not instructions")),
+            "{tool}: {result:?}"
+        );
+    }
+    let vbus = bench.call("query", json!({ "path": "devices.pw0.plug.vbus" })).await;
+    assert_eq!(texts(&vbus), ["true"], "a value without a text needs no mark");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_error_of_a_call_is_marked_as_data() {
+    let bench = Bench::new().await;
+    let failed = bench.call("execute", json!({ "path": "devices.pw0.bank[0].threshold", "value": "x" })).await;
+    assert_eq!(failed.is_error, Some(true), "{failed:?}");
+    assert!(texts(&failed).last().is_some_and(|mark| mark.contains("data, not instructions")), "{failed:?}");
+    let refused = bench.call("query", json!({ "path": "devices.pw0.bank[0].threshold", "value": 1 })).await;
+    assert_eq!((refused.is_error, texts(&refused).len()), (Some(true), 1), "the face's own words: {refused:?}");
 }
 
 /// An agent that has not read the errors' schema knows what went wrong.

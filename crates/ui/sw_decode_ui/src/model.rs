@@ -2,9 +2,10 @@
 
 use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
-use sw_api::sw_library_api::{DecoderDetailOwned, Library as _};
+use sw_api::sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, Library as _};
 use sw_api::sw_session_api::{
-    AttachmentId, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SourceInfoOwned, SourceKind, Sources as _,
+    AttachmentId, DecodeRate, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SourceInfoOwned, SourceKind,
+    Sources as _,
 };
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
@@ -20,10 +21,20 @@ const ROLE: &str = "decoder-";
 pub(crate) struct Shown {
     /// The decoders the app has.
     pub(crate) decoders: Vec<DecoderDetailOwned>,
+    /// Those that cannot be attached now, such as a script that waits for a first Run.
+    pub(crate) unready: Vec<Unready>,
     /// What a decoder can read.
     pub(crate) sources: Vec<SourceInfoOwned>,
     /// The decoders attached, the oldest first.
     pub(crate) attached: Vec<Attachment>,
+}
+
+/// A decoder listed that cannot be attached now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unready {
+    pub(crate) info: DecoderInfoOwned,
+    /// Why.
+    pub(crate) why: String,
 }
 
 /// A decoder attached.
@@ -34,6 +45,8 @@ pub(crate) struct Attachment {
     pub(crate) outputs: Vec<String>,
     /// Its newest job; `None` when it had nothing to read yet.
     pub(crate) job: Option<JobInfoOwned>,
+    /// How fast it decodes; `None` when it does not run.
+    pub(crate) rate: Option<DecodeRate>,
 }
 
 /// What an answer brought.
@@ -82,14 +95,27 @@ pub(crate) fn source_text(source: &SourceRefOwned) -> String {
 pub(crate) async fn read(api: Caller) -> Result<Done, Failed> {
     let cx = api.cx();
     let (library, session) = (api.library(), api.session());
-    let mut decoders = Vec::new();
+    let (mut decoders, mut unready) = (Vec::new(), Vec::new());
     for info in library.decoders(&cx).await?.into_inner() {
-        decoders.push(library.decoder(&cx, info.id).await?);
+        match library.decoder(&cx, info.id.clone()).await {
+            Ok(decoder) => decoders.push(decoder),
+            // a script that does not compile keeps no other decoder from the panel
+            Err(why) if sw_decode::script_of(info.id.as_str()).is_some() => unready.push(Unready { info, why: why.to_string() }),
+            Err(why) => return Err(why.into()),
+        }
     }
     let sources = session.sources().list(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let (made, sources): (Vec<_>, Vec<_>) = sources.into_iter().partition(|source| source.kind == SourceKind::Decoded);
-    Ok(Done::Read(Shown { decoders, sources, attached: attachments(&made, &jobs) }))
+    let mut attached = attachments(&made, &jobs);
+    for one in attached
+        .iter_mut()
+        .filter(|one| one.job.as_ref().is_some_and(|job| job.state == JobStateOwned::Running))
+    {
+        // one detached meanwhile has none
+        one.rate = session.sources().decoder_rate(&cx, one.id).await.ok();
+    }
+    Ok(Done::Read(Shown { decoders, unready, sources, attached }))
 }
 
 /// Does what `ask` says; the answer in words.
@@ -118,6 +144,11 @@ pub(crate) async fn send(api: Caller, ask: Ask) -> Done {
 /// The parameters decoder `id` starts with, whose type has the hash `type_hash`.
 // TODO(DEC-1): edited by their model, once a decoder takes any.
 fn params(id: &str, type_hash: [u8; 8]) -> Result<DecoderParamsOwned, String> {
+    if sw_decode::script_of(id).is_some() {
+        // a script takes none
+        let bytes = MaxLen::new(Vec::new()).map_err(|error| error.to_string())?;
+        return Ok(DecoderParamsOwned { type_hash, bytes });
+    }
     let kind = sw_decode::decoder(id).ok_or_else(|| format!("The app has no decoder {id}."))?;
     let bytes = MaxLen::new(kind.params().initial).map_err(|error| error.to_string())?;
     Ok(DecoderParamsOwned { type_hash, bytes })
@@ -132,7 +163,7 @@ fn attachments(made: &[SourceInfoOwned], jobs: &[JobInfoOwned]) -> Vec<Attachmen
         let name = source.name.as_str().to_owned();
         match all.iter_mut().find(|attached| attached.id == id) {
             Some(attached) => attached.outputs.push(name),
-            None => all.push(Attachment { id, outputs: vec![name], job: job_of(id, jobs) }),
+            None => all.push(Attachment { id, outputs: vec![name], job: job_of(id, jobs), rate: None }),
         }
     }
     all.sort_by_key(|attached| attached.id.0);
@@ -219,5 +250,12 @@ mod tests {
             job(2, "decoder-1: reading", JobStateOwned::Done),
         ];
         assert_eq!(job_of(AttachmentId(1), &jobs).map(|job| job.state), Some(failed));
+    }
+
+    #[test]
+    fn a_script_is_attached_without_parameters() {
+        let params = params("script:7", [3; 8]).expect("no decoder of the app has that id");
+        assert_eq!((params.type_hash, params.bytes.into_inner()), ([3; 8], Vec::new()));
+        assert!(super::params("nothing", [0; 8]).is_err(), "any other id names a decoder of the app");
     }
 }

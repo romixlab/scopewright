@@ -35,6 +35,23 @@ impl Growth {
         self.changes.cancel_wait();
     }
 
+    /// Whether the input's run ended; if not yet, `cx`'s task is woken at its next change. The changes up to now count as
+    /// seen, so the caller reads the input after this.
+    pub(super) fn poll_ended(&mut self, store: &Store, cx: &mut Context<'_>) -> bool {
+        while let Poll::Ready(look) = self.changes.poll_changed(cx) {
+            if matches!(look, Look::StoreGone) {
+                self.ended = true;
+                break;
+            }
+        }
+        self.ended || !store.is_written(self.input.run)
+    }
+
+    /// Ends the wait of [Self::poll_ended].
+    pub(super) fn rest(&mut self) {
+        self.changes.cancel_wait();
+    }
+
     fn poll(&mut self, held: u64, stops: &[Stop], cx: &mut Context<'_>) -> Poll<()> {
         // each is polled, so that each wakes the task
         if stops.iter().fold(false, |asked, stop| stop.poll_asked(cx) || asked) {

@@ -1,6 +1,6 @@
 //! The session's store in a project file: opened, sealed, and copied to a new file with its runs.
 
-use sw_capture::{CaptureError, Captures, EventsTrack, RunPlace, SessionClock, Tick, Ticks, TrackHints, WALL_CLOCK, is_estimated};
+use sw_capture::{CaptureError, Captures, ClockKey, EventsTrack, RunPlace, SessionClock, Tick, Ticks, TrackHints, is_estimated};
 
 /// Nanoseconds in a day.
 const DAY: i64 = 86_400_000_000_000;
@@ -96,7 +96,10 @@ fn a_run_of_a_day_before_is_placed_a_day_before() {
     );
     run.close().expect("closed");
     let graph = now.store().clock_graph().expect("the graph");
-    assert!(graph.has_path(now.clock().key(), WALL_CLOCK), "the session is anchored");
+    assert!(
+        graph.has_path(now.clock().key(), ClockKey(ww_tape::UNIX_CLOCK_KEY.get())),
+        "the session is anchored"
+    );
     assert!(!is_estimated(now.clock().key()), "a session's own anchor is known");
 }
 

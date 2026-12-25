@@ -400,3 +400,17 @@ async fn a_save_gives_up_on_a_shell_that_does_not_answer() {
     let listed = bench.served.layouts().list(&Bench::person()).await.expect("readable");
     assert!(listed.is_empty(), "nothing saved");
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_exports_a_layout_file_alone() {
+    let bench = Bench::new();
+    bench.served.layouts().save(&Bench::person(), text("a")).await.expect("a new name");
+    let folder = bench.root.path().join("layouts");
+    for name in ["notes.md", ".a.json", ".kept/a.json"] {
+        let refused = agent_exports(&bench, "a", name).await;
+        assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument, {name}: {refused:?}");
+        assert!(!folder.join(name).exists(), "{name}");
+    }
+    agent_exports(&bench, "a", "for-anna").await.expect("a name without an extension");
+    assert!(folder.join("for-anna.json").is_file(), "takes the one of a layout");
+}

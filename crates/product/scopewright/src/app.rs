@@ -12,6 +12,7 @@ mod opened;
 mod paged;
 mod placing;
 mod quit;
+mod scripted;
 mod start;
 #[cfg(not(target_arch = "wasm32"))]
 mod updated;
@@ -371,6 +372,7 @@ impl App {
         commands.use_export_settings(settings.exports);
         commands.use_agents_settings(settings.agents());
         self.session.use_record_settings(settings.record);
+        start::give_scripts(commands, &settings);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
             updates.follow(settings.updates);
@@ -462,6 +464,7 @@ impl WindowApp for App {
         self.follow_windows(&ctx);
         self.lay_out_late(&ctx);
         self.close_asked(&ctx);
+        self.tell_left_on();
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
         let teller = Teller {

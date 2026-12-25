@@ -11,8 +11,6 @@ pub(crate) use lassos::Lassos;
 pub use lassos::{LASSO_BYTES_MAX, LASSOS_MAX};
 
 use crate::Commands;
-use crate::calls::{connection, cut, invalid};
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_agent::TileId;
@@ -20,6 +18,8 @@ use sw_api_types::{ActorKind, LassoId, PictureAboutOwned, SessionId, SessionSpan
 use sw_picture_api::{
     PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILE_TITLE_MAX, TILES_MAX, TileInfoOwned, TileNumber,
 };
+use sw_session_host::calls::{connection, cut, invalid};
+use sw_session_host::lock::locked;
 use sw_view_api::LinkId;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
@@ -33,7 +33,7 @@ type Reply<T> = Result<T, CallError<PictureError>>;
 pub const PICTURE_WAIT_MAX: SessionSpan = SessionSpan::new(10_000_000_000);
 
 /// The name of the work that cuts a picture out of the frame and packs it, run through
-/// [Tasks::blocking](crate::Tasks::blocking).
+/// [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const PICTURE_TASK: &str = "sw-picture";
 
 /// Why a session without an app has no picture.
@@ -177,7 +177,9 @@ impl<'a> PictureArea<'a> {
         let session = self.process.session(cx).id;
         let taken = photographer.photograph(Wanted { session, view, viewer, scale });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
-        crate::host::blocking(&*self.process.tasks, PICTURE_TASK, develop).await?.map_err(CallError::Api)
+        sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, develop)
+            .await?
+            .map_err(CallError::Api)
     }
 
     /// What `given` answers, `None` past [PICTURE_WAIT_MAX].
@@ -236,7 +238,8 @@ impl<'a> PictureArea<'a> {
             CallError::Common(common) => CallError::Common(common),
             other => Error::unavailable(other.to_string()).into(),
         };
-        crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
+        let named = crate::project::Named { path: named, extension: "png", arg: 2 };
+        crate::project::file_named(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
     }
 }
 
@@ -312,7 +315,7 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let file = self.file(cx, &path)?;
         let picture = self.taken(cx, what, scale).await?;
         let size = picture.size;
-        let written = crate::host::blocking(&*self.process.tasks, PICTURE_TASK, move || write(&file, &picture)).await?;
+        let written = sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, move || write(&file, &picture)).await?;
         written.map_err(|error| {
             let why = error.to_string();
             logweaver_marks::warn!(name: "picture.unwritten", "a picture was not written: {why}", why: str = cut(&why, 96));

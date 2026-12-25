@@ -4,13 +4,13 @@
 //! with the widget ([Commands::take_placement]), and it is never saved here.
 
 use crate::Commands;
-use crate::calls::connection;
-use crate::lock::locked;
 use crate::process::Process;
 use std::collections::VecDeque;
 use sw_agent::TileId;
 use sw_api_types::{SessionId, WidgetRefOwned};
 use sw_layouts_api::{LAYOUT_WIDGETS_MAX, WidgetPlace};
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 
 /// Most widgets waiting to come to the front; the oldest is forgotten past it.

@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_sound/src/track.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/ui/sw_timeline_ui/src/play.rs
-  - crates/domain/sw_commands/src/read/mod.rs
+  - crates/domain/sw_track_reads/src/lib.rs
   - crates/domain/sw_commands/src/reading.rs
   - crates/domain/sw_commands/src/memory.rs
   - crates/ui/sw_session_ui/src/open
@@ -37,7 +37,7 @@ A WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), r
   cursor following it, and goes on past its end (FILE-7); without a device the frame's light says so
   (`sw_timeline_ui/src/play.rs`).
 - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
-  like (`sw_sound/src/track.rs`, `sw_commands/src/read/mod.rs`).
+  like (`sw_sound/src/track.rs`, `sw_track_reads/src/lib.rs`).
   Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
 - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
   `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).

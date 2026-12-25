@@ -176,6 +176,30 @@ impl<'r> TrackReader<'r> {
         })
     }
 
+    /// How many of the items that start in `range` came late: they started before one that was final already.
+    pub fn count_late(&self, range: &Range<Tick>) -> Count<Item, u64> {
+        Count::new(self.late_in(range).len() as u64)
+    }
+
+    /// The items that start in `range` and came late, in order of start.
+    pub fn late_items(&self, range: &Range<Tick>) -> impl Iterator<Item = Result<PlacedItem, StoreError>> + '_ {
+        let from = self.own(range.start);
+        let first = self.track.late.partition_point(|item| item.start < from);
+        let late = self.late_in(range).iter().zip(first..);
+        late.map(|(item, at)| self.place_of_late(item, at).map(|nth| self.placed_late(item, nth)))
+    }
+
+    /// When the last final item starts: from here on an item may still come to stand anywhere, before it only a late
+    /// one. `None` while none is final, as on a state track that is written.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read the track.
+    pub fn last_final(&self) -> Result<Option<Tick>, StoreError> {
+        let last = self.track.main.as_ref().map(TrackItems::last_final).transpose()?.flatten();
+        Ok(last.map(|start| self.session(start)))
+    }
+
     /// The `nth` item that starts at `start`.
     ///
     /// # Errors
@@ -217,12 +241,16 @@ impl<'r> TrackReader<'r> {
         let Some((at, found)) = late.iter().enumerate().find(|(_, late)| late.ordinal == item.ordinal) else {
             return Ok(None);
         };
-        // those of its start that did not come late are before it
-        let start = self.session(found.start);
+        Ok(Some(self.placed_late(found, self.place_of_late(found, at)?)))
+    }
+
+    /// Which of the items of its start the late `item` is, the one at `at` of the late ones: those that did not come
+    /// late are before it.
+    fn place_of_late(&self, item: &EventItem, at: usize) -> Result<u64, StoreError> {
+        let start = self.session(item.start);
         let same = self.ordinals(&(start..Tick(start.0.saturating_add(1))))?;
-        let before = at.saturating_sub(late.partition_point(|other| other.start < found.start));
-        let nth = same.end.saturating_sub(same.start).saturating_add(before as u64);
-        Ok(Some(self.placed_late(found, nth)))
+        let before = at.saturating_sub(self.track.late.partition_point(|other| other.start < item.start));
+        Ok(same.end.saturating_sub(same.start).saturating_add(before as u64))
     }
 
     /// The last item that starts at `at` or before it.
@@ -428,6 +456,25 @@ mod tests {
 
         let at = |tick| reader.last_at(Tick(tick)).expect("readable").map(|item| item.payload);
         assert_eq!([at(9), at(16), at(25)], [None, Some(b"late".to_vec()), Some(b"late too".to_vec())]);
+    }
+
+    #[test]
+    fn late_items_are_read_alone_and_the_last_final_one_is_known() {
+        let (captures, capture, track, mut writer) = run();
+        push(&mut writer, &[(10, "a"), (20, "b")]);
+        let read = || {
+            let source = source(&captures, &capture);
+            let reader = TrackReader::open(&source, track, Ticks(100), LATE_MAX).expect("readable").expect("the run has it");
+            let range = Tick(105)..Tick(121);
+            let late = placed(reader.late_items(&range));
+            assert_eq!(reader.count_late(&range).get(), late.len() as u64);
+            (reader.last_final().expect("readable"), late)
+        };
+        assert_eq!(read(), (None, Vec::new()), "each may still move");
+        writer.seal().expect("what was written is final");
+        push(&mut writer, &[(1, "before"), (15, "late"), (20, "late too"), (40, "open")]);
+        let late = vec![(115, 0, "late".to_owned())];
+        assert_eq!(read(), (Some(Tick(120)), late), "one at the start of the last final one is not late");
     }
 
     #[test]

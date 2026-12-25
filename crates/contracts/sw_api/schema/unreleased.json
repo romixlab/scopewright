@@ -8836,6 +8836,53 @@
         "$ref": "#/$defs/ScriptRunEvent"
       }
     },
+    "scripts.leave_on": {
+      "description": "Takes `path` off what ended scripts left on, as the person wants it so. The device is not touched. One that is not listed is no error.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "At most 256 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "picture.tiles": {
       "description": "The open tiles of every project, with the numbers `take` and `private_tile` name them by.",
       "effects": [
@@ -10583,6 +10630,25 @@
       "description": "How the bursts of a series track are found.",
       "title": "BurstsSettings"
     },
+    "CallListId": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740992
+        },
+        {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        }
+      ],
+      "description": "Names one list of the commands a script calls: another text or another list has another one. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+      "x-range": [
+        "0",
+        "18446744073709551615"
+      ],
+      "title": "CallListId"
+    },
     "CaptureError": {
       "oneOf": [
         {
@@ -10685,6 +10751,40 @@
         {
           "const": "WrongValue",
           "description": "A value does not fit its track: another kind, or a unit that does not convert to the track's."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoRoom": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "string",
+                  "description": "About how many bytes the span takes. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "memory_max": {
+                  "type": "string",
+                  "description": "Most bytes the session holds in RAM. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "bytes",
+                "memory_max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoRoom"
+          ],
+          "additionalProperties": false,
+          "description": "The span takes {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to."
         },
         {
           "type": "string",
@@ -10876,6 +10976,10 @@
         {
           "const": "Sessions",
           "description": "A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list` again."
+        },
+        {
+          "const": "Scripts",
+          "description": "A script was made, changed or removed, or a run of one started or ended (SCR-1): read `scripts.list` and `scripts.runs` again."
         },
         {
           "type": "string",
@@ -11078,6 +11182,10 @@
         "seen": {
           "type": "boolean",
           "description": "Whether the person saw this list of commands, or a longer one, and ran the script with it."
+        },
+        "list": {
+          "$ref": "#/$defs/CallListId",
+          "description": "Names this list, for a run by a person who saw it."
         }
       },
       "required": [
@@ -11085,7 +11193,8 @@
         "findings",
         "calls",
         "more",
-        "seen"
+        "seen",
+        "list"
       ],
       "additionalProperties": false,
       "description": "What the check of a script found.",
@@ -11252,11 +11361,11 @@
               "description": "At most 256 bytes of UTF-8."
             }
           ],
-          "description": "Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is made."
+          "description": "Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is made, unless it only reads."
         },
         "effects": {
           "$ref": "#/$defs/Effects",
-          "description": "Its effects; those of a call that is not named count as destructive."
+          "description": "Its effects; those of a call that is not named count as destructive, except a read of a value the check does not know, which counts as a read."
         },
         "changed_by": {
           "anyOf": [
@@ -11268,11 +11377,16 @@
             }
           ],
           "description": "The agent that changed this line since the person last ran the script."
+        },
+        "is_new": {
+          "type": "boolean",
+          "description": "The script did it in no run the person started here; false while they started none."
         }
       },
       "required": [
         "at",
-        "effects"
+        "effects",
+        "is_new"
       ],
       "additionalProperties": false,
       "description": "A command a script calls.",
@@ -11507,7 +11621,7 @@
         },
         "behind": {
           "type": "string",
-          "description": "How much later than the newest input the last item it decoded is, in session time. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "description": "How long the oldest input it has not decoded has waited, in session time; 0 when it decoded all there is. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
           "x-quantity": "fixed",
           "x-unit": "ns",
           "x-storage": "u64"
@@ -15161,6 +15275,19 @@
             }
           ],
           "description": "The command that switches it off, when one is known."
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Of a property: its value from before the run, as JSON. Writing it at `path` puts it back. `None` for a command, or when the value could not be read or is longer."
         }
       },
       "required": [
@@ -17620,6 +17747,10 @@
           },
           "maxItems": 32,
           "description": "What it left on, once it ended."
+        },
+        "on": {
+          "$ref": "#/$defs/ScriptRunOn",
+          "description": "Where it runs. What a run on the demo left on is of the demo's own device, which is gone, not of the caller's."
         }
       },
       "required": [
@@ -17633,7 +17764,8 @@
         "state",
         "steps",
         "lines",
-        "left_on"
+        "left_on",
+        "on"
       ],
       "additionalProperties": false,
       "description": "A run and how it goes.",
@@ -17718,15 +17850,21 @@
           "description": "What it runs on."
         },
         "seen": {
-          "type": "boolean",
-          "description": "The person saw the commands `check` lists for this revision. Of an agent it says nothing: its own permissions decide each call."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CallListId"
+            }
+          ],
+          "description": "The list of commands the person saw, as `check` named it: a run whose commands are others by now is refused with `Unseen`. Of an agent it says nothing: its own permissions decide each call."
         }
       },
       "required": [
         "script",
         "revision",
-        "on",
-        "seen"
+        "on"
       ],
       "additionalProperties": false,
       "description": "How to run a script.",
@@ -19164,6 +19302,10 @@
         {
           "const": "Compared",
           "description": "A comparison attached its project (PLAT-32)."
+        },
+        {
+          "const": "Copied",
+          "description": "A span to save as a tape of its own did not fit its RAM limit (SCR-1)."
         },
         {
           "type": "string",
@@ -21381,7 +21523,7 @@
               "properties": {
                 "until": {
                   "type": "string",
-                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. While a track is recorded it is no later than the last item of the track, and earlier where an item may still come before that one. An item that comes later still, or a state set back in time, is found by a wait from an earlier time. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
                   "x-quantity": "point",
                   "x-origin": "SessionZero",
                   "x-unit": "s"

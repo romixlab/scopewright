@@ -1,11 +1,11 @@
 //! The edits of the project's comments and markers (PLAT-8): each made by the caller and noted for the callers that
 //! follow the session's changes, and what a refused one answers.
 
-use crate::calls::{connection, invalid, wrong_state};
 use crate::state::Session;
 use sw_api_types::{EntryRef, LookupError};
-use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, Tapes, ThreadError};
+use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, TapeError, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::{connection, invalid, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 
@@ -76,7 +76,7 @@ fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
         ItemError::Argument(ArgumentError::NameTooLong) => invalid(args.text, &reason),
         ItemError::Argument(_) | ItemError::Thread(ThreadError::NoTarget) => invalid(args.targets, &reason),
         ItemError::Thread(ThreadError::TagsOnReply) => invalid(args.tags, &reason),
-        ItemError::TakeBack(_) | ItemError::Thread(_) => wrong_state(&reason),
+        ItemError::TakeBack(_) | ItemError::Thread(_) | ItemError::Tape(TapeError::Moved) => wrong_state(&reason),
         ItemError::Lookup(_) | ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) | ItemError::Tape(_) => {
             internal(error).into()
         }

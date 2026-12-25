@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use sw_layouts_api::LAYOUTS_MAX;
 
 /// The extension of a layout file.
-const EXTENSION: &str = "json";
+pub const EXTENSION: &str = "json";
 /// Most entries of the layouts folder looked at for the list.
 const ENTRIES_SCANNED_MAX: usize = 4 * LAYOUTS_MAX;
 

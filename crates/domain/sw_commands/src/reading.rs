@@ -8,7 +8,6 @@
 //! A session asked to spill first moves its data to disk before the samples go in, so RAM holds only the store's
 //! pieces in flight. `session.jobs.cancel` stops the read between blocks; a read cancelled or failed drops its run.
 
-use crate::calls::{connection, tape_error};
 use crate::marks;
 use crate::sound::{Found, NOT_OPENED, Start};
 use crate::state::Session;
@@ -21,6 +20,7 @@ use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
 use sw_session::{FileRun, Joins, TapeError};
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, SessionError};
+use sw_session_host::calls::{connection, tape_error};
 use sw_sound::{SoundError, Stored, TrackSound};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};

@@ -39,10 +39,12 @@ use std::sync::{Arc, PoisonError, RwLock};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
+use ww_tape::ClockNum;
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
-pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
+use clocks::WALL_CLOCK;
+pub use clocks::{Placement, RunPlace, SessionClock, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
@@ -395,11 +397,6 @@ impl Captures {
         &self.clock
     }
 
-    /// The session's clock by its key and its place in UTC.
-    pub fn session_clock(&self) -> SessionClock {
-        self.session
-    }
-
     /// Begins a run, told from the session's other runs by `nonce`.
     ///
     /// # Errors
@@ -573,6 +570,11 @@ impl Capture {
             self.writer.origin(id, &origin.rows())?;
         }
         Ok((id, events))
+    }
+
+    /// The run's writer and the number of its clock: for a track another crate shapes.
+    pub fn writer(&mut self) -> (&mut StoreWriter, ClockNum) {
+        (&mut self.writer, ClockNum::new(self.clock))
     }
 
     /// Makes final what the tracks hold that no writer is held of: their items keep their ordinals from then on.

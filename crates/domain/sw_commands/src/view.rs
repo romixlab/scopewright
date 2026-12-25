@@ -1,8 +1,6 @@
 //! `view`: the shared view of the session, held by `sw_session`.
 
-use crate::calls::{connection, invalid};
 use crate::edits;
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{
@@ -10,6 +8,8 @@ use sw_api_types::{
 };
 use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::lock::locked;
 use sw_view_api::{LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, StretchJump, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};

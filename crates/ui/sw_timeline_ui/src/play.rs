@@ -12,7 +12,7 @@ use eventfull_view::{PlayClock, PlaySource, Speed, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_commands::{Tasks as _, Threads};
+use sw_session_host::{Tasks as _, Threads};
 use sw_sound::{LaneSound, SoundError};
 
 /// Where the panel's sound goes, and the wall clock its player runs on while no sound plays.

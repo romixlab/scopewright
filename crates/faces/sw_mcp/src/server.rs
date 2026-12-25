@@ -4,7 +4,7 @@ use crate::activity::{Caller, Running};
 use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
 use crate::guide::{guide, guide_tool};
-use crate::pictures::Reply;
+use crate::pictures::{Reply, error_content};
 use crate::streams;
 use crate::{FaceError, Root, catalogue, describe, marks};
 use core::future::Future;
@@ -27,7 +27,8 @@ use sw_actors::{Actors, Connection, JoinError, Joining, Tile, clipped};
 use sw_agent::{Agents, Seat};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
-use sw_commands::{Clock, Commands};
+use sw_commands::Commands;
+use sw_session_host::Clock;
 use sw_settings::{McpSettings, ReplySize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::OnceCell;
@@ -296,7 +297,7 @@ impl Session {
                 "no such tool: `guide`, `list`, `describe`, `query`, `execute`, `batch`, `follow` and `send` are",
             )),
         };
-        answer.map(|json| vec![ContentBlock::text(json.to_string())])
+        answer.map(|json| Reply::of(json).into_content())
     }
 
     /// `work`, with a progress notification on `token` every [PROGRESS_EVERY] while it runs.
@@ -432,7 +433,7 @@ impl ServerHandler for Session {
         };
         let result = match outcome {
             Ok(content) => CallToolResult::success(content),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+            Err(error) => CallToolResult::error(error_content(&error)),
         };
         Ok(result.into())
     }

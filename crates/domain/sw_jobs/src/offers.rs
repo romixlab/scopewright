@@ -16,6 +16,7 @@ use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, Tick};
 use sw_producers::series::Series;
+use sw_script_api::ScriptInfoOwned;
 use sw_session_api::{
     AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, RateInfoOwned, ResultLane,
     ScriptedInfoOwned, SpectrogramInfo,
@@ -49,6 +50,8 @@ pub struct Known {
     pub operators: Vec<OperatorInfoOwned>,
     /// The session's results of analysis scripts.
     pub scripted: Vec<ScriptedInfoOwned>,
+    /// The project's analysis scripts, in the order a menu lists them.
+    pub analysis_scripts: Vec<ScriptInfoOwned>,
     /// The jobs that run.
     pub running: Vec<JobId>,
     /// The run a recording writes now.
@@ -63,6 +66,7 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
     entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
     entries.extend(analyse_entries(store, track));
+    entries.extend(crate::scripted::analyse_entries(store, track, &known.analysis_scripts));
     entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
 }
@@ -175,6 +179,14 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         let parts = parts(known.operators.iter().map(|o| (o.input, o.lane)), (found.input.track, found.lane));
         let mut entries = crate::operator::settings_entries();
         let compute = (crate::operator::COMPUTE, &crate::operator::KIND);
+        entries.push(compute_entry(compute, (store, found.input.track), &parts));
+        return entries;
+    }
+    let of_script = |found: &&ScriptedInfoOwned| found.output.track == track || found.more.iter().any(|more| more.track == track);
+    if let Some(found) = known.scripted.iter().find(of_script) {
+        let parts = parts(known.scripted.iter().map(|s| (s.input, s.lane)), (found.input.track, found.lane));
+        let mut entries = crate::scripted::settings_entries();
+        let compute = (crate::scripted::COMPUTE, &crate::scripted::KIND);
         entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }

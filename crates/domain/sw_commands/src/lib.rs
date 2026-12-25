@@ -12,13 +12,9 @@
 
 mod acting;
 mod actors;
+mod asked;
 mod asking;
-mod calls;
 mod capture;
-#[cfg(not(target_arch = "wasm32"))]
-mod clock;
-#[cfg(target_arch = "wasm32")]
-mod clock_web;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -39,22 +35,18 @@ mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 mod following;
+mod found;
 mod gate;
 mod hand_over;
 mod held;
-#[cfg(feature = "test-support")]
-mod held_tasks;
-mod host;
 mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod keeper;
-mod latest;
 mod layouts;
 mod library;
 mod lines;
 mod links;
-mod lock;
 mod made;
 mod marks;
 mod memory;
@@ -69,7 +61,6 @@ mod process;
 mod project;
 mod quitting;
 mod reaching;
-mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
 mod reading;
@@ -82,6 +73,7 @@ mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
+mod script_demo;
 mod scripts;
 mod seats;
 mod session;
@@ -103,7 +95,6 @@ mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
-mod tasks;
 mod unbuilt;
 mod updates;
 mod view;
@@ -114,10 +105,6 @@ mod xy;
 pub use actors::ActorsArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
-#[cfg(not(target_arch = "wasm32"))]
-pub use clock::SystemClock;
-#[cfg(target_arch = "wasm32")]
-pub use clock_web::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
@@ -127,9 +114,6 @@ pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
-#[cfg(feature = "test-support")]
-pub use held_tasks::HeldTasks;
-pub use host::{Clock, Tasks};
 pub use hub::HubArea;
 pub use keeper::Keeper;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
@@ -148,7 +132,7 @@ pub use quitting::Unfinished;
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
-pub use scripts::ScriptsArea;
+pub use scripts::{ScriptDraft, ScriptsArea, ScriptsEnd, StaysOn};
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -159,14 +143,12 @@ pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
-pub use tasks::Threads;
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use xy::{XyViewLink, XyWanted};
 
-use lock::locked;
 use process::Process;
 use state::{Common, Session};
 use std::sync::atomic::Ordering;
@@ -179,6 +161,8 @@ use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
+use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks, host};
 use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
@@ -502,6 +486,18 @@ impl Commands {
     /// Lets the `scripts` commands check and run texts in `language`, for a person as `settings` say (SCR-1).
     pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
         self.process.scripts.use_language(language, settings);
+    }
+
+    /// What this system does not close to a script, shown where one is started; `None` when there is nothing to say.
+    #[must_use]
+    pub fn scripts_stay_open(&self) -> Option<String> {
+        self.process.scripts.language().and_then(|language| language.stays_open())
+    }
+
+    /// Why this app writes, checks and runs no script; `None` when it does.
+    #[must_use]
+    pub fn no_scripts(&self) -> Option<&'static str> {
+        self.process.scripts.language().is_none().then_some(scripts::NO_LANGUAGE)
     }
 
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).

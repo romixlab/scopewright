@@ -10,6 +10,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
   registers of chips. Topic `analyses`; `session.sources.attach_decoder`.
 - Analyses, each a lane under its track: event rate, filter, heat map, spectrogram, bursts, one series computed with
   another, a track per channel. Topic `analyses`; `session.analyses`.
+- Scripts: read, compute, drive a device, decode a bus, check and report, within limits. Topic `scripts`; `scripts`,
+  `capture.create_tracks`, `capture.wait_item`.
 - Views: timeline, XY with the light of a CRT, spectrum, event table, histogram, a panel per part of a device; pages and
   layouts of them. Topic `views`; `layouts`, `view`, `picture`.
 - Comparing: several open projects on one timeline, lined up by an event of each. `session.compare`, `session.align`;

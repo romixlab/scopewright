@@ -22,13 +22,13 @@ use ww_si::Nanos;
 
 /// The run of a file being opened into the session, written while the tapes are free to change.
 pub struct FileRun {
-    capture: Capture,
+    pub(crate) capture: Capture,
     /// The clock it counts on: its own, or that of the run it copies (FILE-10).
-    clock: ClockKey,
+    pub(crate) clock: ClockKey,
     /// Whether it set its clock's place, which it takes back when it is dropped; a copy's clock stays where it stood.
     placed: bool,
     /// The captures the run is in, to tell whether the session still writes to them.
-    captures: Captures,
+    pub(crate) captures: Captures,
     /// The file's name, which the run keeps.
     file: Option<MaxLen<String, FILE_NAME_MAX>>,
     /// What dates the run where it stands, which it keeps.
@@ -357,7 +357,7 @@ pub(crate) fn file_run(captures: &Captures, (id, clock): (RunId, ClockKey), span
 }
 
 /// The run of a refused file stays in its store, because of `error`.
-fn left(error: &CaptureError) {
+pub(crate) fn left(error: &CaptureError) {
     logweaver_marks::warn!(
         name: "tape.file_left",
         "the run of a refused file stays in the store: {error}",

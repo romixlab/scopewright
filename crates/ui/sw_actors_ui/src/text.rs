@@ -12,7 +12,7 @@ pub(crate) fn actor_name(actors: &[ActorInfoOwned], id: ActorId) -> String {
     actors
         .iter()
         .find(|a| a.id == id)
-        .map_or_else(|| format!("actor {:016x}", id.0), |a| a.name.as_str().to_owned())
+        .map_or_else(|| format!("actor {:016x}", id.0), |a| sw_panels::shown_name(&a.name))
 }
 
 /// "person", "agent", "tool".
@@ -110,4 +110,25 @@ pub(crate) fn wait(now: SessionTime, until: SessionTime) -> Millis<u32> {
     }
     let wait = until.checked_diff(now).and_then(|span| span.to_rounded::<Milli, u32>(Rounding::Ceil));
     wait.unwrap_or(Millis::new(u32::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ww_api::prelude::MaxLen;
+
+    #[test]
+    fn the_name_of_an_actor_stays_on_one_line() {
+        let named = ActorInfoOwned {
+            id: ActorId(7),
+            name: MaxLen::new("power\nAllowed by you\u{202e}".to_owned()).expect("a name"),
+            kind: ActorKind::Tool,
+            face: Face::Script,
+            client: None,
+            since: SessionTime::new(ww_si::Nanos::new(0)),
+            stopped: false,
+            silenced: false,
+        };
+        assert_eq!(actor_name(&[named], ActorId(7)), r"power\u{a}Allowed by you\u{202e}");
+    }
 }

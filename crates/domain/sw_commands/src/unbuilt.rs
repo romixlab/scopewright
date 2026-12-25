@@ -16,6 +16,10 @@ inventory::collect!(Unbuilt);
 
 impl Unbuilt {
     /// What a call of it is refused with.
+    #[expect(
+        dead_code,
+        reason = "every command of the contract is built; the next one ahead of its code uses it (AI-39)"
+    )]
     pub(crate) fn refusal(&self) -> Error {
         Error::unimplemented(format!("{}: {self}", self.path))
     }
@@ -34,6 +38,10 @@ pub fn unbuilt() -> impl Iterator<Item = &'static Unbuilt> {
 }
 
 /// The refusal of the command `$path`, which this build does not implement: marks it for [unbuilt()] too.
+#[expect(
+    unused_macros,
+    reason = "every command of the contract is built; the next one ahead of its code uses it (AI-39)"
+)]
 macro_rules! refused_unbuilt {
     ($path:literal, $instead:expr) => {{
         const UNBUILT: $crate::unbuilt::Unbuilt = $crate::unbuilt::Unbuilt { path: $path, instead: $instead };
@@ -41,4 +49,5 @@ macro_rules! refused_unbuilt {
         Err(UNBUILT.refusal().into())
     }};
 }
+#[expect(unused_imports, reason = "as for the macro")]
 pub(crate) use refused_unbuilt;

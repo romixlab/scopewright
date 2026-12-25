@@ -2,7 +2,8 @@
 //! recordings and the files opened. A run that starts a tape of its own, or an extract, makes another.
 
 use crate::run::Run;
-use sw_api_types::{EntryRef, RunId, SessionTime, TAPE_NAME_MAX, TapeId};
+use sw_api_types::{EntryRef, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
+use sw_capture::{ClockKey, TickSpan};
 use ww_api::prelude::MaxLen;
 
 /// Most runs of one tape: as many as a stored tape holds.
@@ -97,4 +98,14 @@ impl Tape {
         self.runs.insert(at, run);
         self.stored = false;
     }
+}
+
+/// How a clip's run shows, and the run itself while an undo keeps it off the tapes.
+pub(crate) struct ClipRun {
+    /// The tracks it copied.
+    pub(crate) tracks: Vec<TrackId>,
+    /// What it shows over, on its own clock.
+    pub(crate) over: (ClockKey, TickSpan),
+    /// The run, while an undo keeps it off the tapes.
+    pub(crate) off: Option<Run>,
 }

@@ -60,6 +60,18 @@ pub enum PathRefused {
     NoFiles,
     /// A project opened refers to a project outside the folder.
     Reference,
+    /// An agent, a tool or a script named a file to write with a part that begins with a dot.
+    Hidden,
+    /// An agent, a tool or a script named a file to write whose extension is not the one of what it writes, this one.
+    Extension(String),
+}
+
+impl PathRefused {
+    /// Whether the name of the file is at fault, not the place it is in.
+    #[must_use]
+    pub const fn is_name(&self) -> bool {
+        matches!(self, Self::Hidden | Self::Extension(_))
+    }
 }
 
 impl core::fmt::Display for PathRefused {
@@ -72,6 +84,8 @@ impl core::fmt::Display for PathRefused {
             Self::Resolve(e) => write!(f, "the path cannot be resolved: {e}"),
             Self::NoFiles => f.write_str("in the browser an agent reaches no files"),
             Self::Reference => f.write_str("the project refers to a project outside the folder"),
+            Self::Hidden => f.write_str("no part of an agent's or a script's path begins with a dot"),
+            Self::Extension(extension) => write!(f, "an agent's or a script's file ends in `.{extension}` here"),
         }
     }
 }
@@ -100,6 +114,64 @@ pub fn confine(kind: ActorKind, (reach, access): (Reach, Access), folder: &Path,
         return anywhere(folder, Path::new(path));
     }
     confine_agent(folder, Path::new(path))
+}
+
+/// The path a command of `kind` may use to `access` a file of the format `extension` names: what [confine] gives. A
+/// file written by any but a person has that extension, put on a name without one, and no part of its path begins with
+/// a dot. So it is only ever a file of its format, however far `reach` goes.
+///
+/// # Errors
+///
+/// [PathRefused], [PathRefused::is_name] when the name is at fault.
+pub fn confine_file(
+    kind: ActorKind,
+    (reach, access): (Reach, Access),
+    folder: &Path,
+    (path, extension): (&str, &str),
+) -> Result<PathBuf, PathRefused> {
+    let access = (reach, access);
+    if kind == ActorKind::Person || matches!(access.1, Access::Read) {
+        return confine(kind, access, folder, path);
+    }
+    let named = Path::new(path);
+    let named = if named.extension().is_none() {
+        named.with_extension(extension)
+    } else {
+        named.to_owned()
+    };
+    let file = confine(kind, access, folder, named.to_str().expect("a path made of text and the extension is text"))?;
+    check_written(&named, &file, folder, extension)?;
+    Ok(file)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn check_written(_named: &Path, _file: &Path, _folder: &Path, _extension: &str) -> Result<(), PathRefused> {
+    Err(PathRefused::NoFiles)
+}
+
+/// Refuses `file`, which a path of an agent or a script `named`, unless both it and what its links lead to end in
+/// `extension` and are hidden nowhere. The folders `folder` itself lies in may be hidden.
+#[cfg(not(target_arch = "wasm32"))]
+fn check_written(named: &Path, file: &Path, folder: &Path, extension: &str) -> Result<(), PathRefused> {
+    let (real, real_folder) = (resolved(file)?, resolved(folder)?);
+    let inside = [(named, folder), (&real, &real_folder)].map(|(path, folder)| path.strip_prefix(folder).unwrap_or(path));
+    if inside.into_iter().any(is_hidden) {
+        return Err(PathRefused::Hidden);
+    }
+    let is_of_format = |file: &Path| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(extension));
+    if is_of_format(named) && is_of_format(&real) {
+        Ok(())
+    } else {
+        Err(PathRefused::Extension(extension.to_owned()))
+    }
+}
+
+/// Whether a part of `path` begins with a dot; `.` and `..` are no names.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_hidden(path: &Path) -> bool {
+    use std::path::Component;
+    path.components()
+        .any(|part| matches!(part, Component::Normal(name) if name.as_encoded_bytes().starts_with(b".")))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -190,7 +262,7 @@ fn present(path: &Path) -> Result<bool, PathRefused> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Access, PathRefused, Reach, confine, lies_in};
+    use super::{Access, PathRefused, Reach, confine, confine_file, lies_in};
     use std::path::{Path, PathBuf};
     use sw_api_types::ActorKind;
 
@@ -204,6 +276,45 @@ mod tests {
         let none = Reach { read_anywhere: false, write_anywhere: false };
         let path = confine(ActorKind::Person, (none, Access::Write), Path::new("/nowhere"), "/etc/hosts").expect("a person's path");
         assert_eq!(path, PathBuf::from("/etc/hosts"));
+    }
+
+    #[test]
+    fn only_a_person_names_a_file_of_another_kind_than_its_format() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let folder = dir.path().canonicalize().expect("exists");
+        let anywhere = Reach { read_anywhere: true, write_anywhere: true };
+        for (kind, reach) in [
+            (ActorKind::Agent, Reach::NONE),
+            (ActorKind::Tool, Reach::NONE),
+            (ActorKind::Tool, anywhere),
+        ] {
+            let written = |path| confine_file(kind, (reach, Access::Write), &folder, (path, "csv"));
+            for (path, file) in [("run", "run.csv"), ("run.csv", "run.csv"), ("./a/run.CSV", "a/run.CSV")] {
+                assert_eq!(written(path).expect("a file of its format"), folder.join(file), "{path}");
+            }
+            for path in ["notes.md", "run.v2", "run.csv.txt"] {
+                assert!(matches!(written(path), Err(PathRefused::Extension(_))), "{path}");
+            }
+            for path in [".run.csv", ".a/run.csv", "a/.b/run", ".csv"] {
+                assert!(matches!(written(path), Err(PathRefused::Hidden)), "{path}");
+            }
+        }
+        for path in ["notes.md", ".a/run.csv", "run"] {
+            let given = confine_file(ActorKind::Person, (Reach::NONE, Access::Write), &folder, (path, "csv")).expect("a person's path");
+            assert_eq!(given, PathBuf::from(path));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_file_of_another_kind_is_not_written_through() {
+        let dir = tempfile::tempdir().expect("scratch");
+        std::fs::write(dir.path().join("notes.md"), "mine").expect("a file");
+        std::os::unix::fs::symlink("notes.md", dir.path().join("run.csv")).expect("a link");
+        for reach in [Reach::NONE, Reach { read_anywhere: true, write_anywhere: true }] {
+            let written = confine_file(ActorKind::Tool, (reach, Access::Write), dir.path(), ("run.csv", "csv"));
+            assert!(matches!(written, Err(PathRefused::Extension(_))), "{written:?}");
+        }
     }
 
     #[test]

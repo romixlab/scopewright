@@ -2,12 +2,12 @@
 //! bound to its session, so the session stays open while it holds nothing and the person looks at another. The
 //! connection leaves when its session closes, or when a project opened from an empty session takes its place.
 
-use crate::calls::{connection, invalid};
-use crate::lock::locked;
 use crate::process::Process;
 use sw_actors::Connection;
 use sw_api_types::{LimitError, SessionId};
 use sw_session_api::{SESSIONS_MAX, SessionError};
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 

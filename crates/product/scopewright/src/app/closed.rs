@@ -123,7 +123,7 @@ impl App {
     /// Closes the project of session `id`, asking first about the agents that work in it. The changes that are not saved
     /// are asked about after that.
     pub(super) fn close_project(&mut self, id: SessionId) {
-        match EndQuestion::new(self.working_agents(Some(id))) {
+        match self.end_question(Some(id)) {
             Some(question) => self.ask_first(&self.host.main.clone(), Ending { question, what: Closes::Project(id) }),
             None => self.close_session(id),
         }

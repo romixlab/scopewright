@@ -52,6 +52,7 @@ tempfile = { workspace = true }
 ve_theme = { workspace = true, features = ["fonts"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

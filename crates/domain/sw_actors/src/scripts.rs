@@ -2,18 +2,23 @@
 //! it.
 //!
 //! An agent's script has the agent's rules and grants, and stops with it: once the agent is stopped or gone, what was
-//! granted to its script ends too, and the script may only read. A person's script does what the person may
-//! do from a panel, without a question for the commands the person saw listed ([Trust]). No script ever makes a
-//! permanent change.
+//! granted to its script ends too, and the script may only read and take back what it did ([Actors::cleans_up]). A
+//! person's script does what the person may do from a panel, without a question for the commands the person saw listed
+//! ([Trust]). No script ever makes a permanent change.
 
 use crate::policy::{self, Decided, Device};
 use crate::registry::{Connection, JoinError, Joining, Registry};
 use crate::{Actors, State};
+use std::collections::VecDeque;
 use sw_actors_api::ACTORS_MAX;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, Decision, Effects, Face, SessionTime};
 
 /// Most paths [Trust::Listed] holds; a script that lists more asks for the rest.
 pub const LISTED_MAX: usize = 256;
+
+/// Most ended runs whose names are kept; past it the oldest is forgotten. The registry forgets departed actors earlier,
+/// after [crate::ACTORS_KEPT_MAX] of any kind.
+const ENDED_MAX: usize = 1024;
 
 /// What a person's script may do without a question. An agent's script never has more than the agent, so it says
 /// nothing there.
@@ -31,10 +36,14 @@ pub enum Trust {
 /// A run that goes on, and on whose behalf.
 struct Behalf {
     script: ActorId,
+    /// The script's name as an actor.
+    name: String,
     of: ActorId,
     trust: Trust,
     /// The roles that got another device since it started.
     moved: Vec<String>,
+    /// The path of the call that takes back what the run did, while the app makes it.
+    cleans_up: Option<String>,
     /// Whoever started it is an agent on another PC.
     is_far: bool,
     /// The agent or tool that started it left, for good: one that joins under its name later is another.
@@ -45,6 +54,9 @@ struct Behalf {
 #[derive(Default)]
 pub(crate) struct Scripts {
     running: Vec<Behalf>,
+    /// The names of the runs that ended, the oldest first. An actor's id is made of its name, so a run that gets the
+    /// name of an ended one has its id too.
+    ended: VecDeque<(ActorId, String)>,
 }
 
 /// How the policy rules a script's call.
@@ -53,14 +65,22 @@ pub(crate) struct Ruled {
     pub(crate) decided: Decided,
     /// Whose grants cover it besides the script's own.
     pub(crate) of: ActorId,
-    /// Whoever started it is stopped, or is an agent that left.
+    /// It or whoever started it is stopped, or is an agent that left, and the call takes back nothing the run did.
     pub(crate) stopped: bool,
 }
 
 impl Scripts {
-    /// Forgets the run `script`, which left.
+    /// Forgets the run `script`, which left, but for its name. An actor that is no script is passed over.
     pub(crate) fn ended(&mut self, script: ActorId) {
-        self.running.retain(|behalf| behalf.script != script);
+        let Some(at) = self.running.iter().position(|behalf| behalf.script == script) else {
+            return;
+        };
+        let ended = self.running.swap_remove(at);
+        self.ended.retain(|(id, _)| *id != script);
+        while self.ended.len() >= ENDED_MAX {
+            self.ended.pop_front();
+        }
+        self.ended.push_back((script, ended.name));
     }
 
     /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
@@ -87,6 +107,13 @@ impl Scripts {
                 behalf.moved.push(role.to_owned());
             }
         }
+    }
+
+    /// The runs that are stopped, or whose starter is stopped or left.
+    fn to_end(&self, registry: &Registry) -> Vec<ActorId> {
+        let is_stopped = |actor| registry.get(actor).is_some_and(|info| info.stopped);
+        let is_over = |behalf: &&Behalf| behalf.is_left || is_stopped(behalf.script) || is_stopped(behalf.of);
+        self.running.iter().filter(is_over).map(|behalf| behalf.script).collect()
     }
 
     /// Whether `script` runs for an agent on another PC.
@@ -118,22 +145,33 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     } else {
         policy::decide(&state.rules, starter, device, effects)
     };
-    Some(Ruled {
-        decided,
-        of: behalf.of,
-        stopped: starter.stopped || behalf.is_left,
-    })
+    let stopped = actor.stopped || starter.stopped || behalf.is_left;
+    Some(behalf.ruled(decided, (device, path), stopped))
 }
 
 impl Behalf {
+    /// What holds for a call at `path` of `device` that is `decided` so, of a run that is `stopped`: when it takes back
+    /// what the run did, it needs no question, which nobody would answer in time. What the policy refuses stays refused.
+    fn ruled(&self, decided: Decided, (device, path): (Device<'_>, &str), stopped: bool) -> Ruled {
+        let is_back = self.cleans_up.as_deref() == Some(path) && !self.has_moved(device);
+        let may = matches!(decided.decision, Decision::Allow | Decision::Ask);
+        if stopped && is_back && may {
+            let decided = Decided { decision: Decision::Allow, asked: Effects::NONE };
+            return Ruled { decided, of: self.of, stopped: false };
+        }
+        Ruled { decided, of: self.of, stopped }
+    }
+
+    /// Whether `device` is a role that got another device since the run started.
+    fn has_moved(&self, device: Device<'_>) -> bool {
+        matches!(device, Device::Role { name, .. } if self.moved.iter().any(|role| role == name))
+    }
+
     /// Whether a call at `path` of `device` needs no question.
     fn covers(&self, device: Device<'_>, path: &str) -> bool {
         match &self.trust {
             Trust::Every => true,
-            Trust::Listed(paths) => {
-                let moved = matches!(device, Device::Role { name, .. } if self.moved.iter().any(|role| role == name));
-                !moved && paths.iter().any(|listed| same_path(listed, path))
-            }
+            Trust::Listed(paths) => !self.has_moved(device) && paths.iter().any(|listed| same_path(listed, path)),
             Trust::Asks => false,
         }
     }
@@ -179,11 +217,14 @@ impl Actors {
             let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
+            let name = state.registry.get(script).map(|info| info.name.as_str().to_owned()).unwrap_or_default();
             state.scripts.running.push(Behalf {
                 script,
+                name,
                 of,
                 trust: trust.bounded(),
                 moved: Vec::new(),
+                cleans_up: None,
                 is_far,
                 is_left: false,
             });
@@ -191,16 +232,38 @@ impl Actors {
         })
     }
 
-    /// The scripts that still run after the agent or tool that started them left, for the host to end.
-    pub fn scripts_left(&self) -> Vec<ActorId> {
+    /// The app says that the next call of the script on `connection`, at `path`, takes back what its run did: switches
+    /// off what it switched on, or writes a property it wrote back or off. Such a call is let through also when the
+    /// script or whoever started it is stopped or left, on the device the role had when it started. `None` once the
+    /// call is answered. Only the app's own host of the run says this, never a script.
+    pub fn cleans_up(&self, connection: Connection, path: Option<&str>) {
+        let mut state = self.lock();
+        let Some(script) = state.registry.on(connection).map(|info| info.id) else {
+            return;
+        };
+        if let Some(behalf) = state.scripts.running.iter_mut().find(|behalf| behalf.script == script) {
+            behalf.cleans_up = path.map(str::to_owned);
+        }
+    }
+
+    /// The scripts that still run after they or whoever started them were stopped, or after the agent or tool that
+    /// started them left, for the host to end. Each change of it is told as [Moved::Actors](crate::Moved::Actors).
+    pub fn scripts_to_end(&self) -> Vec<ActorId> {
         let state = self.lock();
-        let left = state.scripts.running.iter().filter(|behalf| behalf.is_left);
-        left.map(|behalf| behalf.script).collect()
+        state.scripts.to_end(&state.registry)
     }
 
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.
     pub fn acts_for(&self, actor: ActorId) -> Option<ActorId> {
         self.lock().scripts.of(actor).map(|behalf| behalf.of)
+    }
+
+    /// The name of `actor`: one that is here, one that left, or a script whose run ended. Its acts are named by it
+    /// long after [Self::list] holds it no more.
+    pub fn name_of(&self, actor: ActorId) -> Option<String> {
+        let state = self.lock();
+        let known = state.registry.get(actor).map(|info| info.name.as_str().to_owned());
+        known.or_else(|| state.scripts.ended.iter().find(|(id, _)| *id == actor).map(|(_, name)| name.clone()))
     }
 }
 
@@ -227,7 +290,38 @@ fn starter(registry: &Registry, scripts: &Scripts, of: Connection) -> Result<Act
 
 #[cfg(test)]
 mod tests {
-    use super::same_path;
+    use super::{Behalf, ENDED_MAX, Scripts, Trust, same_path};
+    use sw_api_types::ActorId;
+
+    #[test]
+    fn the_names_of_ended_runs_never_grow_without_a_limit() {
+        let mut scripts = Scripts::default();
+        let runs = u64::try_from(ENDED_MAX).expect("a small number") + 1;
+        for id in (0..runs).map(ActorId) {
+            let name = "power".to_owned();
+            scripts.running.push(Behalf {
+                script: id,
+                name,
+                of: ActorId(u64::MAX),
+                trust: Trust::Asks,
+                moved: Vec::new(),
+                cleans_up: None,
+                is_far: false,
+                is_left: false,
+            });
+            scripts.ended(id);
+        }
+        assert_eq!(scripts.ended.len(), ENDED_MAX, "the oldest went");
+        assert_eq!(scripts.ended.front().map(|(id, _)| *id), Some(ActorId(1)), "and only that one");
+        assert!(scripts.running.is_empty(), "none runs");
+    }
+
+    #[test]
+    fn an_actor_that_is_no_script_is_not_kept_as_one() {
+        let mut scripts = Scripts::default();
+        scripts.ended(ActorId(1));
+        assert!(scripts.ended.is_empty(), "an agent left");
+    }
 
     #[test]
     fn a_listed_path_names_any_index_with_a_star() {

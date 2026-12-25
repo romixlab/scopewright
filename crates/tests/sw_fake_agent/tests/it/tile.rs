@@ -9,7 +9,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use sw_agent::{Here, Phase, Preset, ShellEnv};
 use sw_agent_ui::AgentWidget;
-use sw_commands::{Commands, HeldTasks, Threads, Window};
+use sw_commands::{Commands, Window};
+use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget as _;
 

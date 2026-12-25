@@ -1,11 +1,13 @@
 //! The worker's program, started as the app starts it.
 
+mod scripts;
+
 use std::path::Path;
 use sw_link::{ANSWER_MAX, WorkOwned, Worker, WorkerError};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_worker");
+pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_worker");
 
 fn garbage() -> WorkOwned {
     let item = MaxLen::new(vec![0xff; 3]).expect("a short item");

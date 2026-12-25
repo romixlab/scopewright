@@ -7,20 +7,21 @@
 //! wait ends with Stop waiting, and with every stop of the source, as that takes the source out of the session's takes.
 
 use super::{Card, Gone, Opened, refused, sound_source, take};
-use crate::host::blocking;
 use crate::hub::{self, Hold};
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
+use crate::record;
 use crate::sources::{Away, SOUND_SOURCE, away_sound, device_key, sound_of};
 use crate::state::Session;
-use crate::{Clock, record};
 use futures_channel::oneshot;
 use futures_lite::future::or;
 use std::sync::{Arc, Weak};
 use sw_api_types::{SessionSpan, TapeId};
 use sw_devices::SoundError;
 use sw_session_api::{ChangeKind, TakeOnto, WhenBack};
+use sw_session_host::Clock;
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 use sw_sound_take::SoundTakeError;
 use wire_weaver::call::Error;
 

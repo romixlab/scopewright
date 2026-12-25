@@ -2,7 +2,7 @@
 //!
 //! The calls are sync: a run has a thread of its own, and a [Host] that waits wakes at once when the run is stopped.
 
-use crate::table::Table;
+use crate::names::Names;
 use crate::value::Value;
 use core::fmt;
 use std::sync::Arc;
@@ -47,6 +47,17 @@ pub struct Call {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StreamId(pub u32);
 
+/// What a wait for the next item of a stream gave.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Next {
+    /// The item.
+    Item(Value),
+    /// None came in time; a later one may.
+    TimedOut,
+    /// The stream ended: no other item comes.
+    Ended,
+}
+
 /// Why the host did not do what a script asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostError {
@@ -79,8 +90,14 @@ pub enum Go {
 
 /// All a running script can reach: the commands, the time, its output.
 pub trait Host: Send + Sync {
-    /// The commands there are.
-    fn table(&self) -> &Arc<Table>;
+    /// The commands there are, as last read.
+    fn names(&self) -> Arc<Names>;
+
+    /// The commands there are now, for a name [Self::names] does not have: a device may have connected since. A host
+    /// reads them at most once a second.
+    fn names_again(&self) -> Arc<Names> {
+        self.names()
+    }
 
     /// Does `call` and answers its result; a method's own error is a [HostError::Failed].
     ///
@@ -96,12 +113,12 @@ pub trait Host: Send + Sync {
     /// As [Self::call].
     fn open(&self, path: &str, args: &Args) -> Result<StreamId, HostError>;
 
-    /// The next item of `stream`, waited for until `until` when one is given; `None` once the time or the stream ended.
+    /// The next item of `stream`, waited for until `until` when one is given.
     ///
     /// # Errors
     ///
     /// As [Self::call].
-    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Option<Value>, HostError>;
+    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Next, HostError>;
 
     /// Closes `stream`.
     fn close(&self, stream: StreamId);
@@ -139,9 +156,18 @@ pub trait Host: Send + Sync {
     /// [STEPS_PER_LOOK] steps.
     fn step(&self, steps: crate::Steps) -> Go;
 
+    /// Whether the run is paused: the next [Self::step] waits until it goes on.
+    fn is_held(&self) -> bool {
+        false
+    }
+
+    /// What runs the script died: a wait under way ends at once, as at a stop.
+    fn lost(&self) {}
+
     /// The script ended or was stopped: from here on its `on_end` runs, for a short time that no stop ends.
     fn ending(&self);
 }
 
-/// Most steps a language computes between two calls of [Host::step].
-pub const STEPS_PER_LOOK: crate::Steps = crate::Steps::new(1_024);
+/// Most steps a language computes between two calls of [Host::step]. One step can be a call over a text of a megabyte,
+/// and a stop waits for all of them.
+pub const STEPS_PER_LOOK: crate::Steps = crate::Steps::new(64);

@@ -2,8 +2,6 @@
 //! holds and how a format words it is [sw_export]'s; here are the settings in force, the path and the job.
 
 use super::{Reply, SessionArea};
-use crate::calls::tape_error;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -14,11 +12,13 @@ use sw_session_api::{
     ChangeKind, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_OFFERS_MAX, EXPORT_TEXT_MAX, ExportDefaults, ExportFormatOwned,
     ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportWhatOwned, FilePathOwned, JobId, SessionError,
 };
+use sw_session_host::calls::tape_error;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
-/// The name of an export's work, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of an export's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-export";
 /// The format the project's settings are checked against: it uses every one of them.
 const CHECKED: &str = "csv";
@@ -89,7 +89,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
             sw_export::preview(&mut *source, &format, &options).map_err(not_written)
         };
-        crate::host::blocking(&*session.tasks, TASK, work).await?
+        sw_session_host::host::blocking(&*session.tasks, TASK, work).await?
     }
 
     async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: ExportSettings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
@@ -104,7 +104,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
                 TextError::Export(error) => not_written(error),
             })
         };
-        crate::host::blocking(&*session.tasks, TASK, work).await?
+        sw_session_host::host::blocking(&*session.tasks, TASK, work).await?
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser writes no files by path"))]
@@ -164,8 +164,6 @@ fn not_written(error: ExportError) -> CallError<SessionError> {
 #[cfg(not(target_arch = "wasm32"))]
 mod job {
     use super::{Reply, TASK};
-    use crate::calls::invalid;
-    use crate::lock::locked;
     use crate::process::Process;
     use crate::project;
     use crate::state::Session;
@@ -178,6 +176,8 @@ mod job {
     use sw_export::{ExportError, Format, OpenError, Options, Origin, Progress};
     use sw_jobs::{Ended, Stop};
     use sw_session_api::{ChangeKind, ExportWhatOwned, JOBS_MAX, JobId, SessionError};
+    use sw_session_host::calls::invalid;
+    use sw_session_host::lock::locked;
     use wire_weaver::CallContext;
     use wire_weaver::call::{CallError, Error};
     use ww_si::Permille;
@@ -216,8 +216,9 @@ mod job {
     pub(super) fn file(process: &Process, cx: &CallContext, (path, extension): (&str, &str), replace: bool) -> Reply<PathBuf> {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let by = (cx, sw_actors::Access::Write);
+        let named = project::Named { path, extension, arg: PATH };
         // A person's path comes back as given; a relative one never means the folder the app was started in.
-        let file = folders.projects().join(project::file_named(&folders, &process.actors, by, (path, extension))?);
+        let file = folders.projects().join(project::file_named(&folders, &process.actors, by, named)?);
         if file.extension().is_some_and(|found| found.eq_ignore_ascii_case(project::EXTENSION)) {
             return Err(invalid(PATH, "a project's file is not exported over"));
         }

@@ -11,11 +11,11 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
-use sw_commands::HeldTasks;
 use sw_session_api::{
     Analyses as _, AnalysisKind, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ResultLane, Session as _,
     SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow, Tapes as _,
 };
+use sw_session_host::HeldTasks;
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
