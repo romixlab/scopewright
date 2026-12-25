@@ -90,7 +90,7 @@ impl Token {
 pub struct Seat {
     /// The tile.
     pub tile: TileId,
-    /// The session of the tile's project, which its connections act on.
+    /// The session whose project was in front as the program started: the first its agent works in.
     pub session: SessionId,
     /// The name of its actor, one of its own among the tiles: "Claude 2".
     pub name: String,

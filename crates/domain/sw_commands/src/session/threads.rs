@@ -29,7 +29,7 @@ impl<'a> ThreadsLevel<'a> {
 
 impl sw_session_api::threads::Threads for ThreadsLevel<'_> {
     async fn list(&self, cx: &CallContext, query: ThreadQueryOwned, after: Option<EntryRef>, limit: u16) -> Reply<ThreadPageOwned> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         if limit == 0 {
             return Err(invalid(2, "a page holds at least one thread"));
         }
@@ -37,7 +37,7 @@ impl sw_session_api::threads::Threads for ThreadsLevel<'_> {
     }
 
     async fn user_items(&self, cx: &CallContext, after: Option<EntryRef>, limit: u16) -> Reply<UserItemPageOwned> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         if limit == 0 {
             return Err(invalid(1, "a page holds at least one item"));
         }
@@ -54,7 +54,7 @@ impl sw_session_api::threads::Threads for ThreadsLevel<'_> {
         worded(1, &text)?;
         let tags = tags.into_inner().into_iter().map(MaxLen::into_inner).collect();
         let comment = CommentOwned { text: text.into_inner(), tags, state: None };
-        let from = self.area.session(cx);
+        let from = self.area.session(cx)?;
         if let Some(area) = threads_area::area_in(&targets)? {
             return threads_area::comment(self.area.process, cx, &from, (area, comment)).await;
         }

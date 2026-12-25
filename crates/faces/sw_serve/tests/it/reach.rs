@@ -75,17 +75,16 @@ pub(crate) async fn ended(client: &Client, run: &Value) -> (String, String) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_script_of_a_tiles_agent_stays_on_the_tiles_project() {
-    let bench = Bench::new();
+async fn an_agent_of_another_pc_and_its_script_work_in_every_open_project() {
+    let bench = on_files();
+    saved(&bench, &bench.folder.path().join("first.wwt")).await;
     let (client, _host, _shown, _door) = far(&bench).await;
     let person = CallContext::local();
     let served = bench.commands.clone().served();
-    let other = served
-        .session()
-        .new(&person, MaxLen::new("other project".to_owned()).expect("short"))
-        .await
-        .expect("made");
-    let text: MaxLen<String, _> = MaxLen::new("private words".to_owned()).expect("short");
+    let first = bench.commands.focused();
+    let name = MaxLen::new("other project".to_owned()).expect("short");
+    let other = served.session().new(&person, name).await.expect("made");
+    let text: MaxLen<String, _> = MaxLen::new("words of the other".to_owned()).expect("short");
     {
         use sw_api::sw_session_api::Threads as _;
         served
@@ -95,12 +94,20 @@ async fn a_script_of_a_tiles_agent_stays_on_the_tiles_project() {
             .await
             .expect("said");
     }
-    let direct = ask(&client, "execute", "session.attach", json!({ "session": other.0 })).await;
-    assert!(direct.0, "the agent itself is refused: {}", direct.1);
+    let listed = ask(&client, "query", "session.list", json!({})).await.1;
+    assert!(listed.contains("\"first\"") && listed.contains("other project"), "both by name: {listed}");
+    assert!(!listed.contains("first.wwt"), "no path of this PC: {listed}");
 
     let run = script(&client, &format!("session.attach({}); print(session.threads.user_items((), 10));", other.0)).await;
     let (seen, output) = ended(&client, &run).await;
-    assert!(!output.contains("private words"), "read from the other project: {output}\n{seen}");
+    assert!(output.contains("words of the other"), "{output}\n{seen}");
+    let current = ask(&client, "query", "session.current", json!({})).await.1;
+    assert!(
+        current.contains(&format!("\"id\":{}", first.0)),
+        "the script moved its own default alone: {current}"
+    );
+    let direct = ask(&client, "execute", "session.attach", json!({ "session": other.0 })).await;
+    assert!(!direct.0 && bench.waiting() == 0, "unasked: {}", direct.1);
 }
 
 /// Waits until `is_so`, which asks the app, at most 20 s.
@@ -257,7 +264,11 @@ async fn what_an_agent_was_granted_ends_with_its_program() {
             ends: GrantEnd::SessionEnd,
         };
         let now = sw_session_host::Clock::now(&sw_session_host::SystemClock::new());
-        bench.commands.actors().grant(sw_actors::Connection::LOCAL, spec, now).expect("granted");
+        bench
+            .commands
+            .actors()
+            .grant(sw_actors::Connection::LOCAL, (spec, bench.in_front()), now)
+            .expect("granted");
         if keeps_a_tab {
             let own = bench.commands.focused();
             let tab = ask(&client, "execute", "session.tab", json!({ "session": own.0 })).await;

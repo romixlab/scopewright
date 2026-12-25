@@ -6,7 +6,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
-use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Tile, Waiter};
+use sw_actors::{Call, Connection, Device, Joining, Named, Nth, ProjectKey, Rights, Ruling, Tile, Waiter};
 use sw_agent::{Preset, Seat, TellError, TileId, Token};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::ww_si::{Bytes, Nanos};
@@ -254,8 +254,11 @@ fn waiting_call(bench: &Bench) -> Waiter {
         device: Device::Role { name: "pw0", key: None },
         path: "devices.pw0.plug.vbus_cycle",
         args: &(r#"{"off_ms":250}"#, Bytes::new(0)),
-        session: SessionId(1),
-        project: "bench",
+        project: Some(Named {
+            key: ProjectKey { session: SessionId(1), nth: Nth(0) },
+            name: "bench",
+        }),
+        once: false,
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
         instructions: &[],

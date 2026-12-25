@@ -33,7 +33,7 @@ impl<'a> ViewArea<'a> {
 
     /// Asks `ask` of the session's timeline, and wakes it.
     fn ask_play(&self, cx: &CallContext, ask: PlayAsk) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let (by, now) = (self.mover(cx)?, session.clock.now());
         session.view().ask_play(by, ask, now).map_err(CallError::Api)?;
         // the timeline takes it in its next frame, which a window at rest draws only for news
@@ -44,18 +44,18 @@ impl<'a> ViewArea<'a> {
 
 impl sw_view_api::View for ViewArea<'_> {
     async fn get(&self, cx: &CallContext) -> Result<ViewStateOwned, CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         Ok(session.view().get().clone())
     }
 
     async fn select(&self, cx: &CallContext, selection: SelectionOwned) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let by = self.mover(cx)?;
         session.change_view(|view| view.select(by, selection)).map_err(CallError::Api)
     }
 
     async fn set_cursor(&self, cx: &CallContext, cursor: CursorId, at: Option<SessionTime>) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let by = self.mover(cx)?;
         let cursor = Cursor::of(cursor).ok_or_else(|| invalid(0, "a cursor this build does not know"))?;
         session.change_view(|view| view.set_cursor(by, cursor, at)).map_err(CallError::Api)
@@ -67,7 +67,7 @@ impl sw_view_api::View for ViewArea<'_> {
         range: TimeRange,
         tracks: Option<MaxLen<Vec<TrackRef>, 64>>,
     ) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let by = self.mover(cx)?;
         session
             .change_view(|view| view.show(by, range, tracks.map(MaxLen::into_inner)))
@@ -83,7 +83,7 @@ impl sw_view_api::View for ViewArea<'_> {
         name: MaxLen<String, MARKER_NAME_MAX>,
         kind: MarkerKind,
     ) -> Result<EntryRef, CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         if name.trim().is_empty() {
             return Err(invalid(1, "a marker's name is not blank"));
         }
@@ -108,7 +108,7 @@ impl sw_view_api::View for ViewArea<'_> {
     }
 
     async fn linked(&self, cx: &CallContext, link: LinkId) -> Result<LinkInfoOwned, CallError<ViewError>> {
-        let known = crate::links::linked(self.process, self.process.session(cx).id, link);
+        let known = crate::links::linked(self.process, self.process.session(cx)?.id, link);
         let mut known = known.ok_or(CallError::Api(crate::links::UNKNOWN))?;
         if let TargetOwned::Area { area, .. } = known.target {
             known.area = crate::pictures::PictureArea::new(self.process).about(cx, area)?;
@@ -122,7 +122,7 @@ impl sw_view_api::View for ViewArea<'_> {
     }
 
     async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         if self.mover(cx)?.kind != ActorKind::Person {
             return Err(Error::denied("a person alone chooses whom the view follows").into());
         }
@@ -141,7 +141,7 @@ impl sw_view_api::View for ViewArea<'_> {
         target: Option<TargetOwned>,
         note: Option<MaxLen<String, NOTE_MAX>>,
     ) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let by = self.mover(cx)?;
         let pointer = target.map(|target| Pointer { target, note });
         session.view().point(by.actor, pointer).map_err(CallError::Api)?;
@@ -150,7 +150,7 @@ impl sw_view_api::View for ViewArea<'_> {
     }
 
     async fn presence(&self, cx: &CallContext) -> Result<Result<((), ItemStream<PresenceOwned>), ViewError>, Error> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let now = session.view().presence();
         let stream = locked(&session.presence).watch(now);
         Ok(Ok(((), Box::pin(stream))))

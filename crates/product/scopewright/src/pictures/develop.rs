@@ -3,8 +3,8 @@
 use eframe::egui::{Color32, Rect};
 use std::sync::Arc;
 use sw_api::sw_api_types::{
-    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, SessionId,
-    WidgetSeenOwned, cut_list, cut_text,
+    Blanked, BlankedWhy, PICTURE_BLANKS_MAX, PICTURE_KIND_MAX, PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, WidgetSeenOwned,
+    cut_list, cut_text,
 };
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PICTURE_PIXELS_MAX, PictureError, PictureOwned, PictureSize};
 use sw_commands::{AreaPictures, ForAgents, ReportPngs, TileSeen};
@@ -46,24 +46,23 @@ pub(super) fn why(error: ve_picture::PictureError) -> PictureError {
     }
 }
 
-/// The tiles on an area that some agent of its project does not see by itself, with where they were.
+/// The tiles on an area that some agent does not see by itself, with where they were: the terminals, each its own program's, and
+/// what is of no project. The tiles of every open project are open to all.
 #[derive(Default)]
 pub(super) struct Closed {
-    project: Option<SessionId>,
     tiles: Vec<(TileSeen, Rect)>,
     /// What the area is headed without them.
     title: String,
 }
 
 impl Closed {
-    /// Those on what `outline` goes around in the window `shown`, for an area of `project`.
-    pub(super) fn on(shown: &Shown, outline: &Outline, project: SessionId) -> Self {
-        let is_closed = |tile: &Tile| tile.seen.terminal.is_some() || tile.seen.project != Some(project);
+    /// Those on what `outline` goes around in the window `shown`.
+    pub(super) fn on(shown: &Shown, outline: &Outline) -> Self {
+        let is_closed = |tile: &Tile| tile.seen.terminal.is_some() || tile.seen.project.is_none();
         let on = |tile: &Tile| Some(tile.place?.rect).filter(|rect| rect.intersects(outline.bounds()));
         let closed = shown.tiles.iter().filter(|tile| is_closed(tile));
         let open = shown.tiles.iter().find(|tile| !is_closed(tile) && on(tile).is_some());
         Self {
-            project: Some(project),
             tiles: closed.filter_map(|tile| Some((tile.seen.clone(), on(tile)?))).collect(),
             title: open.map_or("Window", |tile| &tile.seen.title).to_owned(),
         }
@@ -160,8 +159,7 @@ fn picture_for_agents(shot: &Shot, cut: &Cut, looked: &[Looked], closed: Closed)
     }
     let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
     closed.blank(&mut picture);
-    let own = looked.iter().filter(|looked| Some(looked.project) == closed.project).cloned().collect();
-    let picture = Arc::new(packed(picture, own, &closed.title)?);
+    let picture = Arc::new(packed(picture, looked.to_vec(), &closed.title)?);
     Ok(Some(ForAgents {
         closed: closed.tiles.into_iter().map(|(seen, _)| seen).collect(),
         picture,

@@ -37,7 +37,7 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// Opens the demo in a new session, binds the caller to it, and closes the empty session the caller left.
 pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<SessionId> {
-    let left = process.session(cx);
+    let left = opening::leaving(process, cx);
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
     let session = opening::make((process, cx), name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
@@ -50,7 +50,7 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
         return Err(error);
     }
     opening::enter(process, cx, session.id)?;
-    opening::replace_empty(process, cx, (&left, session.id));
+    opening::replace_empty(process, left, session.id);
     if me.kind == ActorKind::Person {
         crate::demo_dongle::plug_in(process, &session).await?;
     }

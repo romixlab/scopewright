@@ -1,7 +1,8 @@
 //! The agent tile as a widget: opened with `layouts.open_widget("agent")` or from the menus.
 //!
-//! The project keeps where the tile is, its preset and its name, never a command line ([KeptTile]). A tile of a project
-//! opened again shows a stopped program with Resume; nothing starts without a click.
+//! The tile belongs to the app: closing or switching a project leaves it and its program where they are. What is kept is where
+//! it is, its preset and its name, never a command line ([KeptTile]). A tile shown again at the next start has a stopped
+//! program with Resume; nothing starts without a click.
 
 use crate::area::Area;
 use crate::ended::{self, After, Stopped};
@@ -20,21 +21,18 @@ use std::sync::Arc;
 use sw_agent::Program;
 use sw_agent::{KeptTile, Phase, Seat, Shown, TileId};
 use sw_api::sw_actors_api::ApprovalFilter;
-#[cfg(not(target_arch = "wasm32"))]
-use sw_api::sw_api_types::SessionId;
 use sw_api::sw_api_types::WidgetRefOwned;
 use sw_commands::Commands;
-#[cfg(not(target_arch = "wasm32"))]
-use sw_commands::Holding;
 use sw_panels::{Api, WidgetKind};
-#[cfg(not(target_arch = "wasm32"))]
-use ve_widget::Owner;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 use ww_api::prelude::MaxLen;
 
 /// The widget's kind in a layout.
 pub const AGENT: &str = "agent";
+
+/// The name an agent's tile is saved by.
+pub const AGENT_WIDGET: &str = "AgentWidget";
 
 /// The tab's title before a program was chosen.
 const TITLE: &str = "Agent";
@@ -54,15 +52,26 @@ inventory::submit!(AGENT_INFO);
 
 inventory::submit!(WidgetKind {
     kind: AGENT,
-    about: "An agent's program or a shell in a terminal, connected to this project; the person starts it with a click",
+    about: "An agent's program or a shell in a terminal, connected to the app; the person starts it with a click",
     traits: &[],
     spawn: |_source| Box::new(AgentWidget::default()),
 });
 
+/// Whether `widget` is an agent's tile, also one without a program.
+pub fn is_agent(widget: &dyn Widget) -> bool {
+    // The trait gives no way back to the type; what is saved of the tile names it.
+    widget.typetag_name() == AGENT_WIDGET
+}
+
+/// What is kept of the agent's tile `widget`; `None` for another widget.
+pub fn kept_of(widget: &dyn Widget) -> Option<KeptTile> {
+    let kept = is_agent(widget).then(|| serde_json::to_value(widget).ok())??;
+    serde_json::from_value(kept).ok()
+}
+
 /// The tile `widget` is; `None` for another widget, and for an agent tile never shown.
 pub fn tile_of(widget: &dyn Widget) -> Option<TileId> {
-    // The trait gives no way back to the type; what is saved of the tile names it.
-    if widget.typetag_name() != "AgentWidget" {
+    if !is_agent(widget) {
         return None;
     }
     let kept = serde_json::to_value(widget).ok()?;
@@ -72,7 +81,7 @@ pub fn tile_of(widget: &dyn Widget) -> Option<TileId> {
 /// Whether `widget` is an agent tile that shows the programs to start.
 pub(crate) fn is_start_page(widget: &dyn Widget) -> bool {
     let kept = || serde_json::to_value(widget).ok();
-    widget.typetag_name() == "AgentWidget" && kept().is_some_and(|kept| kept.get("preset").is_none_or(serde_json::Value::is_null))
+    is_agent(widget) && kept().is_some_and(|kept| kept.get("preset").is_none_or(serde_json::Value::is_null))
 }
 
 /// The program in the tile.
@@ -83,7 +92,7 @@ struct Live {
     takes_keys: bool,
     /// The last frame drew it: a tile behind another tab is not.
     is_drawn: bool,
-    /// Found before the tile knew its project: nothing of it shows until the tile is drawn in the program's project.
+    /// Found before the tile was drawn: another tile that shows the program hears it alone.
     is_found: bool,
     /// Dropped with the tile: the program ends once no tile shows it.
     _shown: Shown,
@@ -119,9 +128,9 @@ struct Ready {
     foot: Foot,
     title: Title,
     live: Option<Live>,
-    /// The project the tile was last drawn in: its own. A tile is made before its window shows its project.
+    /// The tile was drawn.
     #[cfg(not(target_arch = "wasm32"))]
-    placed: Option<Holding>,
+    is_placed: bool,
     /// The state of the session's calls the title was last told of.
     calls_seen: Option<u64>,
 }
@@ -185,11 +194,7 @@ impl Ready {
         if is_typed_in(ui.ctx(), room) {
             self.title.typed();
         }
-        let links = ProjectLinks {
-            ctx: &self.ctx,
-            commands: &self.commands,
-            session: live.seat.session,
-        };
+        let links = ProjectLinks { ctx: &self.ctx, commands: &self.commands };
         let used = ui.scope_builder(UiBuilder::new().max_rect(room), |ui| live.area.ui(ui, &links)).inner;
         if let Some(used) = used {
             links::follow(&links, &self.api, &used);
@@ -240,8 +245,8 @@ impl Ready {
 
     /// Takes in what the program said, how it ended, and whether one of its calls waits.
     fn listen(&mut self) {
-        // One on a page not drawn yet hears its program too: a close asks by its phase. Once the tile of the program's own
-        // project shows it as well, that one alone does.
+        // One on a page not drawn yet hears its program too: a close asks by its phase. Once another tile shows it as well,
+        // that one alone does.
         let agents = self.commands.agents();
         let hears = |live: &&mut Live| !live.is_found || agents.is_shown_once(live.seat.tile);
         let Some(live) = self.live.as_mut().filter(hears) else { return };
@@ -295,18 +300,18 @@ impl Ready {
         true
     }
 
-    /// Shows the program of `tile` once the tile is drawn in a project (`is_new`), or once the start it waits for is over.
+    /// Shows the program of `tile` once the tile is drawn (`is_new`), or once the start it waits for is over.
     #[cfg(not(target_arch = "wasm32"))]
-    fn join(&mut self, (tile, session): (TileId, SessionId), is_new: bool) {
+    fn join(&mut self, tile: TileId, is_new: bool) {
         // Asked first: a start that ends right after it left its program in the table.
-        let starts = crate::start::starting(tile, session);
+        let starts = crate::start::starting(tile);
         if let Some(preset) = starts.filter(|_| is_new) {
             self.page.await_start(preset);
         }
         if !is_new && !self.page.awaits() {
             return;
         }
-        let found = self.commands.agents().show(tile, session);
+        let found = self.commands.agents().show(tile);
         if self.take_over(found) {
             self.page.awaited(None);
         } else if self.page.awaits() && starts.is_none() {
@@ -357,25 +362,16 @@ impl AgentWidget {
         self.act(Asked::Start(choice));
     }
 
-    /// Takes in the project the tile is drawn in, which nothing tells it before: what this PC has for it there, and its
-    /// program, also one that a tile it was built from still starts.
+    /// Takes in that the tile is drawn: at first what this PC has for it, and its program, also one that a tile it was built
+    /// from still starts.
     #[cfg(not(target_arch = "wasm32"))]
     fn place(&mut self) {
         let Some(ready) = &mut self.ready else { return };
-        let session = ready.commands.focused();
-        let is_new = ready.placed.as_ref().is_none_or(|placed| placed.session != session);
-        if is_new {
-            let captures = ready.commands.captures_of(session);
-            ready.placed = captures.map(|captures| Holding { session, captures });
-        }
-        // The program of another project whose tile has the same number.
-        if is_new && ready.live.take_if(|live| live.is_found && live.seat.session != session).is_some() {
-            ready.title = Title::default();
-        }
+        let is_new = !std::mem::replace(&mut ready.is_placed, true);
         if ready.live.is_none()
             && let Some(tile) = self.kept.tile
         {
-            ready.join((tile, session), is_new);
+            ready.join(tile, is_new);
         }
         if let Some(live) = ready.live.as_mut().filter(|live| live.is_found) {
             live.is_found = false;
@@ -395,22 +391,13 @@ impl AgentWidget {
         match asked {
             Asked::Look => ready.page.look((&ready.commands, &ready.api), self.kept.tile),
             Asked::Connect => ready.page.connect(app),
-            Asked::Start(choice) => {
-                let runs_in = self.kept.tile.and_then(|tile| ready.commands.agents().session_of(tile));
-                let is_copy = runs_in.is_some_and(|session| session != ready.commands.focused());
-                if is_copy && choice.resumes {
-                    let why = "This tile is a copy: its conversation is open in another project. Start again begins a new one";
-                    ready.page.fail(why.to_owned());
-                    return;
+            Asked::Start(choice) => match self.kept.tile.map_or_else(TileId::random, Ok) {
+                Ok(tile) => {
+                    self.kept.tile = Some(tile);
+                    ready.page.begin(app, (tile, choice));
                 }
-                match self.kept.tile.filter(|_| !is_copy).map_or_else(TileId::random, Ok) {
-                    Ok(tile) => {
-                        self.kept.tile = Some(tile);
-                        ready.page.begin(app, (tile, choice));
-                    }
-                    Err(error) => ready.page.fail(format!("The system gives no random number: {error}")),
-                }
-            }
+                Err(error) => ready.page.fail(format!("The system gives no random number: {error}")),
+            },
         }
     }
 
@@ -456,13 +443,13 @@ impl Widget for AgentWidget {
             title: Title::default(),
             live: None,
             #[cfg(not(target_arch = "wasm32"))]
-            placed: None,
+            is_placed: false,
             calls_seen: None,
         });
         // A page behind the one in front is not drawn yet, and its program would end meanwhile.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((ready, tile)) = self.ready.as_mut().zip(self.kept.tile) {
-            let left = ready.commands.agents().show_left(tile);
+            let left = ready.commands.agents().show(tile);
             ready.take_over(left);
         }
     }
@@ -537,18 +524,10 @@ impl Widget for AgentWidget {
         true
     }
 
-    /// Its desk's project owns it; once that one closed, the tile goes too: the only session goes on with another project,
-    /// which the program was not started in.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn owner(&self) -> Option<Owner> {
-        let ready = self.ready.as_ref().filter(|_| self.kept.tile.is_some())?;
-        ready.placed.as_ref()?.has_closed(&ready.commands).then(sw_panels::closed_project)
-    }
-
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            about: "An agent's program or a shell in this tile. An agent works on the project of the tile with the commands \
-                    you allow it."
+            about: "An agent's program or a shell in this tile. It stays when a project closes. An agent works in \
+                    one project at a time, with the commands you allow it."
                 .to_owned(),
             led: self.ready.as_ref().and_then(|ready| ready.title.led(ready.line())),
             icon: self.sign().map(Sign::title_icon),

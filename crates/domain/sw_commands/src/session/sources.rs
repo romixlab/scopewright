@@ -85,7 +85,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
         }
         let room = SOURCES_MAX - sources.len();
-        let (session, process) = (self.area.session(cx), Arc::clone(self.area.process));
+        let (session, process) = (self.area.session(cx)?, Arc::clone(self.area.process));
         let (listed, more) = blocking(&*Arc::clone(&session.tasks), LISTING, move || {
             let more = attached::sources((&process.decoders, &session), &sources, room);
             (sources, more)
@@ -131,14 +131,14 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             params,
             live: live.collect(),
         };
-        attached::attach(self.area.process, &self.area.session(cx), (actor, asked)).await
+        attached::attach(self.area.process, &self.area.session(cx)?, (actor, asked)).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
-        attached::rate(&self.area.process.decoders, &self.area.session(cx), attachment).await
+        attached::rate(&self.area.process.decoders, &self.area.session(cx)?, attachment).await
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {
-        attached::detach(&self.area.process.decoders, &self.area.session(cx), attachment).await
+        attached::detach(&self.area.process.decoders, &self.area.session(cx)?, attachment).await
     }
 }

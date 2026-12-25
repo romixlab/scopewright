@@ -42,8 +42,6 @@ pub enum Viewer {
     Allowed,
     /// An agent or a tool.
     Agent {
-        /// The project it works on.
-        session: SessionId,
         /// The tile it runs in; `None` for one outside the app.
         own: Option<TileId>,
     },
@@ -60,12 +58,13 @@ impl Viewer {
 
     /// Whether it sees `tile` without asking the person.
     pub fn sees(&self, tile: &TileSeen) -> bool {
-        let Self::Agent { session, own } = self else { return true };
-        let is_open = match tile.terminal {
-            None => true,
+        let Self::Agent { own } = self else { return true };
+        match tile.terminal {
+            // it may work in every open project
+            None => tile.project.is_some(),
+            // the terminals stand in the app, not in a project: each is its own program's
             Some(Terminal::Of(of)) => *own == Some(of),
             Some(Terminal::Unused) => false,
-        };
-        is_open && tile.project == Some(*session)
+        }
     }
 }

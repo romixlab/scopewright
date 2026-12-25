@@ -72,7 +72,7 @@ impl<'a> SessionArea<'a> {
     }
 
     /// The caller's session.
-    fn session(&self, cx: &CallContext) -> Arc<Session> {
+    fn session(&self, cx: &CallContext) -> Result<Arc<Session>, Error> {
         self.process.session(cx)
     }
 
@@ -84,7 +84,7 @@ impl<'a> SessionArea<'a> {
 
     /// The session an analysis of `track` runs in: the caller's, or in a comparison the compared project's.
     fn analysed(&self, cx: &CallContext, track: TrackRef) -> Reply<Arc<Session>> {
-        Ok(compare::route(self.process, cx, &self.session(cx), &[TargetOwned::Track(track)])?.0)
+        Ok(compare::route(self.process, cx, &self.session(cx)?, &[TargetOwned::Track(track)])?.0)
     }
 
     /// Runs `edit` of the project's comments and markers as the caller.
@@ -99,7 +99,7 @@ impl<'a> SessionArea<'a> {
         args: Args,
         edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
     ) -> Reply<T> {
-        edit_in(&self.session(cx), cx, args, edit)
+        edit_in(&*self.session(cx)?, cx, args, edit)
     }
 }
 
@@ -243,18 +243,16 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn list(&self, cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
         let sessions = self.process.sessions();
-        let seen = sessions.iter().filter(|session| reaching::sees(self.process, cx, session.id));
-        let infos = seen.map(|session| session.info()).take(SESSIONS_MAX).collect();
+        let infos = sessions.iter().map(|session| self.process.told_of(cx, session)).take(SESSIONS_MAX).collect();
         Ok(MaxLen::new(infos).expect("at most SESSIONS_MAX"))
     }
 
     async fn current(&self, cx: &CallContext) -> Reply<SessionInfoOwned> {
-        Ok(self.session(cx).info())
+        Ok(self.process.told_of(cx, &*self.session(cx)?))
     }
 
     async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {
-        let mut similar = similar::to(self.process, &self.session(cx))?;
-        similar.retain(|id| reaching::sees(self.process, cx, *id));
+        let similar = similar::to(self.process, &*self.session(cx)?)?;
         Ok(MaxLen::new(similar).expect("at most SESSIONS_MAX sessions are open"))
     }
 
@@ -284,15 +282,15 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn compared(&self, cx: &CallContext) -> Reply<ComparisonOwned> {
-        compare::compared(self.process, &self.session(cx))
+        compare::compared(self.process, &*self.session(cx)?)
     }
 
     async fn align(&self, cx: &CallContext, alignment: AlignmentOwned) -> Reply<()> {
-        compare::align(&self.session(cx), cx, &alignment)
+        compare::align(&*self.session(cx)?, cx, &alignment)
     }
 
     async fn set_layout(&self, cx: &CallContext, layout: ViewLayoutOwned) -> Reply<()> {
-        compare::set_layout(&self.session(cx), &layout)
+        compare::set_layout(&*self.session(cx)?, &layout)
     }
 
     async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
@@ -318,7 +316,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn untitled(&self, cx: &CallContext) -> Result<MaxLen<Vec<UntitledInfoOwned>, UNTITLED_MAX>, Error> {
-        if reaching::only(self.process, cx).is_some() {
+        if reaching::hides_paths(self.process, cx) {
             return Ok(MaxLen::default());
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -338,7 +336,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn recent(&self, cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
-        if reaching::only(self.process, cx).is_some() {
+        if reaching::hides_paths(self.process, cx) {
             return Ok(MaxLen::default());
         }
         #[cfg(not(target_arch = "wasm32"))]

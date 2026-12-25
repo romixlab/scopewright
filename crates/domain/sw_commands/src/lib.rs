@@ -97,6 +97,7 @@ mod sources;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
+mod standing;
 mod state;
 mod storing;
 mod suggest;
@@ -108,6 +109,7 @@ mod unbuilt;
 mod updates;
 mod view;
 mod window;
+mod working;
 mod xy;
 
 pub use actors::ActorsArea;
@@ -165,6 +167,7 @@ pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
+pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};
 
 use process::Process;

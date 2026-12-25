@@ -23,8 +23,8 @@ tests:
 - With it comes text: each widget's kind, name, value and rectangle; each timeline's range and cursor; each lane's track,
   items and lowest and highest values. A list cut at its limit says how many are left out.
 - A hidden or closed tile answers why there is no picture. Taking one moves no view and no keyboard focus.
-- An agent of a tile takes the tiles of its own project and its own terminal without asking. The window, a tile of another
-  project and another terminal ask the person each time, or need a grant.
+- An agent of a tile takes the tiles of every open project and its own terminal without asking. The window, another terminal
+  and a tile of no project ask the person each time, or need a grant.
 - Password fields, and what floats over a tile, are blanked. The answer names what is blanked.
 - No picture goes to a log or to the disk, but for `picture.save`, which asks and writes inside the project's folder alone.
 - Over MCP the picture is image content with a limit of its own; its text is marked as data. A `batch` refuses pictures.

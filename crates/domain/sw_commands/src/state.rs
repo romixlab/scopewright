@@ -124,6 +124,8 @@ pub(crate) struct Session {
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
     name: Mutex<MaxLen<String, SESSION_NAME_MAX>>,
+    /// Which project it has open ([crate::standing]).
+    pub(crate) standing: crate::standing::Standing,
     /// Who made its project with a command in this run: see [`Self::is_own_of`].
     maker: Mutex<Option<sw_actors::Arrival>>,
     /// The person gave it a name ([Self::rename_to]), which then also names its file once saved.
@@ -225,6 +227,7 @@ impl Session {
             disk: Mutex::default(),
             record,
             name: Mutex::new(name),
+            standing: crate::standing::Standing::default(),
             maker: Mutex::default(),
             named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
@@ -292,7 +295,7 @@ impl Session {
         self.named.load(Ordering::Acquire).then(|| locked(&self.name).as_str().to_owned())
     }
 
-    /// The session as `session.list` shows it.
+    /// The session as `session.list` shows it, but for `in_front`: the process alone knows that ([`crate::working`]).
     pub(crate) fn info(&self) -> SessionInfoOwned {
         // One lock of `tapes`: two live in the same struct literal would deadlock on each other. The project's lock
         // comes first, as in a close.
@@ -313,6 +316,7 @@ impl Session {
             compares: self.compares(),
             colour,
             zero: Nanos::new(zero.0),
+            in_front: false,
         }
     }
 

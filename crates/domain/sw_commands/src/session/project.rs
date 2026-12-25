@@ -32,7 +32,7 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         return {
-            let session = self.process.session(cx);
+            let session = self.process.session(cx)?;
             let layout = crate::layouts::project_layout(self.process, session.id).await;
             crate::saving::save(&session, cx, (None, layout)).await
         };
@@ -47,7 +47,7 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         return {
-            let session = self.process.session(cx);
+            let session = self.process.session(cx)?;
             let layout = crate::layouts::project_layout(self.process, session.id).await;
             crate::saving::save(&session, cx, (Some(&path.0), layout))
                 .await
@@ -68,13 +68,13 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
             return page_files::suggest_path(self.process, cx);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::suggest::path(self.process, &self.process.session(cx));
+        return crate::suggest::path(self.process, &*self.process.session(cx)?);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
     async fn spill(&self, cx: &CallContext) -> Reply<()> {
-        crate::memory::spill(&self.process.session(cx), sw_session_api::SpillWhy::Asked).await.map(|_| ())
+        crate::memory::spill(&self.process.session(cx)?, sw_session_api::SpillWhy::Asked).await.map(|_| ())
     }
 
     async fn close(&self, cx: &CallContext) -> Reply<()> {
@@ -86,13 +86,13 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     }
 
     async fn storage(&self, cx: &CallContext) -> Reply<StorageOwned> {
-        Ok(self.process.session(cx).storage())
+        Ok(self.process.session(cx)?.storage())
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn disk_left(&self, cx: &CallContext) -> Reply<DiskLeftOwned> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::disk::left(&self.process.session(cx)).await;
+        return crate::disk::left(&*self.process.session(cx)?).await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

@@ -3,6 +3,8 @@
 //! A link lives as long as its session is open: an agent that goes on in a later run makes new ones. Whether its target
 //! is still there is looked up each time it is asked, so an undo brings a link back.
 //!
+//! The sessions number their links together, so a number leads into one project wherever an agent writes it, and never comes twice.
+//!
 //! A chip shows what was found last ([Commands::link_card]), as it is painted each frame.
 //!
 //! A link made in a comparison (PLAT-32) keeps its number there. Its target is looked up in the compared project that
@@ -55,10 +57,12 @@ struct Link {
     looked: card::Looked,
 }
 
-/// The links given out, by session: link N is the N-th, at most [LINKS_MAX] each.
+/// The links given out, by session, each with its number in rising order; at most [LINKS_MAX] a session.
 #[derive(Default)]
 pub(crate) struct Links {
-    made: HashMap<SessionId, Vec<Link>>,
+    made: HashMap<SessionId, Vec<(LinkId, Link)>>,
+    /// The number given out last, by any session.
+    last: u32,
     /// How often one was followed to a selection and to a window the view held already, by session.
     again: HashMap<SessionId, (u64, u64)>,
     /// The one followed last to a place on the timeline, by session, until a timeline takes it.
@@ -76,24 +80,27 @@ impl Links {
     /// The number of the link to `target`, made when there is none; `None` past [LINKS_MAX].
     fn number(&mut self, session: SessionId, link: Link) -> Option<LinkId> {
         let links = self.made.entry(session).or_default();
-        let at = if let Some((at, known)) = links.iter_mut().enumerate().find(|(_, known)| known.target == link.target) {
+        if let Some((number, known)) = links.iter_mut().find(|(_, known)| known.target == link.target) {
             known.name = link.name;
-            at
-        } else {
-            links.push(link);
-            links.len() - 1
-        };
-        let number = u32::try_from(at + 1).ok().filter(|number| *number <= LINKS_MAX);
-        if number.is_none() {
-            links.pop();
+            return Some(*number);
         }
-        number.map(LinkId)
+        let has_room = u32::try_from(links.len()).is_ok_and(|len| len < LINKS_MAX);
+        let number = LinkId(self.last.checked_add(1).filter(|_| has_room)?);
+        self.last = number.0;
+        links.push((number, link));
+        Some(number)
     }
 
     /// The link of that number.
     fn get(&self, session: SessionId, link: LinkId) -> Option<&Link> {
-        let at = usize::try_from(link.0.checked_sub(1)?).ok()?;
-        self.made.get(&session)?.get(at)
+        let links = self.made.get(&session)?;
+        let at = links.binary_search_by_key(&link, |(number, _)| *number).ok()?;
+        links.get(at).map(|(_, link)| link)
+    }
+
+    /// The session that gave out `link`.
+    fn session_of(&self, link: LinkId) -> Option<SessionId> {
+        self.made.keys().copied().find(|session| self.get(*session, link).is_some())
     }
 }
 
@@ -110,7 +117,7 @@ pub(crate) fn link(
     if name.trim().is_empty() {
         return Err(invalid(1, "a link's name is not blank"));
     }
-    let link = made(process, process.session(cx).id, (target, name.clone())).map_err(CallError::Api)?;
+    let link = made(process, process.session(cx)?.id, (target, name.clone())).map_err(CallError::Api)?;
     Ok(text::long(link, name.as_str()))
 }
 
@@ -159,7 +166,7 @@ pub(crate) fn linked(process: &Process, session: SessionId, link: LinkId) -> Opt
 /// Selects and shows, as `by`, the target of `link`; for a source, opens its device's view or brings the open one to the
 /// front.
 pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId) -> Result<(), CallError<ViewError>> {
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let target = linked(process, session.id, link).ok_or(CallError::Api(UNKNOWN))?.target;
     let look = Look::new(process, Arc::clone(&session));
     if let TargetOwned::Source(source) = target {
@@ -244,12 +251,12 @@ fn open_device(process: &Process, cx: &CallContext, role: RoleOwned) -> Result<(
         if open.is_none() {
             let widget = current.open_widget(Commands::DEVICE_VIEW, Some(of)).map_err(not_opened)?;
             // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(process, cx, &named(widget.instance), (None, None, None));
+            crate::places::place(process, cx, &named(widget.instance), (None, None, None))?;
         }
         open
     };
     if let Some(open) = open {
-        crate::places::reveal(process, cx, open);
+        crate::places::reveal(process, cx, open)?;
     }
     process.note(ChangeKind::Layout);
     Ok(())

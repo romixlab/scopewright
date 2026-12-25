@@ -206,7 +206,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
 fn start(process: &Arc<Process>, cx: &CallContext, new: NewRun) -> Result<ScriptRunId, CallError<ScriptsError>> {
     match process.scripts.runs.start(new) {
         Ok(Started(run)) => {
-            process.session(cx).note(ChangeKind::Scripts);
+            process.session(cx)?.note(ChangeKind::Scripts);
             Ok(run)
         }
         Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),

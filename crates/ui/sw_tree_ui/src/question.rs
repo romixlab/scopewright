@@ -202,13 +202,14 @@ mod tests {
             effects: Effects::RESET,
             role: None,
             device: None,
-            session: SessionId(1),
+            session: Some(SessionId(1)),
             project: MaxLen::new(String::new()).expect("short"),
             asked: SessionTime::new(ww_si::Nanos::new(0)),
             expires: SessionTime::new(ww_si::Nanos::new(0)),
             state: ApprovalStateOwned::Pending,
             grants: Some(Effects::RESET),
             instructions: MaxLen::new(Vec::new()).expect("none"),
+            once: false,
         }
     }
 

@@ -1,7 +1,8 @@
 //! The state of the process, which every area of the API works on (PLAT-8): the actors and the gate's bindings, the
 //! devices, the hub and the roles, the UART lines, the layouts, and the sessions, one per open project.
 //!
-//! A call acts on the session its connection is bound to ([sw_session_host::sessions]). A change of the process (devices,
+//! A person's call acts on the session its connection is bound to ([sw_session_host::sessions]), an agent's or a
+//! script's in the project it names, else in its program's default one ([crate::working]). A change of the process (devices,
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::devices::Devices;
@@ -23,7 +24,6 @@ use sw_session_host::lock::locked;
 use sw_session_host::recorders::Recorders;
 use sw_session_host::sessions::Sessions;
 use sw_session_host::{Clock, Tasks};
-use wire_weaver::CallContext;
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
 pub(crate) struct Process {
@@ -103,6 +103,8 @@ pub(crate) struct Process {
     pub(crate) agents: sw_agent::Agents,
     /// The tile each connection of such a program comes from (AI-27).
     pub(crate) seats: Mutex<crate::seats::Seats>,
+    /// The default project of each agent and script ([crate::working]).
+    pub(crate) works: Mutex<crate::working::Works>,
     /// Where the widgets just opened go, and those to bring to the front (AI-28).
     pub(crate) places: Mutex<crate::places::Places>,
     /// What the app's windows tell of their tiles, and the agents' arrangements to undo (AI-28).
@@ -158,6 +160,7 @@ impl Process {
             xy_views: Mutex::default(),
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
+            works: Mutex::default(),
             places: Mutex::default(),
             tiling: Mutex::default(),
             links: Mutex::default(),
@@ -186,7 +189,7 @@ impl Process {
         sw_reader::decoders(&self.describers, *locked(&self.known_types))
     }
 
-    /// Notes from now on what changes of the actors, and binds each connection that arrives to the focused session.
+    /// Notes from now on what changes of the actors, and gives each connection that arrives its project.
     fn follow_actors(self: &Arc<Self>) {
         let process = Arc::downgrade(self);
         self.actors.follow(Arc::new(move |moved| {
@@ -203,15 +206,16 @@ impl Process {
         self.follow_connections();
     }
 
-    /// Binds the connections the actors are on that have no session yet, and forgets those that left.
+    /// Gives the connections the actors are on that have no project yet one, and forgets those that left.
     ///
-    /// Each list is read under the lock it is used in: an older one would unbind a connection that arrived meanwhile,
-    /// and a tile's agent would act on the focused project. The actors never call back while they hold their own lock.
+    /// Each list is read under the lock it is used in: an older one would forget a connection that arrived meanwhile.
+    /// The actors never call back while they hold their own lock.
     fn follow_connections(&self) {
         self.with_sessions(|sessions| sessions.follow(&self.actors.connections()));
         let mut seats = locked(&self.seats);
         seats.follow(&self.actors.connections());
         drop(seats);
+        self.follow_works();
         locked(&self.tabs).follow(&self.actors.connections());
         self.end_scripts();
         self.follow_presence();
@@ -236,11 +240,6 @@ impl Process {
         }
     }
 
-    /// The session the caller of `cx` acts on.
-    pub(crate) fn session(&self, cx: &CallContext) -> Arc<Session> {
-        self.session_of(sw_session_host::calls::connection(cx))
-    }
-
     /// Notes a call of `connection` on session `id` that does more than read: the project is then no other caller's own.
     pub(crate) fn acted(&self, connection: Connection, id: SessionId) {
         let session = self.with_sessions(|sessions| sessions.get(id).cloned());
@@ -249,8 +248,8 @@ impl Process {
         }
     }
 
-    /// The session `connection` acts on.
-    pub(crate) fn session_of(&self, connection: Connection) -> Arc<Session> {
+    /// The session the window on `connection`, one of the person's, shows.
+    pub(crate) fn window_session(&self, connection: Connection) -> Arc<Session> {
         locked(&self.sessions).of(connection).clone()
     }
 
@@ -281,15 +280,13 @@ impl Process {
         with(&mut locked(&self.sessions))
     }
 
-    /// Binds `connection` to session `id`; the person's connection also moves the focus there. The session the
-    /// connection leaves closes when it holds nothing and is not one of the person's tabs; the agents on it move to the
-    /// focused session. `None` for a session not open.
+    /// Shows session `id` in the person's window on `connection`, which moves the focus there. The session it leaves
+    /// closes when it holds nothing and is not one of the person's tabs. `None` for a session not open.
     pub(crate) fn attach(&self, connection: Connection, id: SessionId) -> Option<()> {
-        let person = self.is_person(connection);
         let (left, focus_moved) = {
             let mut sessions = locked(&self.sessions);
             let (left, focused) = (sessions.id_of(connection), sessions.focused_id());
-            sessions.bind(connection, id, person)?;
+            sessions.bind(connection, id, true)?;
             (left, sessions.focused_id() != focused)
         };
         if focus_moved || left != id {
@@ -301,20 +298,7 @@ impl Process {
             }
             self.close_if_unused(left);
         }
-        if focus_moved || left != id {
-            self.withdraw_moved();
-        }
         Some(())
-    }
-
-    /// Withdraws the waiting calls of the connections that are on another session now than they asked for. A connection
-    /// bound to none is on the focused one, so a move of the focus moves it too.
-    fn withdraw_moved(&self) {
-        // Read before the lock: the actors take their own.
-        let connections = self.actors.connections();
-        let now =
-            self.with_sessions(|sessions| connections.into_iter().map(|connection| (connection, sessions.id_of(connection))).collect());
-        self.actors.sessions_are(&now);
     }
 
     /// Whether `connection` is one of the person's.
@@ -329,9 +313,10 @@ impl Process {
     }
 
     /// Closes session `id` when it holds nothing, is not focused, no tab or window of the person is bound to it, it has
-    /// no script and no agent runs in one of its tiles.
+    /// no script and it is no default of an agent in a tile.
     pub(crate) fn close_if_unused(&self, id: SessionId) {
-        if self.scripts.holds(id) || self.agents.seats().iter().any(|seat| seat.session == id) {
+        let held = || self.open_project(id).is_some_and(|(key, _)| locked(&self.works).holds(key));
+        if self.scripts.holds(id) || held() {
             return;
         }
         // Read before the lock: the actors take their own.
@@ -346,11 +331,10 @@ impl Process {
         }
         let removed = self.with_sessions(|sessions| if unused(sessions) { sessions.remove(id) } else { None });
         // The session drops here, outside the lock, and removes its scratch folder.
-        let moved = removed.is_some();
-        drop((session, removed));
-        if moved {
-            self.withdraw_moved();
+        if removed.is_some() {
+            self.end_project(&session);
         }
+        drop((session, removed));
     }
 
     /// Where a script's output goes that is no longer kept in memory (SCR-1); `None` for sessions in memory.
@@ -380,11 +364,10 @@ impl Process {
         Some(recoverable.remove(at))
     }
 
-    /// Takes session `id` out, unless it is the only one; its connections move to the focused session, except those of
-    /// the agents in its tiles, which end first, and its scripts are stopped before their connections move.
+    /// Takes session `id` out, whose project ended ([Self::end_project]), unless it is the only one; the person's windows
+    /// on it go to the focused one.
     pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<Session>> {
         if self.with_sessions(|sessions| sessions.get(id).is_some() && !sessions.alone(id)) {
-            self.end_seats(id);
             self.scripts.forget(id);
         }
         let (removed, focus_moved) = self.with_sessions(|sessions| {
@@ -399,12 +382,8 @@ impl Process {
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
             crate::page_files::forget(self, session);
-            locked(&self.links).forget(id);
-            locked(&self.areas).forget(id);
-            locked(&self.tiling).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
-            self.withdraw_moved();
         }
         removed
     }

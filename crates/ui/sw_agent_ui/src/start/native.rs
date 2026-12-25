@@ -25,40 +25,40 @@ static ENV: OnceLock<ShellEnv> = OnceLock::new();
 // spirit-level: allow(static-interior-mutability) a lock of one file of this PC, so there is one per process; it holds no state
 static KEEPING: Mutex<()> = Mutex::new(());
 
-/// The tiles whose program starts now, each with its project. App-wide: a tile built again in another window waits for the
+/// The tiles whose program starts now. App-wide: a tile built again in another window waits for the
 /// start of the tile it was built from.
 // spirit-level: allow(static-interior-mutability) a tile built again has no owner in common with the one before it
-static STARTING: Mutex<Vec<(TileId, SessionId, Preset)>> = Mutex::new(Vec::new());
+static STARTING: Mutex<Vec<(TileId, Preset)>> = Mutex::new(Vec::new());
 
 /// A tile's entry in [STARTING], for as long as its start takes.
-struct Starting(TileId, SessionId);
+struct Starting(TileId);
 
 impl Starting {
-    fn new(tile: TileId, session: SessionId, preset: Preset) -> Self {
-        STARTING.lock().unwrap_or_else(PoisonError::into_inner).push((tile, session, preset));
-        Self(tile, session)
+    fn new(tile: TileId, preset: Preset) -> Self {
+        STARTING.lock().unwrap_or_else(PoisonError::into_inner).push((tile, preset));
+        Self(tile)
     }
 }
 
 impl Drop for Starting {
     fn drop(&mut self) {
         let mut all = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(at) = all.iter().position(|(tile, session, _)| (*tile, *session) == (self.0, self.1)) {
+        if let Some(at) = all.iter().position(|(tile, _)| *tile == self.0) {
             all.swap_remove(at);
         }
     }
 }
 
-/// What starts now in `tile` of the project of `session`.
-pub(crate) fn starting(tile: TileId, session: SessionId) -> Option<Preset> {
+/// What starts now in `tile`.
+pub(crate) fn starting(tile: TileId) -> Option<Preset> {
     let all = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
-    all.iter().find(|(of, its, _)| (*of, *its) == (tile, session)).map(|(_, _, preset)| *preset)
+    all.iter().find(|(of, _)| *of == tile).map(|(_, preset)| *preset)
 }
 
-/// The programs that start now in the project of `session`.
-pub(super) fn starts(session: SessionId) -> Vec<Preset> {
+/// The programs that start now.
+pub(super) fn starts() -> Vec<Preset> {
     let all = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
-    all.iter().filter(|(_, its, _)| *its == session).map(|(_, _, preset)| *preset).collect()
+    all.iter().map(|(_, preset)| *preset).collect()
 }
 
 /// The login shell's environment; the first call waits for it.
@@ -152,7 +152,7 @@ impl StartPage {
             far: super::remote::named(&self.picks.far),
             kept: self.known.kept.clone(),
         };
-        let starting = Starting::new(tile, order.session, choice.preset);
+        let starting = Starting::new(tile, choice.preset);
         let (commands, ctx) = (commands.clone(), ctx.clone());
         self.jobs.start = Some(sw_panels::spawn(api, "agents.start", move |_caller| async move {
             let table = commands.clone();
@@ -499,12 +499,12 @@ fn begin(commands: &Commands, order: Order, ctx: &egui::Context) -> Result<Begun
         preset,
         host,
     };
-    let shown = agents.sit(seat, token.clone()).map_err(|error| error.to_string())?;
+    let shown = commands.start_agent(seat, token.clone()).map_err(|error| error.to_string())?;
     let on_end: OnEnd = Box::new(agents.on_end(&token));
     let place = (env().for_program(&command.program), folder.as_ref().map(|folder| folder.path.clone()).or_else(home));
     let running = Running::start(command, place, (ctx, on_end), far)?;
     agents.started(order.tile, running.clone());
-    let (_, seat, _) = agents.show(order.tile, order.session).ok_or("the project closed")?;
+    let (_, seat, _) = agents.show(order.tile).ok_or("its tile closed")?;
     let kept = kept(&order, (folder, remote), (conversation, &run));
     let (is_shared, trouble) = keep(kept_in.as_deref(), &order, &kept);
     Ok(Begun { seat, shown, running, kept, is_shared, trouble })

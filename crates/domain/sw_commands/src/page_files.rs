@@ -161,10 +161,10 @@ pub(crate) fn of(process: &Process) -> Option<Arc<dyn PageFiles>> {
 pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, name: &str) -> Reply<SessionId> {
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let bytes = files.take(name).ok_or(CallError::Api(SessionError::NotFound))?;
-    let left = process.session(cx);
+    let left = opening::leaving(process, cx);
     if let Some(id) = files.holder(name) {
         opening::enter(process, cx, id)?;
-        opening::replace_empty(process, cx, (&left, id));
+        opening::replace_empty(process, left, id);
         return Ok(id);
     }
     let untitled = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
@@ -179,7 +179,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, n
     sw_jobs::recipes::resume((&session, me.id));
     layouts::arrange_project(process, &session);
     opening::enter(process, cx, session.id)?;
-    opening::replace_empty(process, cx, (&left, session.id));
+    opening::replace_empty(process, left, session.id);
     session.opening.store(false, Ordering::Release);
     process.note(ChangeKind::Sessions);
     Ok(session.id)
@@ -198,7 +198,7 @@ pub(crate) fn open_file(process: &Process, cx: &CallContext, files: &dyn PageFil
 /// holds it up to now.
 pub(crate) async fn save(process: &Process, cx: &CallContext, files: &dyn PageFiles, name: Option<&str>) -> Reply<()> {
     process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let _saving = Saving::claim(&session)?;
     let person = process.is_person(connection(cx));
     let target = target(process, &session, files, (name, person))?;
@@ -279,7 +279,7 @@ fn whole(name: &str) -> Reply<MaxLen<String, PROJECT_PATH_MAX>> {
 
 /// The file name a save of the caller's session gives its download.
 pub(crate) fn suggest_path(process: &Process, cx: &CallContext) -> Reply<ProjectPathOwned> {
-    let name = suggest::file_name(process, &process.session(cx));
+    let name = suggest::file_name(process, &*process.session(cx)?);
     let name = MaxLen::<String, PROJECT_PATH_MAX>::new(name).map_err(|_too_long| Error::internal("the suggested name is too long"))?;
     Ok(ProjectPathOwned(name))
 }

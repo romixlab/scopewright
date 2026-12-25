@@ -172,6 +172,7 @@ async fn the_persons_demo_has_a_dongle_that_goes_with_it() {
     assert_eq!(products(&bench).await, ["portwright"], "none before the click");
 
     bench.served.session().demo(&person).await.expect("the demo opens");
+    bench.agent_to_front().await;
     assert_eq!(products(&bench).await, [sw_demo_dongle::PRODUCT, "portwright"]);
     assert!(
         roles(&bench).await.contains(&("demo0".to_owned(), true)),
@@ -181,6 +182,7 @@ async fn the_persons_demo_has_a_dongle_that_goes_with_it() {
     assert!(has.contains(&"meter.reading".to_owned()), "connected: {has:?}");
 
     bench.served.session().project().discard_and_close(&person).await.expect("closes");
+    bench.agent_to_front().await;
     assert_eq!(products(&bench).await, ["portwright"]);
     assert!(roles(&bench).await.iter().all(|(role, _)| role != "demo0"), "its role went with it");
     assert_eq!(listed(&bench).await, Vec::<String>::new(), "its sources too");

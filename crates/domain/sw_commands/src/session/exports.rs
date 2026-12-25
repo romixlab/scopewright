@@ -92,18 +92,18 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>> {
-        let captures = self.area.session(cx).tapes().captures().clone();
+        let captures = self.area.session(cx)?.tapes().captures().clone();
         Ok(sw_export::offers(&self.in_use(), &captures, track))
     }
 
     async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaultsOwned> {
-        let project = self.area.session(cx).tapes().export_settings();
+        let project = self.area.session(cx)?.tapes().export_settings();
         let program = locked(&self.area.process.exports).clone();
         sw_export::defaults(&self.in_use(), &program, project).map_err(refused)
     }
 
     async fn set_project_settings(&self, cx: &CallContext, settings: Settings) -> Reply<()> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let settings = sw_export::checked(&self.in_use(), settings).map_err(refused)?;
         session.change_tapes(|tapes| tapes.set_export_settings(settings)).map_err(tape_error)?;
         // the project has something new to save
@@ -118,7 +118,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         format: MaxLen<String, EXPORT_FORMAT_ID_MAX>,
         settings: Settings,
     ) -> Reply<ExportPreviewOwned> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let mut format = self.format(&session, &format, &settings)?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
@@ -136,7 +136,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     }
 
     async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: Settings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
-        let session = self.area.session(cx);
+        let session = self.area.session(cx)?;
         let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
@@ -159,7 +159,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     ) -> Reply<MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let session = self.area.session(cx);
+            let session = self.area.session(cx)?;
             let mut format = self.format(&session, &format, &settings)?;
             let path = job::file(self.area.process, cx, job::PATH, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
@@ -193,7 +193,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     ) -> Reply<JobId> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let session = self.area.session(cx);
+            let session = self.area.session(cx)?;
             let format = self.format(&session, &format, &settings)?;
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
             let named: Vec<&str> = files.iter().map(|target| target.path.0.as_str()).collect();
@@ -227,7 +227,10 @@ pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, args: &str)
     let files = args.get("files").and_then(serde_json::Value::as_array).into_iter().flatten();
     let files: Vec<&str> = files.filter_map(|target| target.get("path")?.as_str()).collect();
     let level = ExportsLevel::new(process);
-    let Ok(format) = level.format(&level.area.session(cx), id, settings) else {
+    let Ok(session) = level.area.session(cx) else {
+        return Vec::new();
+    };
+    let Ok(format) = level.format(&session, id, settings) else {
         return Vec::new();
     };
     job::files(process, cx, (path, &files), format.extension()).map_or_else(|_refused| Vec::new(), |to| to.instructions)

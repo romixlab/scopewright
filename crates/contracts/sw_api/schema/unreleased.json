@@ -107,7 +107,7 @@
       }
     },
     "session.attach": {
-      "description": "Binds the caller's connection to a session.",
+      "description": "Goes to a session: a person's window shows it. For an agent or a script it is the default from its next call on: where a call acts that names no project. A tool call goes to any open one with `project`, without this.",
       "effects": [
         "edit"
       ],
@@ -255,7 +255,7 @@
       }
     },
     "session.new": {
-      "description": "Opens a new, empty session and binds the caller to it.",
+      "description": "Opens a new, empty session and shows it to a person who calls. The default of an agent or a script stays as it is: name the answer as `project` in the calls for it, or make it the default with `attach`.",
       "effects": [
         "edit"
       ],
@@ -301,7 +301,7 @@
       }
     },
     "session.demo": {
-      "description": "Opens the start page's demo as a new, untitled session and binds the caller to it (PLAT-60): each scene of the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty session the caller leaves closes. For a person at the app a pretend Portwright, product \"portwright demo\", is connected with it until the session closes (PLAT-10); an agent gets none.",
+      "description": "Opens the start page's demo as a new, untitled session and shows it to a person who calls (PLAT-60): each scene of the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty session the person leaves closes. An agent or a script stays where it is, as with `new`. For a person at the app a pretend Portwright, product \"portwright demo\", is connected with it until the session closes (PLAT-10); an agent gets none.",
       "effects": [
         "edit"
       ],
@@ -341,7 +341,7 @@
       }
     },
     "session.open": {
-      "description": "Opens a project file in a new session and binds the caller to it; also opens one of `session.untitled`'s.",
+      "description": "Opens a project file in a new session and shows it to a person who calls; also opens one of `session.untitled`'s. An agent or a script stays where it is, as with `new`.",
       "effects": [
         "edit"
       ],
@@ -387,7 +387,7 @@
       }
     },
     "session.compare": {
-      "description": "Compares the projects of `sessions` on one timeline (PLAT-32): a new comparison in the projects folder, `<first>-vs-<second>.compare.wwt`, attaches them, lined up by `alignment`, in a session the caller is bound to; each compared session keeps a tab of the caller. A session kept in RAM spills to disk first, as a comparison reads a file. Unavailable without a disk.",
+      "description": "Compares the projects of `sessions` on one timeline (PLAT-32): a new comparison in the projects folder, `<first>-vs-<second>.compare.wwt`, attaches them, lined up by `alignment`, in a session a person who calls is shown, as with `new`; each compared session keeps a tab of the caller. A session kept in RAM spills to disk first, as a comparison reads a file. Unavailable without a disk.",
       "effects": [
         "persist"
       ],
@@ -6154,7 +6154,7 @@
       }
     },
     "view.link": {
-      "description": "Makes a link to a target, called `name`, and returns its text, such as `sw:12/the-reset`: written whole in an agent's answer, it is a chip there that a click follows. A link to the same target keeps its number and takes the new name.",
+      "description": "Makes a link to a target, called `name`, and returns its text, such as `sw:12/the-reset`: written whole in an agent's answer, it is a chip there that a click follows, whichever project is in front. A link to the same target keeps its number and takes the new name.",
       "effects": [
         "edit"
       ],
@@ -6207,7 +6207,7 @@
       }
     },
     "view.linked": {
-      "description": "Where the link of that number leads: 12 for `sw:12`.",
+      "description": "Where the link of that number leads: 12 for `sw:12`. A number belongs to the project the link was made in.",
       "effects": [
         "read"
       ],
@@ -8026,7 +8026,7 @@
       }
     },
     "actors.grant": {
-      "description": "Grants an actor rights; a person only.",
+      "description": "Grants an actor rights in the project its calls are for when they name none, until that closes; a person only.",
       "effects": [
         "edit"
       ],
@@ -9497,7 +9497,7 @@
       }
     },
     "picture.private_tile": {
-      "description": "A picture of any tile, also one of another project or a terminal, as it is once the person allows it. `title` is the one `tiles` gives for it: the person reads it in the question.",
+      "description": "A picture of any tile, also a terminal or a tile of no project, as it is once the person allows it. `title` is the one `tiles` gives for it: the person reads it in the question.",
       "effects": [
         "outbound"
       ],
@@ -10477,6 +10477,10 @@
           "description": "The call asks each time, so no grant can be made with its answer."
         },
         {
+          "const": "NoProject",
+          "description": "The actor has no project of its own now, and a grant counts in one: answer one of its calls with a grant."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -11026,13 +11030,20 @@
           "description": "The hub's key of the device the call is for; it runs on that one or not at all. `None` for a command that reaches no device, and for a device not from the hub."
         },
         "session": {
-          "$ref": "#/$defs/SessionId",
-          "description": "The session the call is for; it runs there or not at all."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SessionId"
+            }
+          ],
+          "description": "The session the call is for; it runs there or not at all. `None` for a call for no project."
         },
         "project": {
           "type": "string",
           "maxLength": 64,
-          "description": "The name of that session's project when the call asked. At most 64 bytes of UTF-8."
+          "description": "The name of that session's project when the call asked; empty without a session. At most 64 bytes of UTF-8."
         },
         "asked": {
           "type": "string",
@@ -11070,6 +11081,10 @@
           },
           "maxItems": 32,
           "description": "The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an agent started in such a folder will follow the file. Such a call asks each time."
+        },
+        "once": {
+          "type": "boolean",
+          "description": "A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again."
         }
       },
       "required": [
@@ -11079,12 +11094,12 @@
         "args",
         "args_hidden",
         "effects",
-        "session",
         "project",
         "asked",
         "expires",
         "state",
-        "instructions"
+        "instructions",
+        "once"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -11198,7 +11213,7 @@
         },
         {
           "const": "Withdrawn",
-          "description": "The asking call went away, its caller moved to another session, or its role got another device."
+          "description": "The asking call went away, its project closed, or its role got another device."
         },
         {
           "type": "string",
@@ -11468,8 +11483,8 @@
           "description": "The tile holds no running agent; `picture.tiles` lists the tiles."
         },
         {
-          "const": "Elsewhere",
-          "description": "The agent works on another project than the area is of: the link would lead nowhere there."
+          "const": "NoProject",
+          "description": "The area is of no project, and a link leads into one."
         },
         {
           "type": "string",
@@ -14975,12 +14990,23 @@
             }
           ],
           "description": "The hub's key of the device a grant for a role covers: the one the role had. Another device under the same role is not covered. `None` for a grant that names no role, and for a device not from the hub."
+        },
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "The session whose project it counts in; it ends when that project closes."
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The name of that project when it was granted. At most 64 bytes of UTF-8."
         }
       },
       "required": [
         "id",
         "spec",
-        "by"
+        "by",
+        "session",
+        "project"
       ],
       "additionalProperties": false,
       "description": "A grant: turns Ask into Allow for its actor, devices and effects, never Refuse.",
@@ -16808,7 +16834,7 @@
         },
         {
           "const": "UnknownTile",
-          "description": "No open tile has the number of `at`; `layouts.tiles.get` lists them."
+          "description": "No open tile of the project the call is for has the number of `at`; `layouts.tiles.get` lists them."
         },
         {
           "const": "TakesNoOther",
@@ -18220,7 +18246,7 @@
         },
         {
           "const": "Private",
-          "description": "The tile is of another project or a terminal that is not the caller's: `private_tile` asks the person for it."
+          "description": "The tile is of no project, or a terminal that is not the caller's: `private_tile` asks the person for it."
         },
         {
           "const": "NotYourArea",
@@ -20562,7 +20588,7 @@
               "$ref": "#/$defs/ProjectPath"
             }
           ],
-          "description": "Where its project was opened or last saved."
+          "description": "Where its project was opened or last saved; `None` for an agent on another PC, which cannot read it."
         },
         "unsaved": {
           "type": "boolean",
@@ -20596,6 +20622,10 @@
           "x-quantity": "fixed",
           "x-unit": "ns",
           "x-storage": "i64"
+        },
+        "in_front": {
+          "type": "boolean",
+          "description": "The person looks at it. That may change at any moment: it says nothing about which project a call is for."
         }
       },
       "required": [
@@ -20604,7 +20634,8 @@
         "unsaved",
         "read_only",
         "compares",
-        "zero"
+        "zero",
+        "in_front"
       ],
       "additionalProperties": false,
       "description": "A session as the session list shows it.",

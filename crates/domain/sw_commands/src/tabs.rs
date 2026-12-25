@@ -65,11 +65,9 @@ impl Tabs {
     }
 }
 
-/// `session.tab`: keeps a tab of the caller on session `id`; an agent in a tile only on its tile's.
+/// `session.tab`: keeps a tab of the caller on session `id`; an agent or a script only on the project of the call.
 pub(crate) fn asked(process: &Process, cx: &CallContext, id: SessionId) -> Result<(), CallError<SessionError>> {
-    if process.seated_in(connection(cx)).is_some_and(|own| own != id) {
-        return Err(invalid(0, "an agent in a tile stays on its tile's project"));
-    }
+    crate::opening::own_alone(process, cx, id)?;
     tab(process, cx, id)
 }
 

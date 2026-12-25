@@ -73,7 +73,7 @@ fn an_agent_there_joins_the_session_through_the_bridge_it_finds() {
     press(&mut h, "mine", 0);
     shown(&mut h, "ready");
     let light = h.state().frame_spec().led.expect("an agent has a light");
-    assert!(light.1.starts_with("connected to "), "{light:?}");
+    assert!(light.1.starts_with("Connected to Scopewright"), "{light:?}");
     assert_eq!(bench.actors(), ["person", "Command@build"], "under the name with its PC");
     let kept = serde_json::to_string(h.state()).expect("a tile is kept");
     assert!(!kept.contains("build"), "the project names no PC: {kept}");

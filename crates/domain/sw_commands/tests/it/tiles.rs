@@ -174,7 +174,7 @@ async fn the_tiles_are_listed_with_their_place_and_size() {
             of(Some(10), 100, "tile 4 true"),
             of(None, 100, "window timeline false"),
             of(Some(12), 100, "Tabs"),
-            of(Some(13), 100, "tile 5 true"),
+            of(Some(13), 100, "tile 5 false"),
         ]
     );
     let sizes = nodes.iter().filter_map(|node| match &node.is {
@@ -352,10 +352,16 @@ async fn an_opened_widget_tells_its_tile_and_opens_at_the_one_named() {
     let (opened, ()) = tokio::join!(open(&bench, Some(TIMELINE), Some(WidgetPlace::Above)), drawn(&bench, &app, widget.clone()));
     assert_eq!(opened, Ok(OpenedWidgetOwned { widget: widget.clone(), tile: Some(TileNumber(7)) }));
     let at = Some(Anchor::Tile(TIMELINE));
-    let wanted = Placement { place: WidgetPlace::Above, at, share: Some(Percent::new(30)) };
+    let wanted = Placement {
+        session: bench.commands.focused(),
+        place: WidgetPlace::Above,
+        at,
+        share: Some(Percent::new(30)),
+    };
     assert_eq!(bench.commands.take_placement(&widget), Some(wanted));
     assert_eq!(open(&bench, Some(TileNumber(9)), None).await, Err(Some(LayoutError::UnknownTile)));
-    assert_eq!(open(&bench, Some(FOREIGN), None).await, Err(Some(LayoutError::UnknownTile)), "of another project");
+    let foreign = open(&bench, Some(FOREIGN), None).await;
+    assert_eq!(foreign, Err(Some(LayoutError::UnknownTile)), "a call opens in its own project");
     assert_eq!(open(&bench, None, None).await.expect("a known kind").tile, None, "the app does not draw it");
 }
 

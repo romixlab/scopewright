@@ -3,8 +3,8 @@
 mod scripts;
 
 use crate::{
-    Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, Tile, WATCHERS_MAX, WatchersFull,
-    Watching, actor_id,
+    Actors, Call, Connection, Device, Joining, Moved, Named, Nth, ProjectKey, Refusal, Rights, Ruling, Settings, Settled, Tile,
+    WATCHERS_MAX, WatchersFull, Watching, actor_id,
 };
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
@@ -52,6 +52,12 @@ pub(crate) fn agent() -> ActorInfoOwned {
     info("claude-code#1", ActorKind::Agent, Face::Mcp)
 }
 
+/// The project the calls and the grants of these tests are for.
+pub(crate) const BENCH: Named<'static> = Named {
+    key: ProjectKey { session: SessionId(1), nth: Nth(0) },
+    name: "bench",
+};
+
 const AGENT: Connection = Connection(17);
 
 /// The person at the app and agent `claude-code#1` on connection 17; an approval waits 300 s.
@@ -76,8 +82,8 @@ fn cycle(connection: Connection) -> Call<'static> {
         device: device("pw0", None),
         path: "devices.pw0.plug.vbus_cycle",
         args: &ARGS,
-        session: SessionId(1),
-        project: "bench",
+        project: Some(BENCH),
+        once: false,
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
         instructions: &[],
@@ -385,7 +391,7 @@ fn no_grant_covers_a_call_that_asks_each_time() {
         effects: Effects::EDIT,
         ends: GrantEnd::SessionEnd,
     };
-    actors.grant(Connection::LOCAL, spec, at(0)).expect("granted");
+    actors.grant(Connection::LOCAL, (spec, BENCH), at(0)).expect("granted");
     let id = held(&actors.rule(&cuts(), at(1)));
     let shown = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(1));
     assert_eq!(shown.first().map(|a| a.grants), Some(None), "the question says so");

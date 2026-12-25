@@ -27,6 +27,10 @@ fn row(ui: &mut Ui, shown: &Shown, grant: &GrantOwned, now: SessionTime, asks: &
         .text("The devices the grant covers")
         .show(ui.label(text::device(&grant.spec.device)));
     approvals::effects(ui, grant.spec.effects);
+    let project = ui.muted_label(format!("in {}", sw_panels::shown(grant.project.as_str())));
+    Tip::new("Project")
+        .text("The project the grant counts in; it ends when that project closes")
+        .show(project);
     let by = text::actor_name(&shown.actors, grant.by);
     let ends = ui.muted_label(format!("{}, by {by}", text::grant_end(grant.spec.ends, now)));
     Tip::new("Grant").text("How long the grant lasts, and who gave it").show(ends);

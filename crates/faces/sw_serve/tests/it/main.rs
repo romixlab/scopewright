@@ -59,6 +59,12 @@ impl Bench {
         McpHost::start(McpFace::new(&self.commands, McpSettings::default()), &self.dir(), OUTSIDE).expect("the host starts")
     }
 
+    /// The project in front, as a grant names it; no test closes one and opens another in its session.
+    fn in_front(&self) -> sw_actors::Named<'static> {
+        let key = sw_actors::ProjectKey { session: self.commands.focused(), nth: sw_actors::Nth(0) };
+        sw_actors::Named { key, name: "the one in front" }
+    }
+
     /// How many actors are in the session, the person included.
     fn actors(&self) -> usize {
         self.commands.actors().list().len()

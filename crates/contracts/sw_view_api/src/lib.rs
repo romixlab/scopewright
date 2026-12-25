@@ -22,7 +22,7 @@ pub const NOTE_MAX: usize = 128;
 pub const ACTIVITY_MAX: usize = 64;
 /// Most links one session gives out.
 pub const LINKS_MAX: u32 = 1024;
-/// Longest text of a link, in bytes: `sw:1024/` and its name.
+/// Longest text of a link, in bytes: its number and its name.
 pub const LINK_TEXT_MAX: usize = 72;
 /// What the text of every link starts with; its number follows.
 pub const LINK_PREFIX: &str = "sw:";
@@ -55,11 +55,11 @@ pub trait ViewApi {
     fn mark(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>, kind: MarkerKind) -> Result<EntryRef, ViewError>;
 
     /// Makes a link to a target, called `name`, and returns its text, such as `sw:12/the-reset`: written whole in an
-    /// agent's answer, it is a chip there that a click follows. A link to the same target keeps its number and takes the new name.
+    /// agent's answer, it is a chip there that a click follows, whichever project is in front. A link to the same target keeps its number and takes the new name.
     #[effect(edit)]
     fn link(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>) -> Result<MaxLen<&'i str, LINK_TEXT_MAX>, ViewError>;
 
-    /// Where the link of that number leads: 12 for `sw:12`.
+    /// Where the link of that number leads: 12 for `sw:12`. A number belongs to the project the link was made in.
     #[effect(read)]
     fn linked(link: LinkId) -> Result<LinkInfo<'i>, ViewError>;
 

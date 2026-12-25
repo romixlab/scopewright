@@ -25,7 +25,7 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 /// Names the project of the caller's session `name`: see the module.
 pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str) -> Reply<()> {
     let name = checked(name)?;
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     refuse_unnameable(&session)?;
     #[cfg(not(target_arch = "wasm32"))]
     let saved = locked(&session.project).as_ref().and_then(|project| project.saved().cloned());

@@ -4,21 +4,25 @@
 use crate::held;
 use crate::marks;
 use crate::process::Process;
-use crate::reaching;
+use crate::reaching::{self, Asks};
 use crate::read_only;
+use crate::state::Session;
 use crate::tiling;
+use crate::working as works;
 use core::cell::OnceCell;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_actors::{ArgsShown, Call, Connection, Device, Rights, Ruling, clipped, counted};
+use sw_actors::{ArgsShown, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, clipped, counted};
 use sw_api_types::{
-    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId,
-    SessionTime, TimeRange,
+    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime,
+    TimeRange,
 };
 use sw_script_api::ScriptRunId;
-use wire_weaver::CallContext;
+use sw_session_host::lock::locked;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
+use wire_weaver::call::Error;
+use wire_weaver::{CallContext, Principal};
 use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
 use ww_si::Bytes;
@@ -60,6 +64,19 @@ const ON_A_RUN: [&str; 2] = ["scripts.stop", "scripts.pause"];
 /// The command that stops an actor, or all: it ends the runs of the scripts among them, so it counts as [ON_A_RUN] does.
 const STOPS: &str = "actors.stop";
 
+/// The commands a call for no project may still make: they lead to one, or stop what runs. `guide` and
+/// `describe` of an agent's connection call nothing here.
+const FREE: [&str; 8] = [
+    "session.list",
+    "session.attach",
+    "session.open",
+    "session.new",
+    "session.demo",
+    "actors.me",
+    "actors.stop",
+    "actors.revoke",
+];
+
 /// Decides each call of the command API with the actors.
 pub struct Gate {
     process: Arc<Process>,
@@ -80,9 +97,12 @@ impl Authorize for Gate {
 impl Gate {
     /// The verdict on the call of `cx` to `resource` with `args`.
     fn ruled(&self, cx: &CallContext, (resource, args): (&Resource<'_>, &Args<'_>)) -> Verdict {
-        let asked = Asked::of(&self.process, cx, (resource, args));
+        let (asked, session) = match Asked::of(&self.process, cx, (resource, args)) {
+            Ok(asked) => asked,
+            Err(refused) => return Verdict::Deny(Denied::because(refused.to_string())),
+        };
         let mut check = marks::gate_check(asked.path());
-        if asked.changes_read_only(&self.process, cx) {
+        if asked.changes_read_only(session.as_deref()) {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
         }
         let call = Call {
@@ -93,8 +113,8 @@ impl Gate {
                 .map_or(Device::App, |name| Device::Role { name, key: asked.device.as_deref() }),
             path: &asked.path,
             args,
-            session: asked.session,
-            project: &asked.project,
+            project: asked.project.map(|key| Named { key, name: &asked.name }),
+            once: asked.once,
             effects: self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()),
             rights: asked.rights,
             instructions: &asked.instructions,
@@ -102,10 +122,7 @@ impl Gate {
         let ruling = self.process.actors.rule(&call, asked.start);
         marks::ruled(&mut check, &ruling);
         match ruling {
-            Ruling::Allow { actor, via } => {
-                asked.bind(&self.process, actor, None, via);
-                Verdict::Allow
-            }
+            Ruling::Allow { actor, via } => asked.bind(&self.process, actor, None, via),
             Ruling::Refuse { actor, why } => {
                 if let Some(actor) = actor {
                     asked.ended(&self.process, actor, OutcomeOwned::Denied);
@@ -129,9 +146,12 @@ pub(crate) struct Asked {
     path: String,
     /// Its arguments as an act shows them; empty for a call that leaves none.
     args: String,
-    /// The session the caller was on when it asked, and the name of its project.
-    session: SessionId,
-    project: String,
+    /// The project the call is for, fixed here for good, and its name; `None` for a call of [FREE] that names none from a
+    /// caller whose default closed.
+    project: Option<ProjectKey>,
+    name: String,
+    /// A yes counts for the caller's later calls like it.
+    once: bool,
     /// What the call declares; the actors count it by who calls.
     declared: Effects,
     /// What the call counts as for an agent.
@@ -151,10 +171,22 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    fn of(process: &Arc<Process>, cx: &CallContext, (resource, args): (&Resource<'_>, &Args<'_>)) -> Self {
+    /// The call of `resource` with `args` and the session it is for.
+    ///
+    /// # Errors
+    ///
+    /// The project it names closed, or it needs one, names none and its caller's default closed.
+    fn of(
+        process: &Arc<Process>,
+        cx: &CallContext,
+        (resource, args): (&Resource<'_>, &Args<'_>),
+    ) -> Result<(Self, Option<Arc<Session>>), Error> {
         let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
-        let session = process.session(cx);
         let path = path_of(resource, role.as_deref());
+        let is_free = role.is_none() && (resource.access == Access::Introspect || FREE.contains(&path.as_str()));
+        // Whatever the call reads of its project from here on, up to the command, is of this one.
+        let (project, session) = project_of(process, cx, is_free)?.unzip();
+        let cx = &works::fixed_to(cx, project);
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let mut declared = declared(resource);
         if is_on_a_persons_run {
@@ -165,14 +197,14 @@ impl Asked {
         let on_device = role.is_some() && !sink_item(resource);
         let acting = on_device && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
-        // a device call that acts declares more than a read, so it is bound too
-        let bound = on_device && declared != Effects::READ || reaching::is_checked(&path) || !instructions.is_empty();
+        let bound = is_bound(on_device.then_some(declared), &path, &instructions);
         let asks = asks(process, cx, (resource, &path, args));
-        Asked {
-            session: session.id,
-            project: session.info().name.as_str().to_owned(),
+        let asked = Asked {
+            project,
+            name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
             device: device.flatten(),
-            rights: rights_here(resource, asks, is_on_a_persons_run),
+            rights: rights_here(resource, asks != Asks::No, is_on_a_persons_run),
+            once: asks == Asks::Once,
             args: args.kept(bound),
             acting,
             key: BindingKey::of(cx, resource.access, &path),
@@ -184,31 +216,49 @@ impl Asked {
             declared,
             effects,
             start: process.clock.now(),
-        }
+        };
+        Ok((asked, session))
     }
 
     pub(crate) fn path(&self) -> &str {
         &self.path
     }
 
-    /// Whether the caller is still on the session it asked for.
-    pub(crate) fn stays(&self, process: &Process) -> bool {
-        process.session_of(Connection(self.key.connection)).id == self.session
+    /// Whether the project the call is for is still open.
+    pub(crate) fn is_open(&self, process: &Process) -> bool {
+        self.project.is_none_or(|key| process.project(key).is_some())
     }
 
-    /// Whether the call would change the caller's session while it follows a project another process writes.
-    fn changes_read_only(&self, process: &Process, cx: &CallContext) -> bool {
+    /// Whether the call would change `session`, the one it is for, while that follows a project another process writes.
+    fn changes_read_only(&self, session: Option<&Session>) -> bool {
         let read = self.effects == Effects::READ;
-        read_only::refuses(&self.path, read, self.acting) && process.session(cx).read_only()
+        read_only::refuses(&self.path, read, self.acting) && session.is_some_and(Session::read_only)
     }
 
-    /// Notes that the call runs, and leaves what let it run for the device's act.
-    pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) {
-        if self.declared != Effects::READ {
-            process.acted(Connection(self.key.connection), self.session);
+    /// Notes what the person's yes lets the caller do from now on.
+    pub(crate) fn allow(&self, process: &Process) {
+        if self.once {
+            locked(&process.works).allow_shared(Connection(self.key.connection));
+        }
+    }
+
+    /// What lets the call run: in its project, whose key goes with it.
+    fn verdict(&self) -> Verdict {
+        self.project.map_or(Verdict::Allow, |key| Verdict::AllowFor(Principal(key.to_bits())))
+    }
+
+    /// Lets the call run and notes that it does, and leaves what let it run for the device's act.
+    pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) -> Verdict {
+        let verdict = self.verdict();
+        if let Some(project) = self.project.filter(|_| !FREE.contains(&self.path.as_str())) {
+            let connection = Connection(self.key.connection);
+            locked(&process.works).note(connection, project);
+            if self.declared != Effects::READ {
+                process.acted(connection, project.session);
+            }
         }
         if !self.bound {
-            return;
+            return verdict;
         }
         let binding = Binding {
             actor,
@@ -220,10 +270,11 @@ impl Asked {
             acting: self.acting,
             device: self.device,
             payload: self.payload,
-            session: self.session,
+            project: self.project,
             instructions: self.instructions,
         };
-        sw_session_host::lock::locked(&process.bindings).put(self.key, binding);
+        locked(&process.bindings).put(self.key, binding);
+        verdict
     }
 
     /// Writes the act of a call that ended before it ran: refused, timed out.
@@ -241,11 +292,13 @@ impl Asked {
             acting: true,
             device: self.device,
             payload: self.payload,
-            session: self.session,
+            project: self.project,
             instructions: self.instructions,
         };
-        let session = process.session_of(Connection(self.key.connection));
-        session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
+        // Of the project it was for alone: once that closed there is nowhere to write it.
+        if let Some(session) = self.project.and_then(|key| process.project(key)) {
+            session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
+        }
     }
 }
 
@@ -264,8 +317,8 @@ pub(crate) struct Binding {
     device: Option<String>,
     /// The bytes it was let carry.
     payload: Vec<u8>,
-    /// The session it was asked for.
-    pub(crate) session: SessionId,
+    /// The project it was asked for.
+    pub(crate) project: Option<ProjectKey>,
     /// The files it was let write that agents follow as instructions.
     #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser writes no files by path"))]
     instructions: Vec<String>,
@@ -277,9 +330,9 @@ impl Binding {
         self.device.as_deref() == device && self.payload == payload
     }
 
-    /// Whether a person approved the call for another session than `session`, where its caller is now.
-    pub(crate) fn left(&self, session: SessionId) -> bool {
-        matches!(self.via, Authority::Approval(_)) && self.session != session
+    /// Whether a person approved the call for another project than `project`, which the call runs in.
+    pub(crate) fn left(&self, project: ProjectKey) -> bool {
+        matches!(self.via, Authority::Approval(_)) && self.project != Some(project)
     }
 
     /// Whether a person approved the call with each of `files` before them.
@@ -366,6 +419,25 @@ pub(crate) enum Leave {
     Other(Binding),
     /// The gate leaves nothing for such a call: a read, an item of an open sink.
     Unasked,
+}
+
+/// Whether the call at `path` finds what let it run: one of `on_device` effects on a device, one that checks its leave again, or
+/// one that writes `instructions`. A device call that acts declares more than a read, so it is one too.
+fn is_bound(on_device: Option<Effects>, path: &str, instructions: &[String]) -> bool {
+    on_device.is_some_and(|declared| declared != Effects::READ) || reaching::is_checked(path) || !instructions.is_empty()
+}
+
+/// The project the call of `cx` is for; `None` for a call that `is_free` to have none and names none.
+///
+/// # Errors
+///
+/// The project it names closed, or it needs one, names none and its caller's default closed.
+fn project_of(process: &Process, cx: &CallContext, is_free: bool) -> Result<Option<works::Fixed>, Error> {
+    match process.fixed(cx) {
+        Ok(fixed) => Ok(Some(fixed)),
+        Err(_) if is_free && cx.principal.is_none() => Ok(None),
+        Err(refused) => Err(refused),
+    }
 }
 
 /// The bytes `resource` carries to its device (`device`), none for a call of the app or one that carries none.
@@ -597,11 +669,11 @@ fn size(bytes: &[u8]) -> Bytes<u32> {
 }
 
 /// Whether the call of `resource` at `path` with `args` asks the person even where the policy allows it.
-fn asks(process: &Process, cx: &CallContext, (resource, path, args): (&Resource<'_>, &str, &Args<'_>)) -> bool {
-    if tiling::is_checked(path) {
-        tiling::asks(process, cx, (path, &payload(resource, true)))
-    } else {
-        reaching::asks(process, cx, (path, args))
+fn asks(process: &Process, cx: &CallContext, (resource, path, args): (&Resource<'_>, &str, &Args<'_>)) -> Asks {
+    match tiling::is_checked(path) {
+        true if tiling::asks(process, cx, (path, &payload(resource, true))) => Asks::EachTime,
+        true => Asks::No,
+        false => reaching::asks(process, cx, (path, args)),
     }
 }
 

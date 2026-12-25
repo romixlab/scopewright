@@ -4,24 +4,26 @@
 //! how many channels it records (TL-296).
 
 use crate::gate::{Binding, BindingKey, Leave, device_path};
-use crate::held::{DEVICE_MOVED, SESSION_MOVED};
+use crate::held::DEVICE_MOVED;
 use crate::lines::{configure_of, configured};
 use crate::marks;
 use crate::process::Process;
 use crate::sources::sound_of;
 use crate::state::Session;
+use crate::working::{PROJECT_CLOSED, denied};
+use futures_lite::future::or;
 use std::sync::{Arc, Weak};
-use sw_actors::clipped;
+use sw_actors::{ProjectKey, clipped};
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
 use sw_i2c::{Answered, BusCall};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
-use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, write_error};
-use wire_weaver::call::{BoxFuture, Error, ErrorKind, ItemStream};
+use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
+use wire_weaver::{CallContext, Principal};
 use ww_self::ApiBundleOwned;
 use ww_self::expr::to_expr;
 use ww_si::Nanos;
@@ -55,26 +57,35 @@ impl ByPath for Acting {
         let Some(process) = self.process.upgrade() else {
             return self.inner.request(cx, path, op);
         };
-        let session = process.session(cx);
         let api = self.inner.api();
         let text = device_path(&self.role, api.as_deref(), path);
-        let binding = match self.leave(&process, &session, cx, &op, &text) {
-            Ok(binding) => binding,
+        let let_run = process.session(cx).and_then(|session| {
+            let project = session.key();
+            let binding = self.leave(&process, (&session, project), cx, &op, &text)?;
+            Ok((session, project, binding))
+        });
+        let (session, project, binding) = match let_run {
+            Ok(let_run) => let_run,
             Err(denied) => return Box::pin(core::future::ready(Err(denied))),
         };
+        // The gate's principal is the project; a device is told who approved the call.
+        let mut to_device = *cx;
+        to_device.principal = binding.as_ref().and_then(|binding| binding.approver).map(|by| Principal(by.0));
+        let binding = binding.filter(|binding| binding.acting);
         let line = configure_of(api.as_deref(), path);
         let writes = matches!(op, PathOp::Write(_));
         let sets_card = writes && sound_of(&process, &self.role).is_some();
         let changes = changed_by(&op, api.as_deref(), path);
-        let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(match &op {
-            PathOp::Call(args) => Some(args.clone()),
-            _ => None,
-        });
+        let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(&op));
         Box::pin(async move {
             let sent = process.clock.now();
             let span = marks::device_call(&text);
+            let ends = async {
+                session.ended(project).await;
+                Err(denied(PROJECT_CLOSED))
+            };
             let answer = span
-                .in_future_with(self.inner.request(cx, path, op), |span, answer| {
+                .in_future_with(or(self.inner.request(&to_device, path, op), ends), |span, answer| {
                     marks::device_call_ended(span, answer.as_ref().err());
                 })
                 .await;
@@ -102,6 +113,11 @@ impl ByPath for Acting {
     }
 }
 
+/// The arguments of `op`, if it is a method's call.
+fn args_of(op: &PathOp) -> Option<Vec<u8>> {
+    if let PathOp::Call(args) = op { Some(args.clone()) } else { None }
+}
+
 impl MountBackend for Acting {
     fn presence(&self) -> MountPresenceOwned {
         self.inner.presence()
@@ -113,26 +129,33 @@ impl MountBackend for Acting {
 }
 
 impl Acting {
-    /// What let the call `op` at `path` run, for its act; `None` for a call that gets none.
+    /// What let the call `op` at `path` run; `None` for a call the gate leaves nothing for.
     ///
     /// # Errors
     ///
-    /// The call was let run, but not on this device or not in `session`: it makes no request to the device, and one
+    /// The call was let run, but not on this device or not in `project` of `session`: it makes no request to the device, and one
     /// that acts on hardware leaves its act here.
-    fn leave(&self, process: &Process, session: &Session, cx: &CallContext, op: &PathOp, path: &str) -> Result<Option<Binding>, Error> {
+    fn leave(
+        &self,
+        process: &Process,
+        (session, project): (&Session, ProjectKey),
+        cx: &CallContext,
+        op: &PathOp,
+        path: &str,
+    ) -> Result<Option<Binding>, Error> {
         let carried = op.payload().map_or(&[][..], |(_, bytes)| bytes);
         // `inner` is the device of `key` for good: what is compared here is what the call reaches.
         let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), path), self.key.as_deref(), carried);
         let (binding, why) = match leave {
             Leave::Unasked => return Ok(None),
-            Leave::Given(binding) if binding.left(session.id) => (binding, SESSION_MOVED),
-            Leave::Given(binding) => return Ok(Some(binding).filter(|binding| binding.acting)),
+            Leave::Given(binding) if binding.left(project) => (binding, PROJECT_CLOSED),
+            Leave::Given(binding) => return Ok(Some(binding)),
             Leave::Other(binding) => (binding, DEVICE_MOVED),
         };
         if binding.acting {
             session.record(binding.act(Some(&self.role), path, process.clock.now(), OutcomeOwned::Denied));
         }
-        Err(Error::new(ErrorKind::Denied, why.to_owned()))
+        Err(denied(why))
     }
 }
 

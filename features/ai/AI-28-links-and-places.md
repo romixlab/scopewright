@@ -24,21 +24,22 @@ tests:
 
 - `view.link(target, name)` gives `sw:N/the-name`, which the agent writes whole: the chip over it has room for the name
   then. `sw:N` alone is the same link, its chip shorter. The same target keeps its number and takes the new name. At most `LINKS_MAX` per
-  session. Numbers are never given twice and end with the session. A target the project has not is refused.
+  session. The sessions number their links together, so a number leads into one project whichever is in front. Numbers are
+  never given twice and end with the session. A target the project has not is refused.
 - `view.linked(N)` says where it leads and whether the target is gone; `view.show_link(N)` selects it, shows its time and
   its tracks, and opens its device's view for a source. A lane off screen or in a closed group comes on screen.
 - A link followed to a place brings the project's timeline to the front, puts the playhead at a moment and lights the
   target for 2 s. A stretch, a lane or a span moves no playhead. A timeline that opens within 5 s takes it still.
 - In an agent tile the link is a filled chip with the icon of its kind and its name. A plain click works also while the
-  agent's program takes the mouse. Only numbers this session gave out are chips. The card says what it is, its time and its lane. The pointer
+  agent's program takes the mouse. Only numbers an open project gave out are chips. The card says what it is, its time and its lane. The pointer
   over it lights the target, and a click shows it. A gone target's chip is grey and does nothing.
 - `scopewright:N` as a hyperlink of the terminal does the same. `http` and `https` open the browser; no other scheme does
   anything.
-- An agent arranges the tiles of its own project without a question (`layouts.tiles`, PLAT-9). The person is asked before it
-  closes, covers, shrinks below half or takes to another window a terminal that is not its own, and for another project.
+- An agent arranges the tiles of every open project without a question (`layouts.tiles`, PLAT-9). The person is asked
+  before it closes, covers, shrinks below half or takes to another window a terminal that is not its own.
 - It waits up to 2 s while the person drags a tile or types in one that would move, then says so. The focus stays.
 - A notice names the agent and holds Undo. Its changes at most 10 s apart are one notice and one undo.
-- `layouts.open_widget` answers the tile's number, and takes any tile of the project as the anchor and a share of its room.
+- `layouts.open_widget` answers the tile's number, and takes any tile of an open project as the anchor and a share of its room.
 - `layouts.open_widget` takes a place: beside, left, below, above, or a tab. An agent of a tile gets its own tile as the anchor, and
   beside when it names none; all others get a tab as before.
 - `layouts.reveal(widget)` brings an open widget to the front of its page, tab and project, and never raises the window

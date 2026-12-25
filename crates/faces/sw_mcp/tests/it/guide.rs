@@ -353,8 +353,10 @@ async fn the_guide_lists_its_topics_and_gives_one() {
 async fn the_start_and_the_topics_stay_small() {
     let bench = Bench::new().await;
     let info = bench.client.peer().peer_info().expect("the session is open");
-    assert_eq!(info.instructions.as_deref(), Some(START));
-    let chars = START.chars().count();
+    let start = info.instructions.as_deref().expect("a start text");
+    let (front, rest) = start.split_once("\n\n").expect("a line, then the text");
+    assert_eq!((front, rest), ("In front as you started: project 1 \"untitled\", of 1 open.", START));
+    let chars = start.chars().count();
     assert!(chars <= START_CHARS_MAX, "a client may cut the start text: {chars} characters");
     let tools = bench.client.peer().list_all_tools().await.expect("the tools");
     let tools = serde_json::to_string(&tools).expect("the tools are JSON").len();

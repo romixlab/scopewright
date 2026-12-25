@@ -17,12 +17,12 @@ use crate::windows::bench_in_its_window;
 type App = Harness<'static, Settled>;
 
 /// The name of the rail's icon.
-const PANEL: &str = "Agent";
+pub(crate) const PANEL: &str = "Agent";
 /// The card of the last one, which is Gemini in these tests.
 const LAST: &str = "Go on with Gemini";
 /// What the line with the folder and the PC begins with.
 const PLACE: &str = "Folder and PC";
-const ALL: &str = "All settings";
+pub(crate) const ALL: &str = "All settings";
 
 /// A script in `folder` for each agent the panel starts, so what this PC has installed decides nothing: it prints what it was
 /// started with, notes its folder in `ran`, and ends once `go` is in the folder.
@@ -49,7 +49,7 @@ fn keep(session: &TestSession, here: &Here, folder: &Path) {
 }
 
 /// Clicks the button `label` of the window `at`: 0 is the main one.
-fn press(h: &mut App, label: &str, at: usize) {
+pub(crate) fn press(h: &mut App, label: &str, at: usize) {
     let mut buttons = h.query_all_by_label(label).filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button);
     buttons.nth(at).unwrap_or_else(|| panic!("no button {label} in window {at}")).click();
     drop(buttons);
@@ -194,7 +194,6 @@ fn a_projects_own_window_starts_its_agents_in_its_project() {
 
     end(&mut h, (&session, root.path()));
     until(&mut h, "one panel offers it", |h| is_on(h, LAST, 0));
-    assert!(!is_on(&h, LAST, 1), "its text is in a tile of the bench, so no other project takes it");
     std::fs::remove_file(root.path().join("go")).expect("it was written");
     press(&mut h, LAST, 0);
     until(&mut h, "it goes on there", |_| {

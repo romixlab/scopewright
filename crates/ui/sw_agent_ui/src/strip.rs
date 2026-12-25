@@ -151,11 +151,12 @@ struct Offer {
 /// A call that is not shown whole can only be refused.
 fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> Option<AnswerOwned> {
     let colors = Tokens::of_ui(ui).colors;
+    let (approve, runs) = sw_panels::approve(call);
     let offers = [
         Offer {
-            text: "Approve once".to_owned(),
-            name: "Approve once",
-            about: "Runs this call only; the next one like it asks again".to_owned(),
+            text: approve.to_owned(),
+            name: approve,
+            about: runs.to_owned(),
             fill: Some(colors.primary),
             answer: AnswerOwned::Once,
         },

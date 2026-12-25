@@ -1,19 +1,17 @@
-//! The commands that reach past the caller's own project, which ask the person whatever the policy allows, and the
-//! projects a caller sees.
+//! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
-use crate::gate::{Args, BindingKey, Leave};
-use crate::held::SESSION_MOVED;
+use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use crate::state::Session;
 use crate::tiling;
+use crate::working::{PROJECT_CLOSED, denied};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_api_types::SessionId;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
-use wire_weaver::call::{Error, ErrorKind};
+use wire_weaver::call::Error;
 
 /// The commands that end or delete the work of any project: a restart of the app ends every recording, and a recovered
 /// project may be anyone's.
@@ -37,7 +35,8 @@ pub(crate) const REMOVING: &str = "session.tapes.remove";
 /// The commands that take a device from the role in their arguments, or open it anew.
 const TAKING: [&str; 5] = ["hub.bind", "hub.connect", "hub.disconnect", "hub.move_to", "hub.remove"];
 
-/// The command that ends the wait of a recording whose device is unplugged, in whichever project it records (REC-19).
+/// The command that ends the wait of a recording whose device is unplugged, in whichever project it records (REC-19); it
+/// asks each time where that is another one than the caller's, else as the other settings of an input do.
 const WAITING: &str = "session.inputs.when_back";
 
 /// The command that gives the devices the roles of a layout, whichever those are, and arranges every window.
@@ -46,31 +45,54 @@ const SEATING: &str = "layouts.load";
 /// The command that writes an export.
 pub(crate) const EXPORTING: &str = "session.exports.start";
 
-/// The commands that set how every project records an input.
-const INPUTS: [&str; 3] = ["session.sources.lay_out", "session.inputs.set_format", WAITING];
+/// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin.
+const SHARED: [&str; 4] = ["session.sources.lay_out", "session.inputs.set_format", "hub.label", "hub.pin"];
+
+/// Whether a call asks the person even where the policy allows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asks {
+    /// The policy alone decides.
+    No,
+    /// Each time.
+    EachTime,
+    /// Until its caller has the leave a yes gives, for as long as its program runs.
+    Once,
+}
 
 /// Whether the call at `path` of the caller of `cx`, with the arguments `args`, asks the person even where the policy
 /// allows it. A call that moves tiles is ruled by [tiling::asks].
-pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
-    match path {
-        _ if LOSING.contains(&path) => true,
-        _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
-        CLOSING => process.session(cx).recording().load(Ordering::Acquire),
-        _ if ERASING.contains(&path) => {
-            let session = process.session(cx);
-            !session.is_own_of(process.actors.arrival(connection(cx))) || session.recording().load(Ordering::Acquire)
-        }
-        _ if TAKING.contains(&path) => cuts(process, cx, args),
-        SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
-        _ if INPUTS.contains(&path) => sets_for_all(process, cx, (path, args)),
-        _ => false,
+pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Asks {
+    if each_time(process, cx, (path, args)) {
+        return Asks::EachTime;
+    }
+    if process.is_person(connection(cx)) {
+        return Asks::No;
+    }
+    let shares = SHARED.contains(&path) || path == SEATING || path == WAITING;
+    if shares && !locked(&process.works).may_share(connection(cx)) {
+        Asks::Once
+    } else {
+        Asks::No
     }
 }
 
-/// Whether the call at `path`, one of [INPUTS], with the arguments `args` reaches past the caller's own project: an agent
-/// in a tile sets an input for every project, and an end of a wait ends the recording that waits.
-fn sets_for_all(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
-    process.seated_in(connection(cx)).is_some() || (path == WAITING && cuts(process, cx, args))
+/// Whether the call at `path` with `args` loses, ends or shows work of others, so it asks each time.
+fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
+    match path {
+        _ if LOSING.contains(&path) => true,
+        _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
+        CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
+        _ if ERASING.contains(&path) => {
+            let is_quiet = |session: Arc<Session>| {
+                session.is_own_of(process.actors.arrival(connection(cx))) && !session.recording().load(Ordering::Acquire)
+            };
+            !process.session(cx).is_ok_and(is_quiet)
+        }
+        WAITING => cuts(process, cx, args),
+        _ if TAKING.contains(&path) => cuts(process, cx, args),
+        SEATING => !recorded_elsewhere(process, cx).is_empty(),
+        _ => false,
+    }
 }
 
 /// Whether [asks] decides on the call at `path` by what is so as it asks: the command checks that again as it runs.
@@ -96,23 +118,21 @@ pub(crate) fn allowed(process: &Process, cx: &CallContext, files: &[String]) -> 
 ///
 /// # Errors
 ///
-/// The gate let the call run in another session than its caller is on now.
+/// The project the gate let the call run in closed, or it let another one run.
 pub(crate) fn checked(process: &Process, cx: &CallContext, path: &str) -> Result<Arc<Session>, Error> {
     let leave = locked(&process.bindings).take(&BindingKey::of(cx, Access::Call, path), None, &[]);
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     match leave {
-        Leave::Given(binding) | Leave::Other(binding) if binding.session != session.id => {
-            Err(Error::new(ErrorKind::Denied, SESSION_MOVED.to_owned()))
-        }
-        Leave::Given(_) | Leave::Other(_) | Leave::Unasked => Ok(session),
+        Bound::Given(binding) | Bound::Other(binding) if binding.project != Some(session.key()) => Err(denied(PROJECT_CLOSED)),
+        Bound::Given(_) | Bound::Other(_) | Bound::Unasked => Ok(session),
     }
 }
 
 /// The roles of the devices that projects other than the caller's record.
 fn recorded_elsewhere(process: &Process, cx: &CallContext) -> Vec<String> {
-    let own = process.session(cx).id;
+    let own = process.session(cx).ok().map(|session| session.id);
     let sessions = process.sessions().into_iter();
-    let others = sessions.filter(|session| session.id != own && session.recording().load(Ordering::Acquire));
+    let others = sessions.filter(|session| Some(session.id) != own && session.recording().load(Ordering::Acquire));
     others
         .flat_map(|session| crate::record::recorded(&session))
         .map(|source| source.role.0.into_inner())
@@ -138,15 +158,9 @@ fn cuts(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
     recorded.iter().any(|recorded| recorded == role || Some(recorded) == leaves.as_ref())
 }
 
-/// The one project the caller of `cx` sees, for an agent on another PC and its scripts; `None` for a caller who sees all.
-pub(crate) fn only(process: &Process, cx: &CallContext) -> Option<SessionId> {
-    let connection = connection(cx);
-    process.actors.is_far(connection).then(|| process.session(cx).id)
-}
-
-/// Whether the caller of `cx` sees that project `id` is open.
-pub(crate) fn sees(process: &Process, cx: &CallContext, id: SessionId) -> bool {
-    only(process, cx).is_none_or(|own| own == id)
+/// Whether the caller of `cx` runs on another PC, where the path of a project says nothing: it is told none (AI-32).
+pub(crate) fn hides_paths(process: &Process, cx: &CallContext) -> bool {
+    process.actors.is_far(connection(cx))
 }
 
 #[cfg(test)]

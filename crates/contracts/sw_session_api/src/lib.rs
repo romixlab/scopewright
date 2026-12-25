@@ -182,7 +182,7 @@ pub struct SessionInfo<'i> {
     pub id: SessionId,
     /// Its name: the project's file name, or the name given to `new`.
     pub name: MaxLen<&'i str, SESSION_NAME_MAX>,
-    /// Where its project was opened or last saved.
+    /// Where its project was opened or last saved; `None` for an agent on another PC, which cannot read it.
     pub path: Option<ProjectPath<'i>>,
     /// It has changes not saved.
     pub unsaved: bool,
@@ -194,6 +194,8 @@ pub struct SessionInfo<'i> {
     pub colour: Option<Index<Entry, u8>>,
     /// Where its time 0 is in UTC, from the Unix epoch: a session time plus this is a date (FILE-13).
     pub zero: Nanos<i64>,
+    /// The person looks at it. That may change at any moment: it says nothing about which project a call is for.
+    pub in_front: bool,
 }
 
 /// Where a session's data lies (PLAT-8).
@@ -702,7 +704,8 @@ pub trait SessionApi {
     #[effect(read)]
     fn similar() -> Result<MaxLen<RefVec<'i, SessionId>, SESSIONS_MAX>, SessionError>;
 
-    /// Binds the caller's connection to a session.
+    /// Goes to a session: a person's window shows it. For an agent or a script it is the default from its next call on: where a
+    /// call acts that names no project. A tool call goes to any open one with `project`, without this.
     #[effect(edit)]
     fn attach(session: SessionId) -> Result<(), SessionError>;
 
@@ -717,25 +720,28 @@ pub trait SessionApi {
     #[effect(edit)]
     fn set_colour(session: SessionId, index: Index<Entry, u8>) -> Result<(), SessionError>;
 
-    /// Opens a new, empty session and binds the caller to it.
+    /// Opens a new, empty session and shows it to a person who calls. The default of an agent
+    /// or a script stays as it is: name the answer as `project` in the calls for it, or make it the default with `attach`.
     #[effect(edit)]
     fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;
 
-    /// Opens the start page's demo as a new, untitled session and binds the caller to it (PLAT-60): each scene of the
-    /// loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty
-    /// session the caller leaves closes. For a person at the app a pretend Portwright, product "portwright demo", is
-    /// connected with it until the session closes (PLAT-10); an agent gets none.
+    /// Opens the start page's demo as a new, untitled session and shows it to a person who calls (PLAT-60): each scene of
+    /// the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty
+    /// session the person leaves closes. An agent or a script stays where it is, as with `new`.
+    /// For a person at the app a pretend Portwright, product "portwright demo", is connected with it until the session closes
+    /// (PLAT-10); an agent gets none.
     #[effect(edit)]
     fn demo() -> Result<SessionId, SessionError>;
 
-    /// Opens a project file in a new session and binds the caller to it; also opens one of `session.untitled`'s.
+    /// Opens a project file in a new session and shows it to a person who calls; also opens one of `session.untitled`'s.
+    /// An agent or a script stays where it is, as with `new`.
     #[effect(edit)]
     fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;
 
     /// Compares the projects of `sessions` on one timeline (PLAT-32): a new comparison in the projects folder,
-    /// `<first>-vs-<second>.compare.wwt`, attaches them, lined up by `alignment`, in a session the caller is bound to;
-    /// each compared session keeps a tab of the caller. A session kept in RAM spills to disk first, as a comparison
-    /// reads a file. Unavailable without a disk.
+    /// `<first>-vs-<second>.compare.wwt`, attaches them, lined up by `alignment`, in a session a person who calls
+    /// is shown, as with `new`; each compared session keeps a tab of the caller. A session kept in RAM spills to disk first,
+    /// as a comparison reads a file. Unavailable without a disk.
     #[effect(persist)]
     fn compare(sessions: MaxLen<RefVec<'i, SessionId>, COMPARED_MAX>, alignment: Alignment<'i>) -> Result<SessionId, SessionError>;
 

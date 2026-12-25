@@ -60,17 +60,12 @@ fn the_names_a_project_keeps_differ_too() {
 }
 
 #[test]
-fn a_closing_project_ends_its_agents_alone() {
+fn agents_started_for_two_projects_have_names_of_their_own() {
     let agents = Agents::default();
-    let (_one, first) = start(&agents, 1, 1);
-    let (_two, second) = start(&agents, 2, 2);
+    let (_one, _first) = start(&agents, 1, 1);
+    let (_two, _second) = start(&agents, 2, 2);
     let names: Vec<String> = agents.seats().into_iter().map(|seat| seat.name).collect();
     assert_eq!(names, ["Claude", "Claude 2"]);
-    agents.set_phase(TileId(1), Phase::Working);
-    assert_eq!(agents.working(None).len(), 1);
-    assert_eq!(agents.working(Some(SessionId(2))), []);
-    agents.end_session(SessionId(1));
-    assert_eq!((first.ends(), second.ends()), (1, 0));
 }
 
 #[test]
@@ -100,7 +95,7 @@ fn a_start_refused_for_room_keeps_the_tile_s_old_text() {
     let tiles = 0..u64::try_from(AGENTS_MAX).expect("small");
     let _shown: Vec<_> = tiles.map(|tile| start(&agents, tile, 1)).collect();
     assert_eq!(agents.sit(seat(99), token(100)).err(), Some(SitError::Full));
-    assert!(agents.show(TileId(99), SessionId(1)).is_some(), "the text of the ended one is still there");
+    assert!(agents.show(TileId(99)).is_some(), "the text of the ended one is still there");
 }
 
 #[test]
@@ -146,32 +141,12 @@ fn an_agent_that_works_and_lost_its_tile_is_told_once() {
     assert_eq!(lost(), [TileId(1)]);
     assert_eq!(lost(), [], "once per loss");
 
-    let again = agents.show(TileId(1), SessionId(1)).expect("it still runs");
+    let again = agents.show(TileId(1)).expect("it still runs");
     assert_eq!(lost(), []);
     drop(again);
     assert_eq!(lost(), [TileId(1)], "the next loss is a new one");
     clock.pass(2_000);
     assert_eq!(lost(), [], "it ended");
-}
-
-#[test]
-fn a_copy_of_a_tile_in_another_project_gets_nothing_of_its_program() {
-    let clock = Clock::default();
-    let agents = clock.agents();
-    let (shown, program) = start(&agents, 1, 1);
-    let (tile, other) = (TileId(1), SessionId(2));
-    assert!(agents.show(tile, other).is_none(), "it runs for the first project");
-    assert!(agents.show_left(tile).is_none(), "its own tile shows it");
-    let seat = Seat {
-        session: other,
-        ..agents.seats().first().expect("it runs").clone()
-    };
-    assert_eq!(agents.sit(seat, token(2)).err(), Some(SitError::Elsewhere));
-    assert_eq!(program.ends(), 0, "a start of the copy ends nothing");
-    assert_eq!(agents.session_of(tile), Some(SessionId(1)));
-
-    drop(shown);
-    assert!(agents.show_left(tile).is_some(), "a tile built anew finds the program the old one left");
 }
 
 #[test]
@@ -183,7 +158,7 @@ fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
     drop(shown);
     clock.pass(1_999);
     assert!(agents.hold(&token(1)).is_ok(), "it still runs, and may connect");
-    let (again, seat, _program) = agents.show(TileId(1), SessionId(1)).expect("the tile of the other window finds it");
+    let (again, seat, _program) = agents.show(TileId(1)).expect("the tile of the other window finds it");
     assert_eq!(seat.name, "Claude");
     clock.pass(10_000);
     assert_eq!(program.ends(), 0, "the wait is off");
@@ -195,7 +170,7 @@ fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
     clock.pass(1);
     assert_eq!(program.ends(), 1, "no tile came");
     block_on(held);
-    assert!(agents.show(TileId(1), SessionId(1)).is_none() && agents.hold(&token(1)).is_err());
+    assert!(agents.show(TileId(1)).is_none() && agents.hold(&token(1)).is_err());
 }
 
 #[test]
@@ -205,7 +180,7 @@ fn a_tile_that_moves_twice_in_2_s_has_the_whole_time_again() {
     let (shown, program) = start(&agents, 1, 1);
     drop(shown);
     clock.pass(1_500);
-    drop(agents.show(TileId(1), SessionId(1)).expect("it runs"));
+    drop(agents.show(TileId(1)).expect("it runs"));
     clock.pass(1_500);
     assert_eq!(program.ends(), 0, "the first wait is over, the second is not");
     clock.pass(500);
@@ -217,7 +192,7 @@ fn a_program_goes_on_while_one_of_two_tiles_shows_it() {
     let clock = Clock::default();
     let agents = clock.agents();
     let (one, program) = start(&agents, 1, 1);
-    let two = agents.show(TileId(1), SessionId(1)).expect("it runs");
+    let two = agents.show(TileId(1)).expect("it runs");
     drop(one);
     clock.pass(5_000);
     assert_eq!(program.ends(), 0);
@@ -250,11 +225,11 @@ fn a_program_that_ended_by_itself_leaves_its_text_and_a_spent_token() {
     block_on(held);
     assert!(agents.hold(&token(1)).is_err(), "nobody speaks for it any more");
     agents.set_phase(TileId(1), Phase::Working);
-    assert_eq!(agents.working(None), [], "a late status asks nothing at a close");
+    assert_eq!(agents.working(), [], "a late status asks nothing at a close");
     assert_eq!(agents.phase(TileId(1)), None);
     assert_eq!(agents.tell(TileId(1), "x"), Err(TellError::Ended));
     assert_eq!(agents.seats(), []);
-    assert!(agents.show(TileId(1), SessionId(1)).is_some(), "a tile rebuilt shows its last text");
+    assert!(agents.show(TileId(1)).is_some(), "a tile rebuilt shows its last text");
 }
 
 #[test]
@@ -269,7 +244,7 @@ fn only_agents_that_work_or_wait_are_asked_about() {
             shown
         })
         .collect();
-    let tiles: Vec<TileId> = agents.working(Some(SessionId(1))).into_iter().map(|working| working.seat.tile).collect();
+    let tiles: Vec<TileId> = agents.working().into_iter().map(|working| working.seat.tile).collect();
     assert_eq!(tiles, [TileId(2), TileId(3)]);
 }
 
@@ -311,9 +286,9 @@ fn a_quit_waits_until_nothing_of_a_program_runs() {
 
 #[test]
 fn a_quit_waits_for_the_programs_asked_to_end_before() {
+    type Leave = fn(&Agents);
     // each way a program leaves the table while it still runs
-    let ways: [(&str, fn(&Agents)); 3] = [
-        ("its project closed", |agents| agents.end_session(SessionId(1))),
+    let ways: [(&str, Leave); 2] = [
         ("its tile closed", |agents| agents.end(TileId(1))),
         ("another took its tile", |agents| drop(start(agents, 1, 1))),
     ];
@@ -340,12 +315,12 @@ fn a_quit_waits_for_the_programs_asked_to_end_before() {
 }
 
 #[test]
-fn a_quit_waits_for_a_program_whose_project_closed_as_it_started() {
+fn a_quit_waits_for_a_program_whose_tile_closed_as_it_started() {
     for is_taken_before in [false, true] {
         let agents = Agents::default();
         let _shown = agents.sit(seat(1), token(1)).expect("room");
         let taken = is_taken_before.then(|| agents.on_end(&token(1)));
-        agents.end_session(SessionId(1));
+        agents.end(TileId(1));
         let _over = taken.unwrap_or_else(|| agents.on_end(&token(1)));
         let program = Arc::new(Counted::default());
         agents.started(TileId(1), program.clone());

@@ -116,7 +116,7 @@ impl Commands {
 
     /// The session this handle's caller acts on.
     pub(crate) fn shown(&self) -> Arc<Session> {
-        self.process.session_of(self.caller)
+        self.process.window_session(self.caller)
     }
 
     /// The project a view of `run`'s tracks reads: session `own` while its store holds the run, else the session this

@@ -126,10 +126,8 @@ pub(crate) fn place(ui: &mut Ui, approval: &ApprovalOwned) {
         |key| format!("The device the command goes to: {key}. With another device in its place, the call does not run"),
     );
     Tip::new("Device").text(about).show(device);
-    let project = ui.muted_label(format!("in {}", sw_panels::shown(approval.project.as_str())));
-    Tip::new("Project")
-        .text("The project the call asked in. It runs there, or not at all")
-        .show(project);
+    let project = ui.muted_label(sw_panels::project_of(approval));
+    Tip::new("Project").text("The project the call is for. It runs there, or not at all").show(project);
 }
 
 /// The path of the command `approval` is about.
@@ -157,7 +155,8 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
     ui.horizontal_wrapped(|ui| {
         // a button too wide for the line moves to the next one whole, its text never broken
         ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        let once = ActionButton::new("Approve once", "Runs this call only; the next one like it asks again").primary();
+        let (approve, runs) = sw_panels::approve(approval);
+        let once = ActionButton::new(approve, runs).primary();
         if ui.add(once.disabled_because(off.as_deref())).clicked() {
             let what = format!("Approve {path} for {who}");
             asks.push(Ask { command: Command::Answer(approval.id, AnswerOwned::Once), what });

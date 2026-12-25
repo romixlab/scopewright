@@ -100,12 +100,12 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-22 Session API levels](features/ai/AI-22-session-api-levels.md): The `session` area holds the process's sessions and one level per concern of the caller's session, each name without its area's prefix.
 - 🚧 [AI-25 Agent tile](features/ai/AI-25-agent-tile.md): A coding agent such as Claude Code runs in a terminal in a tile, while the tile and its project are open.
 - 🚧 [AI-26 Start of an agent](features/ai/AI-26-agent-presets.md): The tile starts Claude, Codex, Gemini, a shell or any command, with the login shell's environment, in the project's folder.
-- 🚧 [AI-27 Agent bound to its tile](features/ai/AI-27-agent-seat.md): A random token in the program's environment binds its connection to its tile, with the tile's project and name.
+- 🚧 [AI-27 Agent bound to its tile](features/ai/AI-27-agent-seat.md): A random token in the program's environment binds its connection to its tile and name; each call names the open project it is for.
 - 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12/the-reset`, opens views beside its tile and brings an open one to the front.
 - 🚧 [AI-29 Ask and approve in the tile](features/ai/AI-29-ask-and-approve-in-tile.md): The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
-- 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
+- 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected to Scopewright; a new conversation greets with the project's name.
 - ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
-- ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
+- ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works in the open projects through the tailnet.
 - ✅ [AI-33 Pictures for agents](features/ai/AI-33-pictures.md): An agent sees a tile, a lane or the window as the app draws it, with what is on it as text.
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.

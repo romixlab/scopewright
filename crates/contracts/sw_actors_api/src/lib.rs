@@ -41,7 +41,7 @@ pub trait ActorsApi {
     #[effect(read)]
     fn grants() -> MaxLen<RefVec<'i, Grant<'i>>, GRANTS_MAX>;
 
-    /// Grants an actor rights; a person only.
+    /// Grants an actor rights in the project its calls are for when they name none, until that closes; a person only.
     #[effect(edit)]
     fn grant(spec: GrantSpec<'i>) -> Result<GrantId, ActorsError>;
 
@@ -119,6 +119,8 @@ pub enum ActorsError {
     NotWhole,
     /// The call asks each time, so no grant can be made with its answer.
     AsksEachTime,
+    /// The actor has no project of its own now, and a grant counts in one: answer one of its calls with a grant.
+    NoProject,
 }
 ww_api::api_error!(ActorsError);
 

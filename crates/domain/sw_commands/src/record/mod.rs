@@ -76,7 +76,7 @@ fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_
 /// does not is logged and left out. While a run records, the sources join it; those it records already are left as
 /// they are.
 pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
-    let session = process.session(cx);
+    let session = process.session(cx)?;
     let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
     let mut picked = asked_for(&devices, spec.sources.as_ref().map(|sources| sources.as_slice())).map_err(CallError::Api)?;
@@ -316,7 +316,7 @@ pub(crate) fn stop(
     cx: &CallContext,
     sources: Option<&[SourceRefOwned]>,
 ) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
-    stop_in(process, &process.session(cx), sources)
+    stop_in(process, &*process.session(cx)?, sources)
 }
 
 /// Stops `source` in `session` as its wait for its device ended (REC-19), and the run with its last source.

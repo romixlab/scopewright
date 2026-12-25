@@ -1,5 +1,5 @@
-//! No agent that works ends unasked (AI-25): not with its tile, its project or the app, and not when a layout takes its
-//! tile away. The agents are shell scripts in a real pseudo terminal, which start to work once the test says so.
+//! No agent that works ends unasked (AI-25): not with its tile or the app, and not when a layout takes its tile
+//! away. A project that closes ends none. The agents are shell scripts in a real pseudo terminal, which start to work once the test says so.
 
 use eframe::App as _;
 use egui::{Key, Modifiers, ViewportCommand, ViewportId};
@@ -35,7 +35,7 @@ const WAIT_MAX: Duration = Duration::from_secs(20);
 
 /// What an agent does at the hang-up.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum HangUp {
+pub(crate) enum HangUp {
     Ends,
     Ignores,
 }
@@ -46,22 +46,29 @@ fn heading(what: &str) -> String {
 }
 
 /// Whether any question about agents is open.
-fn is_asked(h: &App) -> bool {
+pub(crate) fn is_asked(h: &App) -> bool {
     h.query_all_by_label_contains("End the agents and close").next().is_some()
 }
 
 /// The text on the agent's screen; empty while no tile shows it.
-fn screen(h: &App) -> String {
+pub(crate) fn screen(h: &App) -> String {
     h.query_by_label("Terminal").and_then(|screen| screen.accesskit_node().value()).unwrap_or_default()
 }
 
 /// The tiles of agents in the main window.
-fn tiles(h: &App) -> Vec<TileId> {
+pub(crate) fn tiles(h: &App) -> Vec<TileId> {
     h.state().app().shell().widgets().filter_map(tile_of).collect()
 }
 
-/// Opens an agent's tile and starts a script in it, whose files lie in `folder`; its tile.
-fn start(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp)) -> TileId {
+/// Opens an agent's tile in the main window and starts a script in it, whose files lie in `folder`; its tile.
+pub(crate) fn start(h: &mut App, session: &TestSession, files: (&Path, HangUp)) -> TileId {
+    start_in(h, session, files, |h| {
+        h.state_mut().app_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
+    })
+}
+
+/// [start], in the tile that `open` opens.
+fn start_in(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp), open: impl Fn(&mut App)) -> TileId {
     let trap = if hang_up == HangUp::Ignores { "trap '' HUP" } else { ":" };
     let files = folder.display();
     let script = format!(
@@ -72,7 +79,7 @@ fn start(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp))
     std::fs::write(&file, script).expect("the scratch folder takes it");
 
     session.commands().agents().keep_projects_in(folder.join("projects"));
-    h.state_mut().app_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
+    open(h);
     until(h, "the start page looked at this PC", |h| {
         h.query_by_label("Command line").is_some() && h.query_all_by_label_contains("looking for the programs").next().is_none()
     });
@@ -88,7 +95,7 @@ fn start(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp))
 }
 
 /// The agent whose files lie in `folder` starts to work.
-fn go(folder: &Path) {
+pub(crate) fn go(folder: &Path) {
     std::fs::write(folder.join("go"), "").expect("the scratch folder takes it");
 }
 
@@ -96,7 +103,7 @@ fn go(folder: &Path) {
 fn start_working(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp)) -> TileId {
     let tile = start(h, session, (folder, hang_up));
     go(folder);
-    until(h, "the agent works", |_| session.commands().agents().working(None).len() == 1);
+    until(h, "the agent works", |_| session.commands().agents().working().len() == 1);
     assert!(!is_asked(h), "nothing closes yet");
     tile
 }
@@ -124,7 +131,7 @@ fn asks_each_time(h: &mut App, session: &TestSession, (tile, what): (TileId, &st
     answer(h, what, KEEP);
     assert_eq!(tiles(h), [tile], "its tile is there");
     assert!(screen(h).contains("at work"), "and shows the same program: {}", screen(h));
-    assert_eq!(agents.working(None).len(), 1, "which works on");
+    assert_eq!(agents.working().len(), 1, "which works on");
 
     close(h);
     answer(h, what, END);
@@ -168,7 +175,7 @@ fn close_tab(h: &mut App) {
 }
 
 /// Picks Close session in the File menu.
-fn close_project(h: &mut App) {
+pub(crate) fn close_project(h: &mut App) {
     h.get_by_label("File").click();
     h.run_steps(2);
     rail_button(h, "Close session").click();
@@ -221,12 +228,19 @@ fn a_tile_asks_before_its_working_agent_ends() {
 }
 
 #[test]
-fn a_project_asks_before_its_working_agents_end() {
+fn a_project_closes_unasked_and_its_working_agent_runs_on() {
     let files = tempfile::tempdir().expect("a scratch folder");
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let tile = start_working(&mut h, &session, (files.path(), HangUp::Ends));
-    asks_each_time(&mut h, &session, (tile, "the project"), close_project);
+    close_project(&mut h);
+    until(&mut h, "the agent has no project", |_| session.commands().working_project(tile).session().is_none());
+    for _ in 0..FRAMES_MAX {
+        assert!(!is_asked(&h), "nothing ends with it");
+        h.step();
+    }
+    assert_eq!(tiles(&h), [tile], "its tile is there");
+    assert!(screen(&h).contains("at work") && runs(files.path()), "with the same program: {}", screen(&h));
 }
 
 /// The quit asks, stays on "Keep open", and after "End them and close" waits for a program that ignores the hang-up.
@@ -244,7 +258,7 @@ fn a_quit_asks_and_waits_until_the_agents_are_gone() {
         assert!(!window_commands(&h).contains(&ViewportCommand::Close), "the app stays open");
         h.step();
     }
-    assert_eq!(session.commands().agents().working(None).len(), 1, "the agent works on");
+    assert_eq!(session.commands().agents().working().len(), 1, "the agent works on");
 
     close_window(&mut h);
     let heading = heading("Scopewright");
@@ -264,20 +278,24 @@ fn an_agent_in_a_hidden_window_is_known_to_work() {
     let mut h = app_on(session.clone());
     let bench = block_on(session.served().session().open(&CallContext::local(), at(&root.path().join("bench.wwt")))).expect("opened");
     until(&mut h, "the bench's tab, focused", |h| focused(h, "bench"));
-    start(&mut h, &session, (files.path(), HangUp::Ends));
     let ctx = h.ctx.clone();
     h.state_mut().app_mut().move_out(bench, None);
-    until(&mut h, "the agent in the bench's own window", |h| {
-        h.state().app().windowed() == [bench] && tiles(h).is_empty() && screen(h).contains("ready")
+    until(&mut h, "the bench in its own window", |h| {
+        h.state().app().windowed() == [bench] && h.query_all_by_label(crate::agent_panel::PANEL).count() == 2
     });
+    start_in(&mut h, &session, (files.path(), HangUp::Ends), |h| {
+        crate::agent_panel::press(h, crate::agent_panel::PANEL, 1);
+        crate::agent_panel::press(h, crate::agent_panel::ALL, 0);
+    });
+    assert!(tiles(&h).is_empty(), "its tile is in the bench's window");
 
     h.input_mut().viewports.entry(ViewportId::ROOT).or_default().minimized = Some(true);
     h.step();
-    assert_eq!(session.commands().agents().working(None), [], "it waits for the test");
+    assert_eq!(session.commands().agents().working(), [], "it waits for the test");
     go(files.path());
     let mut frame = eframe::Frame::_new_kittest();
     let deadline = Instant::now() + WAIT_MAX;
-    while session.commands().agents().working(None).is_empty() {
+    while session.commands().agents().working().is_empty() {
         assert!(Instant::now() < deadline, "the app hears that the agent works");
         h.state_mut().logic(&ctx, &mut frame);
         std::thread::sleep(Duration::from_millis(10));

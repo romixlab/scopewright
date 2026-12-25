@@ -19,20 +19,16 @@ use crate::window::Window;
 impl App {
     /// Where `placement` is on the desks, with the project whose desk has the tile it names.
     pub(super) fn spot_of(&self, placement: Placement) -> (Option<SessionId>, Spot) {
-        let Placement { place, at, share } = placement;
-        let of = |tile: TileId| {
-            let seats = self.session.commands().agents().seats();
-            seats.into_iter().find(|seat| seat.tile == tile).map(|seat| seat.session)
-        };
-        let (session, at) = match at {
-            Some(Anchor::Agent(tile)) => (of(tile), Some(Beside::Agent(tile))),
+        let Placement { session, place, at, share } = placement;
+        let (of, at) = match at {
+            Some(Anchor::Agent(tile)) => (Some(session), Some(Beside::Agent(tile))),
             Some(Anchor::Tile(number)) => {
-                scene::tile(&self.host.main, number).map_or((None, None), |(key, session)| (Some(session), Some(Beside::Tile(key))))
+                scene::tile(&self.host.main, number).map_or((None, None), |(key, of)| (Some(of), Some(Beside::Tile(key))))
             }
             None => (None, None),
         };
         let share = share.map_or(BESIDE_SHARE, |share| f32::from(share.get()) / 100.0);
-        (session, Spot { place, at, share })
+        (of, Spot { place, at, share })
     }
 
     /// Opens `widget` on the desk of session `of` in the window that shows it; `None` is the one in front in the main window.

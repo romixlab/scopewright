@@ -26,8 +26,9 @@ tests:
 - Approve, Grant for this session and Refuse are the Agents panel's own answers. For 0.5 s after a call appears they are
   asleep, so a click meant for the terminal approves nothing. The strip takes no key and never the focus.
 - What a program prints cannot look like the strip: it is drawn outside the terminal's rows.
-- A selection's menu on the timeline has Ask, with an entry per agent of the project. It puts one line on the agent's
-  prompt: `[sw:14 I2C1, 12.4 to 13.1 ms, 38 transfers]`, a link and what it is.
+- A selection's menu on the timeline has Ask, with an entry per agent. It puts one line on the agent's
+  prompt: `[sw:14 I2C1, 12.4 to 13.1 ms, 38 transfers]`, a link and what it is. When that is not in the agent's default
+  project, the line names the project's number.
 - A lane's menu and a drag of a lane or a selected span onto the tile do the same; the tile's edge lights while it is
   over it.
 - The line is at most 256 bytes, without control characters or others that do not show, pasted in brackets. While the program does not ask for

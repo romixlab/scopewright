@@ -16,12 +16,11 @@ use ve_theme::icons::{Icon, ph};
 /// Most lanes a card names; the number of the others follows.
 const LANES_NAMED_MAX: usize = 3;
 
-/// The links of session `session`.
+/// The links of every open project: a number leads into one of them.
 pub(crate) struct ProjectLinks<'a> {
     /// The context the chips are drawn in, for what is under the pointer elsewhere.
     pub(crate) ctx: &'a egui::Context,
     pub(crate) commands: &'a Commands,
-    pub(crate) session: SessionId,
 }
 
 /// The clicks on their way to the session, and the last that failed.
@@ -148,7 +147,8 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
 impl Links for ProjectLinks<'_> {
     fn chip(&self, target: &str) -> Option<Chip> {
         let number = number(target)?;
-        let shown = self.commands.link_card(self.session, number)?;
+        let session = self.commands.session_of_link(number)?;
+        let shown = self.commands.link_card(session, number)?;
         let link = shown.link;
         if shown.is_looking {
             // the answer comes from another thread
@@ -156,7 +156,7 @@ impl Links for ProjectLinks<'_> {
         }
         let mut tooltip = card(&link.target, shown.place, link.is_gone);
         let failed = clicks(self.ctx, |clicks| {
-            let of_this = clicks.last == Some((self.session, number));
+            let of_this = clicks.last == Some((session, number));
             clicks.failed.clone().filter(|_| of_this)
         });
         if let Some(why) = failed {
@@ -168,7 +168,7 @@ impl Links for ProjectLinks<'_> {
             icon: Some(icon(&link.target)),
             tooltip,
             is_gone: link.is_gone,
-            is_lit: !link.is_gone && sw_timeline_ui::is_pointed(self.ctx, self.commands, (self.session, &link.target)),
+            is_lit: !link.is_gone && sw_timeline_ui::is_pointed(self.ctx, self.commands, (session, &link.target)),
         })
     }
 }
@@ -192,15 +192,25 @@ pub(crate) fn follow(links: &ProjectLinks<'_>, api: &Api, used: &LinkUse) {
         Target::App(target) => target,
     };
     let Some(number) = number(target) else { return };
-    let Some(shown) = links.commands.link_card(links.session, number).filter(|card| !card.link.is_gone) else {
+    let Some(session) = links.commands.session_of_link(number) else {
+        return;
+    };
+    let Some(shown) = links.commands.link_card(session, number).filter(|card| !card.link.is_gone) else {
         return;
     };
     let link = shown.link;
-    sw_timeline_ui::point_at(links.ctx, links.commands, (links.session, &link.target));
+    sw_timeline_ui::point_at(links.ctx, links.commands, (session, &link.target));
     if used.is_clicked {
         clicks(links.ctx, |clicks| {
-            clicks.last = Some((links.session, number));
-            let show = |caller: sw_api::Caller| async move { caller.view().show_link(&caller.cx(), number).await.map_err(Failed::from) };
+            clicks.last = Some((session, number));
+            let commands = links.commands.clone();
+            let show = move |caller: sw_api::Caller| async move {
+                // the link's project, which need not be the one the window shows
+                let cx = caller.cx();
+                let project = commands.call_project(cx.connection, Some(session)).map_err(Failed::from)?;
+                let cx = project.map_or(cx, |project| project.fixed(&cx));
+                caller.view().show_link(&cx, number).await.map_err(Failed::from)
+            };
             let started = clicks.calls.start(|| sw_panels::spawn(api, "view.show_link", show));
             clicks.failed = started.err().map(|full| full.to_string());
         });

@@ -256,7 +256,7 @@ async fn a_tiles_agent_acts_on_its_project_with_a_second_one_in_front() {
 }
 
 #[tokio::test]
-async fn a_closed_project_ends_the_connections_of_its_tiles() {
+async fn a_closed_project_leaves_the_connections_of_its_tiles() {
     let bench = Bench::new();
     let _host = bench.host();
     let _shown = seated(&bench, Token::new([3; 16]));
@@ -265,17 +265,20 @@ async fn a_closed_project_ends_the_connections_of_its_tiles() {
     let second = second_project(&bench).await;
     let ran = waiting_call(&bench, &client).await;
 
-    // In a window of its own: the main one stays on the second project, which is empty and would close when left.
-    let window = bench.commands.window().expect("room for a window");
-    let person = window.commands().caller();
+    let person = bench.commands.caller();
     person.session().attach(&person.cx(), first).await.expect("it is open");
     person.session().project().discard_and_close(&person.cx()).await.expect("closed");
-    closed(ended).await;
     until("the call is withdrawn", || bench.waiting() == 0).await;
-    until("the agent leaves", || bench.actors() == 1).await;
     assert!(!ran.await.expect("no panic"), "the call is refused");
     assert!(bench.device.cycles().is_empty(), "and nothing ran");
-    assert_eq!(bench.commands.focused(), second, "the other project is in front");
-    let (_stdio, again) = bridged_as(bench.dir(), (None, Some(Token::new([3; 16]))));
-    closed(again).await;
+    assert!(!ended.is_finished() && bench.actors() == 2, "the agent stays, {second:?} was open too");
+    let refused = client
+        .peer()
+        .call_tool(call("query", json!({ "path": "session.current" })))
+        .await
+        .expect("it answers");
+    assert_eq!(refused.is_error, Some(true), "it has no default");
+    let named = json!({ "path": "session.current", "project": bench.commands.focused().0 });
+    let named = client.peer().call_tool(call("query", named)).await.expect("it answers");
+    assert_ne!(named.is_error, Some(true), "{named:?}");
 }

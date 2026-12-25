@@ -1,18 +1,21 @@
 //! What a person allowed stays with the device, the session and the call they saw: a role that gets another device ends
-//! it, one unplugged and back keeps it, and a call whose caller changed session does not run.
+//! it, one unplugged and back keeps it, and a call runs in the project it was asked for or nowhere.
 
+use crate::Bench;
 use crate::hub::{key, plug, role};
 use crate::session::name;
-use crate::{AGENT, Bench};
 use sw_actors_api::{Actors as _, ActorsError};
 use sw_api::Scopewright as _;
-use sw_api_types::{AnswerOwned, Authority, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, MarkerKind, OutcomeOwned, TapeId};
+use sw_api_types::{
+    AnswerOwned, ApprovalId, Authority, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, MarkerKind, OutcomeOwned, SessionId, TapeId,
+};
 use sw_commands::SESSION;
 use sw_devices_api::Hub as _;
 use sw_fake_device::{vbus_cycle_args, vbus_cycle_path};
-use sw_session_api::{Project as _, Session as _, SessionError, Tapes as _};
+use sw_session_api::{Project as _, Session as _, Tapes as _};
 use sw_view_api::View as _;
 use tokio::task::JoinHandle;
+use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize as _, Place, Resource, Step, Verdict};
 use wire_weaver::call::{CallError, Error, ErrorKind};
 use wire_weaver::ww_api::mount::MountNameOwned;
@@ -153,7 +156,7 @@ async fn an_approved_call_does_not_run_on_a_device_that_came_since() {
 }
 
 /// The person marks session 1, so it stays open, and opens another.
-async fn second_session(bench: &Bench) -> sw_api_types::SessionId {
+pub(crate) async fn second_session(bench: &Bench) -> SessionId {
     let person = Bench::person();
     let at = crate::edits::time(10);
     bench
@@ -165,41 +168,104 @@ async fn second_session(bench: &Bench) -> sw_api_types::SessionId {
     bench.served.session().new(&person, name("bench B")).await.expect("room for one more")
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_approval_names_its_project_and_an_attach_withdraws_it() {
-    let bench = Bench::new();
-    let b = second_session(&bench).await;
-    let agent = Bench::agent();
-    bench.served.session().attach(&agent, b).await.expect("open");
+/// The agent's call waits in project B, which it goes on to leave.
+async fn waits_in_b(bench: &Bench) -> (Cycle, ApprovalId, SessionId) {
+    let b = second_session(bench).await;
+    bench.served.session().attach(&Bench::agent(), b).await.expect("open");
     let call = bench.agent_cycles();
     let approval = bench.pending().await.remove(0);
-    assert_eq!((approval.session, approval.project.as_str()), (b, "bench B"));
+    assert_eq!((approval.session, approval.project.as_str()), (Some(b), "bench B"));
+    bench.served.session().attach(&Bench::agent(), SESSION).await.expect("open, not asked");
+    (call, approval.id, b)
+}
 
-    bench.served.session().attach(&agent, SESSION).await.expect("open, not asked");
+async fn yes(bench: &Bench, approval: ApprovalId) {
+    bench.served.actors().answer(&Bench::person(), approval, AnswerOwned::Once).await.expect("answered");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_approved_call_runs_in_its_project_whatever_its_callers_default_is_since() {
+    let bench = Bench::new();
+    let (call, approval, b) = waits_in_b(&bench).await;
+    yes(&bench, approval).await;
+    call.await.expect("the task ends").expect("it runs");
+    assert_eq!(bench.device.cycles().len(), 1);
+    assert_eq!(bench.acts().await.len(), 1, "the act is in B, which the person shows");
+    bench.served.session().attach(&Bench::person(), SESSION).await.expect("open");
+    assert_eq!(bench.commands.focused(), SESSION);
+    assert_eq!(bench.acts().await, [], "and in no other than {b:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_close_withdraws_the_calls_that_wait_for_its_project() {
+    let bench = Bench::new();
+    let (call, approval, _) = waits_in_b(&bench).await;
+    // the person shows B
+    bench.served.session().project().discard_and_close(&Bench::person()).await.expect("closed");
     let why = denied(call).await;
-    assert!(why.contains("another session"), "{why}");
+    assert!(why.contains("closed"), "{why}");
+    let late = bench.served.actors().answer(&Bench::person(), approval, AnswerOwned::Once).await;
+    assert!(matches!(late, Err(CallError::Api(ActorsError::NotPending))), "{late:?}");
     assert!(bench.device.cycles().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_approved_call_does_not_run_in_a_session_its_caller_moved_to_since() {
+async fn an_approved_call_does_not_run_once_its_project_closed() {
+    let bench = Bench::new();
+    let (call, approval, _) = waits_in_b(&bench).await;
+    yes(&bench, approval).await;
+    assert!(!call.is_finished(), "the caller has not woken");
+    bench.served.session().project().discard_and_close(&Bench::person()).await.expect("closed");
+    let why = denied(call).await;
+    assert!(why.contains("closed"), "{why}");
+    assert!(bench.device.cycles().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_grant_counts_in_its_project_alone_and_again_after_a_move_and_back() {
     let bench = Bench::new();
     let b = second_session(&bench).await;
-    let agent = Bench::agent();
-    bench.served.session().attach(&agent, b).await.expect("open");
+    let spec = GrantSpecOwned {
+        actor: Bench::agent_id(),
+        device: DeviceMatchOwned::Any,
+        effects: Effects::ACTUATE,
+        ends: GrantEnd::SessionEnd,
+    };
+    // for the agent's default, not for the project the person shows
+    bench.served.actors().grant(&Bench::person(), spec).await.expect("the person grants");
+    bench.agent_cycles().await.expect("the task ends").expect("granted");
+    let attach = async |to| bench.served.session().attach(&Bench::agent(), to).await.expect("open");
+    attach(b).await;
     let call = bench.agent_cycles();
-    let approval = bench.pending().await.remove(0);
-    bench
-        .served
-        .actors()
-        .answer(&Bench::person(), approval.id, AnswerOwned::Once)
+    let asked = bench.pending().await.remove(0);
+    assert_eq!(asked.session, Some(b), "another project asks");
+    call.abort();
+    attach(SESSION).await;
+    bench.agent_cycles().await.expect("the task ends").expect("granted still");
+    assert_eq!(bench.device.cycles().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_all_projects_share_is_asked_about_once_per_program() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let label = |cx: CallContext, text: &'static str| {
+        let (served, key) = (bench.served.clone(), key(&b1));
+        tokio::spawn(async move { served.hub().label(&cx, key, Some(crate::edits::text(text))).await })
+    };
+    let first = label(Bench::agent(), "left");
+    let asked = bench.pending().await.remove(0);
+    assert!(asked.once && asked.grants.is_none(), "{asked:?}");
+    assert!(!first.is_finished());
+    yes(&bench, asked.id).await;
+    first.await.expect("the task ends").expect("approved");
+    let b = second_session(&bench).await;
+    bench.served.session().attach(&Bench::agent(), b).await.expect("open");
+    label(Bench::agent(), "right")
         .await
-        .expect("answered");
-    bench.served.session().attach(&agent, SESSION).await.expect("open");
-    let why = denied(call).await;
-    assert!(why.contains("another session"), "{why}");
-    assert!(bench.device.cycles().is_empty());
-    assert_eq!(AGENT.0, agent.connection.0);
+        .expect("the task ends")
+        .expect("not asked again, in any project");
+    label(Bench::person(), "mine").await.expect("the task ends").expect("the person is never asked");
 }
 
 #[tokio::test(start_paused = true)]
@@ -226,27 +292,30 @@ async fn a_call_whose_arguments_cannot_be_read_can_only_be_refused() {
     denied(call).await;
 }
 
-/// The gate lets the agent's call at `path` run in the project it is on.
-fn let_run(bench: &Bench, path: &[&'static str]) {
+/// The context the gate lets the agent's call at `path` run with: that of its default.
+fn let_run(bench: &Bench, path: &[&'static str]) -> CallContext {
     let steps: Vec<_> = path.iter().map(|ident| Step::new(ident, 0, None, Effects::DESTRUCTIVE, None)).collect();
     let place = Place::Absolute(Vec::new());
     let resource = Resource::new(Access::Call, &place, None, false, Some(&steps), None);
-    let verdict = bench.served.hook().check(&Bench::agent(), &resource);
-    assert!(matches!(verdict, Verdict::Allow), "{path:?}: {verdict:?}");
+    let mut cx = Bench::agent();
+    match bench.served.hook().check(&cx, &resource) {
+        Verdict::AllowFor(project) => {
+            cx.principal = Some(project);
+            cx
+        }
+        other => panic!("{path:?}: {other:?}"),
+    }
 }
 
-/// `answer` refuses the call because its caller is on another session.
-fn moved(answer: Result<(), CallError<SessionError>>) {
-    let error = answer.expect_err("it does not run");
-    assert!(error.to_string().contains("another session"), "{error}");
-}
-
-/// Each call is let run in the agent's own project; before it runs, the agent is on the person's.
+/// Each call is let run in the agent's default; before it runs, that is the person's project.
 #[tokio::test(start_paused = true)]
 async fn a_command_let_run_in_one_project_does_not_run_in_another() {
     let bench = Bench::new();
     second_session(&bench).await;
     let (person, agent) = (Bench::person(), Bench::agent());
+    let session = bench.served.session();
+    let own = session.new(&agent, name("scratch")).await.expect("room for one more");
+    session.attach(&agent, own).await.expect("open");
     let spec = GrantSpecOwned {
         actor: Bench::agent_id(),
         device: DeviceMatchOwned::App,
@@ -254,34 +323,22 @@ async fn a_command_let_run_in_one_project_does_not_run_in_another() {
         ends: GrantEnd::SessionEnd,
     };
     bench.served.actors().grant(&person, spec).await.expect("the person grants");
-    let session = bench.served.session();
-    let own = session.new(&agent, name("scratch")).await.expect("room for one more");
-    // An untouched project would close once the agent leaves it.
-    let at = crate::edits::time(10);
-    bench
-        .served
-        .view()
-        .mark(&agent, at, crate::edits::text("mine"), MarkerKind::Note)
-        .await
-        .expect("put");
-    let open = session.list(&person).await.expect("listed").len();
+    let open = async || session.list(&person).await.expect("listed").iter().map(|one| one.id).collect::<Vec<_>>();
+    let before = open().await;
     let run = bench.commands.session();
 
     let_run(&bench, &["session", "project", "discard_and_close"]);
     session.attach(&agent, SESSION).await.expect("open");
-    moved(run.project().discard_and_close(&agent).await);
+    let elsewhere = run.project().discard_and_close(&agent).await.expect_err("let run in another").to_string();
+    assert!(elsewhere.contains("closed"), "{elsewhere}");
+    assert_eq!(open().await, before, "none closed");
 
     session.attach(&agent, own).await.expect("open");
-    let_run(&bench, &["session", "project", "close"]);
+    let cx = let_run(&bench, &["session", "project", "discard_and_close"]);
     session.attach(&agent, SESSION).await.expect("open");
-    moved(run.project().close(&agent).await);
-
-    session.attach(&agent, own).await.expect("open");
-    let_run(&bench, &["session", "tapes", "remove"]);
-    session.attach(&agent, SESSION).await.expect("open");
-    moved(run.tapes().remove(&agent, TapeId(1)).await);
-    assert_eq!(session.list(&person).await.expect("listed").len(), open, "none closed");
-
-    session.attach(&agent, own).await.expect("open");
-    session.project().discard_and_close(&agent).await.expect("its own, where it was let run");
+    run.project().discard_and_close(&cx).await.expect("the one it was let run in");
+    let left: Vec<_> = before.into_iter().filter(|id| *id != own).collect();
+    assert_eq!(open().await, left);
+    let late = run.tapes().remove(&cx, TapeId(1)).await.expect_err("its project is gone").to_string();
+    assert!(late.contains("closed"), "{late}");
 }

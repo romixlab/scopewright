@@ -15,6 +15,7 @@ use sw_layouts_api::{Layouts as _, WidgetPlace};
 use sw_session_api::{History as _, Project as _, Session as _, Threads as _};
 use sw_session_host::{HeldTasks, Tasks};
 use sw_view_api::{LinkId, View as _, ViewError};
+use wire_weaver::CallContext;
 use wire_weaver::ConnectionId;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -69,6 +70,7 @@ async fn what_an_agent_opens_goes_beside_its_own_tile() {
         .expect("a known kind")
         .widget;
     let beside = Placement {
+        session: SESSION,
         place: WidgetPlace::Beside,
         at: Some(Anchor::Agent(TILE)),
         share: None,
@@ -83,6 +85,7 @@ async fn what_an_agent_opens_goes_beside_its_own_tile() {
         .expect("a known kind")
         .widget;
     let below = Placement {
+        session: SESSION,
         place: WidgetPlace::Below,
         at: Some(Anchor::Agent(TILE)),
         share: None,
@@ -96,6 +99,7 @@ async fn what_an_agent_opens_goes_beside_its_own_tile() {
         .expect("a known kind")
         .widget;
     let tab = Placement {
+        session: SESSION,
         place: WidgetPlace::Tab,
         at: Some(Anchor::Agent(TILE)),
         share: None,
@@ -359,15 +363,16 @@ async fn agents_session(bench: &Bench) -> SessionId {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_in_a_tile_does_not_attach_to_another_project() {
+async fn an_agent_makes_another_project_its_default_unasked() {
     let bench = Bench::new();
     let _shown = seated(&bench, Arc::default());
     let session = bench.served.session();
     let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
-    let refused = session.attach(&Bench::agent(), b).await;
-    assert!(matches!(refused, Err(CallError::Common(_))), "{refused:?}");
-    assert_eq!(agents_session(&bench).await, SESSION, "it acts on its tile's project");
-    session.attach(&Bench::agent(), SESSION).await.expect("its own is no other");
+    assert_eq!(agents_session(&bench).await, SESSION, "not the one that came to the front");
+    session.attach(&Bench::agent(), b).await.expect("its own default");
+    assert_eq!(agents_session(&bench).await, b);
+    session.attach(&Bench::person(), SESSION).await.expect("open");
+    assert_eq!(agents_session(&bench).await, b, "a switch of the person changes no default");
 }
 
 #[tokio::test(start_paused = true)]
@@ -384,35 +389,63 @@ async fn an_agent_in_a_tile_stays_there_when_it_opens_a_project() {
     assert_eq!(bench.commands.focused(), SESSION);
 }
 
-/// The agent of the closed project is gone by the time the close answers: its next call acts on no other project.
-async fn gone(bench: &Bench) {
-    assert_eq!(bench.commands.agents().seats(), [], "its program ended");
-    assert!(bench.commands.actors().me(AGENT).is_err(), "its actor left");
-    assert_eq!(bench.commands.tile_of(ConnectionId(AGENT.0)), None);
-    let late = bench.served.session().current(&Bench::agent()).await;
-    assert!(late.is_err(), "a late call is refused: {late:?}");
+/// The agent goes on without a default: a call that names no project runs in none, whichever is open.
+async fn goes_on(bench: &Bench, open: SessionId) {
+    assert_eq!(bench.commands.agents().seats().len(), 1, "its program runs on");
+    bench.commands.actors().me(AGENT).expect("its actor stays");
+    let view = bench.served.view();
+    let mark = |cx: CallContext| {
+        let view = &view;
+        async move { view.mark(&cx, at(5), text("here"), MarkerKind::Note).await }
+    };
+    let refused = mark(Bench::agent()).await.expect_err("no silent guess").to_string();
+    assert!(refused.contains(&format!("{} \"", open.0)) && refused.contains("`project`"), "{refused}");
+    let read = bench.served.session().current(&Bench::agent()).await;
+    assert!(read.is_err(), "a read is no exception: {read:?}");
+    let named = bench.commands.call_project(ConnectionId(AGENT.0), Some(open)).expect("open").expect("named");
+    mark(named.fixed(&Bench::agent())).await.expect("the project it names");
+    bench.served.session().attach(&Bench::agent(), open).await.expect("needs no project");
+    mark(Bench::agent()).await.expect("its new default");
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_closed_project_takes_its_agents_with_it() {
+async fn an_agent_goes_on_when_its_project_closes() {
     let bench = Bench::new();
     let _shown = seated(&bench, Arc::default());
     let session = bench.served.session();
     let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
-    // A window closes it: the main one stays on B, which is empty and would close when left.
-    let window = bench.commands.window().expect("a window opens");
-    let caller = window.commands().caller();
-    caller.session().attach(&caller.cx(), SESSION).await.expect("its agent keeps it open");
-    caller.session().project().discard_and_close(&caller.cx()).await.expect("closed");
-    assert_eq!(bench.commands.focused(), b);
-    gone(&bench).await;
+    // an empty one closes as the person leaves it
+    let (view, person) = (bench.served.view(), Bench::person());
+    view.mark(&person, at(1), text("kept"), MarkerKind::Note).await.expect("a marker");
+    session.attach(&Bench::person(), SESSION).await.expect("open");
+    session.project().discard_and_close(&Bench::person()).await.expect("closed");
+    let open: Vec<SessionId> = session.list(&Bench::person()).await.expect("listed").iter().map(|one| one.id).collect();
+    assert_eq!(open, [b]);
+    goes_on(&bench, b).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_only_project_takes_its_agents_with_it_too() {
+async fn the_untitled_project_after_the_only_one_is_nobodys_default() {
     let bench = Bench::new();
     let _shown = seated(&bench, Arc::default());
     bench.served.session().project().discard_and_close(&Bench::person()).await.expect("closed");
     assert_eq!(bench.commands.focused(), SESSION, "the session goes on, untitled");
-    gone(&bench).await;
+    goes_on(&bench, SESSION).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_leads_into_its_project_whichever_agent_wrote_it() {
+    let bench = Bench::new();
+    let _shown = seated(&bench, Arc::default());
+    let (view, session) = (bench.served.view(), bench.served.session());
+    let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
+    let first = view.link(&Bench::agent(), at(5), text("one")).await.expect("room");
+    let there = bench.commands.call_project(ConnectionId(AGENT.0), Some(b)).expect("open").expect("named");
+    let second = view.link(&there.fixed(&Bench::agent()), at(5), text("two")).await.expect("room");
+    assert_eq!((first.as_str(), second.as_str()), ("sw:1/one", "sw:2/two"));
+    let of = |link| bench.commands.session_of_link(LinkId(link));
+    assert_eq!((of(1), of(2), of(3)), (Some(SESSION), Some(b), None));
+    session.project().discard_and_close(&Bench::person()).await.expect("closed");
+    let third = view.link(&Bench::agent(), at(9), text("three")).await.expect("room");
+    assert_eq!((third.as_str(), of(2)), ("sw:3/three", None), "a number never comes twice");
 }

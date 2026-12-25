@@ -25,7 +25,7 @@ impl<'a> HistoryLevel<'a> {
 
     /// Takes entries back or does them again by `edit`, and tells the scripts whose text that changed.
     fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         edit_in(&session, cx, Args::FIRST, edit)?;
         crate::scripts::project_changed(self.process, &session, me.id);
@@ -51,13 +51,13 @@ impl sw_session_api::history::History for HistoryLevel<'_> {
         cx: &CallContext,
         after: Option<Revision>,
     ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let changes = session.feed.changes(after)?;
         Ok(Ok(((), following::follow(self.process, connection(cx), session.id, changes))))
     }
 
     async fn changes_resume(&self, cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let changes = session.feed.resume(cursor)?;
         Ok(following::follow(self.process, connection(cx), session.id, changes))
     }

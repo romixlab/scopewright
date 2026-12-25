@@ -22,18 +22,18 @@ impl<'a> JobsLevel<'a> {
 
 impl sw_session_api::jobs::Jobs for JobsLevel<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         let jobs = session.work.jobs().list().cloned().collect();
         Ok(MaxLen::new(jobs).expect("the session keeps at most JOBS_MAX"))
     }
 
     async fn one(&self, cx: &CallContext, job: JobId) -> Reply<JobInfoOwned> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         session.work.jobs().get(job).cloned().ok_or(CallError::Api(SessionError::UnknownJob))
     }
 
     async fn cancel(&self, cx: &CallContext, job: JobId) -> Reply<()> {
-        let session = self.process.session(cx);
+        let session = self.process.session(cx)?;
         #[cfg(not(target_arch = "wasm32"))]
         if crate::saving::uncancellable(&session, job) {
             return Err(crate::saving::busy());

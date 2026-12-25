@@ -85,10 +85,7 @@ pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Erro
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     Ok(match me.kind {
         ActorKind::Person => Viewer::Allowed,
-        _ => Viewer::Agent {
-            session: process.session(cx).id,
-            own: process.tile_of(connection(cx)),
-        },
+        _ => Viewer::Agent { own: process.tile_of(connection(cx)) },
     })
 }
 
@@ -114,7 +111,7 @@ impl<'a> PictureArea<'a> {
     /// The picture of `view` for `viewer`, argument `at` of the call being its scale.
     async fn photograph(&self, cx: &CallContext, (view, viewer): (Framed, Viewer), scale: Percent<u8>) -> Reply<PictureOwned> {
         let photographer = self.photographer()?;
-        let session = self.process.session(cx).id;
+        let session = self.process.session(cx)?.id;
         let taken = photographer.photograph(Wanted { session, view, viewer, scale });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
         sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, develop)
@@ -214,10 +211,7 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let photographer = self.photographer()?;
         let viewer = self.viewer(cx)?;
         let seen = self.waited(photographer.tiles()).await.flatten();
-        let mut seen = seen.ok_or(CallError::Api(PictureError::Late))?;
-        if let Some(own) = crate::reaching::only(self.process, cx) {
-            seen.retain(|tile| tile.project == Some(own));
-        }
+        let seen = seen.ok_or(CallError::Api(PictureError::Late))?;
         let told = |tile: TileSeen| TileInfoOwned {
             tile: tile.tile,
             project: tile.project,

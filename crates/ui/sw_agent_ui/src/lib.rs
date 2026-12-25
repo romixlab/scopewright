@@ -26,4 +26,4 @@ mod widget;
 
 pub use question::{EndAnswer, EndQuestion};
 pub use start::{StartAsk, StartPanel};
-pub use widget::{AGENT, AGENT_INFO, AgentWidget, tile_of};
+pub use widget::{AGENT, AGENT_INFO, AGENT_WIDGET, AgentWidget, is_agent, kept_of, tile_of};

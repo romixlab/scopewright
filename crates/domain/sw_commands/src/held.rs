@@ -3,19 +3,16 @@
 use crate::gate::Asked;
 use crate::marks;
 use crate::process::Process;
+use crate::working::PROJECT_CLOSED;
 use futures_channel::oneshot::Canceled;
 use logweaver_marks::AsyncSpan;
 use std::sync::Arc;
 use sw_actors::{Settled, Waiter};
 use sw_api_types::{ActorId, ApprovalId, Authority, OutcomeOwned, SessionTime};
-use wire_weaver::Principal;
 use wire_weaver::authorize::{Denied, Verdict};
 
 /// Why a call ends whose role got another device before it ran.
 pub(crate) const DEVICE_MOVED: &str = "the role has another device now than the one this call was for; call again for this one";
-
-/// Why a call ends whose caller changed session before it ran.
-pub(crate) const SESSION_MOVED: &str = "the caller is on another session now than the one this call was for; call again for this one";
 
 /// A call the actors hold for a person's answer.
 pub(crate) struct Held {
@@ -40,7 +37,7 @@ impl Woke {
             Self::Settled(Ok(Settled::Expired)) | Self::Expired => "expired",
             Self::Settled(Ok(Settled::Stopped)) => "stopped",
             Self::Settled(Ok(Settled::DeviceMoved)) => "device moved",
-            Self::Settled(Ok(Settled::SessionMoved)) => "session moved",
+            Self::Settled(Ok(Settled::ProjectClosed)) => "project closed",
             Self::Settled(Err(Canceled)) => "closed",
         }
     }
@@ -111,10 +108,10 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
     let (asked, span) = given_up.disarm();
     marks::held_ended(span, woke.name());
     let (outcome, why) = match woke {
-        Woke::Settled(Ok(Settled::Approved { .. })) if !asked.stays(&process) => (OutcomeOwned::Cancelled, String::from(SESSION_MOVED)),
+        Woke::Settled(Ok(Settled::Approved { .. })) if !asked.is_open(&process) => (OutcomeOwned::Cancelled, String::from(PROJECT_CLOSED)),
         Woke::Settled(Ok(Settled::Approved { by, .. })) => {
-            asked.bind(&process, actor, Some(by), Authority::Approval(approval));
-            return Verdict::AllowFor(Principal(by.0));
+            asked.allow(&process);
+            return asked.bind(&process, actor, Some(by), Authority::Approval(approval));
         }
         Woke::Settled(Ok(Settled::Refused { name, why, .. })) => (OutcomeOwned::Denied, format!("refused by {name}: {why}")),
         Woke::Expired => {
@@ -124,7 +121,7 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
         Woke::Settled(Ok(Settled::Expired)) => (OutcomeOwned::TimedOut, String::from("the approval expired")),
         Woke::Settled(Ok(Settled::Stopped)) => (OutcomeOwned::Cancelled, String::from("the caller was stopped")),
         Woke::Settled(Ok(Settled::DeviceMoved)) => (OutcomeOwned::Cancelled, String::from(DEVICE_MOVED)),
-        Woke::Settled(Ok(Settled::SessionMoved)) => (OutcomeOwned::Cancelled, String::from(SESSION_MOVED)),
+        Woke::Settled(Ok(Settled::ProjectClosed)) => (OutcomeOwned::Cancelled, String::from(PROJECT_CLOSED)),
         Woke::Settled(Err(Canceled)) => (OutcomeOwned::Cancelled, String::from("the approval was closed unanswered")),
     };
     asked.ended(&process, actor, outcome);
