@@ -7,12 +7,21 @@ code:
   - crates/domain/sw_commands/src/layouts.rs
   - crates/ui/sw_panels/src/opener.rs
   - crates/product/scopewright/src/arrange.rs
+  - crates/contracts/sw_layouts_api/src/tiles.rs
+  - crates/foundation/sw_layouts/src/tiles.rs
+  - crates/domain/sw_tiling/src/lib.rs
+  - crates/domain/sw_commands/src/tiling/mod.rs
+  - crates/product/scopewright/src/tiler.rs
+  - crates/product/scopewright/src/scene.rs
 tests:
   - crates/domain/sw_commands/tests/it/layouts.rs
   - crates/domain/sw_devices/tests/it/main.rs
   - crates/product/scopewright/tests/it/layouts.rs
   - crates/product/scopewright/tests/it/windows.rs
   - crates/product/scopewright/tests/it/desks.rs
+  - crates/foundation/sw_layouts/src/tiles/tests.rs
+  - crates/domain/sw_commands/tests/it/tiles.rs
+  - crates/product/scopewright/tests/it/tiles.rs
 ---
 
 Layouts are files. They name sources by role; pinning a role to one device is optional (`sw_layouts`). Done: layout
@@ -38,4 +47,10 @@ files with their widgets, saved, loaded, exported and imported through the `layo
 - Done: a widget whose source is in a form no longer read opens without one and the rest of the layout opens as saved
   (`sw_layouts::readable`). A widget can remove itself: its tile and the layout's entry go
   (`sw_panels/src/closing.rs`, `scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/project_layout.rs`.
+- Done: `layouts.tiles.get` lists each window's splits, tabs and tiles with their shares and sizes. `arrange` does several
+  steps as one change of the screen or none: move, set shares, bring to the front, enlarge and put back, pop out. `undo`
+  puts the tiles back. The decisions are in `sw_tiling` on the values of `sw_layouts::tiles`; the app tells
+  its tiles at each frame and shows the desk it is given (`scopewright/src/scene.rs`, `tiler.rs`).
+- Done: `layouts.close_widget` closes the widget's tile and answers once it is gone; where an agent works in it, the
+  person is asked (`scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/tiles.rs`.
 - Missing: the panels in the arrangement; closing a tab closes its layout widget; the menu and palette entries.

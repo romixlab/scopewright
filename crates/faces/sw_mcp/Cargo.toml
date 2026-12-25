@@ -45,6 +45,7 @@ logweaver_marks = { workspace = true, features = ["fakes"] }
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 # an app's updater that counts what an agent asks of it
 sw_commands = { workspace = true, features = ["test-support"] }
+sw_layouts = { workspace = true }
 sw_fake_device = { workspace = true }
 # the scripts the worked calls write and run
 sw_script_rhai = { workspace = true }

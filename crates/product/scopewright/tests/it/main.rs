@@ -58,6 +58,7 @@ mod sound_card;
 #[cfg(unix)]
 mod stop;
 mod tabs;
+mod tiles;
 mod timeline_bar;
 mod transport;
 mod ui;

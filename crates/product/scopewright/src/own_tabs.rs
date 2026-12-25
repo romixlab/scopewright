@@ -6,11 +6,12 @@
 //! belongs to its desk, as does a tile without an owner, such as a device's panel.
 
 use serde_json::Value;
+use sw_agent::TileId;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_layouts_api::WidgetPlace;
-use sw_commands::{Commands, Placement};
+use sw_commands::Commands;
 use ve_app::prelude::Widget;
-use ve_app::{ArrangementError, At, Shell, Side};
+use ve_app::{ArrangementError, At, Shell, Side, TileKey};
 
 /// The key of the project `widget` shows whichever desk it is on; `None` for one that shows none or the one in front.
 pub(crate) fn project_of(widget: &dyn Widget) -> Option<String> {
@@ -56,6 +57,33 @@ struct Aside {
 
 /// The share of the room a tile takes that opens beside the timeline, or beside or below an agent's tile.
 pub(crate) const BESIDE_SHARE: f32 = 0.45;
+
+/// The tile another opens at.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Beside {
+    /// That of an agent.
+    Agent(TileId),
+    /// This very one, on any page.
+    Tile(TileKey),
+}
+
+/// Where a widget opens on a desk.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Spot {
+    /// The side it opens on.
+    pub(crate) place: WidgetPlace,
+    /// The tile it opens at; `None` for all tiles of the page shown together.
+    pub(crate) at: Option<Beside>,
+    /// The part of the room it takes, of one.
+    pub(crate) share: f32,
+}
+
+impl Spot {
+    /// At `place` of all tiles, over the usual share.
+    pub(crate) const fn of(place: WidgetPlace) -> Self {
+        Self { place, at: None, share: BESIDE_SHARE }
+    }
+}
 
 /// The desks of a window's shell.
 #[derive(Default)]
@@ -173,18 +201,21 @@ impl Desks {
         Some(desk)
     }
 
-    /// Opens `widget` where `placed` says on the desk of session `id`, on the page shown, whichever desk is in front: at
-    /// the tile of the agent that opened it, or at the side of all tiles when that page shows no such tile (AI-28).
-    pub(crate) fn open_on(&mut self, shell: &mut Shell, id: SessionId, (widget, placed): (Box<dyn Widget>, Placement)) {
+    /// Opens `widget` where `spot` says on the desk of session `id`, whichever desk is in front: at the tile named, or at the
+    /// side of all tiles of the page shown when there is no such tile (AI-28). An agent's tile counts on that page alone.
+    pub(crate) fn open_on(&mut self, shell: &mut Shell, id: SessionId, (widget, spot): (Box<dyn Widget>, Spot)) {
         let front = shell.owner().to_owned();
         shell.show_owner(&id.to_string());
-        let at = match placed.place {
+        let at = match spot.place {
             WidgetPlace::Tab | WidgetPlace::Unknown(_) => At::Tab,
-            WidgetPlace::Beside => At::Side(Side::Right, BESIDE_SHARE),
-            WidgetPlace::Below => At::Side(Side::Bottom, BESIDE_SHARE),
+            WidgetPlace::Beside => At::Side(Side::Right, spot.share),
+            WidgetPlace::Left => At::Side(Side::Left, spot.share),
+            WidgetPlace::Below => At::Side(Side::Bottom, spot.share),
+            WidgetPlace::Above => At::Side(Side::Top, spot.share),
         };
-        let left = match placed.at {
-            Some(tile) => shell.open_widget_at(widget, |other| sw_agent_ui::tile_of(other) == Some(tile), at).err(),
+        let left = match spot.at {
+            Some(Beside::Tile(tile)) => shell.open_widget_by(widget, tile, at).err(),
+            Some(Beside::Agent(tile)) => shell.open_widget_at(widget, |other| sw_agent_ui::tile_of(other) == Some(tile), at).err(),
             None => Some(widget),
         };
         match (left, at) {

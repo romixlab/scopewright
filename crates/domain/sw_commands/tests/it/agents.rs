@@ -10,7 +10,7 @@ use sw_api::sw_api_types::{
     EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TimeRange, TrackId,
     TrackRef, WidgetRefOwned, WidgetSourceOwned,
 };
-use sw_commands::{Commands, HandOver, HandOverError, Placement, Reveal, SESSION};
+use sw_commands::{Anchor, Commands, HandOver, HandOverError, Placement, Reveal, SESSION};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
 use sw_session_api::{History as _, Project as _, Session as _, Threads as _};
 use sw_session_host::{HeldTasks, Tasks};
@@ -63,22 +63,50 @@ async fn what_an_agent_opens_goes_beside_its_own_tile() {
     let bench = Bench::new();
     let _shown = seated(&bench, Arc::default());
     let layouts = bench.served.layouts();
-    let opened = layouts.open_widget(&Bench::agent(), text("terminal"), None, None).await.expect("a known kind");
-    let beside = Placement { place: WidgetPlace::Beside, at: Some(TILE) };
+    let opened = layouts
+        .open_widget(&Bench::agent(), text("terminal"), None, None, None, None)
+        .await
+        .expect("a known kind")
+        .widget;
+    let beside = Placement {
+        place: WidgetPlace::Beside,
+        at: Some(Anchor::Agent(TILE)),
+        share: None,
+    };
     assert_eq!(bench.commands.take_placement(&opened), Some(beside));
     assert_eq!(bench.commands.take_placement(&opened), None, "taken once");
 
     let place = Some(WidgetPlace::Below);
-    let asked = layouts.open_widget(&Bench::agent(), text("terminal"), None, place).await.expect("a known kind");
-    let below = Placement { place: WidgetPlace::Below, at: Some(TILE) };
+    let asked = layouts
+        .open_widget(&Bench::agent(), text("terminal"), None, place, None, None)
+        .await
+        .expect("a known kind")
+        .widget;
+    let below = Placement {
+        place: WidgetPlace::Below,
+        at: Some(Anchor::Agent(TILE)),
+        share: None,
+    };
     assert_eq!(bench.commands.take_placement(&asked), Some(below), "the side it asked for");
 
     let place = Some(WidgetPlace::Tab);
-    let tabbed = layouts.open_widget(&Bench::agent(), text("terminal"), None, place).await.expect("a known kind");
-    let tab = Placement { place: WidgetPlace::Tab, at: Some(TILE) };
+    let tabbed = layouts
+        .open_widget(&Bench::agent(), text("terminal"), None, place, None, None)
+        .await
+        .expect("a known kind")
+        .widget;
+    let tab = Placement {
+        place: WidgetPlace::Tab,
+        at: Some(Anchor::Agent(TILE)),
+        share: None,
+    };
     assert_eq!(bench.commands.take_placement(&tabbed), Some(tab), "a tab of its own tile");
 
-    let own = layouts.open_widget(&Bench::person(), text("terminal"), None, None).await.expect("a known kind");
+    let own = layouts
+        .open_widget(&Bench::person(), text("terminal"), None, None, None, None)
+        .await
+        .expect("a known kind")
+        .widget;
     assert_eq!(bench.commands.take_placement(&own), None, "the person's goes to a tab as always");
 }
 
@@ -86,7 +114,11 @@ async fn what_an_agent_opens_goes_beside_its_own_tile() {
 async fn an_open_widget_comes_to_the_front_on_request() {
     let bench = Bench::new();
     let layouts = bench.served.layouts();
-    let widget = layouts.open_widget(&Bench::person(), text("terminal"), None, None).await.expect("a known kind");
+    let widget = layouts
+        .open_widget(&Bench::person(), text("terminal"), None, None, None, None)
+        .await
+        .expect("a known kind")
+        .widget;
     layouts.reveal(&Bench::agent(), widget.clone()).await.expect("it is open");
     let session = bench.commands.focused();
     assert_eq!(bench.commands.take_reveals(), [Reveal { widget: widget.clone(), session }]);

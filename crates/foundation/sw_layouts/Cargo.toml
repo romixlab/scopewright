@@ -13,10 +13,13 @@ publish = false
 serde = { workspace = true }
 serde_json = { workspace = true }
 sw_api_types = { workspace = true }
-sw_layouts_api = { workspace = true }
+sw_layouts_api = { workspace = true, features = ["std"] }
 sw_paths = { workspace = true }
 tempfile = { workspace = true }
-ww_si = { workspace = true, features = ["std", "information"] }
+ww_si = { workspace = true, features = ["std", "dimensionless", "information"] }
+
+[dev-dependencies]
+ww_api = { workspace = true }
 
 [lints]
 workspace = true

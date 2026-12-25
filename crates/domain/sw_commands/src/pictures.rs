@@ -13,13 +13,11 @@ pub use lassos::{LASSO_BYTES_MAX, LASSOS_MAX};
 use crate::Commands;
 use crate::process::Process;
 use std::sync::Arc;
-use sw_agent::TileId;
-use sw_api_types::{ActorKind, LassoId, PictureAboutOwned, SessionId, SessionSpan, TargetOwned, TrackId};
-use sw_picture_api::{
-    PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILE_TITLE_MAX, TILES_MAX, TileInfoOwned, TileNumber,
-};
-use sw_session_host::calls::{connection, cut, invalid};
+use sw_api_types::{ActorKind, LassoId, PictureAboutOwned, SessionId, SessionSpan, TILE_TITLE_MAX, TargetOwned, TileNumber, TrackId};
+use sw_picture_api::{PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILES_MAX, TileInfoOwned};
+use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
+use sw_tiling::{TileSeen, Viewer};
 use sw_view_api::LinkId;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
@@ -49,64 +47,6 @@ pub trait Photographer: Send + Sync {
 
     /// The next frame that shows what is `wanted`. It moves, raises and focuses nothing.
     fn photograph(&self, wanted: Wanted) -> BoxFuture<'static, Result<Develop, PictureError>>;
-}
-
-/// An open tile, as the app has it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TileSeen {
-    /// Its number.
-    pub tile: TileNumber,
-    /// The project it is of; `None` for one of no project.
-    pub project: Option<SessionId>,
-    /// What it is headed.
-    pub title: String,
-    /// The program it shows, for a tile with a terminal.
-    pub terminal: Option<Terminal>,
-    /// Whether it is on screen.
-    pub is_shown: bool,
-}
-
-impl TileSeen {
-    /// Its title, cut to what `tiles` answers.
-    pub fn short_title(&self) -> &str {
-        cut(&self.title, TILE_TITLE_MAX)
-    }
-}
-
-/// The terminal of a tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Terminal {
-    /// Of the program in this tile.
-    Of(TileId),
-    /// Of no program that ran yet.
-    Unused,
-}
-
-/// Who looks at a picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Viewer {
-    /// A person, or a caller the person allowed this picture.
-    Allowed,
-    /// An agent or a tool.
-    Agent {
-        /// The project it works on.
-        session: SessionId,
-        /// The tile it runs in; `None` for one outside the app.
-        own: Option<TileId>,
-    },
-}
-
-impl Viewer {
-    /// Whether it sees `tile` without asking the person.
-    pub fn sees(&self, tile: &TileSeen) -> bool {
-        let Self::Agent { session, own } = self else { return true };
-        let is_open = match tile.terminal {
-            None => true,
-            Some(Terminal::Of(of)) => *own == Some(of),
-            Some(Terminal::Unused) => false,
-        };
-        is_open && tile.project == Some(*session)
-    }
 }
 
 /// A picture asked of the app.
@@ -145,6 +85,18 @@ impl Commands {
     }
 }
 
+/// The caller of `cx`, as one who asked nobody.
+pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Error> {
+    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    Ok(match me.kind {
+        ActorKind::Person => Viewer::Allowed,
+        _ => Viewer::Agent {
+            session: process.session(cx).id,
+            own: process.tile_of(connection(cx)),
+        },
+    })
+}
+
 /// The `picture` area, as [Commands] serves it.
 pub struct PictureArea<'a> {
     process: &'a Arc<Process>,
@@ -161,14 +113,7 @@ impl<'a> PictureArea<'a> {
 
     /// The caller, as one who asked nobody.
     fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
-        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-        Ok(match me.kind {
-            ActorKind::Person => Viewer::Allowed,
-            _ => Viewer::Agent {
-                session: self.process.session(cx).id,
-                own: self.process.tile_of(connection(cx)),
-            },
-        })
+        viewer(self.process, cx)
     }
 
     /// The picture of `view` for `viewer`, argument `at` of the call being its scale.
@@ -318,7 +263,7 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let written = sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, move || write(&file, &picture)).await?;
         written.map_err(|error| {
             let why = error.to_string();
-            logweaver_marks::warn!(name: "picture.unwritten", "a picture was not written: {why}", why: str = cut(&why, 96));
+            logweaver_marks::warn!(name: "picture.unwritten", "a picture was not written: {why}", why: str = sw_session_host::calls::cut(&why, 96));
             CallError::Api(PictureError::NotWritten)
         })?;
         Ok(size)

@@ -4,12 +4,16 @@
 //! never loads a layout by itself; `load` is a person's or an agent's command.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod tiles;
 pub mod xy;
 
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
+#[cfg(feature = "std")]
+use sw_api_types::WidgetRefOwned;
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, TileNumber, TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
 use ww_api::prelude::*;
 use ww_si::Percent;
 
+pub use tiles::*;
 pub use xy::*;
 
 /// Most layouts listed.
@@ -59,21 +63,24 @@ pub trait LayoutsApi {
     fn import(path: MaxLen<&'i str, LAYOUT_PATH_MAX>) -> Result<LayoutInfo<'i>, LayoutError>;
 
     /// Opens a widget in the current layout, bound to a source of a device or to a track of the session, at `place` of
-    /// the caller's own tile. Without a `place` an agent that runs in a tile gets it beside its tile, any other caller as
-    /// a tab.
+    /// the tile `at`, over `share` of its room: 5 to 95 %, 45 % when left out. Without `at` that is the caller's own tile.
+    /// Without a `place` an agent that runs in a tile, or a caller that names one, gets it beside that tile, any other
+    /// caller as a tab.
     #[effect(edit)]
     fn open_widget(
         kind: MaxLen<&'i str, WIDGET_KIND_MAX>,
         source: Option<WidgetSource<'i>>,
         place: Option<WidgetPlace>,
-    ) -> Result<WidgetRef<'i>, LayoutError>;
+        at: Option<TileNumber>,
+        share: Option<Percent<u8>>,
+    ) -> Result<OpenedWidget<'i>, LayoutError>;
 
     /// Brings a widget of the current layout to the front, on its page and in its window, and lights it up for a moment.
     /// Without such a widget: [LayoutError::UnknownWidget].
     #[effect(edit)]
     fn reveal(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
 
-    /// Closes a widget of the current layout.
+    /// Closes a widget of the current layout, and its tile.
     #[effect(edit)]
     fn close_widget(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
 
@@ -102,9 +109,12 @@ pub trait LayoutsApi {
     /// itself stays. Without an open view of the pair: [LayoutError::UnknownWidget].
     #[effect(edit)]
     fn set_xy_selection(pair: TrackPair, shown: bool) -> Result<(), LayoutError>;
+
+    /// The tiles of the app's windows: where each is, and to move and resize them.
+    ww_impl!(tiles: TilesApi);
 }
 
-/// Where a widget opens, relative to the caller's own tile; for a caller without a tile, relative to all of them.
+/// Where a tile goes, seen from another one; for a widget opened by a caller without a tile, from all of them.
 #[derive_shrink_wrap(
     borrowed,
     owned(feature = "std"),
@@ -118,6 +128,20 @@ pub enum WidgetPlace {
     Below,
     /// In a tab in front of it.
     Tab,
+    /// Left of it.
+    Left,
+    /// Over it.
+    Above,
+}
+
+/// A widget just opened.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct OpenedWidget<'i> {
+    /// The widget, to reveal or close it.
+    pub widget: WidgetRef<'i>,
+    /// Its tile, for `picture.take` and `layouts.tiles`; `None` for a person's call, without an app, or while the app has not
+    /// drawn it.
+    pub tile: Option<TileNumber>,
 }
 
 /// A layout.
@@ -164,6 +188,10 @@ pub enum LayoutError {
     NotALayout,
     /// The path lies outside the folders the caller may use.
     PathRefused,
+    /// No open tile has the number of `at`; `layouts.tiles.get` lists them.
+    UnknownTile,
+    /// The tile floats or is alone in its window: nothing opens at it.
+    TakesNoOther,
     /// The view draws a series of samples, and the track holds none. A script makes a series with `capture.create_tracks`, kind Series, and fills it with `capture.append_samples`.
     NoSamples {
         /// The track.

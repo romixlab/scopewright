@@ -16,19 +16,22 @@
 use crate::hub;
 use crate::process::Process;
 use crate::state::Session;
+use crate::tiling::{self, TilesLevel};
 use crate::xy;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    LAYOUT_NAME_MAX, LimitError, LookupError, RoleOwned, RunId, SeriesChannel, SessionId, SessionSpan, SourceRefOwned, TrackId, TrackPair,
-    TrackRef, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
+    LAYOUT_NAME_MAX, LimitError, LookupError, RoleOwned, RunId, SeriesChannel, SessionId, SessionSpan, SourceRefOwned, TileNumber, TrackId,
+    TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
 use sw_jobs::views::{self, NotShown};
 use sw_jobs::xy::XY_VIEW;
+use sw_layouts::tiles::{Goes, is_share};
 use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{
-    LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, WidgetPlace, XyGrid, XyScreen, XyTube,
+    LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, OpenedWidgetOwned, WidgetPlace, XyGrid, XyScreen,
+    XyTube,
 };
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
@@ -112,13 +115,13 @@ pub struct LayoutsArea<'a> {
 }
 
 impl<'a> LayoutsArea<'a> {
-    /// Opens a widget of `kind` on the tracks `source` names in `session`, at `place` of the caller's window; refused for
+    /// Opens a widget of `kind` on the tracks `source` names in `session`, at the place given in the caller's window; refused for
     /// a view that draws nothing of them.
     pub(crate) fn open_on(
         &self,
         (cx, session): (&CallContext, &Session),
         (kind, source): (MaxLen<String, WIDGET_KIND_MAX>, Option<WidgetSourceOwned>),
-        place: Option<WidgetPlace>,
+        (place, at, share): (Option<WidgetPlace>, Option<TileNumber>, Option<Percent<u8>>),
     ) -> Reply<WidgetRefOwned> {
         let kept = source.clone().map(|source| source_of(source, 1)).transpose()?;
         if !self.current().has_kind(&kind) {
@@ -135,7 +138,7 @@ impl<'a> LayoutsArea<'a> {
             let widget = current.open_widget(&kind, kept).map_err(|e| api(e, 0))?;
             let opened = WidgetRefOwned { kind, source, instance: widget.instance };
             // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(self.process, cx, &opened, place);
+            crate::places::place(self.process, cx, &opened, (place, at, share));
             opened
         };
         self.process.note(ChangeKind::Layout);
@@ -260,6 +263,15 @@ pub(crate) fn arrange_project(process: &Process, session: &Session) {
 }
 
 impl sw_layouts_api::Layouts for LayoutsArea<'_> {
+    type Tiles<'a>
+        = TilesLevel<'a>
+    where
+        Self: 'a;
+
+    fn tiles(&self) -> TilesLevel<'_> {
+        TilesLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<LayoutInfoOwned>, LAYOUTS_MAX>> {
         let names = self.files()?.shelf.names().map_err(|e| api(e, 0))?;
         let current = self.current();
@@ -341,8 +353,27 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         kind: MaxLen<String, WIDGET_KIND_MAX>,
         source: Option<WidgetSourceOwned>,
         place: Option<WidgetPlace>,
-    ) -> Reply<WidgetRefOwned> {
-        self.open_on((cx, &self.process.session(cx)), (kind, source), place)
+        at: Option<TileNumber>,
+        share: Option<Percent<u8>>,
+    ) -> Reply<OpenedWidgetOwned> {
+        let is_approved = tiling::approved(self.process, cx, tiling::OPENING);
+        let who = tiling::who(self.process, cx)?;
+        if share.is_some_and(|share| !is_share(share)) {
+            return Err(invalid(4, "a share is 5 to 95 percent"));
+        }
+        if let Some(at) = at {
+            let goes = Goes { place: place.unwrap_or(WidgetPlace::Beside), at, share };
+            sw_tiling::anchored(&locked(&self.process.tiling), &who, &goes).map_err(CallError::Api)?;
+            check_asked(is_approved, sw_tiling::opening_asks(&locked(&self.process.tiling), &who, &goes))?;
+        }
+        let opened = self.open_on((cx, &self.process.session(cx)), (kind, source), (place, at, share))?;
+        // the person's calls come from the app itself, which draws the tile once they are answered
+        let tile = if who.is_agent() {
+            self.process.told().tile_of(&opened).await
+        } else {
+            None
+        };
+        Ok(OpenedWidgetOwned { widget: opened, tile })
     }
 
     async fn reveal(&self, cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
@@ -360,14 +391,21 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         Ok(MaxLen::new(widgets.collect()).expect("at most LAYOUT_WIDGETS_MAX"))
     }
 
-    async fn close_widget(&self, _cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
-        let widget = Widget {
-            kind: widget.kind.into_inner(),
-            source: widget.source.map(|source| source_of(source, 0)).transpose()?,
+    async fn close_widget(&self, cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
+        let is_approved = tiling::approved(self.process, cx, tiling::CLOSING);
+        let who = tiling::who(self.process, cx)?;
+        check_asked(is_approved, sw_tiling::closing_asks(&locked(&self.process.tiling), &who, &widget))?;
+        let kept = Widget {
+            kind: widget.kind.as_str().to_owned(),
+            source: widget.source.clone().map(|source| source_of(source, 0)).transpose()?,
             instance: widget.instance,
         };
-        self.current().close_widget(&widget).map_err(|e| api(e, 0))?;
+        self.current().close_widget(&kept).map_err(|e| api(e, 0))?;
+        locked(&self.process.tiling).close(widget.clone());
         self.process.note(ChangeKind::Layout);
+        if who.is_agent() {
+            self.process.told().gone(&widget).await;
+        }
         Ok(())
     }
 
@@ -386,6 +424,16 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     async fn set_xy_selection(&self, _cx: &CallContext, pair: TrackPair, shown: bool) -> Reply<()> {
         xy::set_selection(self.process, pair, shown)
     }
+}
+
+/// Refuses a call that reaches a tile its caller does not see, unless the person was asked: the tiles changed since.
+fn check_asked(is_approved: bool, asks: bool) -> Result<(), Error> {
+    if asks && !is_approved {
+        return Err(Error::denied(
+            "the tiles changed since the call was let through: call again, and the person is asked",
+        ));
+    }
+    Ok(())
 }
 
 /// The pairs of the XY views the current layout holds.

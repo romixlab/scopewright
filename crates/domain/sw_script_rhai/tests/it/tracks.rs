@@ -26,8 +26,8 @@ for block in 0..4 {
     capture.append_samples(made[1], y, ());
 }
 let side = |track| #{ run: track.run, track: track.track, channel: 0 };
-layouts.open_widget("xy-view", #{ Pair: #{ x: side.call(made[0]), y: side.call(made[1]) } }, ());
-layouts.open_widget("spectrum-view", #{ Track: made[0] }, ());
+layouts.open_widget("xy-view", #{ Pair: #{ x: side.call(made[0]), y: side.call(made[1]) } }, (), (), ());
+layouts.open_widget("spectrum-view", #{ Track: made[0] }, (), (), ());
 let settings = #{ fft: 256, window: "Hann", overlap: 128, engine: "RustFft", channel: 0 };
 session.analyses.start(made[0], (), #{ Spectrogram: settings });
 "#;

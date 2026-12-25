@@ -142,7 +142,7 @@ fn open_xy(process: &Arc<Process>, on: (&CallContext, &Session), written: &[(Run
         y: SeriesChannel { run, track: y, channel: 0 },
     };
     let kind = MaxLen::new(sw_jobs::xy::XY_VIEW.to_owned()).expect("a widget's kind fits");
-    match LayoutsArea::new(process).open_on(on, (kind, Some(WidgetSourceOwned::Pair(pair))), None) {
+    match LayoutsArea::new(process).open_on(on, (kind, Some(WidgetSourceOwned::Pair(pair))), (None, None, None)) {
         Ok(_) | Err(CallError::Api(LayoutError::UnknownWidgetKind)) => Ok(()),
         Err(error) => Err(Error::internal(format!("the XY view did not open: {error}")).into()),
     }

@@ -102,7 +102,12 @@ fn channel(track: TrackRef, channel: u16) -> SeriesChannel {
 /// Opens a view of `kind` on `source`.
 async fn open(bench: &Bench, kind: &str, source: WidgetSourceOwned) -> Result<(), CallError<LayoutError>> {
     let kind = MaxLen::new(kind.to_owned()).expect("short");
-    bench.served.layouts().open_widget(&Bench::agent(), kind, Some(source), None).await.map(drop)
+    bench
+        .served
+        .layouts()
+        .open_widget(&Bench::agent(), kind, Some(source), None, None, None)
+        .await
+        .map(drop)
 }
 
 /// The views the window knows, told to the commands.

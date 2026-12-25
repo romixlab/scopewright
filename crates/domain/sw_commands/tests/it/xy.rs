@@ -92,7 +92,7 @@ async fn a_view_the_window_has_not_opened_yet_gets_it_as_it_opens() {
     let cx = Bench::person();
     let kind = MaxLen::new(XY_VIEW.to_owned()).expect("short");
     let widget = layouts
-        .open_widget(&cx, kind, Some(WidgetSourceOwned::Pair(pair)), None)
+        .open_widget(&cx, kind, Some(WidgetSourceOwned::Pair(pair)), None, None, None)
         .await
         .expect("a known kind");
     layouts.set_xy_tube(&cx, pair, XyTube::P31).await.expect("in the layout");
@@ -107,7 +107,7 @@ async fn a_view_the_window_has_not_opened_yet_gets_it_as_it_opens() {
     assert_eq!(bench.commands.xy_view(pair).take(), XyWanted::default(), "the first view took it");
 
     drop(view);
-    layouts.close_widget(&cx, widget).await.expect("open");
+    layouts.close_widget(&cx, widget.widget).await.expect("open");
     let refused = layouts.set_xy_tube(&cx, pair, XyTube::P1).await;
     assert!(matches!(refused, Err(CallError::Api(LayoutError::UnknownWidget))), "closed: {refused:?}");
 }

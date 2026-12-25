@@ -6,6 +6,7 @@ use crate::marks;
 use crate::process::Process;
 use crate::reaching;
 use crate::read_only;
+use crate::tiling;
 use core::cell::OnceCell;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -151,7 +152,10 @@ impl Asked {
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
-        let asks = reaching::asks(process, cx, (&path, args));
+        let asks = match tiling::is_checked(&path) {
+            true => tiling::asks(process, cx, (&path, &payload(resource, true))),
+            false => reaching::asks(process, cx, (&path, args)),
+        };
         let instructions = reaching::instructions(process, cx, (&path, args));
         let bound =
             reaching::is_checked(&path) || !instructions.is_empty() || role.is_some() && declared != Effects::READ && !sink_item(resource);

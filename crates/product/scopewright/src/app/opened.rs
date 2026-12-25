@@ -8,7 +8,9 @@ use sw_api::sw_api_types::SessionId;
 use super::App;
 use crate::arrange::{self, PROJECTS_MAX};
 use crate::own_layout::{OwnLayout, OwnWindow};
+use crate::own_tabs::Beside;
 use crate::project_window::{First, Kept, ProjectWindow};
+use crate::scene;
 use crate::window::Window;
 use sw_panels::Opened;
 
@@ -133,14 +135,19 @@ impl App {
         }
     }
 
-    /// Opens `opened`, a widget the layout gained, on the desk of the project it shows, else of the agent that opened it,
-    /// else of the one in front: a tile of the demo does not land among those of the project the person went back to
+    /// Opens `opened`, a widget the layout gained, at the tile it was asked at, else on the desk of the project it shows,
+    /// else of the agent that opened it, else of the one in front: a tile of the demo does not land among those of the project the person went back to
     /// meanwhile.
     pub(super) fn open_gained(&mut self, opened: Opened) {
-        let Opened { widget, run, placement } = opened;
+        let Opened { named, widget, run, placement } = opened;
+        scene::note_opened(&self.host.main, widget.as_ref(), named);
         let shown = run.and_then(|run| self.main.session_with(run));
-        let of = shown.or_else(|| self.session_of(placement));
-        self.open_in(of, (widget, placement));
+        let spot = placement.map(|placement| self.spot_of(placement));
+        let (at, spot) = spot.map_or((None, None), |(at, spot)| (at, Some(spot)));
+        // a tile named is where it is, whatever the widget shows
+        let is_named = spot.is_some_and(|spot| matches!(spot.at, Some(Beside::Tile(_))));
+        let of = if is_named { at } else { shown.or(at) };
+        self.open_in(of, (widget, spot));
     }
 }
 
