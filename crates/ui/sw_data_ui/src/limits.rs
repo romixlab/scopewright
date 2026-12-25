@@ -53,9 +53,10 @@ enum Stands<'a> {
     Across(&'a PlotAxis),
 }
 
-/// Draws the limits and masks of `limits` that `plot` shows, over the plot's `area` on the screen: a line for each limit
-/// of a column on its axis, the edges of each mask over the columns drawn. What is off the axes is not drawn. The plot
-/// view calls it after its curves, each frame, with the columns of its table.
+/// Draws the limits and masks of `limits` that `plot` shows, over the plot's `area` on the screen.
+///
+/// A limit of a column is a line on its axis, a mask its edges over the columns drawn. What is off the axes is not
+/// drawn. The plot view calls it after its curves, each frame, with the columns of its table.
 ///
 /// An upper limit is a solid line, a lower one dashed, each labelled `max 6 dB` or `min 4 dB`; the column's name comes
 /// first where its axis holds several. A limit beyond the range shown is an arrow at that edge with the same label; one
@@ -210,8 +211,11 @@ impl Draw<'_> {
         let row = if end == End::Upper { 0.0 } else { self.tokens.type_scale.small.size + GAP };
         let (from, way, at, align) = match stand {
             Stands::Across(_) => {
-                let (x, way, align) =
-                    if before { (area.left(), -1.0, Align2::LEFT_CENTER) } else { (area.right(), 1.0, Align2::RIGHT_CENTER) };
+                let (x, way, align) = if before {
+                    (area.left(), -1.0, Align2::LEFT_CENTER)
+                } else {
+                    (area.right(), 1.0, Align2::RIGHT_CENTER)
+                };
                 let y = area.center().y + row;
                 (pos2(x - way * ARROW, y), vec2(way * ARROW, 0.0), pos2(x - way * (ARROW + GAP), y), align)
             }
