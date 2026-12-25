@@ -3,7 +3,8 @@ name = "sw_hub_testkit_api"
 description = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it"
 authors.workspace = true
 edition.workspace = true
-version.workspace = true
+# its own and fixed: the app draws it (device_with_a_hole), so a release would change the picture
+version = "0.35.0"
 rust-version.workspace = true
 repository.workspace = true
 license.workspace = true

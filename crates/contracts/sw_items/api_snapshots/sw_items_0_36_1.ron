@@ -1,0 +1,2041 @@
+// sw_items 0.36.1 traits and types, saved by `ww api save`.
+// Do not edit, bump the crate version and save a new snapshot instead.
+// shrink_wrap sha256: 9bfb8c9cc3b54edaf342c746331b3e2020d2fc9769a50d706ed2db4c9122633c
+(magic: 2837124336, ww_self_version: (major: 0, minor: 17, patch: 0), root: (docs: [
+    "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register",
+    "accesses, decoded fields, acts on the Who track, the tapes of a project, the I2C transactions the app sent.",
+    "",
+    "An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type\'s path). Written so",
+    "far: the [act] on hardware, a span item of the Who track (AI-8), the [tape], a user item of the project per tape",
+    "(PLAT-8), the [derived] track\'s recipe, a user item of the project per result of an analysis, the [colour] and",
+    "the [layout] of the project itself and that of its [timeline] (PLAT-8), how the project\'s data is exported, a user",
+    "item of the project ([export], FILE-15), the [i2c] call, a span item of a bus\'s I2C track (I2C-2), what a [script]",
+    "decoded and the scripts of a project ([project_script], SCR-1), and the [sound] source, the application item of the",
+    "run a sound file was read onto (FILE-6).",
+    "",
+    "Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes",
+    "only as wire_weaver\'s evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on",
+    "the design line `w0`, such as the command API\'s.",
+], crate_idx: 0, trait_name: "sw_items", items: [], compact_id: None, meta: None), types: [
+    SkippedFullVersion(crate_idx: 1, type_name: "ActorId", signature: [
+        180,
+        234,
+        190,
+        238,
+        103,
+        69,
+        242,
+        127,
+        40,
+        15,
+        35,
+        10,
+        182,
+        141,
+        202,
+        87,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "RunId", signature: [
+        240,
+        119,
+        112,
+        102,
+        110,
+        222,
+        167,
+        138,
+        35,
+        184,
+        201,
+        217,
+        210,
+        89,
+        241,
+        157,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "TrackId", signature: [
+        178,
+        54,
+        48,
+        43,
+        142,
+        127,
+        75,
+        64,
+        217,
+        107,
+        109,
+        7,
+        74,
+        74,
+        241,
+        7,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Fixed", signature: [
+        244,
+        201,
+        75,
+        251,
+        204,
+        140,
+        90,
+        75,
+        106,
+        240,
+        174,
+        92,
+        64,
+        247,
+        118,
+        202,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Index", signature: [
+        243,
+        216,
+        1,
+        65,
+        90,
+        36,
+        0,
+        235,
+        102,
+        128,
+        56,
+        72,
+        101,
+        194,
+        47,
+        126,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Unbounded", signature: [
+        16,
+        246,
+        101,
+        129,
+        127,
+        35,
+        67,
+        173,
+        135,
+        78,
+        192,
+        216,
+        76,
+        87,
+        116,
+        214,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "prefix::Milli", signature: [
+        7,
+        175,
+        60,
+        138,
+        129,
+        156,
+        98,
+        240,
+        166,
+        65,
+        67,
+        34,
+        94,
+        47,
+        153,
+        11,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "prefix::Nano", signature: [
+        176,
+        241,
+        175,
+        75,
+        220,
+        81,
+        43,
+        161,
+        112,
+        102,
+        218,
+        65,
+        249,
+        134,
+        231,
+        186,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "prefix::One", signature: [
+        222,
+        78,
+        125,
+        35,
+        12,
+        36,
+        248,
+        157,
+        61,
+        166,
+        103,
+        253,
+        227,
+        246,
+        39,
+        16,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Ampere", signature: [
+        83,
+        238,
+        130,
+        173,
+        197,
+        162,
+        103,
+        225,
+        84,
+        87,
+        148,
+        14,
+        233,
+        227,
+        100,
+        61,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Bit", signature: [
+        34,
+        23,
+        216,
+        35,
+        147,
+        158,
+        111,
+        52,
+        40,
+        38,
+        13,
+        240,
+        197,
+        253,
+        114,
+        252,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Byte", signature: [
+        80,
+        149,
+        124,
+        219,
+        251,
+        95,
+        168,
+        196,
+        77,
+        128,
+        211,
+        216,
+        53,
+        191,
+        180,
+        57,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Channel", signature: [
+        19,
+        127,
+        106,
+        118,
+        145,
+        150,
+        9,
+        77,
+        23,
+        19,
+        161,
+        112,
+        150,
+        237,
+        192,
+        229,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Entry", signature: [
+        239,
+        185,
+        176,
+        54,
+        194,
+        214,
+        173,
+        133,
+        68,
+        134,
+        155,
+        76,
+        187,
+        4,
+        39,
+        75,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Hertz", signature: [
+        188,
+        206,
+        245,
+        80,
+        231,
+        22,
+        182,
+        185,
+        2,
+        84,
+        77,
+        40,
+        245,
+        208,
+        25,
+        92,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Sample", signature: [
+        62,
+        6,
+        222,
+        205,
+        149,
+        211,
+        213,
+        184,
+        255,
+        20,
+        166,
+        135,
+        65,
+        171,
+        86,
+        24,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Second", signature: [
+        73,
+        130,
+        106,
+        152,
+        92,
+        191,
+        141,
+        233,
+        13,
+        72,
+        200,
+        43,
+        18,
+        27,
+        2,
+        194,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Volt", signature: [
+        123,
+        132,
+        136,
+        196,
+        63,
+        162,
+        34,
+        73,
+        151,
+        119,
+        135,
+        129,
+        158,
+        153,
+        177,
+        232,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Watt", signature: [
+        61,
+        234,
+        103,
+        168,
+        235,
+        160,
+        19,
+        78,
+        193,
+        19,
+        69,
+        206,
+        64,
+        132,
+        13,
+        200,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One act on hardware, as a tape\'s Who track stores it.",
+    ], ident: "Act", generics: [], fields: Named([
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When the call started, from the session\'s zero.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When it was answered, from the session\'s zero; never before `start`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("actor"), default: None, since: None, ty: OutOfLine(type_idx: 0), docs: [
+            "Who called.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("approver"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 0)), docs: [
+            "Who approved, when a person did.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("via"), default: None, since: None, ty: OutOfLine(type_idx: 20), docs: [
+            "What allowed it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("role"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(32), ty: String)), docs: [
+            "The role of the device acted on.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("path"), default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [
+            "The command\'s path.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("args"), default: None, since: None, ty: MaxLen(max_len: Fixed(1024), ty: String), docs: [
+            "The JSON text of the arguments, cut at [ARGS_TEXT_MAX].",
+        ], slot: None, series_opaque: false),
+        (ident: Some("effects"), default: None, since: None, ty: OutOfLine(type_idx: 21), docs: [
+            "The command\'s effects.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("outcome"), default: None, since: None, ty: OutOfLine(type_idx: 22), docs: [
+            "How it ended.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What allowed an act.",
+    ], ident: "Authority", generics: [], variants: [
+        (docs: [
+            "The policy allowed it.",
+        ], ident: "Policy", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A grant allowed it.",
+        ], ident: "Grant", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: OutOfLine(type_idx: 23), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "A person approved it.",
+        ], ident: "Approval", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: OutOfLine(type_idx: 24), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+    ], path: Some([
+        "act",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The effects a command declares: the bits of wire_weaver\'s `ww_self::Effects` (read, edit, persist, destructive,",
+        "permanent, outbound, actuate, reset, from bit 0 up).",
+    ], ident: "Effects", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(UNib32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How an act ended.",
+    ], ident: "Outcome", generics: [], variants: [
+        (docs: [
+            "It succeeded.",
+        ], ident: "Ok", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It failed with this error.",
+        ], ident: "Failed", fields: Named([
+            (ident: Some("error"), default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [
+                "The error\'s text.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "The gate refused it.",
+        ], ident: "Denied", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The caller cancelled it.",
+        ], ident: "Cancelled", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "It ran out of time.",
+        ], ident: "TimedOut", fields: Unit, discriminant: 4, since: None),
+    ], path: Some([
+        "act",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A grant, by the number the session gave it.",
+    ], ident: "GrantNumber", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "An approval, by the number the session gave it.",
+    ], ident: "ApprovalNumber", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A project\'s colour, as it stores it.",
+    ], ident: "ProjectColour", generics: [], fields: Named([
+        (ident: Some("index"), default: None, since: None, ty: Instance(type_idx: 4, args: [
+            Type(OutOfLine(type_idx: 13)),
+            Type(NumericAny(Base(U8))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "Its entry of the host\'s palette.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "colour",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The recipe of one derived track, as the project stores it.",
+    ], ident: "Derived", generics: [], fields: Named([
+        (ident: Some("producer"), default: None, since: None, ty: MaxLen(max_len: Fixed(64), ty: String), docs: [
+            "The eventfull producer that computes it, as its run\'s record names it: \"eventfull_spectrogram\".",
+        ], slot: None, series_opaque: false),
+        (ident: Some("settings"), default: None, since: None, ty: MaxLen(max_len: Fixed(1024), ty: Vec(NumericAny(Base(U8)))), docs: [
+            "The producer\'s settings in shrink_wrap bytes, as its run\'s record holds them.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("input_run"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+            "The run of the track it reads.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("input_track"), default: None, since: None, ty: OutOfLine(type_idx: 2), docs: [
+            "The track it reads.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("run"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+            "The run it was written to.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("data"), default: None, since: None, ty: OutOfLine(type_idx: 27), docs: [
+            "How much of it the project holds.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "derived",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How much of a derived track\'s data the project holds.",
+    ], ident: "DerivedData", generics: [], variants: [
+        (docs: [
+            "All of it: its run was whole when saved.",
+        ], ident: "Whole", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "What was computed before the save: its job still ran. Opened again, it is computed anew.",
+        ], ident: "Part", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "None: its kind\'s save setting left it out. Opened again, it is computed anew.",
+        ], ident: "NotSaved", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "derived",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The sign before a number\'s decimals.",
+    ], ident: "ExportDecimal", generics: [], variants: [
+        (docs: [
+            "1.5",
+        ], ident: "Point", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "1,5",
+        ], ident: "Comma", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "export",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Decimals of a number that is not whole.",
+    ], ident: "ExportDigits", generics: [], variants: [
+        (docs: [
+            "As many as the value has: it reads back the same.",
+        ], ident: "All", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "So many, rounded.",
+        ], ident: "Fixed", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: NumericAny(Base(U8)), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+    ], path: Some([
+        "export",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a line of a text file ends.",
+    ], ident: "ExportLineEnd", generics: [], variants: [
+        (docs: [
+            "Line feed: Linux, macOS and most programs.",
+        ], ident: "Lf", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "Carriage return and line feed: Windows.",
+        ], ident: "CrLf", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "export",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What stands between two values of a text table.",
+    ], ident: "ExportSeparator", generics: [], variants: [
+        (docs: [
+            "A comma.",
+        ], ident: "Comma", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A semicolon, which spreadsheets of countries with a decimal comma read.",
+        ], ident: "Semicolon", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A tab.",
+        ], ident: "Tab", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "export",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "How a project\'s data is exported; `None`: as the program\'s settings say.",
+    ], ident: "ExportSettings", generics: [], fields: Named([
+        (ident: Some("separator"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 31)), docs: [
+            "What stands between two values.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("decimal"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 28)), docs: [
+            "The sign before a number\'s decimals.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("line_end"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 30)), docs: [
+            "How a line ends.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("units"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 33)), docs: [
+            "Where a column\'s unit is written.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("time"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 34)), docs: [
+            "How a time is written.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("digits"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 29)), docs: [
+            "Decimals of a number.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("provenance"), default: None, since: None, ty: Option(some_ty: Bool), docs: [
+            "Whether the file says where its data comes from: project, track, parameters, version of the app.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "export",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Where a column\'s unit is written.",
+    ], ident: "ExportUnits", generics: [], variants: [
+        (docs: [
+            "With the name, in brackets: \"Frequency (Hz)\".",
+        ], ident: "Header", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "In a row of its own under the names.",
+        ], ident: "Row", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "Nowhere.",
+        ], ident: "None", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "export",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a time is written.",
+    ], ident: "ExportTime", generics: [], variants: [
+        (docs: [
+            "Seconds from the start of what is exported.",
+        ], ident: "Relative", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "Date and time in UTC.",
+        ], ident: "Absolute", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "Ticks of the clock, as recorded.",
+        ], ident: "Ticks", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "export",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One I2C transaction, as a bus\'s I2C track stores it.",
+    ], ident: "I2cCall", generics: [], fields: Named([
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When the call started, from the session\'s zero.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When it was answered, from the session\'s zero; never before `start`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("addr"), default: None, since: None, ty: OutOfLine(type_idx: 36), docs: [
+            "The chip addressed.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("parts"), default: None, since: None, ty: MaxLen(max_len: Fixed(16), ty: Vec(OutOfLine(type_idx: 37))), docs: [
+            "The parts in bus order, a repeated start between two.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("outcome"), default: None, since: None, ty: OutOfLine(type_idx: 38), docs: [
+            "How it ended.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "i2c",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    SkippedFullVersion(crate_idx: 3, type_name: "I2cAddress", signature: [
+        171,
+        0,
+        45,
+        77,
+        7,
+        19,
+        26,
+        12,
+        108,
+        24,
+        162,
+        255,
+        237,
+        229,
+        226,
+        243,
+    ]),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "One part of a transaction: what went one way between two starts.",
+    ], ident: "I2cPart", generics: [], variants: [
+        (docs: [
+            "Bytes written to the chip.",
+        ], ident: "Write", fields: Named([
+            (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(NumericAny(Base(U8)))), docs: [
+                "The bytes, as sent.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "Bytes read from the chip.",
+        ], ident: "Read", fields: Named([
+            (ident: Some("len"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 11)),
+                Type(OutOfLine(type_idx: 8)),
+                Type(NumericAny(Base(U16))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "How many were asked for.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(NumericAny(Base(U8)))), docs: [
+                "What came back; none when the transaction failed.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+    ], path: Some([
+        "i2c",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a transaction ended.",
+    ], ident: "I2cOutcome", generics: [], variants: [
+        (docs: [
+            "Every byte was acknowledged.",
+        ], ident: "Done", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The chip did not acknowledge.",
+        ], ident: "Nack", fields: Named([
+            (ident: Some("part"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "The part it happened in, from 0.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("byte"), default: None, since: None, ty: Option(some_ty: NumericAny(Base(U16))), docs: [
+                "The byte on the bus within that part, as `ww_i2c` counts it: 0 the address, n the n-th data byte; none",
+                "when the device can\'t tell.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "The bus or the device failed it, with this error.",
+        ], ident: "Failed", fields: Named([
+            (ident: Some("error"), default: None, since: None, ty: MaxLen(max_len: Fixed(128), ty: String), docs: [
+                "The error\'s text.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+    ], path: Some([
+        "i2c",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A project\'s layout, as it stores it.",
+    ], ident: "ProjectLayout", generics: [], fields: Named([
+        (ident: Some("file"), default: None, since: None, ty: MaxLen(max_len: Fixed(1048576), ty: Vec(NumericAny(Base(U8)))), docs: [
+            "The layout file\'s bytes.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "layout",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: ByteAlignedU8, crate_idx: 0, docs: [
+        "What the first supply of a list says about its port.",
+    ], ident: "PdAbility", generics: [], variants: [
+        (docs: [
+            "It can give and take power.",
+        ], ident: "DualRolePower", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The sink must follow the rules of USB suspend.",
+        ], ident: "UsbSuspend", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "It has power from outside, enough for all it does.",
+        ], ident: "Unconstrained", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "It has USB data.",
+        ], ident: "UsbData", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "It can be USB host and device.",
+        ], ident: "DualRoleData", fields: Unit, discriminant: 4, since: None),
+        (docs: [
+            "It takes long messages in one piece.",
+        ], ident: "LongMessages", fields: Unit, discriminant: 5, since: None),
+        (docs: [
+            "It has the extended power range (EPR), above 20 V.",
+        ], ident: "ExtendedRange", fields: Unit, discriminant: 6, since: None),
+        (docs: [
+            "The sink needs more than 5 V to work fully.",
+        ], ident: "NeedsMore", fields: Unit, discriminant: 7, since: None),
+        (docs: [
+            "It takes over the supply in a fast swap, at the USB default current.",
+        ], ident: "FastSwapDefault", fields: Unit, discriminant: 8, since: None),
+        (docs: [
+            "It takes over the supply in a fast swap, at 1.5 A.",
+        ], ident: "FastSwap1500", fields: Unit, discriminant: 9, since: None),
+        (docs: [
+            "It takes over the supply in a fast swap, at 3 A.",
+        ], ident: "FastSwap3000", fields: Unit, discriminant: 10, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How much a request asks for.",
+    ], ident: "PdAsked", generics: [], variants: [
+        (docs: [
+            "A current, of a supply with one voltage or a range.",
+        ], ident: "Current", fields: Named([
+            (ident: Some("now"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "What the sink runs with.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("limit"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most it could use; with [CanGiveBack](PdWish::CanGiveBack) the least it can go down to.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "A power, of a battery.",
+        ], ident: "Power", fields: Named([
+            (ident: Some("now"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 18)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "What the sink runs with.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("limit"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 18)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most it could use; with [CanGiveBack](PdWish::CanGiveBack) the least it can go down to.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "A voltage and a current, of an adjustable supply.",
+        ], ident: "Adjusted", fields: Named([
+            (ident: Some("voltage"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The voltage to set.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("current"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most current it takes.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+        (docs: [
+            "What the numbers mean depends on the offer, which is not known.",
+        ], ident: "Unread", fields: Named([
+            (ident: Some("object"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
+                "The object, as on the wire.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 3, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What a message says.",
+    ], ident: "PdBody", generics: [], variants: [
+        (docs: [
+            "Its kind says it all.",
+        ], ident: "Nothing", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The supplies a source offers.",
+        ], ident: "Offer", fields: Named([
+            (ident: Some("supplies"), default: None, since: None, ty: MaxLen(max_len: Fixed(11), ty: Vec(OutOfLine(type_idx: 43))), docs: [
+                "The supplies in their order; a request names one by its place, from 1.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("abilities"), default: None, since: None, ty: MaxLen(max_len: Fixed(12), ty: Vec(OutOfLine(type_idx: 40))), docs: [
+                "What else the source can do.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "The supplies a sink can work with.",
+        ], ident: "Need", fields: Named([
+            (ident: Some("supplies"), default: None, since: None, ty: MaxLen(max_len: Fixed(11), ty: Vec(OutOfLine(type_idx: 43))), docs: [
+                "The supplies in their order.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("abilities"), default: None, since: None, ty: MaxLen(max_len: Fixed(12), ty: Vec(OutOfLine(type_idx: 40))), docs: [
+                "What else the sink can do.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+        (docs: [
+            "The offer a sink takes.",
+        ], ident: "Take", fields: Named([
+            (ident: Some("place"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "The place of the offer in the source\'s list, from 1.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("offer"), default: None, since: None, ty: OutOfLine(type_idx: 44), docs: [
+                "The offer at that place.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("asked"), default: None, since: None, ty: OutOfLine(type_idx: 41), docs: [
+                "How much of it.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("wishes"), default: None, since: None, ty: MaxLen(max_len: Fixed(8), ty: Vec(OutOfLine(type_idx: 45))), docs: [
+                "What else the request says.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 3, since: None),
+        (docs: [
+            "A message of a vendor or a mode.",
+        ], ident: "Vendor", fields: Named([
+            (ident: Some("vendor"), default: None, since: None, ty: OutOfLine(type_idx: 46), docs: [
+                "Its first object.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("objects"), default: None, since: None, ty: MaxLen(max_len: Fixed(7), ty: Vec(NumericAny(Base(U32)))), docs: [
+                "The objects after it, as on the wire.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 4, since: None),
+        (docs: [
+            "Objects this version does not take apart.",
+        ], ident: "Objects", fields: Named([
+            (ident: Some("objects"), default: None, since: None, ty: MaxLen(max_len: Fixed(7), ty: Vec(NumericAny(Base(U32)))), docs: [
+                "The objects, as on the wire.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 5, since: None),
+        (docs: [
+            "The data of an extended message, all parts together.",
+        ], ident: "Data", fields: Named([
+            (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(260), ty: Vec(NumericAny(Base(U8)))), docs: [
+                "The data.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 6, since: None),
+        (docs: [
+            "A part of an extended message; the item of the last part holds the whole message.",
+        ], ident: "Part", fields: Named([
+            (ident: Some("part"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "Which part, from 0.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("size"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 11)),
+                Type(OutOfLine(type_idx: 8)),
+                Type(NumericAny(Base(U16))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "How long the whole message is.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 7, since: None),
+        (docs: [
+            "Asks for the next part of an extended message.",
+        ], ident: "PartAsked", fields: Named([
+            (ident: Some("part"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "Which part, from 0.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 8, since: None),
+        (docs: [
+            "The frame could not be read.",
+        ], ident: "Unreadable", fields: Named([
+            (ident: Some("trouble"), default: None, since: None, ty: OutOfLine(type_idx: 47), docs: [
+                "Why.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 9, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "One supply of a list.",
+    ], ident: "PdSupply", generics: [], variants: [
+        (docs: [
+            "One voltage.",
+        ], ident: "Fixed", fields: Named([
+            (ident: Some("voltage"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("current"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most current; of a sink, what it runs with.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "A battery.",
+        ], ident: "Battery", fields: Named([
+            (ident: Some("lowest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The lowest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("highest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The highest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("power"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 18)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most power; of a sink, what it runs with.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "A voltage anywhere in a range, not adjustable.",
+        ], ident: "Variable", fields: Named([
+            (ident: Some("lowest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The lowest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("highest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The highest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("current"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most current; of a sink, what it runs with.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+        (docs: [
+            "A programmable supply (PPS): the sink sets voltage and current limit in small steps.",
+        ], ident: "Programmable", fields: Named([
+            (ident: Some("lowest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The lowest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("highest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The highest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("current"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most current.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("limited"), default: None, since: None, ty: Bool, docs: [
+                "The source may give less than this current at high voltage.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 3, since: None),
+        (docs: [
+            "An adjustable supply of the extended power range (EPR AVS).",
+        ], ident: "AdjustableEpr", fields: Named([
+            (ident: Some("lowest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The lowest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("highest"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 17)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The highest voltage.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("power"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 18)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most power.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 4, since: None),
+        (docs: [
+            "An adjustable supply of the standard power range (SPR AVS), from 9 V.",
+        ], ident: "AdjustableSpr", fields: Named([
+            (ident: Some("low"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most current up to 15 V.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("high"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 9)),
+                Type(OutOfLine(type_idx: 6)),
+                Type(NumericAny(Base(U32))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "The most current up to 20 V; none when it ends at 15 V.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 5, since: None),
+        (docs: [
+            "A place left empty.",
+        ], ident: "Empty", fields: Unit, discriminant: 6, since: None),
+        (docs: [
+            "A kind of supply the specification keeps for later.",
+        ], ident: "Reserved", fields: Named([
+            (ident: Some("object"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
+                "The object, as on the wire.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 7, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The offer a request names.",
+    ], ident: "PdTaken", generics: [], variants: [
+        (docs: [
+            "This one.",
+        ], ident: "Offer", fields: Named([
+            (ident: Some("supply"), default: None, since: None, ty: OutOfLine(type_idx: 43), docs: [
+                "The supply.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "The source\'s list was not heard, so the request cannot be read in full.",
+        ], ident: "NotHeard", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "The source\'s list has no offer at this place.",
+        ], ident: "NoSuchOffer", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: ByteAlignedU8, crate_idx: 0, docs: [
+        "What a request says beside its numbers.",
+    ], ident: "PdWish", generics: [], variants: [
+        (docs: [
+            "It goes down to its least on `GotoMin`.",
+        ], ident: "CanGiveBack", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "No offer gives all it needs.",
+        ], ident: "Mismatch", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "It has USB data.",
+        ], ident: "UsbData", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "It asks to keep the power in USB suspend.",
+        ], ident: "NoUsbSuspend", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "It takes long messages in one piece.",
+        ], ident: "LongMessages", fields: Unit, discriminant: 4, since: None),
+        (docs: [
+            "It has the extended power range (EPR), above 20 V.",
+        ], ident: "ExtendedRange", fields: Unit, discriminant: 5, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The first object of a vendor\'s message.",
+    ], ident: "PdVendor", generics: [], variants: [
+        (docs: [
+            "The commands the specification defines, and those of modes.",
+        ], ident: "Structured", fields: Named([
+            (ident: Some("svid"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+                "Who defines the command: a USB vendor or standard ID, 0xFF00 for the specification itself.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("command"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "The command\'s code.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("step"), default: None, since: None, ty: OutOfLine(type_idx: 48), docs: [
+                "Whether it asks or answers.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("place"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "The place of the mode it is about, from 1; 0 for none.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "A format of the vendor\'s own.",
+        ], ident: "Unstructured", fields: Named([
+            (ident: Some("svid"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+                "The vendor\'s USB ID.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("word"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
+                "The 15 bits the vendor uses as it likes.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Why a frame could not be read.",
+    ], ident: "PdTrouble", generics: [], variants: [
+        (docs: [
+            "It arrived broken: a wrong checksum, or too fast for the receiver.",
+        ], ident: "Broken", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It is too short for a header.",
+        ], ident: "TooShort", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "Its length is not what its header says.",
+        ], ident: "WrongLength", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "Its header names a revision that does not exist.",
+        ], ident: "ReservedRevision", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "Its header names a type that does not exist.",
+        ], ident: "ReservedType", fields: Unit, discriminant: 4, since: None),
+        (docs: [
+            "It says it is longer than a message can be.",
+        ], ident: "TooLong", fields: Unit, discriminant: 5, since: None),
+        (docs: [
+            "An earlier part of the message was not heard.",
+        ], ident: "PartMissing", fields: Unit, discriminant: 6, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Whether a vendor\'s command asks or answers.",
+    ], ident: "PdStep", generics: [], variants: [
+        (docs: [
+            "It asks.",
+        ], ident: "Ask", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It answers yes: ACK.",
+        ], ident: "Ack", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "It answers no: NAK.",
+        ], ident: "Nak", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "It has no time now: BUSY.",
+        ], ident: "Busy", fields: Unit, discriminant: 3, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The side of the USB data connection a port is on.",
+    ], ident: "PdDataRole", generics: [], variants: [
+        (docs: [
+            "The USB device: UFP.",
+        ], ident: "Device", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The USB host: DFP.",
+        ], ident: "Host", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Which way a message went, seen from the device that logged it.",
+    ], ident: "PdDirection", generics: [], variants: [
+        (docs: [
+            "The device heard it.",
+        ], ident: "Received", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The device sent it.",
+        ], ident: "Sent", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The header of a message.",
+    ], ident: "PdHeader", generics: [], fields: Named([
+        (ident: Some("revision"), default: None, since: None, ty: OutOfLine(type_idx: 52), docs: [
+            "The revision of the specification its sender speaks.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("number"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+            "The message\'s number, 0 to 7: its receipt carries the same.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("sender"), default: None, since: None, ty: OutOfLine(type_idx: 53), docs: [
+            "Who sent it.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "pd",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "A revision of the specification.",
+    ], ident: "PdRevision", generics: [], variants: [
+        (docs: [
+            "Revision 1.0.",
+        ], ident: "R1", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "Revision 2.0.",
+        ], ident: "R2", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "Revision 3.0 or later.",
+        ], ident: "R3", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The code the specification keeps for later.",
+        ], ident: "Reserved", fields: Unit, discriminant: 3, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Who sent a message.",
+    ], ident: "PdSender", generics: [], variants: [
+        (docs: [
+            "A port, to the port at the other end.",
+        ], ident: "Port", fields: Named([
+            (ident: Some("power"), default: None, since: None, ty: OutOfLine(type_idx: 54), docs: [
+                "Whether it gives or takes the power.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("data"), default: None, since: None, ty: OutOfLine(type_idx: 49), docs: [
+                "Whether it is the USB host.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "A port, to a plug of the cable.",
+        ], ident: "PortToCable", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A plug of the cable.",
+        ], ident: "CablePlug", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Whether a port gives or takes the power.",
+    ], ident: "PdPowerRole", generics: [], variants: [
+        (docs: [
+            "It takes the power.",
+        ], ident: "Sink", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It gives the power.",
+        ], ident: "Source", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: ByteAlignedU8, crate_idx: 0, docs: [
+        "What a message is, by the name the specification gives it.",
+    ], ident: "PdKind", generics: [], variants: [
+        (docs: [
+            "A frame that says no type: broken on the way or too short.",
+        ], ident: "Unread", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A type the specification keeps for later.",
+        ], ident: "Reserved", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A hard reset: both ends start over and VBUS goes off.",
+        ], ident: "HardReset", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "A cable reset: the plugs of the cable start over.",
+        ], ident: "CableReset", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "The receipt of a message; an item of its own only when the message it answers was not heard.",
+        ], ident: "GoodCrc", fields: Unit, discriminant: 4, since: None),
+        (docs: [
+            "The source asks for less power.",
+        ], ident: "GotoMin", fields: Unit, discriminant: 5, since: None),
+        (docs: [
+            "Yes to a request.",
+        ], ident: "Accept", fields: Unit, discriminant: 6, since: None),
+        (docs: [
+            "No to a request.",
+        ], ident: "Reject", fields: Unit, discriminant: 7, since: None),
+        (docs: [
+            "The source is still there; of the first revisions.",
+        ], ident: "Ping", fields: Unit, discriminant: 8, since: None),
+        (docs: [
+            "The power is as agreed.",
+        ], ident: "PsRdy", fields: Unit, discriminant: 9, since: None),
+        (docs: [
+            "Asks what the source offers.",
+        ], ident: "GetSourceCap", fields: Unit, discriminant: 10, since: None),
+        (docs: [
+            "Asks what the sink needs.",
+        ], ident: "GetSinkCap", fields: Unit, discriminant: 11, since: None),
+        (docs: [
+            "Asks to swap who is the USB host.",
+        ], ident: "DrSwap", fields: Unit, discriminant: 12, since: None),
+        (docs: [
+            "Asks to swap who gives the power.",
+        ], ident: "PrSwap", fields: Unit, discriminant: 13, since: None),
+        (docs: [
+            "Asks to swap who feeds the cable.",
+        ], ident: "VconnSwap", fields: Unit, discriminant: 14, since: None),
+        (docs: [
+            "Not now; ask again later.",
+        ], ident: "Wait", fields: Unit, discriminant: 15, since: None),
+        (docs: [
+            "Both ends start the talk over, the power stays.",
+        ], ident: "SoftReset", fields: Unit, discriminant: 16, since: None),
+        (docs: [
+            "Asks to reset the USB data connection.",
+        ], ident: "DataReset", fields: Unit, discriminant: 17, since: None),
+        (docs: [
+            "The reset of the data connection is done.",
+        ], ident: "DataResetComplete", fields: Unit, discriminant: 18, since: None),
+        (docs: [
+            "The other side does not know the message.",
+        ], ident: "NotSupported", fields: Unit, discriminant: 19, since: None),
+        (docs: [
+            "Asks for the source\'s details.",
+        ], ident: "GetSourceCapExtended", fields: Unit, discriminant: 20, since: None),
+        (docs: [
+            "Asks for the status.",
+        ], ident: "GetStatus", fields: Unit, discriminant: 21, since: None),
+        (docs: [
+            "The fast swap of who gives the power.",
+        ], ident: "FrSwap", fields: Unit, discriminant: 22, since: None),
+        (docs: [
+            "Asks for the state of a programmable supply.",
+        ], ident: "GetPpsStatus", fields: Unit, discriminant: 23, since: None),
+        (docs: [
+            "Asks for the country codes.",
+        ], ident: "GetCountryCodes", fields: Unit, discriminant: 24, since: None),
+        (docs: [
+            "Asks for the sink\'s details.",
+        ], ident: "GetSinkCapExtended", fields: Unit, discriminant: 25, since: None),
+        (docs: [
+            "Asks how much power the source really has.",
+        ], ident: "GetSourceInfo", fields: Unit, discriminant: 26, since: None),
+        (docs: [
+            "Asks which revision the other side speaks.",
+        ], ident: "GetRevision", fields: Unit, discriminant: 27, since: None),
+        (docs: [
+            "What the source offers.",
+        ], ident: "SourceCapabilities", fields: Unit, discriminant: 28, since: None),
+        (docs: [
+            "The sink takes one of the offers.",
+        ], ident: "Request", fields: Unit, discriminant: 29, since: None),
+        (docs: [
+            "A test of the wire.",
+        ], ident: "Bist", fields: Unit, discriminant: 30, since: None),
+        (docs: [
+            "What the sink needs.",
+        ], ident: "SinkCapabilities", fields: Unit, discriminant: 31, since: None),
+        (docs: [
+            "The state of a battery.",
+        ], ident: "BatteryStatus", fields: Unit, discriminant: 32, since: None),
+        (docs: [
+            "Something changed at the other side.",
+        ], ident: "Alert", fields: Unit, discriminant: 33, since: None),
+        (docs: [
+            "Asks for what a country requires.",
+        ], ident: "GetCountryInfo", fields: Unit, discriminant: 34, since: None),
+        (docs: [
+            "The host enters a USB mode.",
+        ], ident: "EnterUsb", fields: Unit, discriminant: 35, since: None),
+        (docs: [
+            "The sink takes an offer of the extended power range.",
+        ], ident: "EprRequest", fields: Unit, discriminant: 36, since: None),
+        (docs: [
+            "Enters or leaves the extended power range.",
+        ], ident: "EprMode", fields: Unit, discriminant: 37, since: None),
+        (docs: [
+            "How much power the source really has.",
+        ], ident: "SourceInfo", fields: Unit, discriminant: 38, since: None),
+        (docs: [
+            "Which revision the sender speaks.",
+        ], ident: "Revision", fields: Unit, discriminant: 39, since: None),
+        (docs: [
+            "A message a vendor or a mode defines, and the cable\'s identity.",
+        ], ident: "VendorDefined", fields: Unit, discriminant: 40, since: None),
+        (docs: [
+            "The source\'s details.",
+        ], ident: "SourceCapabilitiesExtended", fields: Unit, discriminant: 41, since: None),
+        (docs: [
+            "The status.",
+        ], ident: "Status", fields: Unit, discriminant: 42, since: None),
+        (docs: [
+            "Asks for a battery\'s details.",
+        ], ident: "GetBatteryCap", fields: Unit, discriminant: 43, since: None),
+        (docs: [
+            "Asks for a battery\'s state.",
+        ], ident: "GetBatteryStatus", fields: Unit, discriminant: 44, since: None),
+        (docs: [
+            "A battery\'s details.",
+        ], ident: "BatteryCapabilities", fields: Unit, discriminant: 45, since: None),
+        (docs: [
+            "Asks who made it.",
+        ], ident: "GetManufacturerInfo", fields: Unit, discriminant: 46, since: None),
+        (docs: [
+            "Who made it.",
+        ], ident: "ManufacturerInfo", fields: Unit, discriminant: 47, since: None),
+        (docs: [
+            "A question of the authentication.",
+        ], ident: "SecurityRequest", fields: Unit, discriminant: 48, since: None),
+        (docs: [
+            "An answer of the authentication.",
+        ], ident: "SecurityResponse", fields: Unit, discriminant: 49, since: None),
+        (docs: [
+            "A step of a firmware update, asked.",
+        ], ident: "FirmwareUpdateRequest", fields: Unit, discriminant: 50, since: None),
+        (docs: [
+            "A step of a firmware update, answered.",
+        ], ident: "FirmwareUpdateResponse", fields: Unit, discriminant: 51, since: None),
+        (docs: [
+            "The state of a programmable supply.",
+        ], ident: "PpsStatus", fields: Unit, discriminant: 52, since: None),
+        (docs: [
+            "What a country requires.",
+        ], ident: "CountryInfo", fields: Unit, discriminant: 53, since: None),
+        (docs: [
+            "The countries it is made for.",
+        ], ident: "CountryCodes", fields: Unit, discriminant: 54, since: None),
+        (docs: [
+            "The sink\'s details.",
+        ], ident: "SinkCapabilitiesExtended", fields: Unit, discriminant: 55, since: None),
+        (docs: [
+            "A control message of the extended power range.",
+        ], ident: "ExtendedControl", fields: Unit, discriminant: 56, since: None),
+        (docs: [
+            "What the source offers, with the extended power range.",
+        ], ident: "EprSourceCapabilities", fields: Unit, discriminant: 57, since: None),
+        (docs: [
+            "What the sink needs, with the extended power range.",
+        ], ident: "EprSinkCapabilities", fields: Unit, discriminant: 58, since: None),
+        (docs: [
+            "A long message a vendor defines.",
+        ], ident: "VendorDefinedExtended", fields: Unit, discriminant: 59, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One message of USB Power Delivery, or a reset, as a port\'s PD track stores it.",
+    ], ident: "PdMessage", generics: [], fields: Named([
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When its first frame was logged, from the session\'s zero.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When it ended, from the session\'s zero; never before `start`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("port"), default: None, since: None, ty: OutOfLine(type_idx: 57), docs: [
+            "The connector of the device it was on.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("direction"), default: None, since: None, ty: OutOfLine(type_idx: 50), docs: [
+            "Which way it went.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("packet"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 58)), docs: [
+            "Whom the packet was for; none for a reset and for a frame that arrived broken.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 55), docs: [
+            "What it is.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("header"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 51)), docs: [
+            "The header; none for a reset and for a frame too short for one.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("receipt"), default: None, since: None, ty: OutOfLine(type_idx: 59), docs: [
+            "Whether the other side confirmed it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("body"), default: None, since: None, ty: OutOfLine(type_idx: 42), docs: [
+            "What it says.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("bytes"), default: None, since: None, ty: MaxLen(max_len: Fixed(30), ty: Vec(NumericAny(Base(U8)))), docs: [
+            "The frame as on the wire: header, then objects; of a message in parts, the frame of this part.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "pd",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "A connector of the device.",
+    ], ident: "PdPort", generics: [], variants: [
+        (docs: [
+            "The plug, where the board under test is.",
+        ], ident: "Plug", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The connector to the PC.",
+        ], ident: "Host", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "One this version has no name for.",
+        ], ident: "Other", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Whom a packet is for: the start of packet, SOP, it begins with.",
+    ], ident: "PdPacket", generics: [], variants: [
+        (docs: [
+            "The port at the other end.",
+        ], ident: "Sop", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The near plug of the cable.",
+        ], ident: "SopPrime", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "The far plug of the cable.",
+        ], ident: "SopDoublePrime", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The near plug, for debugging.",
+        ], ident: "SopPrimeDebug", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "The far plug, for debugging.",
+        ], ident: "SopDoublePrimeDebug", fields: Unit, discriminant: 4, since: None),
+        (docs: [
+            "One this version has no name for.",
+        ], ident: "Other", fields: Unit, discriminant: 5, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Whether the other side confirmed a message with a `GoodCRC`.",
+    ], ident: "PdReceipt", generics: [], variants: [
+        (docs: [
+            "There is none to expect: a reset, a receipt itself, a broken frame.",
+        ], ident: "NotExpected", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It came.",
+        ], ident: "Came", fields: Named([
+            (ident: Some("after"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+                Type(OutOfLine(type_idx: 16)),
+                Type(OutOfLine(type_idx: 7)),
+                Type(NumericAny(Base(I64))),
+                Type(OutOfLine(type_idx: 5)),
+            ]), docs: [
+                "How long after the message was logged.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "None came: the sender repeats the message or gives up.",
+        ], ident: "Missing", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The log broke off before it could come.",
+        ], ident: "Unseen", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "The message itself never went out whole.",
+        ], ident: "NotSent", fields: Unit, discriminant: 4, since: None),
+    ], path: Some([
+        "pd",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One script, as the project stores it.",
+    ], ident: "ProjectScript", generics: [], fields: Named([
+        (ident: Some("id"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
+            "Its number in the project, which its analyses and decoders name.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("given"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
+            "The greatest number the project had given when this item was put: a new script gets a greater one than any",
+            "item says, so no other script takes the number of a removed one.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(64), ty: String), docs: [
+            "Its name.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("used_as"), default: None, since: None, ty: OutOfLine(type_idx: 61), docs: [
+            "What it is for.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("revision"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
+            "The revision of its text.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("text"), default: None, since: None, ty: MaxLen(max_len: Fixed(49152), ty: String), docs: [
+            "Its text.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "project_script",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What a stored script is for.",
+    ], ident: "ScriptPurpose", generics: [], variants: [
+        (docs: [
+            "A program that calls commands, run by hand.",
+        ], ident: "Program", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "An analysis: it reads a track and writes others.",
+        ], ident: "Analysis", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A decoder: it reads items and writes others.",
+        ], ident: "Decoder", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "project_script",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "Which way the bytes of an access went.",
+    ], ident: "Direction", generics: [], variants: [
+        (docs: [
+            "From the chip.",
+        ], ident: "Read", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "To the chip.",
+        ], ident: "Write", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "registers",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One access of a chip\'s registers, or a command sent to it.",
+    ], ident: "RegisterAccess", generics: [], fields: Named([
+        (ident: Some("direction"), default: None, since: None, ty: OutOfLine(type_idx: 62), docs: [
+            "Which way the bytes went.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("space"), default: None, since: None, ty: OutOfLine(type_idx: 64), docs: [
+            "What `address` counts.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("address"), default: None, since: None, ty: Option(some_ty: NumericAny(Base(U16))), docs: [
+            "The register\'s address or the command\'s number; none when the bus did not show it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(64), ty: String)), docs: [
+            "Its name in the chip\'s register map; none for what the map does not know.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(NumericAny(Base(U8)))), docs: [
+            "The bytes moved, in bus order, without the address; none for a command alone or an access that failed.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("text"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(256), ty: String)), docs: [
+            "What the bytes say, for a person: \"3.700 V\"; none when the map does not tell.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("problem"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(128), ty: String)), docs: [
+            "What was wrong with the access; none when nothing was.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "registers",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What the address of an access counts.",
+    ], ident: "Space", generics: [], variants: [
+        (docs: [
+            "The chip\'s registers.",
+        ], ident: "Register", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The chip\'s commands, reached through a few of its registers.",
+        ], ident: "Command", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "registers",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "The value of a [ScriptField].",
+    ], ident: "FieldValue", generics: [], variants: [
+        (docs: [
+            "Yes or no.",
+        ], ident: "Flag", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: Bool, docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "A whole number, with its unit; an empty one for a plain number.",
+        ], ident: "Integer", fields: Named([
+            (ident: Some("value"), default: None, since: None, ty: NumericAny(Base(I64)), docs: [
+                "The number.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("unit"), default: None, since: None, ty: MaxLen(max_len: Fixed(24), ty: String), docs: [
+                "Its unit: `B`.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "A number, with its unit; an empty one for a ratio.",
+        ], ident: "Number", fields: Named([
+            (ident: Some("value"), default: None, since: None, ty: NumericAny(Base(F64)), docs: [
+                "The number.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("unit"), default: None, since: None, ty: MaxLen(max_len: Fixed(24), ty: String), docs: [
+                "Its unit: `V`.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+        (docs: [
+            "A text.",
+        ], ident: "Text", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 3, since: None),
+    ], path: Some([
+        "script",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One named value of an item.",
+    ], ident: "ScriptField", generics: [], fields: Named([
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(48), ty: String), docs: [
+            "Its name: `latitude`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("value"), default: None, since: None, ty: OutOfLine(type_idx: 65), docs: [
+            "Its value.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "script",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One item a script wrote.",
+    ], ident: "ScriptItem", generics: [], fields: Named([
+        (ident: Some("title"), default: None, since: None, ty: MaxLen(max_len: Fixed(128), ty: String), docs: [
+            "What it is, in a word or a few: `GPGGA`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("verdict"), default: None, since: None, ty: OutOfLine(type_idx: 68), docs: [
+            "What a check of it said, a checksum for one.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("values"), default: None, since: None, ty: MaxLen(max_len: Fixed(32), ty: Vec(OutOfLine(type_idx: 66))), docs: [
+            "Its values, in the order the script named them.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("bytes"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(NumericAny(Base(U8)))), docs: [
+            "The bytes it was read from; none when the script gave none.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "script",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What a check of an item said.",
+    ], ident: "Verdict", generics: [], variants: [
+        (docs: [
+            "The script checked nothing.",
+        ], ident: "Unchecked", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It is as it should be.",
+        ], ident: "Ok", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "It is not: a wrong checksum, a value out of its range.",
+        ], ident: "Bad", fields: Unit, discriminant: 2, since: None),
+    ], path: Some([
+        "script",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a sound file stores a sample.",
+    ], ident: "SampleFormat", generics: [], variants: [
+        (docs: [
+            "A signed integer of 8 bits.",
+        ], ident: "Int8", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A signed integer of 16 bits.",
+        ], ident: "Int16", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A signed integer of 24 bits.",
+        ], ident: "Int24", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "A signed integer of 32 bits.",
+        ], ident: "Int32", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "A float of 32 bits.",
+        ], ident: "Float32", fields: Unit, discriminant: 4, since: None),
+        (docs: [
+            "A float of 64 bits.",
+        ], ident: "Float64", fields: Unit, discriminant: 5, since: None),
+    ], path: Some([
+        "sound",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "What a sound file said of itself.",
+    ], ident: "SoundSource", generics: [], fields: Named([
+        (ident: Some("rate"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 14)),
+            Type(OutOfLine(type_idx: 8)),
+            Type(NumericAny(Base(U32))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "Samples a second, each with every channel.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("channels"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 12)),
+            Type(OutOfLine(type_idx: 8)),
+            Type(NumericAny(Base(U16))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "Its channels.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("format"), default: None, since: None, ty: OutOfLine(type_idx: 69), docs: [
+            "How it stores a sample.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("bits"), default: None, since: None, ty: Option(some_ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 10)),
+            Type(OutOfLine(type_idx: 8)),
+            Type(NumericAny(Base(U8))),
+            Type(OutOfLine(type_idx: 5)),
+        ])), docs: [
+            "Bits a sample as the file says, which may be fewer than its format holds (20 in 24); none where it does not",
+            "say.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("samples"), default: None, since: None, ty: Option(some_ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 15)),
+            Type(OutOfLine(type_idx: 8)),
+            Type(NumericAny(Base(U64))),
+            Type(OutOfLine(type_idx: 5)),
+        ])), docs: [
+            "Its samples, each with every channel, as its header counts them; none where it does not say.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("container"), default: None, since: None, ty: MaxLen(max_len: Fixed(32), ty: String), docs: [
+            "Its container by symphonia\'s short name: `wave`, `flac`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("codec"), default: None, since: None, ty: MaxLen(max_len: Fixed(32), ty: String), docs: [
+            "Its codec by symphonia\'s short name: `pcm_s24le`, `flac`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("tags"), default: None, since: None, ty: MaxLen(max_len: Fixed(64), ty: Vec(OutOfLine(type_idx: 71))), docs: [
+            "Its tags, in the file\'s order.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "sound",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A tag of a sound file: a plain name where one fits (`title`, `date`, `originator`), else the file\'s own key.",
+    ], ident: "SoundTag", generics: [], fields: Named([
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(64), ty: String), docs: [
+            "Its name.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("value"), default: None, since: None, ty: MaxLen(max_len: Fixed(1024), ty: String), docs: [
+            "Its value.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "sound",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What says when a file was made, which dates the run that stands there (FILE-13).",
+    ], ident: "FileDate", generics: [], variants: [
+        (docs: [
+            "A Broadcast WAV\'s `bext` origination date and time.",
+        ], ident: "Bext", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A WAV\'s `LIST` `INFO` creation date (`ICRD`).",
+        ], ident: "ListInfo", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A FLAC file\'s `DATE` tag.",
+        ], ident: "FlacTag", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The time the file was last modified, which a copy or an edit changes.",
+        ], ident: "Modified", fields: Unit, discriminant: 3, since: None),
+    ], path: Some([
+        "tape",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The name of the file a run of a tape read (FILE-4).",
+    ], ident: "RunFile", generics: [], fields: Named([
+        (ident: Some("run"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+            "The run.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(255), ty: String), docs: [
+            "The file\'s name, without its folder.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("dated"), default: Some(Bool(false)), since: Some((line: 1, revision: 10)), ty: Option(some_ty: OutOfLine(type_idx: 72)), docs: [
+            "What dated the run where it stands: none for a run placed by hand, or written before `w1.10` (FILE-13).",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "tape",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One tape, as the project stores it.",
+    ], ident: "Tape", generics: [], fields: Named([
+        (ident: Some("run"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+            "Its first run; up to `w1.3` the run that holds all its tracks.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 75), docs: [
+            "How its first run began.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(64), ty: String), docs: [
+            "Its name.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When it began, from the zero of the session that wrote it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Option(some_ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ])), docs: [
+            "When its last run stopped, from the same zero; none while a run was written.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("id"), default: Some(Bool(false)), since: Some((line: 1, revision: 4)), ty: Option(some_ty: NumericAny(Base(U32))), docs: [
+            "Its number in the project, which no other tape of it takes; none up to `w1.3`, whose tapes the session",
+            "numbers in the order of their start.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("runs"), default: Some(Bool(false)), since: Some((line: 1, revision: 4)), ty: MaxLen(max_len: Fixed(256), ty: Vec(OutOfLine(type_idx: 76))), docs: [
+            "Its runs, oldest first; empty up to `w1.3`, whose tape is the one run [Tape::run].",
+        ], slot: None, series_opaque: false),
+        (ident: Some("gathers"), default: Some(Bool(false)), since: Some((line: 1, revision: 4)), ty: Bool, docs: [
+            "New runs of the session join it: the session\'s first tape, not one a heavy source or an extract made.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("files"), default: Some(Bool(false)), since: Some((line: 1, revision: 7)), ty: MaxLen(max_len: Fixed(256), ty: Vec(OutOfLine(type_idx: 73))), docs: [
+            "The names of the files its runs of [TapeKind::File] read, so several on one track are told apart (FILE-4);",
+            "empty up to `w1.6`.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "tape",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a run of a tape began.",
+    ], ident: "TapeKind", generics: [], variants: [
+        (docs: [
+            "A recording started it.",
+        ], ident: "Recording", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "An act on hardware while nothing recorded.",
+        ], ident: "Bench", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "A file opened into the session, such as a sound file.",
+        ], ident: "File", fields: Unit, discriminant: 2, since: Some((line: 1, revision: 2))),
+    ], path: Some([
+        "tape",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One run of a tape: a recording, the acts of a bench, a file opened.",
+    ], ident: "TapeRun", generics: [], fields: Named([
+        (ident: Some("run"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+            "The run.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 75), docs: [
+            "How it began.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ]), docs: [
+            "When it began, from the zero of the session that wrote it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Option(some_ty: Instance(type_idx: 3, args: [
+            Type(OutOfLine(type_idx: 16)),
+            Type(OutOfLine(type_idx: 7)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 5)),
+        ])), docs: [
+            "When it stopped, from the same zero; none while it was written.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "tape",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The layout of a project\'s timeline, as the project stores it.",
+    ], ident: "TimelineLayout", generics: [], fields: Named([
+        (ident: Some("layout"), default: None, since: None, ty: MaxLen(max_len: Fixed(65536), ty: Vec(NumericAny(Base(U8)))), docs: [
+            "An eventfull `Layout`, shrink_wrap bytes, which carry their own evolution.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "timeline",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+], traits: [], ext_crates: [
+    (crate_id: "sw_items", version: (major: 0, minor: 36, patch: 1, pre: None, build: None)),
+    (crate_id: "eventfull_core", version: (major: 0, minor: 132, patch: 0, pre: None, build: None)),
+    (crate_id: "exact_units", version: (major: 0, minor: 2, patch: 0, pre: None, build: None)),
+    (crate_id: "ww_i2c", version: (major: 0, minor: 3, patch: 0, pre: None, build: None)),
+], root_omitted: None, wire: Some((line: 1, revision: 16)), ext_wire: Some([
+    Some((line: 1, revision: 16)),
+    Some((line: 4, revision: 17)),
+    None,
+    Some((line: 3, revision: 0)),
+]), settings: None, moved_types: None, detail: None, short_name: None, bus: None)
