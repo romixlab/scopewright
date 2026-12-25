@@ -9,7 +9,6 @@ use sw_api_types::DataRefOwned;
 use ww_api::prelude::*;
 
 /// Most curves of a plot.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const CURVES_MAX: usize = 32;
 /// Most tables drawn under a plot's own.
 pub const OVERLAYS_MAX: usize = 32;

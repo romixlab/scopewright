@@ -102,6 +102,7 @@ pub trait DataApi {
     fn derive(new: NewDerived<'i>) -> Result<JobId, DataError>;
 
     /// How a text would read as a table, with the choices given or a guess, before `data.import` takes it in.
+    /// Choices without columns: the columns alone are guessed.
     #[effect(read)]
     fn preview_import(from: ImportFrom<'i>, choices: Option<CsvChoices<'i>>) -> Result<ImportPreview<'i>, DataError>;
 

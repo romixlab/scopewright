@@ -1,9 +1,22 @@
 ---
 id: DATA-10
 title: Limits, families and maps
-status: planned
+status: wip
 summary: A table is held to limits, compared with its family, and a grid shows as a map with cuts.
+code:
+  - crates/ui/sw_data_ui/src/map
+  - crates/ui/sw_data_ui/src/family
+  - crates/ui/sw_data_ui/src/limits.rs
+tests:
+  - crates/ui/sw_data_ui/tests/it/map.rs
+  - crates/ui/sw_data_ui/tests/it/family.rs
+  - crates/ui/sw_data_ui/tests/it/limits.rs
 related: [DATA-4, DATA-5]
 ---
 
 The models are DATA-4 to DATA-6 of eventfull.
+
+- Done: a grid as a map with a scale, zoom and cuts; tables of a family in one plot or as differences to a reference.
+- Done: limits as lines in the plot, marks on rows and a count.
+- Left: the limits of a project, which no table names yet.
+- Left: the page opens it, once the project's store answers the commands of the area `data`.

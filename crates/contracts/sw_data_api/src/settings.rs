@@ -9,7 +9,6 @@ const _: () = assert!(SETTING_KEY_MAX + "settings/".len() == DATA_PATH_MAX, "a k
 /// Longest value of a setting, in bytes of TOML.
 pub const SETTING_VALUE_MAX: usize = 8192;
 /// Most settings one page lists.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const SETTINGS_PAGE_MAX: usize = 100;
 /// Longest reason a setting is ignored, in bytes.
 pub const SETTING_WHY_MAX: usize = 256;

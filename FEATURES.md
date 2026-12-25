@@ -331,14 +331,14 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 🚧 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
 - 📋 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
-- 📋 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Text, tables and pictures open in the app; any other file shows its size and opens outside.
-- 📋 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
-- 📋 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
+- 🚧 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Pictures, text and Markdown open in the app; any other file shows its bytes.
+- 🚧 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
+- 🚧 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
 - 🚧 [DATA-6 Import of tables](features/data/DATA-6-import-tables.md): A CSV file becomes a table. How to read it is guessed with reasons, shown, corrected and then done.
 - 📋 [DATA-7 Selection to table](features/data/DATA-7-selection-to-table.md): What is selected on the timeline becomes a table that names its run and span.
 - 📋 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
-- 📋 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
-- 📋 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
+- 🚧 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
+- 🚧 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
 - 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
 - 📋 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo takes back work on data and can step over changes of settings, which it leaves as they are.
 

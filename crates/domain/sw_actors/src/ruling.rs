@@ -70,6 +70,10 @@ pub enum Rights {
     /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
     /// the policy allows it, and each time: no grant covers it.
     Asks,
+    /// A setting of the person says when it asks, and it does not ask now: where a rule of the built-in policy asks before
+    /// it for persisting alone, it runs. A rule a person wrote holds, and so does a refusal and a question for any other
+    /// effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
+    Settled,
     /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
     TakesAway,
 }
@@ -190,11 +194,21 @@ fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effec
     actor.kind == ActorKind::Person && (effects.is_read() || left_out())
 }
 
+/// `decided`, or leave where the built-in policy alone asks, for persisting alone, a call that a setting [Rights::Settled].
+fn settled(decided: policy::Decided, rights: Rights) -> policy::Decided {
+    let asks_to_persist = decided.decision == Decision::Ask && decided.asked == Effects::PERSIST;
+    if rights == Rights::Settled && asks_to_persist && decided.written == Effects::NONE {
+        policy::Decided::ALLOWED
+    } else {
+        decided
+    }
+}
+
 /// `decided`, or a question where the call of a `kind` with `effects` asks `each_time`.
 fn asked_first(decided: policy::Decided, each_time: bool, (kind, effects): (ActorKind, Effects)) -> policy::Decided {
     let asks = each_time && kind != ActorKind::Person && decided.decision == Decision::Allow;
     if asks {
-        policy::Decided { decision: Decision::Ask, asked: effects }
+        policy::Decided { decision: Decision::Ask, asked: effects, ..decided }
     } else {
         decided
     }
@@ -215,7 +229,7 @@ impl Actors {
             match call.rights {
                 Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
                 Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
-                Rights::Policy | Rights::Asks => {}
+                Rights::Policy | Rights::Asks | Rights::Settled => {}
             }
             let effects = policy::counted_for(actor.kind, call.effects);
             let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
@@ -224,7 +238,9 @@ impl Actors {
                 return refuse(Refusal::Stopped);
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
-            let decided = script.map_or_else(|| policy::decide(&state.rules, &actor, call.device, effects), |script| script.decided);
+            // A script keeps the questions of the policy: the setting is about agents themselves.
+            let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
+            let decided = script.map_or_else(by_itself, |script| script.decided);
             let decided = asked_first(decided, call.asks_each_time(), (actor.kind, effects));
             let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {

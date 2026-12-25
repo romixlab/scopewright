@@ -10,9 +10,27 @@ license.workspace = true
 publish = false
 
 [dependencies]
+egui = { workspace = true }
+# whether the unit of an error column goes with that of its column
+eventfull_dataset = { workspace = true }
 sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# which name an entry may have
+sw_data = { workspace = true }
+# the choices and the preview the window shows
+sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
+sw_panels = { workspace = true }
 sw_pcap = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_data = { workspace = true, features = ["test-support"] }
+sw_ui_testkit = { workspace = true }
 
 [lints]
 workspace = true

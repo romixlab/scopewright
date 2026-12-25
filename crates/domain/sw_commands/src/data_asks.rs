@@ -1,0 +1,408 @@
+//! The calls of `data` that ask the person first, as their setting says, and those the gate refuses (DATA-9).
+//!
+//! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
+
+use crate::gate::Args;
+use crate::process::Process;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::project;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
+use sw_api_types::{ActorKind, DataRoot};
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
+use wire_weaver::CallContext;
+
+/// The command that writes entries to disk.
+pub(crate) const TAKING_OUT: &str = "data.take_out";
+
+/// How a call is ruled as one on data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnData {
+    /// As any other: it is none on data, a person's, or one the setting says nothing of.
+    AsAny,
+    /// It asks the person first.
+    Asks(DataReason),
+    /// The setting asks nothing, and stands in for the built-in policy.
+    Settled,
+}
+
+impl OnData {
+    /// What decides the call, where `by_itself` would.
+    pub(crate) fn rights(self, by_itself: Rights) -> Rights {
+        match (self, by_itself) {
+            (Self::Asks(_), Rights::Policy) => Rights::Asks,
+            (Self::Settled, Rights::Policy) => Rights::Settled,
+            _ => by_itself,
+        }
+    }
+}
+
+/// The command of `data` that the call at `path` is ruled as; `None` for one that touches no data.
+///
+/// Two commands of other areas do what one of `data` does: `layouts.open_widget` shows an entry too, and
+/// `session.history.revert` takes back an entry of any actor. That one names no path, so under the rule it always asks: it
+/// may take back what the person put in.
+fn command_of(path: &str) -> Option<&str> {
+    match path {
+        "layouts.open_widget" => Some("open"),
+        "session.history.revert" => Some("go_back"),
+        _ => path.strip_prefix("data."),
+    }
+}
+
+/// How the call at `path` of the caller of `cx`, with the arguments `args`, is ruled as one on data.
+///
+/// # Errors
+///
+/// Why it is refused, whatever the policy says: the caller is on another PC and the call names a path of this one, or it
+/// takes data out to a file the caller may not write.
+pub(crate) fn ruled(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Result<OnData, String> {
+    let Some(command) = command_of(path) else {
+        return Ok(OnData::AsAny);
+    };
+    // An unknown caller is refused by the actors.
+    let kind = process.actors.me(connection(cx)).map_or(ActorKind::Person, |me| me.kind);
+    if kind == ActorKind::Person {
+        return Ok(OnData::AsAny);
+    }
+    let rules = *locked(&process.data_rules);
+    let is_far = process.actors.is_far(connection(cx));
+    let is_out = path == TAKING_OUT;
+    let read = if is_far || is_out || rules != DataRules::default() {
+        Read::of(command, args)
+    } else {
+        Read::default()
+    };
+    let call = DataCall { command, made_by: &read.made_by, from: read.from };
+    if let Some(why) = is_far.then(|| sw_actors::refused_far(call)).flatten() {
+        return Err(why.to_string());
+    }
+    if is_out {
+        let Some(out) = &read.out else {
+            // What it writes cannot be told: a person sees that and can only refuse.
+            return Ok(OnData::Asks(DataReason::TakesOut));
+        };
+        may_write(process, cx, out)?;
+    }
+    Ok(match sw_actors::asks(call, rules, kind) {
+        Some(reason) => OnData::Asks(reason),
+        None if sw_actors::is_settled(command) => OnData::Settled,
+        None => OnData::AsAny,
+    })
+}
+
+/// What a call says of itself.
+#[derive(Debug, Default)]
+struct Read {
+    made_by: Vec<ActorKind>,
+    from: DataFrom,
+    /// Where data is taken out to.
+    out: Option<Out>,
+}
+
+impl Read {
+    /// What `args` of the call `command` say; what cannot be read counts as a person's entry and a file on disk.
+    fn of(command: &str, args: &Args<'_>) -> Self {
+        if !NAMING.contains(&command) {
+            return Self::default();
+        }
+        let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
+        let args = args.as_ref();
+        let taken = args.and_then(|args| taken(command, args));
+        // TODO(DATA-9): give the maker of each entry there, a folder as all it holds, and nothing where none is; of the
+        // project, and for `keep_on_pc` of this PC. Until then each counts as a person's.
+        let makers = taken.map_or_else(|| vec![None], |paths| paths.iter().map(|_path| None).collect());
+        Self {
+            made_by: sw_actors::makers(makers),
+            from: args.map_or(DataFrom::Unknown, |args| if command == "open" { opened(args) } else { imported(args) }),
+            out: args.and_then(Out::of),
+        }
+    }
+}
+
+/// The commands whose arguments decide how they are ruled.
+const NAMING: [&str; 14] = [
+    "create",
+    "put_file",
+    "set",
+    "remove",
+    "derive",
+    "preview_import",
+    "import",
+    "open",
+    "go_back",
+    "take_out",
+    "keep_on_pc",
+    "take_from_pc",
+    "bring_in_old",
+    "set_setting",
+];
+
+/// Where an import with `args` reads. `data.import` holds that in `new`, `data.preview_import` beside its choices.
+fn imported(args: &Value) -> DataFrom {
+    args.get("new").unwrap_or(args).get("from").map_or(DataFrom::Unknown, from)
+}
+
+/// Where an import reads: the variant of `ImportFrom`.
+fn from(source: &Value) -> DataFrom {
+    let variants = [("Disk", DataFrom::Disk), ("Kept", DataFrom::Kept), ("Text", DataFrom::Text)];
+    let found = variants.into_iter().find(|(name, _)| source.get(name).is_some());
+    found.map_or(DataFrom::Unknown, |(_, from)| from)
+}
+
+/// Whether what `data.open` or `layouts.open_widget` with `args` opens is a file. The first names it as `at`, the second as
+/// its `source`, which may be none, or no data.
+fn opened(args: &Value) -> DataFrom {
+    let entry = match args.get("source").map(|source| source.get("Data")) {
+        Some(None) => return DataFrom::NoFile,
+        Some(entry) => entry,
+        None => args.get("at"),
+    };
+    let path = entry.and_then(|entry| entry.get("path")?.as_str());
+    match path.and_then(DataRoot::split) {
+        Some((DataRoot::Files, _)) => DataFrom::Kept,
+        Some(_) => DataFrom::NoFile,
+        None => DataFrom::Unknown,
+    }
+}
+
+/// The paths of the entries whose place the call `command` with `args` takes, or that it removes; `None` when they do not
+/// say.
+fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
+    match command {
+        "set" | "go_back" => one(args),
+        "remove" => paths(args),
+        "set_setting" => text(args, "key").map(|key| vec![format!("settings/{key}")]),
+        _ => replaced(command, args),
+    }
+}
+
+/// [taken] of a command that takes a place only when it is told to `replace` what lies there.
+fn replaced(command: &str, args: &Value) -> Option<Vec<String>> {
+    match command {
+        "create" | "derive" | "import" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
+        // The last part puts the file in its place.
+        "put_file" => {
+            let part = args.get("part")?;
+            where_told(part, "replace", || where_told(part, "is_last", || one(part)))
+        }
+        "keep_on_pc" => where_told(args, "replace", || paths(args)),
+        "take_from_pc" => where_told(args, "replace", || {
+            let entries = args.get("entries")?.as_array()?.iter();
+            entries.map(|entry| text(entry, "path")).collect()
+        }),
+        // An import that only shows, a file on disk, and old items, which go to free places.
+        _ => Some(Vec::new()),
+    }
+}
+
+/// The `paths` where `of` says yes to `name`, none where it says no.
+fn where_told(of: &Value, name: &str, paths: impl FnOnce() -> Option<Vec<String>>) -> Option<Vec<String>> {
+    if of.get(name)?.as_bool()? { paths() } else { Some(Vec::new()) }
+}
+
+fn text(of: &Value, name: &str) -> Option<String> {
+    of.get(name)?.as_str().map(str::to_owned)
+}
+
+/// The one path of `of`.
+fn one(of: &Value) -> Option<Vec<String>> {
+    text(of, "path").map(|path| vec![path])
+}
+
+/// The list of paths of `args`.
+fn paths(args: &Value) -> Option<Vec<String>> {
+    let paths = args.get("paths")?.as_array()?.iter();
+    paths.map(|path| path.as_str().map(str::to_owned)).collect()
+}
+
+/// Where a call takes data out to.
+#[derive(Debug, PartialEq, Eq)]
+struct Out {
+    /// The file, or the folder the entries go into, each under its own name.
+    to: String,
+    /// The paths of those files in it.
+    within: Vec<String>,
+}
+
+impl Out {
+    /// What `args` of a call of [TAKING_OUT] say; `None` where they do not say it all.
+    fn of(args: &Value) -> Option<Self> {
+        let what = args.get("what")?;
+        let to = text(what, "to")?;
+        let entries = what.get("entries")?.as_array()?.iter();
+        let within = entries.map(|entry| {
+            let path = entry.get("path")?.as_str()?;
+            Path::new(&to).join(path.rsplit('/').next()?).to_str().map(str::to_owned)
+        });
+        let within = within.collect::<Option<_>>()?;
+        Some(Self { to, within })
+    }
+}
+
+/// Refuses `out` where the caller of `cx`, who is no person, may not write one of its files.
+#[cfg(not(target_arch = "wasm32"))]
+fn may_write(process: &Process, cx: &CallContext, out: &Out) -> Result<(), String> {
+    let folders = locked(&process.folders).clone().ok_or_else(|| project::NO_FILES.to_owned())?;
+    std::fs::create_dir_all(folders.projects()).map_err(|why| told(&sw_actors::PathRefused::Folder(why)))?;
+    let reach = process.actors.reach_of(connection(cx));
+    // Into a file nothing else goes, and what is no folder has no path below it.
+    if writable(&folders, reach, &out.to)?.is_file() {
+        return Ok(());
+    }
+    out.within.iter().try_for_each(|file| writable(&folders, reach, file).map(|_file| ()))
+}
+
+/// What an agent is told of a path refused for `why`. Of one the system does not resolve no more, as it may be anywhere.
+#[cfg(not(target_arch = "wasm32"))]
+fn told(why: &sw_actors::PathRefused) -> String {
+    use sw_actors::PathRefused::{Absolute, Escapes, ParentDir};
+    if why.is_name() || matches!(why, Absolute | ParentDir | Escapes) {
+        why.to_string()
+    } else {
+        "the path cannot be resolved".to_owned()
+    }
+}
+
+/// The file `path` names for a caller of this `reach` who is no person, once they may write it: not outside their folder, not
+/// hidden, not among what is only the person's, and no project that is there.
+#[cfg(not(target_arch = "wasm32"))]
+fn writable(folders: &sw_paths::Folders, reach: sw_actors::Reach, path: &str) -> Result<PathBuf, String> {
+    let (by, folder) = ((reach, sw_actors::Access::Write), folders.projects());
+    let file = sw_actors::confine(ActorKind::Agent, by, &folder, path).map_err(|why| told(&why))?;
+    if project::is_the_persons(folders, &file).map_err(|why| told(&why))? {
+        return Err("only a person writes there".to_owned());
+    }
+    sw_actors::confine_unhidden(ActorKind::Agent, by, &folder, path).map_err(|why| told(&why))?;
+    let is_project = file.extension().is_some_and(|found| found.eq_ignore_ascii_case(project::EXTENSION));
+    if is_project && file.exists() {
+        return Err("a project's file is not written over".to_owned());
+    }
+    Ok(file)
+}
+
+/// The browser writes no files by path.
+#[cfg(target_arch = "wasm32")]
+fn may_write(_process: &Process, _cx: &CallContext, _out: &Out) -> Result<(), String> {
+    Ok(())
+}
+
+/// The files that agents follow as instructions among those the call of [TAKING_OUT] with `args` writes, for a caller who is
+/// no person: the file it names, or in the folder it names each entry under its own name.
+pub(crate) fn instructions(process: &Process, cx: &CallContext, args: &Args<'_>) -> Vec<String> {
+    if process.is_person(connection(cx)) {
+        return Vec::new();
+    }
+    let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
+    // Arguments that cannot be read ask by themselves, in [ruled].
+    let Some(out) = args.as_ref().and_then(Out::of) else {
+        return Vec::new();
+    };
+    let files = core::iter::once(out.to).chain(out.within);
+    files.filter(|file| follows(process, Path::new(file))).collect()
+}
+
+/// Whether agents follow `file` as instructions by its name, or by that of what a link there leads to.
+fn follows(process: &Process, file: &Path) -> bool {
+    sw_agent::is_instructions(file) || leads_to(process, file).is_some_and(|real| sw_agent::is_instructions(&real))
+}
+
+/// The file that `file`, a relative one in the projects folder, leads to; `None` while none is there.
+#[cfg(not(target_arch = "wasm32"))]
+fn leads_to(process: &Process, file: &Path) -> Option<PathBuf> {
+    let folder = locked(&process.folders).as_ref()?.projects();
+    folder.join(file).canonicalize().ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn leads_to(_process: &Process, _file: &Path) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NAMING, Out, command_of, from, opened, taken};
+    use serde_json::json;
+    use sw_actors::DataFrom;
+
+    #[test]
+    fn every_command_of_data_is_decided_on() {
+        let api = crate::api();
+        let area = api.root.items.iter().find(|item| item.ident.as_str() == "data").expect("the area data");
+        let level = area.get_as_level(&api).expect("an area's level is in the bundle");
+        assert!(!level.items.is_empty());
+        for item in &level.items {
+            assert!(sw_actors::is_decided(&item.ident), "data.{} needs a line in sw_actors::data", item.ident);
+        }
+        for command in NAMING {
+            assert!(level.items.iter().any(|item| item.ident.as_str() == command), "data.{command} is gone");
+        }
+    }
+
+    #[test]
+    fn a_call_names_what_it_takes_the_place_of() {
+        let one = Some(vec!["data/gain".to_owned()]);
+        let none: Option<Vec<String>> = Some(Vec::new());
+        let new = |replace| json!({"new": {"path": "data/gain", "replace": replace}});
+        let part = |is_last| json!({"part": {"path": "data/gain", "replace": true, "is_last": is_last}});
+        for command in ["create", "derive", "import"] {
+            assert_eq!(taken(command, &new(true)), one, "{command}");
+            assert_eq!(taken(command, &new(false)), none, "{command}");
+        }
+        assert_eq!(taken("put_file", &part(true)), one);
+        assert_eq!(taken("put_file", &part(false)), none, "the parts before the last take no place");
+        for command in ["set", "go_back"] {
+            assert_eq!(taken(command, &json!({"path": "data/gain"})), one, "{command}");
+        }
+        assert_eq!(taken("remove", &json!({"paths": ["data/gain"]})), one);
+        assert_eq!(taken("keep_on_pc", &json!({"paths": ["data/gain"], "replace": true})), one);
+        assert_eq!(taken("keep_on_pc", &json!({"paths": ["data/gain"], "replace": false})), none);
+        let entries = json!({"entries": [{"place": "Pc", "path": "data/gain"}], "replace": true});
+        assert_eq!(taken("take_from_pc", &entries), one);
+        let key = Some(vec!["settings/timeline.fold_lanes".to_owned()]);
+        assert_eq!(taken("set_setting", &json!({"key": "timeline.fold_lanes", "value": null})), key);
+        for command in ["create", "put_file", "set", "remove", "keep_on_pc", "take_from_pc", "set_setting"] {
+            assert_eq!(taken(command, &json!({})), None, "{command} says nothing");
+        }
+    }
+
+    #[test]
+    fn a_call_of_another_area_is_ruled_as_what_it_does() {
+        assert_eq!(command_of("data.remove"), Some("remove"));
+        assert_eq!(command_of("layouts.open_widget"), Some("open"));
+        assert_eq!(command_of("session.history.revert"), Some("go_back"));
+        assert_eq!(taken("go_back", &json!({"entry": {"Fact": {}}})), None, "it may be a person's");
+        assert_eq!(command_of("session.history.undo"), None, "the caller's own");
+    }
+
+    #[test]
+    fn a_file_opened_is_told_from_a_table() {
+        let entry = |path: &str| json!({"place": "Project", "path": path});
+        assert_eq!(opened(&json!({"at": entry("files/notes.md")})), DataFrom::Kept);
+        assert_eq!(opened(&json!({"at": entry("data/gain")})), DataFrom::NoFile);
+        assert_eq!(opened(&json!({"at": 7, "source": {"Data": entry("files/notes.md")}})), DataFrom::Kept);
+        assert_eq!(opened(&json!({"at": 7, "source": {"Track": 1}})), DataFrom::NoFile);
+        assert_eq!(opened(&json!({"at": null, "source": null})), DataFrom::NoFile);
+        assert_eq!(opened(&json!({"at": entry("elsewhere")})), DataFrom::Unknown);
+        assert_eq!(opened(&json!({})), DataFrom::Unknown);
+    }
+
+    #[test]
+    fn a_call_names_every_file_it_writes() {
+        let entries = json!([{"place": "Project", "path": "files/a/.mcp.json"}, {"place": "Pc", "path": "data/gain"}]);
+        let out = Out::of(&json!({"what": {"entries": entries, "to": "out"}})).expect("it says all");
+        let within = [".mcp.json", "gain"].map(|name| std::path::Path::new("out").join(name).display().to_string());
+        assert_eq!((out.to.as_str(), out.within), ("out", within.to_vec()));
+        assert_eq!(Out::of(&json!({"what": {"to": "out"}})), None);
+    }
+
+    #[test]
+    fn an_import_says_where_it_reads() {
+        assert_eq!(from(&json!({"Disk": "/lab/run.csv"})), DataFrom::Disk);
+        assert_eq!(from(&json!({"Kept": "files/run.csv"})), DataFrom::Kept);
+        assert_eq!(from(&json!({"Text": "a,b"})), DataFrom::Text);
+        assert_eq!(from(&json!("later")), DataFrom::Unknown);
+    }
+}

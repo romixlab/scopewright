@@ -44,6 +44,8 @@ pub(crate) struct Process {
     pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
     /// The app's settings, with a project's on top in its own session (DATA-1).
     pub(crate) settings: Mutex<ProjectSettings>,
+    /// Before which acts on data an agent asks, from the app's settings (DATA-9).
+    pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
     /// The version of the app that exported files name.
@@ -132,6 +134,7 @@ impl Process {
             analysis: common.analysis.clone(),
             exports: Mutex::default(),
             settings: Mutex::default(),
+            data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),

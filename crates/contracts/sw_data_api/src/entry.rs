@@ -18,7 +18,6 @@ use ww_si::units::{Entry, Item, Row};
 use ww_si::{Bytes, Count, Index, Nanos, Point, origins::UnixEpoch};
 
 /// Most entries one page lists.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const ENTRIES_PAGE_MAX: usize = 100;
 /// Most entries one call removes or takes out.
 pub const PATHS_MAX: usize = 1024;
@@ -31,7 +30,6 @@ pub const MEDIA_TYPE_MAX: usize = 128;
 /// Longest reason an entry is damaged or stale, in bytes.
 pub const ENTRY_WHY_MAX: usize = 256;
 /// Most versions one page lists.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const VERSIONS_PAGE_MAX: usize = 50;
 /// Most runs an entry names as what it was made from.
 pub const SOURCES_MAX: usize = 16;

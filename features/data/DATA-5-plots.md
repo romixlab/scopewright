@@ -1,9 +1,16 @@
 ---
 id: DATA-5
 title: Plots of tables
-status: planned
+status: wip
 summary: Any column plots against any other, linear or log, with a second axis and other tables underneath.
+code:
+  - crates/ui/sw_data_ui/src/plot
+tests:
+  - crates/ui/sw_data_ui/tests/it/plot.rs
 related: [DATA-4, DATA-10]
 ---
 
 The model and its layout are DATA-3 of eventfull.
+
+- Done: zoom, log axes, a second axis, error bars, other tables underneath, rows picked by a box.
+- Left: the page opens it, once the project's store answers the commands of the area `data`.
