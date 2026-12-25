@@ -4,7 +4,7 @@ use clap::{Parser, Subcommand};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::ExitCode;
-use sw_web_cli::{API_PATHS, Error, Manifest, Server, pack};
+use sw_web_cli::{API_PATHS, Error, Manifest, Packed, Server, pack};
 
 const EXAMPLES: &str = "Examples:
   sw-web build                       target/web, its files, sizes and hashes
@@ -48,7 +48,8 @@ fn print(manifest: &Manifest) {
     println!("{:>12} {:>12} {:>12}  {:<16}  file", "bytes", "gzip", "brotli", "sha256");
     for file in &manifest.files {
         let hash = file.sha256.get(..16).unwrap_or(&file.sha256);
-        println!("{:>12} {:>12} {:>12}  {hash}  {}", file.bytes, file.gzip, file.brotli, file.path);
+        let packed = |packed: &Option<Packed>| packed.as_ref().map_or_else(|| "-".to_owned(), |file| file.bytes.to_string());
+        println!("{:>12} {:>12} {:>12}  {hash}  {}", file.bytes, packed(&file.gzip), packed(&file.brotli), file.path);
     }
 }
 

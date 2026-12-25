@@ -8357,6 +8357,7 @@ dependencies = [
  "sw_web_testkit",
  "tempfile",
  "tokio",
+ "toml",
  "vc_ui",
  "wasm-bindgen-cli-support",
  "ww_si",

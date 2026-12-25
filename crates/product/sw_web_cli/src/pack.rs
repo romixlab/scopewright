@@ -1,6 +1,8 @@
 //! Makes the folder: cargo builds the app for the browser, wasm-bindgen makes its module.
 
-use crate::{BROTLI_MAX, Error, Manifest, site};
+use crate::{BROTLI_MAX, Error, LIBRARIES, Manifest, site};
+use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use wasm_bindgen_cli_support::Bindgen;
@@ -36,13 +38,41 @@ pub fn pack(root: &Path) -> Result<Manifest, Error> {
         std::fs::read(&path).map_err(|error| Error::File(path, error))
     };
     let (module, wasm) = (read("scopewright.js")?, read("scopewright_bg.wasm")?);
-    let manifest = site::write(&out, env!("CARGO_PKG_VERSION"), &module, &wasm)?;
-    let largest = manifest.files.iter().map(|file| file.brotli).max().unwrap_or_default();
+    let lock = root.join("Cargo.lock");
+    let lock = std::fs::read_to_string(&lock).map_err(|error| Error::File(lock, error))?;
+    let manifest = site::write(&out, env!("CARGO_PKG_VERSION"), libraries(&lock)?, &module, &wasm)?;
+    let packed = manifest.files.iter().map(|file| file.brotli.as_ref().map_or(file.bytes, |packed| packed.bytes));
+    let largest = packed.max().unwrap_or_default();
     let size = Bytes::new(largest);
     if size > BROTLI_MAX {
         return Err(Error::TooLarge { size });
     }
     Ok(manifest)
+}
+
+/// The version of each of [LIBRARIES] in the lock file `lock`. One that is locked at more than one version is left out:
+/// which of them the app shows a device's page with is not known.
+///
+/// # Errors
+///
+/// [`Error::Lock`] for a text that is no lock file.
+pub fn libraries(lock: &str) -> Result<BTreeMap<String, String>, Error> {
+    #[derive(Deserialize)]
+    struct Lock {
+        package: Vec<Package>,
+    }
+    #[derive(Deserialize)]
+    struct Package {
+        name: String,
+        version: String,
+    }
+    let lock: Lock = toml::from_str(lock).map_err(Error::Lock)?;
+    let locked = |name: &str| {
+        let mut versions = lock.package.iter().filter(|package| package.name == name).map(|package| &package.version);
+        let version = versions.next()?;
+        versions.next().is_none().then(|| (name.to_owned(), version.clone()))
+    };
+    Ok(LIBRARIES.into_iter().filter_map(locked).collect())
 }
 
 /// Builds the app; where its WebAssembly lies.

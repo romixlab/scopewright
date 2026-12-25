@@ -10,6 +10,7 @@ mod serve;
 mod site;
 
 pub use error::Error;
+pub use pack::libraries;
 pub use pack::pack;
 pub use serve::{Server, WORKERS};
-pub use site::{API_PATHS, BROTLI_MAX, FileEntry, MANIFEST, Manifest, app_folder, write};
+pub use site::{API_PATHS, BROTLI_MAX, FileEntry, LIBRARIES, MANIFEST, Manifest, Packed, app_folder, write};

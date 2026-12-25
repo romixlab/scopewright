@@ -4,15 +4,20 @@ mod browsers;
 mod renderer;
 mod saving;
 
+use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
-use sw_web_cli::{API_PATHS, Error, MANIFEST, Manifest, Server, write};
+use sw_web_cli::{API_PATHS, Error, MANIFEST, Manifest, Server, libraries, write};
 
 const LOCAL: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0);
 
+/// Long enough that compressing it helps, as with the real one; the four bytes of the WebAssembly are not.
+const MODULE: &[u8] = &[b'1'; 500];
+
 fn folder() -> (tempfile::TempDir, Manifest) {
     let folder = tempfile::tempdir().expect("a scratch folder");
-    let manifest = write(folder.path(), "1.2.3", b"export default 1;", b"\0asm").expect("a written folder");
+    let libraries = BTreeMap::from([("portwright_api".to_owned(), "0.13.2".to_owned())]);
+    let manifest = write(folder.path(), "1.2.3", libraries, MODULE, b"\0asm").expect("a written folder");
     (folder, manifest)
 }
 
@@ -36,6 +41,37 @@ fn the_manifest_names_every_file_with_its_hash() {
     assert_eq!(wasm.sha256, "cd5d4935a48c0672cb06407bb443bc0087aff947c6b864bac886982c73b3027f");
     let (_, again) = self::folder();
     assert_eq!(again, manifest, "the same app makes the same folder");
+}
+
+#[test]
+fn files_of_a_version_have_compressed_ones_beside_them_and_start_pages_have_none() {
+    let (folder, manifest) = folder();
+    let read = |path: &str| std::fs::read(folder.path().join(path)).expect("a file of the folder");
+    let file = |path: &str| manifest.files.iter().find(|file| file.path == path).expect("the manifest names it");
+    let module = file("app/1.2.3/scopewright.js");
+    let (gzip, brotli) = (read("app/1.2.3/scopewright.js.gz"), read("app/1.2.3/scopewright.js.br"));
+    let mut unpacked = Vec::new();
+    flate2::read::GzDecoder::new(&gzip[..]).read_to_end(&mut unpacked).expect("it is gzip");
+    assert_eq!(unpacked, MODULE);
+    unpacked.clear();
+    brotli::BrotliDecompress(&mut &brotli[..], &mut unpacked).expect("it is brotli");
+    assert_eq!(unpacked, MODULE);
+    assert_eq!(module.gzip.as_ref().map(|packed| packed.bytes), Some(gzip.len() as u64));
+    assert_eq!(module.brotli.as_ref().map(|packed| packed.bytes), Some(brotli.len() as u64));
+    for path in ["index.html", "ui/portwright-0.13/scopewright.js", "app/1.2.3/scopewright_bg.wasm"] {
+        assert_eq!((&file(path).gzip, &file(path).brotli), (&None, &None), "{path}");
+        assert!(!folder.path().join(format!("{path}.br")).exists(), "{path}");
+    }
+}
+
+#[test]
+fn the_manifest_names_the_library_version_that_the_lock_file_has() {
+    let package = |name: &str, version: &str| format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n");
+    let one = package("other", "1.0.0") + &package("portwright_api", "0.13.2");
+    assert_eq!(libraries(&one).expect("a lock file"), folder().1.libraries);
+    let two = one + &package("portwright_api", "0.14.0");
+    assert_eq!(libraries(&two).expect("a lock file"), BTreeMap::new(), "two versions say nothing");
+    assert!(matches!(libraries("no lock file"), Err(Error::Lock(_))));
 }
 
 #[test]
