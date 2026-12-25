@@ -201,25 +201,37 @@ impl Draw<'_> {
         let Some(along) = axis.values.px(value * factor) else {
             return;
         };
-        let several = match stand {
-            Stands::Left(_) => self.left.len() > 1,
-            Stands::Right(_) => self.right.len() > 1,
-            Stands::Across(_) => false,
-        };
-        let name = if several {
-            format!("{} ", sw_panels::shown_name(column))
-        } else {
-            String::new()
-        };
+        let name = self.name_before(stand, column);
         let label = format!("{name}{} {}", end.short(), amount(value, unit));
         if along < 0.0 || along > axis.values.len_px {
             self.arrow(stand, (end, along < 0.0), &label);
             return;
         }
-        let area = self.area;
         #[expect(clippy::cast_possible_truncation, reason = "a place inside the plot")]
         let along = along as f32;
-        let (ends, at, align) = match stand {
+        let (ends, at, align) = self.places(stand, end, along);
+        self.line(&ends, end);
+        self.label(at, align, &label);
+    }
+
+    /// The name a label begins with where several columns share the axis, with a space after it; else nothing.
+    fn name_before(&self, stand: Stands<'_>, column: &str) -> String {
+        let sharing = match stand {
+            Stands::Left(_) => self.left.len(),
+            Stands::Right(_) => self.right.len(),
+            Stands::Across(_) => 1,
+        };
+        if sharing > 1 {
+            format!("{} ", sw_panels::shown_name(column))
+        } else {
+            String::new()
+        }
+    }
+
+    /// The ends of the line that stands `along` its axis, and where its label goes.
+    fn places(&self, stand: Stands<'_>, end: End, along: f32) -> ([Pos2; 2], Pos2, Align2) {
+        let area = self.area;
+        match stand {
             Stands::Across(_) => {
                 let x = area.left() + along;
                 let (at, align) = match end {
@@ -240,9 +252,7 @@ impl Draw<'_> {
                 };
                 ([pos2(area.left(), y), pos2(area.right(), y)], pos2(x, y + dy), align)
             }
-        };
-        self.line(&ends, end);
-        self.label(at, align, &label);
+        }
     }
 
     fn line(&self, points: &[Pos2], end: End) {
