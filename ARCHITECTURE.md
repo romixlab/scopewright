@@ -136,7 +136,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_export_programs`](crates/domain/sw_export_programs) | domain | The export modules in use and the export programs of this PC: the folders they lie in, which the person allowed, the start and end of one for an export |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
 | [`sw_i2c`](crates/domain/sw_i2c) | domain | I2C buses: read, write and write-read transactions, saved command lists, transactions on a track |
-| [`sw_import_csv`](crates/domain/sw_import_csv) | domain | Captures from CSV files: column mapping with a preview, rows written as items |
+| [`sw_import_csv`](crates/domain/sw_import_csv) | domain | Tables and captures from CSV files: what a file looks like is guessed with a reason, shown and corrected, then read in columns |
 | [`sw_jobs`](crates/domain/sw_jobs) | domain | A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs |
 | [`sw_link`](crates/domain/sw_link) | domain | Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere |
 | [`sw_log`](crates/domain/sw_log) | domain | Device logs as a text track, defmt frames decoded with the firmware's table |

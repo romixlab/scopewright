@@ -1,6 +1,6 @@
 [package]
 name = "sw_import_csv"
-description = "Captures from CSV files: column mapping with a preview, rows written as items"
+description = "Tables and captures from CSV files: what a file looks like is guessed with a reason, shown and corrected, then read in columns"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,6 +10,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# rows, columns, lines and dates counted in types
+exact_units = { workspace = true, features = ["std", "counting", "information", "time"] }
+# dates as files write them: the calendar, times of day and offsets from UTC
+jiff = { workspace = true }
 sw_capture = { workspace = true }
 sw_items = { workspace = true }
 

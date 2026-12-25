@@ -26,6 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The `guide` topic `tracks` tells agents how to make, fill, analyse and finish tracks (SCR-1, AI-1).
 - A script that waits for an approval says so in its state, naming the command (SCR-1).
 - A script check finds a call that no text has, such as `text.remove(0)` (SCR-1).
+- `sw_import_csv` guesses how a CSV file reads, previews it and reads it in columns; no window uses it yet (DATA-6).
 - `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
 - A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
 - `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).

@@ -52,6 +52,7 @@ its own, and commands call a format `module/format`.
   none starts before the person allows it there, and no agent, script or command can allow, add or reach one
   (`sw_export_programs/src`, `scopewright/src/export_modules`).
 - Done: a program that fails, floods or does not answer within `exports.answer_max` ends its own export only.
+- Left: a table of the project as a source of its own (DATA-4).
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
   source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard

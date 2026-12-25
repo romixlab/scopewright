@@ -64,6 +64,10 @@ id = "FILE"
 title = "Files"
 
 [[area]]
+id = "DATA"
+title = "Data of a project"
+
+[[area]]
 id = "NET"
 title = "Network"
 

@@ -142,7 +142,7 @@ sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, 
 sw_spi = { layer = "domain", wasm = true, desc = "SPI buses: the frames a monitor saw, told as text", deps = ["sw_describe"] }
 sw_sound = { layer = "domain", wasm = true, desc = "Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape with what the file says of itself, and such a track read back as sound to play", deps = ["sw_capture", "sw_describe", "sw_items", "sw_sound_testkit"] }
 sw_sound_take = { layer = "domain", wasm = true, desc = "A sound card's capture stream recorded onto a run of its own, on a thread of its own", deps = ["sw_devices"] }
-sw_import_csv = { layer = "domain", wasm = true, desc = "Captures from CSV files: column mapping with a preview, rows written as items", deps = ["sw_capture", "sw_items"] }
+sw_import_csv = { layer = "domain", wasm = true, desc = "Tables and captures from CSV files: what a file looks like is guessed with a reason, shown and corrected, then read in columns", deps = ["sw_capture", "sw_items"] }
 sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_capture", "sw_items"] }
 sw_net = { layer = "domain", wasm = true, desc = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters", deps = ["sw_capture", "sw_decode", "sw_items"] }
 
