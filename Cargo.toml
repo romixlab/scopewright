@@ -311,6 +311,8 @@ sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
 sw_audio_in = { path = "crates/domain/sw_audio_in" }
 sw_devices = { path = "crates/domain/sw_devices" }
 sw_devices_api = { path = "crates/contracts/sw_devices_api", default-features = false }
+sw_data = { path = "crates/domain/sw_data" }
+sw_data_ui = { path = "crates/ui/sw_data_ui" }
 sw_devices_ui = { path = "crates/ui/sw_devices_ui" }
 sw_dfu = { path = "crates/domain/sw_dfu" }
 sw_fake_device = { path = "crates/tests/sw_fake_device" }

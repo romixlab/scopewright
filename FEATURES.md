@@ -11,7 +11,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Platform (`PLAT`)
 
 - ✅ [PLAT-1 App window](features/plat/PLAT-1-app-window.md): The window has a top bar with build info and menu, saved settings, a startup crash guard, `--version`, and `just install`'s launcher entry and icon.
-- ✅ [PLAT-2 App shell](features/plat/PLAT-2-app-shell.md): The app has four pages, Timeline, Devices, Library and Captures, whose panes sit in tiles, float or move to OS windows.
+- ✅ [PLAT-2 App shell](features/plat/PLAT-2-app-shell.md): The app has four pages, Timeline, Data, Devices and Captures, whose panes sit in tiles, float or move to OS windows.
 - 📋 [PLAT-3 Translations](features/plat/PLAT-3-translations.md): Every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then denies literals.
 - 📋 [PLAT-4 `--version` on Windows](features/plat/PLAT-4-version-on-windows.md): A Windows release build has no console, so the `--version` line is lost.
 - 📋 [PLAT-5 Packages](features/plat/PLAT-5-packages.md): Linux first (Arch, Debian), then Windows and macOS. `later`
@@ -329,7 +329,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Data of a project (`DATA`)
 
-- 📋 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
+- 🚧 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
 - 📋 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
 - 📋 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Text, tables and pictures open in the app; any other file shows its size and opens outside.
 - 📋 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
@@ -339,7 +339,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
 - 📋 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
 - 📋 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
-- 📋 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
+- 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
 - 📋 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo takes back work on data and can step over changes of settings, which it leaves as they are.
 
 ## Network (`NET`)
