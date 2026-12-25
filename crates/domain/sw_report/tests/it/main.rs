@@ -1,7 +1,7 @@
 //! What enters a bug report and what never does.
 
 use sw_api_types::ww_si::Count;
-use sw_api_types::{ContextCellsOwned, ContextFieldOwned, ContextRowOwned, Holds, WidgetContextOwned};
+use sw_api_types::{AREA_WIDGETS_MAX, CONTEXT_ROWS_MAX, ContextCellsOwned, ContextFieldOwned, ContextRowOwned, Holds, WidgetContextOwned};
 use sw_report::{LOG_BYTES_MAX, LOG_LINES_MAX, NameError, Names, Versions, context, log, values, versions};
 use ve_report::{App, Kind, Part, Report, UtcSeconds, pack, read};
 use ww_api::prelude::MaxLen;
@@ -126,6 +126,24 @@ fn an_area_over_too_many_widgets_says_how_many_are_missing() {
     let widgets = [widget("event table", "Sensor", Holds::Recorded)];
     let context = context(&widgets, Count::new(3), &names()).expect("there are tiles");
     assert_eq!(text(&context), "event table: Sensor\n3 more widgets were not kept\n");
+}
+
+/// Full tables of short rows have more rows than a part of a report may.
+#[test]
+fn the_values_of_many_full_tables_fit_a_report() {
+    let mut table = widget("event table", "Sensor", Holds::Recorded);
+    let cells = table.cells.as_mut().expect("it has cells");
+    let row = ContextRowOwned { cells: few(vec![short("1"), short("2")]) };
+    cells.rows = few(vec![row; CONTEXT_ROWS_MAX]);
+    let values = values(&vec![table; AREA_WIDGETS_MAX], &names()).expect("there are values");
+    assert!(text(&values).trim_end().ends_with("more lines did not fit"));
+    let app = App {
+        id: "scopewright".into(),
+        version: "1.0.0".into(),
+        commit: "unknown".into(),
+    };
+    let parts = vec![Part { on: true, ..values }];
+    pack(&Report { app, time: UtcSeconds(0), parts }).expect("it fits");
 }
 
 #[test]

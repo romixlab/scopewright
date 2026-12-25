@@ -3,6 +3,7 @@
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::{Holds, WidgetContextOwned};
+use ve_report::limits::ROWS_MAX;
 use ve_report::{Body, Kind, Part};
 
 use crate::Names;
@@ -89,9 +90,12 @@ fn told(widget: &WidgetContextOwned) -> Vec<String> {
 
 /// The first lines that fit a part, and a line that says how many did not.
 fn cut(mut lines: Vec<String>) -> Vec<String> {
+    // one row is kept for the line that says how many are missing
+    let rows_max = if lines.len() > ROWS_MAX { ROWS_MAX - 1 } else { ROWS_MAX };
     let mut bytes = 0;
     let fits = lines
         .iter()
+        .take(rows_max)
         .take_while(|line| {
             bytes += line.len() + 1;
             bytes <= TEXT_BYTES_MAX
