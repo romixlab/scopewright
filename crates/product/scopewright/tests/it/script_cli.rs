@@ -16,7 +16,8 @@ print(pw0.plug.vbus);
 /// Waits far longer than a test may.
 const WAIT: &str = r#"on_end(|| print("ended")); print("started"); sleep(q("1 h"));"#;
 
-/// The binary with `script` and `args`, in the home `home`, which has no settings.
+/// The binary with `script` and `args`, in the home `home`, which has no settings and no sources of Cargo: the app finds
+/// the shared APIs of a device in itself.
 fn script(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_scopewright"));
     command
@@ -24,6 +25,7 @@ fn script(home: &Path, args: &[&str]) -> Command {
         .args(args)
         .current_dir(home)
         .env("HOME", home)
+        .env_remove("CARGO_HOME")
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("XDG_DATA_HOME")
         .stdin(Stdio::null());

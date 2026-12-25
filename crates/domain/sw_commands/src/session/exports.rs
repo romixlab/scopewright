@@ -376,8 +376,9 @@ mod job {
     pub(super) fn file(process: &Process, cx: &CallContext, argument: u8, (path, extension): (&str, &str)) -> Reply<PathBuf> {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let by = (cx, sw_actors::Access::Write);
+        let named = project::Named { path, extension, arg: argument };
         // A person's path comes back as given; a relative one never means the folder the app was started in.
-        let file = folders.projects().join(project::file_named(&folders, &process.actors, by, (path, extension))?);
+        let file = folders.projects().join(project::file_named(&folders, &process.actors, by, named)?);
         let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         if me.kind != ActorKind::Person && closed(&folders, &file) {
             return Err(CallError::Api(SessionError::PathRefused));

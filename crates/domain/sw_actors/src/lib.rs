@@ -22,7 +22,7 @@ mod watch;
 pub use approvals::{Settled, Waiter};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
-pub use paths::{Access, PathRefused, Reach, confine};
+pub use paths::{Access, PathRefused, Reach, confine, confine_file};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, Arrival, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};

@@ -155,6 +155,8 @@ fn a_download_asks_for_its_name_once() {
         "the suggested name is filled in: {suggested:?}"
     );
     assert_eq!(page.did(), Vec::<String>::new(), "nothing goes out before the answer");
+    // the suggested name holds the date of today
+    name(&mut h, "pw0-2026-12-24");
     crate::picture::picture(&mut h, "page_download_name");
     name(&mut h, "bench 1");
     h.get_by_label(DOWNLOAD).click();

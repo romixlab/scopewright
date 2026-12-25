@@ -22,6 +22,7 @@ tests:
   - crates/domain/sw_script_process/tests/it/main.rs
   - crates/product/sw_worker/tests/it/scripts.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
+  - crates/domain/sw_script_rhai/tests/it/files.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_script_rhai/tests/it/ends.rs
   - crates/domain/sw_commands/tests/it/script_ends.rs
@@ -33,6 +34,7 @@ tests:
   - crates/ui/sw_script_ui/tests/it/manages.rs
   - crates/product/scopewright/tests/it/quit_scripts.rs
   - crates/product/scopewright/tests/it/script_cli.rs
+  - crates/product/scopewright/tests/it/scripts_run.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
 ---
 
@@ -80,7 +82,7 @@ network, no import and no `eval`.
 - A script writes the unit of a quantity; a plain number is refused. A wrong argument says what it takes and what came.
 - The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
   shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,
-  the card asks again.
+  the card asks again. It says which commands write a file, and in which folder.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is

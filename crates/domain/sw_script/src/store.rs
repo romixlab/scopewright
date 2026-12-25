@@ -576,4 +576,22 @@ mod tests {
         bench.follow();
         assert_eq!(bench.store.take_changed(), BTreeSet::from([id]), "so does its removal");
     }
+
+    #[test]
+    fn a_new_version_of_the_project_with_the_same_scripts_is_no_change() {
+        let mut bench = Bench::default();
+        bench.follow();
+        let id = bench.create("a", "1", ScriptPurpose::Program);
+        assert!(bench.store.take_is_changed(), "a script came");
+        bench.follow();
+        assert!(!bench.store.take_is_changed(), "something else in the project changed");
+        bench.edit(id, "2", ROMAN);
+        assert!(bench.store.take_is_changed(), "its text changed");
+        let put = bench.store.renamed(id, name("b")).expect("free");
+        bench.write(put, ROMAN);
+        assert!(bench.store.take_is_changed(), "its name changed");
+        bench.items.clear();
+        bench.follow();
+        assert!(bench.store.take_is_changed(), "it went");
+    }
 }

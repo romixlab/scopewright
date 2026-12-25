@@ -346,3 +346,15 @@ async fn the_space_left_on_the_project_s_disk_is_told_and_a_session_in_memory_ha
     let none = bench.served.session().project().disk_left(&cx).await;
     assert!(matches!(none, Err(CallError::Unavailable(_))), "{none:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_saves_a_project_under_a_name_of_a_project_alone() {
+    let bench = Bench::on_files();
+    // also where it writes anywhere
+    reach(&bench, (true, true));
+    for name in ["notes.md", ".run.wwt", ".kept/run"] {
+        let refused = agent_saves_as(&bench, name).await;
+        assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument, {name}: {refused:?}");
+        assert!(!bench.root.path().join("projects").join(name).exists(), "{name}");
+    }
+}

@@ -57,7 +57,8 @@ mod tests {
     use super::*;
     use sw_api_types::ww_si::{Count, Permille};
     use sw_api_types::{ActorId, RunId, TrackRef};
-    use sw_session_api::{ResultLane, SpectrogramInfo, SpectrogramSettings};
+    use sw_script_api::{ScriptId, ScriptRevision};
+    use sw_session_api::{ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SpectrogramInfo, SpectrogramSettings};
     use ww_api::prelude::MaxLen;
 
     fn job(id: u32, state: JobStateOwned) -> JobInfoOwned {
@@ -103,5 +104,29 @@ mod tests {
             (TrackId(6), JobId(2), "Its computing was cancelled."),
         ];
         assert_eq!(why, expected.map(|(track, job, why)| (track, job, why.to_owned())));
+    }
+
+    #[test]
+    fn each_track_of_a_script_says_why_its_job_failed() {
+        let of = |nonce, track| TrackRef { run: RunId { record: [1; 16], nonce }, track: TrackId(track) };
+        let scripted = ScriptedInfoOwned {
+            input: of(1, 1),
+            lane: ResultLane(0),
+            settings: ScriptedSettingsOwned {
+                script: ScriptId(1),
+                settings: MaxLen::new(String::new()).expect("empty"),
+            },
+            revision: ScriptRevision(1),
+            job: Some(JobId(4)),
+            written: Count::new(0),
+            span: None,
+            output: of(2, 5),
+            more: MaxLen::new(vec![of(2, 6), of(2, 7)]).expect("short"),
+        };
+        let error = MaxLen::new("line 3: no sample".to_owned()).expect("short");
+        let known = Known { scripted: vec![scripted], ..Known::default() };
+        let why = without_result(&known, &[job(4, JobStateOwned::Failed { error })]);
+        let failed = |track| (TrackId(track), JobId(4), NoResult::Failed("line 3: no sample".to_owned()));
+        assert_eq!(why, [failed(5), failed(6), failed(7)]);
     }
 }

@@ -49,6 +49,7 @@ pub(crate) mod recover;
 mod replaced;
 mod reveal;
 mod script_cli;
+mod scripts_run;
 mod settings;
 mod settled;
 #[cfg(windows)]

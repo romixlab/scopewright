@@ -110,17 +110,25 @@ fn is_final(effects: Effects) -> bool {
     [Effects::DESTRUCTIVE, Effects::PERMANENT].into_iter().any(|bit| effects.contains(bit))
 }
 
+/// What a command of the app does, in words, for those that have some.
+const APP_WORDS: [(&str, &str); 9] = [
+    ("session.tapes.open_sound", "open a sound file"),
+    ("session.tapes.open_file", "open a file"),
+    ("session.tapes.open_file_onto", "open a file"),
+    ("session.exports.start", "write exported data to a file in the projects folder"),
+    ("session.project.save_as", "write the project to a file in the projects folder"),
+    ("picture.save", "write a picture to a file in the projects folder"),
+    ("layouts.export", "write a layout to a file in the layouts folder"),
+    ("session.history.undo", "undo your last change"),
+    ("session.history.redo", "redo a change you undid"),
+];
+
 /// What the command `path` does, in words. One without words of its own is named as the script writes it.
 fn words(path: &str) -> String {
     let (role, command) = split(path);
     let Some(role) = role else {
-        return match command {
-            "session.tapes.open_sound" => "open a sound file".to_owned(),
-            "session.tapes.open_file" | "session.tapes.open_file_onto" => "open a file".to_owned(),
-            "session.history.undo" => "undo your last change".to_owned(),
-            "session.history.redo" => "redo a change you undid".to_owned(),
-            other => format!("call {other}"),
-        };
+        let known = APP_WORDS.iter().find(|(path, _)| *path == command);
+        return known.map_or_else(|| format!("call {command}"), |(_, words)| (*words).to_owned());
     };
     let (bus, last) = command.rsplit_once('.').unwrap_or(("", command));
     match (port(bus), last) {
@@ -343,6 +351,10 @@ pub(crate) mod tests {
             ("devices.pw0.led", "call led of pw0"),
             ("devices.bind", "call devices.bind"),
             ("session.tapes.open_sound", "open a sound file"),
+            ("session.exports.start", "write exported data to a file in the projects folder"),
+            ("session.project.save_as", "write the project to a file in the projects folder"),
+            ("picture.save", "write a picture to a file in the projects folder"),
+            ("layouts.export", "write a layout to a file in the layouts folder"),
             ("session.tapes.remove", "call session.tapes.remove"),
         ] {
             assert_eq!(words(path), said, "the words of {path}");
