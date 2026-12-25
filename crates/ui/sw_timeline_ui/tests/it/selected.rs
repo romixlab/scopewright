@@ -10,14 +10,15 @@ use crate::{State, harness_stepped};
 use egui::{Key, Modifiers, Pos2, Rect, ViewportId, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use eventfull_view::Window;
+use eventfull_view::{Selection, Window};
 use sw_across::WindowId;
 use sw_api_types::{TargetOwned, TrackId};
 use sw_areas_ui::menu::Choice;
 use sw_areas_ui::tools::{self, WindowTool};
 use sw_capture::{Tick, TickSpan};
 use sw_timeline_ui::{
-    HostOffer, TimelinePanel, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted, take_area_wanted,
+    HostOffer, TimelinePanel, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted, take_area_made,
+    take_area_wanted,
 };
 use ve_picture::{Outline, Tool};
 
@@ -238,6 +239,54 @@ fn the_picture_of_a_time_range_is_the_rectangle_of_its_lanes() {
     let near = |a: f32, b: f32| (a - b).abs() < 12.0;
     assert!(near(shown.left(), from.x) && near(shown.right(), to.x), "{shown} of {from} to {to}");
     assert!(near(shown.top(), lane.top()) && near(shown.bottom(), lane.bottom()), "{shown} on {lane}");
+}
+
+#[test]
+fn a_selection_is_told_at_its_release_and_an_entry_chosen_later_names_it() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    offer_on_selections(&h.ctx, able());
+    let (from, to) = (at(&h, bench.track(0), (0.3, 0.5)), at(&h, bench.track(0), (0.5, 0.5)));
+    drag(&mut h, from, to);
+    let range = take_area_made(&h.ctx).expect("told at the release");
+    assert_eq!((range.session, range.window), (bench.commands.focused(), WindowId::of(&h.ctx)));
+    assert!(range.outline.bounds().contains(from + (to - from) / 2.0), "{:?}", range.outline);
+    assert_eq!(take_area_made(&h.ctx), None, "once");
+
+    let outline = rectangle(&h, bench.track(0), ((0.6, 0.2), (0.8, 0.8)));
+    assert!(offered(&mut h, &outline, true));
+    let made = take_area_made(&h.ctx).expect("a drawing taken is told too");
+    assert_eq!(made.outline, outline);
+    assert_ne!(made.number, range.number);
+
+    move_away(&mut h, &bench.commands);
+    choose(&mut h, "Copy picture");
+    let wanted = take_area_wanted(&h.ctx).expect("its picture is from the release");
+    assert_eq!((wanted.number, wanted.outline, wanted.window), (made.number, made.outline, made.window));
+}
+
+#[test]
+fn a_selection_no_release_made_has_the_number_of_none() {
+    let bench = Bench::new(&["A1"]);
+    let mut h = window(&bench.commands);
+    offer_on_selections(&h.ctx, able());
+    let (from, to) = (at(&h, bench.track(0), (0.3, 0.5)), at(&h, bench.track(0), (0.5, 0.5)));
+    drag(&mut h, from, to);
+    h.run_steps(2);
+    let made = take_area_made(&h.ctx).expect("told at the release");
+    let selected = selection(&h.ctx, &bench.commands);
+
+    // as an agent does: nothing, then the same range again
+    let context = sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
+    for given in [Selection::default(), selected] {
+        context.update(|shared| shared.selection = given).expect("selected");
+        h.run_steps(2);
+    }
+    assert_eq!(take_area_made(&h.ctx), None, "no release made it");
+    right_click(&mut h, from + (to - from) / 2.0);
+    choose(&mut h, "Copy picture");
+    let wanted = take_area_wanted(&h.ctx).expect("the app is to copy it");
+    assert_eq!(wanted.number, 0, "not {}", made.number);
 }
 
 #[test]
