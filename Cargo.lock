@@ -6947,7 +6947,6 @@ dependencies = [
  "sw_capture",
  "sw_capture_api",
  "sw_commands",
- "sw_data_api",
  "sw_decode",
  "sw_decode_api",
  "sw_demo",
