@@ -5,6 +5,7 @@ use sw_api::sw_api_types::SessionId;
 use sw_areas_ui::menu::Choice;
 use sw_commands::{AreaHold, AreaPictures, Commands};
 
+use super::asks::AskId;
 use super::board::{DrawingId, Spot};
 use super::kept::area_of;
 use crate::context::Under;
@@ -22,7 +23,7 @@ pub(super) enum Photo {
     Failed(String),
 }
 
-/// The drawing just made.
+/// A drawing until something takes its area.
 pub(super) struct Selection {
     pub(super) id: DrawingId,
     pub(super) spot: Spot,
@@ -30,11 +31,15 @@ pub(super) struct Selection {
     /// What was picked, in one line.
     pub(super) head: String,
     pub(super) photo: Photo,
+    /// What the widgets under it were asked.
+    pub(super) ask: AskId,
     /// No timeline takes it as its own selection.
     pub(super) is_area: bool,
     pub(super) has_menu: bool,
     /// What the person chose, until the area is kept.
     pub(super) chosen: Option<Choice>,
+    /// The person selected something else since: it does not come back as the selection.
+    pub(super) is_left: bool,
 }
 
 impl Selection {

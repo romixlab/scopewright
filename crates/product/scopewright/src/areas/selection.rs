@@ -14,7 +14,7 @@ use sw_commands::{AreaHold, Commands, PICTURE_TASK};
 use sw_timeline_ui::{AreaWanted, HostOffer};
 use ve_picture::Outline;
 
-use super::asks;
+use super::asks::{self, AskId};
 use super::board::{self, Did, DrawingId, Fresh, Mark, Note, Picked, Spot};
 use super::drawing::{Photo, Selection, is_shown, text};
 use super::offers;
@@ -24,6 +24,9 @@ use crate::scene::{self, Shown, Tile};
 
 /// The title of the notice about a selection no agent got.
 const NOT_GIVEN: &str = "The selection was not given";
+
+/// Most drawings whose picture is still on its way to what the person chose.
+const ACTING_MAX: usize = 8;
 
 /// How often the app looks whether an agent's prompt is ready.
 const LOOK_EVERY: ww_si::Millis<u32> = ww_si::Millis::new(200);
@@ -61,7 +64,10 @@ pub(crate) struct Commented {
 /// The areas between their drawing and what takes them.
 #[derive(Default)]
 pub(crate) struct Areas {
+    /// The drawing just made, until the person chose something.
     selection: Option<Selection>,
+    /// Those something was chosen for, until their areas are kept. A new drawing leaves them alone.
+    acting: Vec<Selection>,
     waits: Vec<Wait>,
     /// A picture being made ready for the clipboard of its window.
     copying: Option<(WindowId, Promise<ColorImage, String>)>,
@@ -77,32 +83,42 @@ impl Areas {
         let windows = scene::windows(ctx);
         board::follow_writing(ctx, &ids(&windows));
         super::tiles::keep_windows(ctx, &ids(&windows));
-        let mut acts = Vec::new();
+        // before a new drawing takes its place
+        self.follow_did(around);
         self.take_up(around, &windows);
         self.follow_photo(around, &windows);
-        self.follow_did(around);
-        if let Some(act) = self.follow_chosen(around) {
-            acts.push(act);
-        }
+        let mut acts = self.follow_chosen(around);
         self.follow_copying(ctx, &windows);
         if let Some((session, what)) = sw_timeline_ui::take_agent_wanted(ctx) {
-            acts.extend(self.start(ctx, WindowId::of(ctx), (What::Selection(session, what), None)));
+            let window = WindowId::of(ctx);
+            match self.start(window, (What::Selection(session, what), None)) {
+                Ok(act) => acts.push(act),
+                Err(why) => refuse(ctx, window, why),
+            }
         }
         self.follow_waits(around, &windows);
         self.show(around);
+        board::keep_asks(ctx, self.selection.iter().chain(&self.acting).map(|drawing| drawing.ask).collect());
         acts
     }
 
     /// Takes up the drawing just made, in place of the one before.
     fn take_up(&mut self, around: &Around<'_>, windows: &[Shown]) {
-        if let Some(Fresh { window, outline, is_first }) = board::take_drawn(around.ctx) {
-            let selected = self.selected(around, windows, (window, outline));
+        let ctx = around.ctx;
+        if let Some(Fresh { window, outline, is_first, ask }) = board::take_drawn(ctx) {
+            for drawing in &mut self.acting {
+                drawing.is_left = true;
+            }
+            let selected = self.selected(around, windows, (window, outline, ask));
             self.selection = Some(Selection { has_menu: is_first, ..selected });
         }
-        if let Some(AreaWanted { session, window, outline, choice }) = sw_timeline_ui::take_area_wanted(around.ctx) {
-            asks::want_told(around.ctx, window, outline.clone());
-            let selected = self.selected(around, windows, (window, outline));
-            self.selection = Some(Selection { session, is_area: true, chosen: Some(choice), ..selected });
+        if let Some(AreaWanted { session, window, outline, choice }) = sw_timeline_ui::take_area_wanted(ctx) {
+            let ask = asks::want_told(ctx, window, outline.clone());
+            let selected = self.selected(around, windows, (window, outline, ask));
+            self.selection = None;
+            // the timeline has the selection: it never comes back as the app's
+            let selected = Selection { session, is_area: true, is_left: true, ..selected };
+            self.act_on(ctx, selected, choice);
         }
     }
 
@@ -112,8 +128,9 @@ impl Areas {
         self.last
     }
 
-    /// The drawing `outline` in the project its `window` shows, its picture on the way.
-    fn selected(&mut self, around: &Around<'_>, windows: &[Shown], (window, outline): (WindowId, Outline)) -> Selection {
+    /// The drawing `outline` in the project its `window` shows, its picture on the way. Its widgets tell on `ask`.
+    fn selected(&mut self, around: &Around<'_>, windows: &[Shown], drawn: (WindowId, Outline, AskId)) -> Selection {
+        let (window, outline, ask) = drawn;
         let shown = windows.iter().find(|shown| shown.id == window);
         let under = shown.and_then(|shown| shown.under(&outline));
         // a window of tiles shows the project of its tile
@@ -133,59 +150,100 @@ impl Areas {
             head: under.map_or_else(|| "Selection".to_owned(), |tile| tile.seen.title.clone()),
             spot: Spot { window, outline, ground: ground.unwrap_or(Id::NULL) },
             photo: Photo::Coming(picture),
+            ask,
             is_area: false,
             has_menu: false,
             chosen: None,
+            is_left: false,
         }
     }
 
-    /// Follows the picture of the selection and what lay under it. It is over when a timeline took it, or when what it
-    /// was drawn on is no longer shown and nothing was chosen.
+    /// Lets `choice` be done with `drawing` once its area is kept.
+    fn act_on(&mut self, ctx: &Context, drawing: Selection, choice: Choice) {
+        if self.acting.len() >= ACTING_MAX {
+            let why = format!("{ACTING_MAX} selections are on their way already: try again in a moment");
+            board::tell(ctx, drawing.spot.window, Note { title: "Nothing was done with the selection", why });
+            return self.come_back(drawing);
+        }
+        self.acting.push(Selection { chosen: Some(choice), has_menu: false, ..drawing });
+    }
+
+    /// Makes `drawing` the selection again, its menu open, unless the person selected something else since.
+    fn come_back(&mut self, drawing: Selection) {
+        if !drawing.is_left {
+            let id = DrawingId(self.number());
+            self.selection = Some(Selection { id, chosen: None, has_menu: true, ..drawing });
+        }
+    }
+
+    /// Follows the pictures of the drawings and what lay under them, and keeps their areas.
     fn follow_photo(&mut self, around: &Around<'_>, windows: &[Shown]) {
+        self.follow_selection(around.ctx, windows);
+        let open = ids(windows);
+        for drawing in self.selection.iter_mut().chain(&mut self.acting) {
+            drawing.develop();
+            if matches!(drawing.photo, Photo::Taken(_))
+                && let Some(under) = asks::take_told(around.ctx, drawing.ask, &open)
+            {
+                drawing.keep(around.commands, under);
+            }
+        }
+    }
+
+    /// The selection is over when a timeline took it, or when what it was drawn on is no longer shown.
+    fn follow_selection(&mut self, ctx: &Context, windows: &[Shown]) {
         let Some(selection) = &mut self.selection else { return };
         if !selection.is_area {
-            match sw_timeline_ui::drawing_taken(around.ctx) {
+            match sw_timeline_ui::drawing_taken(ctx) {
                 Some(true) => return self.selection = None,
                 Some(false) => selection.is_area = true,
                 // a closed window answers nothing; its selection ends below
                 None => {}
             }
         }
-        if selection.chosen.is_none() && !is_shown(&selection.spot, windows) {
+        if !is_shown(&selection.spot, windows) {
             self.selection = None;
-            return;
-        }
-        selection.develop();
-        if matches!(selection.photo, Photo::Taken(_)) {
-            if let Some(under) = asks::take_told(around.ctx, &ids(windows)) {
-                selection.keep(around.commands, under);
-            }
         }
     }
 
     /// Follows what the person did with the selection in its window.
     fn follow_did(&mut self, around: &Around<'_>) {
         let did = board::take_did(around.ctx, self.selection.as_ref().map(|selection| selection.id));
-        let Some(selection) = &mut self.selection else { return };
         match did {
             Some(Did::Chose(choice)) => {
                 // what could be done when the menu was drawn may be off now
-                let offer = offer(around, selection);
-                let is_on = sw_areas_ui::menu::entries(&offer).iter().any(|entry| entry.choice == choice && entry.off.is_none());
-                if is_on {
-                    selection.chosen = Some(choice);
-                    selection.has_menu = false;
+                let is_writing = self.is_writing(around.ctx);
+                let is_on = |selection: &mut Selection| {
+                    let entries = sw_areas_ui::menu::entries(&offer(around, selection, is_writing));
+                    entries.iter().any(|entry| entry.choice == choice && entry.off.is_none())
+                };
+                if let Some(selection) = self.selection.take_if(is_on) {
+                    self.act_on(around.ctx, selection, choice);
                 }
             }
-            Some(Did::Menu { is_open }) => selection.has_menu = is_open,
+            Some(Did::Menu { is_open }) => {
+                if let Some(selection) = &mut self.selection {
+                    selection.has_menu = is_open;
+                }
+            }
             Some(Did::Ended) => self.selection = None,
             None => {}
         }
     }
 
-    /// Does what the person chose, once the area is kept.
-    fn follow_chosen(&mut self, around: &Around<'_>) -> Option<Act> {
-        let selection = self.selection.take_if(|selection| selection.chosen.is_some() && !selection.is_waiting())?;
+    /// Whether the person writes a comment on an area, or its composer is about to open.
+    fn is_writing(&self, ctx: &Context) -> bool {
+        board::is_writing(ctx) || self.acting.iter().any(|drawing| drawing.chosen == Some(Choice::Comment))
+    }
+
+    /// Does what the person chose for the drawings whose areas are kept.
+    fn follow_chosen(&mut self, around: &Around<'_>) -> Vec<Act> {
+        let ready: Vec<Selection> = self.acting.extract_if(.., |drawing| !drawing.is_waiting()).collect();
+        ready.into_iter().filter_map(|drawing| self.do_chosen(around, drawing)).collect()
+    }
+
+    /// Does what the person chose for `selection`, whose area is kept or failed.
+    fn do_chosen(&mut self, around: &Around<'_>, selection: Selection) -> Option<Act> {
         let choice = selection.chosen?;
         let area = match &selection.photo {
             Photo::Kept(area) => area.clone(),
@@ -199,8 +257,11 @@ impl Areas {
         match choice {
             Choice::Give(tile) => self.give(around, selection, (tile, area)),
             Choice::StartAgent => {
-                let window = selection.spot.window;
-                self.start(around.ctx, window, (What::Area(area), Some(selection.spot)))
+                let spot = selection.spot.clone();
+                match self.start(spot.window, (What::Area(area), Some(spot))) {
+                    Ok(act) => Some(act),
+                    Err(why) => self.give_back(around.ctx, selection, why),
+                }
             }
             Choice::Comment => Some(Act::Comment(Commented {
                 window: selection.spot.window,
@@ -220,7 +281,7 @@ impl Areas {
     }
 
     /// Gives `selection`, kept as `area`, to the agent in `tile`. One whose prompt is not ready gets it once it is.
-    fn give(&mut self, around: &Around<'_>, mut selection: Selection, (tile, area): (TileId, AreaHold)) -> Option<Act> {
+    fn give(&mut self, around: &Around<'_>, selection: Selection, (tile, area): (TileId, AreaHold)) -> Option<Act> {
         let (ctx, session, window) = (around.ctx, selection.session, selection.spot.window);
         match wait::next(around.commands.give_area(area.id(), tile)) {
             Next::Given(link) => {
@@ -230,63 +291,50 @@ impl Areas {
                 Some(Act::Front(session, tile))
             }
             Next::Wait if around.commands.agents().seats().iter().any(|seat| seat.tile == tile) => {
-                self.wait(ctx, window, (tile, What::Area(area), Some(selection.spot)));
-                None
+                match self.wait(window, (tile, What::Area(area), Some(selection.spot.clone()))) {
+                    Ok(()) => None,
+                    Err(why) => self.give_back(ctx, selection, why),
+                }
             }
-            Next::Wait => {
-                self.reopen(&mut selection);
-                self.selection = Some(selection);
-                refuse(ctx, window, "The agent has ended".to_owned());
-                None
-            }
-            Next::Refused(why) => {
-                self.reopen(&mut selection);
-                self.selection = Some(selection);
-                refuse(ctx, window, why);
-                None
-            }
+            Next::Wait => self.give_back(ctx, selection, "The agent has ended".to_owned()),
+            Next::Refused(why) => self.give_back(ctx, selection, why),
         }
     }
 
-    /// Opens the menu of `selection` again: another agent may get it.
-    fn reopen(&mut self, selection: &mut Selection) {
-        selection.id = DrawingId(self.number());
-        selection.chosen = None;
-        selection.has_menu = true;
+    /// Tells why no agent got `selection`, whose menu opens again: another one may get it.
+    fn give_back(&mut self, ctx: &Context, selection: Selection, why: String) -> Option<Act> {
+        refuse(ctx, selection.spot.window, why);
+        self.come_back(selection);
+        None
     }
 
-    /// Opens a tile to start an agent in, which `what`, drawn at the spot in `window`, waits for.
+    /// Opens a tile to start an agent in, which `what`, drawn at the spot in `window`, waits for; the reason when it
+    /// cannot.
     #[cfg(not(target_arch = "wasm32"))]
-    fn start(&mut self, ctx: &Context, window: WindowId, (what, spot): (What, Option<Spot>)) -> Option<Act> {
+    fn start(&mut self, window: WindowId, (what, spot): (What, Option<Spot>)) -> Result<Act, String> {
         let session = match &what {
-            What::Area(area) => area.kept().area.project?,
+            What::Area(area) => area.kept().area.project.ok_or("The selection is in no project")?,
             What::Selection(session, _) => *session,
         };
-        match TileId::random() {
-            Ok(tile) => self.wait(ctx, window, (tile, what, spot)).then_some(Act::OpenAgent(session, tile)),
-            Err(error) => {
-                refuse(ctx, window, format!("The system gives no random number: {error}"));
-                None
-            }
-        }
+        let tile = TileId::random().map_err(|error| format!("The system gives no random number: {error}"))?;
+        self.wait(window, (tile, what, spot))?;
+        Ok(Act::OpenAgent(session, tile))
     }
 
     /// A browser starts no program: its menus say so.
     #[cfg(target_arch = "wasm32")]
-    fn start(&mut self, ctx: &Context, window: WindowId, _what: (What, Option<Spot>)) -> Option<Act> {
-        refuse(ctx, window, offers::NO_PROGRAMS.to_owned());
-        None
+    fn start(&mut self, _window: WindowId, _what: (What, Option<Spot>)) -> Result<Act, String> {
+        Err(offers::NO_PROGRAMS.to_owned())
     }
 
-    /// Lets `what` wait for the agent in `tile`; whether there was room.
-    fn wait(&mut self, ctx: &Context, window: WindowId, (tile, what, spot): (TileId, What, Option<Spot>)) -> bool {
+    /// Lets `what` wait for the agent in `tile`; the reason when there is no room.
+    fn wait(&mut self, window: WindowId, (tile, what, spot): (TileId, What, Option<Spot>)) -> Result<(), String> {
         if self.waits.len() >= WAITS_MAX {
-            refuse(ctx, window, format!("{WAITS_MAX} selections wait for an agent already"));
-            return false;
+            return Err(format!("{WAITS_MAX} selections wait for an agent already"));
         }
         let id = WaitId(self.number());
         self.waits.push(Wait { id, tile, window, what, spot, watch: Watch::default() });
-        true
+        Ok(())
     }
 
     /// Gives what waits to the agents whose prompt is ready, and tells of what no agent will get.
@@ -344,12 +392,12 @@ impl Areas {
 
     /// Tells the windows what to draw.
     fn show(&self, around: &Around<'_>) {
-        let picked = self.selection.as_ref().filter(|selection| selection.is_area && selection.chosen.is_none());
+        let picked = self.selection.as_ref().filter(|selection| selection.is_area);
         let picked = picked.map(|selection| Picked {
             id: selection.id,
             spot: selection.spot.clone(),
             head: selection.head.clone(),
-            offer: offer(around, selection),
+            offer: offer(around, selection, self.is_writing(around.ctx)),
             has_menu: selection.has_menu,
         });
         board::show_picked(around.ctx, picked);
@@ -364,14 +412,14 @@ impl Areas {
     }
 }
 
-/// What can be done with `selection` now.
-fn offer(around: &Around<'_>, selection: &Selection) -> Offer {
+/// What can be done with `selection` now, while the person writes a comment or not.
+fn offer(around: &Around<'_>, selection: &Selection, is_writing: bool) -> Offer {
     let has_picture = match &selection.photo {
         Photo::Failed(why) => Err(format!("It was not kept: {why}")),
         // what needs it waits
         Photo::Coming(_) | Photo::Taken(_) | Photo::Kept(_) => Ok(()),
     };
-    offers::offer(around.commands, selection.session, (has_picture, board::is_writing(around.ctx)))
+    offers::offer(around.commands, selection.session, (has_picture, is_writing))
 }
 
 /// The ids of `windows`.
@@ -401,32 +449,4 @@ fn mark(around: &Around<'_>, (session, tile, link): (SessionId, TileId, sw_api::
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_so_many_wait_at_once() {
-        use sw_api::sw_api_types::TargetOwned;
-        use sw_commands::HandOver;
-
-        let across = sw_across::Across::default();
-        let ctx = Context::default();
-        let _joined = across.join(&ctx);
-        let (session, window) = (SessionId(1), WindowId::of(&ctx));
-        let mut areas = Areas::default();
-        let mut wait = |tile| {
-            let range = sw_api::sw_api_types::TimeRange {
-                start: sw_api::sw_api_types::SessionTime::new(ww_si::Nanos::new(0)),
-                end: sw_api::sw_api_types::SessionTime::new(ww_si::Nanos::new(1)),
-            };
-            let what = HandOver {
-                target: TargetOwned::Range(range),
-                name: String::new(),
-                what: String::new(),
-            };
-            areas.wait(&ctx, window, (TileId(tile), What::Selection(session, what), None))
-        };
-        let taken = (0..=16).map(&mut wait).filter(|is_taken| *is_taken).count();
-        assert_eq!(taken, WAITS_MAX);
-        assert_eq!(board::with_board(&ctx, |board| board.notes_told()), 1, "the person is told of the one past them");
-    }
-}
+mod tests;

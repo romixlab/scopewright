@@ -15,7 +15,7 @@ use sw_timeline_ui::TimeAsk;
 use ve_picture::{Drawing, Drawn, Ended, Outline, Place};
 use ww_si::{Count, units};
 
-use super::asks::Asked;
+use super::asks::{AskId, Asked, Asks};
 use super::wait::WaitId;
 use crate::scene::{self, Ground, Shown};
 
@@ -94,6 +94,8 @@ pub(super) struct Fresh {
     pub(super) outline: Outline,
     /// It is the first since the person took the tool: its menu opens by itself.
     pub(super) is_first: bool,
+    /// What the widgets under it are asked.
+    pub(super) ask: AskId,
 }
 
 /// The keyboard on its way to the tile of an agent.
@@ -129,7 +131,8 @@ pub(super) struct Board {
     notes: Vec<(WindowId, Note)>,
     /// The drawing just made, until the app takes it up.
     drawn: Option<Fresh>,
-    pub(super) asked: Option<Asked>,
+    /// What the widgets under the drawings are asked.
+    pub(super) asks: Asks,
     writing: Option<Writing>,
     /// A picture on its way to the clipboard, from the window it was drawn in.
     copied: Option<(WindowId, ColorImage)>,
@@ -171,8 +174,8 @@ pub(crate) fn follow_drawing(ctx: &Context) {
         let asked = Asked::of(ctx, &outline);
         sw_timeline_ui::offer_drawing(ctx, window, (&outline, is_first));
         with_board(ctx, |board| {
-            board.asked = Some(asked);
-            board.drawn = Some(Fresh { window, outline, is_first });
+            let ask = board.asks.add(asked);
+            board.drawn = Some(Fresh { window, outline, is_first, ask });
         });
         Across::of(ctx).wake_all();
     }
@@ -181,6 +184,14 @@ pub(crate) fn follow_drawing(ctx: &Context) {
 /// The drawing made since the last call.
 pub(super) fn take_drawn(ctx: &Context) -> Option<Fresh> {
     with_board(ctx, |board| board.drawn.take())
+}
+
+/// Drops what the widgets were asked about drawings that are over: neither `live` nor still to be taken up.
+pub(super) fn keep_asks(ctx: &Context, mut live: Vec<AskId>) {
+    with_board(ctx, |board| {
+        live.extend(board.drawn.as_ref().map(|drawn| drawn.ask));
+        board.asks.keep(&live);
+    });
 }
 
 /// Lets go of what is over: the outline of an area that was dropped or whose agent ended, and the keyboard's way to a
@@ -383,6 +394,12 @@ impl Board {
         self.notes.len()
     }
 
+    /// Puts a drawing there, as a window does once the person made it.
+    #[cfg(test)]
+    pub(super) fn draw(&mut self, drawn: Fresh) {
+        self.drawn = Some(drawn);
+    }
+
     /// What the window `shown` draws; what it is told once is taken.
     pub(super) fn part(&mut self, shown: &Shown) -> Option<Part> {
         let commands = self.commands.clone()?;
@@ -422,7 +439,11 @@ pub(super) fn follow_done(ctx: &Context, done: Done) {
         if let (Some((_, Did::Menu { is_open })), Some(picked)) = (did, &mut board.picked) {
             picked.has_menu = is_open;
         }
-        board.did = did.or(board.did);
+        board.did = match (board.did, did) {
+            // the press that begins the next drawing does not undo what was just chosen
+            (Some((id, Did::Chose(choice))), Some((of, _))) if of == id => Some((id, Did::Chose(choice))),
+            (before, did) => did.or(before),
+        };
     });
     // the app follows it, in the main window's frame
     Across::of(ctx).change(|_: &mut Followed| ());
@@ -480,6 +501,18 @@ mod tests {
         assert_eq!(take_did(&ctx, Some(DrawingId(1))), None, "it is not kept for later either");
         follow_done(&ctx, Done { did, ..Done::default() });
         assert_eq!(take_did(&ctx, Some(DrawingId(1))), Some(Did::Chose(Choice::CopyPicture)));
+    }
+
+    #[test]
+    fn a_press_right_after_a_choice_does_not_undo_it() {
+        let across = Across::default();
+        let ctx = Context::default();
+        let _joined = across.join(&ctx);
+        for did in [Did::Chose(Choice::Report), Did::Ended] {
+            let did = Some((DrawingId(1), did));
+            follow_done(&ctx, Done { did, ..Done::default() });
+        }
+        assert_eq!(take_did(&ctx, Some(DrawingId(1))), Some(Did::Chose(Choice::Report)));
     }
 
     #[test]
