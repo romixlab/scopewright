@@ -1,5 +1,5 @@
-//! Where an export goes: the system's dialog that asks, a file name made of the export's title, and the folder and the
-//! format of the last export, kept in egui's memory for the next one (FILE-8).
+//! Where an export goes: the system's dialog that asks, a file name made of the export's title, and the folder of
+//! the last export and the format last chosen for each sort of track, kept in egui's memory for the next one (FILE-8).
 
 use egui::{Context, Id};
 use std::path::{Path, PathBuf};
@@ -64,24 +64,24 @@ pub fn file_name(title: &str) -> String {
     if name.is_empty() { NAMELESS.to_owned() } else { name.to_owned() }
 }
 
-/// What the last export took.
+/// What a person chose last.
 #[derive(Clone, Copy)]
 pub(crate) enum Last {
     /// The folder of its file.
     Folder,
-    /// The id of its format.
-    Format,
+    /// The id of the format last chosen for this sort of track.
+    Format(&'static str),
 }
 
 impl Last {
     fn id(self) -> Id {
-        Id::new(match self {
-            Self::Folder => "sw_export_ui.folder",
-            Self::Format => "sw_export_ui.format",
-        })
+        match self {
+            Self::Folder => Id::new("sw_export_ui.folder"),
+            Self::Format(sort) => Id::new(("sw_export_ui.format", sort)),
+        }
     }
 
-    /// What it was; `None` before the first export.
+    /// What it was; `None` before the first.
     pub(crate) fn read(self, ctx: &Context) -> Option<String> {
         ctx.data_mut(|data| data.get_persisted(self.id()))
     }

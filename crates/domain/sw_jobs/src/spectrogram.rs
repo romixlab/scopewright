@@ -151,6 +151,12 @@ fn found(captures: &Captures, run: RunId) -> Option<Found<SpectrogramSettings>> 
     Found::of((input, settings.span), wire(settings)?, (track, steps), captures)
 }
 
+/// The series the spectrogram run `run` of `store` is computed from, and with what; `None` for another run.
+pub fn computed(store: &Store, run: RunId) -> Option<(TrackRef, SpectrogramSettings)> {
+    let ((run, track), settings) = recorded::input_of::<sw_sound::SpectrogramSettings>(store, run, sw_sound::SPECTROGRAM_PRODUCER)?;
+    wire(settings).map(|(_lane, settings)| (TrackRef { run, track }, settings))
+}
+
 /// Computes the spectrogram of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run
 /// on it (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the
 /// track has (TL-249), over `span` alone where one is given (TL-255). The job of `input`'s part.

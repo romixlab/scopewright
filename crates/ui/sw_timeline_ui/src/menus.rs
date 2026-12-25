@@ -2,28 +2,34 @@
 
 use crate::drawn::Chosen;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, drawn::Drawn, exporting, lane_entries, toasts};
+use crate::drawn::{Drawn, Now};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, exporting, head::Heads, lane_entries, lanes_picture::Lanes, toasts};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_commands::Commands;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_panels::Api;
+use sw_panels::{Api, Home};
+
+/// The session a frame drew: its commands, what the heads of its lanes say and when it was.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type Session<'a> = (&'a Commands, &'a Heads, Now);
 
 /// Takes the answers of `analyses` and runs what was `chosen` in `drawn`: an entry in a lane's menu or the selection's,
-/// a discard of an unsaved result. An export opens in `exports`, which asks `api`. Without analyses the menus have no entries.
+/// a discard of an unsaved result. An export opens in `exports`, which asks `api`, in the window `home`. Without analyses the menus have no entries.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn run(
-    (analyses, exports, api): (Option<&mut Analyses>, &mut exporting::Windows, Option<&Api>),
-    (ctx, commands): (&egui::Context, &Commands),
+    (analyses, exports, api): (Option<&mut Analyses>, &mut exporting::Windows, Option<(&Api, &Home)>),
+    (ui, session): (&egui::Ui, Session<'_>),
     chosen: &Chosen,
     drawn: &Drawn,
 ) {
     if let Some(analyses) = analyses {
-        act((analyses, &mut *exports), (ctx, commands), chosen, drawn);
+        act((analyses, &mut *exports), (ui, session), chosen, drawn);
     }
     if let Some(api) = api {
-        exports.show(ctx, api);
+        exports.show(ui.ctx(), api);
     }
 }
 
@@ -31,18 +37,21 @@ pub(crate) fn run(
 #[cfg(not(target_arch = "wasm32"))]
 fn act(
     (analyses, exports): (&mut Analyses, &mut exporting::Windows),
-    (ctx, commands): (&egui::Context, &Commands),
+    (ui, session): (&egui::Ui, Session<'_>),
     chosen: &Chosen,
     drawn: &Drawn,
 ) {
+    let (ctx, (commands, ..)) = (ui.ctx(), session);
     let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
     if let Some(entry) = chosen.0.as_ref().filter(|entry| exporting::is_chosen(entry)) {
-        let selected = drawn.view.selection().range();
-        match exporting::of_lane(ctx, &drawn.captures, (entry, selected)) {
-            Some(request) => exports.open(request),
-            None => sw_panels::notice::raise(ctx, "Not exported", "The lane holds no recording yet"),
+        match Lanes::of(ctx, session, (drawn, entry.track)) {
+            Ok(lanes) => {
+                let picture = lanes.request(ui.max_rect().size());
+                exports.open(exporting::of_lane(commands, (&drawn.captures, &drawn.view), (entry, picture)), Box::new(lanes));
+            }
+            Err(error) => sw_panels::notice::raise(ctx, "Not exported", error),
         }
     } else if let Some(entry) = &chosen.0
         && !lane_entries::chosen_again(ctx, commands, entry)

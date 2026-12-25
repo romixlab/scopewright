@@ -319,7 +319,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-12 File menu: Save as…, projects folder, Recent](features/file/FILE-12-file-menu-save-as.md): The File menu saves through the system's dialog, shows the projects folder, and lists recent saved and autosaved projects to open.
 - 🚧 [FILE-13 Dated and undated runs](features/file/FILE-13-dated-and-undated-runs.md): A run is dated, by its file or its device, or undated.
 - ✅ [FILE-14 Rename a project from its tab](features/file/FILE-14-rename-a-project-from.md): Double-click on a project tab (or F2) edits its name in place, Enter keeps, Esc drops; the timeline's title shows the project's name.
-- ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and window; the Spectrum is first.
+- ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 - ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
 

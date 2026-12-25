@@ -51,7 +51,7 @@ pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use lane::{LaneSound, LaneStream};
 pub use made::{MadeSource, header_made, made};
 pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
-pub use spectrogram::{Read, Spectrogram};
+pub use spectrogram::{Read, Spectrogram, is_spectrogram};
 pub use spectrum::{
     FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, spectrum,
 };

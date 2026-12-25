@@ -67,6 +67,7 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
                     .map_or(Value::Null, |track| track["track"].clone())
             };
             known.insert("TRACK", of_kind("Points"));
+            known.insert("LANE", of_kind("Points")["track"].clone());
             known.insert("SERIES", of_kind("Series"));
         }
         "capture.items" => {

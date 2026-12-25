@@ -10,6 +10,7 @@ mod bursts;
 mod comments;
 mod cursor;
 mod demo;
+mod export;
 mod folds;
 mod heat_map;
 mod i2c;

@@ -55,7 +55,7 @@ pub fn one_pin() -> (Captures, TrackRef) {
 }
 
 /// The export of the levels of `tracks` from `start` to `end`, in ticks.
-fn levels(tracks: &[TrackRef], span: Option<(i64, i64)>) -> ExportWhatOwned {
+pub fn levels(tracks: &[TrackRef], span: Option<(i64, i64)>) -> ExportWhatOwned {
     let at = |ns: i64| SessionTime::new(Nanos::new(ns));
     ExportWhatOwned::Levels(LevelsExportOwned {
         tracks: MaxLen::new(tracks.to_vec()).expect("a few tracks"),

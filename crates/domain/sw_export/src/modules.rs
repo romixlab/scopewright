@@ -10,7 +10,7 @@ use crate::settings::{self, Layers};
 use crate::starts::{Program, StartFailed, StartedBy, Starts, Stopping};
 use core::ops::ControlFlow;
 use eventfull_export_can::{Asc, Candump, Pcapng};
-use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, ShapeKind, VerdictOwned};
+use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, Preview, ShapeKind, VerdictOwned};
 use eventfull_export_host::{ExportError, Exporter, Order, Output, Progress, Source};
 use eventfull_export_json::Json;
 use eventfull_export_module::Module;
@@ -422,6 +422,22 @@ impl Chosen {
         Ok(())
     }
 
+    /// How it is shown before the export.
+    pub(crate) fn preview(&self) -> Preview {
+        self.info.preview
+    }
+
+    /// Whether its program can open connections, so that what it is told may leave this PC.
+    pub(crate) fn has_network(&self) -> bool {
+        matches!(self.known.served, Served::Program { has_network: true, .. })
+    }
+
+    /// The start of the file it would write of `sources`, with their first `rows_max` rows.
+    pub(crate) fn start_of(&self, title: &str, sources: &mut [Box<dyn Source>], rows_max: usize) -> Result<Vec<u8>, ExportError> {
+        let on = |_: Progress| ControlFlow::Continue(());
+        self.ask(title, async |exporter, order| exporter.preview(order, sources, rows_max, &on).await)
+    }
+
     /// Whether it takes data of `shape` as it is.
     pub(crate) fn takes(&self, shape: ShapeKind) -> bool {
         self.info.takes.iter().any(|takes| takes.shape == shape)
@@ -476,7 +492,7 @@ impl Chosen {
     /// title and the facts.
     pub(crate) fn check(&self, title: &str, sources: &[Box<dyn Source>]) -> Result<VerdictOwned, ExportError> {
         if self.only_asked && matches!(self.known.served, Served::Program { .. }) {
-            return Ok(VerdictOwned { losses: Vec::new(), files: Vec::new() });
+            return Ok(VerdictOwned { losses: Vec::new(), files: Vec::new(), about: Vec::new() });
         }
         let is_program = self.program().is_some();
         self.ask(title, async |exporter, order| {

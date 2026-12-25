@@ -92,7 +92,7 @@ fn widget(part: &Part) -> WidgetSeenOwned {
 }
 
 /// `rect`, in pixels of a picture, as the wire has it.
-fn on_picture(rect: Rect) -> PictureRect {
+pub(super) fn on_picture(rect: Rect) -> PictureRect {
     let pixels = |at: f32| at.round() as u16;
     PictureRect {
         x: pixels(rect.min.x),

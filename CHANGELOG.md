@@ -22,6 +22,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent's link is now a button with an icon, and works while the agent's program takes the mouse (AI-28).
 - The message of a call that waits has Answer, which opens the Agents window at that call (AI-3).
 - A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
+- One Export… window for lanes, the Spectrum and the XY view: picture, samples, items, frames, levels, spectrum, spectrogram (FILE-15).
+- Export a spectrogram's levels by time and frequency, as a table, JSON or a NumPy array (FILE-15).
+- The export preview shows what the file will be: its first lines, its waveform, its shape or the picture (FILE-15).
+- An export takes runs picked from a list, several in a row, or two times typed (FILE-15).
+- Any lane exports as a picture over any span, at any size, also outside what is on screen (TL-61).
+- `picture.take` draws any lane over a span, or an XY view at a time; the person's views stay (AI-33).
 - Export any numeric series to CSV, Excel or tab-separated text, exactly (FILE-16).
 - Export a series as WAV, FLAC or NumPy's NPY, with its rate, scale and names (FILE-16).
 - Export the items of any track as a table or JSON, a column per field (FILE-17).
@@ -71,6 +77,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `layouts.open_widget` answers the number of the new tile beside its widget (AI-28).
 - `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
+- An export starts with the format that suits the track, WAV for a sound, or the one last chosen (FILE-15).
+- Picture… is a kind of the Export… window, no longer a button of its own (TL-61).
 - Export settings kept in a project by 0.36 no longer apply; set them again (FILE-15).
 - The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
 - An export replaces only the files named for it; the export window names every file it writes (FILE-15).

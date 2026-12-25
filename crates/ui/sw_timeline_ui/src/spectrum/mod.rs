@@ -223,9 +223,6 @@ pub struct SpectrumWidget {
     /// Transient: the export of what it shows.
     #[serde(skip)]
     export: export::Export,
-    /// Transient: the picture window it opened (TL-61).
-    #[serde(skip)]
-    pictures: crate::pictures::Pictures,
 }
 
 impl SpectrumWidget {
@@ -335,12 +332,14 @@ impl SpectrumWidget {
 
     fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures)) {
         let shown = &self.shown;
-        let off = |take| export::off(take, shown.as_ref(), (commands, captures));
+        let other = crate::exporting::other_project(commands, captures);
+        let off = |take| export::off(take, shown.as_ref(), other);
         let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), &off));
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The spectrum could not be computed: {failed}"));
         }
         let sound = self.shown.as_ref().is_some_and(|shown| shown.sound);
+        let mut picture = None;
         if let (Some(spectrum), Some(heading)) = (self.spectrum(), self.heading()) {
             let about = "The series; the span read, in session time, cut to the samples it holds, called the last selection once that is \
                  cleared or, on Hold, another; how much of it when it is \
@@ -349,8 +348,8 @@ impl SpectrumWidget {
             Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading.as_str()));
             let (plot, bounds) = plot::spectrum_plot(ui, (spectrum, sound), (self.look, None));
             take = take.or(export::menu(&plot, &off));
-            if take == Some(Take::Picture) {
-                self.picture(commands, heading, (plot.rect.size(), bounds));
+            if take == Some(Take::Export) {
+                picture = self.picture(commands, (plot.rect.size(), bounds));
             }
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
@@ -363,9 +362,15 @@ impl SpectrumWidget {
             ve_theme::props::hint(ui, text);
         }
         if let (Some(shown), Some(api)) = (&self.shown, &self.api) {
-            self.export.ui(ui.ctx(), api, take.map(|take| (take, export::request(ui.ctx(), captures, shown))));
+            if let Some(picture) = picture {
+                let request = export::request(ui.ctx(), (commands, captures), (shown, &picture));
+                self.export.open(request, picture);
+            }
+            if take == Some(Take::Copy) {
+                self.export.copy(api, export::what(shown));
+            }
+            self.export.ui(ui.ctx(), (api, &self.home));
         }
-        self.pictures.show(ui.ctx());
     }
 }
 
@@ -431,7 +436,6 @@ impl Widget for SpectrumWidget {
         self.api = sw_panels::api(cx, &self.home);
         self.follow.init(&self.home);
         self.logic(cx);
-        self.pictures.init(cx, &self.home);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

@@ -2,42 +2,128 @@
 
 use crate::first::{bounded, first};
 use crate::modules::BUILT_IN;
-use crate::{Chosen, ExportError, Layers, Modules, Opened, WriteError};
-use eventfull_export_host::Cell;
-use eventfull_export_host::api::{ColumnOwned, DataOwned, ExportErrorOwned, LossOwned, Place, ShapeOwned, TrackOwned, VerdictOwned};
+use crate::{Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, WriteError};
+use eventfull_export_host::api::{
+    ColumnOwned, DataOwned, ExportErrorOwned, FactOwned, LossOwned, Place, Preview, ShapeOwned, TrackOwned, VerdictOwned,
+};
+use eventfull_export_host::{Cell, Source};
 use eventfull_export_module::settings::{OriginSettings, TextSettings, ValueSettings};
 use eventfull_export_module::text::{NOT_RECORDED, Wording};
 use eventfull_module_host::Dropped;
 use std::io::{Cursor, Error, ErrorKind, Seek, SeekFrom, Write};
+use sw_capture::Captures;
+use sw_describe::Describers;
 use sw_session_api::{
-    EXPORT_FACTS_MAX, EXPORT_PREVIEW_COLUMNS_MAX, EXPORT_PREVIEW_ROWS_MAX, EXPORT_TEXT_MAX, ExportColumnOwned, ExportFactOwned,
-    ExportPreviewOwned, ExportRefused, ExportRowOwned, ExportUnfitOwned,
+    EXPORT_FACTS_MAX, EXPORT_PREVIEW_ROWS_MAX, EXPORT_PREVIEW_TEXT_MAX, EXPORT_TEXT_MAX, ExportColumnOwned, ExportFactOwned,
+    ExportPreviewOwned, ExportRefused, ExportRowOwned, ExportShown, ExportUnfitOwned, ExportWhatOwned,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count};
 
-/// The first rows of `opened` as `format` writes them, what it does not hold exactly, and why it does not write it at
-/// all where it refuses the data or a setting.
+/// Most rows, samples, frames, changes or steps the first lines of a text are written of.
+const TEXT_ROWS_MAX: usize = 32;
+/// Most lines of a text shown.
+const TEXT_LINES_MAX: usize = 40;
+
+/// What an export is asked of.
+#[derive(Clone, Copy)]
+pub struct Asked<'a> {
+    /// The session's recordings.
+    pub captures: &'a Captures,
+    /// What of them.
+    pub what: &'a ExportWhatOwned,
+    /// Where they come from.
+    pub origin: &'a Origin,
+    /// Those that tell the items of the types they know.
+    pub describers: &'a Describers,
+}
+
+impl Asked<'_> {
+    /// The data, to be read once.
+    fn open(&self) -> Result<Opened, OpenError> {
+        crate::kinds::open(self.captures, self.what, self.origin, self.describers)
+    }
+}
+
+/// How the file `format` writes of `asked` will look, what it does not hold exactly, and why it does not write it at all
+/// where it refuses the data or a setting.
 ///
-/// Samples, frames and levels are shown as a table of what the file holds.
+/// The format says how: as its first lines, as a table, as sound or as arrays.
 ///
 /// # Errors
 ///
-/// [WriteError] when the data does not read, or no format of its kind takes it.
-pub fn preview(opened: Opened, format: &Chosen) -> Result<ExportPreviewOwned, WriteError> {
-    let (title, sources) = opened.fit(format)?.parts();
-    let (verdict, refused) = match format.check(&title, &sources) {
-        Ok(verdict) => (verdict, None),
-        Err(ExportError::Module(why)) => (VerdictOwned { losses: Vec::new(), files: Vec::new() }, Some(unfit(why)?)),
-        Err(error) => return Err(error.into()),
-    };
+/// [WriteError] when the data does not read, or the format does not take it.
+pub fn preview(asked: Asked<'_>, format: &Chosen) -> Result<ExportPreviewOwned, WriteError> {
+    let (title, sources) = asked.open()?.fit(format)?.parts();
+    let (verdict, refused) = verdict_of(format.check(&title, &sources))?;
     let [source] = sources;
     let losses: Vec<String> = verdict.losses.iter().map(|loss| told(loss, source.track())).collect();
-    let mut shown = look(Opened::of(title, source).table()?, format)?;
+    let mut shown = about(&title, source.track(), (format, &verdict));
     shown.says_losses = first(losses.iter().map(|loss| bounded(loss)));
-    shown.says_refused = refused;
     shown.dropped = first(format.dropped().iter().map(|(group, dropped)| not_taken(group, dropped)));
+    // A file that is refused has no first lines.
+    if refused.is_none() || shown.shown != ExportShown::Text {
+        fill(&mut shown, asked, format, Opened::of(title, source))?;
+    }
+    shown.says_refused = refused;
     Ok(shown)
+}
+
+/// Gives `shown` the start of the file, in the way it is shown.
+fn fill(shown: &mut ExportPreviewOwned, asked: Asked<'_>, format: &Chosen, opened: Opened) -> Result<(), WriteError> {
+    match (shown.shown, asked.what) {
+        (ExportShown::Text, _) => {
+            let (title, [source]) = opened.parts();
+            shown.text = start_of(&title, source, format)?;
+        }
+        (ExportShown::Table | ExportShown::Arrays, _) => rows(opened.table()?, format, shown)?,
+        (ExportShown::Sound, ExportWhatOwned::Series(sound)) => shown.waves = crate::series::waves(asked.captures, sound)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// What the format answered of the file, and why it refuses it.
+fn verdict_of(checked: Result<VerdictOwned, ExportError>) -> Result<(VerdictOwned, Option<ExportUnfitOwned>), WriteError> {
+    match checked {
+        Ok(verdict) => Ok((verdict, None)),
+        Err(ExportError::Module(why)) => Ok((nothing(), Some(unfit(why)?))),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The verdict on a file that is refused.
+fn nothing() -> VerdictOwned {
+    VerdictOwned { losses: Vec::new(), files: Vec::new(), about: Vec::new() }
+}
+
+/// How files of `format` are shown.
+fn shown_as(format: &Chosen) -> ExportShown {
+    match format.preview() {
+        // The first lines are written by the format itself, of values.
+        Preview::Text if format.has_network() => ExportShown::HeldBack,
+        Preview::Text => ExportShown::Text,
+        Preview::Rows => ExportShown::Table,
+        Preview::Sound => ExportShown::Sound,
+        Preview::Arrays => ExportShown::Arrays,
+        Preview::None | Preview::Unknown(_) => ExportShown::Nothing,
+    }
+}
+
+/// The start of the file `format` writes of `source`: whole lines, unless the first is too long.
+fn start_of(title: &str, source: Box<dyn Source>, format: &Chosen) -> Result<MaxLen<String, EXPORT_PREVIEW_TEXT_MAX>, WriteError> {
+    let bytes = format.start_of(title, &mut [source], TEXT_ROWS_MAX)?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut start = String::new();
+    for line in text.split_inclusive('\n').take(TEXT_LINES_MAX) {
+        // the app's own characters for a control one, which a program's file may hold
+        let line = line.trim_end_matches(['\n', '\r']).replace(|c: char| c.is_control() && c != '\t', "\u{fffd}") + "\n";
+        if start.len() + line.len() > EXPORT_PREVIEW_TEXT_MAX && !start.is_empty() {
+            break;
+        }
+        start.push_str(&line);
+    }
+    Ok(bounded(&start))
 }
 
 /// The refusal `why` for the window; what is no word on the data or a setting stays an error.
@@ -77,52 +163,74 @@ fn told(loss: &LossOwned, track: &TrackOwned) -> String {
         ShapeOwned::Samples { channels, .. } => channels.get(at).map(|channel| &channel.name),
         ShapeOwned::CanFrames { buses, .. } => buses.get(at),
         ShapeOwned::Levels { signals, .. } => signals.get(at),
+        ShapeOwned::Grid { cell, .. } => Some(&cell.name),
         ShapeOwned::Unknown(_) => None,
     };
     name.map_or_else(|| loss.text.clone(), |name| format!("{name}: {}", loss.text))
 }
 
-/// The first rows of `opened`, a table, as the settings of `format` word them.
-fn look(opened: Opened, format: &Chosen) -> Result<ExportPreviewOwned, WriteError> {
-    let (title, [mut source]) = opened.parts();
-    let block = source.next().map_err(ExportError::Source)?;
-    let track = source.track();
-    let ShapeOwned::Table { columns, rows } = &track.shape else {
-        return Err(ExportError::Answer("a table that is none".to_owned()).into());
-    };
-    let wording = Wording::new(track.clock, format.group::<ValueSettings>(), format.group::<TextSettings>().decimal_sign);
-    let heads = columns.iter().take(EXPORT_PREVIEW_COLUMNS_MAX).map(|column| ExportColumnOwned {
-        name: bounded(&wording.name(column)),
-        unit: bounded(wording.unit(column)),
-        about: bounded(&column.description),
-    });
-    // As in the file: the decimals asked for are the columns'.
+/// The wording of `format` for the values of `track`.
+fn wording(track: &TrackOwned, format: &Chosen) -> Wording {
+    Wording::new(track.clock, format.group::<ValueSettings>(), format.group::<TextSettings>().decimal_sign)
+}
+
+/// `facts` as `wording` has them, exact.
+fn worded(facts: &[FactOwned], wording: &Wording) -> MaxLen<Vec<ExportFactOwned>, EXPORT_FACTS_MAX> {
     let exact = wording.exact();
+    first(facts.iter().map(|fact| ExportFactOwned {
+        name: bounded(&fact.name),
+        value: bounded(&exact.text(Cell::from(&fact.value)).unwrap_or_else(|| NOT_RECORDED.to_owned())),
+        unit: bounded(exact.fact_unit(fact)),
+    }))
+}
+
+/// What is known of the file of `track`, called `title`, before a value of it is read.
+fn about(title: &str, track: &TrackOwned, (format, verdict): (&Chosen, &VerdictOwned)) -> ExportPreviewOwned {
+    let wording = wording(track, format);
     let facts = if format.group::<OriginSettings>().facts {
         &*track.facts
     } else {
         &[]
     };
-    let facts = facts.iter().take(EXPORT_FACTS_MAX).map(|fact| ExportFactOwned {
-        name: bounded(&fact.name),
-        value: bounded(&exact.text(Cell::from(&fact.value)).unwrap_or_else(|| NOT_RECORDED.to_owned())),
-        unit: bounded(exact.fact_unit(fact)),
-    });
-    Ok(ExportPreviewOwned {
-        title: bounded(&title),
-        columns_total: Count::new(u32::try_from(columns.len()).unwrap_or(u32::MAX)),
-        rows_total: rows.map(Count::new),
-        columns: first(heads),
-        rows: first(block.as_ref().map_or_else(Vec::new, |block| shown(block, columns, &wording))),
-        facts: first(facts),
+    ExportPreviewOwned {
+        title: bounded(title),
+        shown: shown_as(format),
+        says_file: worded(&verdict.about, &wording),
+        text: MaxLen::default(),
+        waves: MaxLen::default(),
+        columns_total: Count::new(0),
+        rows_total: track.shape.length().map(Count::new),
+        columns: MaxLen::default(),
+        rows: MaxLen::default(),
+        facts: worded(facts, &wording),
         says_losses: MaxLen::default(),
         says_refused: None,
         dropped: MaxLen::default(),
-    })
+    }
+}
+
+/// Puts the first rows of `opened`, a table, in `shown` as the settings of `format` word them.
+fn rows(opened: Opened, format: &Chosen, shown: &mut ExportPreviewOwned) -> Result<(), WriteError> {
+    let (_, [mut source]) = opened.parts();
+    let block = source.next().map_err(ExportError::Source)?;
+    let track = source.track();
+    let ShapeOwned::Table { columns, rows } = &track.shape else {
+        return Err(ExportError::Answer("a table that is none".to_owned()).into());
+    };
+    let wording = wording(track, format);
+    shown.columns_total = Count::new(u32::try_from(columns.len()).unwrap_or(u32::MAX));
+    shown.rows_total = rows.map(Count::new);
+    shown.columns = first(columns.iter().map(|column| ExportColumnOwned {
+        name: bounded(&wording.name(column)),
+        unit: bounded(wording.unit(column)),
+        about: bounded(&column.description),
+    }));
+    shown.rows = first(block.as_ref().map_or_else(Vec::new, |block| first_of(block, columns, &wording)));
+    Ok(())
 }
 
 /// The first rows of `block`, of `columns`, as `wording` has them.
-fn shown(block: &DataOwned, columns: &[ColumnOwned], wording: &Wording) -> Vec<ExportRowOwned> {
+fn first_of(block: &DataOwned, columns: &[ColumnOwned], wording: &Wording) -> Vec<ExportRowOwned> {
     let DataOwned::Table(cells) = block else { return Vec::new() };
     let text = |cell: Cell<'_>| match wording.text(cell) {
         Some(text) if text.is_empty() => None,
@@ -165,7 +273,7 @@ pub fn text(opened: Opened, format: &Chosen) -> Result<MaxLen<String, EXPORT_TEX
 
 impl WriteError {
     /// The refusal of a text past the clipboard's limit.
-    const TOO_LONG: Self = Self::Open(crate::OpenError::Refused(ExportRefused::TextTooLong { max: Bytes::new(EXPORT_TEXT_MAX as u32) }));
+    const TOO_LONG: Self = Self::Open(OpenError::Refused(ExportRefused::TextTooLong { max: Bytes::new(EXPORT_TEXT_MAX as u32) }));
 }
 
 /// A buffer that takes at most [EXPORT_TEXT_MAX] bytes.

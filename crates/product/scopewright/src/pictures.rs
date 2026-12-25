@@ -3,9 +3,12 @@
 //! no picture, and the answer says why.
 //!
 //! The session asks on a task of its own; the app looks for the tile at its next frame and sends the ask to the window
-//! that shows it. That one takes its own pixels, asks its timelines what they show, and a frame or two later hands over the
+//! that shows it. A lane over a span and an XY view at a time are drawn for the picture alone, off screen (module `alone`).
+//! The window that shows a tile takes its own pixels, asks its timelines what they show, and a frame or two later hands over the
 //! work of cutting and packing it. A tile that moved meanwhile is taken again, so no picture shows a neighbour.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod alone;
 mod develop;
 
 use eframe::egui;
@@ -16,7 +19,7 @@ use std::time::Duration;
 use sw_across::{Across, WindowId, time};
 use sw_api::sw_api_types::{SessionId, TileNumber, TrackId};
 use sw_api::sw_picture_api::PictureError;
-use sw_commands::{Develop, Framed, Photographer, TileSeen, Wanted};
+use sw_commands::{Commands, Develop, Framed, Photographer, TileSeen, Wanted};
 use sw_timeline_ui::{Look, Looked, look_at, looked};
 use ve_picture::{Outline, Ticket};
 use wire_weaver::call::BoxFuture;
@@ -99,14 +102,28 @@ struct Taking {
 /// The app's side: it answers what was asked since the last frame, or sends it to the window that shows it.
 pub(crate) struct Pictures {
     shared: Arc<Mutex<Shared>>,
+    /// Those of a view no window shows.
+    #[cfg(not(target_arch = "wasm32"))]
+    alone: alone::Alone,
+    /// The GPU of the main window, which draws them.
+    #[cfg(not(target_arch = "wasm32"))]
+    state: Option<eframe::egui_wgpu::RenderState>,
 }
 
 impl Pictures {
-    /// The app's side, and the photographer to give the session's commands, which wakes `ctx` at each ask.
-    pub(crate) fn new(ctx: &egui::Context) -> (Self, Arc<dyn Photographer>) {
+    /// The app's side, and the photographer to give the session's commands, which wakes the main window of `cc` at each
+    /// ask.
+    pub(crate) fn new(cc: &ve_native::WindowCx<'_>) -> (Self, Arc<dyn Photographer>) {
         let shared = Arc::new(Mutex::new(Shared::default()));
-        let photographer = AppPhotographer { shared: Arc::downgrade(&shared), ctx: ctx.clone() };
-        (Self { shared }, Arc::new(photographer))
+        let photographer = AppPhotographer { shared: Arc::downgrade(&shared), ctx: cc.egui_ctx.clone() };
+        let own = Self {
+            shared,
+            #[cfg(not(target_arch = "wasm32"))]
+            alone: alone::Alone::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            state: cc.render_state.clone(),
+        };
+        (own, Arc::new(photographer))
     }
 
     /// The picture of what `outline`, drawn in `window`, goes around, from the frames to come.
@@ -115,15 +132,20 @@ impl Pictures {
     }
 
     /// Answers the asks since the last frame from the windows as last drawn, and sends each picture asked for to the window
-    /// it is of. `ctx` is the main window's.
-    pub(crate) fn frame(&mut self, ctx: &egui::Context) {
+    /// it is of; those of a view no window shows are drawn here, read through `commands`. `ctx` is the main window's.
+    pub(crate) fn frame(&mut self, ctx: &egui::Context, commands: &Commands) {
         let Some(asked) = self.shared.lock().ok().map(|mut shared| std::mem::take(&mut *shared)) else {
             return;
         };
+        let wanted = self.set_apart(asked.wanted);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.alone.frame(ctx, self.state.as_ref(), commands);
+        #[cfg(target_arch = "wasm32")]
+        let _unused = commands;
         let across = Across::of(ctx);
         let returned = across.show(ctx, |Returned(back)| std::mem::take(back));
         Self::give_up_late(ctx);
-        if asked.listed.is_empty() && asked.wanted.is_empty() && returned.is_empty() {
+        if asked.listed.is_empty() && wanted.is_empty() && returned.is_empty() {
             return;
         }
         let windows = scene::windows(ctx);
@@ -133,7 +155,7 @@ impl Pictures {
             let _unheard = answer.send(Some(tiles.collect()));
         }
         let scene = Scene { windows: &windows };
-        for (order, answer, tries) in asked.wanted.into_iter().map(|(order, answer)| (order, answer, 1)).chain(returned) {
+        for (order, answer, tries) in wanted.into_iter().map(|(order, answer)| (order, answer, 1)).chain(returned) {
             if answer.is_canceled() {
                 continue;
             }
@@ -149,6 +171,25 @@ impl Pictures {
                 }
             }
         }
+    }
+
+    /// Takes the pictures of a view no window shows out of `wanted`; what is left is on screen.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn set_apart(&mut self, wanted: Vec<(Order, Answer)>) -> Vec<(Order, Answer)> {
+        let mut shown = Vec::new();
+        for (order, answer) in wanted {
+            match order {
+                Order::Of(wanted) if matches!(wanted.view, Framed::Lane(_) | Framed::Xy(_)) => self.alone.add(wanted, answer),
+                order => shown.push((order, answer)),
+            }
+        }
+        shown
+    }
+
+    /// The web build draws no view off screen: each is answered with that ([Scene::aim]).
+    #[cfg(target_arch = "wasm32")]
+    fn set_apart(&mut self, wanted: Vec<(Order, Answer)>) -> Vec<(Order, Answer)> {
+        wanted
     }
 
     /// Answers the orders no window took: a window on a hidden workspace draws no frame.
@@ -264,6 +305,7 @@ impl Scene<'_> {
                 Framed::Window => self.window(wanted),
                 Framed::Tile { tile, title } => self.tile(wanted, (*tile, title.as_deref())),
                 Framed::Track(track) => self.lane(wanted, *track),
+                Framed::Lane(_) | Framed::Xy(_) => Err(PictureError::NotDrawn),
             },
         }
     }

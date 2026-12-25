@@ -372,6 +372,11 @@ impl Commands {
         Some(tapes.run(run)?.1.file()?.to_owned())
     }
 
+    /// Where run `run` of the shown session starts, one still written too; `None` for a run it does not list.
+    pub fn run_start(&self, run: RunId) -> Option<SessionTime> {
+        Some(self.shown().tapes().run(run)?.1.start())
+    }
+
     /// What dates run `run` of the shown session: where it stands is when it happened; `None` for an undated run, or
     /// one it does not list (FILE-13). A lane's info window says so.
     pub fn run_date(&self, run: RunId) -> Option<sw_session_api::RunDate> {

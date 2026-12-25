@@ -2,7 +2,7 @@
 id: FILE-15
 title: Exports
 status: done
-summary: What a view shows is written to a file of other programs, exactly, by command and window; the Spectrum is first.
+summary: What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 code:
   - crates/contracts/sw_session_api/src/exports.rs
   - crates/contracts/sw_items/src/export.rs
@@ -16,17 +16,21 @@ code:
   - crates/foundation/sw_settings/src/exports.rs
   - crates/ui/sw_export_ui/src
   - crates/ui/sw_timeline_ui/src/exporting.rs
+  - crates/ui/sw_timeline_ui/src/lanes_picture.rs
+  - crates/ui/sw_timeline_ui/src/xy/picture.rs
   - crates/ui/sw_timeline_ui/src/spectrum/export.rs
 tests:
   - crates/domain/sw_export/tests/it/main.rs
   - crates/domain/sw_commands/tests/it/exports.rs
+  - crates/domain/sw_commands/tests/it/exports_spectrogram.rs
   - crates/domain/sw_commands/tests/it/export_modules.rs
   - crates/domain/sw_tree/tests/it/form.rs
   - crates/product/scopewright/tests/it/export_modules.rs
   - crates/ui/sw_export_ui/src/settings/tests.rs
   - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
+  - crates/ui/sw_timeline_ui/tests/it/pictures.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
-related: [TL-291, AI-1, AI-9, FILE-8, FILE-16, FILE-17, CAN-3, GPIO-3]
+related: [TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, CAN-3, GPIO-3]
 ---
 
 One contract for every export. A format belongs to an export module, which speaks `eventfull_export_api` (CORE-222
@@ -35,7 +39,7 @@ its own, and commands call a format `module/format`.
 
 - Done: CSV, Excel, tab-separated text, JSON, NPY, WAV, FLAC, VCD, candump, ASC and pcapng. Values stay exact; what a format cannot hold exactly is said before the
   export. A value not recorded is `n/a`, not zero and not an empty cell (`sw_export/src`).
-- Done: `session.exports` lists the modules, their formats and what of a track goes into which, shows the first rows,
+- Done: `session.exports` lists the modules, their formats and what of a track goes into which, shows what the file will be,
   gives the table as text and names the files an export would write. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
   starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it. An agent or
   a script writes a file of the format's extension alone, no part of its path beginning with a dot
@@ -44,7 +48,7 @@ its own, and commands call a format `module/format`.
   program's settings (`exports.groups`), the project and one export each set fields of them, the later one first.
   Settings of a module that is not here are kept (`sw_export/src/settings.rs`).
 - Done: a setting the module refuses is told at its field; one this version does not know is skipped and named.
-- Done: the export window: span, format, settings with the layer in force, the first rows, the file, progress. It names
+- Done: the export window: span, format, settings with the layer in force, the preview, the file, progress. It names
   every file that is there already before one is written over (`sw_export_ui`).
 - Done: the window shows the settings of any module from its type: unit, range, default and the layer in force, with an
   error at its field (`sw_tree/src/form.rs`, `sw_export_ui/src/settings`).
@@ -56,5 +60,17 @@ its own, and commands call a format `module/format`.
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
   source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard
   (`sw_timeline_ui/src/spectrum/export.rs`).
-- Done: "Export…" in a lane's menu opens the window with the kinds of export: samples, items, frames, levels. A kind
-  that is off says why (`sw_timeline_ui/src/exporting.rs`).
+- Done: one window for a lane's menu, the Spectrum view and the XY view, opened by "Export…". It lists every kind:
+  picture, samples, items, frames, levels, spectrum, spectrogram; a kind that is off says why. The view's own kind is
+  chosen first (`sw_timeline_ui/src/exporting.rs`, `sw_export_ui/src/kinds.rs`).
+- Done: the format starts with what the track is: WAV for a sound, CSV for other samples and items, candump for frames,
+  VCD for levels, PNG for a picture. The format last chosen for such a track comes first the next time.
+- Done: a spectrogram's lane as data: time by frequency with the level, as stored, with the channel, FFT size and window
+  as facts. CSV, tab-separated text, Excel, JSON and NPY; too many rows for Excel is said before the start
+  (`sw_export/src/spectrogram.rs`).
+- Done: the preview is what the file will be: the first lines of a text format, a table for CSV and Excel, length, rate, size and
+  waveform of a sound, shape and first values of an array, a picture small. The format's module says which; a program that
+  may open network connections gets no data for a preview (`sw_export/src/preview.rs`).
+- Done: the span is the selection, what the timeline shows, all, runs picked from a list, or two times typed. Each fills
+  the times, which stay editable. A span with nothing recorded says so (`sw_export_ui/src/span.rs`).
+- Done: a picture of one lane or of the whole timeline over any span, at a size and scale of its own, drawn off screen.

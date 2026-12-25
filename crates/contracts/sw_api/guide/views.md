@@ -82,5 +82,11 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"picture.take","args":{"what":{"Tile":"TILE"},"scale":"50 %"}}}
 ```
 
+   No view moves for a `Lane`, a track over a `span` (`null`: all), or an `Xy`, two series with the playhead `at` a time. LANE: a TRACK's number.
+
+```json
+{"tool":"query","arguments":{"path":"picture.take","args":{"what":{"Lane":{"track":"LANE","span":null,"width":1200,"height":300}},"scale":"100 %"}}}
+```
+
    `[sw:31 lasso on …]` in a message is what the person drew around: `view.linked` of link 31 says what lay there, and
    `picture.take` of `{"Lasso":31}` shows it. `picture.window` and `picture.private_tile` ask the person first.

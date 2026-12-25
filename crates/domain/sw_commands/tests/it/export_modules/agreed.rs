@@ -7,7 +7,7 @@ use crate::sound::path;
 use eventfull_module_host::{AllowList, Grant, Grants, PersonsAct, Standing};
 use std::fs::File;
 use sw_api::Scopewright as _;
-use sw_session_api::{ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
+use sw_session_api::{ExportShown, ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
@@ -114,4 +114,20 @@ async fn nothing_is_allowed_while_another_app_holds_the_list() {
     drop(turn);
     bench.commands.export_modules().allow(PersonsAct::by_the_person(), file, more);
     assert_eq!(standing(&bench), Standing::Allowed(more), "in its turn");
+}
+
+/// The look at an export hands the program its data, and one that can open connections could send them on.
+#[tokio::test]
+async fn a_program_with_the_network_gets_no_data_for_a_look() {
+    for (network, shown_as) in [(false, ExportShown::Text), (true, ExportShown::HeldBack)] {
+        let (bench, what) = allowed_with(Grants { unprotected: true, network, ..Grants::default() }).await;
+        let session = bench.served.session();
+        let shown = session
+            .exports()
+            .preview(&Bench::person(), what, id("honest"), MaxLen::default())
+            .await
+            .expect("a look");
+        assert_eq!(shown.shown, shown_as, "with the network: {network}");
+        assert_eq!(shown.text.is_empty(), network, "{}", shown.text.as_str());
+    }
 }

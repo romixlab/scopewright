@@ -40,6 +40,7 @@ mod opens_still;
 mod page_saves;
 mod pages;
 mod picture;
+mod pictures_alone;
 mod project_layout;
 mod projects;
 mod quit_ask;

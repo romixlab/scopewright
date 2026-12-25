@@ -38,7 +38,7 @@ impl Format for Tones {
 
     fn check(&self, _request: &RequestOwned) -> Answered<VerdictOwned> {
         let file = FilePlanOwned { suffix: String::new(), extension: "tones".into() };
-        Ok(VerdictOwned { losses: vec![], files: vec![file] })
+        Ok(VerdictOwned { losses: vec![], files: vec![file], about: vec![] })
     }
 
     fn begin(&self, _request: RequestOwned, _files: Files) -> Answered<Box<dyn Writer>> {

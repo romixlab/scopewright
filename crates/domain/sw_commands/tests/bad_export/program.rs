@@ -108,7 +108,7 @@ impl Format for Bad {
         if self.has_second(request) {
             files.push(file(SECOND));
         }
-        Ok(VerdictOwned { losses: vec![], files })
+        Ok(VerdictOwned { losses: vec![], files, about: vec![] })
     }
 
     fn begin(&self, request: RequestOwned, files: Files) -> Result<Box<dyn Writer>> {

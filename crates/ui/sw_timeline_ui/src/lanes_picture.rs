@@ -1,73 +1,44 @@
-//! The timeline as a picture (TL-61): the entry in a lane's menu, and the copy of the lanes that is drawn.
+//! The timeline as a picture (TL-61): one lane alone or every lane, over a span, drawn from a copy of the view.
 
-use crate::drawn::{CLOCK_NAME, Chosen, Drawn, Now, project_colours};
+use crate::drawn::{CLOCK_NAME, Drawn, Now, WINDOW_SPAN, project_colours, run_of, view_on};
+use crate::exporting::{range, ticks};
 use crate::facts::Facts;
 use crate::head::Heads;
+use crate::lane_folds::LaneFolds;
 use crate::linked::lane_theme;
-use crate::names::times_words;
+use crate::names::lane_name;
 use crate::notes::lane_notes;
-use crate::pictures::{Drawing, Pictures, fact};
+use crate::pictures::{fact, gpu};
+use crate::{compared, folds};
+use core::time::Duration;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::surface::SurfaceProvider;
 use eventfull_timeline::theme;
-use eventfull_timeline::widget::{Frame, LaneAction, LaneActions, Timeline};
+use eventfull_timeline::widget::{Frame, Timeline};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::CommentView;
-use eventfull_view::heatmap::LevelsShown;
+use eventfull_view::heatmap::{AxisDirection, LevelsShown};
 use eventfull_view::status::LaneState;
-use eventfull_view::{LayoutOwned, ViewState};
+use eventfull_view::{LayoutOwned, ViewSettings, ViewState};
 use std::sync::Arc;
-use sw_capture::eventfull_store::{LaneTrack, Store};
-use sw_capture::{Tick, TickSpan};
+use sw_api_types::{TimeRange, TrackId};
+use sw_capture::eventfull_store::LaneTrack;
+use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
-use sw_export_ui::{PictureRequest, Readiness};
+use sw_export_ui::{DrawsPicture, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
 use sw_jobs::heads::Head;
 
-/// The id of the entry in a lane's menu.
-const ENTRY: &str = "picture";
 /// The passes after which the lanes of a running recording are taken as they are: its store never comes to rest.
 const LIVE_PASSES: u32 = 300;
-
-/// Opens a picture of the timeline `drawn` in `ui` when that was `chosen` in a lane's menu, and shows the window;
-/// what else was chosen.
-pub(crate) fn frame(
-    pictures: &mut Pictures,
-    ui: &egui::Ui,
-    (commands, heads, now): (&Commands, &Heads, Now),
-    drawn: &Drawn,
-    mut chosen: Chosen,
-) -> Chosen {
-    if chosen.0.take_if(|entry| entry.id == ENTRY).is_some() {
-        match Lanes::of(ui.ctx(), (commands, heads, now), drawn) {
-            Ok(lanes) => {
-                let request = lanes.request(ui.max_rect().size());
-                pictures.open(request, Box::new(lanes));
-            }
-            Err(error) => sw_panels::notice::raise(ui.ctx(), "No picture", error),
-        }
-    }
-    pictures.show(ui.ctx());
-    chosen
-}
-
-/// The entries of `rest` in a lane's menu and after them "Picture of the timeline…".
-pub(crate) fn offered_on_lane(rest: LaneActions) -> LaneActions {
-    Box::new(move |lane| {
-        let mut entries = rest(lane);
-        entries.push(LaneAction {
-            id: ENTRY.to_owned(),
-            label: "Picture of the timeline…".to_owned(),
-            hover: "Writes the lanes as they show now to a PNG or SVG file: asks the size, the colours and where to".to_owned(),
-            ..LaneAction::default()
-        });
-        entries
-    })
-}
+/// The place of the picture of one lane among those of a lane's menu.
+const LANE: usize = 0;
+/// The size first offered for a picture of one lane, in points: at least this wide.
+const LANE_SIZE: egui::Vec2 = egui::vec2(480.0, 240.0);
 
 /// The timeline as it stood when its picture was asked.
-struct Lanes {
+pub(crate) struct Lanes {
     commands: Commands,
-    store: Arc<Store>,
+    captures: Captures,
     view: ViewState,
     layout: LayoutOwned,
     /// The project's name, which heads the window.
@@ -84,28 +55,36 @@ struct Lanes {
     states: Vec<(LaneTrack, LaneState)>,
     /// Whether the session recorded.
     live: bool,
+    /// The lane whose menu asked for it.
+    lane: LaneTrack,
+    /// The one picture drawn next.
+    of: PictureOf,
     /// The timeline in the context it was last drawn in.
     built: Option<BuiltLanes>,
 }
 
 /// A timeline over the store of [Lanes], in one context.
-struct BuiltLanes {
+pub(crate) struct BuiltLanes {
     ctx: egui::Context,
-    timeline: Timeline,
+    pub(crate) timeline: Timeline,
     lanes: Option<GpuLanes>,
-    view: ViewState,
+    pub(crate) view: ViewState,
     layout: LayoutOwned,
     facts: Facts,
     passes: u32,
 }
 
 impl Lanes {
-    /// A copy of `drawn`, which `ctx` showed in the session of `commands` at `now` with `heads`.
+    /// A copy of `drawn`, which `ctx` showed in the session of `commands` at `now` with `heads`, for the menu of `lane`.
     ///
     /// # Errors
     ///
     /// When the view cannot stand still.
-    fn of(ctx: &egui::Context, (commands, heads, now): (&Commands, &Heads, Now), drawn: &Drawn) -> Result<Self, String> {
+    pub(crate) fn of(
+        ctx: &egui::Context,
+        (commands, heads, now): (&Commands, &Heads, Now),
+        (drawn, lane): (&Drawn, LaneTrack),
+    ) -> Result<Self, String> {
         let mut view = drawn.view.clone();
         // the copy moves no other view, and nothing moves it
         view.unlink();
@@ -116,7 +95,7 @@ impl Lanes {
         let state = |lane: &LaneTrack| Some((*lane, drawn.timeline.lane_light(*lane)?.1.top()?.clone()));
         Ok(Self {
             commands: commands.clone(),
-            store: Arc::clone(drawn.captures.store()),
+            captures: drawn.captures.clone(),
             view,
             layout: drawn.layout.clone(),
             name: drawn.name.clone(),
@@ -127,34 +106,125 @@ impl Lanes {
             texts: heads.texts.clone(),
             states: drawn.marked.iter().filter_map(state).collect(),
             live: now.records,
+            lane,
+            of: PictureOf { view: LANE, span: None },
             built: None,
         })
     }
 
-    /// What the window asks about, the view `points` large on screen.
-    fn request(&self, points: egui::Vec2) -> PictureRequest {
-        let mut facts = vec![fact("Project", self.name.as_str())];
-        if let Ok(span) = self.view.window().visible(self.view.clock()) {
-            facts.push(fact("Session time", times_words(span)));
+    /// The lane of `track` in the session of `commands`, over `span` or all it holds, for a picture without a timeline on
+    /// screen: with the project's layout, as a timeline that opens shows it.
+    ///
+    /// # Errors
+    ///
+    /// When no view can be made of the session.
+    pub(crate) fn alone(ctx: &egui::Context, commands: &Commands, (track, span): (TrackId, Option<TimeRange>)) -> Result<Self, String> {
+        let captures = commands.captures();
+        let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
+        view.set_following(false).map_err(|e| e.to_string())?;
+        folds::Folds::of(commands).apply(&mut view)?;
+        let known = commands.known_analyses();
+        let (mut layout, _) = compared::Kept::of(commands, ("session", LaneFolds::given(ctx)));
+        for map in known.heat_maps.iter().filter(|map| map.settings.low_end_on_top) {
+            // as the timeline does as it first shows one: what the project keeps of a lane stands
+            if layout.lane(map.output.track).is_none() {
+                layout.lane_mut(map.output.track).fixed_axis = AxisDirection::Falling;
+            }
         }
-        PictureRequest { title: format!("{} timeline", self.name), facts, points }
+        let now = Now {
+            at: Tick(commands.now().raw()),
+            records: commands.records(),
+            empty: false,
+            runs: commands.runs_extent(),
+            folds: folds::Folds::of(commands),
+            demo: false,
+        };
+        let hull = || crate::exporting::source(commands, &captures, track).hull();
+        let span = span.or_else(hull);
+        Ok(Self {
+            commands: commands.clone(),
+            view,
+            layout,
+            name: commands.session_name(),
+            run: run_of(now, now.at),
+            marks_to: now.marks_to(),
+            scroll: 0.0,
+            levels: crate::levels::given(ctx),
+            texts: sw_jobs::heads::of(&known, folds::Folds::of(commands).wall_zero()),
+            states: Vec::new(),
+            live: now.records,
+            lane: LaneTrack::of(track),
+            of: PictureOf { view: LANE, span },
+            built: None,
+            captures,
+        })
+    }
+
+    /// The span drawn next, where one is set.
+    pub(crate) fn span(&self) -> Option<TimeRange> {
+        self.of.span
+    }
+
+    /// The name on the lane.
+    pub(crate) fn lane_name(&self) -> String {
+        lane_name(&self.captures, self.lane.track)
+    }
+
+    /// The timeline as last drawn, with the captures it reads.
+    pub(crate) fn drawn(&self) -> Option<(&BuiltLanes, &Captures)> {
+        Some((self.built.as_ref()?, &self.captures))
+    }
+
+    /// What the window asks about, the view `points` large on screen.
+    pub(crate) fn request(&self, points: egui::Vec2) -> PictureRequest {
+        let lane = self.lane_name();
+        let project = fact("Project", self.name.as_str());
+        PictureRequest {
+            views: vec![
+                PictureView {
+                    label: "This lane",
+                    about: "The lane alone, with its head and the time axis",
+                    title: lane.clone(),
+                    facts: vec![project.clone(), fact("Lane", lane)],
+                    points: egui::vec2(points.x.max(LANE_SIZE.x), LANE_SIZE.y),
+                    no_span: None,
+                    extent: None,
+                },
+                PictureView {
+                    label: "The timeline",
+                    about: "Every lane the timeline shows now",
+                    title: format!("{} timeline", self.name),
+                    facts: vec![project],
+                    points,
+                    no_span: None,
+                    extent: self.run.map(range),
+                },
+            ],
+        }
     }
 
     /// The timeline in `ctx`, its bodies drawn by `lanes`.
     fn build(&self, ctx: &egui::Context, lanes: Option<GpuLanes>) -> BuiltLanes {
-        let (view, store, commands) = (self.view.clone(), &self.store, &self.commands);
+        let (view, store, commands) = (self.view.clone(), self.captures.store(), &self.commands);
+        let is_alone = self.of.view == LANE;
         let mut timeline = Timeline::new(Arc::clone(store), ctx, &view);
         timeline.set_decoders(Arc::new(commands.item_decoders()));
         timeline.set_lane_notes(Some(lane_notes(Arc::clone(store), commands.clone())));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
-        timeline.set_comments(Some(CommentView::new(view.clock().key())));
+        timeline.set_comments((!is_alone).then(|| CommentView::new(view.clock().key())));
         timeline.set_levels_default(self.levels);
         timeline.set_own_bar(false);
         timeline.set_transport_bar(false);
         timeline.set_transport_keys(false);
         timeline.set_now(self.marks_to);
-        timeline.set_lane_scroll(self.scroll);
+        let mut layout = self.layout.clone();
+        if is_alone {
+            timeline.set_alone(Some(self.lane));
+            layout.lane_mut(self.lane).folded = false;
+        } else {
+            timeline.set_lane_scroll(self.scroll);
+        }
         for (lane, state) in &self.states {
             timeline.set_lane_status(*lane, Some(state.clone()));
         }
@@ -163,23 +233,68 @@ impl Lanes {
             timeline,
             lanes,
             view,
-            layout: self.layout.clone(),
+            layout,
             facts: Facts::new(Arc::clone(commands.describers())),
             passes: 0,
         }
     }
 }
 
-impl Drawing for Lanes {
-    fn draw(&mut self, ui: &mut egui::Ui, gpu: &dyn Fn() -> Option<GpuLanes>) -> Readiness {
+impl BuiltLanes {
+    /// Shows exactly `span`; whether the window moved. A gap folded takes less room, and which gaps there are is known once
+    /// the lanes were drawn: so it is asked before each pass.
+    fn show_span(&mut self, span: Option<TickSpan>) -> Result<bool, String> {
+        let Some(span) = span else { return Ok(false) };
+        let before = self.view.window();
+        self.view.fit(span).map_err(|e| e.to_string())?;
+        let after = self.view.window();
+        Ok((before.start().get(), before.end().get()) != (after.start().get(), after.end().get()))
+    }
+
+    /// Gives `lane` all the room there is for lanes; whether that changed its size.
+    fn fill(&mut self, lane: LaneTrack) -> bool {
+        let orientation = self.layout.arrangement.orientation;
+        let room = Some(self.timeline.lanes_view_px().round().clamp(1.0, f32::from(u16::MAX)) as u16);
+        let def = self.layout.lane_mut(lane);
+        let changed = def.size_px(orientation) != room;
+        def.set_size_px(orientation, room);
+        changed
+    }
+}
+
+/// The settings of `view`, for a window with no room beside the span it fits.
+fn exact(view: &ViewState) -> Result<ViewSettings, String> {
+    let settings = view.settings();
+    ViewSettings::new(settings.span_min(), None, settings.zoom_step(), 0.0)
+        .and_then(|exact| exact.with_idle_min(settings.idle_min()))
+        .map_err(|e| e.to_string())
+}
+
+impl DrawsPicture for Lanes {
+    fn begin(&mut self, of: PictureOf) -> Result<(), String> {
+        self.view.set_glide_length(Duration::ZERO);
+        let settings = exact(&self.view)?;
+        self.view.set_settings(settings).map_err(|e| e.to_string())?;
+        if let Some(span) = of.span {
+            let span = ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
+            self.view.fit(span).map_err(|e| e.to_string())?;
+        }
+        (self.of, self.built) = (of, None);
+        Ok(())
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui, state: &RenderState) -> Readiness {
         if !theme::install_fonts(ui.ctx()) {
             return Readiness::Waiting;
         }
         if self.built.as_ref().is_none_or(|built| built.ctx != *ui.ctx()) {
-            self.built = Some(self.build(ui.ctx(), gpu()));
+            self.built = Some(self.build(ui.ctx(), gpu(ui.ctx(), state)));
         }
         let Some(built) = &mut self.built else { return Readiness::Waiting };
         built.passes = built.passes.saturating_add(1);
+        let Ok(mut moved) = built.show_span(self.of.span.and_then(ticks)) else {
+            return Readiness::Waiting;
+        };
         built.timeline.set_project_colours(Some(project_colours(ui, &self.commands)));
         let frame = Frame {
             title: &self.name,
@@ -192,7 +307,8 @@ impl Drawing for Lanes {
         let lanes = built.lanes.as_mut().map(|lanes| lanes as &mut dyn SurfaceProvider);
         let shown = built.timeline.show_with(ui, rect, &theme, &mut built.view, &mut built.layout, &frame, lanes, None);
         // a lane's height and head are known once it was drawn: what they change shows in the next pass
-        let moved = built.facts.give(&mut built.timeline, &self.store, &self.texts);
+        moved |= built.facts.give(&mut built.timeline, self.captures.store(), &self.texts);
+        moved |= self.of.view == LANE && built.fill(self.lane);
         let whole = built.timeline.settled() && !built.timeline.bins_pending();
         let taken = self.live && built.passes >= LIVE_PASSES;
         if shown.is_ok() && !moved && (whole || taken) {

@@ -20,6 +20,7 @@ mod derived;
 mod edits;
 mod export_modules;
 mod exports;
+mod exports_spectrogram;
 mod files;
 mod filter;
 mod finding;

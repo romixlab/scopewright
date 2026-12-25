@@ -7,6 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_module_trial_api::SETTINGS_MODEL;
 use serde_json::{Value, json};
+use sw_api::sw_session_api::ExportShown;
 use sw_api::sw_session_api::ExportUnfitOwned;
 use sw_api_types::ww_si::Count;
 use wire_weaver::shrink_wrap::UNib32;
@@ -134,6 +135,10 @@ fn told(refused: Option<ExportUnfitOwned>, dropped: Vec<ExportUnfitOwned>) -> Ex
         says_losses: MaxLen::default(),
         says_refused: refused,
         dropped: MaxLen::new(dropped).expect("few"),
+        shown: ExportShown::Text,
+        says_file: MaxLen::default(),
+        text: MaxLen::default(),
+        waves: MaxLen::default(),
     }
 }
 
