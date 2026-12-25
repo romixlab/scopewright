@@ -3,18 +3,14 @@
 //! The app keeps an area with [Commands::keep_area] once its picture is there. An agent sees the areas given to it;
 //! `areas.give` is a person's call, which the gate holds to whatever the policy says.
 
-mod store;
-
-pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, ReportPngs};
-pub(crate) use store::{Areas, Seen};
-
 use crate::Commands;
 use crate::hand_over::{HandOver, HandOverError, names, span_text};
-use crate::pictures::{PictureArea, Terminal};
+use crate::pictures::PictureArea;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_agent::{TellError, TileId};
 use sw_api_types::{AreaId, AreaOwned, PictureAboutOwned, SessionId, TargetOwned, TileNumber, cut_list};
+use sw_areas::{AreaHold, AreaNoRoom, AreaPictures, Seen, Terminal};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned, AreasError};
 use sw_session_host::lock::locked;
 use sw_view_api::{LinkId, ViewError};

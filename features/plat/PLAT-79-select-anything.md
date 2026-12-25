@@ -2,11 +2,11 @@
 id: PLAT-79
 title: Select anything
 status: done
-summary: A rectangle, a lasso or a stroke works over the whole window, and what it picks goes to a comment, an agent, a bug report or the clipboard.
+summary: A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
 code:
   - crates/contracts/sw_areas_api/src/lib.rs
-  - crates/domain/sw_commands/src/areas/mod.rs
-  - crates/domain/sw_commands/src/areas/store.rs
+  - crates/domain/sw_commands/src/areas.rs
+  - crates/domain/sw_areas/src/store.rs
   - crates/ui/sw_areas_ui/src/menu.rs
   - crates/ui/sw_areas_ui/src/tools.rs
   - crates/ui/sw_timeline_ui/src/selected.rs

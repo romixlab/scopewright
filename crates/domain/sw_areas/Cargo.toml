@@ -1,0 +1,35 @@
+[package]
+name = "sw_areas"
+description = "The areas a person drew around in a window: their pictures, who holds and who may see one, and what a comment on one keeps of it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the size of an area's picture, and its pixels (TL-364)
+png = { workspace = true }
+# the program in a tile that got an area
+sw_agent = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_areas_api = { workspace = true }
+# the store a comment's picture goes into
+sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_picture_api = { workspace = true }
+# the child items of a comment
+sw_session = { workspace = true }
+sw_session_api = { workspace = true }
+sw_session_host = { workspace = true }
+sw_view_api = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

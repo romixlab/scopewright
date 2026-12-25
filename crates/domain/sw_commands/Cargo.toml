@@ -76,6 +76,8 @@ sw_uart = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
+# the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
+sw_areas = { workspace = true }
 sw_areas_api = { workspace = true, features = ["local"] }
 sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
@@ -96,9 +98,6 @@ ww_si = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
-
-# the size of an area's picture and its outline in it (TL-364)
-png = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's take: its run read back for its span (DEV-19)
@@ -128,6 +127,8 @@ eventfull_audio_in = { workspace = true, features = ["fakes"] }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
+# the picture of an area, drawn by a test (TL-364)
+png = { workspace = true }
 # the names of what a dongle is set to
 portwright_api = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true, features = ["test-support"] }

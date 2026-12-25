@@ -1,7 +1,6 @@
 //! The state of one session (PLAT-8): an open project, its tapes and their runs, its view and presence, its jobs, and
 //! what changed in it.
 
-use crate::feed::Feed;
 use crate::marks;
 use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
@@ -16,6 +15,7 @@ use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
+use sw_session_host::feed::Feed;
 use sw_session_host::latest::Watchers;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks};

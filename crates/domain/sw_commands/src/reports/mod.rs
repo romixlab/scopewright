@@ -8,11 +8,11 @@ mod drafts;
 
 pub(crate) use drafts::Drafts;
 
-use crate::areas::AreaHold;
+use crate::Commands;
 use crate::pictures::PictureArea;
 use crate::process::Process;
-use crate::{Commands, areas};
 use std::sync::Arc;
+use sw_areas::AreaHold;
 use sw_report_api::{DraftId, DraftOutcome, REPORT_PART_MAX, REPORT_PATH_MAX, REPORT_RECEIPT_MAX, ReportDraftOwned, ReportError};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
@@ -107,7 +107,7 @@ impl<'a> ReportsArea<'a> {
     fn areas(&self, cx: &CallContext, draft: &ReportDraftOwned) -> Reply<Vec<AreaHold>> {
         let pictures = PictureArea::new(self.process);
         let hold = |id| match pictures.about(cx, id)? {
-            Some(_) => areas::AreaHold::on(&self.process.areas, id).ok_or(CallError::Api(ReportError::UnknownArea)),
+            Some(_) => AreaHold::on(&self.process.areas, id).ok_or(CallError::Api(ReportError::UnknownArea)),
             None => Err(CallError::Api(ReportError::UnknownArea)),
         };
         draft.areas.iter().map(|&id| hold(id)).collect()

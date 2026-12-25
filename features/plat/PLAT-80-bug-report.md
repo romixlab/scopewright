@@ -2,7 +2,7 @@
 id: PLAT-80
 title: Bug report
 status: wip
-summary: "A window shows every part of a report about the app whole, and the person alone sends it: a public issue, a private send or a file."
+summary: A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 ---
 
 - Parts: the person's words, the picture, what lay under the area, the versions, the last log lines, how to reach the

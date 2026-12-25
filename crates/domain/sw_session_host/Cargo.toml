@@ -35,5 +35,8 @@ gloo-timers = { workspace = true, features = ["futures"] }
 wasm-bindgen-futures = { workspace = true }
 web-time = { workspace = true }
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
+
 [lints]
 workspace = true

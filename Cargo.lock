@@ -6642,6 +6642,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_areas"
+version = "0.36.1"
+dependencies = [
+ "png 0.18.1",
+ "sw_agent",
+ "sw_api_types",
+ "sw_areas_api",
+ "sw_capture",
+ "sw_items",
+ "sw_picture_api",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_view_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_areas_api"
 version = "0.36.1"
 dependencies = [
@@ -6820,6 +6840,7 @@ dependencies = [
  "sw_agent",
  "sw_api",
  "sw_api_types",
+ "sw_areas",
  "sw_areas_api",
  "sw_can",
  "sw_capture",
@@ -8046,6 +8067,7 @@ dependencies = [
  "sw_session",
  "sw_session_api",
  "sw_settings",
+ "tokio",
  "wasm-bindgen-futures",
  "web-time",
  "wire_weaver",

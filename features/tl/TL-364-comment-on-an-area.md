@@ -5,9 +5,10 @@ status: done
 summary: A comment on something away from the timeline names its time, and keeps the picture and what lay there.
 code:
   - crates/ui/sw_areas_ui/src/comment/
+  - crates/domain/sw_areas/src/comment.rs
   - crates/domain/sw_commands/src/threads_area.rs
   - crates/contracts/sw_items/src/area_note.rs
-  - crates/product/scopewright/src/areas/tiles.rs
+  - crates/product/scopewright/src/note_tiles.rs
 tests:
   - crates/ui/sw_areas_ui/tests/it/comment.rs
   - crates/domain/sw_commands/tests/it/threads_area.rs

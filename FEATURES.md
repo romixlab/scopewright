@@ -77,8 +77,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [PLAT-76 Panel cards and steady numbers](features/plat/PLAT-76-panel-cards-and-steady-numbers.md): Every control of a bar or panel shows the same card on hover, and a live number that changes moves nothing beside it.
 - 🧪 [PLAT-77 Types the app knows](features/plat/PLAT-77-known-types.md): The inspector shows the definition of every type the app knows, also where the project's file has only its name.
 - 🧪 [PLAT-78 A data folder of its own](features/plat/PLAT-78-data-folder.md): `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects in that folder.
-- ✅ [PLAT-79 Select anything](features/plat/PLAT-79-select-anything.md): A rectangle, a lasso or a stroke works over the whole window, and what it picks goes to a comment, an agent, a bug report or the clipboard.
-- 🚧 [PLAT-80 Bug report](features/plat/PLAT-80-bug-report.md): A window shows every part of a report about the app whole, and the person alone sends it: a public issue, a private send or a file.
+- ✅ [PLAT-79 Select anything](features/plat/PLAT-79-select-anything.md): A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
+- 🚧 [PLAT-80 Bug report](features/plat/PLAT-80-bug-report.md): A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 
 ## Agents and the command API (`AI`)
 

@@ -36,7 +36,6 @@ mod extract;
 mod fake_photographer;
 #[cfg(feature = "test-support")]
 mod fake_report_desk;
-mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 mod following;
@@ -110,7 +109,7 @@ mod window;
 mod xy;
 
 pub use actors::ActorsArea;
-pub use areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreasArea, ReportPngs};
+pub use areas::AreasArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(feature = "test-support")]
@@ -121,7 +120,6 @@ pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]
 pub use fake_report_desk::FakeReportDesk;
-pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
 pub use hub::HubArea;
@@ -131,7 +129,7 @@ pub use library::LibraryArea;
 pub use links::{Followed, LinkCard};
 pub use memory::Limits;
 pub use page_files::{PageFile, PageFiles};
-pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer, Wanted};
+pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Wanted};
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
@@ -150,10 +148,13 @@ pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
+pub use sw_areas::{
+    AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ReportPngs, Terminal, TileSeen, Viewer,
+};
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
-pub use threads_area::{AreaPixels, AreaShown};
+pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;

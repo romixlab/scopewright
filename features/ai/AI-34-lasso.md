@@ -6,7 +6,7 @@ summary: The person draws around anything in any window, and an agent gets it as
 code:
   - crates/product/scopewright/src/areas/
   - crates/product/scopewright/src/app/areas.rs
-  - crates/domain/sw_commands/src/areas/store.rs
+  - crates/domain/sw_areas/src/store.rs
 tests:
   - crates/product/scopewright/tests/it/lasso.rs
   - crates/domain/sw_commands/tests/it/pictures.rs

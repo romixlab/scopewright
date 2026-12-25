@@ -66,7 +66,7 @@ pub(crate) struct Process {
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
     /// What the person drew around (PLAT-79).
-    pub(crate) areas: Arc<Mutex<crate::areas::Areas>>,
+    pub(crate) areas: Arc<Mutex<sw_areas::Areas>>,
     /// The app that shows the report window, once it said so (PLAT-80).
     pub(crate) report_desk: Mutex<Option<Arc<dyn crate::reports::ReportDesk>>>,
     /// The reports filled in, and what became of them.

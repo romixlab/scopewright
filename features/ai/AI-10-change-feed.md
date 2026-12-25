@@ -5,12 +5,12 @@ status: done
 summary: "`session.history.changes` streams what changed in the session, never the data."
 code:
   - crates/domain/sw_session/src/changes.rs
-  - crates/domain/sw_commands/src/feed.rs
+  - crates/domain/sw_session_host/src/feed.rs
   - crates/domain/sw_commands/src/sources.rs
 ---
 
 It resumes from a cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
-`sw_commands/src/feed.rs`).
+`sw_session_host/src/feed.rs`).
 
 - Every area served notes its changes: tapes, recording and acts, comments and markers, the view, the layouts, the
   devices and roles, the actors, grants and approvals. A policy change counts as one of the actors. A refused call,

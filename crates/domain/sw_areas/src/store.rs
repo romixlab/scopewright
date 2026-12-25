@@ -3,7 +3,7 @@
 //! What takes an area holds it ([AreaHold]): the selection, a comment being written, a report. An agent's link holds it
 //! too, as long as that program runs. The last hold gone, the area is forgotten.
 
-use crate::pictures::Viewer;
+use crate::viewer::Viewer;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use sw_agent::{AgentRun, TileId};

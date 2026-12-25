@@ -1,5 +1,9 @@
 //! The change feed: the streams of `session.history.changes` over the session's log of changes (AI-10).
 
+use crate::Clock;
+use crate::calls::invalid_argument;
+use crate::latest::{Latest, Watchers};
+use crate::lock::locked;
 use futures_lite::{Stream, StreamExt, stream};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -7,10 +11,6 @@ use std::task::{Context, Poll, ready};
 use sw_api_types::{SessionId, SessionTime};
 use sw_session::{Changes, Position, Reading};
 use sw_session_api::{Change, ChangeKind, Revision};
-use sw_session_host::Clock;
-use sw_session_host::calls::invalid_argument;
-use sw_session_host::latest::{Latest, Watchers};
-use sw_session_host::lock::locked;
 use wire_weaver::call::{BoxFuture, Error, ItemStream, item_stream};
 use wire_weaver::stream::{Cursor, Positioned, Run, Session};
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};

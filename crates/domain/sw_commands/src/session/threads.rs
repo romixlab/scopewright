@@ -58,9 +58,9 @@ impl sw_session_api::threads::Threads for ThreadsLevel<'_> {
         if let Some(area) = threads_area::area_in(&targets)? {
             return threads_area::comment(self.area.process, cx, &from, (area, comment)).await;
         }
-        let (targets, outlines) = threads_area::outlined(targets.into_inner())?;
+        let (targets, outlines) = sw_areas::outlined(targets.into_inner())?;
         let (to, targets) = compare::route(self.area.process, cx, &from, &targets)?;
-        let outlines = threads_area::seated(outlines, &targets);
+        let outlines = sw_areas::seated(outlines, &targets);
         let placed = edit_in(&to, cx, Args::FIRST, |tapes, by| tapes.comment_with(by, &targets, comment, &outlines))?;
         compare::routed(&from, &to);
         Ok(placed.item)
