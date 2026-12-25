@@ -131,3 +131,17 @@ fn a_window_without_a_bar_keeps_the_buttons_in_its_timeline() {
     assert_eq!(tools::picked(&h.ctx), WindowTool::Lasso);
     assert!(is_picked(&h, LASSO));
 }
+
+#[test]
+fn a_window_without_a_bar_arms_the_picked_tool_again() {
+    let mut h = harness(cycled());
+    settle(&mut h);
+    click(&mut h, RECTANGLE);
+    drag(&mut h, pos2(300.0, 100.0), pos2(500.0, 200.0));
+    h.run_steps(2);
+    assert_eq!(armed_tool(&h.ctx), None, "the drag used it");
+    assert!(is_picked(&h, RECTANGLE), "the timeline keeps the tool");
+
+    click(&mut h, RECTANGLE);
+    assert_eq!(armed_tool(&h.ctx), WindowTool::Rectangle.drawn(), "the next drag draws anywhere again");
+}
