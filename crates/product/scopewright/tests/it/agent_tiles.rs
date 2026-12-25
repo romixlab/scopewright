@@ -18,6 +18,7 @@ use wire_weaver::call::BoxFuture;
 use crate::agent_ends::{HangUp, close_project, is_asked, screen, start, tiles};
 use crate::keep::until;
 use crate::project_layout::{on_files, quit};
+use crate::settled::TestSession;
 use crate::tabs::{at, focused, two_projects};
 use crate::ui::{Settled, app_on};
 
@@ -141,4 +142,20 @@ fn agents_an_older_version_kept_in_a_project_move_to_the_app_once_and_start_noth
     open();
     h.run_steps(30);
     assert_eq!(presets(&h).len(), 2, "and come over once");
+}
+
+/// The layout's file may give a tile any name: what does not show or turns the text around is written out, and a long
+/// one ends with `…`, on the tab and in the tile.
+#[test]
+fn a_tiles_name_from_a_file_is_written_out_and_cut() {
+    let name = format!("Claude\u{202e}2{}", "x".repeat(200));
+    let widget: sw_agent_ui::AgentWidget =
+        serde_json::from_value(json!({"tile": 7, "preset": "claude", "name": name})).expect("a kept tile");
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(widget));
+    h.run_steps(4);
+    let shown = format!(r"Claude\u{{202e}}2{}…", "x".repeat(49));
+    let titles: Vec<_> = h.state().app().shell().widgets().map(|widget| widget.widget_text().text().to_owned()).collect();
+    assert!(titles.contains(&shown), "{titles:?}");
+    h.get_by_label(&format!("{shown} is not running"));
 }

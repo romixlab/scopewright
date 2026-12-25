@@ -54,7 +54,7 @@ impl EndQuestion {
         ui.label("Agents still work. Closing ends them; their conversations can go on later.");
         for Working { seat, phase } in &self.working {
             let does = if *phase == Phase::Waiting { "waiting for you" } else { "working" };
-            ui.label(format!("{}, {does}", seat.name));
+            ui.label(format!("{}, {does}", sw_panels::shown_name(&seat.name)));
         }
         if !self.scripts.is_empty() {
             ui.label(format!("Closing stops the running scripts too: {}.", self.scripts.join(", ")));

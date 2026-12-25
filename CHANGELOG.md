@@ -32,6 +32,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An agent tile's name from a project file shows its control characters and is cut at 64 characters (AI-25).
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
