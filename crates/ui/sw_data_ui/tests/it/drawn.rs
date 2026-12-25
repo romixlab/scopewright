@@ -138,7 +138,8 @@ fn focus(h: &mut Window, name: &str) {
 
 /// Whether the handle whose name has `name` has the keyboard.
 fn is_focused(h: &Window, name: &str) -> bool {
-    h.query_all_by_label_contains(name).any(|node| node.accesskit_node().role() == Role::Unknown && node.is_focused())
+    h.query_all_by_label_contains(name)
+        .any(|node| node.accesskit_node().role() == Role::Unknown && node.is_focused())
 }
 
 fn mouse(h: &mut Window, at: Pos2, button: PointerButton, pressed: bool) {
@@ -474,7 +475,8 @@ fn clicks_choose_what_lies_over_each_other_one_after_the_other() {
     }
     let on = rail(&h, 4.5);
     click(&mut h, on, PointerButton::Primary);
-    drag(&mut h, on, on + vec2(per_one(&h).x, 0.0));
+    let one = per_one(&h).x;
+    drag(&mut h, on, on + vec2(one, 0.0));
     near_ends(&h, &[(1.0, 8.0), (4.0, 7.0), (4.0, 5.0)]);
 }
 
@@ -564,7 +566,8 @@ fn the_undo_of_the_drawing_leaves_the_keys_of_others_alone() {
     let from = handle(&h, "Region 1: ");
     drag(&mut h, from, from + vec2(100.0, 0.0));
     let after = ends(&h);
-    h.ctx.memory_mut(|memory| memory.surrender_focus(memory.focused().expect("the handle has the keyboard")));
+    h.ctx
+        .memory_mut(|memory| memory.surrender_focus(memory.focused().expect("the handle has the keyboard")));
     h.run_steps(2);
     key(&mut h, Key::Z, Modifiers::COMMAND);
     assert_eq!(ends(&h), after, "without the keyboard the plot takes no undo");
@@ -585,4 +588,12 @@ fn without_a_drawing_the_plot_is_as_it_was() {
     assert!(h.query_by_label("Undo drawing").is_none());
     assert!(h.query_by_label_contains("handles at the upper edge").is_none());
     assert_eq!(h.state_mut().drawn(), None);
+}
+
+#[test]
+fn drawn_regions_look_as_kept() {
+    let mut h = window(regions(&[(1.0, 3.0), (5.0, 7.5)]), 8);
+    let on = rail(&h, 2.0);
+    click(&mut h, on, PointerButton::Primary);
+    h.snapshot_options("data_drawn_regions", &sw_ui_testkit::snapshot_options());
 }

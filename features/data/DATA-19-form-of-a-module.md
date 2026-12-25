@@ -14,3 +14,4 @@ related: [FILE-15, DATA-15, DATA-17]
 - Done: `ModuleForm`: names, units, ranges and docs from the model, a reset per value, a refusal at its row.
 - Done: the export window builds its rows from the same parts and keeps its layers.
 - Done: a setting that is drawn in a plot has no row; the plot sets it.
+- Done: a number has a slider from end to end of its type, or near the module's own value. What is written past it stays.

@@ -10,6 +10,7 @@ mod edit;
 mod fields;
 mod form;
 mod group;
+mod slider;
 
 pub use edit::{Draft, Drafts, Edited, about, edit, is_own, named};
 pub use fields::{Field, Groups, get, set, text, unknown};

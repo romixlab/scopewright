@@ -66,3 +66,36 @@ fn a_refusal_stands_at_its_row_or_under_its_group() {
         assert_eq!(harness.query_all_by_label_contains("It is too stiff.").count(), 1, "{field}");
     }
 }
+
+/// Drags the slider named `name` from its middle by `by` points, and leaves the button down.
+fn drag(harness: &mut Harness<'_>, name: &str, by: f32) {
+    let middle = harness.get_by_role_and_label(Role::Slider, name).rect().center();
+    harness.drag_at(middle);
+    harness.run();
+    harness.hover_at(middle + egui::vec2(by, 0.0));
+    harness.run();
+}
+
+#[test]
+fn a_slider_sets_its_value_while_it_is_dragged_and_leaves_a_written_one_alone() {
+    let form = Rc::new(RefCell::new(form()));
+    let shown = Rc::clone(&form);
+    let mut harness = Harness::new_ui(move |ui| {
+        shown.borrow_mut().ui(ui, None);
+    });
+    harness.run();
+    let module = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64).expect("a number");
+    drag(&mut harness, "Slide Stiffness", 20.0);
+    let dragged = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64).expect("a number");
+    assert!(dragged > module, "{dragged} is not above {module} before the button is up");
+    assert_eq!(form.borrow().own()[GROUP], json!({ "stiffness": dragged }));
+
+    let past = json!({ GROUP: { "stiffness": module * 1e4 } });
+    let past = past.as_object().expect("groups").clone().into_iter().collect();
+    harness.drop_at(egui::Pos2::ZERO);
+    harness.run();
+    form.borrow_mut().set_own(past);
+    harness.run();
+    let kept = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64);
+    assert_eq!(kept, Some(module * 1e4), "a value past the ends of the slider stays");
+}

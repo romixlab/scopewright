@@ -96,7 +96,7 @@ fn a_number_says_its_unit_and_its_range() {
     let Field::Text { hint, .. } = field(&group, "pause") else {
         panic!("a quantity is written whole")
     };
-    assert_eq!(hint, Hint { unit: "s".to_owned(), range: String::new() });
+    assert_eq!(hint, Hint { unit: "s".to_owned(), ..Hint::default() });
     let mut digits = field(&group, "digits");
     digits.set_some(true, &model).expect("a number has a default");
     let Field::Maybe { inner: Some(inner), .. } = digits else {

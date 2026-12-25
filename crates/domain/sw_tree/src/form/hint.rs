@@ -16,6 +16,10 @@ pub struct Hint {
     /// The values it takes, with their unit: "1 to 5000 ms", or how long a text may be: "up to 64 bytes"; empty
     /// where the type sets no useful limit.
     pub range: String,
+    /// The least number it takes, without its unit; empty where the type sets none that is of use.
+    pub least: String,
+    /// The greatest number it takes, as [Self::least].
+    pub most: String,
 }
 
 /// The name of a field in words: "Decimal mark" for `decimal_mark`.
@@ -85,9 +89,16 @@ impl Hint {
     /// What `ty` says of its values.
     pub(super) fn of(ty: &TypeOwned, model: &ApiBundleOwned) -> Self {
         let unit = unit_of(ty, model);
-        let range = ends_of(ty, model).map(|ends| ends.text(&unit));
+        let ends = ends_of(ty, model);
+        let range = ends.as_ref().map(|ends| ends.text(&unit));
         let range = range.or_else(|| text_max(ty, model).map(|most| format!("up to {most} bytes")));
-        Self { unit, range: range.unwrap_or_default() }
+        let Ends { least, most } = ends.unwrap_or_default();
+        Self {
+            unit,
+            range: range.unwrap_or_default(),
+            least: least.unwrap_or_default(),
+            most: most.unwrap_or_default(),
+        }
     }
 }
 

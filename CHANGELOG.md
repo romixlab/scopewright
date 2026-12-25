@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A step can be tried on a table: its settings, result, rest, bands and figures beside the table's plot (DATA-17).
+- Places, regions and bands are drawn in a plot by handles, fields or keys, with their own undo (DATA-18).
+- Numbers in a module's settings have a slider that the result follows (DATA-19).
 - The import can read a file with any reader; one that fails or hangs ends that import alone (DATA-15).
 - Nine steps on curves: spikes, cut, resample, smooth, baseline, ripple, normalise, find and fit bands (DATA-16).
 - CSV files are read behind the contract of a reader; every guess is a setting and a note (DATA-15).

@@ -1,8 +1,9 @@
 //! The groups of one step or one reader, over the module's own values alone.
 
 use crate::edit::{Drafts, about, edit, is_own, named};
-use crate::fields::{Groups, set};
+use crate::fields::{Groups, get, set};
 use crate::group::{Fields, GroupForm, Layer, Row};
+use crate::slider::slide;
 use egui::{Id, Ui};
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_module_host::{GroupModel, LayerText, Source};
@@ -93,6 +94,12 @@ impl ModuleForm {
         self.drafts.clear();
     }
 
+    /// The value in force of `field` of `group`: what the person set, else the module's own.
+    pub fn value(&self, group: &str, field: &str) -> Option<&Value> {
+        let path: Vec<String> = field.split('.').map(str::to_owned).collect();
+        [&self.own, &self.module].into_iter().find_map(|groups| get(groups, (group, &path)))
+    }
+
     /// Sets `field` of `group`; `None` goes back to the module's own value.
     pub fn set(&mut self, group: &str, field: &str, value: Option<Value>) {
         let path: Vec<String> = field.split('.').map(str::to_owned).collect();
@@ -169,6 +176,7 @@ impl Set<'_> {
             named(ui, row, tip.as_str());
             let edited = edit(ui, id, (group, fields, row), (&mut *self.own, &mut *self.drafts), &below);
             let edited = edited.ok_or("The module gives no value for it")??;
+            let slid = slide(ui, (group, fields, row), (&mut *self.own, &mut *self.drafts), self.module);
             let off = (edited.taken.is_ok() && !is_own(self.own, group, row)).then_some("It has the module's own value");
             let back = ActionButton::icon(ph::ARROW_COUNTER_CLOCKWISE, format!("Reset {}", row.name), "Takes the module's own value");
             if ui.add(back.disabled_because(off)).clicked() {
@@ -176,7 +184,10 @@ impl Set<'_> {
                 self.drafts.remove(&(group.id.clone(), row.path.clone()));
                 return Ok(());
             }
-            edited.taken.map_err(|why| format!("This is no value, the last one that was stays. {why}"))
+            edited
+                .taken
+                .and(slid)
+                .map_err(|why| format!("This is no value, the last one that was stays. {why}"))
         });
         said.inner
     }

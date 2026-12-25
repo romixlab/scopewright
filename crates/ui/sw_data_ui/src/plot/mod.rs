@@ -29,7 +29,7 @@ use drawn::{Drawing, Layer};
 use edit::{AxisName, Change};
 use egui::{Popup, Rect, Sense, Ui, vec2};
 use eventfull_dataset::{RowCount, RowIndex, RowSet, TableState};
-use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Side, Size};
+use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Size};
 use hands::{Dragged, Parts};
 use paint::{Canvas, PICKED_RING, POINTED_RING};
 use pins::{Pin, Pins};

@@ -73,7 +73,7 @@ pub fn edit(
 }
 
 /// Sets `row` to `value` in `own`, or to nothing where the layers below give that value.
-fn take(
+pub(crate) fn take(
     own: &mut Groups,
     (group, fields, row): (&GroupForm, &Fields, &Row),
     value: &ValueOwned,

@@ -17,6 +17,7 @@ egui_tabular = { workspace = true }
 eventfull_dataset = { workspace = true }
 eventfull_dataset_view = { workspace = true }
 # what a person draws in a plot for a step
+eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_step_api = { workspace = true, features = ["std"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
 # the palettes of a map
@@ -34,6 +35,7 @@ ve_widget = { workspace = true }
 # what the app's windows share: the rows picked in a table
 sw_across = { workspace = true }
 # the command API's local traits: the page calls the area `data` through the gate, as an agent would
+serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
@@ -41,7 +43,6 @@ sw_data = { workspace = true }
 sw_module_form = { workspace = true }
 sw_modules = { workspace = true }
 sw_panels = { workspace = true }
-sw_steps = { workspace = true }
 # reads of tables and files on threads of their own
 sw_session_host = { workspace = true }
 # the feed of the page's reads and commands
@@ -51,6 +52,7 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
+eventfull_step_module = { workspace = true }
 eventfull_dataset = { workspace = true, features = ["fakes"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
