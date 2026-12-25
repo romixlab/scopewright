@@ -449,9 +449,14 @@ fn an_error_is_in_a_unit_that_goes_with_its_column() {
     type_in(&mut h, "Unit of column 3", "A");
     enter(&mut h);
     assert!(is_off(&h, "Add the table") && says(&h, "Column 3: Its unit does not go with that of the column"));
+    assert!(h.state().wishes.is_empty(), "Enter takes nothing in while the button is off");
     type_in(&mut h, "Unit of column 3", "mV");
+    assert_eq!(value(&h, "Unit of column 3"), "mV");
+    assert!(!says(&h, "Its unit does not go with"), "mV goes with V");
+    assert!(!is_off(&h, "Add the table"), "nothing else keeps the button off");
+    // the field took each key already, so Enter answers the window
     enter(&mut h);
-    assert!(!is_off(&h, "Add the table"), "mV goes with V");
+    assert_eq!(table(&taken(&mut h)).columns[2].unit.as_str(), "mV");
 }
 
 #[test]
