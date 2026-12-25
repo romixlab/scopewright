@@ -12,7 +12,7 @@ use super::words::{failed, mono, push_utf8, read_part, sized, words};
 use crate::open::{FileSource, OpenFile};
 use crate::reading::{Reader, Reading};
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Frame, Grid, Label, Rect, ScrollArea, Stroke, Ui, UiBuilder, vec2};
+use egui::{FontId, Frame, Grid, Label, Rect, ScrollArea, Stroke, TextStyle, Ui, UiBuilder, vec2};
 use pulldown_cmark::HeadingLevel;
 use std::sync::Arc;
 use ve_theme::props::{hint, notice};
@@ -29,9 +29,6 @@ const PICTURES_MAX: usize = 32;
 const PICTURE_HEIGHT_MAX: f32 = 480.0;
 /// The narrowest a column of a table is made, in points.
 const COLUMN_WIDTH_MIN: f32 = 80.0;
-
-/// A change of the width that wraps text anew, in points.
-const WIDTH_STEP: f32 = 0.5;
 
 /// What a frame of a note says to the viewer around it.
 pub(super) enum Said {
@@ -74,10 +71,35 @@ struct Place {
     content: f32,
     /// How high the part in view is.
     view: f32,
-    /// How wide the blocks were when they were measured.
-    width: f32,
-    /// How high each block is, once it was drawn at this width.
+    /// What the blocks were measured with.
+    look: Option<Look>,
+    /// How high each block is, once it was drawn with this look.
     heights: Vec<Option<f32>>,
+    /// The person asked for the end, and it stays in view while blocks near it turn out higher than they were guessed.
+    keeps_end: bool,
+}
+
+/// What the height of a block depends on: another of these, and each block is measured anew.
+#[derive(Debug, Clone, PartialEq)]
+struct Look {
+    width: f32,
+    pixels_per_point: f32,
+    /// How high a line of text is, and the least height of a row.
+    line: f32,
+    row: f32,
+    bold: FontId,
+}
+
+impl Look {
+    fn of(ui: &Ui) -> Self {
+        Self {
+            width: ui.available_width(),
+            pixels_per_point: ui.ctx().pixels_per_point(),
+            line: ui.text_style_height(&TextStyle::Body),
+            row: ui.spacing().interact_size.y,
+            bold: brand_font(ui.ctx(), Tokens::of_ui(ui).type_scale.body.size),
+        }
+    }
 }
 
 /// A note in a tile.
@@ -173,11 +195,19 @@ fn scroll(ui: &mut Ui, name: &str, note: &Note, (place, pictures): (&mut Place, 
     if let Some(step) = asked_step(ui, &area) {
         let line = Tokens::of_ui(ui).type_scale.body.line_height;
         scroll = scroll.vertical_scroll_offset(offset_after(step, place, line));
+        place.keeps_end = step == Step::Last;
+    } else if place.keeps_end {
+        let is_moved = ui.input(|input| input.smooth_scroll_delta.y != 0.0 || input.pointer.any_down());
+        place.keeps_end = !is_moved;
+        if place.keeps_end {
+            scroll = scroll.vertical_scroll_offset((place.content - place.view).max(0.0));
+        }
     }
     let shown = scroll.show_viewport(ui, |ui, _| {
         let width = ui.available_width();
-        if (width - place.width).abs() > WIDTH_STEP {
-            place.width = width;
+        let look = Look::of(ui);
+        if place.look.as_ref() != Some(&look) {
+            place.look = Some(look);
             place.heights.fill(None);
         }
         let mut link = None;

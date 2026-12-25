@@ -271,9 +271,12 @@ fn two_gib_of_bytes_are_read_by_the_page_and_drawn_by_the_row() {
     press(&mut h, "Bytes of dump.bin", Key::End);
     let row = text_with(&h, "7ffffff0");
     assert!(row.contains("ff ff ff ff"), "the last page: {row}");
+    let last_at = |h: &Harness<'static, FileView>| h.get_by_label_contains("7fffffe0").rect().top();
+    let before = last_at(&h);
     press(&mut h, "Bytes of dump.bin", Key::ArrowUp);
-    assert!(!has(&h, "7ffffff0"), "one row up at the very end");
-    h.get_by_label_contains("7fffffe0");
+    let moved = last_at(&h) - before;
+    let height = h.get_by_label_contains("7fffffd0").rect().top() - before;
+    assert!((moved - 16.0).abs() < 8.0 && height.abs() < 1.0, "one row at the very end: {moved}, {height}");
     press(&mut h, "Bytes of dump.bin", Key::Home);
     h.get_by_label_contains("00000000  00");
     assert!(source.reads().len() <= 4, "{:?}", source.reads());
@@ -423,6 +426,31 @@ fn a_note_that_is_too_long_shows_as_text_and_says_so() {
     let h = open_text("# head\n\n".repeat(40_000), "text/markdown");
     h.get_by_label_contains("It is shown as text.");
     h.get_by_label("Text of file");
+}
+
+#[test]
+fn the_end_of_a_note_stays_in_view_when_a_picture_near_it_comes_in() {
+    let lines: String = (0..200).map(|number| format!("paragraph {number}.\n\n")).collect();
+    let picture = Fake::of(jpeg(300, 200)).open("plot.jpg", "image/jpeg").0;
+    let note = format!("{lines}![the plot](plot.jpg)\n\nlast words\n");
+    let mut h = open(Fake::of(note).beside("plot.jpg", picture).open("file", "text/markdown").0);
+    press(&mut h, "Note file", Key::End);
+    let words = h.get_by_label("last words").rect();
+    let picture = h.get_by_label("the plot").rect();
+    assert!(picture.height() > 100.0, "the picture is there: {picture:?}");
+    assert!(words.bottom() <= 600.0, "the end is still in view: {words:?}");
+}
+
+#[test]
+fn the_end_of_a_note_is_reached_after_its_text_grew() {
+    let note: String = (0..300).map(|number| format!("paragraph {number}.\n\n")).collect();
+    let mut h = open_text(note, "text/markdown");
+    h.set_pixels_per_point(1.5);
+    h.ctx.all_styles_mut(|style| style.spacing.interact_size.y += 12.0);
+    h.run_steps(2);
+    press(&mut h, "Note file", Key::End);
+    let words = h.get_by_label("paragraph 299.").rect();
+    assert!(words.bottom() <= 600.0, "{words:?}");
 }
 
 #[test]
