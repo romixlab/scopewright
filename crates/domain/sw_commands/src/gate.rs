@@ -255,6 +255,7 @@ pub(crate) struct Binding {
     /// The session it was asked for.
     pub(crate) session: SessionId,
     /// The files it was let write that agents follow as instructions.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser writes no files by path"))]
     instructions: Vec<String>,
 }
 
@@ -270,6 +271,7 @@ impl Binding {
     }
 
     /// Whether a person approved the call with each of `files` before them.
+    #[cfg(not(target_arch = "wasm32"))]
     fn allows(&self, files: &[String]) -> bool {
         matches!(self.via, Authority::Approval(_)) && files.iter().all(|file| self.instructions.contains(file))
     }
@@ -337,6 +339,7 @@ impl Bindings {
     }
 
     /// Whether a person approved a call of `key` that writes the instruction files `files`; taken out.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn take_allowed(&mut self, key: &BindingKey, files: &[String]) -> bool {
         let allows = |(k, binding): &(BindingKey, Binding)| k == key && binding.allows(files);
         self.queue.iter().position(allows).and_then(|at| self.queue.remove(at)).is_some()
