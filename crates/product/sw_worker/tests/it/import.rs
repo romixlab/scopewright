@@ -49,6 +49,15 @@ fn a_text_is_previewed_and_taken_in_by_the_program() {
     assert_eq!(imported.report.rows.get(), 2);
 }
 
+/// The rows of a guess take far more memory than their text, and the program may take no more than its limit.
+#[test]
+fn a_preview_of_very_short_lines_fits_into_the_memory_of_the_program() {
+    let text = "1\n".repeat(1 << 19);
+    let preview = Importer::new(PathBuf::from(PROGRAM)).preview(text.as_bytes(), true, None).expect("a table");
+    assert_eq!(preview.choices.columns.len(), 1);
+    assert_eq!(preview.rows[0].cells[0].text.as_str(), "1");
+}
+
 /// Without the number of the app's process it cannot give up its files and network, so it reads nothing.
 #[test]
 fn a_program_that_is_not_confined_reads_nothing() {

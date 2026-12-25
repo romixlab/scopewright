@@ -16,6 +16,9 @@ use ww_si::{Count, Index};
 
 /// How much of the text is read at a time for the date in its first row.
 const FIRST_ROW_PIECE_MAX: usize = 4_096;
+/// The most line ends of a sample that is looked at. A guess holds every row several times over, and a row of one digit
+/// takes a hundred times its bytes: 1 MiB of them would not fit into the memory of the process.
+const LINE_ENDS_MAX: usize = 1 << 16;
 
 /// Reads `sample` as `given` says, or as it looks.
 ///
@@ -26,6 +29,7 @@ const FIRST_ROW_PIECE_MAX: usize = 4_096;
 ///
 /// Those of the reader: a text without values or that is none, and choices that contradict each other.
 pub(crate) fn look(sample: Sample<'_>, given: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, CsvError> {
+    let sample = first_lines(sample);
     match given {
         None => {
             let mut guessed = guess(sample)?;
@@ -46,6 +50,20 @@ pub(crate) fn look(sample: Sample<'_>, given: Option<CsvChoicesOwned>) -> Result
             let choices = choices_in(&given)?;
             shown(sample, &choices, given, Vec::new(), times_given(sample, &choices))
         }
+    }
+}
+
+/// `sample` up to its line end number [LINE_ENDS_MAX].
+fn first_lines(sample: Sample<'_>) -> Sample<'_> {
+    // each line has one of these bytes at its end, in every encoding
+    let mut ends = (1_usize..).zip(sample.bytes).filter(|(_, byte)| matches!(**byte, b'\n' | b'\r'));
+    let Some((behind, _)) = ends.nth(LINE_ENDS_MAX - 1) else {
+        return sample;
+    };
+    // a character of UTF-16 stays whole
+    match sample.bytes.get(..behind.next_multiple_of(2)) {
+        Some(bytes) if bytes.len() < sample.bytes.len() => Sample { bytes, whole: false },
+        _ => sample,
     }
 }
 
