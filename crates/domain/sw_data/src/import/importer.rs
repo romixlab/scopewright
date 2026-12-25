@@ -1,0 +1,174 @@
+//! Where an import is read: beside the app in a process of its own, or in place on the web.
+
+use super::columns::columns_of;
+use super::convert::choices_in;
+#[cfg(any(target_arch = "wasm32", feature = "test-support"))]
+use super::desk::Desk;
+use super::error::{ImportError, nonsense};
+use super::job::Import;
+#[cfg(not(target_arch = "wasm32"))]
+use super::lane::Lane;
+use super::message::{AnswerOwned, RequestOwned, VERSION};
+use super::sink::TableSink;
+use super::talk::{Talk, check_preview};
+use std::io::Read;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
+use sw_data_api::{CsvChoicesOwned, ImportPreviewOwned};
+use sw_import_csv::SAMPLE_BYTES_MAX;
+use ww_api::prelude::*;
+use ww_si::{Bytes, Millis};
+
+/// Plays the process of an import on a thread: it hears the app on the first pipe and answers on the second.
+#[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+type Player = std::sync::Arc<dyn Fn(std::io::PipeReader, std::io::PipeWriter) + Send + Sync>;
+
+/// Who reads the text.
+#[derive(Clone)]
+enum By {
+    /// This program; none where the app does not know its own place.
+    #[cfg(not(target_arch = "wasm32"))]
+    Program(Option<PathBuf>),
+    /// This process, in place.
+    #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
+    Here,
+    #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+    Player(Player),
+}
+
+/// Reads tables out of texts, each in a process of its own that has no files and no network.
+#[derive(Clone)]
+pub struct Importer {
+    by: By,
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "nothing is waited for on the web"))]
+    patience: Millis<u32>,
+}
+
+/// How the first bytes of a text read as a table, asked of the program beside the app: [Importer::preview].
+///
+/// # Errors
+///
+/// Those of [Importer::preview].
+pub fn preview(bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, ImportError> {
+    Importer::beside_the_app().preview(bytes, is_whole, choices)
+}
+
+impl Importer {
+    fn by(by: By) -> Self {
+        Self { by, patience: sw_link::ANSWER_MAX }
+    }
+
+    /// With the worker's program in the folder of the app's own; on the web in place.
+    pub fn beside_the_app() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        let by = By::Program(std::env::current_exe().ok().map(|app| app.with_file_name(sw_link::WORKER_FILE)));
+        #[cfg(target_arch = "wasm32")]
+        let by = By::Here;
+        Self::by(by)
+    }
+
+    /// With this worker's program.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new(program: PathBuf) -> Self {
+        Self::by(By::Program(Some(program)))
+    }
+
+    /// In place, as on the web.
+    #[cfg(feature = "test-support")]
+    pub fn in_place() -> Self {
+        Self::by(By::Here)
+    }
+
+    /// With `player` on a thread instead of a process: [serve](super::serve), or one that misbehaves.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+    pub fn played_by(player: impl Fn(std::io::PipeReader, std::io::PipeWriter) + Send + Sync + 'static) -> Self {
+        Self::by(By::Player(std::sync::Arc::new(player)))
+    }
+
+    /// The same, but the process may take `patience` for one answer.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn patience(self, patience: Millis<u32>) -> Self {
+        Self { patience, ..self }
+    }
+
+    fn talk(&self) -> Result<Talk, ImportError> {
+        match &self.by {
+            #[cfg(not(target_arch = "wasm32"))]
+            By::Program(program) => {
+                let nowhere = || ImportError::Start(std::io::Error::other("the app does not know where its own program is"));
+                Ok(Talk::Process(Lane::start(program.as_deref().ok_or_else(nowhere)?, self.patience)?))
+            }
+            #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
+            By::Here => Ok(Talk::Here(Desk::default())),
+            #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+            By::Player(player) => {
+                let (hears, to) = std::io::pipe().map_err(ImportError::Start)?;
+                let (from, says) = std::io::pipe().map_err(ImportError::Start)?;
+                let player = std::sync::Arc::clone(player);
+                std::thread::spawn(move || player(hears, says));
+                Ok(Talk::Process(Lane::over(None, (from, to), self.patience)?))
+            }
+        }
+    }
+
+    /// How a text reads as a table: `bytes` are its first, at most [SAMPLE_BYTES_MAX] of them are looked at.
+    /// `is_whole` says that there are no more.
+    ///
+    /// Without `choices` they are guessed, each with its reason. Choices without columns have these guessed under the
+    /// rest, with reasons for the columns alone. Lines count from 0.
+    ///
+    /// It waits for a process: never call it in a frame of the native app.
+    ///
+    /// # Errors
+    ///
+    /// [ImportError::Csv] for a text or choices that do not read, else what went wrong with the process.
+    pub fn preview(
+        &self,
+        bytes: &[u8],
+        is_whole: bool,
+        choices: Option<CsvChoicesOwned>,
+    ) -> Result<ImportPreviewOwned, ImportError> {
+        let looked_at = bytes.get(..SAMPLE_BYTES_MAX).unwrap_or(bytes);
+        let mut talk = self.talk()?;
+        talk.ask(RequestOwned::Preview {
+            contract: VERSION,
+            bytes: MaxLen::new_unchecked(looked_at.to_vec()),
+            is_whole: is_whole && looked_at.len() == bytes.len(),
+            choices: choices.clone(),
+        })?;
+        loop {
+            match talk.hear()? {
+                Some(AnswerOwned::Previewed { preview }) => {
+                    check_preview(&preview, choices.as_ref())?;
+                    return Ok(preview);
+                }
+                Some(_) => return Err(nonsense("it answers a preview with something else")),
+                None => {}
+            }
+        }
+    }
+
+    /// Begins to take a text in: `source` gives its bytes from the first, `len` is how many there are.
+    ///
+    /// Nothing is read yet, and `sink` is not touched before the process is ready. A source that ends early or goes on
+    /// is a file that changed. One that sees another change, such as a newer date of the file, says it with an error
+    /// of a read; it is read once more after its last byte.
+    ///
+    /// # Errors
+    ///
+    /// [ImportError::Csv] and [ImportError::Columns] for choices that make no table, [ImportError::Start].
+    pub fn start<R: Read, S: TableSink>(
+        &self,
+        source: R,
+        len: Bytes<u64>,
+        choices: CsvChoicesOwned,
+        sink: S,
+    ) -> Result<Import<R, S>, ImportError> {
+        let read_as = choices_in(&choices)?;
+        let columns = columns_of(&read_as).map_err(ImportError::Columns)?;
+        let mut talk = self.talk()?;
+        talk.ask(RequestOwned::Start { contract: VERSION, choices })?;
+        Ok(Import::new(talk, (source, len), (read_as, columns), sink))
+    }
+}
