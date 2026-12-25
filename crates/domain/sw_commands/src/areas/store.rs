@@ -118,7 +118,8 @@ impl Held {
         match viewer {
             Viewer::Allowed => true,
             Viewer::Agent { session, own } => {
-                self.kept.area.project == Some(*session) && self.given.iter().any(|given| Some(given.tile) == *own && given.run.is_running())
+                let is_theirs = |given: &Given| Some(given.tile) == *own && given.run.is_running();
+                self.kept.area.project == Some(*session) && self.given.iter().any(is_theirs)
             }
         }
     }
