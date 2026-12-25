@@ -6,7 +6,7 @@ use sw_commands::Commands;
 use sw_panels::Api;
 
 use crate::pages::Page;
-use crate::window::Window;
+use crate::window::{Asked, Window};
 
 /// A window's Agent panel, and what was asked for in it.
 pub(crate) struct Starter {
@@ -37,8 +37,9 @@ impl Starter {
 }
 
 impl Window {
-    /// Brings the tile that `asked` is for to the front, or opens it, and lets it start its program.
-    pub(crate) fn show_agent(&mut self, ctx: &Context, asked: StartAsk) {
+    /// Brings the tile that `asked` is for to the front, or opens it, and lets it start its program. A tile to go on in that
+    /// this window does not have may lie in another one: the app looks for it.
+    pub(crate) fn show_agent(&mut self, ctx: &Context, asked: StartAsk) -> Option<Asked> {
         asked.send(ctx);
         match self.shell.reveal_widget(|widget| asked.is(widget)) {
             Some(revealed) => {
@@ -46,8 +47,10 @@ impl Window {
                     self.show_page(page);
                 }
             }
+            None if asked.goes_on_in().is_some() => return Some(Asked::GoOn(self.commands.focused(), asked)),
             None => self.open_widget(None, (asked.widget(), None)),
         }
         ctx.request_repaint();
+        None
     }
 }

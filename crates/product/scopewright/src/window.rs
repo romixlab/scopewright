@@ -11,7 +11,7 @@ use eframe::egui;
 use std::cell::Cell;
 use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
-use sw_agent_ui::is_agent;
+use sw_agent_ui::{StartAsk, is_agent};
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
 use sw_commands::Commands;
@@ -84,6 +84,8 @@ pub(crate) enum Asked {
     Shown(SessionId),
     /// Close the project of the session, after the question about its unsaved changes.
     Close(SessionId),
+    /// Go on in an agent's tile that the window showing the session, where the person clicked, does not have.
+    GoOn(SessionId, StartAsk),
 }
 
 /// The parts of one window: its shell and the panels over its caller.
@@ -111,7 +113,7 @@ pub(crate) struct Window {
     /// The arrangements of the tiles an agent asked for (AI-28).
     pub(crate) tiler: Tiler,
     /// What the record button reads: whether a session records.
-    commands: Commands,
+    pub(crate) commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
     agents: AgentsWindow,
     /// The Agent panel, which starts an agent in a tile.
@@ -385,6 +387,7 @@ impl Window {
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
+        let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
@@ -394,6 +397,7 @@ impl Window {
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
         asked.extend(closes);
+        asked.extend(goes_on);
         for file in self.files.take_reports() {
             crate::report::open_file(ui.ctx(), file);
         }
@@ -535,18 +539,16 @@ impl Window {
         }
     }
 
-    /// Opens what was asked for in the Agent panel in an earlier frame.
-    fn follow_starter(&mut self, ctx: &egui::Context) {
-        if let Some(asked) = self.starter.take(ctx) {
-            self.show_agent(ctx, asked);
-        }
+    /// Opens what was asked for in the Agent panel in an earlier frame; what the app is to do for it.
+    fn follow_starter(&mut self, ctx: &egui::Context) -> Option<Asked> {
+        let asked = self.starter.take(ctx)?;
+        self.show_agent(ctx, asked)
     }
 
     /// The shell with the window's slots.
     fn show(&mut self, ui: &mut egui::Ui, settings: &settings::Copy, waits: Waits) -> ShellOutput {
         self.toggle_record(ui.ctx());
         let record_open = self.is_record_open();
-        self.follow_starter(ui.ctx());
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;

@@ -339,6 +339,11 @@ impl ProjectWindow {
         self.handle.raise();
     }
 
+    /// What reaches the window from another one's thread.
+    pub(crate) fn handle(&self) -> WindowHandle {
+        self.handle.clone()
+    }
+
     /// Closes the window.
     pub(crate) fn close(self) {
         self.link.lock().leaves = true;

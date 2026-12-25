@@ -4,6 +4,7 @@
 use sw_api::sw_api_types::SessionId;
 
 use super::App;
+use super::placing::{Hunt, Of};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::window::{Asked, Window};
 
@@ -82,6 +83,7 @@ impl App {
                     self.main.tabs.set_elsewhere(self.windowed());
                 }
                 Asked::Close(id) => self.close_project(id),
+                Asked::GoOn(id, asked) => self.hunt(Hunt::new(id, Of::GoOn(asked), self.places_from(id))),
                 // [Self::follow_windows] does it, which has the window
                 Asked::Back => {}
             }
