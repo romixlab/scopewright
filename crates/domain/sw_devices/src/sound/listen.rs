@@ -115,6 +115,8 @@ where
             second: next.as_ref().map(|next| format::second(&next.format)),
             when_back: WhenBack::Resume,
             recording: None,
+            // the backends open the card alone, for listening too
+            listening_takes: true,
         })
     }
 

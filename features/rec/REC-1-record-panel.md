@@ -9,14 +9,17 @@ code:
   - crates/ui/sw_record_ui/src/row.rs
   - crates/ui/sw_record_ui/src/header.rs
   - crates/ui/sw_record_ui/src/model.rs
+  - crates/ui/sw_record_ui/src/missing.rs
+  - crates/ui/sw_panels/src/unknown.rs
   - crates/domain/sw_commands/src/disk.rs
 tests:
   - crates/ui/sw_record_ui/tests/it/list.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
+  - crates/ui/sw_record_ui/tests/it/missing.rs
 related: [REC-2, REC-13, DEV-19, DEV-20]
 ---
 
-- Record and Stop come first in the panel and never leave its visible area. When Record is off, the reason stands beside it.
+- Record and Stop come first in the panel and stay in view while the inputs scroll. In a panel too low for them and a row, they scroll too. When Record is off, the reason stands beside it.
 - Several inputs have a tick each and one Record button that starts the ticked ones together. A round button on each input starts or stops that input at any time.
 - One input has no ticks and one Record button. Ticks and round buttons come with the second input.
 - A row shows the input's name, its state in a word, its rate and bits, its level per channel with a tick beside each, and the length and size during and after a recording.
@@ -26,4 +29,6 @@ related: [REC-2, REC-13, DEV-19, DEV-20]
 - A fold "Settings and states" at the end of each device holds its settings and states as sources.
 - The tooltip of the length tells the recording's number and its samples.
 - The title shows the disk space left. The time that fits stands beside the rate and bits.
-- Listening or recording connects the device, so Connect is no step of its own.
+- Show level or recording connects the device, so Connect is no step of its own.
+- What went wrong scrolls with the inputs, so it never pushes them out of reach.
+- The parts of a device's API that the app does not know are one line at the end of the list. It unfolds to every part, with the reason once.

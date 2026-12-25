@@ -7966,6 +7966,7 @@ dependencies = [
  "eventfull_audio_in",
  "futures-lite",
  "sw_api",
+ "sw_fake_device",
  "sw_panels",
  "sw_record_testkit",
  "sw_settings",

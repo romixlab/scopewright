@@ -124,9 +124,11 @@ fn turned(gain: f32) -> FakeEndpoint {
     endpoint
 }
 
-/// Releases the card's blocks once the panel listens to it, until its level shows. A listener reads the newest window of
+/// Clicks Show level and releases the card's blocks once the panel listens to it, until its level shows. A listener reads the newest window of
 /// the blocks that came since it looked last, so a busy PC needs more of them for a reading.
 fn hear(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
+    until(bench, h, "the button that shows the level", |h| h.query_by_label("Show level").is_some());
+    h.get_by_label("Show level").click_accesskit();
     until(bench, h, "the panel listens to the card", |_| bench.sound.streaming(UMC202HD_ID));
     until(bench, h, "the level of the card", |h| {
         bench.release(HEARD_AT_ONCE);
@@ -211,7 +213,7 @@ fn a_ready_input_has_no_line_of_trouble() {
     bench.set_card_format(AT_48K);
     let mut h = narrow(&bench, Vec::new());
     hear(&bench, &mut h);
-    assert!(shows(&h, "live"), "the panel listens by itself");
+    assert!(shows(&h, "live"), "the panel listens once asked");
     assert!(shows(&h, "Level is fine"));
     assert!(shows(&h, "120 GB free"));
     assert!(shows(&h, " h fit"), "how long the input can record");

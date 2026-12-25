@@ -30,6 +30,7 @@ mod question;
 mod role;
 mod started;
 mod take_layout;
+mod unknown;
 mod view;
 mod whole;
 
@@ -55,6 +56,7 @@ pub use question::PanelApi;
 pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::{STARTED_MAX, Started};
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
+pub use unknown::unknown_parts;
 pub use view::{DeviceView, ViewPanel};
 pub use whole::{approve, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
 

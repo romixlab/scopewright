@@ -30,6 +30,8 @@ ww_si = { workspace = true, features = ["information", "std", "time"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # sound cards in memory, plugged in and taken by another program
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
+# a device of whose API some parts are not known
+sw_fake_device = { workspace = true }
 sw_record_testkit = { workspace = true }
 # what the fake bus sends
 ww_uart = { workspace = true, features = ["std"] }

@@ -157,6 +157,8 @@ pub struct SoundPort<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     remembered: Arc<Remembered>,
     /// How each card is set up on the hardware.
     set_ups: Arc<SetUps>,
+    /// Whether a card is probed again by itself as the system tells a change of it.
+    probes_changes: bool,
 }
 
 /// What the port and the follower it gave the other port share.
@@ -169,8 +171,8 @@ struct Shared<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
 
 /// The port's state.
 struct Held<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
-    /// A server per endpoint opened once, by key, each probing again as the system tells changes while it lives;
-    /// `None` where the backend tells none.
+    /// A server per endpoint opened once, by key, each probing again as the system tells changes while the endpoint is
+    /// open; `None` while it is closed, and where nothing is probed by itself.
     servers: Vec<(String, Arc<AudioInputServer<I>>, Option<Following>)>,
     /// The keys of the endpoints open now.
     open: BTreeSet<String>,
@@ -189,6 +191,7 @@ where
             default_rate: DefaultRate::default(),
             remembered: Arc::default(),
             set_ups: Arc::default(),
+            probes_changes: true,
         }
     }
 
@@ -220,6 +223,14 @@ where
         self
     }
 
+    /// The port whose cards are probed again only when somebody asks: for a backend that opens the card to probe it, which
+    /// would take it from the other programs whenever one of them starts to play (REC-13).
+    #[must_use]
+    pub const fn probing_when_asked(mut self) -> Self {
+        self.probes_changes = false;
+        self
+    }
+
     /// Lists the endpoints anew and tells the followers: the backend tells no plug or unplug by itself.
     pub fn relist(&self) {
         beside::tell(self.shared.as_ref());
@@ -240,16 +251,33 @@ where
             {
                 not_set_up(&error);
             }
-            let following = server.follow().inspect_err(not_followed).ok();
-            held.servers.push((key.to_owned(), Arc::clone(&server), following));
+            held.servers.push((key.to_owned(), Arc::clone(&server), None));
             server
         })
+    }
+
+    /// Notes that the endpoint of `key` is open, and has it probed again as the system tells changes until it is closed.
+    fn opened(&self, key: &str) {
+        let mut held = self.shared.held();
+        held.open.insert(key.to_owned());
+        let server = held.servers.iter_mut().find(|(known, ..)| known == key).filter(|_| self.probes_changes);
+        if let Some((_, server, following @ None)) = server {
+            *following = server.follow().inspect_err(not_followed).ok();
+        }
     }
 }
 
 impl<I: AudioInput<Stream: Send> + Send + Sync + 'static> Shared<I> {
     fn held(&self) -> MutexGuard<'_, Held<I>> {
         crate::lock::locked(&self.held)
+    }
+
+    /// Notes that the endpoint of `key` is closed; whether it was open, and what probed it as it changed.
+    fn closed(&self, key: &str) -> (bool, Option<Following>) {
+        let mut held = self.held();
+        let server = held.servers.iter_mut().find(|(known, ..)| known == key);
+        let following = server.and_then(|(_, _, following)| following.take());
+        (held.open.remove(key), following)
     }
 
     /// The backend's endpoints, sorted by id, at most [SOUND_ENDPOINTS_MAX], and whether they are listed; none, and
@@ -379,7 +407,7 @@ where
                 return self.shared.inner.open(key).await;
             }
             let server = self.server(key).ok_or(PortError::UnknownDevice)?;
-            self.shared.held().open.insert(key.to_owned());
+            self.opened(key);
             beside::tell(self.shared.as_ref());
             Ok(Arc::new(Mounted { server, set_ups: Arc::clone(&self.set_ups) }) as Arc<dyn MountBackend>)
         })
@@ -390,7 +418,10 @@ where
             if !key.starts_with(SOUND_KEY_PREFIX) {
                 return self.shared.inner.close(key).await;
             }
-            if self.shared.held().open.remove(key) {
+            let (was_open, following) = self.shared.closed(key);
+            // its thread ends without the lock
+            drop(following);
+            if was_open {
                 beside::tell(self.shared.as_ref());
             }
             Ok(())

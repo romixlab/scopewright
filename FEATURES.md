@@ -162,7 +162,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-10 Gain and mute of a sound card](features/rec/REC-10-sound-card-gain.md): The gain in the computer and the mute of a sound card are set in the panel, before a recording and while listening.
 - ✅ [REC-11 Technical details of a sound card](features/rec/REC-11-sound-card-details.md): A fold holds what an engineer asks of a sound card: block, clock, counters, formats tried, driver and ids.
 - ✅ [REC-12 Trouble of a sound card](features/rec/REC-12-sound-card-trouble.md): A sound card adds lines for a thread that is not realtime, system effects, a shared clock and a quirk that applies.
-- ✅ [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card while it is visible and no other program uses the card, and lets it go after.
+- ✅ [REC-13 Listening before a recording](features/rec/REC-13-listens-by-itself.md): The panel listens to a sound card only after Show level or while it records, and lets it go once it is hidden.
 - ✅ [REC-14 Rate and bits chosen by the app](features/rec/REC-14-default-format.md): A sound card nobody has set yet records at 48 kHz and the most bits it takes, afterwards at what was used last.
 - ✅ [REC-15 Level of ADCs, power channels and buses](features/rec/REC-15-stream-readings.md): The streams of a device give a level without a recording: a value with its unit, or items a second for a bus.
 - ✅ [REC-16 Levels over the command API](features/rec/REC-16-readings-commands.md): An agent reads the level of any input, as a stream or once over a time, without recording it.

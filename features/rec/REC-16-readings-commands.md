@@ -14,6 +14,7 @@ related: [REC-13, REC-15, AI-1]
 ---
 
 - `session.inputs.readings` streams lowest, highest, average, held peak and samples over range per channel. It opens what it needs and closes it at its end.
+- `readings` connects a closed sound card once, as the stream starts. A card disconnected later stays closed until somebody asks again.
 - `session.inputs.reading` answers once over a time, for an agent that follows no stream.
 - An input used by another program is told as held, or refused by `reading`. `readings` takes it over when asked to.
 - Both count as actuating, as they open a device.

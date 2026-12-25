@@ -373,6 +373,7 @@ mod tests {
             second: None,
             when_back: WhenBack::Resume,
             recording: None,
+            listening_takes: true,
         }
     }
 

@@ -23,6 +23,9 @@ pub(crate) fn with_sound(hub: Arc<dyn HubPort>, commands: &Commands, rate: &Defa
         return hub;
     };
     let port = SoundPort::new(hub, Arc::new(input)).with_default_rate(rate.clone());
+    // ALSA tells the formats of a card only once it is open
+    #[cfg(target_os = "linux")]
+    let port = port.probing_when_asked();
     Arc::new(remembering(port, commands))
 }
 
