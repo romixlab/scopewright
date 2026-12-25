@@ -4,8 +4,9 @@
 
 use crate::linked;
 use crate::start_page::{Pair, loop_over};
-use crate::xy::{PairRead, TITLE, gpu_lanes};
+use crate::xy::{TITLE, gpu_lanes};
 use crate::xy_look::Look;
+use crate::xy_read::PairRead;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::theme::Theme;
@@ -18,6 +19,7 @@ use sw_capture::Captures;
 use sw_commands::Commands;
 use sw_demo::XyPair;
 use sw_panels::Home;
+use sw_settings::XySamplesMax;
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
@@ -109,17 +111,19 @@ impl Shown {
         if self.whole {
             return Ok(());
         }
+        // a scene is short
+        let max = XySamplesMax::default();
         match (&mut self.reading, self.view.path_mut()) {
-            (Some(reading), Some(path)) => reading.read_on(captures, path, pair.growing).map_err(|e| e.to_string())?,
+            (Some(reading), Some(path)) => reading.read_on(captures, path, (pair.growing, max)).map_err(|e| e.to_string())?,
             _ => {
                 let channel = |track| SeriesChannel { run: pair.run, track, channel: 0 };
                 let tracks = TrackPair { x: channel(pair.x), y: channel(pair.y) };
-                let (reading, layer) = PairRead::begin(captures, tracks, pair.growing).map_err(|e| e.to_string())?;
+                let (reading, layer) = PairRead::begin(captures, tracks, (pair.growing, max)).map_err(|e| e.to_string())?;
                 self.view.set_path(Some(layer));
                 self.reading = Some(reading);
             }
         }
-        if !pair.growing {
+        if !pair.growing && self.reading.as_ref().and_then(PairRead::done).is_none() {
             (self.reading, self.whole) = (None, true);
         }
         Ok(())

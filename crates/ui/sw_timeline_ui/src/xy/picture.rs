@@ -20,7 +20,12 @@ impl XyWidget {
     pub(super) fn picture(&mut self, ctx: &egui::Context, (commands, captures): (&Commands, &Captures)) {
         let drawn = self.shown.as_ref().and_then(|shown| Some((&shown.view, &shown.response.as_ref()?.response)));
         if let Some((view, response)) = drawn {
-            let off = view.path().is_none().then_some("The view shows no path yet");
+            let reads = self.shown.as_ref().and_then(|shown| shown.reading.as_ref()?.done()).is_some();
+            let off = match view.path() {
+                None => Some("The view shows no path yet"),
+                Some(_) if reads => Some("The view still reads its path: wait until it has all of it"),
+                Some(_) => None,
+            };
             let size = response.rect.size();
             if menu(response, off)
                 && let Some(path) = Path::of(ctx, captures.clock(), (view, size))
@@ -111,6 +116,11 @@ impl Drawing for Path {
         let beams = lanes.as_mut().map(|lanes| lanes as &mut dyn BeamProvider);
         let theme = lane_theme(ui);
         view.show(ui, rect, (&theme, beams), None);
-        Readiness::Ready
+        // a long path is drawn over several passes
+        if view.cost().unfinished > 0 {
+            Readiness::Waiting
+        } else {
+            Readiness::Ready
+        }
     }
 }

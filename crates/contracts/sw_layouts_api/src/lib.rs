@@ -9,7 +9,7 @@ pub mod xy;
 
 #[cfg(feature = "std")]
 use sw_api_types::WidgetRefOwned;
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, TileNumber, TrackPair, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, TileNumber, TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
 use ww_api::prelude::*;
 use ww_si::Percent;
 
@@ -192,6 +192,23 @@ pub enum LayoutError {
     UnknownTile,
     /// The tile floats or is alone in its window: nothing opens at it.
     TakesNoOther,
+    /// The view draws a series of samples, and the track holds none. A script makes a series with `capture.create_tracks`, kind Series, and fills it with `capture.append_samples`.
+    NoSamples {
+        /// The track.
+        track: TrackRef,
+    },
+    /// The view shows events, and the track holds samples: open the Spectrum or the XY view of it.
+    NoEvents {
+        /// The track.
+        track: TrackRef,
+    },
+    /// The track has {channels} channels, counted from 0, and not the one asked for.
+    NoChannel {
+        /// The track.
+        track: TrackRef,
+        /// How many channels it has.
+        channels: u32,
+    },
 }
 ww_api::api_error!(LayoutError);
 

@@ -4,7 +4,8 @@
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
 //! shows on the path as a dot. Its Phosphor switch draws the path as a CRT's light instead of lines, in the colour of
 //! the tube chosen beside it, over a grid. The look (module `xy_look`) is saved with the view, and commands change it.
-//! While the run records, each frame reads and draws only the samples the path grew by.
+//! While the run records, each frame reads and draws only the samples the path grew by. A long run is read over several
+//! frames and up to a limit (module `xy_read`), and the view says so.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod picture;
@@ -12,20 +13,16 @@ mod picture;
 use crate::linked::{self, Follow};
 use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_look::Look;
+use crate::xy_read::{PairRead, XyFailure, samples_max};
 use eventfull_gpu::GpuLanes;
-use eventfull_time::{Clock, ClockKey};
 use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
-use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
-use sw_api_types::ww_si::Count;
-use sw_api_types::ww_si::units::Sample;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
-use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
-use sw_capture::{Captures, Tick, TickSpan, Ticks};
+use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::{Commands, XyViewLink, XyWanted};
 use sw_jobs::xy::XY_VIEW;
 use sw_panels::{Home, WidgetKind};
@@ -41,8 +38,6 @@ pub(crate) const TITLE: &str = "XY view";
 const NO_PAIR: &str = "This XY view names no pair of series: it was opened without one, or saved by an earlier version, \
                        which named the pair in a form no longer read. Remove it and open a new one from a series lane's \
                        menu, Analyse ▸ XY with.";
-/// The most samples of the channel across the view reads: a path keeps about 20 bytes a sample.
-pub const SAMPLES_MAX: Count<Sample, u64> = Count::new(8_000_000);
 
 inventory::submit!(WidgetKind {
     kind: XY_VIEW,
@@ -110,173 +105,6 @@ impl From<TrackPair> for PairBound {
     }
 }
 
-/// Why the path of a pair could not be read.
-#[derive(Debug)]
-pub enum XyFailure {
-    /// The store failed, a channel is no series of real numbers, or the two count different clocks.
-    Read(XyError),
-    /// The channel across holds more samples than [SAMPLES_MAX].
-    Long(Count<Sample, u64>),
-}
-
-impl core::fmt::Display for XyFailure {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Read(e) => e.fmt(f),
-            Self::Long(samples) => write!(
-                f,
-                "the series holds {} samples, more than the {} the XY view reads",
-                samples.get(),
-                SAMPLES_MAX.get()
-            ),
-        }
-    }
-}
-
-impl core::error::Error for XyFailure {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(e) => Some(e),
-            Self::Long(_) => None,
-        }
-    }
-}
-
-impl From<XyError> for XyFailure {
-    fn from(e: XyError) -> Self {
-        Self::Read(e)
-    }
-}
-
-impl From<StoreError> for XyFailure {
-    fn from(e: StoreError) -> Self {
-        Self::Read(XyError::Store(e))
-    }
-}
-
-/// A pair's path read on while its run is written: each read takes only the samples past those read before (eventfull's
-/// TL-271), so a live path costs what it grew by.
-pub(crate) struct PairRead {
-    pair: TrackPair,
-    /// The run of the channel across.
-    held: HeldRun,
-    /// The run of the one up, when it is another.
-    up: Option<HeldRun>,
-    read: XyRead,
-    placed: Option<Placed>,
-}
-
-/// Where the ticks of a pair on a file's clock stand on the session's.
-struct Placed {
-    /// The file's clock.
-    clock: ClockKey,
-    /// The ticks to add to each.
-    shift: Ticks,
-    /// The path on the file's clock, which the read goes on in.
-    path: XyPath,
-}
-
-impl PairRead {
-    /// Reads the path of `pair` in the store of `captures` from its start, its ticks on the session's clock, with its
-    /// name: the channel across "against" the one up. A run that no longer `grows` is read to its end.
-    ///
-    /// # Errors
-    ///
-    /// [XyFailure] when the store fails, a channel is no series of real numbers, the two count different clocks or a
-    /// clock the session cannot place, or the channel across holds more than [SAMPLES_MAX] samples.
-    pub(crate) fn begin(captures: &Captures, pair: TrackPair, grows: bool) -> Result<(Self, XyLayer), XyFailure> {
-        let store = captures.store();
-        let described = store.described(pair.x.run)?;
-        let def = described.track_by_id(pair.x.track).ok_or(XyError::NotSeries(pair.x.track))?;
-        let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
-        let other = XyError::OtherClock { track: pair.x.track, clock: counts };
-        let (Some(clock), Some(shift)) = (counts, linked::shift_of(captures, counts)?) else {
-            return Err(other.into());
-        };
-        let channel = |c: SeriesChannel| XyChannel { track: c.track, channel: c.channel };
-        let tracks = XyTracks { x: channel(pair.x), y: channel(pair.y), heading: None };
-        let mut read = Self {
-            pair,
-            held: store.read_run(pair.x.run)?,
-            up: if pair.y.run == pair.x.run {
-                None
-            } else {
-                Some(store.read_run(pair.y.run)?)
-            },
-            read: XyRead::new(tracks, clock),
-            placed: (shift.0 != 0).then(|| Placed { clock, shift, path: XyPath::new(false) }),
-        };
-        let mut path = XyPath::new(false);
-        read.take(&mut path, grows)?;
-        let name = format!("{} against {}", label_of(&described, pair.x), label_of(&*store.described(pair.y.run)?, pair.y));
-        Ok((read, XyLayer { name, path: Arc::new(path) }))
-    }
-
-    /// Adds to `path` the points the pair's runs of `captures` got since the last read; the rest too once it no longer
-    /// `grows`.
-    ///
-    /// # Errors
-    ///
-    /// As [Self::begin]; the path is then read from its start again.
-    pub(crate) fn read_on(&mut self, captures: &Captures, path: &mut XyPath, grows: bool) -> Result<(), XyFailure> {
-        for held in core::iter::once(&mut self.held).chain(&mut self.up) {
-            if let Some(e) = captures.store().refresh_held(held).failed {
-                return Err(e.into());
-            }
-        }
-        self.take(path, grows)
-    }
-
-    /// Whether the session's clock stands elsewhere on the pair's clock than when the read began, such as a file's
-    /// recording moved in time: the path is then read from its start again.
-    fn moved(&self, captures: &Captures) -> bool {
-        self.placed
-            .as_ref()
-            .is_some_and(|placed| captures.placement().shift(placed.clock) != Some(placed.shift))
-    }
-
-    /// Adds the points `held` has past those read to `path`.
-    fn take(&mut self, path: &mut XyPath, grows: bool) -> Result<(), XyFailure> {
-        let (timeline, _) = self.held.chain_of(self.pair.x.track).series_timeline(self.pair.x.track)?;
-        let samples = timeline.stretches().iter().map(|s| s.end_item.get().saturating_sub(s.first_item.get())).sum();
-        if samples > SAMPLES_MAX.get() {
-            return Err(XyFailure::Long(Count::new(samples)));
-        }
-        let from = self.placed.as_ref().map_or(0, |placed| placed.path.len());
-        let into = self.placed.as_mut().map_or(&mut *path, |placed| &mut placed.path);
-        let y = self.up.as_ref().unwrap_or(&self.held);
-        self.read.read_on(XyRuns { x: &self.held, y, heading: &self.held }, into)?;
-        if !grows {
-            self.read.settle(into)?;
-        }
-        match &self.placed {
-            Some(placed) => Ok(placed.add_from(from, path)?),
-            None => Ok(()),
-        }
-    }
-}
-
-impl Placed {
-    /// Adds its points from `from` on to `path`, on the session's clock, cut where it is cut.
-    fn add_from(&self, from: usize, path: &mut XyPath) -> Result<(), XyError> {
-        for (i, &tick) in self.path.ticks().iter().enumerate().skip(from) {
-            if self.path.pieces().binary_search(&i).is_ok() {
-                path.cut();
-            }
-            let (Some([x, y]), Some(tick)) = (self.path.point(i), Tick(tick).checked_add(self.shift)) else {
-                continue;
-            };
-            path.push(tick, x, y, None)?;
-        }
-        Ok(())
-    }
-}
-
-/// The label of channel `c` in `described` ([sw_jobs::xy::channel_label]).
-fn label_of(described: &Described, c: SeriesChannel) -> String {
-    sw_jobs::xy::channel_label(described, c).unwrap_or_else(|| format!("track {:016x}", c.track.0))
-}
-
 /// The XY view widget: the pair it is bound to, in the runs the selection covers, drawn against each other.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -321,7 +149,7 @@ struct Shown {
     lanes: Option<GpuLanes>,
     /// Wakes the window as the pair's runs grow.
     growth: Growth,
-    /// The path's read, while its run records.
+    /// The path's read, until it has the whole of a run that no longer records.
     reading: Option<PairRead>,
     /// When it last read the path from its start, or failed to read it, in egui's seconds; `None` before the first read.
     begun_at: Option<f64>,
@@ -414,6 +242,12 @@ impl XyWidget {
         Some(self.shown.as_ref()?.view.cost())
     }
 
+    /// What the view says while it draws only the first samples of its run, as many as the setting
+    /// `timeline.xy_samples_max` lets it.
+    pub fn limit(&self) -> Option<String> {
+        self.shown.as_ref()?.reading.as_ref()?.limit()
+    }
+
     /// Why the path could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
         let failed = self.shown.as_ref().and_then(|shown| shown.failed.as_ref());
@@ -422,7 +256,7 @@ impl XyWidget {
 }
 
 impl Shown {
-    /// Reads the path of `pair` when it never did; while its run records, each frame reads on what the path grew by. A
+    /// Reads the path of `pair` when it never did, a step a frame, and while its run records what the path grew by. A
     /// live path that could not be read is read from its start again after [RETRY_AFTER].
     fn read(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) {
         let now = sw_across::time(ctx);
@@ -430,14 +264,15 @@ impl Shown {
         if self.reading.as_ref().is_some_and(|reading| reading.moved(captures)) {
             (self.reading, self.begun_at) = (None, None);
         }
+        let max = samples_max(ctx);
         let read = match (&mut self.reading, self.view.path_mut()) {
-            (Some(reading), Some(path)) => reading.read_on(captures, path, live),
+            (Some(reading), Some(path)) => reading.read_on(captures, path, (live, max)),
             _ => {
                 let due = |at: f64| live && now - at >= Duration::from_millis(RETRY_AFTER.get()).as_secs_f64();
                 if !self.begun_at.is_none_or(due) {
                     return;
                 }
-                PairRead::begin(captures, pair, live).map(|(reading, layer)| {
+                PairRead::begin(captures, pair, (live, max)).map(|(reading, layer)| {
                     self.view.set_path(Some(layer));
                     self.reading = Some(reading);
                 })
@@ -447,8 +282,18 @@ impl Shown {
         if live && self.failed.is_some() {
             live::retry(ctx);
         }
-        if self.failed.is_some() || !live {
+        self.tell_progress(ctx);
+        if self.failed.is_some() || !(live || self.reading.as_ref().is_some_and(PairRead::goes_on)) {
             (self.reading, self.begun_at) = (None, Some(now));
+        }
+    }
+
+    /// Lets the view say how much of the path is read, and asks for the frame that reads on.
+    fn tell_progress(&mut self, ctx: &egui::Context) {
+        let done = self.reading.as_ref().and_then(PairRead::done);
+        self.view.set_reading(done);
+        if done.is_some() {
+            ctx.request_repaint();
         }
     }
 
@@ -559,6 +404,9 @@ impl Widget for XyWidget {
         if let Some(failed) = &shown.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The path could not be read: {failed}"));
             self.remove_ui(ui);
+        }
+        if let Some(limit) = self.limit() {
+            ve_theme::props::notice(ui, Tone::Warn, limit);
         }
         if let Some(shown) = &mut self.shown {
             shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));

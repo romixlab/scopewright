@@ -1,4 +1,4 @@
-// scopewright 45, reads i2c
+// scopewright 46, reads i2c
 // Decodes the time read from a DS3231 clock chip at address 0x68.
 
 fn start() { this.register = (); }

@@ -6,14 +6,19 @@ use crate::edits::{Args, Made};
 use crate::memory::{Room, room_for};
 use crate::process::Process;
 use crate::state::Session;
+use core::num::NonZeroU16;
 use std::sync::Arc;
-use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, EntryRef, LookupError, TAPE_NAME_MAX, TapeRun, TrackRef};
+use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
 use sw_capture::TrackShape;
 use sw_capture_api::{
-    Appended, CaptureError, MADE_OPEN_MAX, MADE_TRACKS_MAX, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind,
+    Appended, CaptureError, MADE_CHANNELS_MAX, MADE_OPEN_MAX, MADE_PERIOD_MAX, MADE_PERIOD_MIN, MADE_TRACKS_MAX, MadeItemOwned,
+    MadeValueOwned, NewTrackOwned, NewTracksOwned, SampledOwned, TrackKind,
 };
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, TITLE_MAX, UNIT_MAX, Verdict};
-use sw_session::{AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, NewMade, Tape, TapeError, Tapes};
+use sw_script::decimal::Decimal;
+use sw_session::{
+    AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewKind, NewMade, NewSeries, Tape, TapeError, Tapes, Unfit,
+};
 use sw_session_host::calls::{connection, cut, invalid};
 use sw_session_host::lock::locked;
 use sw_settings::Bytes;
@@ -22,9 +27,9 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen, SerializeShrinkWrapOwned as _};
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity, same_quantity, whole_number};
-use ww_si::exact_units::Unit;
-use ww_si::units::Ratio;
-use ww_si::{AnyQuantity, AnyQuantityOwned, Prefix};
+use ww_si::exact_units::{Ratio64, Unit};
+use ww_si::units::{Byte, Ratio};
+use ww_si::{AnyQuantity, AnyQuantityOwned, Count, Nanos, Prefix};
 
 /// What a command of made tracks answers.
 type Reply<T> = Result<T, CallError<CaptureError>>;
@@ -42,6 +47,11 @@ impl Made for MadeRun {
         self.entry
     }
 }
+
+/// The nanoseconds of a second.
+const NANOS_A_SECOND: Ratio64 = Ratio64::int(1_000_000_000).expect("above zero");
+/// The most decimal places of a period, in seconds or hertz.
+const TEN_POWER_MAX: u32 = 18;
 
 /// Makes `tracks` on one run and answers a reference to each, in order.
 pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTracksOwned) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
@@ -72,14 +82,38 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
     let (shape, unit) = {
         let tapes = session.tapes();
         let made = tapes.made_track(track, actor).map_err(answer)?;
+        if made.shape() == TrackShape::Series {
+            return Err(answer(Unfit::IsSeries.into()));
+        }
         (made.shape(), made.unit().to_owned())
     };
     let unit = TrackUnit::read(&unit).map_err(Error::internal)?;
     // The items are read without the lock of the tapes, which checks the actor and the order again.
     let payloads = items.iter().map(|item| payload(item, shape, &unit)).collect::<Reply<Vec<_>>>()?;
-    fits(&session, &payloads)?;
+    fits(&session, MadePayload::size(&payloads))?;
     let added = (added_by(caller.kind), locked(&session.limits).added_max);
     let held = session.change_tapes(|tapes| tapes.append_made((track, actor), added, &payloads)).map_err(answer)?;
+    Ok(Appended { track, items: held })
+}
+
+/// Appends `values`, in the unit of the series `track`, from `at` or from where its samples end: all or none.
+pub(crate) fn append_samples(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    track: TrackRef,
+    (values, at): (&[f64], Option<SessionTime>),
+) -> Reply<Appended> {
+    if let Some(nth) = values.iter().position(|value| !value.is_finite()) {
+        return Err(invalid(1, &format!("value {nth} (from 0) is no finite number: `at` leaves a gap")));
+    }
+    let session = process.session(cx);
+    let caller = me(&session, cx)?;
+    let samples = MadeSamples { values, at };
+    fits(&session, samples.size())?;
+    let added = (added_by(caller.kind), locked(&session.limits).added_max);
+    let held = session
+        .change_tapes(|tapes| tapes.append_samples((track, caller.id), added, &samples))
+        .map_err(answer)?;
     Ok(Appended { track, items: held })
 }
 
@@ -103,13 +137,12 @@ pub(crate) fn end_left(session: &Session) {
     });
 }
 
-/// Refuses `payloads` that leave less than one part in [FREE_PART] of `session`'s RAM limit free. A session that writes
+/// Refuses `size` more bytes that leave less than one part in [FREE_PART] of `session`'s RAM limit free. A session that writes
 /// a file, or drops its oldest data, takes them; [Tapes::count_added] bounds what it takes in all.
-fn fits(session: &Session, payloads: &[MadePayload]) -> Reply<()> {
+fn fits(session: &Session, size: Count<Byte, u64>) -> Reply<()> {
     let memory_max = session.tapes().captures().memory_max();
     let free = memory_max.map_or(0, |max| max.get() / FREE_PART);
-    let size = MadePayload::size(payloads).get();
-    match room_for(session, Bytes::new(size.saturating_add(free))) {
+    match room_for(session, Bytes::new(size.get().saturating_add(free))) {
         Room::Fits => Ok(()),
         Room::Spill => Err(Error::unavailable("the session's memory is nearly full: save the project, or spill it to disk").into()),
         Room::Full(_) => Err(Error::unavailable("the session's memory is nearly full, and it has no disk to go on").into()),
@@ -147,19 +180,83 @@ fn new_made(track: &NewTrackOwned, nth: u32) -> Reply<NewMade> {
     if track.name.trim().is_empty() {
         return Err(refuse("its name is empty"));
     }
-    let shape = match track.kind {
-        TrackKind::Points => TrackShape::Points,
-        TrackKind::Spans => TrackShape::Spans,
-        TrackKind::Series => TrackShape::Series,
-        TrackKind::State => TrackShape::State,
-        TrackKind::Grid => return Err(refuse("a grid is made by an analysis alone")),
-        TrackKind::Unknown(_) => return Err(refuse("a kind of a later version")),
+    let text = track.unit.trim();
+    let unit = Some(text).filter(|unit| unit.len() <= UNIT_MAX).and_then(|unit| TrackUnit::read(unit).ok());
+    let unit = unit.ok_or_else(|| refuse(&format!("{} is no unit", cut(text, UNIT_MAX))))?;
+    let kind = match track.kind {
+        TrackKind::Series => {
+            let sampled = track.sampled.as_ref().ok_or(CallError::Api(CaptureError::NotPaced))?;
+            NewKind::Series(Box::new(new_series(sampled, &unit, &refuse)?))
+        }
+        kind => events_kind(kind, track.sampled.is_some()).map_err(refuse)?,
     };
-    let unit = track.unit.trim();
-    if unit.len() > UNIT_MAX || TrackUnit::read(unit).is_err() {
-        return Err(refuse(&format!("{} is no unit", cut(unit, UNIT_MAX))));
-    }
-    Ok(NewMade { name: track.name.trim().to_owned(), shape, unit: unit.to_owned() })
+    Ok(NewMade { name: track.name.trim().to_owned(), kind, unit: unit.text })
+}
+
+/// What a track of `kind`, which is no series, holds, or why it is not made: one that `is_sampled` neither.
+fn events_kind(kind: TrackKind, is_sampled: bool) -> Result<NewKind, &'static str> {
+    let made = match kind {
+        TrackKind::Points => NewKind::Points,
+        TrackKind::Spans => NewKind::Spans,
+        TrackKind::State => NewKind::State,
+        TrackKind::Grid => return Err("a grid is made by an analysis alone"),
+        TrackKind::Series | TrackKind::Unknown(_) => return Err("a kind of a later version"),
+    };
+    if is_sampled { Err("only a Series is `sampled`") } else { Ok(made) }
+}
+
+/// The series of `sampled`, its numbers in `unit`; `refuse` words a refusal of its track.
+fn new_series(sampled: &SampledOwned, unit: &TrackUnit, refuse: &dyn Fn(&str) -> CallError<CaptureError>) -> Reply<NewSeries> {
+    let channels = NonZeroU16::new(sampled.channels).filter(|channels| channels.get() <= MADE_CHANNELS_MAX);
+    let channels = channels.ok_or_else(|| refuse(&format!("1 to {MADE_CHANNELS_MAX} channels, not {}", sampled.channels)))?;
+    let scale = unit.one.prefix.magnitude().ok_or_else(|| refuse("the prefix of its unit is no number"))?;
+    Ok(NewSeries {
+        start: sampled.start,
+        period: period_of(&sampled.period).ok_or(CallError::Api(CaptureError::BadPeriod))?,
+        channels,
+        scale,
+        unit: unit.one.unit.named_symbol().map(|_| unit.one.unit.name()),
+    })
+}
+
+/// The nanoseconds from one sample to the next that `quantity` says exactly, as a time or as samples a second. `None` for
+/// another quantity, one of more than 18 digits, or one outside [MADE_PERIOD_MIN] to [MADE_PERIOD_MAX].
+fn period_of(quantity: &AnyQuantityOwned) -> Option<Ratio64> {
+    let given = dynamic(quantity).ok()?;
+    let period = if is_of(&given, "1 s") {
+        NANOS_A_SECOND.checked_mul(in_whole_units(&given)?)?
+    } else if is_of(&given, "1 Hz") {
+        NANOS_A_SECOND.checked_div(in_whole_units(&given)?)?
+    } else {
+        return None;
+    };
+    is_pace(period).then_some(period)
+}
+
+/// Whether `given` is a quantity of the kind of `one`.
+fn is_of(given: &DynQuantity, one: &str) -> bool {
+    parse_quantity(one, None).is_ok_and(|one| same_quantity(&given.unit, &one.unit))
+}
+
+/// `given`, above zero, in seconds or hertz: with the factor of its prefix and its unit, exact.
+fn in_whole_units(given: &DynQuantity) -> Option<Ratio64> {
+    let number = Decimal::of(given).filter(|number| number.to_f64().is_some_and(|number| number > 0.0))?;
+    ratio(number)?.checked_mul(Ratio64::of_magnitude(&given.unit.magnitude()?)?)
+}
+
+/// Whether samples may be `period` nanoseconds apart: [MADE_PERIOD_MIN] to [MADE_PERIOD_MAX].
+fn is_pace(period: Ratio64) -> bool {
+    let (num, den) = period.parts();
+    let bound = |limit: Nanos<u64>| u128::from(limit.get()) * u128::from(den);
+    (bound(MADE_PERIOD_MIN)..=bound(MADE_PERIOD_MAX)).contains(&u128::from(num))
+}
+
+/// `number`, above zero, as a ratio of whole numbers; `None` where they are too long.
+fn ratio(number: Decimal) -> Option<Ratio64> {
+    (0..=TEN_POWER_MAX).find_map(|power| {
+        let digits = u64::try_from(number.at(-i32::try_from(power).ok()?)?).ok()?;
+        Ratio64::new(digits, 10_u64.checked_pow(power)?)
+    })
 }
 
 /// The answer to tracks not made for `error`, where the area has one.
@@ -171,13 +268,23 @@ fn refused(error: &ItemError) -> Option<CaptureError> {
     }
 }
 
+/// The answer to items or samples that do not go on the track for `unfit`.
+fn unfit_answer(unfit: Unfit) -> CallError<CaptureError> {
+    match unfit {
+        Unfit::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
+        Unfit::NoSpans | Unfit::Backward => CallError::Api(CaptureError::WrongValue),
+        Unfit::IsSeries | Unfit::NotSeries => invalid(0, &unfit.to_string()),
+        Unfit::PartOfSample(_) => invalid(1, &unfit.to_string()),
+        Unfit::PastClock => invalid(2, &unfit.to_string()),
+    }
+}
+
 /// The answer to items not appended, or a run not finished, for `error`.
 fn answer(error: MadeError) -> CallError<CaptureError> {
     match error {
         MadeError::NotMade => CallError::Api(CaptureError::NotMade),
         MadeError::NotOwner => Error::denied(error.to_string()).into(),
-        MadeError::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
-        MadeError::NoSpans | MadeError::Backward => CallError::Api(CaptureError::WrongValue),
+        MadeError::Unfit(unfit) => unfit_answer(unfit),
         MadeError::Full(_) => Error::unavailable(error.to_string()).into(),
         MadeError::Store { .. } | MadeError::Tape(_) => {
             let cause = core::error::Error::source(&error).map(|cause| format!(": {cause}")).unwrap_or_default();
@@ -226,7 +333,12 @@ impl TrackUnit {
 
 /// `quantity` with its unit resolved.
 fn resolved(quantity: &AnyQuantityOwned) -> Reply<DynQuantity> {
-    let unread = |error| Error::internal(format!("the quantity does not encode: {error:?}"));
+    Ok(dynamic(quantity).map_err(Error::internal)?)
+}
+
+/// As [resolved], with what went wrong in words.
+fn dynamic(quantity: &AnyQuantityOwned) -> Result<DynQuantity, String> {
+    let unread = |error| format!("the quantity does not encode: {error:?}");
     let bytes = quantity.to_ww_bytes_owned().map_err(unread)?;
     let any = AnyQuantity::from_ww_bytes(&bytes).map_err(unread)?;
     Ok(DynQuantity::new(any.prefix, any.value, DynUnit::from_si_expr(&any.unit, &ww_si::units::TABLE)))

@@ -2,7 +2,7 @@
 id: TL-262
 title: XY view
 status: done
-related: [TL-307]
+related: [TL-307, TL-367]
 summary: An XY view beside the timeline draws two series channels on one clock as x and y, linked to its cursor and selection.
 code:
   - crates/domain/sw_jobs/src/xy.rs
@@ -29,8 +29,8 @@ cursor and selection; opened and closed by command.
 - Done: a view without a pair, one saved in a form no longer read, or one whose path does not read says why and offers
   Remove (`sw_panels/src/closing.rs`). Test: `scopewright/tests/it/project_layout.rs`.
 - Done: the view reads tracks on the session's clock or a file's, placed on the session's. While the run records it
-  reads each frame only the samples new since the last (eventfull TL-271), and refuses a channel of more than
-  `SAMPLES_MAX` samples (`sw_timeline_ui/src/xy.rs`).
+  reads each frame only the samples new since the last (eventfull TL-271). A long run is read over several frames, up
+  to a limit (TL-367).
 - Done: the store wakes the view's own window as its run grows, so it follows a recording at the display's rate, alone in
   an OS window too, and draws nothing at rest (`sw_timeline_ui/src/live.rs`). Tests: `sw_timeline_ui/tests/it/live.rs`,
   `scopewright/tests/it/apart.rs`.

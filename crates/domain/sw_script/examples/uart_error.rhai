@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Waits for a line with ERROR on the UART of the header, then saves the second before it as a tape.
 
 // Older recordings have a track of this UART too: only the one that still records is open.

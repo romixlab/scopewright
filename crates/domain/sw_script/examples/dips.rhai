@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Marks each dip of a supply below a limit, with its lowest value and how long it was.
 
 fn settings() {

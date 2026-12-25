@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Makes a track with the time between two rising edges.
 
 fn settings() {

@@ -72,6 +72,22 @@ impl Drop for GivenUp {
     }
 }
 
+/// While it lives, the script run of this actor, if it is one, says that it waits for a person.
+struct Asks(Arc<Process>, ActorId);
+
+impl Asks {
+    fn new(process: &Arc<Process>, actor: ActorId) -> Self {
+        process.scripts.runs.asks(actor, true);
+        Self(process.clone(), actor)
+    }
+}
+
+impl Drop for Asks {
+    fn drop(&mut self) {
+        self.0.scripts.runs.asks(self.1, false);
+    }
+}
+
 /// Waits for the answer to `held`, then lets the call run on the approver's authority or refuses it.
 pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Verdict {
     let Held { actor, approval, expires, waiter } = held;
@@ -83,6 +99,7 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
         asked: Some(asked),
         span: Some(span),
     };
+    let asks = Asks::new(&process, actor);
     let sleep = process.clock.sleep_until(expires);
     let settled = async { Woke::Settled(waiter.await) };
     let expired = async {
@@ -90,6 +107,7 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
         Woke::Expired
     };
     let woke = futures_lite::future::or(settled, expired).await;
+    drop(asks);
     let (asked, span) = given_up.disarm();
     marks::held_ended(span, woke.name());
     let (outcome, why) = match woke {

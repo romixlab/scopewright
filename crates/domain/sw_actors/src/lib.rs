@@ -26,7 +26,7 @@ pub use paths::{Access, PathRefused, Reach, confine, confine_file};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, Arrival, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
-pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
+pub use ruling::{ArgsShown, Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
 pub use seen::Seen;
 pub use tile::Tile;

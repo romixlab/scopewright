@@ -1,7 +1,8 @@
 //! Where the recordings of a session lie on its time: what a timeline opens on, and its run.
 //!
 //! A run that names no clock counts in neither: where it was recorded is not known (PLAT-24), and its own session's
-//! time may be a day from the others.
+//! time may be a day from the others. A run of made tracks counts to its last item, open or not (SCR-1): a script may
+//! keep it open for minutes after, or write nothing into it, and then it lies nowhere.
 
 use crate::{Run, Tape, Tapes};
 use sw_api_types::SessionTime;
@@ -13,14 +14,15 @@ pub struct RunsExtent {
     pub start: SessionTime,
     /// Where the last closed run ends; `None` while none is closed.
     pub end: Option<SessionTime>,
-    /// Whether a run is still written.
+    /// Whether a run grows by itself, such as a recording; one a script fills does not.
     pub open: bool,
 }
 
 impl RunsExtent {
     /// The extent of `run` alone.
     fn of(run: &Run) -> Self {
-        Self { start: run.start(), end: run.end(), open: run.end().is_none() }
+        let end = run.reaches();
+        Self { start: run.start(), end, open: end.is_none() }
     }
 
     /// The extent of both.
@@ -36,12 +38,12 @@ impl RunsExtent {
 impl Tapes {
     /// The runs whose place on the session's time is known.
     fn placed(&self) -> impl Iterator<Item = &Run> {
-        self.list().iter().flat_map(Tape::runs).filter(|run| run.is_placed())
+        self.list().iter().flat_map(Tape::runs).filter(|run| run.is_placed() && !run.is_blank())
     }
 
-    /// Where the closed runs start and end together; `None` without one.
+    /// Where the closed runs, and those a script fills, start and end together; `None` without one.
     pub fn runs_span(&self) -> Option<(SessionTime, SessionTime)> {
-        let spans = self.placed().filter_map(|run| Some((run.start(), run.end()?)));
+        let spans = self.placed().filter_map(|run| Some((run.start(), run.reaches()?)));
         spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1)))
     }
 

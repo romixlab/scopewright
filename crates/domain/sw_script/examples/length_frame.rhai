@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Decodes binary frames: a start byte 0xA5, a length, that many bytes, and a CRC-8 over all before it.
 
 fn start() { this.rest = blob(); }

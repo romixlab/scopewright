@@ -7,6 +7,7 @@ code:
   - crates/domain/sw_jobs/src/rate.rs
   - crates/ui/sw_timeline_ui/src/rate.rs
 tests:
+  - crates/domain/sw_commands/tests/it/made/fields.rs
   - crates/domain/sw_commands/tests/it/rate.rs
   - crates/product/scopewright/tests/it/analysis.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
@@ -26,3 +27,5 @@ counted as far as it is sealed when the rate begins, as bursts are (TL-16).
 - Done: an events lane's menu offers Analyse ▸ Rate, also on a recording's lane; the rate lane's menu ticks the
   window and the step, says the filter, and removes it (`sw_timeline_ui/src/rate.rs`). Tests:
   `sw_timeline_ui/tests/it/rate.rs` on a bursts lane and a UART's `rx` lane.
+- Done: the filter's field takes the name `capture.items` shows, as well as its path; `capture.fields` lists
+  the fields a track has, and a refusal names them. Tests: `sw_commands/tests/it/made/fields.rs`.

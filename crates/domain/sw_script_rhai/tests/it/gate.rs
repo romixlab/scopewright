@@ -200,6 +200,11 @@ fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
         pending.iter().next().cloned()
     });
     assert_eq!(asked.path.as_str(), "devices.pw0.plug.vbus_mode");
+    // the actor waits before the run is told of it: a condition, not a moment
+    bench.is(
+        run,
+        |state| matches!(state, ScriptRunStateOwned::Asking { path } if path.as_str() == "devices.pw0.plug.vbus_mode"),
+    );
     assert_ne!(asked.actor, actor_id("roman"));
     block_on(bench.served.actors().answer(
         &person(),

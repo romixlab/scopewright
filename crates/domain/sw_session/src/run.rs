@@ -71,7 +71,7 @@ fn open_bytes(run: &RunSnapshot) -> u64 {
 pub struct Run {
     id: RunId,
     kind: RunKind,
-    /// When it began, on the session's clock.
+    /// When it began, on the session's clock; a closed run of made tracks whose items lie outside it, their start.
     start: SessionTime,
     /// Set when its recording stops or it closes.
     pub(crate) end: Option<SessionTime>,
@@ -95,6 +95,8 @@ pub struct Run {
     pub(crate) dated: Option<FileDate>,
     /// The tracks a caller made and fills (SCR-1).
     pub(crate) made: Option<MadeTracks>,
+    /// Where the items of a closed run of made tracks end; the inner `None` for one without items.
+    pub(crate) reach: Option<Option<SessionTime>>,
 }
 
 impl core::fmt::Debug for Run {
@@ -129,6 +131,7 @@ impl Run {
             file: None,
             dated: None,
             made: None,
+            reach: None,
         }
     }
 
@@ -155,6 +158,7 @@ impl Run {
             file: None,
             dated: None,
             made: None,
+            reach: None,
         }
     }
 
@@ -170,6 +174,7 @@ impl Run {
         let moved = |at: SessionTime| SessionTime::new(Nanos::new(at.raw().saturating_add(by)));
         self.start = moved(self.start);
         self.end = self.end.map(moved);
+        self.reach = self.reach.map(|reach| reach.map(moved));
         self.place = place;
         self.placed = true;
     }
@@ -184,9 +189,31 @@ impl Run {
         self.kind
     }
 
-    /// When it began: its recording's start, its first act's, or the file's.
+    /// When it began: its recording's start, its first act's, or the file's. A run of made tracks may hold items from
+    /// before it: it begins with the first of them (SCR-1).
     pub fn start(&self) -> SessionTime {
+        let first = self.made.as_ref().and_then(MadeTracks::span).map(|(first, _)| first);
+        first.map_or(self.start, |first| first.min(self.start))
+    }
+
+    /// When its writer opened, whatever its items say; of a closed run, as [Self::start].
+    pub fn opened(&self) -> SessionTime {
         self.start
+    }
+
+    /// Where what it holds ends on the timeline, `None` while it still grows there by itself, as a recording does. A
+    /// run of made tracks, open or closed, ends with its last item: a caller may keep it open for long after (SCR-1).
+    pub(crate) fn reaches(&self) -> Option<SessionTime> {
+        match (&self.made, self.reach) {
+            (Some(made), _) => made.span().map(|(_, end)| end),
+            (None, Some(reach)) => reach,
+            (None, None) => self.end,
+        }
+    }
+
+    /// Whether it is a run of made tracks without an item: it lies nowhere on the timeline.
+    pub(crate) fn is_blank(&self) -> bool {
+        (self.made.is_some() || self.reach.is_some()) && self.reaches().is_none()
     }
 
     /// When its recording stopped or it closed; `None` while it is written.
@@ -269,8 +296,20 @@ impl Run {
         self.live.clear();
         let ended = self.end.is_none();
         self.end.get_or_insert(now);
+        self.hold_items();
         capture.close()?;
         Ok(ended)
+    }
+
+    /// Lets a run of made tracks, closed now, lie where its items do when one lies outside it: a caller may tell of a
+    /// time before its run, or after.
+    fn hold_items(&mut self) {
+        let Some((first, last)) = self.made.as_ref().and_then(MadeTracks::span) else {
+            return;
+        };
+        if first < self.start || self.end.is_some_and(|end| last > end) {
+            (self.start, self.end) = (first, Some(last));
+        }
     }
 
     /// Seals what it holds of the session's own tracks while the session writes it, so that it is in the store's

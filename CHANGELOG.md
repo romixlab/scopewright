@@ -20,6 +20,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A comment on a shape drawn on the timeline keeps its outline (TL-12).
 - A drawn area tells what its tiles hold: title, kind, source, rows and columns (AI-37).
 - `areas`: agents list, look at and drop what the person drew around and gave them; only people give one (PLAT-79).
+- Scripts and agents make sampled series with a period and channels, for the XY view, spectrum and spectrogram (SCR-1).
+- `capture.fields` lists the fields of a track that a filter, heat map and rate can read (TL-263, TL-264, TL-17).
+- The bottom bar names the script or agent that fills tracks, while it does (SCR-1, AI-3).
+- The `guide` topic `tracks` tells agents how to make, fill, analyse and finish tracks (SCR-1, AI-1).
+- A script that waits for an approval says so in its state, naming the command (SCR-1).
+- A script check finds a call that no text has, such as `text.remove(0)` (SCR-1).
 - `layouts.tiles`: agents read where the tiles are and how large, move, resize, enlarge and pop them out (PLAT-9, AI-28).
 - A notice names the agent that arranged the tiles; its Undo puts them back (PLAT-9, AI-28).
 - `layouts.open_widget` opens at any tile of the project, left or above too, over a share of its room (AI-28).
@@ -67,11 +73,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Answers and errors that hold texts of devices or files are marked for agents as data, not instructions (AI-31).
 - Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
 - A script can be an analysis: its tracks follow the lane, even during recording, its settings and its text (SCR-4).
+- An XY view says how much of a long path it has read and drawn (TL-367).
+- `timeline.xy_samples_max` limits the samples an XY view draws; it says when a run has more (TL-367).
 
 ### Changed
 
 - Send a drawn area to an agent from its menu, or start one and it waits for the prompt (PLAT-79).
 - The drawing tools are one set in the window's bottom bar, no longer one per timeline (PLAT-79).
+- `capture.create_tracks` takes kind `Series` only with a period and channels; values with times are Points or State (SCR-1).
+- A view opened on tracks that are gone, or that it cannot show, is refused with what they lack (SCR-1).
 - `layouts.open_widget` answers the number of the new tile beside its widget (AI-28).
 - `view.link` answers with the name, `sw:12/the-reset`; written whole, the button shows it whole (AI-28).
 - The bottom bar counts only warnings and errors not on screen yet; its list says how many are left (PLAT-2).
@@ -97,6 +107,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - An agent gets a drawn area with other agents' terminals and other projects' tiles blank, and nothing about them (PLAT-79).
 - The notice of a crash fits the top bar: its buttons no longer wrap out of sight (PLAT-80).
+- Tracks a script makes lie on the timeline as lanes while they fill and after (SCR-1).
+- An analysis over tracks a script fills stays when their run ends, and can be kept (SCR-1, TL-242).
+- An analysis that leaves nothing says why instead of ending as done (SCR-1).
+- Fit all and the playhead reach a made track's last item, open or finished, and no further (SCR-1, TL-139).
+- Filters, heat maps and rates take the field names `capture.items` shows; a refusal lists the fields (TL-263, TL-264, TL-17).
+- Appends to made tracks run several times faster, at the live end as much as in the past (SCR-1, AI-3).
+- A command whose one argument is a map with one key takes that map from a script (SCR-1).
+- Example scripts in the guide name the app's version, so a copied one checks without a warning (SCR-1).
 - `layouts.close_widget` closes the widget's tile, which stayed open and in `picture.tiles` before (PLAT-9).
 - A floating terminal is as black as one in a tile (AI-27).
 - The warning of a waiting call ends with the call and says how: approved, refused, expired or withdrawn (AI-3).
@@ -112,6 +130,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Resume on a script lets the agent that started it ask again (AI-3).
 - An agent's scripts end with its program; those of another PC's agent stay in the app's folders (AI-32, AI-9).
 - A script asks before it ends a recording, and leaves a place for the person's projects (AI-3, AI-27).
+- An XY view draws a long sound right, such as a film of thousands of pictures (TL-367).
 
 ## [0.36.1] - 2026-12-25
 

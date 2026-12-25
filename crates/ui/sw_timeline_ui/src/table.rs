@@ -24,8 +24,8 @@ use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
 
-/// The kind of the event table in a layout.
-pub const EVENT_TABLE: &str = "event-table";
+pub use sw_jobs::views::EVENT_TABLE;
+
 /// What the table is called before it reads its track.
 const TITLE: &str = "Event table";
 /// The most events read in one frame.

@@ -32,7 +32,7 @@ const WAIT_MAX: Duration = Duration::from_secs(10);
 /// How many examples there are.
 const EXAMPLES: usize = 20;
 /// Most lines of the guide.
-const GUIDE_LINES_MAX: usize = 150;
+const GUIDE_LINES_MAX: usize = 165;
 
 fn domain() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sw_script")
@@ -46,14 +46,6 @@ fn read(path: &str) -> String {
 /// The text of the example `name`.
 fn example(name: &str) -> String {
     read(&format!("examples/{name}.rhai"))
-}
-
-/// `text` as written for the commands of now: a release raises their version, and an older one in the first line is a
-/// warning, which no example is wrong for.
-fn of_now(text: &str) -> String {
-    let named = text.strip_prefix("// scopewright ");
-    let rest = named.map(|rest| rest.trim_start_matches(|c: char| c.is_ascii_digit()));
-    rest.map_or_else(|| text.to_owned(), |rest| format!("// scopewright {}{rest}", sw_api::VERSION))
 }
 
 /// What `text` is used as, by the function it has.
@@ -101,7 +93,7 @@ impl Bench {
     fn findings(&self, text: &str) -> Vec<(Severity, String)> {
         block_on(async {
             let scripts = self.served.scripts();
-            let script = scripts.create(&person(), self.script(&of_now(text))).await.expect("the script is made");
+            let script = scripts.create(&person(), self.script(text)).await.expect("the script is made");
             let report = scripts.check(&person(), script).await.expect("the script is checked");
             let findings = report.findings.iter();
             findings

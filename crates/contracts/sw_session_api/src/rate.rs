@@ -20,6 +20,9 @@ pub(crate) fn windows_refused(window: Nanos<u64>, step: Nanos<u64>) -> Option<&'
 }
 
 /// How the rate of an events track is counted.
+///
+/// While the track still grows, a window is counted once its events are stored for good, so the result ends some
+/// windows before the track does. The end of the recording, or of the script that fills the track, counts the rest.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct RateSettings<'i> {
     /// The width of a window.

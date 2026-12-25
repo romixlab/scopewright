@@ -442,10 +442,13 @@ mod tests {
     use sw_api::sw_api_types::cut_text;
     use sw_areas_ui::comment::Tiles;
     use sw_devices_ui::DevicesWidget;
+    use ve_app::SlotId;
+    use ve_widget::ve_frame::note_drawn;
 
     /// A frame of a window that shows the tile of `widget` alone.
     fn frame(ctx: &Context, commands: &Commands, widget: &dyn Widget) {
         let mut drawn = ctx.run_ui(RawInput::default(), |ui| {
+            note_drawn(ui.ctx(), TileKey { desk: 1, slot: SlotId(0) });
             sw_panels::tile::tell(ui, widget, Is::Panel);
             tell_tiles(ui.ctx(), commands);
         });

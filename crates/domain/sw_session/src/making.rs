@@ -3,12 +3,15 @@
 use crate::added::AddedBy;
 use crate::item::item as user_item;
 use crate::items::{Editor, ItemError};
-use crate::made::{MadeError, MadePayload, MadeRun, MadeTrack, MadeTracks, NewMade};
+#[cfg(doc)]
+use crate::made::Unfit;
+use crate::made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewMade};
 use crate::run::{Run, RunKind};
 use crate::stored::{self, Parts};
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes, not_shown};
 use logweaver_marks::Text;
+use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{CallOwned, EditItemsOwned, ItemEditOwned};
 use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackRef};
 use sw_capture::{CaptureError, Captures};
@@ -53,6 +56,7 @@ impl Tapes {
             }
         };
         let at = self.add_run(at, joins, run);
+        self.show_made(at.run);
         match self.list_made(by, at) {
             Ok(entry) => Ok(MadeRun { at, tracks: ids, entry }),
             Err(error) => {
@@ -89,6 +93,17 @@ impl Tapes {
         runs.filter_map(|run| Some((run.id(), run.made()?)))
     }
 
+    /// Who fills tracks they made now, each once, in the order of the tapes.
+    pub fn fillers(&self) -> Vec<ActorId> {
+        let mut fillers = Vec::new();
+        for (_, made) in self.made_open() {
+            if !fillers.contains(&made.owner) {
+                fillers.push(made.owner);
+            }
+        }
+        fillers
+    }
+
     /// The track `track`, which `actor` made and may fill.
     ///
     /// # Errors
@@ -109,8 +124,8 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// As [Self::made_track]. [MadeError::OutOfOrder] for an item before the last one, [MadeError::NoSpans] for one with
-    /// an end on another track than of spans, [MadeError::Backward] for one that ends before it starts.
+    /// As [Self::made_track]. [Unfit::OutOfOrder] for an item before the last one, [Unfit::NoSpans] for one with
+    /// an end on another track than of spans, [Unfit::Backward] for one that ends before it starts.
     /// [MadeError::Full] when they go past what scripts and agents may add ([Self::count_added]).
     /// [MadeError::Store] when the store refuses one, which tells how many before it are written.
     pub fn append_made(
@@ -128,11 +143,39 @@ impl Tapes {
         done
     }
 
+    /// Appends `samples` to the series `track` as `actor`, counted for `by` within `max` ([Self::count_added]): all of
+    /// them or none. How many samples it holds then.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::made_track]. [Unfit::NotSeries] for a track of items, [Unfit::PartOfSample] for numbers that
+    /// leave a sample unfinished, [Unfit::OutOfOrder] for a time before the last sample ended,
+    /// [Unfit::PastClock] past the end of the clock. [MadeError::Full] as [Self::append_made], and
+    /// [MadeError::Store] when the store refuses them.
+    pub fn append_samples(
+        &mut self,
+        (track, actor): (TrackRef, ActorId),
+        (by, max): (AddedBy, Count<Byte, u64>),
+        samples: &MadeSamples<'_>,
+    ) -> Result<Count<Item, u64>, MadeError> {
+        self.made_track(track, actor)?.check_samples(samples)?;
+        self.count_added((by, max), samples.size()).map_err(MadeError::Full)?;
+        let done = self.filled_track(track).and_then(|made| made.append_samples(samples));
+        if done.is_err() {
+            self.uncount_added(by, samples.size());
+        }
+        done
+    }
+
     /// Writes `items` to `track`, which a caller made and still fills.
     fn write_made(&mut self, track: TrackRef, items: &[MadePayload]) -> Result<Count<Item, u64>, MadeError> {
+        self.filled_track(track)?.append(items)
+    }
+
+    /// `track`, which a caller made and still fills, to write to.
+    fn filled_track(&mut self, track: TrackRef) -> Result<&mut MadeTrack, MadeError> {
         let made = self.run_mut(track.run).made.as_mut().ok_or(MadeError::NotMade)?;
-        let kept = made.tracks.iter_mut().find(|kept| kept.id() == track.track).ok_or(MadeError::NotMade)?;
-        kept.append(items)
+        made.tracks.iter_mut().find(|kept| kept.id() == track.track).ok_or(MadeError::NotMade)
     }
 
     /// Ends the run `run` of tracks `actor` made, at `now`.
@@ -177,16 +220,38 @@ impl Tapes {
     pub(crate) fn take_aside(&mut self, run: RunId) -> Option<Run> {
         let at = self.aside.iter().position(|aside| aside.id() == run)?;
         let run = self.aside.remove(at);
-        if let Err(error) = self.captures().store().restore_run(run.id()) {
-            not_shown(&error.into());
+        match self.captures().store().restore_run(run.id()) {
+            Ok(()) => self.show_made(run.id()),
+            Err(error) => not_shown(&error.into()),
         }
         Some(run)
+    }
+
+    /// Shows the stored runs of made tracks nothing shows, as an app before 0.37 left them; a project open to read stays
+    /// as it is.
+    pub(crate) fn show_unshown(&self) {
+        let store = self.captures().store();
+        let Ok(shown) = store.snapshot() else { return };
+        if store.is_read_only() {
+            return;
+        }
+        let shown: BTreeSet<RunId> = shown.layers.values().flatten().map(|layer| layer.run).collect();
+        let made = self.tapes.iter().flat_map(|tape| &tape.runs).filter(|run| run.reach.is_some());
+        made.filter(|run| !shown.contains(&run.id())).for_each(|run| self.show_made(run.id()));
+    }
+
+    /// Shows run `run` of made tracks over all of the timeline: its items lie where the caller says, and no other run
+    /// but a clip holds its tracks, so it hides nothing.
+    pub(crate) fn show_made(&self, run: RunId) {
+        if let Err(error) = self.captures().show(run) {
+            not_shown(&error);
+        }
     }
 }
 
 /// Closes `run` at its last item and hides it in the store.
 fn hide(captures: &Captures, run: &mut Run) -> Result<(), CaptureError> {
-    let end = run.made().and_then(MadeTracks::last).unwrap_or(run.start());
+    let end = run.reaches().unwrap_or(run.start());
     run.close(end)?;
     captures.unshow(run.id())?;
     captures.store().delete_run(run.id())?;

@@ -69,8 +69,10 @@ pub fn wrong_args(command: &Command, given: &[Written], table: &Table) -> Vec<St
     if let [Written::Map(entries)] = given
         && !entries.is_empty()
     {
+        let is_whole =
+            matches!(entries.as_slice(), [(key, value)] if is_whole(args, key, matches!(value, Written::Map(_)), &command.model));
         let is_arg = |key: &String| args.iter().any(|arg| arg.ident == *key);
-        if entries.iter().all(|(key, _)| is_arg(key)) {
+        if !is_whole && entries.iter().all(|(key, _)| is_arg(key)) {
             return named(command, args, entries, &path);
         }
         let stray = entries.iter().find(|(key, _)| !is_arg(key));
@@ -149,6 +151,23 @@ pub fn wrong_count(name: &str, names: &[&str], given: usize) -> Option<String> {
 pub fn wrong_time(name: &str, value: &Written) -> Option<String> {
     let time = QUANTITIES.iter().find(|quantity| quantity.symbol == "s")?;
     wrong_quantity(name, value, &time.unit, time.symbol)
+}
+
+/// Whether a map with only the key `key`, whose value is a map itself when `is_map`, is the one argument of `args` and
+/// not that argument by its name. So `create_tracks(#{ tracks: [..] })` works: its argument `tracks` has a field
+/// `tracks` of its own, which takes a list, while the argument takes a map.
+pub(crate) fn is_whole(args: &[ArgumentOwned], key: &str, is_map: bool, model: &ApiBundleOwned) -> bool {
+    let [arg] = args else { return false };
+    if is_map || arg.is_flatten() || arg.ident != key {
+        return false;
+    }
+    match arg.ty.get_in_line(model) {
+        Ok(TypeOwned::Struct(item)) => match &item.fields {
+            FieldsOwned::Named(fields) => fields.iter().any(|field| field.ident.as_deref() == Some(key)),
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Whether a map can be a value of `ty`; also for a type the model does not hold.
@@ -339,6 +358,19 @@ mod tests {
         assert!(wrong(&one_argument(false), &map("level")).is_empty(), "the right name");
         let said = wrong(&one_argument(false), &map("leevl"));
         assert!(said.len() == 1 && said[0].contains("`leevl`") && said[0].contains("`level`"), "{said:?}");
+    }
+
+    #[test]
+    fn a_map_with_the_one_field_named_as_its_argument_is_the_whole_argument() {
+        let table = crate::fake_table();
+        let create = table.command("capture.create_tracks").expect("the app has it");
+        let given = |value: Written| [Written::Map(vec![("tracks".to_owned(), value)])];
+        assert!(wrong(create, &given(Written::Other)).is_empty(), "a list, which is the field");
+        let named = Written::Map(vec![("tape".to_owned(), Written::Other), ("tracks".to_owned(), Written::Other)]);
+        assert!(wrong(create, &given(named)).is_empty(), "a map, which is the argument by its name");
+        let stray = Written::Map(vec![("tapes".to_owned(), Written::Other)]);
+        let said = wrong(create, &given(stray));
+        assert!(said.len() == 1 && said[0].contains("`tapes`"), "{said:?}");
     }
 
     #[test]

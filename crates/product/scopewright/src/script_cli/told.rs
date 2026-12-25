@@ -133,7 +133,7 @@ impl Told {
 fn state(run: &ScriptRunOwned, event: &str) -> Value {
     let mut told = json!({ "event": event, "state": name(&run.state), "steps": run.steps.get(), "lines": run.lines.get() });
     match &run.state {
-        ScriptRunStateOwned::Calling { path } => told["path"] = json!(path.as_str()),
+        ScriptRunStateOwned::Calling { path } | ScriptRunStateOwned::Asking { path } => told["path"] = json!(path.as_str()),
         ScriptRunStateOwned::Failed { error } => failed(&mut told, error),
         _ => place(&mut told, run.at),
     }
@@ -155,6 +155,7 @@ fn name(state: &ScriptRunStateOwned) -> &'static str {
     match state {
         ScriptRunStateOwned::Computing => "computing",
         ScriptRunStateOwned::Calling { .. } => "calling",
+        ScriptRunStateOwned::Asking { .. } => "asking",
         ScriptRunStateOwned::Waiting => "waiting",
         ScriptRunStateOwned::Paused => "paused",
         ScriptRunStateOwned::Ending => "ending",

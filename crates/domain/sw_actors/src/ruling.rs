@@ -22,10 +22,8 @@ pub struct Call<'a> {
     pub device: Device<'a>,
     /// Its dotted path, as the approval shows it.
     pub path: &'a str,
-    /// Its arguments as text, as the approval shows them.
-    pub args: &'a str,
-    /// How much of the arguments `args` leaves out, or that they cannot be read; anything but 0 can only be refused.
-    pub args_hidden: Bytes<u32>,
+    /// Its arguments, read as text once an approval shows them.
+    pub args: &'a dyn ArgsShown,
     /// The session it runs on.
     pub session: SessionId,
     /// The name of that session's project, as the approval shows it.
@@ -37,6 +35,27 @@ pub struct Call<'a> {
     /// The whole paths of the files it writes that an agent's program follows as instructions; with any, a call of
     /// anyone but a person asks as [Rights::Asks] does.
     pub instructions: &'a [String],
+}
+
+/// The arguments of a call as an approval shows them. The gate asks for them only as it holds a call for a person: a
+/// call may carry thousands of values, and most calls run at once.
+pub trait ArgsShown: core::fmt::Debug {
+    /// Their text, or why there is none.
+    fn text(&self) -> &str;
+
+    /// How much of them the text leaves out, or that they cannot be read; anything but 0 can only be refused.
+    fn hidden(&self) -> Bytes<u32>;
+}
+
+/// A text, and how much it leaves out.
+impl ArgsShown for (&str, Bytes<u32>) {
+    fn text(&self) -> &str {
+        self.0
+    }
+
+    fn hidden(&self) -> Bytes<u32> {
+        self.1
+    }
 }
 
 /// How a call touches what actors may do. The hard rules for the `actors` commands come before the policy, so no
@@ -279,16 +298,17 @@ fn hold(
         Device::App => (None, None),
         Device::Role { name, key } => (fit(name).map(RoleOwned), key),
     };
-    let args = clipped(call.args, APPROVAL_ARGS_MAX);
+    let whole = call.args.text();
+    let args = clipped(whole, APPROVAL_ARGS_MAX);
     let (instructions, unnamed) = call.shown_instructions();
-    let cut = u32::try_from(call.args.len() - args.len() + unnamed).unwrap_or(u32::MAX);
+    let cut = u32::try_from(whole.len() - args.len() + unnamed).unwrap_or(u32::MAX);
     let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
     let approval = ApprovalOwned {
         id: ApprovalId(0),
         actor,
         path,
         args: MaxLen::new(args).expect("clipped to APPROVAL_ARGS_MAX"),
-        args_hidden: call.args_hidden.saturating_add(Bytes::new(cut)),
+        args_hidden: call.args.hidden().saturating_add(Bytes::new(cut)),
         effects,
         role,
         device: key.and_then(fit).map(DeviceKeyOwned),

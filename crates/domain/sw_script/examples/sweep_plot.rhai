@@ -1,4 +1,4 @@
-// scopewright 45
+// scopewright 46
 // Sweeps VIO from 1.8 V to 3.3 V and plots the current at each step on a track.
 
 // Reading the level fails with `Busy` until VIO settled.
@@ -15,8 +15,8 @@ fn wait_for_vio() {
 on_end(|| { pw0.vio.level = q("0 V"); });
 
 let made = capture.create_tracks(#{ tape: (), tracks: [
-    #{ name: "VIO", kind: "Series", unit: "V" },
-    #{ name: "current", kind: "Series", unit: "A" },
+    #{ name: "VIO", kind: "State", unit: "V" },
+    #{ name: "current", kind: "State", unit: "A" },
 ] });
 
 let level = q("1.8 V");

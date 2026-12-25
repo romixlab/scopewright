@@ -2,6 +2,7 @@
 //! when a project opens. An item of wire line w1.4 lists the tape's runs; one of w1.3 is a tape of one run.
 
 use crate::item::put_payload;
+use crate::made::stored_reach;
 use crate::run::{Run, RunKind};
 use crate::tape::{RUNS_MAX, Tape};
 use crate::tape_error::TapeError;
@@ -131,7 +132,13 @@ fn closed_run(captures: &Captures, state: &ProjectState, run: &TapeRun) -> Resul
     let place = known.unwrap_or_else(|| RunPlace::own(captures.clock().key()));
     let on_session = |at: Nanos<i64>| SessionTime::new(Nanos::new(at.get().saturating_add(place.shift.0)));
     let span = (on_session(run.start), run.end.map(on_session));
-    let closed = Run::closed((run.run, place), kind, span, who);
+    let mut closed = Run::closed((run.run, place), kind, span, who);
+    // a clip of a made track is a file's run: it covers the span it was saved for
+    if kind == RunKind::Bench
+        && let Some(reach) = stored_reach(captures, run.run)
+    {
+        closed.reach = Some(reach.map(|end| on_session(Nanos::new(end.0))));
+    }
     Ok(Some(if known.is_some() { closed } else { closed.unplaced() }))
 }
 

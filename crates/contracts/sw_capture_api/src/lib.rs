@@ -66,6 +66,11 @@ pub const ITEM_LINE_MAX: usize = 256;
 pub const ITEM_DETAIL_MAX: usize = 16_384;
 /// Longest track, type, field or value name, in bytes.
 pub const NAME_MAX: usize = 64;
+/// Longest name of a field a filter takes, in bytes, that of each part around it included.
+pub const FIELD_NAME_MAX: usize = 128;
+/// Most fields `fields` lists.
+// spirit-level: allow(exact-units-plain-number) a MaxLen takes its length as a plain usize
+pub const EVENT_FIELDS_MAX: usize = 256;
 /// Most tracks [TrackInfo::computed_from] names; the first, when a result read more.
 pub const COMPUTED_FROM_MAX: usize = 16;
 /// Longest field value text, in bytes.
@@ -132,11 +137,12 @@ pub trait CaptureApi {
     fn live(tracks: MaxLen<RefVec<'i, TrackRef>, LIVE_TRACKS_MAX>, every: Millis<u32>) -> Result<(), CaptureError>;
 
     /// Makes tracks for values of the caller's own, on a run of their own; they share its clock. The answer names them
-    /// in the order asked for. `append` fills them until `finish`.
+    /// in the order asked for. `append` fills them until `finish`, `append_samples` those of kind `Series`.
     #[effect(edit)]
     fn create_tracks(tracks: NewTracks<'i>) -> Result<MaxLen<RefVec<'i, TrackRef>, MADE_TRACKS_MAX>, CaptureError>;
 
-    /// Appends items to a track made by `create_tracks`, each at or after the one before.
+    /// Appends items to a track made by `create_tracks`, each at or after the one before. A `Series` takes
+    /// `append_samples`.
     #[effect(edit)]
     fn append(track: TrackRef, items: MaxLen<RefVec<'i, MadeItem<'i>>, MADE_VALUES_MAX>) -> Result<Appended, CaptureError>;
 
@@ -167,6 +173,21 @@ pub trait CaptureApi {
     #[effect(read)]
     #[stream(SampleBlock)]
     fn samples(spec: SamplesSpec) -> Result<(), CaptureError>;
+
+    /// Appends samples to a `Series` made by `create_tracks`: plain numbers in the track's unit, all channels of one
+    /// sample after the other. They go on from the last sample at the track's pace. `at` leaves a gap: the first of
+    /// them is taken then.
+    #[effect(edit)]
+    fn append_samples(
+        track: TrackRef,
+        values: MaxLen<RefVec<'i, f64>, MADE_NUMBERS_MAX>,
+        at: Option<SessionTime>,
+    ) -> Result<Appended, CaptureError>;
+
+    /// The fields of a track's events that read as numbers, by the names a filter, a rate's filter and a heat map take.
+    /// The first [EVENT_FIELDS_MAX]. A track a script fills has the names its first items gave, none before the first.
+    #[effect(read)]
+    fn fields(track: TrackRef) -> Result<MaxLen<RefVec<'i, FieldInfo<'i>>, EVENT_FIELDS_MAX>, CaptureError>;
 }
 
 /// What to record.
@@ -237,7 +258,8 @@ pub enum TrackKind {
     Points,
     /// Items with a start and an end.
     Spans,
-    /// Samples of a value.
+    /// Samples of a value at a fixed pace. A device's stream of numbers is listed as one too, though each comes at a time of
+    /// its own.
     Series,
     /// A value that holds until the next one.
     State,
@@ -429,6 +451,17 @@ pub enum Detail {
     Fields,
 }
 
+/// A field of a track's events that reads as a number: what a filter, a rate's filter and a heat map take.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct FieldInfo<'i> {
+    /// Its name, its parts joined by dots: `peak`, `header.length`.
+    pub name: MaxLen<&'i str, FIELD_NAME_MAX>,
+    /// The unit its number is in, without a prefix: `V`; empty for a plain number.
+    pub unit: MaxLen<&'i str, NAME_MAX>,
+    /// It is a yes or no, read as 1 and 0.
+    pub is_flag: bool,
+}
+
 /// One page of a track's items.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ItemQuery<'i> {
@@ -586,6 +619,12 @@ pub enum CaptureError {
         /// Most bytes the session holds in RAM.
         memory_max: Count<Byte, u64>,
     },
+    /// A Series holds samples at a fixed pace: give `sampled` with its start, period and channels. Values at times of their own are Points, or a State where each holds until the next.
+    NotPaced,
+    /// The track holds no events, whose fields these are.
+    NotEvents,
+    /// The period of a Series is a time such as 20 us or a rate such as 44.1 kHz, its samples from 1 ns to 1 day apart.
+    BadPeriod,
 }
 ww_api::api_error!(CaptureError);
 

@@ -49,6 +49,7 @@ mod views;
 mod warning;
 mod window_tools;
 mod xy;
+mod xy_long;
 
 use egui::vec2;
 use egui_kittest::Harness;

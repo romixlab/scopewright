@@ -470,6 +470,7 @@ mod tests {
             "timeline.spotlight_animation",
             "timeline.torch_width",
             "timeline.card_update",
+            "timeline.xy_samples_max",
             "exports.groups",
             "exports.answer_max",
             "record.default_rate",

@@ -129,6 +129,7 @@ impl Tapes {
         }
         session.next_tape = tapes.iter().map(|tape| tape.id().0).max().unwrap_or(0).saturating_add(1);
         session.tapes = tapes;
+        session.show_unshown();
         Ok(session)
     }
 

@@ -21,7 +21,8 @@ impl Hold {
     /// The hold once `run` was told. It is over as soon as the app says more than that the same call goes on: a held run
     /// makes no step, and any other state tells by itself whether the run is paused.
     pub(super) fn after(self, run: &ScriptRunOwned) -> Option<Self> {
-        let is_calling = run.run == self.run && matches!(run.state, ScriptRunStateOwned::Calling { .. });
+        let is_calling =
+            run.run == self.run && matches!(run.state, ScriptRunStateOwned::Calling { .. } | ScriptRunStateOwned::Asking { .. });
         let is_same_call = self.at.is_none_or(|at| at == run.steps);
         (is_calling && is_same_call).then_some(Self { run: self.run, at: Some(run.steps) })
     }
