@@ -133,18 +133,7 @@ pub(super) fn develop_area(
     (title, scale): (String, Percent<u8>),
     closed: Closed,
 ) -> Result<AreaPictures, PictureError> {
-    let for_agents = if closed.tiles.is_empty() {
-        None
-    } else {
-        let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
-        closed.blank(&mut picture);
-        let own = looked.iter().filter(|looked| Some(looked.project) == closed.project).cloned().collect();
-        let picture = Arc::new(packed(picture, own, &closed.title)?);
-        Some(ForAgents {
-            closed: closed.tiles.into_iter().map(|(seen, _)| seen).collect(),
-            picture,
-        })
-    };
+    let for_agents = picture_for_agents(shot, cut, &looked, closed)?;
     let shown = develop(shot, cut, looked, (title, scale))?;
     let without = |blank: Blank| {
         let picture = shot.picture_without(blank, cut.what(), 1.0, PICTURE_PIXELS_MAX);
@@ -162,6 +151,21 @@ pub(super) fn develop_area(
         })),
         shown: Arc::new(shown),
     })
+}
+
+/// The picture of the area `cut` for an agent that does not see every tile on it; `None` where no tile is `closed`.
+fn picture_for_agents(shot: &Shot, cut: &Cut, looked: &[Looked], closed: Closed) -> Result<Option<ForAgents>, PictureError> {
+    if closed.tiles.is_empty() {
+        return Ok(None);
+    }
+    let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
+    closed.blank(&mut picture);
+    let own = looked.iter().filter(|looked| Some(looked.project) == closed.project).cloned().collect();
+    let picture = Arc::new(packed(picture, own, &closed.title)?);
+    Ok(Some(ForAgents {
+        closed: closed.tiles.into_iter().map(|(seen, _)| seen).collect(),
+        picture,
+    }))
 }
 
 /// What is on `picture`, its image left aside.
