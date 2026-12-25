@@ -1,10 +1,10 @@
 //! The line each UART port was last set to through the session, so the chunks recorded from its `rx` span their
 //! bytes (UART-2).
 
-use crate::lock::locked;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_capture::Extent;
+use sw_session_host::lock::locked;
 use sw_uart::chunks::rx_extent;
 use sw_uart::port::{Method, method_at};
 use wire_weaver::by_path::PathAnswer;

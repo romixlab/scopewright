@@ -1,8 +1,8 @@
 //! `session.analyses`: the analyses of the caller's session's tracks, run as jobs: spectrograms (TL-10), bursts
-//! (TL-15), rates (TL-17), filter tracks (TL-263) heat maps (TL-264) and operators on a series (TL-283), one set of commands for every kind.
+//! (TL-15), rates (TL-17), filter tracks (TL-263), heat maps (TL-264),
+//! operators on a series (TL-283) and the project's analysis scripts (SCR-4), one set of commands for every kind.
 
 use super::{Reply, SessionArea};
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -14,14 +14,18 @@ use sw_session_api::{
     ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, JobId, JobStateOwned,
     OFFERS_MAX, PRESETS_MAX, ResultLane, SPLIT_CHANNELS_MAX, SpectrogramInfo,
 };
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 
-/// The name of `analyses.keep`'s write of the derived track, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `analyses.keep`'s write of the derived track, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const KEEP_TASK: &str = "sw-analysis-keep";
+
+/// The name of the work that asks a script for its settings before its job begins: that runs the script.
+const SETTINGS_TASK: &str = "sw-analysis-settings";
 
 /// Why an analysis of a kind this build does not know is refused.
 const NO_KIND: &str = "a kind of analysis this build does not run";
@@ -44,11 +48,11 @@ impl<'a> AnalysesLevel<'a> {
 
 impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     async fn start(&self, cx: &CallContext, track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettingsOwned) -> Reply<JobId> {
-        self.begin(cx, (track, lane, None), settings)
+        self.begin(cx, (track, lane, None), settings).await
     }
 
     async fn start_span(&self, cx: &CallContext, track: TrackRef, span: TimeRange, settings: AnalysisSettingsOwned) -> Reply<JobId> {
-        self.begin(cx, (track, None, Some(span)), settings)
+        self.begin(cx, (track, None, Some(span)), settings).await
     }
 
     async fn split(&self, cx: &CallContext, track: TrackRef) -> Reply<MaxLen<Vec<TrackRef>, SPLIT_CHANNELS_MAX>> {
@@ -65,7 +69,8 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate))
             .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter))
             .chain(sw_jobs::heat_map::list(&*session).into_iter().map(AnalysisInfoOwned::HeatMap))
-            .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator));
+            .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator))
+            .chain(sw_jobs::scripted::list(&*session).into_iter().map(AnalysisInfoOwned::Script));
         Ok(MaxLen::new(list.collect()).expect("the session keeps at most ANALYSES_MAX"))
     }
 
@@ -78,15 +83,15 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             AnalysisKind::Filter => sw_jobs::filter::drop_one(&*session, (track, lane)),
             AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(&*session, (track, lane)),
             AnalysisKind::Operator => sw_jobs::operator::drop_one(&*session, (track, lane)),
-            // TODO(SCR-4): the lanes of sw_jobs::scripted
-            AnalysisKind::Script | AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+            AnalysisKind::Script => sw_jobs::scripted::drop_lane(&*session, (track, lane)),
+            AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
 
     async fn keep(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
         let session = self.area.session(cx);
         let tasks = Arc::clone(&session.tasks);
-        crate::host::blocking(&*tasks, KEEP_TASK, move || sw_jobs::recipes::keep_derived(&*session, track)).await?
+        sw_session_host::host::blocking(&*tasks, KEEP_TASK, move || sw_jobs::recipes::keep_derived(&*session, track)).await?
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {
@@ -95,7 +100,9 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let known = known(self.area.process, &session);
         let selection = session.view().get().selection.range;
         let offers = sw_jobs::offers::of(&captures, track, (&known, selection));
-        Ok(MaxLen::new(offers.into_iter().map(offer_wire).collect()).expect("OFFERS_MAX bounds a track's lane"))
+        // the scripts and the other series of a project make any number; the lane's own entries come first
+        let offers = offers.into_iter().take(OFFERS_MAX).map(offer_wire).collect();
+        Ok(MaxLen::new(offers).expect("cut to OFFERS_MAX"))
     }
 
     async fn presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisPresetOwned>, PRESETS_MAX>> {
@@ -108,7 +115,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let me = self.area.me(cx)?;
         let store = session.tapes().captures().store().clone();
         let known = known(self.area.process, &session);
-        let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| crate::calls::wrong_state(&off.short()))?;
+        let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| sw_session_host::calls::wrong_state(&off.short()))?;
         sw_jobs::recompute::run((&session, me), &plan)
     }
 
@@ -118,12 +125,14 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let me = self.area.me(cx)?;
         let captures = session.tapes().captures().clone();
         let known = known(self.area.process, &session);
-        let no = |why: Refused| crate::calls::wrong_state(why.short());
+        let no = |why: Refused| sw_session_host::calls::wrong_state(why.short());
         if let Some(why) = refused(&captures, &known, (track, span)) {
             return Err(no(why));
         }
+        let tasks = Arc::clone(&session.tasks);
+        let set = sw_session_host::host::blocking(&*tasks, SETTINGS_TASK, move || set((&session, me), (track, span))).await?;
         // it may have gone since it was looked at
-        set((&session, me), (track, span)).unwrap_or_else(|| Err(no(Refused::Unknown)))
+        set.unwrap_or_else(|| Err(no(Refused::Unknown)))
     }
 }
 
@@ -141,8 +150,8 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
         filters: sw_jobs::filter::list(&**session),
         heat_maps: sw_jobs::heat_map::list(&**session),
         operators: sw_jobs::operator::list(&**session),
-        // TODO(SCR-4): sw_jobs::scripted
-        scripted: Vec::new(),
+        scripted: sw_jobs::scripted::list(&**session),
+        analysis_scripts: process.scripts.of_use(session.id, sw_script_api::ScriptUse::Analysis),
         running,
         recording,
     }
@@ -150,7 +159,7 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
 
 impl AnalysesLevel<'_> {
     /// Starts the analysis `settings` names over lane `lane` of `track`; a new lane covers `span` alone (TL-255).
-    fn begin(
+    async fn begin(
         &self,
         cx: &CallContext,
         on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
@@ -165,10 +174,21 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
             AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
             AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
-            // TODO(SCR-4): sw_jobs::scripted
-            AnalysisSettingsOwned::Script(_) | AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+            AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
+            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
+}
+
+/// Starts the script `settings` names, its own settings asked on a thread that may block.
+async fn script(
+    (session, actor): (&Arc<Session>, sw_api_types::ActorId),
+    on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
+    settings: sw_session_api::ScriptedSettingsOwned,
+) -> Reply<JobId> {
+    let held = Arc::clone(session);
+    let start = move || sw_jobs::scripted::start((&held, actor), on, settings);
+    sw_session_host::host::blocking(&*session.tasks, SETTINGS_TASK, start).await?
 }
 
 /// Starts the spectrogram of `track` on result lane `lane`, a new one over `span` with none; the browser computes none.

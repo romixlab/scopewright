@@ -46,6 +46,10 @@ pub struct SessionSettings {
     /// Seconds before `session.memory_max` is expected at the current fill rate that a notice warns; 0 never warns.
     #[schemars(with = "u32")]
     pub memory_warn: Secs<u32>,
+    /// Most bytes agents, scripts and their analyses add to one session, together (SCR-1). A session that drops its
+    /// oldest data at `session.memory_max` takes at most a quarter of that instead. The default is 4 GiB.
+    #[schemars(with = "u64")]
+    pub added_max: Bytes,
     /// Most sessions open at once, one per open project; past it `session.new` and `open` are refused. The contract
     /// keeps a hard upper bound of its own for its lists, so a value past it counts as that bound instead.
     pub open_max: NonZeroUsize,
@@ -79,6 +83,7 @@ impl Default for SessionSettings {
             memory_max: MemoryMax::default(),
             memory_full: MemoryFull::Stop,
             memory_warn: Secs::new(300),
+            added_max: Bytes::new(4 << 30),
             open_max: NonZeroUsize::new(16).expect("not zero"),
             untitled_keep: Days::new(14),
             fold_from: Secs::new(600),

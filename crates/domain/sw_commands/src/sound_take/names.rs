@@ -1,10 +1,10 @@
 //! Which take of which card each run on the tapes is, read from the store once: a run keeps what it was begun with.
 
-use crate::lock::locked;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use sw_api_types::RunId;
 use sw_capture::eventfull_store::Store;
+use sw_session_host::lock::locked;
 use sw_sound::TakeName;
 
 /// Most runs whose names are held; past it they are read again.

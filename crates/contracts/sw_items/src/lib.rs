@@ -7,7 +7,8 @@
 //! the [layout] of the project itself and that of its [timeline] (PLAT-8), how the project's data is exported, a user
 //! item of the project ([export], FILE-15), the [i2c] call, a span item of a bus's I2C track (I2C-2), what a [script]
 //! decoded and the scripts of a project ([project_script], SCR-1), and the [sound] source, the application item of the
-//! run a sound file was read onto (FILE-6).
+//! run a sound file was read onto (FILE-6), and what a comment on an area of a window is about, a child of the comment
+//! ([area_note], TL-364).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -18,6 +19,7 @@
 pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
+pub mod area_note;
 pub mod colour;
 pub mod definitions;
 pub mod derived;

@@ -1,11 +1,11 @@
 //! What is remembered of each device over restarts and projects (REC-22), with its file written on the pool for work
 //! that blocks: a change counts at once, and no caller waits for the disk unless it asks how that went.
 
-use crate::host::{self, Tasks};
 use crate::{Commands, marks};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_devices::{KeptInput, KeptInputs, KeptInputsError};
+use sw_session_host::host::{self, Tasks};
 use wire_weaver::call::Error;
 
 /// The name of the work that writes the file.

@@ -7,8 +7,9 @@ use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use std::sync::Arc;
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_commands::Commands;
 use sw_mock_portwright::MockPortwright;
+use sw_session_host::{Clock as _, SystemClock, Threads};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
@@ -37,6 +38,13 @@ pub struct Bench {
 pub struct Opened {
     widget: Box<dyn Widget>,
     cx: Context,
+}
+
+impl Opened {
+    /// The person takes the panel to the window of `ctx`, as the app tells it; the harness still draws it.
+    pub fn move_to(&mut self, ctx: &egui::Context) {
+        self.widget.moved(ctx);
+    }
 }
 
 impl Bench {

@@ -438,7 +438,8 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
-    use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+    use sw_commands::Commands;
+    use sw_session_host::{Clock as _, SystemClock, Threads};
     use sw_tree::live::Plan;
     use sw_tree::typed::Value;
     use ve_basics::calls::im_promise::{self, Runtime, Wake};

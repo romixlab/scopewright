@@ -5,22 +5,17 @@
 //! is of: an agent sees the tiles of its own project and its own terminal. `window` and `private_tile` show the rest,
 //! once the gate let them pass. No picture goes into a log, and none to disk but the file a call of `save` names.
 
-mod lassos;
-
-pub(crate) use lassos::Lassos;
-pub use lassos::{LASSO_BYTES_MAX, LASSOS_MAX};
-
 use crate::Commands;
-use crate::calls::{connection, cut, invalid};
-use crate::lock::locked;
+use crate::areas::Seen;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_agent::TileId;
-use sw_api_types::{ActorKind, LassoId, PictureAboutOwned, SessionId, SessionSpan, TargetOwned, TrackId};
+use sw_api_types::{ActorKind, AreaId, AreaOwned, SessionId, SessionSpan, TrackId};
 use sw_picture_api::{
     PICTURE_PATH_MAX, PictureError, PictureOwned, PictureSize, Subject, TILE_TITLE_MAX, TILES_MAX, TileInfoOwned, TileNumber,
 };
-use sw_view_api::LinkId;
+use sw_session_host::calls::{connection, cut, invalid};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -33,7 +28,7 @@ type Reply<T> = Result<T, CallError<PictureError>>;
 pub const PICTURE_WAIT_MAX: SessionSpan = SessionSpan::new(10_000_000_000);
 
 /// The name of the work that cuts a picture out of the frame and packs it, run through
-/// [Tasks::blocking](crate::Tasks::blocking).
+/// [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const PICTURE_TASK: &str = "sw-picture";
 
 /// Why a session without an app has no picture.
@@ -97,6 +92,14 @@ pub enum Viewer {
 }
 
 impl Viewer {
+    /// The tile an agent runs in; `None` for a person and for an agent outside the app.
+    pub fn own(&self) -> Option<TileId> {
+        match self {
+            Self::Allowed => None,
+            Self::Agent { own, .. } => *own,
+        }
+    }
+
     /// Whether it sees `tile` without asking the person.
     pub fn sees(&self, tile: &TileSeen) -> bool {
         let Self::Agent { session, own } = self else { return true };
@@ -160,7 +163,7 @@ impl<'a> PictureArea<'a> {
     }
 
     /// The caller, as one who asked nobody.
-    fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
+    pub(crate) fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
         let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         Ok(match me.kind {
             ActorKind::Person => Viewer::Allowed,
@@ -177,7 +180,9 @@ impl<'a> PictureArea<'a> {
         let session = self.process.session(cx).id;
         let taken = photographer.photograph(Wanted { session, view, viewer, scale });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
-        crate::host::blocking(&*self.process.tasks, PICTURE_TASK, develop).await?.map_err(CallError::Api)
+        sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, develop)
+            .await?
+            .map_err(CallError::Api)
     }
 
     /// What `given` answers, `None` past [PICTURE_WAIT_MAX].
@@ -193,7 +198,7 @@ impl<'a> PictureArea<'a> {
     /// The picture of `what` for the caller, without asking anyone.
     async fn taken(&self, cx: &CallContext, what: Subject, scale: Percent<u8>) -> Reply<PictureOwned> {
         let view = match what {
-            Subject::Lasso(link) => return self.lasso(cx, link),
+            Subject::Area(area) => return self.area(cx, area),
             Subject::Track(track) => Framed::Track(track),
             Subject::Tile(tile) => Framed::Tile { tile, title: None },
             Subject::Unknown(_) => return Err(invalid(0, "a kind of subject this version does not know")),
@@ -202,25 +207,31 @@ impl<'a> PictureArea<'a> {
         self.photograph(cx, (view, self.viewer(cx)?), scale).await
     }
 
-    /// The kept picture of the lasso `link` leads to.
-    fn lasso(&self, cx: &CallContext, link: LinkId) -> Reply<PictureOwned> {
-        let refused = CallError::Api(PictureError::NotYourLasso);
-        let session = self.process.session(cx).id;
-        let Some(TargetOwned::Lasso(id)) = crate::links::target_of(self.process, session, link) else {
-            return Err(refused);
-        };
+    /// The kept picture of `area`, when the caller may see it.
+    fn area(&self, cx: &CallContext, area: AreaId) -> Reply<PictureOwned> {
         let viewer = self.viewer(cx)?;
-        let picture = locked(&self.process.lassos).seen(id, &viewer);
-        match picture {
-            Some(picture) => picture.map(|picture| (*picture).clone()).ok_or(refused),
-            None => Err(CallError::Api(PictureError::Gone)),
+        let seen = locked(&self.process.areas).seen(area, &viewer);
+        match seen {
+            Seen::Open(kept) => Ok((*kept.picture).clone()),
+            Seen::Refused => Err(CallError::Api(PictureError::NotYourArea)),
+            Seen::Gone => Err(CallError::Api(PictureError::Gone)),
         }
     }
 
-    /// What lay under `lasso`, when it was given to the caller.
-    pub(crate) fn about(&self, cx: &CallContext, lasso: LassoId) -> Result<Option<PictureAboutOwned>, Error> {
+    /// What lay under `area`, when it was given to the caller.
+    pub(crate) fn about(&self, cx: &CallContext, area: AreaId) -> Result<Option<AreaOwned>, Error> {
         let viewer = self.viewer(cx)?;
-        Ok(locked(&self.process.lassos).about(lasso, &viewer))
+        Ok(match locked(&self.process.areas).seen(area, &viewer) {
+            Seen::Open(kept) => Some(kept.area.clone()),
+            Seen::Refused | Seen::Gone => None,
+        })
+    }
+
+    /// The open tiles, as the app has them.
+    pub(crate) async fn tiles_seen(&self) -> Result<Vec<TileSeen>, Error> {
+        let photographer = locked(&self.process.photographer).clone().ok_or_else(|| Error::unavailable(NO_APP))?;
+        let seen = self.waited(photographer.tiles()).await.flatten();
+        seen.ok_or_else(|| Error::unavailable(PictureError::Late.to_string()))
     }
 
     /// The file the caller may write a picture to.
@@ -236,7 +247,8 @@ impl<'a> PictureArea<'a> {
             CallError::Common(common) => CallError::Common(common),
             other => Error::unavailable(other.to_string()).into(),
         };
-        crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
+        let named = crate::project::Named { path: named, extension: "png", arg: 2 };
+        crate::project::file_named(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
     }
 }
 
@@ -312,7 +324,7 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let file = self.file(cx, &path)?;
         let picture = self.taken(cx, what, scale).await?;
         let size = picture.size;
-        let written = crate::host::blocking(&*self.process.tasks, PICTURE_TASK, move || write(&file, &picture)).await?;
+        let written = sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, move || write(&file, &picture)).await?;
         written.map_err(|error| {
             let why = error.to_string();
             logweaver_marks::warn!(name: "picture.unwritten", "a picture was not written: {why}", why: str = cut(&why, 96));

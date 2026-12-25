@@ -6,7 +6,7 @@ use portwright_mock::{MockDevice, MockState};
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use sw_tree::Path;
+use sw_tree::{Path, PathError};
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::oneshot;
 use wire_weaver::CallContext;
@@ -40,7 +40,9 @@ pub enum MountError {
     /// It took no connection.
     Connect(Source),
     /// It serves no item of this path.
-    Path(String),
+    Path(String, PathError),
+    /// The build id of its log is longer than the log's type takes.
+    BuildId,
     /// A value does not go into bytes.
     Encode(Error),
     /// Its thread ended.
@@ -52,7 +54,8 @@ impl fmt::Display for MountError {
         match self {
             Self::Thread(e) => write!(f, "the mock's thread did not start: {e}"),
             Self::Connect(e) => write!(f, "the mock took no connection: {e}"),
-            Self::Path(path) => write!(f, "the mock serves no {path}"),
+            Self::Path(path, why) => write!(f, "the mock serves no {path}: {why}"),
+            Self::BuildId => f.write_str("the build id of the mock's log is too long"),
             Self::Encode(e) => write!(f, "a value for the mock does not encode: {e}"),
             Self::Ended => f.write_str("the mock's thread ended"),
         }
@@ -65,7 +68,8 @@ impl core::error::Error for MountError {
             Self::Thread(e) => Some(e),
             Self::Connect(e) => Some(e.as_ref()),
             Self::Encode(e) => Some(e),
-            Self::Path(_) | Self::Ended => None,
+            Self::Path(_, e) => Some(e),
+            Self::BuildId | Self::Ended => None,
         }
     }
 }
@@ -215,7 +219,7 @@ impl Mount {
     /// When `path` names nothing.
     pub fn path(&self, path: &str) -> Result<Vec<u32>, MountError> {
         let model = ByPath::api(&*self.dongle).ok_or(MountError::Ended)?;
-        let parsed = Path::parse(path, &model).map_err(|_unknown| MountError::Path(path.to_owned()))?;
+        let parsed = Path::parse(path, &model).map_err(|why| MountError::Path(path.to_owned(), why))?;
         Ok(parsed.wire())
     }
 }

@@ -36,6 +36,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
 
 [dev-dependencies]
 logweaver_marks = { workspace = true, features = ["fakes"] }
@@ -44,6 +46,8 @@ rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 # an app's updater that counts what an agent asks of it
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+# the scripts the worked calls write and run
+sw_script_rhai = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "sync", "test-util"] }
 
 [lints]

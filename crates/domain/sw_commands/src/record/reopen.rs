@@ -11,13 +11,10 @@
 //! back on another port is recorded once the person binds the role to it (`hub.bind`).
 
 use super::followed::FollowedClock;
-use crate::Clock;
-use crate::calls::connection as caller;
 use crate::hub::{self, Hold};
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{Away, Streaming, away, device_key, source_ref, stream_readings};
+use crate::sources::{Away, Streaming, away, device_key, stream_readings};
 use crate::state::Session;
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};
@@ -29,7 +26,11 @@ use sw_capture::Items;
 use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
 use sw_session_api::{ChangeKind, WhenBack};
+use sw_session_host::Clock;
+use sw_session_host::calls::connection as caller;
+use sw_session_host::lock::locked;
 use sw_session_host::recorders::ClaimId;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_stream};

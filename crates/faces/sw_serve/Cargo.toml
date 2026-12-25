@@ -43,6 +43,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 wire_weaver = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

@@ -9,12 +9,10 @@ mod recording;
 
 use self::recording::{Kept, Running, recording_of, running_in};
 use super::Reply;
-use crate::calls::{invalid, too_many};
-use crate::host::blocking;
 use crate::hub::HubArea;
 use crate::process::Process;
 use crate::sources::{
-    Away, ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, source_ref, streaming,
+    Away, ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, streaming,
     streaming_under,
 };
 use crate::state::Session;
@@ -28,6 +26,9 @@ use sw_session_api::{
     ChangeKind, InputFormat, InputInfoOwned, InputRecording, InputScaleOwned, InputState, READING_MAX, READING_MIN, READINGS_SOURCES_MAX,
     SOURCES_MAX, SessionError, SourceReadingOwned, WhenBack,
 };
+use sw_session_host::calls::{invalid, too_many};
+use sw_session_host::host::blocking;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream, item_stream};
 use wire_weaver::slot::MountBackend;

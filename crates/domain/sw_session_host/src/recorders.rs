@@ -7,8 +7,10 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use sw_api_types::{SessionId, SourceRefOwned};
+use sw_api_types::{RoleOwned, SessionId, SourceRefOwned};
+use sw_devices::DeviceStream;
 use sw_session_api::{SESSIONS_MAX, SOURCES_MAX};
+use ww_api::prelude::MaxLen;
 
 /// One claim of [Recorders]: to start it, or to let it go when its streams did not start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +104,18 @@ impl Recorders {
             claim.sources.retain(|source| !sources.contains(source));
         }
         self.claims.retain(|claim| !claim.sources.is_empty());
+    }
+}
+
+/// The name of `stream` of the device under `role` on the wire.
+///
+/// # Panics
+///
+/// For a role or a path longer than the wire takes: a mounted role and a path sw_devices lists never are.
+pub fn source_ref(role: &str, stream: &DeviceStream) -> SourceRefOwned {
+    SourceRefOwned {
+        role: RoleOwned(MaxLen::new(role.to_owned()).expect("a mounted role is valid")),
+        path: MaxLen::new(stream.name.clone()).expect("sw_devices lists no path longer than SOURCE_PATH_MAX"),
     }
 }
 

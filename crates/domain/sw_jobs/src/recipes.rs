@@ -29,6 +29,7 @@ fn producers() -> Vec<&'static str> {
         crate::filter::KIND.producer,
         crate::heat_map::KIND.producer,
         crate::operator::KIND.producer,
+        crate::scripted::KIND.producer,
     ]);
     producers
 }
@@ -48,6 +49,7 @@ impl Recipes {
         recipes.extend(analysis::recipes(&crate::filter::KIND, session));
         recipes.extend(analysis::recipes(&crate::heat_map::KIND, session));
         recipes.extend(analysis::recipes(&crate::operator::KIND, session));
+        recipes.extend(analysis::recipes(&crate::scripted::KIND, session));
         Self(recipes)
     }
 
@@ -75,7 +77,8 @@ pub fn keep<H: Host>(session: &H) -> bool {
     saved |= analysis::keep(&crate::rate::KIND, session, &settings);
     saved |= analysis::keep(&crate::filter::KIND, session, &settings);
     saved |= analysis::keep(&crate::heat_map::KIND, session, &settings);
-    saved | analysis::keep(&crate::operator::KIND, session, &settings)
+    saved |= analysis::keep(&crate::operator::KIND, session, &settings);
+    saved | analysis::keep(&crate::scripted::KIND, session, &settings)
 }
 
 /// Saves derived track `output` into the project of `session` from now on, whatever its kind's setting says (TL-242).
@@ -93,6 +96,7 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
         .or_else(|| analysis::keep_one(&crate::filter::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::heat_map::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::operator::KIND, session, output))
+        .or_else(|| analysis::keep_one(&crate::scripted::KIND, session, crate::scripted::first_of(session, output)))
         .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
@@ -235,6 +239,9 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
         return output(&crate::heat_map::KIND, session, |s| {
             crate::follow::again::<eventfull_histogram::Producer, _>(s, (input, settings))
         });
+    }
+    if producer == crate::scripted::KIND.producer {
+        return output(&crate::scripted::KIND, session, |s| crate::scripted::again(s, input, settings));
     }
     Err(Error::unimplemented("a producer this build does not run").into())
 }

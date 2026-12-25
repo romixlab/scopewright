@@ -10,12 +10,13 @@ use sw_agent::TileId;
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_picture_api::{PictureError, PictureOwned};
-use sw_commands::PICTURE_TASK;
+use sw_commands::{AreaHold, Commands, PICTURE_TASK};
 use ve_app::prelude::Widget;
 use ve_picture::Outline;
 
 use super::App;
 use super::placing::{Hunt, Of};
+use crate::areas::area_of;
 use crate::lasso::{self, Answer, Mark, Question};
 use crate::scene::{self, Ground};
 
@@ -35,8 +36,8 @@ pub(super) struct Lassoed {
 enum Photo {
     /// It is on its way.
     Coming(Promise<PictureOwned, String>),
-    /// It is there.
-    Here(Arc<PictureOwned>),
+    /// It is there, and the area is kept.
+    Here(AreaHold),
 }
 
 impl App {
@@ -50,8 +51,8 @@ impl App {
         }
         let answer = lasso::take_answer(ctx);
         let Some(mut lassoed) = self.lassoed.take() else { return };
-        let picture = match lassoed.photo() {
-            Ok(Some(picture)) => picture,
+        let area = match lassoed.photo(self.session.commands()) {
+            Ok(Some(area)) => area,
             Ok(None) => {
                 self.lassoed = Some(lassoed);
                 return;
@@ -63,7 +64,7 @@ impl App {
             return lasso::ask(ctx, None);
         }
         let given = self.taker(answer, &lassoed, &agents);
-        let refused = match given.map(|tile| self.give(ctx, &lassoed, (tile, picture))) {
+        let refused = match given.map(|tile| self.give(ctx, &lassoed, (tile, &area))) {
             Some(Ok(())) => return,
             Some(Err(why)) => Some(why),
             None => lassoed.asked.take().flatten(),
@@ -127,11 +128,11 @@ impl App {
         }
     }
 
-    /// Gives `lassoed` with its `picture` to the agent in `tile` and brings that tile to the front.
-    fn give(&mut self, ctx: &egui::Context, lassoed: &Lassoed, (tile, picture): (TileId, Arc<PictureOwned>)) -> Result<(), String> {
+    /// Gives `lassoed`, kept as `area`, to the agent in `tile` and brings that tile to the front.
+    fn give(&mut self, ctx: &egui::Context, lassoed: &Lassoed, (tile, area): (TileId, &AreaHold)) -> Result<(), String> {
         let session = lassoed.session;
         let commands = self.session.commands().clone();
-        let link = commands.give_lasso((session, tile), picture).map_err(|why| why.to_string())?;
+        let link = commands.give_area(area.id(), tile).map_err(|why| why.to_string())?;
         // a tile that floats or has an OS window of its own is seen already
         self.hunt(Hunt::new(session, Of::Agent(tile), self.places_from(session)));
         if let Some(card) = commands.link_card(session, link) {
@@ -154,22 +155,23 @@ impl App {
 }
 
 impl Lassoed {
-    /// Its picture, once it is there.
+    /// The area kept by `commands`, once its picture is there.
     ///
     /// # Errors
     ///
     /// Why there is none.
-    fn photo(&mut self) -> Result<Option<Arc<PictureOwned>>, String> {
+    fn photo(&mut self, commands: &Commands) -> Result<Option<AreaHold>, String> {
         let coming = match &mut self.picture {
-            Photo::Here(picture) => return Ok(Some(picture.clone())),
+            Photo::Here(area) => return Ok(Some(area.clone())),
             Photo::Coming(coming) => coming,
         };
         match coming.take() {
             None => Ok(None),
             Some(Ok(picture)) => {
-                let picture = Arc::new(picture);
-                self.picture = Photo::Here(picture.clone());
-                Ok(Some(picture))
+                let area = area_of(&self.outline, Some(self.session), &picture.about);
+                let area = commands.keep_area(area, Arc::new(picture));
+                self.picture = Photo::Here(area.clone());
+                Ok(Some(area))
             }
             Some(Err(Failure::Failed { error, .. })) => Err(error),
             Some(Err(failed)) => Err(failed.to_string()),

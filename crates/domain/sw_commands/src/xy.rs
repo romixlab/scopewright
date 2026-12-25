@@ -3,13 +3,13 @@
 //! before its next frame.
 
 use crate::Commands;
-use crate::calls::invalid;
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::TrackPair;
 use sw_layouts_api::{LayoutError, XyGrid, XyModulation, XyScreen, XyTube};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::invalid;
+use sw_session_host::lock::locked;
 use wire_weaver::call::CallError;
 use ww_si::Percent;
 

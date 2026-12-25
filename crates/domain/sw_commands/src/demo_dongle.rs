@@ -5,7 +5,6 @@
 //! by itself after the last one is dropped.
 
 use crate::hub;
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
@@ -13,6 +12,7 @@ use std::sync::{Arc, Weak};
 use sw_api_types::SessionTime;
 use sw_devices::{DemoDevice, DemoPlug};
 use sw_session_api::SessionError;
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_si::{Millis, Nanos};
 
@@ -86,7 +86,7 @@ pub(crate) fn let_go(session: &Session) {
 }
 
 /// Moves `device` on with `clock` until it is unplugged or fails.
-async fn run(clock: Arc<dyn crate::Clock>, device: Weak<dyn DemoDevice>) {
+pub(crate) async fn run(clock: Arc<dyn sw_session_host::Clock>, device: Weak<dyn DemoDevice>) {
     let mut last = clock.now();
     loop {
         clock.sleep_until(SessionTime::new(Nanos::new(last.raw() + STEP.get()))).await;

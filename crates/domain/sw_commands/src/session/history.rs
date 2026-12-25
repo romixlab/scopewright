@@ -1,14 +1,14 @@
 //! `session.history`: the caller's entries taken back and done again, and the feed of what changed.
 
 use super::{Reply, edit_in};
-use crate::calls::connection;
 use crate::edits::Args;
 use crate::following;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::EntryRef;
-use sw_session::Tapes;
+use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{Change, Revision, SessionError};
+use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
@@ -22,19 +22,28 @@ impl<'a> HistoryLevel<'a> {
     pub(super) fn new(process: &'a Arc<Process>) -> Self {
         Self { process }
     }
+
+    /// Takes entries back or does them again by `edit`, and tells the scripts whose text that changed.
+    fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
+        let session = self.process.session(cx);
+        let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+        edit_in(&session, cx, Args::FIRST, edit)?;
+        crate::scripts::project_changed(self.process, &session, me.id);
+        Ok(())
+    }
 }
 
 impl sw_session_api::history::History for HistoryLevel<'_> {
     async fn undo(&self, cx: &CallContext) -> Reply<()> {
-        edit_in(&self.process.session(cx), cx, Args::FIRST, Tapes::undo).map(drop)
+        self.back(cx, Tapes::undo)
     }
 
     async fn redo(&self, cx: &CallContext) -> Reply<()> {
-        edit_in(&self.process.session(cx), cx, Args::FIRST, Tapes::redo).map(drop)
+        self.back(cx, Tapes::redo)
     }
 
     async fn revert(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
-        edit_in(&self.process.session(cx), cx, Args::FIRST, |tapes, by| tapes.revert(by, entry)).map(drop)
+        self.back(cx, |tapes, by| tapes.revert(by, entry))
     }
 
     async fn changes(

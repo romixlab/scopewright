@@ -51,6 +51,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/analyses.md"),
     },
     Topic {
+        name: "scripts",
+        about: "write a script, check it, run it, follow what it prints, stop it",
+        text: include_str!("../guide/scripts.md"),
+    },
+    Topic {
         name: "views",
         about: "link to a place, mark it, comment on it, open a view beside your tile",
         text: include_str!("../guide/views.md"),
@@ -59,6 +64,11 @@ pub const TOPICS: &[Topic] = &[
         name: "streams",
         about: "take a stream's items without a loss, feed a sink",
         text: include_str!("../guide/streams.md"),
+    },
+    Topic {
+        name: "report",
+        about: "the app itself misbehaves: what to rule out first, fill in a bug report for the person",
+        text: include_str!("../guide/report.md"),
     },
 ];
 

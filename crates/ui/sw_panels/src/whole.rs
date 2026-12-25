@@ -133,6 +133,26 @@ pub fn shown(text: &str) -> String {
     shown
 }
 
+/// The most characters of a name a question shows.
+const NAME_SHOWN_MAX: usize = 64;
+
+/// A name from a project or an agent on one line of a question: what would not show is written out, and what is longer
+/// than a line ends with `…`.
+pub fn shown_name(name: &str) -> String {
+    let mut line = String::new();
+    let mut left = NAME_SHOWN_MAX;
+    for c in name.chars() {
+        let text = written_out(c).unwrap_or_else(|| c.to_string());
+        let Some(after) = left.checked_sub(text.chars().count()) else {
+            line.push('…');
+            break;
+        };
+        left = after;
+        line.push_str(&text);
+    }
+    line
+}
+
 /// The number of `c` as text, such as `\u{202e}`, when `c` does not show or changes how what stands around it reads.
 fn written_out(c: char) -> Option<String> {
     if c.is_ascii_graphic() || c == ' ' {
@@ -159,6 +179,17 @@ mod tests {
     fn what_does_not_show_is_written_out() {
         assert_eq!(shown("a\u{202e}b\u{200b}c\nd e\u{e0041}"), r"a\u{202e}b\u{200b}c\u{a}d e\u{e0041}");
         assert_eq!(shown("höhe 高さ"), "höhe 高さ");
+    }
+
+    #[test]
+    fn a_name_stays_on_one_line_of_its_question() {
+        assert_eq!(shown_name("Bench 2"), "Bench 2");
+        assert_eq!(shown_name("a\n\u{202e}b"), r"a\u{a}\u{202e}b");
+        let whole = "h".repeat(NAME_SHOWN_MAX);
+        assert_eq!(shown_name(&whole), whole);
+        assert_eq!(shown_name(&format!("{whole}h")), format!("{whole}…"));
+        let cut = shown_name(&"\n".repeat(NAME_SHOWN_MAX));
+        assert!(cut.chars().count() <= NAME_SHOWN_MAX && cut.ends_with(r"\u{a}…"), "no number is cut in two: {cut}");
     }
 
     #[test]

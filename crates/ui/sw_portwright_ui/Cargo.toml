@@ -56,6 +56,7 @@ sw_ui_testkit = { workspace = true }
 # a firmware from before the introspection
 ww_self = { workspace = true }
 ww_uart = { workspace = true }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

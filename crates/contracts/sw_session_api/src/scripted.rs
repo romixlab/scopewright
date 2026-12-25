@@ -55,7 +55,7 @@ pub struct DecodeRate {
     pub decoded: Count<Byte, u64>,
     /// The bytes that arrived at its input in that second; 0 when nothing records.
     pub arrived: Count<Byte, u64>,
-    /// How much later than the newest input the last item it decoded is, in session time.
+    /// How long the oldest input it has not decoded has waited, in session time; 0 when it decoded all there is.
     pub behind: Nanos<u64>,
     /// The share of the decoding time spent in the decoder itself, the script of one written as a script; the rest
     /// reads and writes the recording.

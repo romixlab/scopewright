@@ -7,12 +7,12 @@
 
 use super::{Links, Look, Spot, linked, target_of};
 use crate::Commands;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{ProjectId, SessionId, SessionTime, TargetOwned, TimeRange};
+use sw_session_host::lock::locked;
 use sw_view_api::{LinkId, LinkInfoOwned};
 use ww_si::Nanos;
 
@@ -172,17 +172,17 @@ fn answer(commands: &Commands, session: SessionId, target: &TargetOwned) -> Opti
 }
 
 impl Commands {
-    /// The name of the look at a link's target for its chip, run through [Tasks::blocking](crate::Tasks::blocking).
+    /// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
     pub const LINK_TASK: &str = "sw-link-look";
 
     /// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may
     /// ask each frame. `None` for a number not given.
     pub fn link_card(&self, session: SessionId, link: LinkId) -> Option<LinkCard> {
         let target = target_of(&self.process, session, link)?;
-        if let TargetOwned::Source(_) | TargetOwned::Lasso(_) = target {
-            // the devices and the lassos are known without a file, and no project tells when one goes
+        if let TargetOwned::Source(_) | TargetOwned::Area { .. } = target {
+            // the devices and the areas are known without a file, and no project tells when one goes
             let place = match target {
-                TargetOwned::Lasso(lasso) => locked(&self.process.lassos).spot(lasso).map(|spot| (spot.range, Vec::new())),
+                TargetOwned::Area { area, .. } => locked(&self.process.areas).spot(area).map(|spot| (spot.range, Vec::new())),
                 _ => None,
             };
             return linked(&self.process, session, link).map(|link| LinkCard { link, place, is_looking: false });
@@ -195,7 +195,7 @@ impl Commands {
             name: known.name.clone(),
             target: known.target.clone(),
             is_gone: answer.is_some_and(|answer| answer.is_gone),
-            lasso: None,
+            area: None,
         };
         Some(LinkCard {
             link,

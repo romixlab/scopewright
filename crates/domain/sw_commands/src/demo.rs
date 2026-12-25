@@ -9,7 +9,6 @@
 //! their span. The empty session the caller left closes. For the person a pretend dongle comes with it
 //! ([crate::demo_dongle]), where the devices' port has one; an agent gets the scenes alone.
 
-use crate::calls::{connection, tape_error};
 use crate::layouts::LayoutsArea;
 use crate::opening;
 use crate::process::Process;
@@ -21,12 +20,13 @@ use sw_demo::{Take, Written};
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_session::{FileRun, Joins};
 use sw_session_api::SessionError;
+use sw_session_host::calls::{connection, tape_error};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
-/// The name of the write of the scenes, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of the write of the scenes, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const DEMO_TASK: &str = "sw-demo";
 
 /// The time between one scene's end and the next one's start on the session's clock.
@@ -61,7 +61,7 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
 /// outputs.
 async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<Session>, ActorId)) -> Reply<()> {
     let writer = Arc::clone(session);
-    let written = crate::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
+    let written = sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
     analyse((session, actor), &written)?;
     open_xy(process, cx, &written).await
 }

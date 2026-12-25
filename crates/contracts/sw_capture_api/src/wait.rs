@@ -11,6 +11,8 @@ use ww_si::Millis;
 pub const WAIT_TRACKS_MAX: usize = 16;
 /// Longest wait of one call; a longer one is called again with [Waited::TimedOut]'s time.
 pub const WAIT_MAX: Millis<u32> = Millis::new(60_000);
+/// Most waits at once in the app; one more is refused.
+pub const WAITS_MAX: usize = 64;
 
 /// Which item to wait for.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
@@ -35,7 +37,10 @@ pub enum Waited<'i> {
     Item(ItemView<'i>),
     /// None came in time.
     TimedOut {
-        /// Every item that starts before this time was looked at: the next wait goes on from here.
+        /// Every item that starts before this time was looked at: the next wait goes on from here. While a track is
+        /// recorded it is no later than the last item of the track, and earlier where an item may still come before
+        /// that one. An item that comes later still, or a state set back in time, is found by a wait from an earlier
+        /// time.
         until: SessionTime,
     },
     /// The tracks stopped recording and hold no such item: none can come.

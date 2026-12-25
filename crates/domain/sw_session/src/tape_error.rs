@@ -3,6 +3,8 @@
 use crate::buses::BusError;
 use crate::who::WhoError;
 use sw_capture::CaptureError;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// A tape could not be opened, or an act not written on it.
 #[derive(Debug)]
@@ -12,6 +14,11 @@ pub enum TapeError {
     /// The session holds [crate::TAPES_MAX] tapes.
     TooMany {
         /// The most tapes allowed.
+        max: usize,
+    },
+    /// As many runs of made tracks are open as may be (SCR-1).
+    TooManyOpen {
+        /// The most runs allowed.
         max: usize,
     },
     /// The tape holds [RUNS_MAX](crate::RUNS_MAX) runs.
@@ -45,6 +52,7 @@ impl core::fmt::Display for TapeError {
         match self {
             TapeError::Unknown => f.write_str("no such tape or run in the session"),
             TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
+            TapeError::TooManyOpen { max } => write!(f, "{max} runs of made tracks are open, the most there may be"),
             TapeError::Full { max } => write!(f, "the tape holds {max} runs, the most it may"),
             TapeError::PartOfRun => f.write_str("a track shares its run with tracks not named; a run moves whole"),
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
@@ -64,6 +72,7 @@ impl core::error::Error for TapeError {
         match self {
             TapeError::Unknown
             | TapeError::TooMany { .. }
+            | TapeError::TooManyOpen { .. }
             | TapeError::Full { .. }
             | TapeError::PartOfRun
             | TapeError::Recording
@@ -103,4 +112,38 @@ impl core::error::Error for TrackError {
             TrackError::Bus(e) => Some(e),
         }
     }
+}
+
+/// Scripts and agents added what they may to the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AddedFull {
+    /// How much they may add.
+    pub max: Count<Byte, u64>,
+    /// What each of them holds of it.
+    pub(crate) used: crate::added::Used,
+    /// The limit is a part of the RAM limit, as the session drops its oldest data.
+    pub(crate) is_of_memory: bool,
+}
+
+impl core::fmt::Display for AddedFull {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "agents, scripts and analyses may add no more to this session: {} of {} used. ",
+            self.used,
+            mib(self.max)
+        )?;
+        f.write_str(if self.is_of_memory {
+            "Save the project or spill it to disk, or raise the setting session.memory_max for the next session"
+        } else {
+            "Raise the setting session.added_max"
+        })
+    }
+}
+
+impl core::error::Error for AddedFull {}
+
+/// `bytes` in MiB, as a message tells them.
+pub(crate) fn mib(bytes: Count<Byte, u64>) -> String {
+    format!("{:.1} MiB", bytes.get() as f64 / f64::from(1_u32 << 20))
 }

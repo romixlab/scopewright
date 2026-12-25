@@ -1,13 +1,13 @@
 //! `session.threads`: comment threads and markers of the caller's session: listed, written and edited.
 
 use super::{Reply, SessionArea, edit_in, worded};
-use crate::calls::invalid;
 use crate::compare;
 use crate::edits::Args;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{EntryRef, TargetOwned, ThreadState};
 use sw_session_api::{COMMENT_MAX, ENTRIES_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned};
+use sw_session_host::calls::invalid;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::Index;

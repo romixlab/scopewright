@@ -24,7 +24,9 @@ session's data as typed columns.
   export. A value not recorded is `n/a`, not zero and not an empty cell (`sw_export/src`).
 - Done: `session.exports` lists the formats and what of a track goes into which, shows the first rows, gives the table
   as text. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
-  starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it (`sw_commands/src/session/exports.rs`).
+  starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it. An agent or
+  a script writes a file of the format's extension alone, no part of its path beginning with a dot
+  (`sw_commands/src/session/exports.rs`).
 - Done: separator, decimal sign, line ends, units, times, digits and provenance have a default in the program's
   settings (`exports.*`). A project keeps its own beside it, which goes first, and one export can differ from both.
 - Done: the export window: span, format, settings with the layer in force, the first rows, the file, progress

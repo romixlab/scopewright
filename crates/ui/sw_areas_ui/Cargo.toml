@@ -1,0 +1,28 @@
+[package]
+name = "sw_areas_ui"
+description = "Select anything: the drawing tools of a window, the menu beside a drawing, the comment on an area"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the armed tool of a window and where a menu fits beside a drawing
+ve_picture = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+sw_agent = { workspace = true }
+sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+
+[dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }            # text has no height without a font
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+
+[lints]
+workspace = true

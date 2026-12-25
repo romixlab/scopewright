@@ -11,7 +11,6 @@ pub(crate) use held::{Hold, hold, kept};
 
 use crate::acting;
 use crate::devices::{MountError, Seating};
-use crate::lock::locked;
 use crate::process::Process;
 use held::Holds;
 use std::collections::BTreeMap;
@@ -27,6 +26,7 @@ use sw_devices_api::{
     HubError, LABEL_MAX, LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX, SoundCardsOwned,
 };
 use sw_session_api::ChangeKind;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;

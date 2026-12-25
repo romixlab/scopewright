@@ -8,8 +8,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_commands::{HeldTasks, SPILL_TASK};
+use sw_commands::SPILL_TASK;
 use sw_session_api::{JobStateOwned, Jobs as _, KeptOwned, Project as _, Session as _, SpillWhy};
+use sw_session_host::HeldTasks;
 use tokio::task::JoinHandle;
 
 /// Steps the test runtime takes at most for a call to reach a state.

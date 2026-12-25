@@ -7,7 +7,8 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{KeptOwned, Project as _, Session as _};
-use sw_commands::{HeldTasks, Limits, READ_TASK};
+use sw_commands::{Limits, READ_TASK};
+use sw_session_host::HeldTasks;
 
 use crate::open::{drop_at, over_lanes, sound, starts, until};
 use crate::settled::TestSession;

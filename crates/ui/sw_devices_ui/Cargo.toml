@@ -54,6 +54,7 @@ sw_ui_testkit = { workspace = true }
 # what the mock dongle answers in the firmware tests
 ww_dfu = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

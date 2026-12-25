@@ -25,11 +25,16 @@ pub(crate) const CHANNELS: u16 = 4;
 
 /// A converter's samples of `channels` channels being recorded onto a run of `bench`'s session, none written yet.
 pub(crate) fn converter(bench: &Bench, channels: u16) -> (Capture, SeriesWriter, TrackRef) {
+    converter_at(bench, channels, (u64::from(channels), Tick(0)))
+}
+
+/// [converter] as the run of nonce `nonce`, which begins at `start` of the session.
+pub(crate) fn converter_at(bench: &Bench, channels: u16, (nonce, start): (u64, Tick)) -> (Capture, SeriesWriter, TrackRef) {
     let captures = bench.commands.captures();
     // on a clock of its own that stands on the session's, as a device's recording does
-    let clock = captures.file_clock(u64::from(channels));
-    let mut capture = captures.begin_file(u64::from(channels), clock, None).expect("a run");
-    captures.place_file(clock, Tick(0)).expect("placed");
+    let clock = captures.file_clock(nonce);
+    let mut capture = captures.begin_file(nonce, clock, None).expect("a run");
+    captures.place_file(clock, start).expect("placed");
     let shape = SeriesTrack {
         label: "adc",
         dimensions: &[],

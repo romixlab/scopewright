@@ -1,12 +1,12 @@
 //! `session.tapes.extract`: runs moved to a tape of their own as one entry of the caller, which `session.history.undo`
 //! takes back (PLAT-8).
 
-use crate::calls::invalid;
 use crate::edits::{Args, Made};
 use crate::state::Session;
 use sw_api_types::{EntryRef, LimitError, LookupError, TAPE_NAME_MAX, TapeId, TrackRef};
 use sw_session::{Extracted, ItemError, TapeError};
 use sw_session_api::SessionError;
+use sw_session_host::calls::invalid;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

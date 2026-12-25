@@ -20,12 +20,20 @@ pub enum EndAnswer {
 #[derive(Debug, Clone)]
 pub struct EndQuestion {
     working: Vec<Working>,
+    /// The scripts that run and stop with them, by name.
+    scripts: Vec<String>,
 }
 
 impl EndQuestion {
     /// Asks about `working`; `None` when nothing works, so there is nothing to ask.
     pub fn new(working: Vec<Working>) -> Option<Self> {
-        (!working.is_empty()).then_some(Self { working })
+        (!working.is_empty()).then_some(Self { working, scripts: Vec::new() })
+    }
+
+    /// Names `scripts` too, which run and stop with what closes.
+    #[must_use]
+    pub fn and_scripts(self, scripts: Vec<String>) -> Self {
+        Self { scripts, ..self }
     }
 
     /// Asks over the window of `ctx` before `what` closes, such as "the project"; the answer once given. Esc and a click
@@ -47,6 +55,9 @@ impl EndQuestion {
         for Working { seat, phase } in &self.working {
             let does = if *phase == Phase::Waiting { "waiting for you" } else { "working" };
             ui.label(format!("{}, {does}", seat.name));
+        }
+        if !self.scripts.is_empty() {
+            ui.label(format!("Closing stops the running scripts too: {}.", self.scripts.join(", ")));
         }
         ui.horizontal(|ui| {
             let end = ui.danger_button("End them and close", "Asks each program to end, and ends it after 3 s");

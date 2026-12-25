@@ -8,8 +8,6 @@
 //! A file at least as large as the setting `session.new_tape_offer_bytes` that joins the gathering tape is offered a
 //! tape of its own. A session without a disk refuses a file whose samples do not fit its RAM limit, before reading.
 
-use crate::calls::cut;
-use crate::lock::locked;
 use crate::marks;
 use crate::memory::Room;
 use crate::process::Process;
@@ -20,6 +18,8 @@ use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::Joins;
 use sw_session_api::{OpenedFile, SessionError, Spill};
+use sw_session_host::calls::cut;
+use sw_session_host::lock::locked;
 use sw_settings::Bytes;
 use sw_sound::{MadeSource, SoundError, SoundFile, Stored};
 use wire_weaver::CallContext;
@@ -184,10 +184,13 @@ pub(crate) fn on_session(utc: Nanos<i64>, wall_zero: Tick) -> Option<SessionTime
 
 /// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read.
 pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
-    let me = process.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let me = process
+        .actors
+        .me(sw_session_host::calls::connection(cx))
+        .map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
     let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
-    let reach = process.actors.reach_of(crate::calls::connection(cx));
+    let reach = process.actors.reach_of(sw_session_host::calls::connection(cx));
     if me.kind != sw_api_types::ActorKind::Person && !reach.read_anywhere {
         std::fs::create_dir_all(&folder).map_err(|e| {
             marks::sound_failed(NOT_OPENED, &e);
