@@ -22,5 +22,6 @@ none, and later as a module.
 - Done: a version, a kind or a number of axes that no known file has is an error that says what the file has there. So
   are maps, series of spectra and curves of more than 16383 points.
 - Done: each length is checked against the bytes left before memory is taken. The fuzz target is `labspec`.
-- Left: the spectrum as a table with conditions in the types of `eventfull_dataset`; the import job and window; the code
+- Done: the spectrum as a table of `eventfull_dataset`, each filled-in field a condition: `Laser = 532 nm`.
+- Left: the import job and window; the code
   page of texts, which the file does not name, as a choice there.

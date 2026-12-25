@@ -12,6 +12,10 @@ publish = false
 [dependencies]
 # the characters of the two Windows code pages a text may be in
 encoding_rs = { workspace = true }
+# what the numbers of a column are stored as (Element)
+eventfull_core = { workspace = true }
+# the spectrum as a table with conditions
+eventfull_dataset = { workspace = true }
 # bytes, accumulations and dates counted in types
 exact_units = { workspace = true, features = ["std", "counting", "information", "time"] }
 

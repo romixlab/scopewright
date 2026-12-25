@@ -1,5 +1,6 @@
 //! Any bytes as a file, for the fuzz target `labspec`, the replay of its corpus and the other tests.
 
+use eventfull_dataset::TableSource;
 use sw_import_labspec::{CodePage, Spectrum, read};
 
 /// Reads a file in both code pages.
@@ -30,5 +31,9 @@ pub fn check(file: &[u8]) -> Option<Spectrum> {
         assert!(table.columns.iter().all(|c| c.cells.len() <= table.rows.len()), "a cell without a row");
     }
     assert!(western.fields().len() < file.len(), "more fields than the file has bytes");
+    // names may be ones no table has: refused, never a panic
+    if let Ok(table) = western.table() {
+        assert_eq!(table.row_count().get(), western.y.values.len() as u64, "a row that is no point");
+    }
     Some(western)
 }

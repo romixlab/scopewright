@@ -12,6 +12,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
 sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "../crates/decoders/sw_decode_bq769x2" }

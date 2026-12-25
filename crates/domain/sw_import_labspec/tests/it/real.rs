@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use eventfull_dataset::TableSource;
 use sw_import_labspec::{CodePage, read};
 
 /// Names the folder with the files.
@@ -46,6 +47,8 @@ fn real_files_equal_their_export() {
         assert!(spectrum.settings.laser.is_some(), "file {at}: no laser");
         assert!(spectrum.settings.exposure.is_some(), "file {at}: no exposure");
         assert!(spectrum.history.iter().all(|step| step.at.is_some()), "file {at}: a step without a time");
+        let table = spectrum.table().unwrap_or_else(|e| panic!("file {at}: {e}"));
+        assert_eq!(table.row_count().get(), y.len() as u64, "file {at}: rows");
         println!(
             "file {at}: {} points equal, {} fields, {} steps, {} unknown blocks, {} bytes that depend on the code page",
             y.len(),

@@ -8,6 +8,7 @@ mod real;
 mod refused;
 mod writer;
 
+use eventfull_dataset::{ColumnFacts, DatasetError, Role, TableSource};
 use sw_import_labspec::{Cells, CodePage, Curve, Parameter, Quantity, Spectrum, read};
 use writer::{Column, File, param, table};
 
@@ -76,7 +77,7 @@ fn every_field_is_kept_also_an_unknown_one() {
     assert_eq!(fields.len(), 20);
     let last = fields.last().expect("a field");
     assert_eq!((last.table.as_str(), last.name.as_str()), ("Acq", "Humidity"));
-    assert_eq!((last.text.as_str(), last.unit.as_str(), last.number), ("40", "%", None));
+    assert_eq!((last.text.as_str(), last.unit.as_str(), last.number), ("40", "%", Some(40.0)));
     let filter = fields.iter().find(|f| f.name == "Filter").expect("a filter");
     assert_eq!((filter.text.as_str(), filter.unit.as_str()), ("D 1", "OD"));
 }
@@ -84,12 +85,45 @@ fn every_field_is_kept_also_an_unknown_one() {
 #[test]
 fn a_number_that_is_none_stays_a_text() {
     for text in [&b"2,5"[..], b"", b"NaN", b"1e999"] {
-        let acq = table(b"Acq", &[b"Exposition"], &[(b"Value", Column::Texts(0, vec![text]))]);
+        let acq = table(
+            b"Acq",
+            &[b"Exposition"],
+            &[(b"Value", Column::Texts(0, vec![text])), (b"Unit", Column::Texts(0, vec![b"sec"]))],
+        );
         let read = spectrum(&File::new(vec![acq]));
         assert_eq!(read.settings.exposure, None);
         let fields = read.fields();
         assert_eq!((fields[0].text.as_bytes(), fields[0].number), (text, None));
     }
+}
+
+#[test]
+fn a_spectrum_is_a_table_with_conditions() {
+    let mut file = File::full();
+    file.values[2] = f32::NAN;
+    let spectrum = spectrum(&file);
+    let table = spectrum.table().expect("a table");
+    let columns: Vec<_> = table.columns().iter().map(|c| (c.title(), c.role.clone())).collect();
+    assert_eq!(columns, [("Spectr (1/cm)".into(), Role::Independent), ("Intens (Cnt)".into(), Role::Measured)]);
+    let intensity = table.columns().find("Intens").expect("a column");
+    let mut facts = ColumnFacts::default();
+    facts.add(table.cells(intensity).expect("cells"));
+    assert_eq!((facts.rows.get(), facts.missing.get(), facts.least, facts.most), (5, 1, Some(-0.5), Some(3.0)));
+
+    let conditions = table.conditions();
+    let says = |name: &str| conditions.get(name).map(ToString::to_string);
+    assert_eq!(says("Laser").as_deref(), Some("532 nm"));
+    assert_eq!(says("Humidity").as_deref(), Some("40 %"));
+    assert_eq!(says("Filter").as_deref(), Some("D 1"));
+    assert_eq!(says("Accumulation").as_deref(), Some("4"));
+    assert_eq!(says("Operator"), None, "nothing was filled in");
+}
+
+#[test]
+fn a_name_no_column_can_have_is_refused_by_the_table_alone() {
+    let mut file = File::new(Vec::new());
+    file.axes = vec![b"Intens", b"Intens"];
+    assert_eq!(spectrum(&file).table(), Err(DatasetError::Twice("Intens".into())));
 }
 
 #[test]

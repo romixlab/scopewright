@@ -7,6 +7,7 @@ Spectra from the `.ngs` files of LabSpec, the software of Raman spectrometers. I
 - `x` and `y`: the curve, each axis with its name and unit.
 - `settings`: laser, exposure, accumulations, grating, objective, filter, place of the stage, detector and more, each with the unit the file names. `fields` has every field of the file, also those without a meaning here.
 - `history`: the measurement and each change after it, with its time in UTC and its settings.
+- `table`: the curve as a table of `eventfull_dataset`, with every filled-in field as a condition: `Laser = 532 nm`.
 - `tables`, `blocks` and `unknown`: the tables whole, blocks of unknown classes, and numbers whose meaning is not known.
 
 Layer `domain`. No description of the format is public; the crate docs say what is known of it. A version, a kind or a number of axes that no known file has is an error that says what the file has there. Maps, series of spectra and curves of more than 16383 points are among them.

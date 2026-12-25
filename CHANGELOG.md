@@ -23,7 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
 - The card before a run and `script check` show the declared safe values (SCR-9).
 - `layouts.open_widget` takes an entry of a project's data as a widget's source (DATA-1).
-- `sw_import_labspec` reads spectra from LabSpec's `.ngs` files with settings and history; no window uses it yet (DATA-13).
+- `sw_import_labspec` reads spectra from LabSpec's `.ngs` files as tables with conditions; no window uses it yet (DATA-13).
 
 ### Changed
 

@@ -9,8 +9,8 @@
 //!
 //! # As a table
 //!
-//! [Spectrum::x] and [Spectrum::y] are the columns of a table, the first set and the second measured. Each [Field] of
-//! [Spectrum::fields] is a condition: a number with its unit where [Field::number] has one, else a text.
+//! [Spectrum::table] gives the curve as a table of two columns, the x axis set and the y axis measured, and
+//! [Spectrum::conditions] each [Field] that is filled in as a condition: `Laser = 532 nm`.
 //!
 //! # The format
 //!
@@ -26,6 +26,7 @@
 
 mod code_page;
 mod cursor;
+mod dataset;
 mod error;
 mod history;
 mod settings;

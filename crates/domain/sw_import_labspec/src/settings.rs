@@ -12,7 +12,7 @@ exact_units::unit! {
 /// A number of exposures added up into one spectrum.
 pub type Accumulations = Count<Accumulation, u32>;
 
-/// The fields of `Acq` whose text is a number.
+/// The fields of `Acq` whose text is a number, also where the file names no unit for it.
 const NUMBERS: [&str; 9] = [
     "Exposition",
     "Accumulation",
@@ -45,7 +45,8 @@ pub struct Field {
     pub text: String,
     /// The symbol of its unit; empty for none.
     pub unit: String,
-    /// The number the text is, for a field known to hold one; None where its text is no finite number.
+    /// The number the text is, for a field that has a unit or is known to hold one; None where its text is no finite
+    /// number.
     pub number: Option<f64>,
 }
 
@@ -103,7 +104,8 @@ pub(crate) fn fields(tables: &[Table]) -> Vec<Field> {
         let units = table.texts("Unit").unwrap_or_default();
         for (row, name) in table.rows.iter().enumerate() {
             let text = values.get(row).cloned().unwrap_or_default();
-            let numeric = table.kind == "Acq" && NUMBERS.contains(&name.as_str());
+            let unit = units.get(row).cloned().unwrap_or_default();
+            let numeric = !unit.is_empty() || (table.kind == "Acq" && NUMBERS.contains(&name.as_str()));
             fields.push(Field {
                 table: table.kind.clone(),
                 name: name.clone(),
@@ -113,7 +115,7 @@ pub(crate) fn fields(tables: &[Table]) -> Vec<Field> {
                     None
                 },
                 text,
-                unit: units.get(row).cloned().unwrap_or_default(),
+                unit,
             });
         }
     }

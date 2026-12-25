@@ -7579,6 +7579,8 @@ name = "sw_import_labspec"
 version = "0.37.0-beta.2"
 dependencies = [
  "encoding_rs",
+ "eventfull_core",
+ "eventfull_dataset",
  "exact_units",
 ]
 
