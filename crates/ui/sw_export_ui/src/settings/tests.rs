@@ -263,6 +263,16 @@ fn a_shared_group_the_format_does_not_use_is_off_and_one_of_another_module_is_no
 }
 
 #[test]
+fn a_setting_that_is_off_says_why_when_pointed_at() {
+    let mut start = window(json!({}));
+    start.groups = vec![form("shared.lines", true)];
+    let mut h = shown_in(start);
+    h.get_by_role_and_label(Role::TextInput, "Separator").hover();
+    h.run_steps(4);
+    h.get_by_label_contains("Off: Trial lines does not use these settings");
+}
+
+#[test]
 fn a_dropped_setting_is_named_at_its_field_or_its_group() {
     let mut start = window(json!({}));
     let dropped = vec![

@@ -96,6 +96,11 @@ pub(crate) fn rows(ui: &mut Ui, (own, drafts): (&mut Groups, &mut Drafts), given
     (form.project != given.below.project).then_some(form.project)
 }
 
+/// Why the settings of a group `format` does not use are off.
+fn not_used(format: &ExportFormatOwned) -> String {
+    format!("{} does not use these settings", format.says_label.as_str())
+}
+
 /// The width of the widest name of the settings listed, in points.
 fn names_width(ui: &mut Ui, given: Given<'_>) -> f32 {
     let (font, color) = (ui.tokens().type_scale.caption.font_id(), ui.tokens().colors.text_muted);
@@ -122,7 +127,7 @@ impl Form<'_> {
             .text(format!("The settings {}", group.id))
             .show(ui.strong(group.label.as_str()));
         if !uses(self.given.format, &group.id) {
-            hint(ui, format!("{} does not use these settings", self.given.format.says_label.as_str()));
+            hint(ui, not_used(self.given.format));
         }
         match &group.fields {
             Ok(fields) => {
@@ -170,10 +175,11 @@ impl Form<'_> {
                 let name = named(ui, row, about.as_str());
                 ui.add_space((self.names - name.rect.width()).max(0.0));
             }
+            let value = ui.add_enabled_ui(used, |ui| self.value(ui, (group, fields), row));
             if !used {
-                ui.disable();
+                Tip::new(row.name.as_str()).off_because(Some(not_used(self.given.format))).show(value.response);
             }
-            self.value(ui, (group, fields), row)
+            value.inner
         });
         if let Err(why) = drawn.inner {
             notice(ui, Tone::Crit, why);
