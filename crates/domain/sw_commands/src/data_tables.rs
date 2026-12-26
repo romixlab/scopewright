@@ -3,6 +3,7 @@
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
 use crate::actors::caller;
+use crate::data_shown::{self, CREATING};
 use crate::process::Process;
 use crate::state::Session;
 use crate::{data_files, data_places};
@@ -142,7 +143,12 @@ pub(crate) async fn create(process: &Process, cx: &CallContext, new: NewDatasetO
     let actor = writes_as(&session, me.id, me.kind);
     let maker = Maker { by: actor, record: sw_capture::run_record() };
     let path = new.path.clone();
-    on_disk(&session, move |tables| tables.create(by, maker, &new)).await?;
+    let seen = if new.replace {
+        data_shown::held(process, cx, &session, (CREATING, path.0.as_str())).await?
+    } else {
+        None
+    };
+    on_disk(&session, move |tables| tables.create(by, maker, &new, seen)).await?;
     changed(&session, path.0.as_str());
     // the caller may have gone before the table was there
     end_left(process, &session);
@@ -178,13 +184,7 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
     Ok(())
 }
 
-/// Refuses another place than the project, for a command that works in the project alone.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn check_place(at: &DataRefOwned) -> Reply<()> {
-    in_project(at).map_err(CallError::Api)
-}
-
-/// The same with the reason alone, for a command that has its own errors.
+/// Refuses another place than the project, for a command that works in the project alone and has its own errors.
 pub(crate) fn in_project(at: &DataRefOwned) -> Result<(), DataError> {
     if at.place == DataPlaceOwned::Project {
         Ok(())

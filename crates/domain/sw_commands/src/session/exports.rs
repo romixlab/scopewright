@@ -283,6 +283,7 @@ fn origin(session: &Session, what: &ExportWhatOwned, app: String) -> Result<Orig
 fn not_kept(error: CallError<DataError>) -> CallError<SessionError> {
     match error {
         CallError::Api(DataError::Setting { .. }) => refused(ExportRefused::Settings),
+        CallError::Api(error @ DataError::Path { .. }) => sw_session_host::calls::wrong_state(&error.to_string()),
         CallError::Api(error) => Error::internal(error.to_string()).into(),
         other => other.map_api(|_refused| SessionError::Export { why: ExportRefused::Settings }),
     }

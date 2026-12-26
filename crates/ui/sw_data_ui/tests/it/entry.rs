@@ -315,7 +315,7 @@ fn a_note_is_shown_and_its_links_are_told() {
     let keep = |text: &str, replace| {
         let mut file = FileWriter::begin(&project.store, "files/run.md", replace).expect("begun");
         file.write(text.as_bytes()).expect("written");
-        file.finish(by()).expect("kept");
+        file.finish(by(), None).expect("kept");
     };
     keep("# First run\n\nSee [the sheet](https://example.com/sheet).", false);
     let mut h = project.tile("files/run.md");

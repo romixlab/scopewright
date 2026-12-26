@@ -157,7 +157,7 @@ fn table(
         return Err(Not::Stopped);
     }
     if !limits.is_empty() {
-        edit::set(to.store, by, to.path, &limited(limits))?;
+        edit::set(to.store, by, (to.path, None), &limited(limits))?;
     }
     Ok(())
 }
@@ -253,6 +253,6 @@ pub(crate) fn file(
     if writer.written() != size {
         return Err(path(PathError::Changed).into());
     }
-    writer.finish(to.maker.by)?;
+    writer.finish(to.maker.by, None)?;
     Ok(())
 }

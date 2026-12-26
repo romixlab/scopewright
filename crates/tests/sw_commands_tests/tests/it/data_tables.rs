@@ -226,6 +226,8 @@ async fn a_project_in_a_file_is_saved_as_another_while_a_table_is_filled() {
     project.save_as(&person, file("one.wwt")).await.expect("saved");
     project.close(&person).await.expect("nothing to save");
     session.open(&person, file("one.wwt")).await.expect("opened");
+    // whatever the disk of this PC has left
+    bench.commands.answer_disk_left(Count::new(u64::MAX));
     data.create(&person, gain(false)).await.expect("made");
     data.append(&person, path(), None, cells(&[1.0, 2.0])).await.expect("added");
     project.save_as(&person, file("two.wwt")).await.expect("saved under another name");

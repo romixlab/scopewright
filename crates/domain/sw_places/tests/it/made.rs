@@ -89,7 +89,7 @@ pub(crate) fn put_table(store: &Arc<Store>, at: &str, gains: &[f64]) {
 pub(crate) fn put_file(store: &Arc<Store>, at: &str, bytes: &[u8]) {
     let mut file = FileWriter::begin(store, at, true).expect("a free path");
     file.write(bytes).expect("written");
-    file.finish(maker().by).expect("listed");
+    file.finish(maker().by, None).expect("listed");
 }
 
 /// Whether the entry of `store` at `at` has these gains, its condition and its note.

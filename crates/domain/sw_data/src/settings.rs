@@ -4,9 +4,12 @@
 //! them, also those that a hand-made project holds.
 
 use crate::edit;
+use crate::seen::{Lying, Mark};
 use crate::tables::store_error;
-use eventfull_core::{Actor, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, TypedItemOwned};
-use eventfull_store::Store;
+use eventfull_core::{
+    Actor, CallOwned, EditPathsOwned, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, TypedItemOwned,
+};
+use eventfull_store::{CallMadeError, Store};
 use sw_api_types::DataRoot;
 use sw_data_api::{DataError, SettingError};
 use sw_items::project_setting::{PROJECT_SETTING_PATH, ProjectSettingOwned, read};
@@ -60,9 +63,18 @@ pub fn is_set(store: &Store, key: &str) -> bool {
 ///
 /// # Errors
 ///
-/// [SettingError::WrongValue] for one longer than a project keeps; else what the store says.
-pub fn put(store: &Store, by: Actor, key: &str, value: &str) -> Result<EntryRef, DataError> {
-    store.edit_paths_as(by, vec![putting(key, value)?]).map_err(|error| store_error(&error))
+/// [SettingError::WrongValue] for one longer than a project keeps, [PathError::Changed](sw_data_api::PathError::Changed) where
+/// something else is set than was `seen`; else what the store says.
+pub fn put(store: &Store, by: Actor, (key, seen): (&str, Option<Mark>), value: &str) -> Result<EntryRef, DataError> {
+    let edit = putting(key, value)?;
+    let made = store.call_made_as(by, |model, _| {
+        Lying::check(model, &[&path_of(key)], seen)?;
+        Ok(CallOwned::EditPaths(EditPathsOwned { edits: vec![edit] }))
+    });
+    made.map_err(|error| match error {
+        CallMadeError::Maker(error) => error,
+        CallMadeError::Store(error) => store_error(&error),
+    })
 }
 
 /// The edit that sets `key` to `value`, checked by the caller, for an entry that does more than this.
@@ -87,12 +99,14 @@ pub fn putting(key: &str, value: &str) -> Result<PathEditOwned, DataError> {
 ///
 /// # Errors
 ///
-/// [PathError::NothingThere](sw_data_api::PathError::NothingThere) for a key the project does not set.
-pub fn remove(store: &Store, by: Actor, key: &str) -> Result<Option<EntryRef>, DataError> {
-    edit::remove(store, by, [path_of(key).as_str()], None)
+/// [PathError::NothingThere](sw_data_api::PathError::NothingThere) for a key the project does not set, and as [put] where
+/// something else is set than was `seen`.
+pub fn remove(store: &Store, by: Actor, (key, seen): (&str, Option<Mark>)) -> Result<Option<EntryRef>, DataError> {
+    edit::remove(store, by, [path_of(key).as_str()], seen)
 }
 
 /// The path of `key`.
-fn path_of(key: &str) -> String {
+#[must_use]
+pub fn path_of(key: &str) -> String {
     format!("{}{key}", DataRoot::Settings.prefix())
 }

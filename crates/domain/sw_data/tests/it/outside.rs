@@ -16,7 +16,7 @@ fn store(root: &Path, files: &[(&str, &[u8])]) -> Arc<Store> {
     for (path, bytes) in files {
         let mut file = FileWriter::begin(&store, path, false).expect("a free path");
         file.write(bytes).expect("written");
-        file.finish(Actor { id: StoreActor(1), session: 0 }).expect("listed");
+        file.finish(Actor { id: StoreActor(1), session: 0 }, None).expect("listed");
     }
     store
 }

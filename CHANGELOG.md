@@ -182,10 +182,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Recorded ADC channels show their values with their unit, not as bytes, in older projects too (ADC-1).
 - On Windows scripts, imports, script decoders and module programs run without files, network or other programs (SCR-1).
 - Scopewright says what Windows still leaves open to a script or a module program (SCR-1).
+- `data.put_file` takes the `whole` size of a file with its first part, and holds the file to it (DATA-9).
+- A yes to replace, change or take out an entry holds for what lies there as it was asked (DATA-9).
+- Names stand in quotes in what a call on data asks (DATA-9).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).
 - `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
+- `session.exports.set_project_settings` asks an agent as `data.set_setting` does (DATA-9).
+- A grid takes the place of an entry only as that was shown, also when its cells take long to write (DATA-9).
 - `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
 - Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
 - `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it does not (DATA-1).

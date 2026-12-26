@@ -466,6 +466,7 @@ fn new_note(name: &str, typed: &str) -> Result<NewPartOwned, String> {
         content: PartContentOwned::Text(content),
         is_last: true,
         replace: false,
+        whole: None,
     })
 }
 

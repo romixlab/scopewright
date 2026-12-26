@@ -7,20 +7,18 @@
 use crate::actors::caller;
 use crate::data_asks::REMOVING;
 use crate::data_places;
-use crate::data_shown::{self, PUTTING};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::data_tables::check_place;
+use crate::data_shown::{self, SETTING};
 use crate::data_tables::{Reply, TABLE_TASK, changed, connected, free, writes_as};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_capture::eventfull_store::Store;
-use sw_data::files::{Giver, Room};
-use sw_data::seen::{Mark, Removing};
+use sw_data::files::Room;
+use sw_data::seen::{Lying, Mark};
 use sw_data_api::{DataError, EntryChangeOwned, FilePartOwned, NewPartOwned, PartWanted, PathError};
 use sw_session_api::ChangeKind;
-use sw_session_host::calls::{connection, wrong_state};
+use sw_session_host::calls::wrong_state;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -52,14 +50,11 @@ pub(crate) async fn put(process: &Process, cx: &CallContext, part: NewPartOwned)
     let by = writes_as(&session, me.id, me.kind);
     let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
     let (of, path) = (Arc::clone(&session), part.path.clone());
-    let giver = Giver {
-        connection: u64::from(connection(cx).0),
-        is_person: me.kind == ActorKind::Person,
-    };
-    let is_let = data_shown::may_fill(process, cx, PUTTING, path.0.as_str());
+    let giver = data_shown::giver(cx, &me);
+    let leave = data_shown::put_leave(process, cx, &session, &part).await?;
     let work = move || {
-        let room = Room { free: free(&of), keep, is_let };
-        of.moving.puts(&store(&of)).take(giver, by, &part, room)
+        let room = Room { free: free(&of), keep };
+        of.moving.puts(&store(&of)).take(giver, by, &part, room, leave)
     };
     let taken = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if taken.entry.is_some() {
@@ -100,8 +95,9 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned
     let session = process.session(cx)?;
     let me = caller(&process.actors, cx)?;
     let by = writes_as(&session, me.id, me.kind);
+    let seen = data_shown::held(process, cx, &session, (SETTING, path.0.as_str())).await?;
     let store = store(&session);
-    let work = move || sw_data::edit::set(&store, by, path.0.as_str(), &change);
+    let work = move || sw_data::edit::set(&store, by, (path.0.as_str(), seen), &change);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
         edited(process, &session, made).await;
@@ -132,7 +128,7 @@ pub(crate) async fn remove(process: &Process, cx: &CallContext, paths: Vec<DataP
 /// to.
 async fn as_shown(process: &Process, cx: &CallContext, session: &Session, paths: Vec<DataPathOwned>) -> Reply<Mark> {
     let store = store(session);
-    let look = move || Removing::of(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
+    let look = move || Lying::at(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
     let seen = blocking(&*session.tasks, TABLE_TASK, look).await?.mark;
     if data_shown::leave_of(process, cx, REMOVING, (Some(&seen), &[])).is_none() {
         return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
@@ -157,16 +153,17 @@ pub(crate) use out::{Drives, Opener, Unfinished, open_outside, start, take_out};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod out {
-    use super::{Reply, caller, check_place, store};
+    use super::{Reply, caller, store};
     use crate::data_asks::{self, TAKING_OUT};
     use crate::data_shown;
     use crate::gate::Binding;
     use crate::process::Process;
     use crate::state::Session;
     use core::ops::ControlFlow;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use sw_api_types::{ActorKind, LimitError, OutcomeOwned, REASON_MAX};
+    use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned, LimitError, OutcomeOwned, REASON_MAX};
+    use sw_capture::eventfull_store::Store;
     use sw_data::disk::{NotOut, Taking};
     use sw_data::seen::Mark;
     use sw_data_api::{DataError, DiskError, PathError, TakeOutOwned};
@@ -192,10 +189,20 @@ mod out {
         DataError::Disk { why }
     }
 
+    /// Refuses another place than the project, for a command that works in the project alone.
+    fn check_place(at: &DataRefOwned) -> Reply<()> {
+        if at.place == DataPlaceOwned::Project {
+            Ok(())
+        } else {
+            Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
+        }
+    }
+
     pub(crate) async fn take_out(process: &Process, cx: &CallContext, what: TakeOutOwned) -> Reply<JobId> {
         let me = caller(&process.actors, cx)?;
         let session = process.session(cx)?;
-        let out = data_asks::targets(process, cx, &what).map_err(CallError::Api)?;
+        let entries: Vec<&str> = what.entries.iter().map(|entry| entry.path.0.as_str()).collect();
+        let out = data_asks::targets(process, cx, (what.to.0.as_str(), &entries)).map_err(CallError::Api)?;
         what.entries.iter().try_for_each(check_place)?;
         let instructions = out.instructions.clone();
         let (taking, mark) = checked(process, &session, me.kind, (out, &what)).await?;
@@ -238,13 +245,24 @@ mod out {
         let look = move || {
             let paths: Vec<&str> = what.entries.iter().map(|entry| entry.path.0.as_str()).collect();
             let places = out.places(&paths)?;
-            let taking = Taking::new(&from, &paths, places, what.replace)?;
+            let taking = taking(&from, (&paths, places), what.replace)?;
             let free = taking.folder().and_then(|folder| drives(folder).ok());
             sw_data::disk::room(free.map(Bytes::new), keep, taking.size())?;
-            let mark = taking.mark(&paths, what.to.0.as_str());
+            let mark = taking.mark(&paths);
             Ok(if is_person { (taking, None) } else { (taking.fixed(), Some(mark)) })
         };
         blocking(&*session.tasks, super::TABLE_TASK, look).await?.map_err(CallError::Api)
+    }
+
+    /// The files at `entries` of `from`, for their `places` with what lies there now. Never over a project: one that comes there
+    /// later stays too, as nothing is written over that was not there now.
+    pub(crate) fn taking(from: &Arc<Store>, (entries, places): (&[&str], Vec<PathBuf>), replace: bool) -> Result<Taking, DataError> {
+        let taking = Taking::new(from, entries, places, replace)?;
+        let is_project = |file: &Path| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(crate::project::EXTENSION));
+        if taking.goes_over(is_project) {
+            return Err(disk(DiskError::Refused));
+        }
+        Ok(taking)
     }
 
     /// What let the caller of `cx` write `what` with this mark, `None` for a person's, and these files of instructions. Refused
@@ -363,21 +381,16 @@ mod out {
 
     impl Goes {
         /// The place of each of `entries`.
-        fn places(self, entries: &[&str]) -> Result<Vec<PathBuf>, DataError> {
+        pub(crate) fn places(self, entries: &[&str]) -> Result<Vec<PathBuf>, DataError> {
             let is_folder = entries.len() > 1 || self.to.is_dir();
             if is_folder && self.to.is_file() {
                 return Err(disk(DiskError::Exists));
             }
             let named = sw_data::disk::places(entries, &self.to, is_folder)?;
-            let places = if is_folder { self.within } else { named };
-            let is_project = |file: &PathBuf| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(crate::project::EXTENSION));
-            if places.iter().any(|file| is_project(file) && file.exists()) {
-                return Err(disk(DiskError::Refused));
-            }
-            Ok(places)
+            Ok(if is_folder { self.within } else { named })
         }
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::Goes;
+pub(crate) use out::{Goes, taking};

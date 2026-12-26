@@ -4,6 +4,7 @@ use super::grid::HeldGrid;
 use super::new::{append_error, axes, cells, columns, conditions, quantity};
 use super::{Maker, check_new, data_error, open, refused};
 use crate::files::locked;
+use crate::seen::{Lying, Mark};
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Columns, NewTable, OpenDataset, TableWriter};
 use eventfull_store::Store;
@@ -114,14 +115,16 @@ enum Planned {
 }
 
 impl Planned {
-    fn make(self, store: &Arc<Store>) -> Result<Filling, DataError> {
+    /// Makes it, a table where still that lies which was `seen`; a grid looks as it is written.
+    fn make(self, store: &Arc<Store>, seen: Option<Mark>) -> Result<Filling, DataError> {
         match self {
             Self::Table(new) => {
+                Lying::check_now(store, &new.path, seen)?;
                 let columns = new.columns.clone();
                 let table = TableWriter::create(store, new).map_err(|error| append_error(&error, &columns, 0))?;
                 Ok(Filling::Table(Box::new(table), columns))
             }
-            Self::Grid(grid) => Ok(Filling::Grid(grid)),
+            Self::Grid(grid) => Ok(Filling::Grid(grid.held_to(seen))),
         }
     }
 }
@@ -157,14 +160,15 @@ impl Tables {
     /// [PathError::Taken] for a path in use without `replace`, [TableError::OtherWriter] for one that is being filled; a
     /// column, an axis or a condition that is refused; [LimitError::TooMany] for more than [TABLES_MAX] at once or
     /// [TABLES_OF_ONE_MAX] of one connection, [PathError::Dropping] in a session that drops its oldest, and for a
-    /// grid of more than 2^22 cells.
-    pub fn create(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned) -> Result<(), DataError> {
+    /// grid of more than 2^22 cells; [PathError::Changed] where something else lies there than was `seen`, which a grid tells as
+    /// it is finished.
+    pub fn create(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned, seen: Option<Mark>) -> Result<(), DataError> {
         let path = new.path.0.as_str();
         check_new(&self.store, path, new.replace)?;
         // what is asked for is checked before anything there ends early
         let planned = self.plan(maker, new)?;
         let slot = self.take_place(writer, path, new.replace)?;
-        let made = planned.make(&self.store);
+        let made = planned.make(&self.store, seen);
         let mut now = filling(&slot);
         match made {
             // unless the writer went meanwhile

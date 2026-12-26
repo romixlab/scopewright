@@ -50,7 +50,7 @@ fn what_is_kept_comes_back_whole_into_another_project() {
         conditions: None,
         limits: Some(MaxLen::new(limits).expect("one")),
     };
-    edit::set(&bench.store, maker().by, GAIN, &change).expect("limited");
+    edit::set(&bench.store, maker().by, (GAIN, None), &change).expect("limited");
     bench.keep(&[GAIN, NOTES, "scripts/blink"], false).expect("kept");
 
     let other = Bench {

@@ -14,7 +14,7 @@ mod read;
 pub use elsewhere::Elsewhere;
 pub use media::media_type;
 pub use moving::{Moving, adds};
-pub use put::{FileWriter, Giver, PUTS_MAX, PUTS_OF_ONE_MAX, Puts, Room, Taken};
+pub use put::{FileWriter, Giver, Leave, PUTS_MAX, PUTS_OF_ONE_MAX, PartSize, Puts, Room, Taken, Weighed};
 #[cfg(not(target_arch = "wasm32"))]
 pub use read::media_type_from;
 #[cfg(not(target_arch = "wasm32"))]

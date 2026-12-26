@@ -132,7 +132,7 @@ async fn a_hostile_project_changes_nothing_that_is_the_persons() {
             (FOLD, "3"),
             ("timeline.folded_height", "nonsense ="),
         ] {
-            settings::put(&store, SOMEBODY, key, value).expect("put past the command");
+            settings::put(&store, SOMEBODY, (key, None), value).expect("put past the command");
         }
         theirs.served.session().project().save_as(&Bench::person(), at(&file)).await.expect("saved");
     }
