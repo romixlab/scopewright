@@ -33,12 +33,12 @@ fn joins(bench: &Bench) {
         .expect("it joins");
 }
 
-/// Claude looks for a newer release, which sends a question out of this PC and asks the person first.
-fn looks_out(bench: &Bench) -> tokio::task::JoinHandle<()> {
+/// Claude downloads the newest release, which reaches out of this PC and asks the person first.
+fn downloads(bench: &Bench) -> tokio::task::JoinHandle<()> {
     let served = bench.served.clone();
     tokio::spawn(async move {
         // this bench has no updater: whether the call was let through is all that counts
-        served.updates().check(&claude()).await.err();
+        served.updates().download(&claude()).await.err();
     })
 }
 
@@ -52,7 +52,7 @@ async fn questions(bench: &Bench) -> usize {
 async fn one_yes_for_always_lets_the_next_run_of_the_app_go_on_unasked() {
     let bench = Bench::on_files();
     joins(&bench);
-    let first = looks_out(&bench);
+    let first = downloads(&bench);
     let asked = bench.pending().await.remove(0);
     assert!(matches!(asked.keeps, KeepsOwned::For { .. }), "{:?}", asked.keeps);
     let actors = bench.served.actors();
@@ -67,7 +67,7 @@ async fn one_yes_for_always_lets_the_next_run_of_the_app_go_on_unasked() {
     drop((commands, served));
     let bench = Bench::on_files_again(root, [8; 16], WALL_ZERO, Limits::default());
     joins(&bench);
-    looks_out(&bench).await.expect("it ends");
+    downloads(&bench).await.expect("it ends");
     assert_eq!(questions(&bench).await, 0, "no question");
     let actors = bench.served.actors();
     let read = actors.kept_grants(&claude()).await;
@@ -77,7 +77,7 @@ async fn one_yes_for_always_lets_the_next_run_of_the_app_go_on_unasked() {
     let by_itself = actors.revoke(&claude(), grant.id).await;
     assert!(matches!(by_itself, Err(CallError::Api(ActorsError::NotAPerson))), "{by_itself:?}");
     actors.revoke(&Bench::person(), grant.id).await.expect("taken back");
-    let third = looks_out(&bench);
+    let third = downloads(&bench);
     assert_eq!(bench.pending().await.len(), 1, "it asks again");
     third.abort();
 }

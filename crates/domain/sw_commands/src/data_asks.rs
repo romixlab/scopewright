@@ -9,7 +9,7 @@ use crate::project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
-use sw_api_types::{ActorKind, DataRoot};
+use sw_api_types::{ActorKind, DataRoot, Effects};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -33,7 +33,7 @@ impl OnData {
     pub(crate) fn rights(self, by_itself: Rights) -> Rights {
         match (self, by_itself) {
             (Self::Asks(_), Rights::Policy) => Rights::Asks,
-            (Self::Settled, Rights::Policy) => Rights::Settled,
+            (Self::Settled, Rights::Policy) => Rights::Settled(Effects::PERSIST),
             _ => by_itself,
         }
     }

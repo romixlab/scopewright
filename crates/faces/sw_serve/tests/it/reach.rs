@@ -238,7 +238,7 @@ async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_projects_unasked_and_asks_to_compare_them() {
+async fn an_agent_of_another_pc_opens_and_compares_projects_unasked() {
     let bench = on_files();
     let (client, _host, _shown, _door) = far(&bench).await;
     let folder = bench.folder.path().join("app").join("projects");
@@ -252,10 +252,10 @@ async fn an_agent_of_another_pc_opens_projects_unasked_and_asks_to_compare_them(
     for call in [
         ("session.open", json!({ "path": "bench.wwt" })),
         ("session.tapes.open_file", as_a_file),
+        ("session.compare", compares),
     ] {
         crate::asks::runs(&bench, &client, call).await;
     }
-    crate::acts::is_asked(&bench, &client, ("session.compare", compares)).await;
     let tab = ask(&client, "execute", "session.tab", json!({ "session": other.0 })).await;
     assert!(tab.0, "a tab on another project: {}", tab.1);
 }

@@ -213,7 +213,7 @@ fn settled(connection: Connection, effects: Effects) -> Call<'static> {
         project: Some(BENCH),
         once: false,
         effects,
-        rights: Rights::Settled,
+        rights: Rights::Settled(Effects::PERSIST),
         instructions: &[],
     }
 }
@@ -262,6 +262,23 @@ fn a_settled_call_asks_for_every_other_effect() {
 }
 
 #[test]
+fn a_settled_call_asks_for_every_effect_that_is_not_settled() {
+    let runs = |rights, effects| {
+        let call = Call { rights, ..settled(AGENT, effects) };
+        matches!(bench().rule(&call, at(1)), Ruling::Allow { .. })
+    };
+    for effects in [Effects::PERSIST, Effects::ACTUATE, Effects::OUTBOUND] {
+        assert!(runs(Rights::Settled(effects), effects), "{effects:?}");
+        assert!(
+            !runs(Rights::Settled(effects), effects | Effects::DESTRUCTIVE),
+            "{effects:?} that also loses something"
+        );
+        assert!(!runs(Rights::Settled(Effects::NONE), effects), "{effects:?} that nothing settles");
+    }
+    assert!(!runs(Rights::Settled(Effects::PERSIST), Effects::OUTBOUND), "one effect settles no other");
+}
+
+#[test]
 fn a_settled_call_over_a_file_of_instructions_asks() {
     let files = ["/notes/CLAUDE.md".to_owned()];
     let call = Call { instructions: &files, ..settled(AGENT, Effects::PERSIST) };
@@ -283,7 +300,7 @@ fn a_script_is_asked_about_data_as_before() {
             let call = Call { rights, ..settled(SCRIPT, Effects::PERSIST) };
             matches!(actors.rule(&call, at(2)), Ruling::Allow { .. })
         };
-        assert_eq!(runs(Rights::Settled), runs(Rights::Policy), "{starter:?}");
+        assert_eq!(runs(Rights::Settled(Effects::PERSIST)), runs(Rights::Policy), "{starter:?}");
         assert!(!runs(Rights::Asks), "{starter:?}");
     }
     let actors = bench();

@@ -206,7 +206,7 @@ impl Asked {
         let bound = is_bound(on_device.then_some(declared), &path, &instructions);
         let asks = asks(process, cx, (resource, &path, args));
         let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
-            Rights::Policy if reaching::is_harmless(process, cx, &path) => Rights::Settled,
+            Rights::Policy => reaching::harmless(process, cx, (&path, args)).map_or(Rights::Policy, Rights::Settled),
             rights => rights,
         };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;

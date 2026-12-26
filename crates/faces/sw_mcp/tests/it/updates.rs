@@ -1,5 +1,5 @@
-//! `updates` over MCP: an agent reads what runs, is told why a check cannot run, and pauses a download,
-//! follows updates or restarts the app only once the person approves (PLAT-48).
+//! `updates` over MCP: an agent reads what runs, is told why a check cannot run, checks unasked, and pauses a
+//! download, follows updates or restarts the app only once the person approves (PLAT-48).
 
 use crate::{Bench, params};
 use serde_json::json;
@@ -28,8 +28,9 @@ async fn an_agent_acts_on_updates_once_the_person_approves() {
     let status = bench.ok("query", json!({ "path": "updates.status" })).await;
     assert_eq!(status["Ok"]["restart_offered"], json!(true), "{status}");
 
+    bench.ok("execute", json!({ "path": "updates.check", "args": {} })).await;
+    assert_eq!(updater.checks(), 1, "a check is not asked about");
     for (path, args) in [
-        ("updates.check", json!({})),
         ("updates.pause", json!({})),
         ("updates.follow", json!({})),
         ("updates.restart", json!({ "anyway": false })),

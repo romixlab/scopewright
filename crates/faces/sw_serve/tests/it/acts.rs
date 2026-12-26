@@ -135,7 +135,7 @@ async fn the_person_still_opens_a_project() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn what_all_projects_share_is_the_persons_to_change() {
+async fn what_all_projects_share_is_the_persons_to_change_while_another_records() {
     let bench = Bench::new();
     let (client, _host, _shown, _door) = far(&bench).await;
     let own = bench.commands.focused();
@@ -145,6 +145,8 @@ async fn what_all_projects_share_is_the_persons_to_change() {
     let (theirs, its) = (colour(other.0).await, colour(own.0).await);
     assert!(theirs.0 || theirs.1.contains("Err"), "another project keeps its colour: {theirs:?}");
     assert!(!its.0 && its.1.contains("Ok"), "its own takes one: {its:?}");
+    bench.commands.mount("pw0", bench.device.clone()).expect("pw0 is a role");
+    records(&bench, "pw0").await;
     is_asked(&bench, &client, ("layouts.load", json!({ "name": "bench" }))).await;
     let takes = json!({
         "source": { "role": "mic", "path": "samples" },

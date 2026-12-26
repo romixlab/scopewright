@@ -73,10 +73,10 @@ pub enum Rights {
     /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
     /// the policy allows it, and each time: no grant covers it.
     Asks,
-    /// A setting of the person says when it asks, and it does not ask now, or it only adds a file of the app: where a rule of the built-in policy asks before
-    /// it for persisting alone, it runs. A rule a person wrote holds, and so does a refusal and a question for any other
-    /// effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
-    Settled,
+    /// A setting of the person says when it asks, and it does not ask now, or it is a harmless one: where a rule of the
+    /// built-in policy asks before it for these effects alone, it runs. A rule a person wrote holds, and so does a refusal
+    /// and a question for any other effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
+    Settled(Effects),
     /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
     TakesAway,
 }
@@ -206,10 +206,13 @@ fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effec
     actor.kind == ActorKind::Person && (effects.is_read() || left_out())
 }
 
-/// `decided`, or leave where the built-in policy alone asks, for persisting alone, a call that a setting [Rights::Settled].
+/// `decided`, or leave where the built-in policy alone asks, for nothing but the effects that [Rights::Settled] names.
 fn settled(decided: policy::Decided, rights: Rights) -> policy::Decided {
-    let asks_to_persist = decided.decision == Decision::Ask && decided.asked == Effects::PERSIST;
-    if rights == Rights::Settled && asks_to_persist && decided.written == Effects::NONE {
+    let Rights::Settled(effects) = rights else {
+        return decided;
+    };
+    let is_covered = decided.decision == Decision::Ask && !decided.asked.is_empty() && effects.contains(decided.asked);
+    if is_covered && decided.written == Effects::NONE {
         policy::Decided::ALLOWED
     } else {
         decided
@@ -281,7 +284,7 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     match call.rights {
         Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
         Rights::Gives | Rights::TakesAway => return allow(),
-        Rights::Policy | Rights::Asks | Rights::Settled => {}
+        Rights::Policy | Rights::Asks | Rights::Settled(_) => {}
     }
     let effects = policy::counted_for(actor.kind, call.effects);
     let script = scripts::ruled(state, &actor, (call.device, call.path), effects);

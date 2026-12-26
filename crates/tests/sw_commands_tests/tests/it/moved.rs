@@ -3,6 +3,7 @@
 
 use crate::Bench;
 use crate::hub::{key, plug, role};
+use crate::record::{of_pw0, record};
 use crate::session::name;
 use sw_actors_api::{Actors as _, ActorsError};
 use sw_api::Scopewright as _;
@@ -246,21 +247,25 @@ async fn a_grant_counts_in_its_project_alone_and_again_after_a_move_and_back() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn what_all_projects_share_is_asked_about_once_per_program() {
+async fn what_all_projects_share_is_asked_about_once_per_program_while_another_records() {
     let bench = Bench::new();
     let (b1, _) = plug(&bench, "B1");
     let label = |cx: CallContext, text: &'static str| {
         let (served, key) = (bench.served.clone(), key(&b1));
         tokio::spawn(async move { served.hub().label(&cx, key, Some(crate::edits::text(text))).await })
     };
+    label(Bench::agent(), "first").await.expect("the task ends").expect("not asked: nothing records");
+    second_session(&bench).await;
+    record(&bench, of_pw0(&["console[0].received"])).await.expect("the person's project records");
     let first = label(Bench::agent(), "left");
     let asked = bench.pending().await.remove(0);
     assert!(asked.once && asked.grants.is_none(), "{asked:?}");
     assert!(!first.is_finished());
     yes(&bench, asked.id).await;
     first.await.expect("the task ends").expect("approved");
-    let b = second_session(&bench).await;
-    bench.served.session().attach(&Bench::agent(), b).await.expect("open");
+    let session = bench.served.session();
+    let c = session.new(&Bench::person(), name("bench C")).await.expect("room for one more");
+    session.attach(&Bench::agent(), c).await.expect("open");
     label(Bench::agent(), "right")
         .await
         .expect("the task ends")
