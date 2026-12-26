@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
 - An optional number in a module's settings has a slider once it is set (DATA-19).
+- `data.create`, `append` and `finish` make tables and grids in a project; `rows` and `cells` read them (DATA-4).
 - Agents list steps and readers and try a step on a table, keeping nothing (AI-41).
 - A step can be tried on a table: its settings, result, rest, bands and figures beside the table's plot (DATA-17).
 - Places, regions and bands are drawn in a plot by handles, fields or keys, with their own undo (DATA-18).
@@ -29,7 +30,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Viewers for pictures, text, Markdown and bytes; large pictures wait for a click, nothing loads from the web (DATA-3).
 - The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
-- `data`: commands for a project's files, tables and settings; only `list` and `settings` answer yet (DATA-1, DATA-9).
+- `data`: commands for a project's files, tables and settings; those not built say so (DATA-1, DATA-9).
 - Settings `data.ask_above`, `data.keep_free`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).

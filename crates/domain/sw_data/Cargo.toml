@@ -14,8 +14,13 @@ publish = false
 test-support = []
 
 [dependencies]
-# the columns and rows an import makes
+# who makes a table, and from what
+eventfull_core = { workspace = true, features = ["std"] }
+# the tables and grids of a project, and the columns and rows an import makes
 eventfull_dataset = { workspace = true }
+# the project's store, where all of it is kept
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
 # steps on tables: their contract, the app's side of it, and tables as it sends them
 eventfull_dataset_blocks = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
@@ -41,6 +46,12 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
+serde_json = { workspace = true }
+# the length of a reply as JSON
+sw_api = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
+tempfile = { workspace = true }
+ww_version = { workspace = true }
 eventfull_dataset = { workspace = true, features = ["fakes"] }
 # readers that break the contract
 eventfull_table_trial = { workspace = true }

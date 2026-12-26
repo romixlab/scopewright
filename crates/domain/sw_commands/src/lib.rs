@@ -23,6 +23,7 @@ mod counting_updater;
 mod data;
 mod data_asks;
 mod data_steps;
+mod data_tables;
 mod decoders;
 mod demo;
 mod demo_dongle;
