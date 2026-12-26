@@ -91,8 +91,7 @@ pub(crate) enum Did {
 
 /// Reads the scripts, and of the one shown what `known` lacks.
 pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Result<Done, Failed> {
-    let cx = api.cx();
-    let scripts = api.scripts().list(&cx).await?.into_inner();
+    let scripts = api.scripts().list(&api.cx()).await?.into_inner();
     let mut read = Read {
         script: known.script,
         scripts,
@@ -106,21 +105,31 @@ pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Resul
     let listed = known.script.and_then(|script| read.scripts.iter().find(|info| info.script == script));
     if let Some((script, revision, is_old)) = listed.map(|info| (info.script, info.revision, info.is_old)) {
         if known.revision != Some(revision) {
-            read.text = Some(api.scripts().get(&cx, script).await?);
+            read.text = Some(api.scripts().get(&api.cx(), script).await?);
         }
         if !is_old {
-            read.report = Some(api.scripts().check(&cx, script).await?);
+            read.report = Some(api.scripts().check(&api.cx(), script).await?);
         }
-        let mut runs = api.scripts().runs(&cx).await?.into_inner();
-        runs.retain(|run| run.script == script);
-        read.left = left::of(&runs);
-        read.run = shown_run(runs);
-        let missed = read.run.as_ref().zip(known.missed);
-        if let Some((run, (_, from))) = missed.filter(|(run, (missed, _))| run.run == *missed) {
-            read.lines = Some(printed(&api, run, from).await?);
-        }
+        read_runs(&api, &mut read, (script, known.missed)).await?;
     }
     Ok(Done::Read(Box::new(read)))
+}
+
+/// Reads into `read` what the runs of `script` left on, the one shown, and what that one printed since `missed`.
+async fn read_runs(
+    api: &Caller,
+    read: &mut Read,
+    (script, missed): (ScriptId, Option<(ScriptRunId, Index<Line, u32>)>),
+) -> Result<(), Failed> {
+    let mut runs = api.scripts().runs(&api.cx()).await?.into_inner();
+    runs.retain(|run| run.script == script);
+    read.left = left::of(&runs);
+    read.run = shown_run(runs);
+    let missed = read.run.as_ref().zip(missed);
+    if let Some((run, (_, from))) = missed.filter(|(run, (missed, _))| run.run == *missed) {
+        read.lines = Some(printed(api, run, from).await?);
+    }
+    Ok(())
 }
 
 /// The run the tile shows, of the `runs` of its script, the newest first: one that goes on, so that it can be stopped, else the
@@ -203,34 +212,41 @@ async fn one(
     script: ScriptId,
     (ask, saved): (ScriptAsk, Option<ScriptRevision>),
 ) -> Result<Did, String> {
-    let (cx, scripts) = (api.cx(), api.scripts());
     match ask {
         ScriptAsk::Save { base, text } => save(api, script, (base, text)).await,
         ScriptAsk::Run { revision, on, seen } => {
             let spec = ScriptRunSpec { script, revision: saved.unwrap_or(revision), on, seen };
             run(api, spec).await
         }
-        ScriptAsk::Pause { run, paused } => {
-            let done = scripts.pause(&cx, run, paused).await;
-            done.map(|()| Did::Paused { run, paused }).map_err(|error| error.to_string())
-        }
-        ScriptAsk::Stop { run } => scripts
-            .stop(&cx, run)
-            .await
-            .map(|()| Did::Told("Told to stop".to_owned()))
-            .map_err(|error| error.to_string()),
+        ScriptAsk::Pause { run, paused } => pause(api, run, paused).await,
+        ScriptAsk::Stop { run } => stop(api, run).await,
         ScriptAsk::TakeBack(back) => take_back(commands, back).await,
         ScriptAsk::LeaveOn { path } => leave_on(api, path).await,
         ScriptAsk::Rename { name } => rename(api, script, name).await,
-        ScriptAsk::Remove => {
-            let done = scripts.remove(&cx, script).await;
-            done.map(|()| Did::Removed).map_err(|error| format!("Not removed: {error}"))
-        }
+        ScriptAsk::Remove => remove(api, script).await,
         ScriptAsk::AskAgent { fault, line, agent } => {
-            let text = scripts.get(&cx, script).await.map_err(|error| error.to_string())?;
+            let text = api.scripts().get(&api.cx(), script).await.map_err(|error| error.to_string())?;
             tell(commands, agent, &question(&text.info.name, &fault, line.as_deref()))
         }
     }
+}
+
+/// Holds `run` before its next step when `paused`, else lets it go on.
+async fn pause(api: &Caller, run: ScriptRunId, paused: bool) -> Result<Did, String> {
+    let done = api.scripts().pause(&api.cx(), run, paused).await;
+    done.map(|()| Did::Paused { run, paused }).map_err(|error| error.to_string())
+}
+
+/// Tells `run` to end.
+async fn stop(api: &Caller, run: ScriptRunId) -> Result<Did, String> {
+    let done = api.scripts().stop(&api.cx(), run).await;
+    done.map(|()| Did::Told("Told to stop".to_owned())).map_err(|error| error.to_string())
+}
+
+/// Takes `script` out of the project.
+async fn remove(api: &Caller, script: ScriptId) -> Result<Did, String> {
+    let done = api.scripts().remove(&api.cx(), script).await;
+    done.map(|()| Did::Removed).map_err(|error| format!("Not removed: {error}"))
 }
 
 /// Takes what is on at `path` off the list; the device is not touched.
