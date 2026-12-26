@@ -20,7 +20,6 @@ use ww_si::{Days, Secs};
 #[cfg(not(target_arch = "wasm32"))]
 use {
     crate::project::{self, NO_FILES},
-    crate::reaching,
     std::path::{Path, PathBuf},
     sw_capture::project_file,
     sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError},
@@ -45,8 +44,7 @@ fn stem(process: &Process, session: &Session) -> String {
     session.given_name().unwrap_or_else(|| format!("{}-{}", first_name(process, session), today()))
 }
 
-/// A free path in the projects folder for the project of the call of `cx`: see the module. A caller on another PC is told the
-/// name alone, which means the same file to a save.
+/// A free path in the projects folder for the project of the call of `cx`: see the module.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn path(process: &Process, cx: &CallContext) -> Result<ProjectPathOwned, CallError<SessionError>> {
     let session = process.session(cx)?;
@@ -56,12 +54,7 @@ pub(crate) fn path(process: &Process, cx: &CallContext) -> Result<ProjectPathOwn
     std::fs::create_dir_all(&folder).map_err(|error| project::io("made", &error))?;
     let free = free(&folder, &stem(process, &session))
         .ok_or_else(|| project::io("named", &std::io::Error::other("every numbered name is taken")))?;
-    let told = if reaching::hides_paths(process, cx) {
-        free.strip_prefix(&folder).unwrap_or(&free)
-    } else {
-        &free
-    };
-    let text = told.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;
+    let text = free.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;
     let text = MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned())
         .map_err(|_too_long| Error::internal(format!("the path {text} is longer than {PROJECT_PATH_MAX} bytes")))?;
     Ok(ProjectPathOwned(text))

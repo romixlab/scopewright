@@ -502,12 +502,14 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts, the saved I2C lists, what is remembered of each device and how each agent's tile was started in
-    /// `folders`, and confines an agent's layout files to its layouts folder.
+    /// Keeps the saved layouts, the saved I2C lists, what is remembered of each device, how each agent's tile was started
+    /// and what the person always allows agents in `folders`, and confines an agent's layout files to its layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         self.remember_in(folders.sources());
         self.process.agents.keep_in(folders.agents());
+        let wall_zero = sw_api_types::WallTime::new(ww_si::Nanos::new(self.process.clock.wall_zero().0));
+        self.process.actors.keep_in(&folders.allowed_agents(), wall_zero);
         self.process.agents.keep_projects_in(folders.projects());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }

@@ -30,6 +30,7 @@ mod marks;
 mod path;
 mod pictures;
 mod projects;
+mod refs;
 mod server;
 mod short;
 mod streams;
@@ -64,8 +65,8 @@ pub(crate) enum FaceError {
     /// The list `of`, a batch's `calls` or a send's `items`, is empty or holds more than
     /// [sw_settings::McpSettings::batch_max].
     Count { of: &'static str, max: NonZeroUsize },
-    /// The reply is over [sw_settings::McpSettings::reply_max].
-    TooBig { size: ReplySize, max: ReplySize },
+    /// `what` is over [sw_settings::McpSettings::reply_max].
+    TooBig { what: Oversized, size: ReplySize, max: ReplySize },
     /// The JSON does not fit the command's types, or its answer does not turn into JSON.
     Json(ww_json::JsonError),
     /// The JSON Schema of a command could not be written.
@@ -74,6 +75,25 @@ pub(crate) enum FaceError {
     Call(wire_weaver::call::Error),
     /// A model could not be read or a value not encoded with it.
     Model(Box<dyn core::error::Error + Send + Sync>),
+}
+
+/// What no reply has room for.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Oversized {
+    /// The whole reply: a smaller question fits.
+    Reply,
+    /// The next item of a stream alone.
+    Item,
+}
+
+impl Oversized {
+    fn told(self, size: ReplySize, max: ReplySize, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let (size, max) = (size.get(), max.get());
+        match self {
+            Self::Reply => write!(f, "the reply is {size} bytes of JSON, over {max}: ask for less (a range, a limit)"),
+            Self::Item => write!(f, "one item is {size} bytes of JSON and a reply holds {max} (the setting `mcp.reply_max`)"),
+        }
+    }
 }
 
 impl FaceError {
@@ -114,9 +134,7 @@ impl core::fmt::Display for FaceError {
             Self::Lookup(error) => error.fmt(f),
             Self::NotRead { path, effects, instead } => write!(f, "`{path}` does more than read ({effects}): {instead}"),
             Self::Count { of, max } => write!(f, "bad request: `{of}` holds 1 to {max} {of}"),
-            Self::TooBig { size, max } => {
-                write!(f, "the reply is {} bytes of JSON, over {}: ask for less (a range, a limit)", size.get(), max.get())
-            }
+            Self::TooBig { what, size, max } => what.told(*size, *max, f),
             Self::Json(error) => error.fmt(f),
             Self::Schema(error) => write!(f, "schema: {error}"),
             Self::Call(error) => write!(f, "{:?}: {error}", error.kind()),

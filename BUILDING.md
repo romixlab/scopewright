@@ -61,7 +61,8 @@ about 8 minutes after the download. The app is `target\release\scopewright.exe`.
   `scopewright --version | Out-String` in PowerShell. A terminal of its own loses the line (PLAT-4 in
   [FEATURES.md](FEATURES.md)).
 - `scopewright mcp` connects an agent to the running app over a named pipe. An agent starts it with pipes on its
-  standard input and output, so it works as on Linux.
+  standard input and output, so it works as on Linux. Over ssh, start it as `cmd /c scopewright mcp`: PowerShell does
+  not wait for a GUI program and may keep the input for itself. Without input it ends with an error.
 - The 3D mouse page says that the build has no 3D mouse: the app reads it through spacenavd, which runs only on Linux
   and macOS.
 - `just test` needs cargo-nextest (`cargo install --locked cargo-nextest`). `just coverage` also needs

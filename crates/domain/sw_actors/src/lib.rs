@@ -9,6 +9,7 @@
 mod approvals;
 mod data;
 mod grants;
+mod kept;
 mod paths;
 mod places;
 mod policy;
@@ -22,7 +23,7 @@ mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
-pub use data::{DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far};
+pub use data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden};
@@ -80,6 +81,8 @@ struct State {
     /// The policy changed since [State::take_moved].
     policy_moved: bool,
     grants: grants::Grants,
+    /// The grants kept on this PC.
+    kept: kept::Kept,
     /// The scripts that run, and on whose behalf.
     scripts: scripts::Scripts,
     approvals: approvals::Approvals,
@@ -117,6 +120,7 @@ impl Actors {
             rules: policy::Rules::new(default_policy(), |_| None),
             policy_moved: false,
             grants: grants::Grants::default(),
+            kept: kept::Kept::default(),
             scripts: scripts::Scripts::default(),
             approvals: approvals::Approvals::default(),
             refusals: refusals::Refusals::default(),
@@ -191,10 +195,10 @@ impl Actors {
     ) -> Result<ActorId, JoinError> {
         let max = self.settings.connected_max.min(ACTORS_MAX);
         self.change(|state| {
-            for ended in state.registry.ended_as(joining.name, tile) {
+            for ended in state.registry.ended_as(joining.name, &tile) {
                 unbind(state, ended);
             }
-            let kept = tile::kept_name(joining.name, Some(tile));
+            let kept = tile::kept_name(joining.name, Some(&tile));
             if state.scripts.has_ended(actor_id(&kept)) {
                 return Err(JoinError::NameInUse);
             }
@@ -265,19 +269,12 @@ impl Actors {
         self.lock().registry.connections().take(CONNECTIONS_MAX).collect()
     }
 
-    /// How far the file paths of the caller on `connection` reach: an agent on another PC and its scripts stay in the
-    /// app's folders, whatever the settings say.
-    pub fn reach_of(&self, connection: Connection) -> Reach {
-        let state = self.lock();
-        if is_far(&state, connection) { Reach::NONE } else { state.reach }
+    /// How far the file paths of an agent or a tool reach, wherever its program runs.
+    pub fn reach(&self) -> Reach {
+        self.lock().reach
     }
 
-    /// Whether the caller on `connection` is an agent on another PC, or a script such an agent started.
-    pub fn is_far(&self, connection: Connection) -> bool {
-        is_far(&self.lock(), connection)
-    }
-
-    /// Sets how far the paths of an agent or a tool of this PC reach, from the app's settings; no command sets it.
+    /// Sets how far the paths of an agent or a tool reach, from the app's settings; no command sets it.
     pub fn set_reach(&self, reach: Reach) {
         self.lock().reach = reach;
     }
@@ -321,22 +318,17 @@ impl Actors {
         })
     }
 
-    /// Ends a grant of an actor the caller sees ([Seen]); any actor may, as it only takes leave away.
-    pub fn revoke(&self, caller: Connection, grant: GrantId) -> Result<(), ActorsError> {
-        self.change(|state| {
-            actor(state, caller)?;
-            let seen = seen::by(state, caller);
-            state.grants.revoke(grant, |of| seen.has(of))
-        })
-    }
-
     /// Approvals, newest first.
     pub fn approvals(&self, filter: ApprovalFilter, now: SessionTime) -> Vec<ApprovalOwned> {
         self.change(|state| state.approvals.list(filter.actor, filter.pending, now))
     }
 
     /// Answers a pending approval; a person only. One that does not show all of its call can only be refused.
+    /// [AnswerOwned::Always] writes a file.
     pub fn answer(&self, caller: Connection, approval: ApprovalId, answer: AnswerOwned, now: SessionTime) -> Result<(), ActorsError> {
+        if answer == AnswerOwned::Always {
+            return self.answer_always(caller, approval, now);
+        }
         self.change(|state| {
             let by = person(&state, caller)?;
             state.approvals.expire_due(now);
@@ -366,7 +358,7 @@ impl Actors {
                     let approved = ApprovalStateOwned::Approved { by, grant };
                     state.approvals.settle(approval, approved, Settled::Approved { by, grant }).map(|_| ())
                 }
-                AnswerOwned::Unknown(_) => {
+                AnswerOwned::Always | AnswerOwned::Unknown(_) => {
                     let why = MaxLen::new("an answer this build does not know".to_owned()).expect("short");
                     refuse(state, approval, (by, why), now)
                 }

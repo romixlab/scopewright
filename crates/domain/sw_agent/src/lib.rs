@@ -38,7 +38,7 @@ pub use remote::{
     remote_command,
 };
 pub use shell_env::{ENV_WAIT_MAX, ShellEnv, ShellEnvError, parse as parse_env};
-pub use token::{Held, Seat, TOKEN_TEXT_LEN, TileId, Token};
+pub use token::{Held, OtherPc, Seat, TOKEN_TEXT_LEN, TileId, Token};
 
 /// The environment variable with the number of the app's window, which `scopewright mcp` connects to.
 pub const WINDOW_VARIABLE: &str = "SCOPEWRIGHT_WINDOW";

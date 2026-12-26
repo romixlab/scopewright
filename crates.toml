@@ -110,7 +110,7 @@ sw_attach = { layer = "domain", wasm = true, desc = "Decoders attached to the so
 
 # --- domain: sessions, actors and commands (PLAT, AI)
 sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_api_types", "sw_capture_api", "sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_describe", "sw_devices", "sw_decode", "sw_layouts"] }
-sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch", deps = ["sw_actors_api", "sw_api_types"] }
+sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC", deps = ["sw_actors_api", "sw_api_types", "sw_paths"] }
 sw_agent = { layer = "domain", wasm = true, desc = "Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life", deps = ["sw_api_types"] }
 sw_session_host = { layer = "domain", wasm = true, desc = "The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills", deps = ["sw_api_types", "sw_actors", "sw_capture", "sw_devices", "sw_session", "sw_session_api", "sw_settings"] }
 sw_track_reads = { layer = "domain", wasm = true, desc = "The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows", deps = ["sw_actors", "sw_api_types", "sw_capture", "sw_capture_api", "sw_describe", "sw_devices", "sw_items", "sw_reader", "sw_session", "sw_session_host"] }
@@ -196,7 +196,7 @@ sw_import_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The 
 sw_net_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Network panels: the packet list, the detail tree, flows", deps = ["sw_net", "sw_api"] }
 
 # --- faces
-sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_script_rhai", "sw_settings", "sw_tree", "sw_session_host"] }
+sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_paths", "sw_script_rhai", "sw_settings", "sw_tree", "sw_session_host"] }
 sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_agent", "sw_mcp", "sw_link"] }
 
 # --- product
