@@ -381,6 +381,7 @@ ww_api::api_error!(StepsErrorOwned);
 // By hand until shrink_wrap's MaxLen has Display, as that of `capture.ask` is. A module's words come last and after a mark.
 #[cfg(feature = "std")]
 impl core::fmt::Display for StepsErrorOwned {
+    // spirit-level: allow(function-complexity) one sentence per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoSuchStep => f.write_str("no such step or reader is in use: `data.steps.list` and `data.steps.readers` name them"),

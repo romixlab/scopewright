@@ -199,10 +199,7 @@ impl Asked {
             return Err(Error::denied(why.to_string()));
         }
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
-        let mut declared = declared(resource);
-        if is_on_a_persons_run {
-            declared = declared.union(Effects::ACTUATE);
-        }
+        let declared = declared(resource, is_on_a_persons_run);
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let on_device = role.is_some() && !sink_item(resource);
@@ -517,11 +514,16 @@ fn sink_item(resource: &Resource<'_>) -> bool {
     resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
 }
 
-/// What a call of `resource` declares: a read changes nothing.
-fn declared(resource: &Resource<'_>) -> Effects {
-    match resource.access {
+/// What a call of `resource` declares: a read changes nothing, and one `is_on_a_persons_run` acts.
+fn declared(resource: &Resource<'_>, is_on_a_persons_run: bool) -> Effects {
+    let declared = match resource.access {
         Access::Read | Access::Observe | Access::Introspect => Effects::READ,
         Access::Call | Access::Write | Access::Stream => resource.effects(),
+    };
+    if is_on_a_persons_run {
+        declared.union(Effects::ACTUATE)
+    } else {
+        declared
     }
 }
 

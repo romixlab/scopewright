@@ -38,18 +38,23 @@ pub fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), Serve
             return serve_calls(&readers, Some(request), input, output.get_mut());
         }
         desk.ask(request);
-        loop {
-            match desk.work() {
-                Work::Said(answer) => {
-                    let bytes = answer.to_ww_bytes_owned().map_err(ServeError::Message)?;
-                    frame::write(&mut output, &bytes)?;
-                }
-                Work::Goes => {}
-                Work::Waits => break,
-            }
-        }
+        answer_all(&mut desk, &mut output)?;
     }
     Ok(())
+}
+
+/// Works at what `desk` was asked for until nothing is left, and writes each answer to `output`.
+fn answer_all(desk: &mut Desk, output: &mut impl Write) -> Result<(), ServeError> {
+    loop {
+        match desk.work() {
+            Work::Said(answer) => {
+                let bytes = answer.to_ww_bytes_owned().map_err(ServeError::Message)?;
+                frame::write(output, &bytes)?;
+            }
+            Work::Goes => {}
+            Work::Waits => return Ok(()),
+        }
+    }
 }
 
 /// What a bounded piece of work gave.
