@@ -1,9 +1,10 @@
 //! What is exported, opened: one source of data, given to a format as it takes it.
 
 use crate::modules::{self, Pace};
+use crate::preview::losses;
 use crate::{Chosen, OpenError, WriteError, table};
-use eventfull_export_host::Source;
 use eventfull_export_host::api::ShapeKind;
+use eventfull_export_host::{ExportError, Output, Source};
 use std::path::{Path, PathBuf};
 use sw_session_api::ExportRefused;
 
@@ -80,6 +81,7 @@ pub struct Ready {
     title: String,
     sources: Sources,
     targets: Vec<PathBuf>,
+    losses: Vec<String>,
 }
 
 /// What `format` writes `opened` to for a person who chose `path`: that file first, then those beside it.
@@ -89,14 +91,20 @@ pub struct Ready {
 /// [WriteError] when the format does not take the data or its settings.
 pub fn ready(opened: Opened, format: Chosen, path: &Path) -> Result<Ready, WriteError> {
     let (title, sources) = opened.fit(&format)?.parts()?;
-    let targets = modules::targets(path, &format.check(&title, &sources)?);
-    Ok(Ready { format, title, sources, targets })
+    let verdict = format.check(&title, &sources)?;
+    let (targets, losses) = (modules::targets(path, &verdict), losses(&verdict, &sources));
+    Ok(Ready { format, title, sources, targets, losses })
 }
 
 impl Ready {
     /// The files it writes.
     pub fn targets(&self) -> &[PathBuf] {
         &self.targets
+    }
+
+    /// What they do not hold exactly, a sentence each.
+    pub fn losses(&self) -> &[String] {
+        &self.losses
     }
 
     /// Writes them, over those of them that `replace` names. Any other file that is there ends the export, also one that
@@ -109,5 +117,19 @@ impl Ready {
     /// with [Exists](eventfull_export_host::ExportError::Exists) for a file that is there and not named; else what failed.
     pub fn write(mut self, replace: &[PathBuf], pace: Pace<'_>) -> Result<(), WriteError> {
         Ok(self.format.export(&self.title, &mut self.sources, (&self.targets, replace), pace)?)
+    }
+
+    /// Writes its one file to `output` in place of the disk, such as the standard output of a command. A format that goes
+    /// back in its file seeks in `output`. `pace` is told the progress and stops the export with `Break`.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::write]. [ExportError::Write] for an export of several files, which one output does not hold.
+    pub fn write_to(mut self, output: &mut dyn Output, pace: Pace<'_>) -> Result<(), WriteError> {
+        if self.targets.len() != 1 {
+            let why = format!("the format writes {} files, and one output holds one", self.targets.len());
+            return Err(ExportError::Write(std::io::Error::new(std::io::ErrorKind::InvalidInput, why)).into());
+        }
+        Ok(self.format.export_to(&self.title, &mut self.sources, output, pace)?)
     }
 }

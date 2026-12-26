@@ -333,6 +333,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
 - 🧪 [FILE-20 Export as Arrow](features/file/FILE-20-arrow-export.md): Samples and events are written as an Arrow file with stored numbers, scale, unit, runs and gaps, for Polars and pandas.
+- 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project's file, or of a project open in the app, as a file of other programs or to a pipe.
 
 ## Data of a project (`DATA`)
 

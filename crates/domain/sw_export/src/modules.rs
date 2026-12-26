@@ -401,6 +401,12 @@ impl Chosen {
         extension(&self.info)
     }
 
+    /// Whether it goes back in its file once the data is written, as a sound does to its head: such a file cannot go to a
+    /// pipe as it is made.
+    pub fn goes_back(&self) -> bool {
+        self.preview() == Preview::Sound
+    }
+
     /// What a person calls its module where that is a program of its own; `None` for the app's own.
     pub fn program(&self) -> Option<&str> {
         match self.known.served {
@@ -536,11 +542,18 @@ impl Chosen {
         .map(|_| ())
     }
 
-    /// Writes `sources` to `output`, the only file.
-    pub(crate) fn export_to(&self, title: &str, sources: &mut [Box<dyn Source>], output: &mut dyn Output) -> Result<(), ExportError> {
-        let on = |_: Progress| ControlFlow::Continue(());
-        self.ask(title, async |exporter, order| exporter.export_to(order, sources, vec![Box::new(output)], &on).await)
-            .map(|_| ())
+    /// Writes `sources` to `output`, the only file, telling `pace` the progress.
+    pub(crate) fn export_to(
+        &self,
+        title: &str,
+        sources: &mut [Box<dyn Source>],
+        output: &mut dyn Output,
+        pace: Pace<'_>,
+    ) -> Result<(), ExportError> {
+        self.ask(title, async |exporter, order| {
+            exporter.export_to(order, sources, vec![Box::new(output)], pace).await
+        })
+        .map(|_| ())
     }
 }
 

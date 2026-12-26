@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - Export as Arrow: samples as stored with scale and unit, events with typed columns, runs and gaps told (FILE-20).
+- `scopewright export` writes a track of a project's file or of an open project to a file or a pipe (FILE-21).
 - A Python package reads projects without the app: samples as numpy arrays, events and tables as Arrow, files (SCR-11).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).

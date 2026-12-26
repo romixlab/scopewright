@@ -91,7 +91,7 @@ pub fn preview(asked: Asked<'_>, format: &Chosen) -> Result<ExportPreviewOwned, 
 }
 
 /// What the file does not hold exactly, each sentence once: runs often lose the same.
-fn losses(verdict: &VerdictOwned, sources: &Sources) -> Vec<String> {
+pub(crate) fn losses(verdict: &VerdictOwned, sources: &Sources) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     for loss in &verdict.losses {
         let of = match loss.place {
@@ -308,7 +308,7 @@ pub fn text_format(modules: &Modules, layers: &Layers<'_>) -> Result<Chosen, Exp
 pub fn text(opened: Opened, format: &Chosen) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, WriteError> {
     let (title, mut sources) = opened.fit(format)?.parts()?;
     let mut out = Capped(Cursor::new(Vec::new()));
-    match format.export_to(&title, &mut sources, &mut out) {
+    match format.export_to(&title, &mut sources, &mut out, &|_| ControlFlow::Continue(())) {
         Ok(()) => {}
         Err(ExportError::Write(error)) if error.kind() == ErrorKind::FileTooLarge => return Err(WriteError::TOO_LONG),
         Err(error) => return Err(error.into()),

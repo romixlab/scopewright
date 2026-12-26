@@ -2,7 +2,8 @@
 //! `config` and `check` for the settings, and `self` and `--self-check` for the install (PLAT-52).
 
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
-use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
+use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, CompletionCandidate};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use sw_serve::Window;
 use ve_basics::BuildInfo;
@@ -16,6 +17,8 @@ const EXAMPLES: &str = "Examples:
   scopewright --set mcp.socket=false                   a window that takes no agents this run
   scopewright script test bench.rhai                   try a script on the demo dongle, without a window
   scopewright chart loop.json -o loop.svg              draw a chart, without a window
+  scopewright export bench.wwt ADC --format arrow -o adc.arrow
+                                                       a track as a file of other programs
   scopewright --data /tmp/try                          a window with a data folder of its own
   scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
@@ -73,6 +76,31 @@ Examples:
   scopewright chart --about bode               the fields of one, and an example
   scopewright chart loop.json                  only what is read from it
   scopewright chart loop.json -o loop.pdf      as SVG, PDF or PNG, by the extension";
+
+/// What `scopewright export --help` says after its options.
+const EXPORT_HELP: &str = "FILE is a project's file: it is opened to read only, and the app is not needed. With
+--project, NAME is a project open in the running app, which shows the command in its
+Agents panel and may ask you there before it writes.
+
+TRACK is the name on the track's lane; without it the command lists the names. All its
+runs are written. TIME has its unit, as 2.5s or 300ms, and counts from the start of the
+first run that holds the track.
+
+The data alone goes to standard output, everything else to standard error. A file at
+-o FILE is replaced once the new one is whole. A format that writes a second file puts
+it beside the first. The formats of other programs' modules need --project.
+
+Exit codes: 0 done, 1 the export failed, 2 wrong usage, a name that is not there or a
+format that does not take the track, 78 a bad setting, 130 stopped with Ctrl-C, which
+leaves no file.
+
+Examples:
+  scopewright export bench.wwt ADC --format arrow -o adc.arrow
+                                 the samples as stored, with scale, runs and gaps
+  scopewright export bench.wwt ADC --format csv --from 1s --to 1.5s
+                                 half a second as text, to a pipe
+  scopewright export --project bench \"CAN 1\" --format arrow -o can.arrow
+                                 from the project open in the app";
 
 /// What `scopewright self --help` says after its options.
 const SELF_HELP: &str = "An install keeps several releases side by side and starts the current one. The
@@ -145,6 +173,9 @@ pub enum Command {
     /// Draw a chart from its description as SVG, PDF or PNG, and print what is read from its numbers
     #[command(after_help = CHART_HELP)]
     Chart(ChartArgs),
+    /// Write a track of a project as a file of other programs: Arrow, CSV, WAV and more
+    #[command(after_help = EXPORT_HELP)]
+    Export(ExportArgs),
     /// Install this release, list the kept releases, switch between them, uninstall
     #[command(name = "self", after_help = SELF_HELP)]
     SelfManage {
@@ -170,6 +201,35 @@ pub struct ChartArgs {
           add = ArgValueCandidates::new(chart_kinds))]
     #[expect(clippy::option_option, reason = "clap's form of a flag with a value that may be left out")]
     pub about: Option<Option<String>>,
+}
+
+/// What `export` takes.
+#[derive(Debug, PartialEq, Eq, clap::Args)]
+pub struct ExportArgs {
+    /// The project's file; left out with --project
+    #[arg(value_name = "FILE", add = ArgValueCompleter::new(crate::export_cli::files))]
+    pub file: Option<OsString>,
+    /// The track, by the name on its lane
+    #[arg(value_name = "TRACK", add = ArgValueCompleter::new(crate::export_cli::tracks))]
+    pub track: Option<String>,
+    /// Export from the project NAME that is open in the running app
+    #[arg(long, value_name = "NAME", add = ArgValueCompleter::new(crate::export_cli::projects))]
+    pub project: Option<String>,
+    /// The window that has the project open, by number [default: all that run]
+    #[arg(long, value_name = "N", requires = "project", add = ArgValueCandidates::new(windows))]
+    pub window: Option<Window>,
+    /// The format, as arrow, csv or wav; one of another program as MODULE/FORMAT
+    #[arg(long, value_name = "F", add = ArgValueCompleter::new(crate::export_cli::formats))]
+    pub format: String,
+    /// Leave out what is before TIME
+    #[arg(long, value_name = "TIME", value_parser = crate::export_cli::time)]
+    pub from: Option<exact_units::Nanos<i64>>,
+    /// Leave out what is at TIME and after
+    #[arg(long, value_name = "TIME", value_parser = crate::export_cli::time)]
+    pub to: Option<exact_units::Nanos<i64>>,
+    /// Write to FILE; - is standard output, also the default where that is no terminal
+    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+    pub output: Option<PathBuf>,
 }
 
 /// The kinds of charts, each with the question it answers, for completion.
@@ -435,6 +495,24 @@ mod tests {
         assert_eq!(command(&["scopewright", "mcp", "--window", "2"]).expect("it parses"), mcp(Window::new(2)));
         let error = command(&["scopewright", "mcp", "--window", "9"]).expect_err("no such window");
         assert!(error.to_string().contains("a window's number is 1 to 8"), "{error}");
+    }
+
+    #[test]
+    fn an_export_takes_a_file_or_an_open_project() {
+        let export = |line: &[&str]| {
+            let line = ["scopewright", "export", "--format", "csv"].iter().chain(line);
+            Cli::try_parse_from(line).map(|cli| match cli.command {
+                Some(Command::Export(args)) => args,
+                other => panic!("not an export: {other:?}"),
+            })
+        };
+        let args = export(&["bench.wwt", "ADC", "--from", "2.5 ms"]).expect("it parses");
+        assert_eq!((args.track.as_deref(), args.from), (Some("ADC"), Some(exact_units::Nanos::new(2_500_000))));
+        let args = export(&["--project", "bench", "ADC", "--window", "2"]).expect("it parses");
+        assert_eq!((args.project.as_deref(), args.window), (Some("bench"), Window::new(2)));
+        assert!(export(&["bench.wwt", "ADC", "--window", "2"]).is_err(), "a file is in no window");
+        assert!(export(&["bench.wwt", "ADC", "--to", "2"]).is_err(), "a time has its unit");
+        assert!(Cli::try_parse_from(["scopewright", "export", "bench.wwt", "ADC"]).is_err(), "a format is given");
     }
 
     #[test]

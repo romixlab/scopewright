@@ -146,10 +146,16 @@ logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
 # `scopewright chart` (AI-43)
 sw_charts = { workspace = true }
+# `scopewright export`: a project's file read without the app (FILE-21)
+sw_capture = { workspace = true }
+sw_describers = { workspace = true }
+sw_export = { workspace = true }
+sw_project_reader = { workspace = true }
+sw_session = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
 # the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
-tokio = { workspace = true, features = ["rt-multi-thread", "signal", "time"] }
+tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "signal", "time"] }
 # the panels' promises on the session runtime
 im_promise = { workspace = true, features = ["tokio"] }
 # how long an agent's program may take to end with the app (AI-25)
@@ -227,6 +233,10 @@ sw_panel_testkit = { workspace = true }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }
+# a made project, and the files `scopewright export` writes of it read back (FILE-21)
+arrow-array = { workspace = true }
+arrow-ipc = { workspace = true }
+sw_py_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
 # the tail of a project file the app closed as it quit (PLAT-8)
 ww_tape = { workspace = true, features = ["std"] }

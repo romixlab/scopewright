@@ -3,6 +3,7 @@
 //!
 //! An export reads a track of items through it, so that what a file holds is what the timeline draws.
 
+use crate::OpenError;
 use core::num::NonZeroUsize;
 use eventfull_store::{Cursor, HoleWhy, StoreError, TimelineItem, TimelineTrack, describe};
 use eventfull_time::{Tick, TickSpan, Ticks};
@@ -127,6 +128,19 @@ pub(crate) fn run_spans(captures: &Captures, track: TrackId, span: Option<TickSp
         }
     }
     Ok(runs.into_iter().map(|(run, span)| (run, moved(span, shift))).collect())
+}
+
+/// From the first tick that `track` shows of any run to just past the last, in session time; `None` where it shows none.
+///
+/// # Errors
+///
+/// [OpenError::Lane] when the timeline does not read.
+pub fn reach(captures: &Captures, track: TrackId) -> Result<Option<TickSpan>, OpenError> {
+    let runs = run_spans(captures, track, None).map_err(OpenError::Lane)?;
+    let Some(all) = runs.into_iter().map(|(_, span)| span).reduce(TickSpan::hull) else {
+        return Ok(None);
+    };
+    Ok(TickSpan::new(all.start(), Tick(all.end().0.saturating_add(1))))
 }
 
 impl LaneReader {
