@@ -107,7 +107,7 @@ impl ProjectError {
 }
 
 fn of_name(named: &Named) -> ErrorKind {
-    match (named.count, named.lost) {
+    match (named.count.get(), named.lost) {
         // the name may be that of a track in a file that does not read
         (0, Lost { missing: 1.., .. }) => ErrorKind::Io(io::ErrorKind::NotFound),
         (0, Lost { damaged: 1.., .. }) => ErrorKind::Damaged,

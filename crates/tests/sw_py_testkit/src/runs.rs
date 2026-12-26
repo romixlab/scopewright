@@ -18,19 +18,22 @@ pub(crate) const SECOND: i64 = 1_000_000_000;
 pub const STARTED: i64 = 1_796_126_400 * SECOND;
 /// Samples a second.
 pub const RATE: u32 = 1_000;
-/// Nanoseconds from a sample to the next.
-const PERIOD: i64 = SECOND / RATE as i64;
+/// From a sample to the next.
+const PERIOD: Nanos<i64> = Nanos::new(SECOND / RATE as i64);
 /// How many samples the track `ADC` has.
+// spirit-level: allow(exact-units-plain-number) the length of a list the tests make, compared with its len
 pub const SAMPLES: usize = 30_000;
 /// How many of them come before the gap.
+// spirit-level: allow(exact-units-plain-number) a place in that list
 pub const FIRST_SAMPLES: usize = 10_000;
 /// Where the gap starts, in nanoseconds from the start of the run.
-pub const GAP_START: i64 = FIRST_SAMPLES as i64 * PERIOD;
+pub const GAP_START: i64 = FIRST_SAMPLES as i64 * PERIOD.get();
 /// Where it ends.
 pub const GAP_END: i64 = GAP_START + SECOND / 2;
 /// A stored number of `ADC` is worth 2 to the power of minus this.
 pub const SCALE_SHIFT: i8 = 10;
 /// How many frames the bus got in time.
+// spirit-level: allow(exact-units-plain-number) a bound on a loop
 const FRAMES: u8 = 20;
 /// When the frame that came late starts.
 pub const LATE: i64 = 250_000_000;
@@ -57,7 +60,7 @@ pub(crate) fn file_runs(tapes: &mut Tapes) -> Result<(), Failed> {
 
 /// Adds the run `first.csv`: every kind of track.
 fn first(tapes: &mut Tapes) -> Result<(), Failed> {
-    let mut first = tapes.begin_file(&Joins::Own(Some(name("morning")?)), None, at(SECOND))?;
+    let mut first = tapes.begin_file(&Joins::Own(Some(name("morning")?)), None, at(Nanos::new(SECOND)))?;
     first.name(name("first.csv")?);
     series(first.capture())?;
     pairs(first.capture())?;
@@ -69,12 +72,12 @@ fn first(tapes: &mut Tapes) -> Result<(), Failed> {
 
 /// Adds a run `again.csv`, the one `nth`, of a few samples.
 fn again(tapes: &mut Tapes, nth: i16) -> Result<(), Failed> {
-    let mut again = tapes.begin_file(&Joins::Own(None), None, at((40 + 10 * i64::from(nth)) * SECOND))?;
+    let mut again = tapes.begin_file(&Joins::Own(None), None, at(Nanos::new((40 + 10 * i64::from(nth)) * SECOND)))?;
     again.name(name("again.csv")?);
     let (_, mut writer) = again.capture().add_series(&shape("ADC", 1, Element::I16), Tick(0), TrackHints::default())?;
     writer.push_samples(&[nth; 100])?;
     drop(writer);
-    let span = TickSpan::new(Tick(0), Tick(100 * PERIOD)).ok_or("a span in order")?;
+    let span = TickSpan::new(Tick(0), Tick(100 * PERIOD.get())).ok_or("a span in order")?;
     tapes.add_file(again, Joins::Own(None), span)?;
     Ok(())
 }
@@ -97,8 +100,8 @@ fn name<const MAX: usize>(text: &str) -> Result<MaxLen<String, MAX>, Failed> {
     MaxLen::new(text.to_owned()).map_err(|error| format!("the name {text:?}: {error:?}").into())
 }
 
-fn at(nanos: i64) -> SessionTime {
-    SessionTime::new(Nanos::new(nanos))
+fn at(time: Nanos<i64>) -> SessionTime {
+    SessionTime::new(time)
 }
 
 fn shape(label: &str, channels: u16, element: Element) -> SeriesTrack<'_> {

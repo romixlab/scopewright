@@ -4,9 +4,6 @@ use crate::samples::filled;
 use crate::told::{self, Gap, Note};
 use pyo3::prelude::*;
 
-/// Nanoseconds a second.
-const NANOS: f64 = 1e9;
-
 /// The least and the greatest sample of each part of a span.
 #[pyclass(frozen, module = "scopewright")]
 pub(crate) struct Overview {
@@ -42,10 +39,8 @@ impl Overview {
 
     #[getter]
     fn times<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let (start, step) = (self.of.start.get() as f64, self.of.step);
         filled::<f64>(py, (None, self.points()), |rows| {
-            let times = rows.iter_mut().flat_map(|row| row.iter_mut()).enumerate();
-            times.for_each(|(at, time)| *time = (start + at as f64 * step) / NANOS);
+            rows.iter_mut().for_each(|row| self.of.times_into(row));
             Ok(())
         })
     }

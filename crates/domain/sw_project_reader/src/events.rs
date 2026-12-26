@@ -7,6 +7,7 @@ use eventfull_core::ChainRef;
 use std::sync::Arc;
 use sw_capture::{END_ESTIMATED, Tick, TickSpan, Ticks};
 use sw_reader::{ALL_TIME, ItemDecoder, PlacedItem, TrackReader, TrackSource};
+use ww_si::Index;
 use ww_tape::{Ends, EventsDef, TrackKindOwned};
 
 /// Most events one read gives.
@@ -143,8 +144,8 @@ fn gaps(track: &Track, (ticks, shift, origin): (TickSpan, Ticks, Tick), starts: 
         let at = |tick: Tick| Tick(tick.0.saturating_add(shift.0));
         shared(TickSpan::new(at(stretch.start()), at(stretch.end()))?, ticks)
     });
-    let index = |tick: Tick| starts.partition_point(|start| start.is_some_and(|start| start < tick.0.saturating_sub(origin.0)));
-    placed.map(|stretch| gap(index(stretch.start), stretch, origin)).collect()
+    let before = |tick: Tick| starts.partition_point(|start| start.is_some_and(|start| start < tick.0.saturating_sub(origin.0)));
+    placed.map(|stretch| gap(Index::new(before(stretch.start) as u64), stretch, origin)).collect()
 }
 
 /// The columns of events, filled one by one.

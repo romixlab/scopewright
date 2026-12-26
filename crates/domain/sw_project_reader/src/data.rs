@@ -1,6 +1,6 @@
 //! What lies on the Data page of a project: its tables, grids, pictures and files by path.
 
-use crate::{Lost, Named, ProjectError};
+use crate::{Named, ProjectError};
 use eventfull_core::{BlobRef, PathContentOwned, PathValueOwned};
 use eventfull_dataset::stored::DatasetOwned;
 use eventfull_store::Store;
@@ -116,13 +116,7 @@ fn kind_of(root: DataRoot, value: &PathValueOwned) -> EntryKind {
 ///
 /// [ProjectError::Name] when nothing does.
 pub(crate) fn value_at(store: &Store, path: &str) -> Result<PathValueOwned, ProjectError> {
-    let nothing = || Named {
-        what: "entry",
-        name: path.to_owned(),
-        count: 0,
-        others: vec!["those project.data lists".to_owned()],
-        lost: Lost::default(),
-    };
+    let nothing = || Named::none("entry", path, vec!["those project.data lists".to_owned()]);
     Ok(store.path_value(path).ok_or_else(nothing)?)
 }
 

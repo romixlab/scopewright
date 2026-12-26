@@ -55,7 +55,10 @@ fn samples_come_as_recorded_with_the_gap_told() {
     let [gap] = samples.gaps() else {
         panic!("one gap: {:?}", samples.gaps())
     };
-    assert_eq!((gap.index, gap.start.get(), gap.duration.get()), (FIRST_SAMPLES, GAP_START, GAP_END - GAP_START));
+    assert_eq!(
+        (gap.index.get(), gap.start.get(), gap.duration.get()),
+        (FIRST_SAMPLES as u64, GAP_START, GAP_END - GAP_START)
+    );
     assert_eq!(samples.notes().iter().map(|note| note.kind).collect::<Vec<_>>(), [NoteKind::Gap]);
     let mut scaled = vec![0.0; samples.len()];
     samples.scaled_into(&mut [&mut scaled]).expect("decoded");
@@ -78,7 +81,7 @@ fn a_span_takes_its_samples_and_tells_what_it_reaches_past() {
     // half before the gap ends and half after
     let over = track.samples(span(GAP_START + PERIOD, GAP_END + PERIOD), None).expect("laid out");
     assert_eq!(numbers(&over).expect("decoded"), [number(FIRST_SAMPLES)]);
-    assert_eq!(over.gaps().iter().map(|gap| gap.index).collect::<Vec<_>>(), [0]);
+    assert_eq!(over.gaps().iter().map(|gap| gap.index.get()).collect::<Vec<_>>(), [0]);
     let none = track.samples(span(GAP_START + PERIOD, GAP_END - PERIOD), None).expect("laid out");
     assert_eq!((none.len(), none.gaps().len()), (0, 1), "a span inside the gap is one gap");
 }
@@ -114,7 +117,7 @@ fn an_overview_holds_the_reach_of_its_samples_and_the_gap_is_empty() {
     assert_eq!((overview.min.len(), overview.min[0].len(), overview.max[0].len()), (1, points, points));
     // the summaries may reach a node past a point, never less than its samples do
     let worth = 2_f64.powi((-SCALE_SHIFT).into());
-    let step = overview.step;
+    let step = overview.step.get();
     for at in 0..SAMPLES {
         let tick = at as i64 * PERIOD + if at < FIRST_SAMPLES { 0 } else { GAP_END - GAP_START };
         let point = ((tick as f64 + 0.5 * PERIOD as f64) / step) as usize;

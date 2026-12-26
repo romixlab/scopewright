@@ -405,8 +405,8 @@ fn lost(store: &Store) -> Vec<Note> {
             .iter()
             .fold(0_u64, |sum, range| sum.saturating_add(range.end.saturating_sub(range.start)));
         let missing = usize::try_from(missing).unwrap_or(usize::MAX);
-        let count = missing.saturating_add(entries.refused.len()).max(entries.damage.len()).max(1);
-        tell(count, "entries of the project are lost: runs, names or files may be missing");
+        let lost = missing.saturating_add(entries.refused.len()).max(entries.damage.len()).max(1);
+        tell(lost, "entries of the project are lost: runs, names or files may be missing");
     }
     tell(store.project().holes().len(), "runs of the project do not read");
     tell(

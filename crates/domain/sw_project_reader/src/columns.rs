@@ -3,10 +3,11 @@
 use crate::ProjectError;
 use std::sync::Arc;
 use sw_reader::{ColumnKind, FieldCell, FieldColumn};
+use ww_si::Bytes;
 
 /// Most bytes of texts and bytes one read gives, all its columns together: an Arrow column of texts counts them in 31
 /// bits.
-pub const CELL_BYTES_MAX: usize = 1 << 30;
+pub const CELLS_SIZE_MAX: Bytes<u64> = Bytes::new(1 << 30);
 
 /// Columns of as many rows each, their names unlike each other.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -125,19 +126,19 @@ impl Columns {
 /// Counts the bytes of the texts and bytes of a read.
 #[derive(Debug, Default)]
 pub(crate) struct Room {
-    bytes: usize,
+    taken: Bytes<u64>,
 }
 
 impl Room {
-    /// Takes `bytes` more.
+    /// Takes a text or bytes of `len` more.
     ///
     /// # Errors
     ///
-    /// [ProjectError::TooMuch] past [CELL_BYTES_MAX].
-    pub(crate) fn take(&mut self, bytes: usize) -> Result<(), ProjectError> {
-        self.bytes = self.bytes.saturating_add(bytes);
-        if self.bytes > CELL_BYTES_MAX {
-            return Err(ProjectError::TooMuch { what: "bytes of texts", max: CELL_BYTES_MAX as u64 });
+    /// [ProjectError::TooMuch] past [CELLS_SIZE_MAX].
+    pub(crate) fn take(&mut self, len: usize) -> Result<(), ProjectError> {
+        self.taken = self.taken.saturating_add(Bytes::new(len as u64));
+        if self.taken > CELLS_SIZE_MAX {
+            return Err(ProjectError::TooMuch { what: "bytes of texts", max: CELLS_SIZE_MAX.get() });
         }
         Ok(())
     }

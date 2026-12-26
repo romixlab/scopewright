@@ -173,13 +173,8 @@ impl Grid {
         let Some(name) = name else { return Ok(0) };
         let all = self.of.quantities();
         let at = all.iter().position(|quantity| quantity.name == name);
-        let nothing = || sw_project_reader::Named {
-            what: "quantity",
-            name: name.to_owned(),
-            count: 0,
-            others: all.iter().map(|quantity| format!("{:?}", quantity.name)).collect(),
-            lost: sw_project_reader::Lost::default(),
-        };
+        let others = || all.iter().map(|quantity| format!("{:?}", quantity.name)).collect();
+        let nothing = || sw_project_reader::Named::none("quantity", name, others());
         Ok(at.ok_or_else(nothing)?)
     }
 }

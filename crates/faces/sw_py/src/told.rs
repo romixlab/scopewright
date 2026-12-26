@@ -4,7 +4,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDelta, PyDict};
 use std::io;
-use sw_project_reader::{ErrorKind, NoteKind, ProjectError, Span, nanos_of_seconds, nanos_of_text};
+use sw_project_reader::{ErrorKind, NoteKind, ProjectError, Span, nanos_of_number, nanos_of_text};
 use ww_si::Nanos;
 
 /// The module with the exceptions and warnings: classes with two bases, which only Python itself can define.
@@ -20,8 +20,11 @@ const SECONDS_A_DAY: i128 = 86_400;
 #[pyclass(frozen, get_all, module = "scopewright", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Gap {
-    index: usize,
+    // spirit-level: allow(exact-units-plain-number) Python reads the field as an int
+    index: u64,
+    // spirit-level: allow(exact-units-quantity) Python reads the field as an int, its unit in the name
     start_ns: i64,
+    // spirit-level: allow(exact-units-quantity) Python reads the field as an int, its unit in the name
     duration_ns: i64,
 }
 
@@ -54,7 +57,7 @@ impl Note {
 
 pub(crate) fn gaps(gaps: &[sw_project_reader::Gap]) -> Vec<Gap> {
     let gap = |gap: &sw_project_reader::Gap| Gap {
-        index: gap.index,
+        index: gap.index.get(),
         start_ns: gap.start.get(),
         duration_ns: gap.duration.get(),
     };
@@ -140,7 +143,7 @@ fn time(value: &Bound<'_, PyAny>) -> PyResult<Nanos<i64>> {
         of_quantity(value)?
     } else {
         let wrong = |_not_a_number| PyTypeError::new_err("a time is seconds, a text such as '2.5 ms', a timedelta or a quantity");
-        nanos_of_seconds(value.extract::<f64>().map_err(wrong)?)
+        nanos_of_number(value.extract::<f64>().map_err(wrong)?)
     };
     nanos.map_err(|error| to_py(py, &error))
 }
@@ -164,5 +167,5 @@ fn of_quantity(value: &Bound<'_, PyAny>) -> PyResult<Result<Nanos<i64>, ProjectE
     if !is_time {
         return Ok(Err(ProjectError::Refused(format!("{value} is no time"))));
     }
-    Ok(nanos_of_seconds(value.call_method0("to_si")?.extract()?))
+    Ok(nanos_of_number(value.call_method0("to_si")?.extract()?))
 }

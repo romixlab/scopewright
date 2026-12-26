@@ -1,7 +1,7 @@
 //! A quick look at a long series: the least and the greatest sample of each part of a span.
 
 use crate::notes::{Gap, Note};
-use crate::samples::period;
+use crate::samples::{fill_times, period};
 use crate::{ProjectError, Samples};
 use sw_reader::{PointAxis, Reach};
 use ww_si::Nanos;
@@ -14,8 +14,8 @@ pub const POINTS_MAX: usize = 1 << 20;
 pub struct Overview {
     /// When the first part starts, from the start of the run.
     pub start: Nanos<i64>,
-    /// How many nanoseconds a part lasts.
-    pub step: f64,
+    /// How long a part lasts.
+    pub step: Nanos<f64>,
     /// The names of the rows.
     pub lanes: Vec<String>,
     /// The symbol of the unit of the numbers; empty for none.
@@ -30,6 +30,14 @@ pub struct Overview {
     pub notes: Vec<Note>,
 }
 
+impl Overview {
+    /// Writes when each part starts into `seconds`, from the start of the run, as far as it has room.
+    // spirit-level: allow(exact-units-quantity) the caller's own array of plain doubles, as numpy has them
+    pub fn times_into(&self, seconds: &mut [f64]) {
+        fill_times(seconds.iter_mut(), Nanos::<f64>::bounded(self.start.get() as f64), self.step);
+    }
+}
+
 /// The overview of `samples` in at most `points` parts, one for each sample where they are fewer.
 pub(crate) fn read(samples: &Samples, points: usize) -> Result<Overview, ProjectError> {
     if points == 0 {
@@ -38,7 +46,7 @@ pub(crate) fn read(samples: &Samples, points: usize) -> Result<Overview, Project
     if points > POINTS_MAX {
         return Err(ProjectError::TooMuch { what: "points", max: POINTS_MAX as u64 });
     }
-    let period = period(&samples.reader);
+    let period = period(&samples.reader).get();
     let start = samples.pieces.first().map_or(samples.origin, |piece| piece.start);
     let end = samples.pieces.last().map_or(start, |piece| piece.end);
     // the samples the span would have without a gap
@@ -59,7 +67,7 @@ pub(crate) fn read(samples: &Samples, points: usize) -> Result<Overview, Project
     };
     Ok(Overview {
         start: Nanos::new(start.0.saturating_sub(samples.origin.0)),
-        step: frames as f64 * period / points.max(1) as f64,
+        step: Nanos::<f64>::bounded(frames as f64 * period / points.max(1) as f64),
         lanes: samples.lanes().to_vec(),
         unit: samples.unit().to_owned(),
         min: row(|(least, _)| least),
