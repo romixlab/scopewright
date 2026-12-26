@@ -76,6 +76,7 @@ sw_devices_ui = { workspace = true }
 sw_gpio_ui = { workspace = true }
 sw_i2c_ui = { workspace = true }
 sw_import_ui = { workspace = true }
+sw_imports = { workspace = true }
 sw_inspector_ui = { workspace = true }
 # the desks as values, which the commands arrange (PLAT-9)
 sw_layouts = { workspace = true }
@@ -204,6 +205,11 @@ log = { workspace = true }
 logweaver_testkit = { workspace = true }
 # a module that is only listed, for the page of export programs (FILE-15)
 eventfull_export_module = { workspace = true }
+# files read in place, by a reader of files with several tables (DATA-15)
+eventfull_reader_api = { workspace = true, features = ["std"] }
+eventfull_table_trial = { workspace = true }
+sw_data = { workspace = true, features = ["test-support"] }
+sw_modules = { workspace = true }
 # the store's errors, as a refused log shows them
 eventfull_store = { workspace = true }
 tempfile = { workspace = true }

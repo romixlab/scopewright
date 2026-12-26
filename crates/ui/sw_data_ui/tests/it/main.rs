@@ -5,6 +5,7 @@ mod drawn;
 mod family;
 mod inspect;
 mod limits;
+mod made;
 mod map;
 mod page;
 mod plot;

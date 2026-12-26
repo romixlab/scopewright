@@ -12,12 +12,18 @@ impl Picker for Dialog {
         let (title, label, extensions) = spec(kind);
         Box::pin(async move {
             let dialog = rfd::AsyncFileDialog::new().set_title(title).add_filter(label, extensions);
+            let dialog = if kind == PickKind::Data {
+                // an instrument may end its files in anything
+                dialog.add_filter("All files", &["*"])
+            } else {
+                dialog
+            };
             let dialog = match from {
                 Some(folder) => dialog.set_directory(folder),
                 None => dialog,
             };
             let picked = match kind {
-                PickKind::Project => dialog.pick_file().await.into_iter().collect(),
+                PickKind::Project | PickKind::Data => dialog.pick_file().await.into_iter().collect(),
                 PickKind::Audio => dialog.pick_files().await.unwrap_or_default(),
             };
             picked.iter().map(|handle| handle.path().to_path_buf()).collect()
@@ -59,6 +65,7 @@ fn spec(kind: PickKind) -> (&'static str, &'static str, &'static [&'static str])
     match kind {
         PickKind::Project => ("Open a project or a bug report", "Projects and reports", &["wwt", "zip"]),
         PickKind::Audio => ("Import an audio file", "Sound files", &["wav", "flac"]),
+        PickKind::Data => ("Import a data file", "Tables", &["csv", "tsv", "tab", "txt", "dat", "asc", "ngs"]),
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::grid::HeldGrid;
 use super::new::{append_error, axes, cells, columns, conditions, quantity};
-use super::{Maker, check_kept, check_path, data_error, open, refused};
+use super::{Maker, check_new, data_error, open, refused};
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Columns, NewTable, OpenDataset, TableWriter};
 use eventfull_store::Store;
@@ -154,11 +154,7 @@ impl Tables {
     /// grid of more than 2^22 cells.
     pub fn create(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned) -> Result<(), DataError> {
         let path = new.path.0.as_str();
-        check_path(path)?;
-        check_kept(&self.store)?;
-        if !new.replace && self.store.path_value(path).is_some() {
-            return Err(DataError::Path { why: PathError::Taken });
-        }
+        check_new(&self.store, path, new.replace)?;
         // what is asked for is checked before anything there ends early
         let planned = self.plan(maker, new)?;
         let slot = self.take_place(writer, path, new.replace)?;

@@ -14,16 +14,16 @@ use wire_weaver::call::CallError;
 use ww_si::Permille;
 
 /// Most tries running or kept in the process. One that ended makes room.
-const TRIES_MAX: usize = 16;
+pub(crate) const TRIES_MAX: usize = 16;
 /// Most of them that one agent or tool has, its scripts counted with it, and that the scripts of one person have.
-const TRIES_OF_ONE_MAX: usize = 4;
+pub(crate) const TRIES_OF_ONE_MAX: usize = 4;
 /// Most of them that all have who are no person: the rest is kept for the person.
-const TRIES_OF_OTHERS_MAX: usize = 12;
+pub(crate) const TRIES_OF_OTHERS_MAX: usize = 12;
 const _: () = assert!(TRIES_OF_ONE_MAX < TRIES_OF_OTHERS_MAX, "one agent leaves room for another");
 const _: () = assert!(TRIES_OF_OTHERS_MAX < TRIES_MAX, "a part is the person's");
 
 /// The caller that is `me`.
-pub(super) fn caller_of(actors: &Actors, me: &ActorInfoOwned) -> Caller {
+pub(crate) fn caller_of(actors: &Actors, me: &ActorInfoOwned) -> Caller {
     Caller {
         id: me.id,
         counts_to: actors.acts_for(me.id).unwrap_or(me.id),

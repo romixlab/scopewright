@@ -18,10 +18,10 @@ pub use sink::{Place, StoreSink, StoredAt, write_table};
 pub use writing::{Gone, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId};
 
 use eventfull_core::{Actor, RunRecordOwned};
-use eventfull_dataset::OpenDataset;
+use eventfull_dataset::{Conditions, OpenDataset};
 use eventfull_store::Store;
 use sw_api_types::DataRoot;
-use sw_data_api::{DataError, PathError};
+use sw_data_api::{ConditionOwned, DataError, PathError};
 
 /// Who makes a table or a grid, and what it is made from.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +51,32 @@ pub fn open(store: &Store, path: &str) -> Result<OpenDataset, DataError> {
 pub(crate) fn check_kept(store: &Store) -> Result<(), DataError> {
     if store.drops_oldest() {
         return Err(DataError::Path { why: PathError::Dropping });
+    }
+    Ok(())
+}
+
+/// The conditions `named` by a call, as a table keeps them.
+///
+/// # Errors
+///
+/// [TableError::Condition](sw_data_api::TableError::Condition) for a name that is empty or there twice, or a number that is
+/// not finite.
+pub fn conditions(named: &[ConditionOwned]) -> Result<Conditions, DataError> {
+    new::conditions(named)
+}
+
+/// Refuses `path` for a new table or grid of `store`: no table can lie there, or it is in use and the new one does not
+/// `replace` what is there.
+///
+/// # Errors
+///
+/// [PathError::WrongRoot], [PathError::Malformed], [PathError::Taken], and [PathError::Dropping] in a session that drops its
+/// oldest.
+pub fn check_new(store: &Store, path: &str, replace: bool) -> Result<(), DataError> {
+    check_path(path)?;
+    check_kept(store)?;
+    if !replace && store.path_value(path).is_some() {
+        return Err(DataError::Path { why: PathError::Taken });
     }
     Ok(())
 }

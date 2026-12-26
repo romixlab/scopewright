@@ -125,9 +125,9 @@ async fn on_disk<T: Send + 'static>(
 }
 
 /// Counts what lies at `path` as an unsaved change, and tells who follows the project.
-fn changed(session: &Session, path: &DataPathOwned) {
+pub(crate) fn changed(session: &Session, path: &str) {
     session.change_tapes(|tapes| {
-        let made = tapes.captures().store().path_versions(path.0.as_str()).pop();
+        let made = tapes.captures().store().path_versions(path).pop();
         if let Some(EntryRef::Project(entry)) = made.map(|version| version.by.at) {
             tapes.note_unsaved(entry);
         }
@@ -142,7 +142,7 @@ pub(crate) async fn create(process: &Process, cx: &CallContext, new: NewDatasetO
     let maker = Maker { by: actor, record: sw_capture::run_record() };
     let path = new.path.clone();
     on_disk(&session, move |tables| tables.create(by, maker, &new)).await?;
-    changed(&session, &path);
+    changed(&session, path.0.as_str());
     // the caller may have gone before the table was there
     end_left(process, &session);
     Ok(())
@@ -173,7 +173,7 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
     let by = writer(process, cx)?;
     let at = path.clone();
     on_disk(&session, move |tables| tables.finish(by, at.0.as_str())).await?;
-    changed(&session, &path);
+    changed(&session, path.0.as_str());
     Ok(())
 }
 

@@ -54,7 +54,7 @@ impl Answers {
     }
 
     /// The kinds asked for, oldest first.
-    fn asked(&self) -> Vec<PickKind> {
+    pub(crate) fn asked(&self) -> Vec<PickKind> {
         self.1.lock().expect("not poisoned").iter().map(|(kind, _)| *kind).collect()
     }
 
