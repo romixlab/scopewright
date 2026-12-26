@@ -92,6 +92,7 @@ mod tiles;
 mod tree;
 mod uart;
 mod unasked;
+mod undo_kinds;
 mod updates;
 mod view;
 mod wait_item;
