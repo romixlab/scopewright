@@ -40,7 +40,7 @@ impl StepView {
             ui.separator();
             self.inputs(ui, &mut work.plot);
             self.settings_ui(ui);
-            self.drawn_ui(ui, &work.plot);
+            self.drawn_ui(ui, &mut work.plot);
             layers(ui, &self.layers, &mut work.plot);
             if let Some(shown) = &self.shown {
                 ui.separator();
@@ -189,7 +189,7 @@ impl StepView {
     }
 
     /// The settings drawn in the plot: which one has its handles there, how many are drawn, and Clear.
-    fn drawn_ui(&mut self, ui: &mut Ui, plot: &PlotView) {
+    fn drawn_ui(&mut self, ui: &mut Ui, plot: &mut PlotView) {
         if self.drawn.is_empty() {
             return;
         }
@@ -230,6 +230,10 @@ impl StepView {
                     notice(ui, Tone::Warn, why);
                 }
             });
+        }
+        if chosen != self.drawing {
+            // the steps to undo are those of the setting before
+            plot.draw_on(None);
         }
         self.drawing = chosen;
         if let Some((setting, empty)) = cleared.and_then(|(at, empty)| Some((self.drawn.get(at)?, empty))) {

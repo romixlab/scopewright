@@ -10,7 +10,8 @@ use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{
     Column, ColumnIndex, Columns, Conditions, DatasetError, HeldTable, Page, Role, RowCount, RowIndex, TableSource, TableState, Values,
 };
-use eventfull_step_api::StepModuleDyn;
+use eventfull_module_api::SettingsGroupOwned;
+use eventfull_step_api::{DrawnAs, DrawnOwned, StepModuleDyn};
 use eventfull_step_module::api::{
     FigureOwned, FindingsOwned, InputInfoOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
     StepInfoOwned,
@@ -114,6 +115,26 @@ fn module(plan: Plan) -> StepModule {
     let shape = module.shape().expect("it describes itself");
     let offers = module.steps().steps;
     Listed::own(shape, offers, move || -> Box<dyn StepModuleDyn> { Box::new(make()) })
+}
+
+/// The made step with two regions to draw, each in a group of its own.
+fn two_drawn() -> StepModule {
+    let mut module = module(Plan::default());
+    let own = InUse::own().steps.remove(0);
+    let group = own.groups.iter().find(|group| group.id.ends_with(".cut")).expect("the app cuts a region");
+    for id in ["org.example.steps.first", "org.example.steps.second"] {
+        module.groups.push(SettingsGroupOwned { id: id.into(), ..group.clone() });
+        module.offers[0].settings.push(id.into());
+        module.offers[0].drawn.push(DrawnOwned {
+            group: id.into(),
+            field: "kept".into(),
+            shape: DrawnAs::Regions,
+            items_max: 4,
+            input: 0,
+            across: 0,
+        });
+    }
+    module
 }
 
 fn curve() -> OpenTable {
@@ -426,6 +447,22 @@ fn a_region_drawn_in_the_plot_is_a_setting_of_the_next_run() {
     window.end();
     window.h.get_by_label("Done.");
     assert!(!window.has(OLDER));
+}
+
+#[test]
+fn the_undo_of_one_drawn_setting_is_not_that_of_another() {
+    let mut window = Window::new(two_drawn(), 0);
+    window.end();
+    window.click("Add region");
+    window.click("Remove all");
+    window.end();
+    let is_off = |window: &Window| window.h.get_by_label("Undo drawing").accesskit_node().is_disabled();
+    assert!(!is_off(&window), "what was drawn for the first can come back");
+    window.h.get_all_by_label("Kept").nth(1).expect("the second setting").click();
+    window.h.run_steps(4);
+    assert!(is_off(&window), "nothing was drawn for the second");
+    window.click("Undo drawing");
+    assert!(!window.has("1 drawn"), "and nothing comes into it");
 }
 
 fn doubtful() -> NoteOwned {
