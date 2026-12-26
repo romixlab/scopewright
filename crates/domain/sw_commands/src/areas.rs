@@ -4,7 +4,6 @@
 //! `areas.give` is a person's call, which the gate holds to whatever the policy says.
 
 use crate::Commands;
-use crate::hand_over::{HandOver, HandOverError, names, span_text};
 use crate::pictures::PictureArea;
 use crate::process::Process;
 use std::sync::Arc;
@@ -12,6 +11,7 @@ use sw_agent::{TellError, TileId};
 use sw_api_types::{AreaId, AreaOwned, PictureAboutOwned, SessionId, TargetOwned, TileNumber, cut_list};
 use sw_areas::{AreaHold, AreaNoRoom, AreaPictures, Seen};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned, AreasError};
+use sw_links::{HandOver, HandOverError, names, span_text};
 use sw_session_host::lock::locked;
 use sw_tiling::{Terminal, Viewer};
 use sw_view_api::{LinkId, ViewError};
@@ -64,13 +64,11 @@ impl Commands {
     ///
     /// [HandOverError] as [Commands::hand_over], and for an area that is not kept or of no project.
     pub fn give_area(&self, id: AreaId, tile: TileId) -> Result<LinkId, HandOverError> {
-        let kept = locked(&self.process.areas).kept(id).ok_or(HandOverError::Link(crate::links::UNKNOWN))?;
+        let kept = locked(&self.process.areas).kept(id).ok_or(HandOverError::Link(sw_links::UNKNOWN))?;
         let session = kept.area.project.ok_or(HandOverError::NoProject)?;
         // the line says no more than the agent sees
         let viewer = Viewer::Agent { own: Some(tile) };
-        let given = locked(&self.process.areas)
-            .as_given(id, &viewer)
-            .ok_or(HandOverError::Link(crate::links::UNKNOWN))?;
+        let given = locked(&self.process.areas).as_given(id, &viewer).ok_or(HandOverError::Link(sw_links::UNKNOWN))?;
         let name = format!("area on {}", given.area.about.title.as_str());
         let what = words(&name, &given.area.about);
         let target = TargetOwned::Area { area: id, at: None };
@@ -84,14 +82,14 @@ impl Commands {
     /// Takes the area link `link` of `session` leads to back from every agent. Once nothing else holds it, its picture
     /// and what lay under it are forgotten and the link leads nowhere.
     pub fn drop_area(&self, session: SessionId, link: LinkId) {
-        if let Some(TargetOwned::Area { area, .. }) = crate::links::target_of(&*self.process, session, link) {
+        if let Some(TargetOwned::Area { area, .. }) = sw_links::target_of(&*self.process, session, link) {
             locked(&self.process.areas).take_back(area, None);
         }
     }
 
     /// Whether the area link `link` of `session` leads to is still kept.
     pub fn keeps_area(&self, session: SessionId, link: LinkId) -> bool {
-        let target = crate::links::target_of(&*self.process, session, link);
+        let target = sw_links::target_of(&*self.process, session, link);
         matches!(target, Some(TargetOwned::Area { area, .. }) if locked(&self.process.areas).has(session, area))
     }
 }

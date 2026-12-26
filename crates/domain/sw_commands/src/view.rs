@@ -104,12 +104,12 @@ impl sw_view_api::View for ViewArea<'_> {
         target: TargetOwned,
         name: MaxLen<String, MARKER_NAME_MAX>,
     ) -> Result<MaxLen<String, LINK_TEXT_MAX>, CallError<ViewError>> {
-        crate::links::link(&**self.process, cx, target, name)
+        sw_links::link(&**self.process, cx, target, name)
     }
 
     async fn linked(&self, cx: &CallContext, link: LinkId) -> Result<LinkInfoOwned, CallError<ViewError>> {
-        let known = crate::links::linked(&**self.process, self.process.session(cx)?.id, link);
-        let mut known = known.ok_or(CallError::Api(crate::links::UNKNOWN))?;
+        let known = sw_links::linked(&**self.process, self.process.session(cx)?.id, link);
+        let mut known = known.ok_or(CallError::Api(sw_links::UNKNOWN))?;
         if let TargetOwned::Area { area, .. } = known.target {
             known.area = crate::pictures::PictureArea::new(self.process).about(cx, area)?;
         }
@@ -118,7 +118,7 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn show_link(&self, cx: &CallContext, link: LinkId) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        crate::links::show(&**self.process, cx, by, link)
+        sw_links::show(&**self.process, cx, by, link)
     }
 
     async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {

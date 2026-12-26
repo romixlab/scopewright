@@ -1,8 +1,6 @@
 //! What the links need of the process (AI-28), and the links as the app reads them.
 
 use crate::Commands;
-use crate::hand_over::{self, HandOver, HandOverError};
-use crate::links::{self, Followed, LinkCard, LinkHost, LinkedSession, Links};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::atomic::Ordering;
@@ -14,6 +12,7 @@ use sw_api_types::{
 };
 use sw_areas::Areas;
 use sw_layouts::{LayoutsError, Source};
+use sw_links::{Followed, HandOver, HandOverError, LinkCard, LinkHost, LinkedSession, Links};
 use sw_session::View;
 use sw_session_api::ChangeKind;
 use sw_session_host::Tasks;
@@ -139,11 +138,11 @@ impl Commands {
     pub const DEVICE_VIEW: &str = "device-api";
 
     /// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-    pub const LINK_TASK: &str = links::LINK_TASK;
+    pub const LINK_TASK: &str = sw_links::LINK_TASK;
 
     /// Where link `link` of `session` leads, looked up now, which may read the project's files; `None` for a number not given.
     pub fn link_of(&self, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
-        links::linked(&*self.process, session, link)
+        sw_links::linked(&*self.process, session, link)
     }
 
     /// How often the view of `session` was asked for a selection, and for a window, that it held already. Either count
@@ -155,30 +154,30 @@ impl Commands {
     /// When `target` is in the time of `session` and the lanes it is on, looked up now, which may read the project's
     /// files; `None` for one that is gone or, as a source, in no time.
     pub fn target_place(&self, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
-        links::target_place(&*self.process, session, target)
+        sw_links::target_place(&*self.process, session, target)
     }
 
     /// The session that gave out `link`; `None` for a number not given, or once that session closed.
     pub fn session_of_link(&self, link: LinkId) -> Option<SessionId> {
-        links::session_of(&*self.process, link)
+        sw_links::session_of(&*self.process, link)
     }
 
     /// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may
     /// ask each frame. `None` for a number not given.
     pub fn link_card(&self, session: SessionId, link: LinkId) -> Option<LinkCard> {
-        links::card(&self.process, session, link)
+        sw_links::card(&self.process, session, link)
     }
 
     /// When the target of a link of `session` is, and the lanes it is on, as [Self::link_card] knows them; `None` while
     /// it is looked up, and for a target of no link.
     pub fn place_known(&self, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
-        links::place_known(&self.process, session, target)
+        sw_links::place_known(&self.process, session, target)
     }
 
     /// Takes the link followed last in `session`, once, for a timeline that stands where `read`, the shared view, says.
     /// `None` too while `read` is from before the click.
     pub fn take_followed(&self, session: SessionId, read: &ViewStateOwned) -> Option<Followed> {
-        links::take_followed(&*self.process, session, read)
+        sw_links::take_followed(&*self.process, session, read)
     }
 
     /// The agents a hand-over can go to, from whichever project, each with its name. A shell is none.
@@ -192,7 +191,7 @@ impl Commands {
     /// data. What this process cannot read is not counted, and then no count is told; such a lane is called what
     /// `known` says. However many `tracks` there are, `known` is asked for the first 64 at most.
     pub fn handed(&self, tracks: &[TrackId], known: impl Fn(TrackId) -> String, span: Option<TimeRange>) -> Option<HandOver> {
-        hand_over::handed(&*self.shown(), tracks, known, span)
+        sw_links::handed(&*self.shown(), tracks, known, span)
     }
 
     /// Puts `what` with a link to it on the prompt of the agent in `tile`; the person presses Enter.
@@ -216,8 +215,8 @@ impl Commands {
         if seat.preset == Preset::Shell {
             return Err(HandOverError::Shell);
         }
-        let name = MaxLen::new(hand_over::link_name(&what.name)).expect("clipped to MARKER_NAME_MAX");
-        let link = links::made(&*self.process, session, (what.target, name)).map_err(HandOverError::Link)?;
+        let name = MaxLen::new(sw_links::link_name(&what.name)).expect("clipped to MARKER_NAME_MAX");
+        let link = sw_links::made(&*self.process, session, (what.target, name)).map_err(HandOverError::Link)?;
         // its calls go to another project unless they name this one
         let is_default = self.working_project(tile).session() == Some(session);
         let what = if is_default {
@@ -225,7 +224,7 @@ impl Commands {
         } else {
             format!("in project {}: {}", session.0, what.what)
         };
-        let line = sw_agent::line_of(&links::short(link), &what);
+        let line = sw_agent::line_of(&sw_links::short(link), &what);
         self.agents().tell(tile, &line).map_err(HandOverError::Tell)?;
         Ok(link)
     }

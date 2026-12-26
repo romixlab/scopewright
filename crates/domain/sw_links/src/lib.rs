@@ -5,19 +5,23 @@
 //!
 //! The sessions number their links together, so a number leads into one project wherever an agent writes it, and never comes twice.
 //!
-//! A chip shows what was found last ([Commands::link_card]), as it is painted each frame.
+//! A chip shows what was found last ([card]), as it is painted each frame.
 //!
 //! A link made in a comparison (PLAT-32) keeps its number there. Its target is looked up in the compared project that
 //! holds it, and shown in the comparison's time.
 
 mod card;
 mod followed;
+mod found;
+mod hand_over;
 mod host;
 mod led;
 mod text;
 
 pub use card::{LINK_TASK, LinkCard, card, place_known, session_of};
 pub use followed::{Followed, take_followed};
+pub use found::found;
+pub use hand_over::{HandOver, HandOverError, handed, link_name, names, span_text};
 pub use host::{LinkHost, LinkedSession};
 pub(crate) use led::{Led, led};
 pub use text::short;
