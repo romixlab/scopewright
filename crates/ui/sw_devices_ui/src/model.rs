@@ -1,13 +1,15 @@
 //! What the panel shows, read through the command API, and the commands it sends: every one through the gate on the
 //! window's connection, as the person at it.
 
+use crate::first::place_of;
 use core::fmt;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
-use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
-use sw_panels::{DEVICE_API, Failed, WidgetKind, open_widget, views_of};
+use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, HubError, LABEL_MAX};
+use sw_panels::{DEVICE_API, Failed, WidgetKind, open_widget, views_of, views_of_crate};
 use sw_tree::Reached;
 use sw_tree::walk::trait_of;
 use ve_theme::Tone;
@@ -28,6 +30,22 @@ pub(crate) struct Shown {
     pub(crate) sources: DeviceSourcesOwned,
     /// The session's roles, in the order they were added.
     pub(crate) roles: Vec<RoleBindingOwned>,
+    /// The kinds of the dedicated views each open device has no place for, by its hub's key: its firmware leaves the
+    /// trait out. A device that is not open tells it only once it is connected.
+    pub(crate) lacking: BTreeMap<String, Vec<&'static str>>,
+}
+
+impl Shown {
+    /// Whether `device` is known to lack what the dedicated view `kind` shows.
+    pub(crate) fn lacks(&self, device: &DeviceInfoOwned, kind: &str) -> bool {
+        self.lacking.get(device.key.0.as_str()).is_some_and(|lacking| lacking.contains(&kind))
+    }
+}
+
+/// The crate of the API `device` speaks: its `api` is the crate and the version, `eventfull_audio_in@0.4.0`.
+pub(crate) fn api_crate(device: &DeviceInfoOwned) -> &str {
+    let api = device.api.as_str();
+    api.split_once('@').map_or(api, |(krate, _version)| krate)
 }
 
 /// Why the devices were not read.
@@ -93,8 +111,8 @@ pub(crate) enum Command {
 pub(crate) enum Open {
     /// The generic view of the role's device (DEV-5).
     Api(RoleOwned),
-    /// The dedicated view of the root trait of the role's device's API.
-    View(RoleOwned),
+    /// The dedicated view of this kind, on the first place of the role's device's API that has its trait.
+    View(RoleOwned, &'static str),
 }
 
 /// What a finished call gives the panel.
@@ -122,7 +140,8 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
             let devices = area.devices(&cx).await?.into_inner();
             let sources = area.sources(&cx).await?;
             let roles = area.roles(&cx).await?.into_inner();
-            Ok::<_, CallError<HubError>>(Shown { devices, sources, roles })
+            let lacking = lacking(&api, &devices).await;
+            Ok::<_, CallError<HubError>>(Shown { devices, sources, roles, lacking })
         };
         match shown.await {
             Ok(shown) => Ok(Done::Read(Ok(shown))),
@@ -130,6 +149,25 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
             Err(error) => Err(error.into()),
         }
     }
+}
+
+/// The kinds each open one of `devices` lacks, of the dedicated views of its API's crate. A device whose API cannot be
+/// read has none here: its buttons say why once they are clicked.
+async fn lacking(api: &Caller, devices: &[DeviceInfoOwned]) -> BTreeMap<String, Vec<&'static str>> {
+    let mut lacking = BTreeMap::new();
+    for device in devices.iter().filter(|device| device.state == DeviceState::Open) {
+        let kinds: Vec<&'static str> = views_of_crate(api_crate(device)).map(|view| view.kind).collect();
+        let Some(role) = device.role.as_ref().filter(|_| !kinds.is_empty()) else {
+            continue;
+        };
+        let Ok(Some(model)) = api_model(api, role).await else { continue };
+        let is_left_out = |kind: &&'static str| place_of(&model, kind) == Ok(None);
+        let without: Vec<_> = kinds.into_iter().filter(is_left_out).collect();
+        if !without.is_empty() {
+            lacking.insert(device.key.0.as_str().to_owned(), without);
+        }
+    }
+    lacking
 }
 
 /// Sends `command`, said in words as `what`, to the device of `key`.
@@ -171,11 +209,13 @@ async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> 
             let role = connected(api, cx, role).await?;
             open_widget(api, DEVICE_API, role, "").await
         }
-        Open::View(role) => {
+        Open::View(role, kind) => {
             let role = connected(api, cx, role).await?;
-            match root_view(api, &role).await? {
-                Some(view) => open_widget(api, view.kind, role, "").await,
-                None => Err(format!("the API of {} has no dedicated view", role.0.as_str())),
+            let model = api_model(api, &role).await?;
+            let model = model.ok_or_else(|| format!("{} does not describe its API", role.0.as_str()))?;
+            match place_of(&model, kind)? {
+                Some(path) => open_widget(api, kind, role, &path).await,
+                None => Err(format!("{} does not have it: its firmware leaves it out", role.0.as_str())),
             }
         }
     }
@@ -224,7 +264,8 @@ async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned, opens_view: bo
     open_view_once(api, cx, role).await
 }
 
-/// Opens the dedicated view of the device connected as `role`, unless the current layout has one on the role.
+/// Opens the dedicated view of the whole device connected as `role`, unless the current layout has one on the role. A
+/// device whose views each show a part of it, such as a dongle's meter, opens none: its row has a button for each.
 async fn open_view_once(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
     let Some(view) = root_view(api, &role).await? else {
         return Ok(());

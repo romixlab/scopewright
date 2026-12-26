@@ -15,6 +15,10 @@ route; identify a device by its LEDs; connect and disconnect.
 
 - The Devices panel, which the Devices page always holds (`sw_devices_ui`). Every action is a `hub` command
   (`sw_recording/src/hub.rs`). It follows the devices live (DEV-12).
+- A button per dedicated view opens it on the first place of the device's API that has the view's trait, also inside a
+  place with a view of its own, as `device.dfu` and `plug.pd`. A trait the
+  firmware leaves out has its button off, with the reason, once the device is connected. Connect opens a view of the
+  whole device alone; a dongle has none, so its views open by their buttons.
 - The port over wire_weaver's device list (`sw_devices/src/ww_hub`). No hub is started to list or open a device.
 - Roles are named on arrival, `pw0`, `pw1` and on (DEV-10); an open device is mounted under the role it has then
   (`sw_devices/src/roles.rs`).
