@@ -22,7 +22,7 @@ use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
-fn path(path: &str) -> DataPathOwned {
+pub(crate) fn path(path: &str) -> DataPathOwned {
     DataPathOwned(MaxLen::new(path.to_owned()).expect("a short path"))
 }
 
@@ -71,14 +71,14 @@ async fn no_agent_opens_a_file_outside_the_app() {
 }
 
 /// Has agents ask before `acts`, and write anywhere while `write_anywhere`.
-fn use_asks(bench: &Bench, acts: &[DataAsk], write_anywhere: bool) {
+pub(crate) fn use_asks(bench: &Bench, acts: &[DataAsk], write_anywhere: bool) {
     let data_asks = DataAsks::from(acts.to_vec());
     bench
         .commands
         .use_agents_settings(AgentsSettings { write_anywhere, data_asks, ..AgentsSettings::default() });
 }
 
-fn in_project(at: &str) -> DataRefOwned {
+pub(crate) fn in_project(at: &str) -> DataRefOwned {
     DataRefOwned { place: DataPlaceOwned::Project, path: path(at) }
 }
 
@@ -102,6 +102,16 @@ enum Does {
     Opens(&'static str),
     /// Opens a widget of this entry.
     OpensAWidget(&'static str),
+}
+
+/// The person answers the next question with `answer`; the call and the files it names.
+pub(crate) async fn answer_next(bench: &Bench, answer: AnswerOwned) -> (String, Vec<String>) {
+    let approval = bench.pending().await.remove(0);
+    assert_eq!(approval.args_hidden.get(), 0, "what can be let is shown whole");
+    let answered = bench.served.actors().answer(&Bench::person(), approval.id, answer).await;
+    answered.expect("the person answers");
+    let files = approval.instructions.iter().map(|file| file.0.to_string()).collect();
+    (approval.path.to_string(), files)
 }
 
 /// The entry `entry` taken out to `to`.
@@ -135,7 +145,7 @@ impl Does {
     /// Makes the call as the caller of `cx`.
     async fn by(self, served: &sw_commands::Served, cx: &CallContext) -> Went {
         let data = served.data();
-        let gain = || MaxLen::new(vec![path("data/gain")]).expect("one path");
+        let gain = || MaxLen::new(vec![path("data/bench/gain")]).expect("one path");
         let import = |from| NewImportOwned {
             from,
             becomes: ImportAsOwned::File,
@@ -168,12 +178,9 @@ impl Does {
     async fn asks(self, bench: &Bench) -> (String, Vec<String>) {
         let served = Arc::clone(&bench.served);
         let call = tokio::spawn(async move { self.by(&served, &Bench::agent()).await });
-        let approval = bench.pending().await.remove(0);
-        let answered = bench.served.actors().answer(&Bench::person(), approval.id, AnswerOwned::Once).await;
-        answered.expect("the person answers");
+        let asked = answer_next(bench, AnswerOwned::Once).await;
         assert_eq!(call.await.expect("the task ends"), Went::ToTheCommand, "{self:?} runs once let");
-        let files = approval.instructions.iter().map(|file| file.0.to_string()).collect();
-        (approval.path.to_string(), files)
+        asked
     }
 
     /// The agent's call goes to the command, and nobody was asked.
@@ -230,6 +237,7 @@ async fn each_act_the_person_listed_asks_them_first() {
         ),
     ] {
         let bench = Bench::on_files();
+        crate::data_tables::fill(&bench, &Bench::person(), false, &[1.0]).await.expect("the person's table");
         use_asks(&bench, &[act], false);
         for call in going {
             call.runs(&bench).await;

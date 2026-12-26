@@ -22,6 +22,7 @@ mod compare;
 mod counting_updater;
 mod data;
 mod data_asks;
+mod data_files;
 mod data_import;
 mod data_steps;
 mod data_tables;

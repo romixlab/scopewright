@@ -11,6 +11,7 @@ pub mod boxes;
 pub mod derive;
 pub mod describe;
 pub mod disk;
+pub mod edit;
 pub mod files;
 #[cfg(feature = "test-support")]
 pub mod fixtures;

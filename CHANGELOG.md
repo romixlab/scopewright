@@ -37,9 +37,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Viewers for pictures, text, Markdown and bytes; large pictures wait for a click, nothing loads from the web (DATA-3).
 - The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
+- `data.put_file` and `read_file` put any file into a project and read it, part by part (DATA-2).
+- `data.set` moves entries and folders, `data.remove` removes them; one undo takes either back (DATA-2).
+- `data.take_out` writes files of a project to disk; a file there stays unless the call says `replace` (DATA-2).
 - `data`: commands for a project's files, tables and settings; those not built say so (DATA-1, DATA-9).
 - A table takes no rows that would leave less than `data.keep_free` on the project's drive (DATA-12).
-- Settings `data.ask_above`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- Settings `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- A file above `data.ask_above` is asked for once; none goes into a project past `data.keep_free` (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
