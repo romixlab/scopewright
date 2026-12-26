@@ -8,7 +8,7 @@
 
 mod analyses;
 mod exports;
-pub(crate) use exports::instructions;
+pub(crate) use exports::{instructions, refused_far};
 mod history;
 mod jobs;
 mod project;

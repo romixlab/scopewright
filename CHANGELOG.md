@@ -39,6 +39,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
+- An agent on another PC exports with the formats of the app alone and starts no program of this PC (FILE-15).
 - The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
 - The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).

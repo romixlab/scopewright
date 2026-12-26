@@ -183,7 +183,7 @@ impl Asked {
     /// # Errors
     ///
     /// The project it names closed, or it needs one, names none and its caller's default closed; or [data_asks::ruled]
-    /// refuses it.
+    /// or [refused_far](crate::session::refused_far) refuses it.
     fn of(
         process: &Arc<Process>,
         cx: &CallContext,
@@ -195,6 +195,9 @@ impl Asked {
         // Whatever the call reads of its project from here on, up to the command, is of this one.
         let (project, session) = project_of(process, cx, is_free)?.unzip();
         let cx = &works::fixed_to(cx, project);
+        if let Some(why) = crate::session::refused_far(process, cx, &path, || args.whole()) {
+            return Err(Error::denied(why.to_string()));
+        }
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let mut declared = declared(resource);
         if is_on_a_persons_run {

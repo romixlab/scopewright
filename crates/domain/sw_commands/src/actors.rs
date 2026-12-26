@@ -113,10 +113,29 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
 
 /// Leaves of the files `approval` names their names alone, for a caller on another PC.
 fn without_places(approval: &mut ApprovalOwned) {
-    let named = |file: &InstructionFileOwned| {
-        let name = Path::new(file.0.as_str()).file_name().map(|name| name.to_string_lossy().into_owned());
-        InstructionFileOwned(MaxLen::new(name.unwrap_or_default()).unwrap_or_default())
-    };
-    let files = approval.instructions.iter().map(named).collect();
-    approval.instructions = MaxLen::new(files).expect("as many as there were");
+    approval.instructions.as_mut_slice().iter_mut().for_each(to_its_name);
+}
+
+/// Leaves of the path of `file` its name.
+fn to_its_name(file: &mut InstructionFileOwned) {
+    let name = Path::new(file.0.as_str()).file_name().map(|name| name.to_string_lossy().into_owned());
+    file.0 = MaxLen::new(name.unwrap_or_default()).unwrap_or_default();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InstructionFileOwned, MaxLen, to_its_name};
+
+    #[test]
+    fn a_caller_on_another_pc_reads_the_name_of_a_file_alone() {
+        for (whole, told) in [
+            ("/home/person/projects/CLAUDE.md", "CLAUDE.md"),
+            ("CLAUDE.md", "CLAUDE.md"),
+            ("/", ""),
+        ] {
+            let mut file = InstructionFileOwned(MaxLen::new(whole.to_owned()).expect("short"));
+            to_its_name(&mut file);
+            assert_eq!(file.0.as_str(), told);
+        }
+    }
 }

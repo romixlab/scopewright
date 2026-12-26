@@ -206,6 +206,26 @@ async fn a_cancel_stops_the_step_midway() {
     assert!(matches!(told, Err(CallError::Api(StepsErrorOwned::Stopped))), "{told:?}");
 }
 
+/// Nobody but a person stops the job of another.
+#[tokio::test(start_paused = true)]
+async fn an_agent_cancels_its_own_job_alone() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), vec![failing(|| ())]);
+    let begin = async |cx: CallContext| {
+        let args = trying(WATCHED, "rest", table(5), &Value::Null);
+        job_of(&asked(bench.commands.clone(), cx, "try_step", args).await.expect("it reaches the command"))
+    };
+    let (persons, agents) = (begin(Bench::person()).await, begin(Bench::agent()).await);
+    let session = bench.served.session();
+    let refused = session.jobs().cancel(&Bench::agent(), persons).await;
+    assert!(
+        matches!(&refused, Err(CallError::Denied(Some(why))) if why.to_string().contains("another began this job")),
+        "{refused:?}"
+    );
+    session.jobs().cancel(&Bench::agent(), agents).await.expect("its own job");
+    session.jobs().cancel(&Bench::person(), persons).await.expect("a person stops any");
+}
+
 /// The stop reaches a program in the middle of a call, which then fails: the try was stopped, the step did not fail.
 #[tokio::test(start_paused = true)]
 async fn a_cancel_in_the_middle_of_a_call_is_no_failure() {

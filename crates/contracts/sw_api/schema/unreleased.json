@@ -975,7 +975,7 @@
       }
     },
     "session.jobs.cancel": {
-      "description": "Cancels a job; a dropped connection never does.",
+      "description": "Cancels a job; a dropped connection never does. A person cancels any, an agent or a script its own and its scripts' alone.",
       "effects": [
         "edit"
       ],
@@ -4048,7 +4048,7 @@
       }
     },
     "session.exports.preview": {
-      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.",
+      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself. An agent on another PC starts no program of this one: a format of one is denied, here and in `targets` and `start`.",
       "effects": [
         "read"
       ],

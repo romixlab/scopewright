@@ -1,16 +1,17 @@
 //! What an agent or a script names the file of an export program: a file of its format, and one that agents
 //! follow as instructions only with a yes of the person (AI-9).
 
-use super::{LOOK_EVERY, NEVER, SCRIPT, allowed, ended, files, id};
+use super::{LOOK_EVERY, NEVER, SCRIPT, allowed, allowed_with, ended, files, id};
 use crate::project::reach;
 use crate::sound::path;
 use crate::{AGENT, Bench};
+use eventfull_module_host::Grants;
 use std::time::Instant;
 use sw_actors::{Connection, Trust};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, ApprovalOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
-use sw_session_api::{ExportWhatOwned, Exports as _, JobId, JobStateOwned, Session as _, SessionError};
+use sw_session_api::{ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -157,24 +158,38 @@ async fn a_file_agents_follow_asks_each_time_and_other_markdown_does_not() {
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
 }
 
+/// An agent on another PC gets no format of a program, before anybody is asked: not its preview, its files nor the export.
 #[tokio::test]
-async fn an_agent_on_another_pc_reads_in_its_question_the_name_of_a_file_alone() {
-    let (bench, what) = with_script().await;
-    std::fs::create_dir_all(bench.root.path().join("projects")).expect("a folder");
-    let far = crate::ended::far(&bench);
-    let by = Connection(far.connection.0);
-    let (call, approval) = asked_for(&bench, by, &what, "CLAUDE.md").await;
-    let named = |approval: &ApprovalOwned| -> Vec<String> { approval.instructions.iter().map(|file| file.0.to_string()).collect() };
-    let whole = named(&approval);
-    assert!(
-        matches!(whole.as_slice(), [file] if std::path::Path::new(file).is_absolute()),
-        "the person reads where: {whole:?}"
-    );
-    let filter = ApprovalFilter { actor: None, pending: true };
-    let own = bench.served.actors().approvals(&far, filter).await.expect("readable");
-    assert_eq!(own.iter().flat_map(named).collect::<Vec<_>>(), ["CLAUDE.md"]);
-    answer(&bench, &approval, no()).await;
-    call.await.expect("no panic").expect_err("refused");
+async fn an_agent_on_another_pc_starts_no_program() {
+    for network in [false, true] {
+        let (bench, what) = allowed_with(Grants { unprotected: true, network, ..Grants::default() }).await;
+        let far = crate::ended::far(&bench);
+        let session = bench.served.session();
+        let none = || MaxLen::new(String::new()).expect("none");
+        let (format, to) = (id("honest"), path("tones"));
+        let preview = session.exports().preview(&far, what.clone(), format.clone(), none()).await.err();
+        let targets = session.exports().targets(&far, what.clone(), format.clone(), none(), to.clone()).await.err();
+        let files = MaxLen::new(Vec::new()).expect("none");
+        let start = session.exports().start(&far, what.clone(), format, none(), to, files).await.err();
+        for refused in [preview, targets, start] {
+            let Some(CallError::Denied(Some(why))) = refused else {
+                panic!("network {network}: {refused:?}")
+            };
+            assert!(why.to_string().contains("starts a program of this PC"), "{why}");
+        }
+        assert!(
+            session
+                .jobs()
+                .list(&far)
+                .await
+                .expect("readable")
+                .iter()
+                .all(|job| job.path.as_str() != "session.exports.start")
+        );
+        let filter = ApprovalFilter { actor: None, pending: false };
+        let asked = bench.served.actors().approvals(&Bench::person(), filter).await.expect("readable");
+        assert!(asked.is_empty(), "the person was asked: {asked:?}");
+    }
 }
 
 #[cfg(unix)]
