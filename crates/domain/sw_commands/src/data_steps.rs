@@ -17,6 +17,7 @@ pub(crate) use places::Tries;
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
 use places::Caller;
+use std::borrow::Cow;
 use std::sync::Arc;
 use sw_actors::FarRefusal;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
@@ -85,10 +86,11 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         } else {
             StartedBy::Other
         };
+        let key = BindingKey::of(cx, Access::Call, TRYING).with_module(new.step.module.as_str());
         let work = work(&self.process.modules_in_use(), new, by).map_err(CallError::Api);
         let sends = work.as_ref().is_ok_and(|work| work.module.has_network);
         // taken for every call, so that no later one finds the leave of one that went no further
-        let is_judged_so = is_let(self.process, cx, sends);
+        let is_judged_so = is_let(self.process, &key, sends);
         let work = work?;
         if work.module.is_program && self.process.actors.is_far(connection(cx)) {
             return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
@@ -149,18 +151,34 @@ pub(crate) fn mark(path: &str, effects: Effects) -> &'static [u8] {
     }
 }
 
-/// Whether the gate let this very try of `cx` run as one that `sends` its data away, or as one that does not: the modules in
+/// Whether the gate let the try of `key` run as one that `sends` its data away, or as one that does not: the modules in
 /// use may have changed since. One past no gate has no leave.
-fn is_let(process: &Process, cx: &CallContext, sends: bool) -> bool {
+fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
     let carried = if sends { SENDS } else { &[] };
-    let left = locked(&process.bindings).take(&BindingKey::of(cx, Access::Call, TRYING), None, carried);
+    let left = locked(&process.bindings).take(key, None, carried);
     matches!(left, Leave::Given(_))
 }
 
 /// Whether a try with `args` may run a step of a program with the network. One that does not say its module may run any.
 fn sends(modules: &InUse, args: Option<&str>) -> bool {
-    let args = args.and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
-    let named = args.as_ref().and_then(|args| args.get("new")?.get("step")?.get("module")?.as_str());
+    let named = args.and_then(named);
     let mut modules = modules.steps.iter().filter(|module| module.has_network);
-    modules.any(|module| named.is_none_or(|named| module.id == named))
+    modules.any(|module| named.as_ref().is_none_or(|named| module.id == *named))
+}
+
+/// The module that the call at `path` tries a step of, by its arguments as text, `args`; `None` for any other call.
+pub(crate) fn module_of<'a>(path: &str, args: impl FnOnce() -> Option<Cow<'a, str>>) -> Option<String> {
+    if path == TRYING {
+        args().and_then(|args| named(&args))
+    } else {
+        None
+    }
+}
+
+/// The module that the arguments `args` of a try name.
+fn named(args: &str) -> Option<String> {
+    let args: serde_json::Value = serde_json::from_str(args).ok()?;
+    let module = args.get("new")?.get("step")?.get("module")?.as_str()?;
+    // the command takes no longer one
+    (module.len() <= sw_data_api::STEP_ID_MAX).then(|| module.to_owned())
 }
