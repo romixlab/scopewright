@@ -44,6 +44,8 @@ serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
+# the charts of the sciences a table has, and the document a tile saves (DATA-21)
+sw_chart_tables = { workspace = true }
 # the settings a project may set
 sw_settings = { workspace = true }
 sw_step_run = { workspace = true }

@@ -13,6 +13,7 @@ mod entry;
 mod family;
 mod finder;
 mod inspect;
+mod kind;
 mod limits;
 mod list;
 mod map;

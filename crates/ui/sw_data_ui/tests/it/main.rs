@@ -6,6 +6,7 @@ mod edit;
 mod entry;
 mod family;
 mod inspect;
+mod kind;
 mod limits;
 mod made;
 mod map;

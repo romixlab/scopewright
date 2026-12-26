@@ -60,6 +60,8 @@ lane. A click on a mark selects its item there.
 
 - Many numbers: put them in a CSV file of the projects folder and name it, `"data":{"csv":"loop.csv"}`; a field of `input`
   is then the name of a column. A call takes at most 64 KiB, a file 64 MiB.
+- A table of the project (topic `data`): `"data":{"table":"data/bench/iv"}`; the fields of `input` name its columns. The
+  person has these charts at Chart in a table's tile, and "Copy as JSON" there gives the description.
 - A unit in a column's title, `f (kHz)`, is read and turned into the one of the field.
 - `source` says which recording, span and window the numbers come from. Give it: the caption then tells it.
 - `NotAChart` names the `field` at fault and why. `NotWritten`: a file of that name is there; take another
