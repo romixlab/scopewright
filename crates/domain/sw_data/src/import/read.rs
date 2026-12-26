@@ -23,7 +23,7 @@ use sw_import_csv::{CellCount, Report, RowCount};
 use sw_modules::ReaderModule;
 use wire_weaver::CallContext;
 use ww_si::units::Item;
-use ww_si::{Bytes, Index, Millis};
+use ww_si::{Bytes, Index, Millis, Ppm};
 
 /// The jobs one look may begin. A part with many rows is left after its first, and the next job begins at the next part.
 const LOOKS_MAX: usize = 64;
@@ -36,6 +36,8 @@ struct Work<'a> {
     cx: &'a CallContext,
     patience: Millis<u32>,
     go: Go<'a>,
+    /// The most the module said is done, of what it does now: finding the parts, or reading them.
+    done: &'a Cell<Option<Ppm<u32>>>,
 }
 
 impl<'a> Work<'a> {
@@ -53,13 +55,22 @@ impl<'a> Work<'a> {
             file: info(&*asked.file),
             settings: read_as.settings.clone(),
         };
+        self.done.set(None);
         let mut opening = self.wait(Opening::new(self.module, self.cx, self.info, request))?;
         loop {
             let known = self.wait(opening.step(asked))?.cloned();
             if let Some(found) = known {
+                // reading the parts is work of its own
+                self.done.set(None);
                 return Ok((opening, found));
             }
+            self.told(opening.done());
         }
+    }
+
+    /// The module says that so much is `done`. Less than before is no news.
+    fn told(&self, done: Option<Ppm<u32>>) {
+        self.done.set(self.done.get().max(done));
     }
 
     /// The module answered against its contract.
@@ -81,7 +92,8 @@ impl Importer {
     /// A part of a file with very many large tables may have fewer first rows than [FIRST_ROWS_MAX](super::FIRST_ROWS_MAX)
     /// though it has more; [Looked::found] says how many there are.
     ///
-    /// The module has five minutes in all, however often it answers: [ModuleFault::Slow] after that.
+    /// It may take as long as it gets further: as bytes are given, or the module says that more is done. After five minutes
+    /// without either it is ended with [ModuleFault::Slow], however often it answers.
     ///
     /// It waits for a process: never call it in a frame of the native app. Where a person waits, [look_until](Self::look_until)
     /// can be stopped.
@@ -127,9 +139,16 @@ impl Importer {
         };
         let started = self.open(listed, start_max, &told)?;
         // a start may wait until other programs end, which is not the time of the look
-        let (whole, is_over) = (Whole::new(self.look_max), Cell::new(false));
+        let (still, is_over) = (Whole::new(self.still_max, &self.clock), Cell::new(false));
+        let done = Cell::new(None);
+        let last = Cell::new((given.get(), done.get()));
         let goes = || {
-            if whole.is_over() {
+            let now = (given.get(), done.get());
+            let before = last.replace(now);
+            if now.0 > before.0 || now.1 > before.1 {
+                still.again();
+            }
+            if still.is_over() {
                 is_over.set(true);
                 return ControlFlow::Break(());
             }
@@ -143,9 +162,10 @@ impl Importer {
             cx: &cx,
             patience: self.patience,
             go: &goes,
+            done: &done,
         };
         match look_at(&work, &mut Asked { file, given: &given }, read_as) {
-            Err(ImportError::Cancelled) if is_over.get() => Err(module_error(listed, ModuleFault::Slow { max: self.look_max })),
+            Err(ImportError::Cancelled) if is_over.get() => Err(module_error(listed, ModuleFault::Slow { max: self.still_max })),
             looked => looked,
         }
     }
@@ -198,6 +218,7 @@ impl Importer {
             cx: &cx,
             patience: self.patience,
             go: &told,
+            done: &Cell::new(None),
         };
         let mut asked = Asked { file, given: &given };
         let (opening, found) = work.begin(&mut asked, &seen.read_as)?;
@@ -249,7 +270,9 @@ fn look_at(work: &Work<'_>, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<L
 /// Takes the first rows of parts until all have them, or one has far more.
 fn first_rows(work: &Work<'_>, mut reading: Reading<'_>, asked: &mut Asked<'_>, firsts: &mut Firsts) -> Result<(), ImportError> {
     loop {
-        let goes = match work.wait(reading.step(asked))? {
+        let event = work.wait(reading.step(asked))?;
+        work.told(reading.progress().done);
+        let goes = match event {
             Event::Rows(block) => firsts.take(&block).map_err(|error| work.broke(error))?,
             Event::Working => Goes::On,
             Event::Done(_) => {

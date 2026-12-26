@@ -2,20 +2,30 @@
 
 use super::wait::{Go, Whole};
 
-/// What came of asking.
-pub(crate) struct Answers<T> {
-    /// The answer of each; `None` where none came.
-    pub(crate) all: Vec<Option<T>>,
-    /// Whether the time was over before all had answered.
-    pub(crate) is_over: bool,
+/// What came of asking one.
+#[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "each answers at once there"))]
+pub(crate) enum Came<T> {
+    /// Its answer.
+    Answer(T),
+    /// It was asked, and the time was over before it answered.
+    Late,
+    /// The time was over before it was asked.
+    NotAsked,
+    /// It could not be asked, or failed at it.
+    Lost,
 }
 
 /// Asks those at 0 to `count` with `ask`, a few at once and the first ones first. No answer is waited for once `whole` is
-/// over. `None` where `go` stopped it.
+/// over. What came of each, in their order; `None` where `go` stopped it.
 ///
 /// `go` is asked many times a second. What it is given tells `ask` to give up: once it was stopped, or the time is over.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn together<T: Send>(count: usize, ask: &(dyn Fn(usize, Go<'_>) -> T + Sync), go: Go<'_>, whole: &Whole) -> Option<Answers<T>> {
+pub(crate) fn together<T: Send>(
+    count: usize,
+    ask: &(dyn Fn(usize, Go<'_>) -> T + Sync),
+    go: Go<'_>,
+    whole: &Whole,
+) -> Option<Vec<Came<T>>> {
     use super::lane::TICK;
     use core::ops::ControlFlow;
     use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -43,7 +53,8 @@ pub(crate) fn together<T: Send>(count: usize, ask: &(dyn Fn(usize, Go<'_>) -> T 
         }
     };
     let asks = &asks;
-    let mut answers = Answers { all: (0..count).map(|_| None).collect(), is_over: false };
+    let mut answers: Vec<Option<T>> = (0..count).map(|_| None).collect();
+    let mut is_over = false;
     let is_stopped = std::thread::scope(|scope| {
         let start = |_| {
             let give = give.clone();
@@ -61,12 +72,12 @@ pub(crate) fn together<T: Send>(count: usize, ask: &(dyn Fn(usize, Go<'_>) -> T 
                 break true;
             }
             if whole.is_over() {
-                answers.is_over = true;
+                is_over = true;
                 break false;
             }
             match from.recv_timeout(Duration::from(TICK)) {
                 Ok((at, answer)) => {
-                    if let Some(place) = answers.all.get_mut(at) {
+                    if let Some(place) = answers.get_mut(at) {
                         *place = Some(answer);
                     }
                 }
@@ -81,18 +92,26 @@ pub(crate) fn together<T: Send>(count: usize, ask: &(dyn Fn(usize, Go<'_>) -> T 
         }
         is_stopped
     });
-    (!is_stopped).then_some(answers)
+    // no thread runs any more, so this is how many were asked
+    let asked = next.load(Ordering::Relaxed);
+    let came = |(at, answer): (usize, Option<T>)| match answer {
+        Some(answer) => Came::Answer(answer),
+        None if !is_over => Came::Lost,
+        None if at < asked => Came::Late,
+        None => Came::NotAsked,
+    };
+    (!is_stopped).then(|| answers.into_iter().enumerate().map(came).collect())
 }
 
 /// The same, one after the other: nothing waits on the web.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn together<T: Send>(count: usize, ask: &(dyn Fn(usize, Go<'_>) -> T + Sync), go: Go<'_>, _: &Whole) -> Option<Answers<T>> {
+pub(crate) fn together<T: Send>(count: usize, ask: &(dyn Fn(usize, Go<'_>) -> T + Sync), go: Go<'_>, _: &Whole) -> Option<Vec<Came<T>>> {
     let mut all = Vec::new();
     for at in 0..count {
         if go().is_break() {
             return None;
         }
-        all.push(Some(ask(at, go)));
+        all.push(Came::Answer(ask(at, go)));
     }
-    Some(Answers { all, is_over: false })
+    Some(all)
 }

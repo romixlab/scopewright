@@ -14,7 +14,7 @@ use super::message::{AnswerOwned, RequestOwned, VERSION, size};
 use super::module_error::{ModuleFault, ended, module_error};
 use super::sink::TableSink;
 use super::talk::{Talk, check_preview};
-use super::wait::{Go, Started, start};
+use super::wait::{Clock, Go, Started, start};
 use eventfull_dataset::Columns;
 use eventfull_module_api::MESSAGE_MAX;
 use std::io::Read;
@@ -31,8 +31,9 @@ use ww_si::{Bytes, Millis};
 #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
 type Player = std::sync::Arc<dyn Fn(std::io::PipeReader, std::io::PipeWriter) + Send + Sync>;
 
-/// How long a look at a file may take in all: five minutes. A module that always answers in time could go on for hours.
-const LOOK_MAX: Millis<u32> = Millis::new(300_000);
+/// How long a look at a file may get no further: five minutes. A module that always answers in time could go on so for hours.
+/// A large file on a slow disk takes longer, but gets further all the time.
+const STILL_MAX: Millis<u32> = Millis::new(300_000);
 
 /// Who reads the text.
 #[derive(Clone)]
@@ -56,8 +57,10 @@ pub struct Importer {
     pub(crate) patience: Millis<u32>,
     /// How long all modules together may take to say whether a file is theirs.
     pub(crate) offers_max: Millis<u32>,
-    /// How long a look at a file may take in all, once its module runs.
-    pub(crate) look_max: Millis<u32>,
+    /// How long a look at a file may get no further, once its module runs.
+    pub(crate) still_max: Millis<u32>,
+    /// What `offers_max` and `still_max` are measured with.
+    pub(crate) clock: Clock,
     /// For whom the programs of readers are started.
     started_by: StartedBy,
 }
@@ -77,7 +80,8 @@ impl Importer {
             by,
             patience: sw_link::ANSWER_MAX,
             offers_max: sw_link::ANSWER_MAX,
-            look_max: LOOK_MAX,
+            still_max: STILL_MAX,
+            clock: Clock::default(),
             started_by: StartedBy::Other,
         }
     }
@@ -123,11 +127,19 @@ impl Importer {
         Self { offers_max, ..self }
     }
 
-    /// The same, but a look may take `look_max` in all.
+    /// The same, but a look may get no further for `still_max`.
     #[cfg(feature = "test-support")]
     #[must_use]
-    pub fn look_within(self, look_max: Millis<u32>) -> Self {
-        Self { look_max, ..self }
+    pub fn still_within(self, still_max: Millis<u32>) -> Self {
+        Self { still_max, ..self }
+    }
+
+    /// The same, but the time of [offers](Self::offers) for all modules, and that of a look that gets no further, are measured
+    /// with `now`.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+    #[must_use]
+    pub fn clock(self, now: impl Fn() -> std::time::Instant + Send + Sync + 'static) -> Self {
+        Self { clock: Clock::by(now), ..self }
     }
 
     /// The same, for `started_by`: a program of readers that the person starts by hand has a place kept for it.

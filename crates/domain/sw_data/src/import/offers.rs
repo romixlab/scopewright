@@ -2,9 +2,9 @@
 
 use super::error::ImportError;
 use super::importer::Importer;
-use super::module_error::{ModuleFault, ended, module_error, name_of, run_error};
+use super::module_error::{ended, name_of, run_error};
 use super::opened::{Offered, ReaderId, ReaderOffer};
-use super::together::together;
+use super::together::{Came, together};
 use super::wait::{Go, Whole, wait_for};
 use core::cmp::Reverse;
 use core::ops::ControlFlow;
@@ -103,7 +103,8 @@ impl Importer {
     /// what went wrong.
     ///
     /// Several are asked at the same time, and all together have as long as one answer may take: a silent module delays a file
-    /// by that at most, and is offered as one that failed. `go` is asked many times a second, and [ControlFlow::Break] stops it.
+    /// by that at most, and is offered as one that failed. One whose turn never came is offered as not asked. `go` is asked
+    /// many times a second, and [ControlFlow::Break] stops it.
     ///
     /// It waits for processes: never call it in a frame of the native app.
     ///
@@ -116,18 +117,9 @@ impl Importer {
             return Err(ImportError::Source(io::Error::new(io::ErrorKind::InvalidInput, breach.to_string())));
         }
         let ask = |at: usize, go: Go<'_>| in_use.get(at).map_or_else(|| Ok(Vec::new()), |module| self.guesses(module, head, go));
-        let answers = together(in_use.len(), &ask, go, &Whole::new(self.offers_max)).ok_or(ImportError::Cancelled)?;
-        let none = || {
-            if answers.is_over {
-                ModuleFault::Hangs { after: self.offers_max }
-            } else {
-                ModuleFault::Died("it could not be asked".to_owned())
-            }
-        };
-        let offers = in_use.iter().zip(answers.all).flat_map(|(module, answer)| {
-            let answer = answer.unwrap_or_else(|| Err(module_error(module, none())));
-            offers_of(module, head, &answer)
-        });
+        let whole = Whole::new(self.offers_max, &self.clock);
+        let answers = together(in_use.len(), &ask, go, &whole).ok_or(ImportError::Cancelled)?;
+        let offers = in_use.iter().zip(answers).flat_map(|(module, came)| offers_of(module, head, &came));
         let mut ranked: Vec<_> = offers.collect();
         // those of one rank stay in the order of the modules, the app's own first
         ranked.sort_by_key(|(rank, _)| Reverse(*rank));
@@ -152,16 +144,20 @@ impl Importer {
     }
 }
 
-/// The readers of `module`, which `answered` so, each with its rank.
-fn offers_of(module: &ReaderModule, head: &FileHeadOwned, answered: &Result<Vec<GuessOwned>, ImportError>) -> Vec<(Rank, ReaderOffer)> {
+/// The readers of `module`, of which this `came`, each with its rank.
+fn offers_of(module: &ReaderModule, head: &FileHeadOwned, came: &Came<Result<Vec<GuessOwned>, ImportError>>) -> Vec<(Rank, ReaderOffer)> {
+    let no = |reason: &str| (Sure::No, reason.to_owned());
     let offer = |(at, info): (usize, &ReaderInfoOwned)| {
         let seen = Seen::of(info, head);
-        let (sure, reason) = match answered {
-            Ok(guesses) => match guesses.iter().find(|guess| usize::from(guess.reader) == at) {
+        let (sure, reason) = match came {
+            Came::Answer(Ok(guesses)) => match guesses.iter().find(|guess| usize::from(guess.reader) == at) {
                 Some(guess) => (guess.sure, sentence(&guess.reason)),
                 None => seen.guess().map(|(sure, reason)| (sure, reason.to_owned()))?,
             },
-            Err(error) => (Sure::No, sentence(&format!("It could not be asked: {error}."))),
+            Came::Answer(Err(error)) => (Sure::No, sentence(&format!("It could not be asked: {error}."))),
+            Came::Late => no("It gave no answer before the time for all modules was over."),
+            Came::NotAsked => no("It was not asked: the time for all modules was over before its turn."),
+            Came::Lost => no("It could not be asked."),
         };
         Some((seen.rank(sure), offer_of(module, info, (sure, reason))))
     };
