@@ -81,21 +81,46 @@ fn wrong(name: &str, why: &str) -> Fault {
 fn shown_item(made: &Dynamic) -> Result<ShownItemOwned, String> {
     let fields = made.read_lock::<Map>().ok_or_else(|| format!("no map with {NAMES}"))?;
     let mut item = ShownItemOwned::of("");
-    let mut has_label = false;
     // a name with `()` is one that is left out
     for (name, value) in fields.iter().filter(|(_, value)| !value.is_unit()) {
-        match name.as_str() {
-            "label" => (item.label, has_label) = (text(name, value)?, true),
-            "short" => item.short = text(name, value)?,
-            "colour" => item.colour = Some(colour(&text(name, value)?)?),
-            "severity" => item.severity = severity(&text(name, value)?)?,
-            "row" => item.row = Some(text(name, value)?),
-            "value" => item.value = Some(number(value)?),
-            "details" => item.details = rows(value, DETAILS_MAX)?,
-            other => return Err(format!("`{other}`, which says nothing here: it takes {NAMES}")),
+        let is_known = words(&mut item, name, value)? || mark(&mut item, name, value)? || figures(&mut item, name, value)?;
+        if !is_known {
+            return Err(format!("`{name}`, which says nothing here: it takes {NAMES}"));
         }
     }
+    let has_label = fields.get("label").is_some_and(|label| !label.is_unit());
     if has_label { Ok(item) } else { Err("no `label`".to_owned()) }
+}
+
+/// Takes `value` when `name` is one of the texts a lane writes for `item`; whether it is.
+fn words(item: &mut ShownItemOwned, name: &str, value: &Dynamic) -> Result<bool, String> {
+    match name {
+        "label" => item.label = text(name, value)?,
+        "short" => item.short = text(name, value)?,
+        "row" => item.row = Some(text(name, value)?),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Takes `value` when `name` is one of what sets `item` apart from others; whether it is.
+fn mark(item: &mut ShownItemOwned, name: &str, value: &Dynamic) -> Result<bool, String> {
+    match name {
+        "colour" => item.colour = Some(colour(&text(name, value)?)?),
+        "severity" => item.severity = severity(&text(name, value)?)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Takes `value` when `name` is the number `item` stands for or the rows of its card; whether it is.
+fn figures(item: &mut ShownItemOwned, name: &str, value: &Dynamic) -> Result<bool, String> {
+    match name {
+        "value" => item.value = Some(number(value)?),
+        "details" => item.details = rows(value, DETAILS_MAX)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 fn text(name: &str, value: &Dynamic) -> Result<String, String> {
@@ -155,13 +180,7 @@ fn row(pair: &Dynamic) -> Result<DetailRowOwned, String> {
         Value::Integer(value) => (value.to_string(), String::new()),
         Value::Float(value) => (value.to_string(), String::new()),
         Value::Text(text) => (text, String::new()),
-        Value::Quantity(quantity) => {
-            let (all, unit) = (written(&quantity), quantity.symbol());
-            match all.strip_suffix(unit.as_str()) {
-                Some(number) if !unit.is_empty() => (number.trim_end().to_owned(), unit),
-                _ => (all, String::new()),
-            }
-        }
+        Value::Quantity(quantity) => number_and_unit(written(&quantity), quantity.symbol()),
         Value::Bytes(_) | Value::List(_) | Value::Map(_) | Value::Time(_) => {
             return Err(format!(
                 "the row `{name}` with a value that is no text, number, quantity or flag: `hex(data)` writes bytes"
@@ -169,4 +188,13 @@ fn row(pair: &Dynamic) -> Result<DetailRowOwned, String> {
         }
     };
     Ok(DetailRowOwned { name, value, unit })
+}
+
+/// The number of a quantity written as `all`, and its `unit`, which has a column of its own. All of it is the number where
+/// it does not end in its unit.
+fn number_and_unit(all: String, unit: String) -> (String, String) {
+    match all.strip_suffix(unit.as_str()) {
+        Some(number) if !unit.is_empty() => (number.trim_end().to_owned(), unit),
+        _ => (all, String::new()),
+    }
 }
