@@ -1,12 +1,13 @@
 //! The engine every script runs in: its limits, what it leaves out, and its errors as faults.
 
+use crate::fault::{Fault, FaultKind, place};
+use crate::limits::Limits;
 use crate::meter::Meter;
-use crate::{nested, value, work};
+use crate::sizes::HeldBytes;
+use crate::{nested, work};
 use rhai::grain::{Compiler, Program};
-use rhai::{AST, Engine, EvalAltResult, OptimizationLevel, Position, Token, TokenizeState};
+use rhai::{AST, Engine, EvalAltResult, FLOAT, INT, OptimizationLevel, Position, Token, TokenizeState};
 use std::sync::atomic::{AtomicBool, Ordering};
-use sw_script::{Fault, FaultKind, Limits};
-use sw_script_api::TextPlace;
 use ww_si::Count;
 use ww_si::units::Item;
 
@@ -17,8 +18,9 @@ const KEPT: [&str; 6] = ["call", "curry", "eval", "is_shared", "this", "Fn"];
 pub type Failed = Box<EvalAltResult>;
 
 /// An engine that keeps `limits`, without a way out of the script. Its steps are the [Meter]'s, which every caller
-/// that runs a text installs.
-pub fn engine(limits: &Limits) -> Engine {
+/// that runs a text installs. `held` gives the bytes a value of a type of the caller holds.
+#[must_use]
+pub fn engine(limits: &Limits, held: HeldBytes) -> Engine {
     let size = |count: Count<Item, u32>| count.get() as usize;
     let mut engine = Engine::new();
     limit_values(&mut engine, limits);
@@ -37,9 +39,15 @@ pub fn engine(limits: &Limits) -> Engine {
         .on_debug(|_, _, _| {});
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
     engine.on_parse_token(names_after_a_dot());
-    value::register(&mut engine);
-    nested::register(&mut engine, limits);
+    // the language's own `sleep` blocks the thread where no stop reaches it
+    engine.register_fn("sleep", |_: INT| no_sleep());
+    engine.register_fn("sleep", |_: FLOAT| no_sleep());
+    nested::register(&mut engine, limits, held);
     engine
+}
+
+fn no_sleep() -> Result<(), Failed> {
+    Err(fail("a script does not sleep", Position::NONE))
 }
 
 /// Lets no value of `engine` be larger than `limits` say from now on, neither in a text it compiles nor in one it runs.
@@ -51,7 +59,7 @@ pub fn limit_values(engine: &mut Engine, limits: &Limits) {
 }
 
 /// Reads each word after a dot as a name, also one that Rhai keeps for itself: `session.new`, `updates.switch`.
-pub fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token + Send + Sync + 'static {
+fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token + Send + Sync + 'static {
     let is_after_dot = AtomicBool::new(false);
     move |token, _, _| {
         let is_dot = matches!(token, Token::Period | Token::Elvis);
@@ -69,6 +77,10 @@ pub fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token 
 const TOO_MUCH: &str = "this text has too many constants, names or cases, so it cannot run: shorten it, or split it into several scripts";
 
 /// The syntax tree of `text`, one whose check and compilation take a bounded time.
+///
+/// # Errors
+///
+/// What is wrong with the text, or that it costs too much to read.
 pub fn read(engine: &Engine, text: &str) -> Result<AST, Fault> {
     let ast = engine.compile(text).map_err(|error| Fault {
         kind: FaultKind::Script,
@@ -84,17 +96,14 @@ pub fn read(engine: &Engine, text: &str) -> Result<AST, Fault> {
 }
 
 /// `text` read and compiled to bytecode.
+///
+/// # Errors
+///
+/// Those of [read].
 pub fn compile(engine: &Engine, text: &str) -> Result<(AST, Program<'static>), Fault> {
     let ast = read(engine, text)?;
     let program = Compiler::new().compile(&ast);
     Ok((ast, program))
-}
-
-/// `position` as a place of the text.
-pub fn place(position: Position) -> Option<TextPlace> {
-    let number = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
-    let line = number(position.line()?);
-    Some(TextPlace { line, column: position.position().map_or(1, number) })
 }
 
 /// The error of a script: the script may catch it.
@@ -106,44 +115,4 @@ pub fn fail(message: impl Into<String>, at: Position) -> Failed {
 pub fn end(meter: &Meter, at: Position) -> Failed {
     meter.stopped();
     EvalAltResult::ErrorTerminated(().into(), at).into()
-}
-
-/// `error` as the fault that ended a script.
-pub fn fault(mut error: Failed, meter: &Meter) -> Fault {
-    let at = place(error.unwrap_inner().position()).or_else(|| place(error.position()));
-    while let EvalAltResult::ErrorInFunctionCall(_, _, inner, _) = *error {
-        error = inner;
-    }
-    error.clear_position();
-    let is_limit = matches!(
-        *error,
-        EvalAltResult::ErrorTooManyOperations(_)
-            | EvalAltResult::ErrorTooManyVariables(_)
-            | EvalAltResult::ErrorStackOverflow(_)
-            | EvalAltResult::ErrorDataTooLarge(..)
-    );
-    let is_ended = matches!(*error, EvalAltResult::ErrorTerminated(..));
-    match meter.ended().filter(|_| is_ended) {
-        Some(kind) => Fault { kind, at, message: meter.why().to_owned() },
-        None => {
-            let kind = if is_limit { FaultKind::Limit } else { FaultKind::Script };
-            Fault { kind, at, message: message(&error) }
-        }
-    }
-}
-
-/// What `error` says, with the values it met: the text itself for one the script or a command gave.
-fn message(error: &EvalAltResult) -> String {
-    match error {
-        EvalAltResult::ErrorRuntime(value, _) if value.is_string() => value.to_string(),
-        EvalAltResult::ErrorArrayBounds(length, index, _) => format!("index {index} of a list with {length}"),
-        EvalAltResult::ErrorStringBounds(length, index, _) => format!("index {index} of a text with {length} characters"),
-        EvalAltResult::ErrorBitFieldBounds(length, index, _) => format!("bit {index} of a number with {length}"),
-        EvalAltResult::ErrorPropertyNotFound(name, _) => format!("the map has no `{name}`"),
-        EvalAltResult::ErrorFunctionNotFound(name, _) => format!("there is no function `{name}`"),
-        EvalAltResult::ErrorMismatchDataType(wanted, met, _) if !wanted.is_empty() && !met.is_empty() => {
-            format!("{met} where {wanted} is needed")
-        }
-        error => error.to_string(),
-    }
 }

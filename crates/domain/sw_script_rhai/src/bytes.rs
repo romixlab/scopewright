@@ -4,8 +4,7 @@
 //! called as `take_lines(this.rest)` a copy, so that form is an error. It calls both forms alike, and only its hook for
 //! a missing function tells them apart. So the registered functions refuse, and the hook does what a method asks.
 
-use crate::engine::{Failed, fail};
-use crate::meter::Meter;
+use crate::engine::{Failed, Meter, fail};
 use rhai::{Blob, Dynamic, Engine, EvalAltResult, FLOAT, INT, Map, Module, NativeCallContext, Position};
 use std::any::TypeId;
 use std::sync::{Arc, Mutex, PoisonError};

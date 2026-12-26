@@ -1,6 +1,6 @@
 //! Scripts in Rhai, compiled to bytecode (SCR-1): programs, analyses (SCR-4) and decoders (DEC-6).
 //!
-//! [Rhai] is the one public type. Every engine is made in `engine`, with its limits; nothing else makes one. A script
+//! [Rhai] is the one public type. Every engine is made in `engine`, from `sw_script_engine`, with its limits; nothing else makes one. A script
 //! has no files, no network, no `eval` and no import, and reaches the app only through [sw_script::Host].
 //!
 //! The limits here end a script that computes, calls or prints without end. They do not bound the memory all its values
@@ -9,22 +9,13 @@
 mod analyse;
 mod bytes;
 mod decode;
-#[path = "../../../foundation/sw_script_engine/src/engine.rs"]
 mod engine;
 mod item;
-#[path = "../../../foundation/sw_script_engine/src/meter.rs"]
-mod meter;
-#[path = "../../../foundation/sw_script_engine/src/nested.rs"]
-mod nested;
 mod node;
 mod program;
-#[path = "../../../foundation/sw_script_engine/src/sizes.rs"]
-mod sizes;
 mod value;
 mod waits;
 mod walk;
-#[path = "../../../foundation/sw_script_engine/src/work.rs"]
-mod work;
 
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;

@@ -8600,6 +8600,7 @@ dependencies = [
  "sw_paths",
  "sw_script",
  "sw_script_api",
+ "sw_script_engine",
  "sw_session_host",
  "sw_settings",
  "wire_weaver",

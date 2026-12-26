@@ -1,10 +1,14 @@
 //! Counts the steps of a script and ends it: at its limit, or when it is stopped.
 
+use crate::fault::FaultKind;
+use crate::limits::Steps;
+use core::ops::ControlFlow;
 use rhai::{Dynamic, Engine};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use sw_script::host::STEPS_PER_LOOK;
-use sw_script::{FaultKind, Go, Steps};
+
+/// Most steps between two looks. One step can be a call over a text of a megabyte, and a stop waits for all of them.
+pub const STEPS_PER_LOOK: Steps = Steps::new(64);
 
 /// Nothing ended the script.
 const NONE: u8 = 0;
@@ -13,8 +17,8 @@ const STOPPED: u8 = 1;
 /// It passed its steps.
 const STEPS: u8 = 2;
 
-/// What is asked every [STEPS_PER_LOOK] steps whether the script goes on.
-type Look = Box<dyn Fn(Steps) -> Go + Send + Sync>;
+/// What is asked every [STEPS_PER_LOOK] steps whether the script goes on; it is told the steps since it was last asked.
+pub type Look = Box<dyn Fn(Steps) -> ControlFlow<()> + Send + Sync>;
 
 /// The steps of one engine.
 ///
@@ -58,7 +62,7 @@ impl Meter {
         let done = steps.saturating_sub(self.looked.load(Ordering::Relaxed));
         if done >= STEPS_PER_LOOK.get() {
             self.looked.store(steps, Ordering::Relaxed);
-            if (self.look)(Steps::new(done)) == Go::End {
+            if (self.look)(Steps::new(done)).is_break() {
                 self.stopped();
             }
         }
@@ -99,6 +103,7 @@ impl Meter {
     }
 
     /// What ended the script, in words.
+    #[must_use]
     pub fn why(&self) -> &'static str {
         match self.ended.load(Ordering::Relaxed) {
             STOPPED => "stopped",
@@ -107,11 +112,13 @@ impl Meter {
     }
 
     /// Whether the script used up its steps.
+    #[must_use]
     pub fn is_out_of_steps(&self) -> bool {
         self.ended.load(Ordering::Relaxed) == STEPS
     }
 
     /// What ended the script, when the meter did.
+    #[must_use]
     pub fn ended(&self) -> Option<FaultKind> {
         match self.ended.load(Ordering::Relaxed) {
             STOPPED => Some(FaultKind::Stopped),
