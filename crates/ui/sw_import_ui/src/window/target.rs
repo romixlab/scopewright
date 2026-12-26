@@ -8,6 +8,8 @@ use sw_data_api::{CONDITIONS_MAX, ConditionOwned, ConditionSaysOwned, DATA_NAME_
 use ve_theme::props::{PropertyRow, hint, notice};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Widths of fields, in points.
 const PATH_WIDTH: f32 = 420.0;
@@ -107,8 +109,8 @@ impl Target {
     }
 
     /// How many conditions the person added, also those not typed to the end.
-    pub const fn condition_count(&self) -> usize {
-        self.conditions.len()
+    pub fn condition_count(&self) -> Count<Item, u64> {
+        Count::new(u64::try_from(self.conditions.len()).unwrap_or(u64::MAX))
     }
 
     const fn typed(&self, root: DataRoot) -> &String {

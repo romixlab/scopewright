@@ -1,6 +1,7 @@
 //! What the file holds, and which of it is taken in under which name.
 
 use super::super::target::path_of;
+use super::words::length;
 use eventfull_reader_api::{PartOwned, PartShapeOwned};
 use eventfull_table_api::ConditionOwned;
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,8 +9,8 @@ use sw_api_types::{DataPathOwned, DataRoot};
 use sw_data::import::Looked;
 use sw_data::names::check;
 use sw_data_api::CONDITIONS_MAX;
-use ww_si::Index;
 use ww_si::units::Item;
+use ww_si::{Count, Index};
 
 /// Why a grid is not taken in.
 pub(super) const GRID_OFF: &str = "A grid can't be taken in yet: so far an import adds tables only";
@@ -70,7 +71,8 @@ pub(super) const fn off(part: &PartOwned) -> Option<&'static str> {
 }
 
 /// How many conditions of `part` its table keeps beside the `added` ones of the person.
-fn kept(part: &PartOwned, added: usize) -> usize {
+fn kept(part: &PartOwned, added: Count<Item, u64>) -> usize {
+    let added = usize::try_from(added.get()).unwrap_or(usize::MAX);
     part.conditions.len().min(CONDITIONS_MAX.saturating_sub(added))
 }
 
@@ -185,7 +187,7 @@ impl Holds {
     }
 
     /// The tables taken that go without some of their conditions where the person added `added`, each with how many.
-    pub fn cut(&self, added: usize) -> Vec<(usize, usize)> {
+    pub fn cut(&self, added: Count<Item, u64>) -> Vec<(usize, usize)> {
         let taken = self.parts().iter().enumerate().filter(|(at, _)| self.is_taken(*at));
         let left_out = taken.map(|(at, part)| (at, part.conditions.len().saturating_sub(kept(part, added))));
         left_out.filter(|(_, left_out)| *left_out > 0).collect()
@@ -226,7 +228,7 @@ impl Holds {
             Ok(PartTaken {
                 part: Index::new(at),
                 path: path_of(DataRoot::Data, &pick.name)?,
-                conditions: part.conditions.iter().take(kept(part, added.len())).chain(added).cloned().collect(),
+                conditions: part.conditions.iter().take(kept(part, Count::new(length(added)))).chain(added).cloned().collect(),
             })
         };
         taken.map(part).collect()
