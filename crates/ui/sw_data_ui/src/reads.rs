@@ -1,18 +1,15 @@
-//! What the page reads: the entries of a place, page after page, and the scripts of the project.
+//! What the page reads: the entries of a place, page after page.
 
 use crate::finder::{Look, Place};
 use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Caller;
-use sw_api::sw_api_types::{ActorId, DataPathOwned, DataRoot};
-use sw_api::sw_data_api::{
-    Data as _, EntryInfoOwned, EntryKindOwned, EntryPageOwned, EntryQueryOwned, EntrySort, EntryStateOwned, WallTime,
-};
-use sw_api::sw_script_api::{ScriptInfoOwned, Scripts as _};
+use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_data_api::{Data as _, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
 use ww_si::units::Entry;
-use ww_si::{Bytes, Count, Nanos};
 
 /// A page of entries on its way.
 pub type Reading = Pin<Box<dyn Future<Output = Result<EntryPageOwned, Failed>> + Send>>;
@@ -78,43 +75,5 @@ pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: Asked) -
             break;
         }
     }
-    if asked.place == Place::Project {
-        let scripts = api.scripts().list(&api.cx()).await?.into_inner();
-        add_scripts(&mut shown.entries, &scripts, &asked.text);
-    }
     Ok(shown)
-}
-
-/// Adds those of `scripts` that `data.list` did not name and whose name holds `text`.
-// TODO(DATA-1): data.list names the scripts too once it reads the project's entries.
-fn add_scripts(entries: &mut Vec<EntryInfoOwned>, scripts: &[ScriptInfoOwned], text: &str) {
-    let text = text.to_lowercase();
-    let is_listed = |info: &ScriptInfoOwned, entries: &[EntryInfoOwned]| {
-        let is_it = |entry: &EntryInfoOwned| matches!(entry.kind, EntryKindOwned::Script { script, .. } if script == info.script);
-        entries.iter().any(is_it)
-    };
-    for info in scripts {
-        if !info.name.to_lowercase().contains(&text) || is_listed(info, entries) {
-            continue;
-        }
-        // a script's name is far shorter than a path may be
-        let Ok(path) = MaxLen::new(format!("{}{}", DataRoot::Scripts.prefix(), info.name.as_str())) else {
-            continue;
-        };
-        entries.push(EntryInfoOwned {
-            path: DataPathOwned(path),
-            kind: EntryKindOwned::Script {
-                script: info.script,
-                used_as: info.used_as,
-                revision: info.revision,
-            },
-            size: Bytes::new(0),
-            state: EntryStateOwned::Whole,
-            is_stale: false,
-            is_from_outside: info.changed_by.is_none(),
-            by: info.changed_by.unwrap_or(ActorId(0)),
-            by_name: None,
-            changed: WallTime::new(Nanos::new(0)),
-        });
-    }
 }

@@ -214,7 +214,7 @@ pub(crate) fn json_len(text: &str) -> usize {
 }
 
 /// The bytes that `byte` of a text takes in a JSON string, at most.
-fn json_len_of(byte: u8) -> usize {
+pub(crate) fn json_len_of(byte: u8) -> usize {
     match byte {
         b'"' | b'\\' => 2,
         0..0x20 => 6,

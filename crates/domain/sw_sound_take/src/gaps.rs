@@ -6,7 +6,8 @@ use ww_si::units::{Event, Frame, Item};
 
 /// How many gaps a take has and what they lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Gaps {
+pub struct Gaps {
+    /// How many.
     pub count: Count<Event, u32>,
     /// The frames all of them lost; a gap of unknown length counts none.
     pub lost: Count<Frame, u64>,
@@ -22,7 +23,8 @@ impl Default for Gaps {
 
 impl Gaps {
     /// Those among `events`, each with the frames before it.
-    pub(crate) fn of<'e>(events: impl Iterator<Item = (Count<Frame, u64>, &'e EventOwned)>) -> Self {
+    #[must_use]
+    pub fn of<'e>(events: impl Iterator<Item = (Count<Frame, u64>, &'e EventOwned)>) -> Self {
         let mut gaps = Self::default();
         for (at, event) in events {
             gaps.add(at, event);
@@ -49,24 +51,26 @@ impl Gaps {
 
 /// The gaps of a take that runs, from what is told of it at each of its marks.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Tally {
+pub struct Tally {
     /// Which take it is.
     pub number: Count<Item, u32>,
     /// The marks added up so far, those the card let go counted.
     seen: Count<Item, u64>,
     /// Whether it is on other tracks than the take before.
     pub apart: bool,
+    /// Its gaps so far.
     pub gaps: Gaps,
 }
 
 impl Tally {
     /// Of take `number` before its first mark; `apart` when it is on other tracks than the take before.
-    pub(super) fn new(number: Count<Item, u32>, apart: bool) -> Self {
+    #[must_use]
+    pub fn new(number: Count<Item, u32>, apart: bool) -> Self {
         Self { number, apart, seen: Count::new(0), gaps: Gaps::default() }
     }
 
     /// Adds the marks of `take` that came since it was told last.
-    pub(super) fn hear(&mut self, take: &TakeOwned) {
+    pub fn hear(&mut self, take: &TakeOwned) {
         let dropped = take.marks_dropped.get();
         let known = usize::try_from(self.seen.get().saturating_sub(dropped)).unwrap_or(usize::MAX);
         for mark in take.marks.iter().skip(known) {

@@ -15,6 +15,9 @@ egui = { workspace = true }
 egui_tabular = { workspace = true }
 # a table or a grid to read, and what it looks like as a plot, a map, a family
 eventfull_dataset = { workspace = true }
+# the project's store, which a tile opens its entry from
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_store = { workspace = true }
 eventfull_dataset_view = { workspace = true }
 # what a person draws in a plot for a step
 eventfull_module_api = { workspace = true, features = ["std"] }
@@ -52,6 +55,9 @@ sw_panels = { workspace = true }
 sw_session_host = { workspace = true }
 # the feed of the page's reads and commands
 ve_basics = { workspace = true }
+# the plot and the map: the chart core, and its view in egui
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
@@ -65,6 +71,8 @@ sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
+ww_version = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]

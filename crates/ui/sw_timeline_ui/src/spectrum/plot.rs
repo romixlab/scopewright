@@ -126,7 +126,8 @@ impl Plot<'_> {
         let (_, drawn) = self.drawn.as_ref()?;
         let on = On::Spectrum(id);
         self.view.link_x(self.pointed[0].or_else(|| frequency::pointed(ui.ctx(), on)));
-        self.view.set_gestures(crate::charts::gestures(ui.ctx()));
+        let keys = eventfull_timeline::input::input_map(ui.ctx());
+        self.view.set_wheel_keys(keys.wheel, keys.strips);
         let shift = ui.input(|input| input.modifiers.shift);
         let fill = |hit: &Hit, card: &mut Card| fill(of, (drawn, self.look), hit, (shift, card));
         let shown = self.view.show_with(ui, &drawn.chart, fill);

@@ -334,7 +334,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Data of a project (`DATA`)
 
 - 🚧 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
-- 📋 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
+- 🚧 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
 - 🚧 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Pictures, text and Markdown open in the app; any other file shows its bytes.
 - 🚧 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
 - 🚧 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.

@@ -20,6 +20,20 @@ impl Reader {
     pub fn new(runtime: Runtime, tasks: Arc<dyn Tasks>) -> Self {
         Self { runtime, tasks }
     }
+
+    /// Runs `work`, called `name`, once on a thread of its own.
+    pub(crate) fn once<T: Send + 'static>(
+        &self,
+        name: &'static str,
+        work: impl FnOnce() -> Result<T, Failed> + Send + 'static,
+    ) -> Promise<T, Failed> {
+        let tasks = Arc::clone(&self.tasks);
+        let run = async move {
+            let answer = sw_session_host::host::blocking(&*tasks, READ_TASK, work).await;
+            answer.map_err(|error| Failed::new(error.to_string()))?
+        };
+        Promise::spawn(&self.runtime, name, run)
+    }
 }
 
 /// The work of a read; its error is a sentence for the person.

@@ -25,32 +25,18 @@ struct Value {
 impl Value {
     /// `gain 6.02 dB`, `gain 6.02 dB ± 0.1 dB`, `gain missing`.
     fn text(&self) -> String {
-        let name = sw_panels::shown_name(&self.column);
-        match (self.number, self.error) {
-            (None, _) => format!("{name} missing"),
-            (Some(number), None) => format!("{name} {}", words::amount(number, &self.unit)),
-            (Some(number), Some(error)) => {
-                format!("{name} {} ± {}", words::amount(number, &self.unit), words::amount(error.abs(), &self.unit))
-            }
-        }
+        let (name, value) = self.said();
+        format!("{name} {value}")
     }
-}
 
-impl Value {
-    /// Its name, its number and its unit, for a card.
-    fn said(&self) -> (String, String, String) {
-        let name = sw_panels::shown_name(&self.column);
-        match (self.number, self.error) {
-            (None, _) => (name, "missing".to_owned(), String::new()),
-            (Some(number), None) => {
-                let (number, unit) = words::parted(number, &self.unit);
-                (name, number, unit)
-            }
-            (Some(number), Some(error)) => {
-                let text = format!("{} ± {}", words::amount(number, &self.unit), words::amount(error.abs(), &self.unit));
-                (name, text, String::new())
-            }
-        }
+    /// Its name and its value.
+    fn said(&self) -> (String, String) {
+        let value = match (self.number, self.error) {
+            (None, _) => "missing".to_owned(),
+            (Some(number), None) => words::amount(number, &self.unit),
+            (Some(number), Some(error)) => format!("{} ± {}", words::amount(number, &self.unit), words::amount(error.abs(), &self.unit)),
+        };
+        (sw_panels::shown_name(&self.column), value)
     }
 }
 
@@ -78,12 +64,11 @@ impl Pin {
 
     /// What a card calls it: its label, or `Row 8`.
     pub(super) fn name(&self) -> String {
-        let row = || format!("Row {}", self.row.get().saturating_add(1));
-        self.label.clone().unwrap_or_else(row)
+        self.label.clone().unwrap_or_else(|| words::row(self.row))
     }
 
-    /// The name, number and unit of what lies across, then of its curves from `first` on and round to it.
-    pub(super) fn said_from(&self, first: usize) -> Vec<(String, String, String)> {
+    /// The name and the value of what lies across, then of its curves from `first` on and round to it.
+    pub(super) fn said_from(&self, first: usize) -> Vec<(String, String)> {
         let (before, from) = self.curves.split_at(first.min(self.curves.len()));
         self.across.iter().chain(from).chain(before).map(Value::said).collect()
     }
@@ -165,6 +150,11 @@ impl Pins {
         if is_answered || !is_asked {
             self.let_go();
         }
+        self.held(scene)
+    }
+
+    /// The cells that are here, of the columns of `scene`.
+    pub(super) fn held(&self, scene: &Scene) -> &[Pin] {
         let held = self.held.as_ref().filter(|(key, _)| key.is_of(scene));
         held.map(|(_, pins)| pins.as_slice()).unwrap_or_default()
     }

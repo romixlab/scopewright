@@ -407,6 +407,7 @@ sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
 sw_step_tries = { path = "crates/domain/sw_step_tries" }
 sw_imports = { path = "crates/domain/sw_imports" }
+sw_entries = { path = "crates/domain/sw_entries" }
 sw_attach = { path = "crates/domain/sw_attach" }
 sw_clip = { path = "crates/domain/sw_clip" }
 sw_step_run = { path = "crates/domain/sw_step_run" }

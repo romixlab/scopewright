@@ -1,0 +1,123 @@
+//! What a query finds, its order, and its pages.
+
+use crate::made::{Project, all, len, path, paths};
+use sw_api_types::ActorId;
+use sw_data_api::{
+    DataError, ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, EntryQueryOwned, EntrySort, EntryStateOwned, KindFilter, PathError,
+    WallTime,
+};
+use sw_script_api::{ScriptId, ScriptRevision, ScriptUse};
+use ww_si::{Bytes, Nanos};
+
+fn with_text(text: &str) -> EntryQueryOwned {
+    EntryQueryOwned { text: Some(len(text)), ..all() }
+}
+
+fn sorted(sort: EntrySort) -> EntryQueryOwned {
+    EntryQueryOwned { sort, ..all() }
+}
+
+fn script(at: &str, size: u64) -> EntryInfoOwned {
+    EntryInfoOwned {
+        path: path(at),
+        kind: EntryKindOwned::Script {
+            script: ScriptId(1),
+            used_as: ScriptUse::Program,
+            revision: ScriptRevision(1),
+        },
+        size: Bytes::new(size),
+        state: EntryStateOwned::Whole,
+        is_stale: false,
+        is_from_outside: false,
+        by: ActorId(1),
+        by_name: None,
+        changed: WallTime::new(Nanos::new(0)),
+    }
+}
+
+#[test]
+fn a_search_finds_a_table_by_all_it_says() {
+    let project = Project::new();
+    project.told("data/Bench/first", "Rev C", "after the repair");
+    project.told("data/second", "rev d", "");
+    for text in ["bench", "rev c", "board = rev c", "REPAIR"] {
+        assert_eq!(project.found(&with_text(text)), ["data/Bench/first"], "{text}");
+    }
+    for text in ["gain", "db", ""] {
+        assert_eq!(project.found(&with_text(text)).len(), 2, "{text}");
+    }
+    assert!(project.found(&with_text("nowhere")).is_empty());
+}
+
+#[test]
+fn a_folder_and_a_kind_narrow_the_list() {
+    let project = Project::new();
+    for at in ["data/a/one", "data/a/b/two", "data/ab"] {
+        project.whole(at, 1);
+    }
+    let under = EntryQueryOwned { under: Some(path("data/a")), ..all() };
+    assert_eq!(project.found(&under), ["data/a/b/two", "data/a/one"]);
+    let of = |kind| {
+        let query = EntryQueryOwned { kind: Some(kind), ..all() };
+        let page = project.entries.page(&project.store, &query, None, vec![script("scripts/mean", 10)]);
+        paths(&page.expect("a page"))
+    };
+    assert_eq!(of(KindFilter::Scripts), ["scripts/mean"]);
+    assert_eq!(of(KindFilter::Datasets).len(), 3);
+    assert!(of(KindFilter::Pictures).is_empty());
+}
+
+#[test]
+fn the_newest_and_the_largest_come_first_with_the_scripts_among_them() {
+    let project = Project::new();
+    project.whole("data/small", 1);
+    project.whole("data/large", 900);
+    project.whole("data/middle", 1);
+    let of = |sort| {
+        let page = project.entries.page(&project.store, &sorted(sort), None, vec![script("scripts/mean", u64::MAX)]);
+        page.expect("a page").entries.into_inner()
+    };
+    let largest = of(EntrySort::Largest);
+    assert_eq!(largest[0].path, path("scripts/mean"));
+    assert_eq!(largest[1].path, path("data/large"));
+    assert!(largest.is_sorted_by(|one, next| one.size >= next.size));
+    let newest = of(EntrySort::Newest);
+    assert!(newest.is_sorted_by(|one, next| one.changed >= next.changed));
+    assert_eq!(newest[3].path, path("scripts/mean"));
+}
+
+#[test]
+fn the_pages_of_every_order_hold_each_entry_once() {
+    let project = Project::new();
+    let count = ENTRIES_PAGE_MAX + 7;
+    for n in 0..count {
+        project.told(&format!("data/{n:03}"), "", "");
+    }
+    for sort in [EntrySort::Path, EntrySort::Newest, EntrySort::Largest] {
+        let first = project.page(&sorted(sort), None).expect("a page");
+        assert_eq!((first.entries.len(), first.left_out.get()), (ENTRIES_PAGE_MAX, 7));
+        let after = first.next.as_ref().expect("more").0.to_string();
+        let last = project.page(&sorted(sort), Some(&after)).expect("a page");
+        assert_eq!((last.left_out.get(), &last.next), (0, &None));
+        let mut both = [paths(&first), paths(&last)].concat();
+        both.sort();
+        both.dedup();
+        assert_eq!(both.len(), count);
+    }
+    let gone = Err(DataError::Path { why: PathError::NothingThere });
+    assert_eq!(project.page(&sorted(EntrySort::Newest), Some("data/gone")), gone);
+    let by_path = project.page(&all(), Some("data/104x")).expect("the paths go on after one that is gone");
+    assert_eq!(paths(&by_path), ["data/105", "data/106"]);
+}
+
+/// Another project has entries of its own, though the same session holds it.
+#[test]
+fn a_project_opened_in_its_place_lists_its_own_entries() {
+    let (first, other) = (Project::new(), Project::new());
+    first.whole("data/first", 1);
+    other.whole("data/other", 1);
+    let list = |of: &Project| paths(&first.entries.page(&of.store, &all(), None, Vec::new()).expect("a page"));
+    assert_eq!(list(&first), ["data/first"]);
+    assert_eq!(list(&other), ["data/other"]);
+    assert_eq!(list(&first), ["data/first"]);
+}
