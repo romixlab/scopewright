@@ -8,12 +8,18 @@ code:
   - crates/domain/sw_data/src/import
   - crates/product/sw_worker/src/import.rs
   - crates/ui/sw_import_ui/src
+  - crates/domain/sw_imports/src
+  - crates/domain/sw_commands/src/data_import.rs
+  - crates/product/scopewright/src/data_import.rs
 tests:
   - crates/domain/sw_import_csv/tests/it
   - crates/domain/sw_data/tests/it/import.rs
   - crates/product/sw_worker/tests/it/import.rs
   - crates/ui/sw_import_ui/tests/it
   - fuzz/fuzz_targets/csv.rs
+  - crates/domain/sw_imports/tests/it
+  - crates/product/scopewright/tests/it/data_import.rs
+  - crates/tests/sw_commands_tests/tests/it/data_import.rs
 related: [FILE-1, DATA-2]
 ---
 
@@ -36,4 +42,6 @@ process that has no files on Linux.
   How a file is cut into pieces never changes what is read. The fuzz target `csv` looks for both.
 - Done: the import runs in a process of its own, on Linux without files or network, and stops at the room the table has.
 - Done: the import window shows each guess with its reason; columns, names, units and conditions can be corrected.
-- Left: the store behind the import, and its job in the app.
+- Done: File, Import, Data file… opens the window; the table lands in the project. The import is a job with a stop.
+- Done: `data.preview_import` and `data.import` read a text as a table, for agents and scripts too.
+- Left: a file kept as it is, and a text made a track.

@@ -23,6 +23,7 @@ use ve_dash::{BarOutput, Item, Message};
 
 use crate::agent_panel::Starter;
 use crate::agent_tiles::{self, Lifted, Which};
+use crate::data_import::DataImports;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks, Spot};
@@ -112,6 +113,8 @@ pub(crate) struct Window {
     record: RecordTool,
     /// The files dropped on the Data page (DATA-1).
     ways: sw_data_ui::Ways,
+    /// The files taken into the project's data in windows of their own (DATA-6).
+    data_imports: DataImports,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
     /// frame in two passes, and both see the click.
     record_pressed: Option<u64>,
@@ -167,6 +170,7 @@ impl Window {
             tabs,
             record: RecordTool::new(commands, caller.clone()),
             ways: sw_data_ui::Ways::new(caller.clone()),
+            data_imports: DataImports::default(),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
             tiler: Tiler::new(caller.clone()),
@@ -412,6 +416,7 @@ impl Window {
         for file in self.files.take_reports() {
             crate::report::open_file(ui.ctx(), file);
         }
+        self.follow_data(ui.ctx());
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
@@ -425,6 +430,17 @@ impl Window {
             ui.ctx().request_repaint();
         }
         (out, asked)
+    }
+
+    /// Opens the import window of each file picked for the project's data, and shows the one of the project in front.
+    fn follow_data(&mut self, ctx: &egui::Context) {
+        for file in self.files.take_data() {
+            if let Err(why) = self.data_imports.open(&self.commands, file) {
+                self.warn(why);
+            }
+        }
+        let notices = self.data_imports.ui(ctx, &self.commands);
+        self.tell(notices);
     }
 
     /// Takes the files dropped on the window: on the Data page into the project's data, but for those
@@ -552,6 +568,7 @@ impl Window {
             (sw_session_ui::OPEN_FOLDER, self.projects.folder_blocked()),
             (sw_session_ui::OPEN, self.files.blocked(PickKind::Project)),
             (sw_session_ui::IMPORT_AUDIO, self.files.blocked(PickKind::Audio)),
+            (sw_session_ui::IMPORT_DATA, self.files.blocked(PickKind::Data)),
             (sw_session_ui::IMPORT_CSV, Some(sw_session_ui::NO_CSV)),
             (sw_session_ui::IMPORT_PCAP, Some(sw_session_ui::NO_PCAP)),
             (sw_session_ui::IMPORT_LOG, Some(sw_session_ui::NO_LOG)),

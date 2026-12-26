@@ -1,0 +1,303 @@
+//! Files taken into a project's data in a window (DATA-6, DATA-15): the person picks one, says how it is read and what of it
+//! is taken in.
+//!
+//! The windows are [sw_import_ui]'s and only draw; the work is [sw_imports]'s, on threads. Here one is put to the other. A
+//! project has one such window at a time, which shows while the project is in front.
+
+use eframe::egui::Context;
+use std::path::PathBuf;
+use std::time::Duration;
+use sw_api::sw_api_types::SessionId;
+use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
+use sw_commands::Commands;
+use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish};
+use sw_imports::{FileBytes as _, ImportError, Looked, Part, Picked, Running, StoredAt, TakeIn, refused_setting};
+use sw_session_ui::Notice;
+use ve_theme::Tone;
+use ww_api::prelude::MaxLen;
+use ww_si::Index;
+
+/// How often work that runs is looked at.
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
+/// Why a file is not kept as it is.
+const NO_FILES: &str = "Keeping a file as it is is not built yet. Take it in as a table";
+/// Why a text makes no track.
+const NO_TRACKS: &str = "Making a track of a text is not built yet. Take it in as a table";
+
+/// The imports open in one window of the app.
+#[derive(Default)]
+pub(crate) struct DataImports {
+    open: Vec<Import>,
+    /// Imports whose window was closed, by the name of the file: only how each ended is told.
+    left: Vec<(String, Running<Vec<StoredAt>>)>,
+}
+
+/// A file a person takes in.
+struct Import {
+    /// The session it is for.
+    session: SessionId,
+    name: String,
+    stage: Stage,
+}
+
+enum Stage {
+    /// It is opened, and the readers are asked whose it is.
+    Opening(Running<Picked>),
+    File(Box<OfReaders>),
+    Text(Box<OfText>),
+}
+
+/// A file that any reader may take in.
+struct OfReaders {
+    picked: Picked,
+    window: FileImportWindow,
+    look: Option<Running<Looked>>,
+    import: Option<Running<Vec<StoredAt>>>,
+}
+
+/// A text that the app itself reads as a table.
+struct OfText {
+    picked: Picked,
+    window: ImportWindow,
+    preview: Option<Running<ImportPreviewOwned>>,
+    import: Option<Running<Vec<StoredAt>>>,
+}
+
+/// What became of a window in a frame.
+enum Went {
+    On,
+    /// Its tables are listed.
+    TakenIn(Vec<StoredAt>),
+    /// The person closed it.
+    Closed,
+}
+
+impl DataImports {
+    /// Opens the window for `file`, picked by the person at the window of `commands`, in the project it shows.
+    ///
+    /// # Errors
+    ///
+    /// Why no window opens, in a sentence.
+    pub(crate) fn open(&mut self, commands: &Commands, file: PathBuf) -> Result<(), String> {
+        let session = commands.focused();
+        if let Some(open) = self.open.iter().find(|open| open.session == session) {
+            return Err(format!("One file is taken in at a time: finish the import of {} first", open.name));
+        }
+        let name = file.file_name().map(|name| sw_panels::shown_name(&name.to_string_lossy())).unwrap_or_default();
+        let imports = commands.imports().map_err(|error| error.to_string())?;
+        let from = commands
+            .picked_file(file)
+            .ok_or_else(|| format!("The browser no longer has {name}: pick it again"))?;
+        let stage = Stage::Opening(imports.pick(from));
+        self.open.push(Import { session, name, stage });
+        Ok(())
+    }
+
+    /// A frame of the window of the project shown, and what every import came to. Never waits.
+    pub(crate) fn ui(&mut self, ctx: &Context, commands: &Commands) -> Vec<Notice> {
+        let shown = commands.focused();
+        let mut notices = Vec::new();
+        for mut import in std::mem::take(&mut self.open) {
+            if commands.session_info(import.session).is_none() {
+                // its project closed; a table being written ends with it
+                continue;
+            }
+            match import.frame(ctx, import.session == shown) {
+                Ok(Went::On) => self.open.push(import),
+                Ok(Went::TakenIn(tables)) => notices.push(taken_in(&import.name, &tables)),
+                Ok(Went::Closed) => self.left.extend(import.leave()),
+                Err(why) => notices.push(Notice::new(Tone::Crit, format!("{} was not opened: {why}", import.name))),
+            }
+        }
+        self.left.retain_mut(|(name, import)| match import.poll() {
+            None => true,
+            Some(ended) => {
+                notices.push(match ended {
+                    Ok(tables) => taken_in(name, &tables),
+                    Err(error) => Notice::new(Tone::Crit, format!("{name} was not taken in: {error}")),
+                });
+                false
+            }
+        });
+        if !self.left.is_empty() || self.open.iter().any(Import::is_busy) {
+            ctx.request_repaint_after(LOOK_AGAIN);
+        }
+        notices
+    }
+}
+
+/// Tells that `tables` of the file `name` are listed.
+fn taken_in(name: &str, tables: &[StoredAt]) -> Notice {
+    let text = match tables {
+        [table] => format!("Took {name} in as {}", table.path),
+        tables => format!("Took {} tables of {name} in", tables.len()),
+    };
+    Notice::new(Tone::Good, text)
+}
+
+impl Import {
+    /// Takes what its work came to; draws its window where it is `shown`. An error is why the file did not open.
+    fn frame(&mut self, ctx: &Context, shown: bool) -> Result<Went, String> {
+        if let Stage::Opening(opening) = &mut self.stage {
+            let Some(opened) = opening.poll() else {
+                return Ok(Went::On);
+            };
+            self.stage = Stage::of(opened.map_err(|error| error.to_string())?);
+        }
+        Ok(match &mut self.stage {
+            Stage::Opening(_) => Went::On,
+            Stage::File(file) => file.frame(ctx, shown),
+            Stage::Text(text) => text.frame(ctx, shown),
+        })
+    }
+
+    /// Whether work of it runs.
+    fn is_busy(&self) -> bool {
+        match &self.stage {
+            Stage::Opening(_) => true,
+            Stage::File(file) => file.look.is_some() || file.import.is_some(),
+            Stage::Text(text) => text.preview.is_some() || text.import.is_some(),
+        }
+    }
+
+    /// Its import, which goes on without the window.
+    fn leave(self) -> Option<(String, Running<Vec<StoredAt>>)> {
+        let import = match self.stage {
+            Stage::Opening(_) => None,
+            Stage::File(file) => file.import,
+            Stage::Text(text) => text.import,
+        };
+        import.map(|import| (self.name, import))
+    }
+}
+
+impl Stage {
+    /// The window for what `picked` is.
+    fn of(picked: Picked) -> Self {
+        let source = ImportSource {
+            // it is read where it was opened, never by a path again
+            from: ImportFromOwned::Text(MaxLen::default()),
+            name: picked.file().name().to_owned(),
+            size: picked.file().size(),
+        };
+        if FileImportWindow::is_for(picked.offered(), &sw_imports::csv_reader()) {
+            let window = FileImportWindow::new(source, picked.offered().clone());
+            Self::File(Box::new(OfReaders { picked, window, look: None, import: None }))
+        } else {
+            let window = ImportWindow::new(source);
+            Self::Text(Box::new(OfText { picked, window, preview: None, import: None }))
+        }
+    }
+}
+
+/// The answer of `running`, which is over with it.
+fn ended<T>(running: &mut Option<Running<T>>) -> Option<Result<T, ImportError>> {
+    let came = running.as_mut()?.poll()?;
+    *running = None;
+    Some(came)
+}
+
+/// Keeps `begun` as the import that runs, or gives why there is none.
+fn keep<E: core::fmt::Display>(
+    import: &mut Option<Running<Vec<StoredAt>>>,
+    begun: Result<Running<Vec<StoredAt>>, E>,
+) -> Result<(), String> {
+    *import = Some(begun.map_err(|error| error.to_string())?);
+    Ok(())
+}
+
+impl OfReaders {
+    fn frame(&mut self, ctx: &Context, shown: bool) -> Went {
+        match ended(&mut self.look) {
+            None => {
+                if let Some(look) = &self.look {
+                    self.window.look_went_on(look.done());
+                }
+            }
+            Some(Ok(looked)) => self.window.looked(Ok(looked)),
+            Some(Err(error)) => match refused_setting(&error) {
+                Some(refused) => self.window.refused(refused.group, refused.field, refused.reason),
+                None => self.window.looked(Err(error.to_string())),
+            },
+        }
+        match ended(&mut self.import) {
+            None => {
+                if let Some(import) = &self.import {
+                    self.window.import_went_on(import.done());
+                }
+            }
+            Some(Ok(tables)) => return Went::TakenIn(tables),
+            Some(Err(error)) => self.window.sent(Err(error.to_string())),
+        }
+        let wish = if shown { self.window.ui(ctx) } else { None };
+        match wish {
+            None => {}
+            Some(FileImportWish::Look(read_as)) => self.look = Some(self.picked.look(read_as)),
+            Some(FileImportWish::StopLook) => {
+                if let Some(look) = &self.look {
+                    look.stop();
+                }
+            }
+            Some(FileImportWish::TakeIn(new)) => {
+                let begun = self.picked.take_in(wanted(*new));
+                if let Err(why) = keep(&mut self.import, begun) {
+                    self.window.sent(Err(why));
+                }
+            }
+            // TODO(DATA-1): keep the file, once a project can.
+            Some(FileImportWish::KeepAsIs(_)) => self.window.sent(Err(NO_FILES.to_owned())),
+            Some(FileImportWish::StopImport) => {
+                if let Some(import) = &self.import {
+                    import.stop();
+                }
+            }
+            Some(FileImportWish::Close) => return Went::Closed,
+        }
+        Went::On
+    }
+}
+
+/// What the person took of the file, as the import has it.
+fn wanted(new: FileTakeIn) -> TakeIn {
+    let FileTakeIn { seen, parts, note, is_replacing } = new;
+    let parts = parts.into_iter().map(|part| Part {
+        part: Index::new(u32::from(part.part.get())),
+        path: part.path.0.as_str().to_owned(),
+        conditions: part.conditions,
+    });
+    TakeIn { seen, parts: parts.collect(), note, is_replacing }
+}
+
+impl OfText {
+    fn frame(&mut self, ctx: &Context, shown: bool) -> Went {
+        if let Some(preview) = ended(&mut self.preview) {
+            self.window.previewed(preview.map_err(|error| error.to_string()));
+        }
+        match ended(&mut self.import) {
+            None => {}
+            Some(Ok(tables)) => return Went::TakenIn(tables),
+            Some(Err(error)) => self.window.sent(Err(error.to_string())),
+        }
+        let wish = if shown { self.window.show(ctx) } else { None };
+        match wish {
+            None => {}
+            Some(ImportWish::Preview(choices)) => self.preview = Some(self.picked.preview(choices.map(|choices| *choices))),
+            Some(ImportWish::TakeIn(new)) => {
+                if let Err(why) = self.take_in(*new) {
+                    self.window.sent(Err(why));
+                }
+            }
+            // TODO(FILE-1): make a track of the times and the columns.
+            Some(ImportWish::AsTrack(_)) => self.window.sent(Err(NO_TRACKS.to_owned())),
+            Some(ImportWish::Close) => return Went::Closed,
+        }
+        Went::On
+    }
+
+    fn take_in(&mut self, new: NewImportOwned) -> Result<(), String> {
+        let ImportAsOwned::Table(choices) = &new.becomes else {
+            return Err(NO_FILES.to_owned());
+        };
+        keep(&mut self.import, self.picked.take_in_text(choices.clone(), &new))
+    }
+}

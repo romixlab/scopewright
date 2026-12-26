@@ -13,6 +13,7 @@ mod areas;
 mod arrange;
 mod cards;
 mod context;
+mod data_import;
 mod decoders;
 mod drawing;
 mod edit;
