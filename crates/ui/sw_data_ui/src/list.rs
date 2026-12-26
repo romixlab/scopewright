@@ -155,7 +155,8 @@ pub(crate) fn name(entry: &EntryInfoOwned) -> String {
     sw_panels::shown(below_root(entry))
 }
 
-fn below_root(entry: &EntryInfoOwned) -> &str {
+/// The path of `entry` below its root, as it is.
+pub(crate) fn below_root(entry: &EntryInfoOwned) -> &str {
     let path = entry.path.0.as_str();
     DataRoot::split(path).map_or(path, |(_, rest)| rest)
 }

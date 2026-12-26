@@ -59,7 +59,7 @@ fn card_ui(ui: &mut Ui) -> Option<Act> {
             ui.set_width(ui.available_width());
             ui.label(egui::RichText::new(EMPTY_TITLE).font(tokens.type_scale.title.font_id()).color(tokens.colors.title));
             ui.muted_label(
-                "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped on this page opens; other files are not kept yet.",
+                "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped on this page opens; other files are not taken in here yet.",
             );
             let mut clicked = None;
             for act in Act::STARTS {
@@ -71,7 +71,7 @@ fn card_ui(ui: &mut Ui) -> Option<Act> {
             }
             if Act::STARTS.iter().any(|act| act.off().is_some()) {
                 ui.add_space(tokens.space.s);
-                ui.label("The hatched ones are not built yet; each says why under the pointer. Scripts work too: New, then Script.");
+                ui.label("The hatched ones are not built yet; each says why under the pointer. A table, a note or a script is written here: New.");
             }
             clicked
         })
