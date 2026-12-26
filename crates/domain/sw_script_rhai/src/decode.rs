@@ -5,9 +5,8 @@
 //! asked before each call and as one runs whether the decoder goes on, so a script that loops ends when it is detached.
 
 use crate::bytes;
-use crate::engine::{Failed, compile, engine, fail, fault};
+use crate::engine::{Failed, Meter, compile, engine, fail, fault, meter};
 use crate::item::item;
-use crate::meter::Meter;
 use rhai::grain::{Program, Vm};
 use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, FuncArgs, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
 use std::borrow::Cow;
@@ -136,7 +135,7 @@ impl Script {
         let limits = limits.of_an_item();
         let mut engine = engine(&limits);
         let look = Arc::clone(go);
-        let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| look()));
+        let meter = meter(&mut engine, limits.steps_max, move |_| look());
         bytes::register(&mut engine, &meter);
         register(&mut engine);
         let (ast, program) = compile(&engine, text)?;

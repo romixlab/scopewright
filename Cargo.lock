@@ -8614,6 +8614,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_script_engine"
+version = "0.37.0-beta.2"
+dependencies = [
+ "rhai",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_script_process"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8649,6 +8657,7 @@ dependencies = [
  "sw_paths",
  "sw_script",
  "sw_script_api",
+ "sw_script_engine",
  "sw_session_host",
  "sw_settings",
  "wire_weaver",
