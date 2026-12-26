@@ -127,6 +127,7 @@ fn a_question_about_a_file_names_it_and_keeps_the_reading_of_files() {
         rights: Rights::Policy,
         instructions: &[],
         reads: Some(std::path::Path::new("/lab/notes.csv")),
+        says: "",
     };
     let Ruling::Held { mut waiter, .. } = actors.rule(&call, bench.commands.now()) else {
         panic!("it asks")

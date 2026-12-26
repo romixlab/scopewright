@@ -326,7 +326,7 @@ async fn how_large_a_file_elsewhere_is_only_the_person_is_told() {
     let (bench, file) = bench();
     let mut settings = sw_settings::Settings::default();
     settings.data.ask_above = ww_si::Bytes::new(6);
-    bench.commands.use_settings(sw_settings::Base::new(settings, &[]));
+    bench.commands.use_settings(sw_settings::project_keys::Base::new(settings, &[]));
     let (client, _host, _shown, _door) = far(&bench).await;
     let new = json!({
         "from": { "Disk": file.to_str().expect("UTF-8") }, "becomes": "File", "path": "files/run.csv", "conditions": [],
