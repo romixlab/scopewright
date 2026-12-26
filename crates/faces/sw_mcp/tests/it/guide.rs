@@ -119,9 +119,9 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
     }
 }
 
-/// The bench of an example: the device sends text and a current, and the person allows each call that asks.
-async fn example_bench() -> Bench {
-    let bench = Bench::new().await;
+/// The bench of an example, its files in `folders`: the device sends text and a current, and the person allows each call that asks.
+async fn example_bench(folders: Option<sw_paths::Folders>) -> Bench {
+    let bench = Bench::over(sw_settings::McpSettings::default(), folders).await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
     bench.commands.use_report_desk(FakeReportDesk::new());
@@ -250,17 +250,26 @@ fn tool_named(name: &str) -> &'static str {
 
 /// Runs each worked call of `guide` in order; none may fail.
 async fn run_all(name: &str, guide: &str) {
-    let bench = example_bench().await;
+    let folder = SoundFolder::new(name);
+    let writes = guide.contains("charts.draw\"");
+    let bench = example_bench(writes.then(|| sw_paths::Folders::under(folder.0.clone()))).await;
     if !guide.contains("capture.record\"") {
         recorded(&bench).await;
     }
-    let folder = SoundFolder::new(name);
     let mut known = BTreeMap::from([("FILE", json!(folder.sound()))]);
     let calls = worked_calls(guide);
     assert!(!calls.is_empty(), "{name} has worked calls");
     for call in calls {
         let call = filled(call, &known);
+        // a chart is made on a real thread: a paused clock would run ahead meanwhile, and the device with it
+        let on_a_thread = call["arguments"]["path"].as_str().is_some_and(|path| path.starts_with("charts."));
+        if on_a_thread {
+            tokio::time::resume();
+        }
         let answer = bench.ok(tool_named(call["tool"].as_str().expect("a tool")), call["arguments"].clone()).await;
+        if on_a_thread {
+            tokio::time::pause();
+        }
         let is_batch = call["tool"] == "batch";
         assert!(answer.get("failed").is_none() || !is_batch, "{name}: {call} answered {answer}");
         assert!(!answer.to_string().contains("\"Err\":"), "{name}: {call} answered {answer}");
@@ -293,7 +302,7 @@ async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
         "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.", "areas.",
-        "reports.",
+        "charts.", "reports.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

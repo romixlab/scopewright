@@ -29,7 +29,7 @@ use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api_types::{ApprovalOwned, SessionTime};
-use sw_commands::{Commands, Served};
+use sw_commands::{Commands, Limits, Served};
 use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_mcp::McpFace;
 use sw_script_rhai::Rhai;
@@ -105,9 +105,18 @@ impl Bench {
 
     /// [Self::new] with a face of `settings`.
     async fn with(settings: McpSettings) -> Self {
+        Self::over(settings, None).await
+    }
+
+    /// [Self::with], its files in `folders`; without them it has none.
+    async fn over(settings: McpSettings, folders: Option<sw_paths::Folders>) -> Self {
         let clock = Arc::new(TokioClock { zero: Instant::now(), runtime: tokio::runtime::Handle::current() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        let (actors, tasks, record) = (Arc::new(actors), Arc::new(Threads), [7; 16]);
+        let commands = match folders {
+            Some(folders) => Commands::on_files(actors, clock, tasks, folders, record, Limits::default()).expect("a project"),
+            None => Commands::new(actors, clock, tasks, record),
+        };
         commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");

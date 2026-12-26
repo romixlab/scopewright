@@ -40,6 +40,7 @@ ww_si = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 
 [dev-dependencies]
+sw_paths = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 # The tests drive the face as an agent's MCP client does, over an in-memory pipe
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }

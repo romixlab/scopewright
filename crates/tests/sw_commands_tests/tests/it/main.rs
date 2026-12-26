@@ -10,6 +10,7 @@ mod asking;
 mod big;
 mod bursts;
 mod changes;
+mod charts;
 mod clocks;
 mod closed;
 mod compare;

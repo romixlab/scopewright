@@ -86,6 +86,8 @@ sw_library_api = { workspace = true, features = ["local"] }
 sw_mock_portwright = { workspace = true }
 sw_modules = { workspace = true }
 sw_paths = { workspace = true }
+sw_charts = { workspace = true }
+sw_charts_api = { workspace = true, features = ["local"] }
 sw_picture_api = { workspace = true, features = ["local"] }
 sw_reader = { workspace = true }
 sw_report_api = { workspace = true, features = ["local"] }

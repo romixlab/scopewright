@@ -1,0 +1,22 @@
+---
+id: AI-43
+title: Charts by command
+status: wip
+summary: An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
+code:
+  - crates/contracts/sw_charts_api
+  - crates/domain/sw_charts
+  - crates/domain/sw_commands/src/charts.rs
+  - crates/contracts/sw_api/guide/charts.md
+tests:
+  - crates/domain/sw_charts/tests/it
+  - crates/tests/sw_commands_tests/tests/it/charts.rs
+related: [AI-9, AI-31, AI-33]
+---
+
+- Done: `charts.kinds` lists the kinds, `charts.describe` tells the fields of one with an example.
+- Done: `charts.read` answers with what is read from the numbers (margins, peaks, a fit with errors) and what was assumed.
+- Done: `charts.draw` writes an SVG, PDF or PNG. An agent writes in the projects folder; no file is replaced.
+- Done: a description names CSV files. They are read as far as the caller reads files (AI-9).
+- Done: the description and its limits are those of vhrd_egui's `ve_chart_doc`; the guide's topic is `charts`.
+- Left: a chart of a table of the project (DATA-4) and of a track with its span and window.

@@ -14,7 +14,7 @@ tests:
 
 - Three levels: the start text (`guide/start.md`, the server's instructions), `guide` with a topic, `describe`.
 - The start text says what the app is, its words, how values are written, what waits for a person, and has the calls of the commonest jobs. The jobs come last, so a client that cuts the text cuts those.
-- Topics: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `views`, `streams`. Without a topic the tool lists them.
+- Topics: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `views`, `charts`, `streams`. Without a topic the tool lists them.
 - The start text maps what the app can do, an area a line, each with its topic or prefix of `list`. The topic `app` tells more,
   how to find out whether the app can do a thing, and where its settings are. A test holds each named place to a real one.
 - A test runs every worked call against a device that sends, with a person who allows what asks. Another checks each

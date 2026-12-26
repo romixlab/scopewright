@@ -14,6 +14,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
   `capture.create_tracks`, `capture.wait_item`.
 - Views: timeline, XY with the light of a CRT, spectrum, event table, histogram, a panel per part of a device; pages and
   layouts of them. Topic `views`; `layouts`, `view`, `picture`.
+- Charts of numbers for a report, as SVG, PDF or PNG: Bode plot, fit, eye, chromatogram and more, with what is read from
+  them. Topic `charts`; `charts`.
 - Comparing: several open projects on one timeline, lined up by an event of each. `session.compare`, `session.align`;
   numbers side by side come from `capture.ask`, topic `questions`.
 - Files: a project, or sound files (WAV, FLAC) placed on the timeline by their date or by hand, also several on one lane.

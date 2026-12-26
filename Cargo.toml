@@ -63,6 +63,8 @@ im_promise = { git = "https://github.com/romixlab/im_promise", default-features 
 # tool panels branch (CHR-37) until it lands
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# charts from a description, without egui: SVG, and with `plex` PDF and PNG (AI-43)
+ve_chart_doc = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the controls of a device panel: switches, values, limits, lanes, board pictures
 ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -370,12 +372,14 @@ sw_script_process = { path = "crates/domain/sw_script_process" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
 sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
+sw_charts = { path = "crates/domain/sw_charts" }
 sw_areas = { path = "crates/domain/sw_areas" }
 sw_areas_api = { path = "crates/contracts/sw_areas_api", default-features = false }
 sw_areas_ui = { path = "crates/ui/sw_areas_ui" }
 sw_report = { path = "crates/domain/sw_report" }
 sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
+sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = false }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }

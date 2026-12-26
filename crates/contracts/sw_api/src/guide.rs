@@ -71,6 +71,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/tiles.md"),
     },
     Topic {
+        name: "charts",
+        about: "draw a chart of numbers for a report: Bode plot, fit, eye, spectrum; read margins, peaks, errors",
+        text: include_str!("../guide/charts.md"),
+    },
+    Topic {
         name: "steps",
         about: "list the steps and readers for tables, try a step on numbers of your own",
         text: include_str!("../guide/steps.md"),

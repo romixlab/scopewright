@@ -168,6 +168,7 @@ fn the_root_has_the_nine_areas_and_the_devices_mount() {
             "areas",
             "reports",
             "data",
+            "charts",
             "devices",
             "devices_keys"
         ]
