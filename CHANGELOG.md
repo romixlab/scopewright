@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
+- "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
 - Edit, Undo and Redo name the change they are about; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y run them (DATA-12).
 - Settings, Editing: undo can step over changes of settings, data, scripts, notes or the timeline (DATA-12).
 - A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
@@ -92,6 +94,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts of an older project are read and do not run until they are brought in; each then asks as new (SCR-1).
 - Export settings an older project holds apply once they are brought in, on the Data page or by `data.bring_in_old` (DATA-11).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).

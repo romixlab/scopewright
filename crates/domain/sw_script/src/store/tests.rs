@@ -1,22 +1,21 @@
 //! The scripts of a project in memory: what a store plans, and what it makes of what the project holds.
 
 use super::*;
-use sw_api_types::ProjectId;
-use sw_api_types::eventfull_core::ProjectRef;
 
 const ROMAN: ActorId = ActorId(1);
 const AGENT: ActorId = ActorId(2);
 
-/// A project in memory: the items, and the store that follows them.
+/// A project in memory: what it holds, and the store that follows it.
 #[derive(Default)]
 struct Bench {
     store: Store,
-    items: Vec<Stored>,
+    held: Vec<Stored>,
+    given: u32,
     version: u64,
     project: u64,
 }
 
-fn name(name: &str) -> MaxLen<String, SCRIPT_NAME_MAX> {
+fn name(name: &str) -> Name {
     MaxLen::new(name.to_owned()).expect("short")
 }
 
@@ -35,21 +34,39 @@ fn paths(paths: &[&str]) -> BTreeSet<String> {
 impl Bench {
     /// Writes `put` as `by`, as the project does.
     fn write(&mut self, put: Put, by: ActorId) -> ScriptId {
-        let id = ScriptId(put.script.id);
-        let project = ProjectId([1; 16]);
-        let item = put.item.unwrap_or(EntryRef::Project(ProjectRef { project, ordinal: u64::from(id.0) }));
-        self.items.retain(|stored| stored.item != item);
+        let id = ScriptId(put.value.id);
+        self.given = self.given.max(id.0);
+        self.held.retain(|stored| Some(&stored.name) != put.had.as_ref());
         let agent = (by != ROMAN).then_some(by);
-        self.items.push(Stored { item, script: put.script, changed_by: Some(by), agent });
+        self.held.push(Stored {
+            name: put.name,
+            value: put.value,
+            is_old: false,
+            changed_by: Some(by),
+            agent,
+        });
         self.follow();
         id
     }
 
     fn follow(&mut self) {
         self.version += 1;
-        let given = self.items.iter().map(|stored| stored.script.given).max().unwrap_or(0);
         let stamp = Stamp { project: self.project, version: self.version };
-        self.store.follow(stamp, given, self.items.clone());
+        self.store.follow(stamp, self.given, self.held.clone());
+    }
+
+    /// Keeps the script `number` in the way of an older version.
+    fn keep_as_before(&mut self, number: u32, called: &str, used_as: ScriptPurpose, holds: &str) -> ScriptId {
+        self.given = self.given.max(number);
+        self.held.push(Stored {
+            name: name(called),
+            value: StoredScriptOwned { id: number, used_as, revision: 3, text: text(holds) },
+            is_old: true,
+            changed_by: Some(ROMAN),
+            agent: None,
+        });
+        self.follow();
+        ScriptId(number)
     }
 
     fn create(&mut self, called: &str, holds: &str, used_as: ScriptPurpose) -> ScriptId {
@@ -83,15 +100,15 @@ fn an_edit_from_an_older_revision_is_refused() {
 fn a_revision_never_comes_back_with_another_text() {
     let mut bench = Bench::default();
     let id = bench.create("a", "1", ScriptPurpose::Program);
-    let before = bench.items.clone();
+    let before = bench.held.clone();
     bench.edit(id, "2", ROMAN);
-    bench.items = before.clone();
+    bench.held = before.clone();
     bench.follow();
     assert_eq!(bench.revision(id), ScriptRevision(3), "an undo is one more change");
-    bench.items.clear();
+    bench.held.clear();
     bench.follow();
     assert!(bench.store.is_empty(), "removed");
-    bench.items = before;
+    bench.held = before;
     bench.follow();
     assert_eq!(bench.revision(id), ScriptRevision(4), "so is a script that comes back");
 }
@@ -109,7 +126,7 @@ fn two_scripts_never_share_a_name() {
 fn a_number_is_never_given_twice() {
     let mut bench = Bench::default();
     let first = bench.create("a", "", ScriptPurpose::Program);
-    bench.items.clear();
+    bench.held.clear();
     bench.follow();
     let second = bench.create("a", "", ScriptPurpose::Program);
     assert!(second > first, "{second:?} is not the number of the removed {first:?}");
@@ -119,10 +136,10 @@ fn a_number_is_never_given_twice() {
 fn a_project_that_gave_its_greatest_number_takes_new_scripts() {
     let mut bench = Bench::default();
     let first = bench.create("a", "", ScriptPurpose::Program);
-    bench.items[0].script.given = u32::MAX;
+    bench.given = u32::MAX;
     bench.follow();
     let second = bench.create("b", "", ScriptPurpose::Program);
-    bench.items.retain(|stored| stored.script.id != second.0);
+    bench.held.retain(|stored| stored.value.id != second.0);
     bench.follow();
     let third = bench.create("b", "", ScriptPurpose::Program);
     assert!(first != second && second != third && first != third, "{first:?}, {second:?}, {third:?}");
@@ -152,7 +169,7 @@ fn what_was_seen_is_not_kept_for_another_projects_script() {
     let id = bench.create("a", "1", ScriptPurpose::Program);
     bench.store.sees(id, paths(&["x"]));
     bench.project += 1;
-    bench.items[0].script.text = text("2");
+    bench.held[0].value.text = text("2");
     bench.follow();
     assert_eq!(bench.store.saw(id, &paths(&["x"])), Ok(false), "another text under the same number");
 }
@@ -196,7 +213,7 @@ fn a_changed_analysis_is_told_once() {
     bench.edit(id, "2", ROMAN);
     assert_eq!(bench.store.take_changed(), BTreeSet::from([id]), "a new text does");
     assert!(bench.store.take_changed().is_empty(), "it was told");
-    bench.items.clear();
+    bench.held.clear();
     bench.follow();
     assert_eq!(bench.store.take_changed(), BTreeSet::from([id]), "so does its removal");
 }
@@ -214,7 +231,41 @@ fn a_new_version_of_the_project_with_the_same_scripts_is_no_change() {
     let put = bench.store.renamed(id, name("b")).expect("free");
     bench.write(put, ROMAN);
     assert!(bench.store.take_is_changed(), "its name changed");
-    bench.items.clear();
+    bench.held.clear();
     bench.follow();
     assert!(bench.store.take_is_changed(), "it went");
+}
+
+#[test]
+fn a_script_of_an_older_version_is_read_and_nothing_else() {
+    let mut bench = Bench::default();
+    let old = bench.keep_as_before(4, "sweep", ScriptPurpose::Program, "print(1)");
+    let read = bench.store.get(old, &Known::default()).expect("it is read");
+    assert!(read.info.is_old && read.text.as_str() == "print(1)", "{read:?}");
+    let refused = [
+        bench.store.edited(old, read.info.revision, &whole("2")).map(drop),
+        bench.store.renamed(old, name("b")).map(drop),
+        bench.store.to_remove(old).map(drop),
+    ];
+    for refused in refused {
+        assert_eq!(refused, Err(ScriptsError::Old));
+    }
+    let new = bench.create("sweep", "", ScriptPurpose::Program);
+    assert_eq!(new, ScriptId(5), "its name is free to a new one, its number is not");
+}
+
+#[test]
+fn a_script_brought_in_starts_unseen_and_is_told() {
+    let mut bench = Bench::default();
+    let id = bench.keep_as_before(1, "level", ScriptPurpose::Analysis, "1");
+    bench.follow();
+    bench.store.take_changed();
+    bench.store.sees(id, paths(&["x"]));
+    let [(called, value)] = <[_; 1]>::try_from(bench.store.old()).expect("one");
+    assert_eq!((ScriptId(value.id), value.revision), (id, 3), "its number and its revision are kept");
+    bench.held.clear();
+    bench.write(Put { had: None, name: called, value }, ROMAN);
+    assert!(bench.store.old().is_empty());
+    assert_eq!(bench.store.saw(id, &paths(&["x"])), Ok(false), "what was seen of the old one says nothing");
+    assert_eq!(bench.store.take_changed(), BTreeSet::from([id]), "its results may start now");
 }

@@ -108,3 +108,15 @@ async fn a_refusal_names_the_later_change() {
     assert!(told.by.is_some(), "whose it is");
     session.history().revert(&person, entry).await.expect("taken back first");
 }
+
+#[tokio::test(start_paused = true)]
+async fn undo_steps_over_a_script_as_a_script() {
+    let bench = crate::scripts::with_scripts(Bench::on_files());
+    let person = Bench::person();
+    comment(&bench, &person, "a spike").await;
+    crate::scripts::person(&bench).program("read clock").await;
+    step_over(&bench, &[EditKind::Notes]);
+    assert_eq!(next(&bench).0.as_deref(), Some("write power"), "it is no note");
+    step_over(&bench, &[EditKind::Scripts]);
+    assert_eq!(next(&bench).0.as_deref(), Some("add a comment"));
+}

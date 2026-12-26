@@ -289,9 +289,10 @@ impl Act {
             };
         }
         let own = match (self, &entry.kind) {
-            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Script { .. }) => {
-                Some("A script is changed in its own tile: open it")
+            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Script { is_old: true, .. }) => {
+                Some("It is from an older version: press Bring them in, above the list, first")
             }
+            (Self::Note, EntryKindOwned::Script { .. }) => Some("A script has no note: it says all in its own text"),
             (Self::Rename, EntryKindOwned::Setting) => Some("Its name is the setting: open it to change its value"),
             (Self::Note, EntryKindOwned::Setting) => Some("A setting has no note. New, then Note, writes a note of its own"),
             (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Unknown(_)) => {

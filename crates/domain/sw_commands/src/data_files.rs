@@ -9,11 +9,11 @@ use crate::data_tables::{Reply, TABLE_TASK, changed, check_place, connected, fre
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{DataPathOwned, DataRefOwned, EntryRef};
+use sw_api_types::{ActorId, DataPathOwned, DataRefOwned, EntryRef};
 use sw_capture::eventfull_store::Store;
 use sw_data_api::{EntryChangeOwned, FilePartOwned, NewPartOwned, PartWanted};
 use sw_session_api::ChangeKind;
-use sw_session_host::calls::connection;
+use sw_session_host::calls::{connection, wrong_state};
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -58,13 +58,29 @@ pub(crate) async fn put(process: &Process, cx: &CallContext, part: NewPartOwned)
     Ok(taken.next)
 }
 
-/// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings in use as they are now.
-pub(crate) fn edited(process: &Process, session: &Session, made: EntryRef) {
+/// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings and its scripts in use
+/// as they are now.
+pub(crate) fn edited(process: &Process, session: &Arc<Session>, made: EntryRef) {
     if let EntryRef::Project(entry) = made {
         session.change_tapes(|tapes| tapes.note_unsaved(entry));
     }
     session.note(ChangeKind::Data);
+    follow(process, session, made);
+}
+
+/// Has the settings and the scripts of `session` in use as they are after the entry `made`.
+pub(crate) fn follow(process: &Process, session: &Arc<Session>, made: EntryRef) {
     crate::data_settings::follow(process, session);
+    let by = store(session).project().actor_of(made);
+    sw_scripts::project_changed(process, session, by.unwrap_or(ActorId(0)));
+}
+
+/// Refuses to take a script away that runs, at one of `paths` or in a folder of that name.
+fn check_none_runs(process: &Process, session: &Session, paths: &[DataPathOwned]) -> Reply<()> {
+    if paths.iter().any(|path| process.scripts.runs_below(session.id, path.0.as_str())) {
+        return Err(wrong_state("a script there runs: stop it first"));
+    }
+    Ok(())
 }
 
 pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned, change: EntryChangeOwned) -> Reply<()> {
@@ -82,6 +98,7 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned
 
 pub(crate) async fn remove(process: &Process, cx: &CallContext, paths: Vec<DataPathOwned>) -> Reply<()> {
     let session = process.session(cx)?;
+    check_none_runs(process, &session, &paths)?;
     let me = caller(&process.actors, cx)?;
     let by = writes_as(&session, me.id, me.kind);
     let store = store(&session);

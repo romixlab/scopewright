@@ -624,7 +624,7 @@ async fn the_setting_holds_from_the_next_run_on() {
 }
 
 /// A project another person wrote: `file` with an analysis and a decoder, made on another PC.
-async fn from_elsewhere(file: &std::path::Path) {
+pub(crate) async fn from_elsewhere(file: &std::path::Path) {
     let cx = Bench::person();
     let theirs = with_scripts(Bench::on_files_at([9; 16], crate::WALL_ZERO));
     person(&theirs).create("ripple", ScriptUse::Analysis, "ripple").await;
@@ -634,7 +634,7 @@ async fn from_elsewhere(file: &std::path::Path) {
 }
 
 /// The script called `name` in the caller's session.
-async fn called(who: &As<'_>, name: &str) -> ScriptInfoOwned {
+pub(crate) async fn called(who: &As<'_>, name: &str) -> ScriptInfoOwned {
     let all = who.list().await;
     all.into_iter().find(|info| info.name.as_str() == name).expect("it came with the project")
 }

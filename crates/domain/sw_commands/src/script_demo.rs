@@ -217,6 +217,9 @@ fn start(process: &Arc<Process>, cx: &CallContext, new: NewRun) -> Result<Script
 
 /// Whether `text` is the program `spec` asks for, at the revision it names.
 fn runnable(text: &ScriptTextOwned, spec: &ScriptRunSpec) -> Result<(), ScriptsError> {
+    if text.info.is_old {
+        return Err(ScriptsError::Old);
+    }
     if text.info.used_as != ScriptUse::Program {
         return Err(ScriptsError::NotAProgram);
     }

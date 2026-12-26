@@ -24,6 +24,7 @@ fn script(at: &str, size: u64) -> EntryInfoOwned {
             script: ScriptId(1),
             used_as: ScriptUse::Program,
             revision: ScriptRevision(1),
+            is_old: false,
         },
         size: Bytes::new(size),
         state: EntryStateOwned::Whole,

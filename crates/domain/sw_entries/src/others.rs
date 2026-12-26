@@ -37,6 +37,7 @@ pub fn script(info: &ScriptInfoOwned, size: Count<Byte, u64>, by_name: Option<&s
             script: info.script,
             used_as: info.used_as,
             revision: info.revision,
+            is_old: info.is_old,
         },
         size,
         state: EntryStateOwned::Whole,

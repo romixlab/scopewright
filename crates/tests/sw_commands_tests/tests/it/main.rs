@@ -51,6 +51,7 @@ mod memory;
 mod moved;
 mod moves;
 mod observed;
+mod old_scripts;
 mod onto;
 mod page_files;
 mod pictures;

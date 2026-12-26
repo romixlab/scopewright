@@ -62,6 +62,15 @@ pub fn is_set(store: &Store, key: &str) -> bool {
 ///
 /// [SettingError::WrongValue] for one longer than a project keeps; else what the store says.
 pub fn put(store: &Store, by: Actor, key: &str, value: &str) -> Result<EntryRef, DataError> {
+    store.edit_paths_as(by, vec![putting(key, value)?]).map_err(|error| store_error(&error))
+}
+
+/// The edit that sets `key` to `value`, checked by the caller, for an entry that does more than this.
+///
+/// # Errors
+///
+/// [SettingError::WrongValue] for one longer than a project keeps.
+pub fn putting(key: &str, value: &str) -> Result<PathEditOwned, DataError> {
     let wrong = DataError::Setting { why: SettingError::WrongValue };
     let value = MaxLen::new(value.to_owned()).map_err(|_long| wrong)?;
     let value = ProjectSettingOwned { value }.to_ww_bytes_owned().map_err(|_unwritten| wrong)?;
@@ -71,8 +80,7 @@ pub fn put(store: &Store, by: Actor, key: &str, value: &str) -> Result<EntryRef,
         runs: Vec::new(),
         blobs: Vec::new(),
     };
-    let put = PathEditOwned::Put(PutPathOwned { path: path_of(key), value, moved_from: None });
-    store.edit_paths_as(by, vec![put]).map_err(|error| store_error(&error))
+    Ok(PathEditOwned::Put(PutPathOwned { path: path_of(key), value, moved_from: None }))
 }
 
 /// Takes `key` out of the project, by one entry of `by`.

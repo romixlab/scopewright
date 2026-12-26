@@ -44,6 +44,7 @@ pub(crate) fn entries() -> Vec<EntryInfoOwned> {
         script: SCRIPT,
         used_as: ScriptUse::Program,
         revision: ScriptRevision(1),
+        is_old: false,
     };
     let damaged = EntryStateOwned::Damaged {
         why: MaxLen::new("block 3 does not read".to_owned()).expect("short"),
@@ -68,6 +69,15 @@ pub(crate) fn entries() -> Vec<EntryInfoOwned> {
         entry("scripts/burn-in", script, 1_200),
         entry("settings/timeline.fold_lanes", EntryKindOwned::Setting, 4),
     ]
+}
+
+/// [answers] of a project that keeps `old` in the way of an older version.
+pub(crate) fn answers_with(entries: Vec<EntryInfoOwned>, old: OldItems) -> ReadEntries {
+    let answers = answers(entries, 0);
+    Arc::new(move |api, query, after| {
+        let page = answers(api, query, after);
+        Box::pin(async move { Ok(EntryPageOwned { old, ..page.await? }) })
+    })
 }
 
 /// Answers from `entries`: those whose path holds the text, in the order asked; `left_out` more are said to follow. This

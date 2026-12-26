@@ -9078,6 +9078,7 @@ dependencies = [
  "sw_actors",
  "sw_api_types",
  "sw_attach",
+ "sw_data",
  "sw_items",
  "sw_script",
  "sw_script_api",

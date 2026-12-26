@@ -5,26 +5,30 @@
 //! held while another is taken: a change says which state of the project it was planned on, and is planned again when
 //! that is no more the state.
 
-use super::{Reply, ScriptHost, ScriptedSession, Scripting};
+use super::{Reply, ScriptHost, ScriptedSession, Scripting, names};
 use logweaver_marks::Text;
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
-use sw_api_types::{ActorId, ActorKind, EntryRef, SessionId};
+use sw_api_types::eventfull_core::PathEditOwned;
+use sw_api_types::{ActorId, ActorKind, DataRoot, EntryRef, SessionId};
+use sw_items::project_script::StoredScriptOwned;
 use sw_script::known::{Known, TextHash};
-use sw_script::store::{Put, Stamp, Store, Stored};
+use sw_script::store::{Name, Put, Stamp, Store, Stored};
 use sw_script_api::{CallListId, ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse, ScriptsError};
-use sw_session::scripts::{LeftOut, StoredScript};
+use sw_session::scripts::{LeftOut, StoredScripts};
 use sw_session::{Editor, ItemError, TakeBackError, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most times a change is planned again because the project changed meanwhile.
 const TRIES_MAX: usize = 16;
-/// Most items left out that are logged for one project.
+/// Most scripts left out that are logged for one project.
 const LEFT_OUT_LOGGED_MAX: usize = 16;
 
 /// The texts of the process.
@@ -80,7 +84,9 @@ pub(super) enum Write {
     /// A new name of one.
     Name(Put),
     /// A script removed.
-    Remove(EntryRef),
+    Remove(Name),
+    /// Scripts of an older version brought in, and what is put beside them.
+    BringIn(Vec<(Name, StoredScriptOwned)>, Option<PathEditOwned>),
 }
 
 impl Texts {
@@ -169,7 +175,7 @@ impl Scripting {
         texts.stores.get(&session)?.get(script, &texts.known).ok()
     }
 
-    /// The scripts of `session` that are for `used_as`, by name.
+    /// The scripts of `session` that are for `used_as`, by name, those of an older version with them.
     pub fn of_use(&self, session: SessionId, used_as: ScriptUse) -> Vec<ScriptInfoOwned> {
         let texts = locked(&self.texts);
         let all = texts.stores.get(&session).map(|store| store.list(&texts.known).into_inner()).unwrap_or_default();
@@ -179,6 +185,30 @@ impl Scripting {
     /// Whether session `id` has a script, which keeps it open.
     pub fn holds(&self, id: SessionId) -> bool {
         locked(&self.texts).stores.get(&id).is_some_and(|store| !store.is_empty())
+    }
+
+    /// How many scripts of an older version `session` holds, as of the last command, edit or opening there.
+    pub fn old_of(&self, session: SessionId) -> Count<Item, u32> {
+        let texts = locked(&self.texts);
+        let old = texts.stores.get(&session).map_or(0, |store| store.old().len());
+        Count::new(u32::try_from(old).unwrap_or(u32::MAX))
+    }
+
+    /// Whether a script of `session` runs that lies at `path` or in the folder of that name.
+    pub fn runs_below(&self, session: SessionId, path: &str) -> bool {
+        let running: BTreeSet<ScriptId> = {
+            let runs = self.runs.list(session);
+            runs.iter().filter(|run| run.ended.is_none()).map(|run| run.script).collect()
+        };
+        let texts = locked(&self.texts);
+        let Some(store) = texts.stores.get(&session).filter(|_| !running.is_empty()) else {
+            return false;
+        };
+        let names = running.iter().filter_map(|script| store.get(*script, &texts.known).ok()).map(|text| text.info.name);
+        names.map(|name| format!("{}{}", DataRoot::Scripts.prefix(), name.as_str())).any(|at| {
+            let below = at.strip_prefix(path);
+            below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
     }
 
     /// Stops the runs of session `id`, which closed, and forgets its scripts.
@@ -235,10 +265,28 @@ pub(super) fn follow<H: ScriptHost>(host: &H, session: &H::Session) {
         }
         (stamp, tapes.scripts())
     };
-    let stored = found.scripts.into_iter().map(|script| stored(host, script)).collect();
-    let is_first = locked(texts).follow(session.id(), stamp, (found.given, stored));
+    let StoredScripts { scripts, old, given, left_out } = found;
+    // what no script is read from keeps its place too
+    let left_names = left_out.iter().filter_map(|(at, _)| at.strip_prefix(DataRoot::Scripts.prefix()));
+    let mut taken: BTreeSet<String> = left_names.map(str::to_owned).collect();
+    taken.extend(scripts.iter().map(|script| script.name.to_string()));
+    let mut stored: Vec<Stored> = Vec::with_capacity(scripts.len() + old.len());
+    for script in scripts {
+        stored.push(of_actor(host, (script.name, script.value), script.changed_by));
+    }
+    for old in old {
+        let name = names::of_old(&old.script.name, &mut taken);
+        let value = StoredScriptOwned {
+            id: old.script.id,
+            used_as: old.script.used_as,
+            revision: old.script.revision,
+            text: old.script.text,
+        };
+        stored.push(Stored { is_old: true, ..of_actor(host, (name, value), old.changed_by) });
+    }
+    let is_first = locked(texts).follow(session.id(), stamp, (given, stored));
     if is_first {
-        note_left_out(&found.left_out);
+        note_left_out(&left_out);
     }
 }
 
@@ -247,27 +295,25 @@ fn stamp(session: &impl ScriptedSession, tapes: &Tapes) -> Stamp {
     Stamp { project: session.stores(), version: tapes.project_version() }
 }
 
-fn stored<H: ScriptHost>(host: &H, StoredScript { item, script, changed_by }: StoredScript) -> Stored {
+/// The script `value` at the path of `name`, changed last by `changed_by`.
+fn of_actor<H: ScriptHost>(host: &H, (name, value): (Name, StoredScriptOwned), changed_by: Option<ActorId>) -> Stored {
     let is_person = |id: &ActorId| host.actors().get(*id).is_some_and(|actor| actor.kind == ActorKind::Person);
     Stored {
-        item,
-        script,
+        name,
+        value,
+        is_old: false,
         changed_by,
         agent: changed_by.filter(|id| !is_person(id)),
     }
 }
 
 /// Logs the scripts of a project that were not read.
-fn note_left_out(left_out: &[(EntryRef, LeftOut)]) {
-    for (item, why) in left_out.iter().take(LEFT_OUT_LOGGED_MAX) {
-        let number = match item {
-            EntryRef::Project(at) => at.ordinal,
-            _ => 0,
-        };
+fn note_left_out(left_out: &[(String, LeftOut)]) {
+    for (at, why) in left_out.iter().take(LEFT_OUT_LOGGED_MAX) {
         logweaver_marks::warn!(
             name: "scripts.left_out",
-            "the script of the project's item {item} is not read: {why}",
-            item: u64 = number,
+            "the project's {at} is not read as a script: {why}",
+            at: str = Text::format(format_args!("{at}")).as_str(),
             why: str = Text::format(format_args!("{why}")).as_str()
         );
     }
@@ -290,7 +336,7 @@ pub(super) fn change<H: ScriptHost>(
             let store = texts.store(session.id());
             let (planned_on, write) = (store.stamp(), plan(store).map_err(CallError::Api)?);
             let learned = match &write {
-                Write::Text(put) if texts.may_learn(caller.kind) => Some(put.script.text.clone()),
+                Write::Text(put) if texts.may_learn(caller.kind) => Some(put.value.text.clone()),
                 _ => None,
             };
             // before the write, so nobody meets the new text while it waits
@@ -310,7 +356,7 @@ pub(super) fn change<H: ScriptHost>(
             },
             |error| {
                 is_stale.set(matches!(error, ItemError::TakeBack(TakeBackError::ChangedSince { .. })));
-                None
+                matches!(error, ItemError::PathTaken).then_some(ScriptsError::NameTaken)
             },
         );
         match made {
@@ -329,12 +375,13 @@ pub(super) fn change<H: ScriptHost>(
 /// the script.
 fn written(tapes: &mut Tapes, by: Editor<'_>, write: &Write) -> Result<EntryRef, ItemError> {
     match write {
-        Write::Text(Put { item: None, script }) => {
-            tapes.keep_script_number(script.id).map_err(ItemError::Tape)?;
-            tapes.put_script(by, None, script).map(|placed| placed.entry)
+        Write::Text(Put { had: None, name, value }) => {
+            tapes.keep_script_number(value.id).map_err(ItemError::Tape)?;
+            tapes.put_script(by, None, name, value)
         }
-        Write::Text(put) | Write::Name(put) => tapes.put_script(by, put.item, &put.script).map(|placed| placed.entry),
-        Write::Remove(item) => tapes.delete_script(by, *item),
+        Write::Text(put) | Write::Name(put) => tapes.put_script(by, put.had.as_ref().map(|had| had.as_str()), &put.name, &put.value),
+        Write::Remove(name) => tapes.delete_script(by, name),
+        Write::BringIn(scripts, beside) => tapes.bring_in(by, scripts, beside.clone()),
     }
 }
 

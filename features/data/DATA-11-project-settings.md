@@ -14,5 +14,5 @@ over the person's files and under the environment and the command line. A change
   person's own.
 - What a project holds beside those keys, or with a wrong value, is listed as ignored, with the reason, and can be removed.
 - Export settings of an older version stay where they are and do not hold. "Bring them in", or `data.bring_in_old`, puts them at
-  `settings/exports.groups`.
+  `settings/exports.groups`, in one step with the scripts of that version (SCR-1).
 - Missing: `scopewright config show` with a project named.

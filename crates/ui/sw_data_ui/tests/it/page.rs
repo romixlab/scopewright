@@ -6,10 +6,12 @@ use egui::{Key, Rect, Theme, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::{Harness, Node, SnapshotResults};
 use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_data_api::{EntryKindOwned, OldItems};
 use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE};
 use sw_settings::project_keys;
 use ve_widget::WidgetInfo;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
 
 /// What the Inspector's place says while nothing is picked.
 const PICK: &str = "Pick an entry to see where it came from";
@@ -357,5 +359,40 @@ fn page_snapshots() {
             h.snapshot_options(format!("data_page_{what}_{name}"), &sw_ui_testkit::snapshot_options());
             results.extend_harness(&mut h);
         }
+    }
+}
+
+/// The line above the list with what an older version kept.
+#[test]
+fn what_an_older_version_kept_is_said_above_the_list() {
+    for (scripts, has_export_settings, says) in [
+        (1, false, "1 script from an older version. They do not run from there."),
+        (3, false, "3 scripts from an older version. They do not run from there."),
+        (0, true, "Export settings from an older version. They do not hold from there."),
+        (2, true, "2 scripts and export settings from an older version. They do not run or hold from there."),
+    ] {
+        let old = OldItems { scripts: Count::new(scripts), has_export_settings };
+        let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers_with(made::entries(), old), made::details()));
+        h.get_by_label(says);
+        assert!(!is_off(&h.get_by_label("Bring them in")));
+        click(&mut h, "burn-in, program");
+        assert!(!is_off(&h.get_by_label("Remove")), "a script at its path is an entry like another");
+    }
+}
+
+#[test]
+fn a_script_of_an_older_version_says_what_to_do_first() {
+    let mut entries = made::entries();
+    for entry in &mut entries {
+        if let EntryKindOwned::Script { is_old, .. } = &mut entry.kind {
+            *is_old = true;
+        }
+    }
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(entries, 0), made::details()));
+    click(&mut h, "burn-in, program, older version");
+    assert!(!is_off(&h.get_by_label("Open")), "it can be read");
+    for label in ["Rename or move", "Remove", "Write a note"] {
+        assert!(is_off(&h.get_by_label(label)), "{label} is on");
+        assert!(says(&mut h, label, "press Bring them in"), "{label}");
     }
 }

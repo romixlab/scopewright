@@ -201,7 +201,9 @@ pub(crate) fn marks(entry: &EntryInfoOwned) -> Vec<Mark> {
     let stale = entry.is_stale.then(|| Mark::new("stale", Tone::Warn, "What it was made from changed since"));
     let outside =
         (entry.is_from_outside == Some(true)).then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
-    state.into_iter().chain(stale).chain(outside).collect()
+    let is_old = matches!(entry.kind, EntryKindOwned::Script { is_old: true, .. });
+    let old = is_old.then(|| Mark::new("older version", Tone::Warn, "It is only read from there and does not run"));
+    state.into_iter().chain(old).chain(stale).chain(outside).collect()
 }
 
 fn line(entry: &EntryInfoOwned, name: String, said: &Said) -> Line {
@@ -267,10 +269,18 @@ pub(crate) struct Draw<'a> {
 
 /// Says what of an older version the project keeps unused, with the button that brings it in; nothing where there is none.
 fn old_ui(ui: &mut Ui, old: OldItems) -> Option<Act> {
-    if !old.has_export_settings {
-        return None;
-    }
-    notice(ui, Tone::Warn, "Export settings from an older version. They do not hold from there.");
+    let scripts = match old.scripts.get() {
+        0 => None,
+        1 => Some("1 script".to_owned()),
+        many => Some(format!("{many} scripts")),
+    };
+    let says = match (scripts, old.has_export_settings) {
+        (None, false) => return None,
+        (None, true) => "Export settings from an older version. They do not hold from there.".to_owned(),
+        (Some(scripts), false) => format!("{scripts} from an older version. They do not run from there."),
+        (Some(scripts), true) => format!("{scripts} and export settings from an older version. They do not run or hold from there."),
+    };
+    notice(ui, Tone::Warn, says);
     let button = ActionButton::new(Act::BringInOld.label(), Act::BringInOld.help()).disabled_because(Act::BringInOld.off());
     ui.add(button).clicked().then_some(Act::BringInOld)
 }

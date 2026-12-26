@@ -9,6 +9,7 @@ use crate::list;
 use egui::{Id, TextEdit, Ui};
 use sw_api::sw_api_types::{DATA_PATH_MAX, DataPathOwned, DataRoot};
 use sw_api::sw_data_api::{Data as _, EntryChangeOwned, EntryInfoOwned, NOTE_MAX, NewPartOwned, PART_TEXT_MAX, PartContentOwned};
+use sw_api::sw_script_api::SCRIPT_NAME_MAX;
 use sw_panels::{Api, Failed};
 use typed::TypedTable;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -291,6 +292,9 @@ fn path_under(root: DataRoot, typed: &str) -> Result<DataPathOwned, String> {
     }
     for part in typed.split('/') {
         sw_data::names::check(part).map_err(|why| format!("\"{}\" can't be a part of the name: {why}", sw_panels::shown_name(part)))?;
+    }
+    if root == DataRoot::Scripts && typed.len() > SCRIPT_NAME_MAX {
+        return Err(format!("With its folders a script's name has at most {SCRIPT_NAME_MAX} bytes"));
     }
     let path = format!("{}{typed}", root.prefix());
     if DataRoot::split(&path).is_none() {

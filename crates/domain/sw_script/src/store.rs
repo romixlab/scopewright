@@ -1,16 +1,19 @@
 //! The scripts of one project, as the commands show them.
 //!
-//! The project holds the scripts, as its items. A [Store] follows it: [Store::follow] takes what the project holds now,
+//! The project holds the scripts, each at a path. A [Store] follows it: [Store::follow] takes what the project holds now,
 //! whoever changed it and by which way, an undo included. An edit is planned here and written there: [Store::created],
 //! [Store::edited] and [Store::renamed] say what to put. What the project must not hold lies here alone: the commands
 //! the person saw, and the lines an agent changed since.
+//!
+//! Scripts of an older version, which the project keeps in items, are listed and read here too. Nothing is planned for them,
+//! and they do not run, before they are brought in.
 
 use crate::edit;
 use crate::known::{Known, TextHash};
 use crate::since::Since;
 use std::collections::{BTreeMap, BTreeSet};
-use sw_api_types::{ActorId, EntryRef, LimitError};
-use sw_items::project_script::{ProjectScriptOwned, ScriptPurpose};
+use sw_api_types::{ActorId, LimitError};
+use sw_items::project_script::{ScriptPurpose, StoredScriptOwned};
 use sw_script_api::{
     SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned,
@@ -33,13 +36,18 @@ pub struct Stamp {
     pub version: u64,
 }
 
+/// The name of a script.
+pub type Name = MaxLen<String, SCRIPT_NAME_MAX>;
+
 /// A script as the project holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
-    /// Its item.
-    pub item: EntryRef,
-    /// What the item holds.
-    pub script: ProjectScriptOwned,
+    /// Its name; for one of an older version the name it gets when it is brought in.
+    pub name: Name,
+    /// The rest of it.
+    pub value: StoredScriptOwned,
+    /// Whether it is in the way of an older version.
+    pub is_old: bool,
     /// Who changed it last.
     pub changed_by: Option<ActorId>,
     /// The same when it is no person: an agent, or a script.
@@ -49,17 +57,19 @@ pub struct Stored {
 /// What to put into the project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Put {
-    /// The item to change; `None` for a new one.
-    pub item: Option<EntryRef>,
-    /// What it holds then.
-    pub script: ProjectScriptOwned,
+    /// The name of the script to change; `None` for a new one.
+    pub had: Option<Name>,
+    /// Its name then.
+    pub name: Name,
+    /// The rest of it then.
+    pub value: StoredScriptOwned,
 }
 
 /// A script of the project.
 #[derive(Debug, Clone)]
 struct Kept {
-    item: EntryRef,
-    name: MaxLen<String, SCRIPT_NAME_MAX>,
+    name: Name,
+    is_old: bool,
     used_as: ScriptUse,
     text: MaxLen<String, SCRIPT_TEXT_MAX>,
     /// Of the text: whether it waits is asked far more often than it changes.
@@ -109,11 +119,14 @@ impl Store {
         let shown = self.list(&Known::default());
         let mut before = core::mem::take(&mut self.scripts);
         for stored in scripts.into_iter().take(SCRIPTS_MAX) {
-            let script = ScriptId(stored.script.id);
+            let script = ScriptId(stored.value.id);
             let was = before.remove(&script);
-            let text_was = was.as_ref().map(|kept| kept.text.clone());
+            let state_was = was.as_ref().map(|kept| (kept.text.clone(), kept.is_old));
             let kept = self.taken(script, was, stored, has_moved);
-            if !is_first && kept.used_as != ScriptUse::Program && text_was.as_ref() != Some(&kept.text) {
+            if !is_first
+                && kept.used_as != ScriptUse::Program
+                && state_was.is_none_or(|(text, is_old)| text != kept.text || is_old != kept.is_old)
+            {
                 self.changed.insert(script);
             }
             self.scripts.insert(script, kept);
@@ -136,12 +149,14 @@ impl Store {
     /// `stored` as it is kept, after what `was` kept of it. The revision never goes back, also when an undo brings an
     /// older text back: whoever read a revision and edits from it always meets the text they read.
     fn taken(&mut self, script: ScriptId, was: Option<Kept>, stored: Stored, has_moved: bool) -> Kept {
-        let read = ScriptRevision(stored.script.revision.min(READ_REVISION_MAX));
+        let read = ScriptRevision(stored.value.revision.min(READ_REVISION_MAX));
         let next = |revision: ScriptRevision| ScriptRevision(revision.0.saturating_add(1));
-        let text = stored.script.text;
+        let text = stored.value.text;
         let same = was.as_ref().filter(|was| was.text == text).map(|was| was.hash);
         let hash = same.unwrap_or_else(|| TextHash::of(&text));
         let (revision, since) = match was {
+            // brought in, or the bringing in undone: nothing seen or run of one says anything of the other
+            Some(was) if was.is_old != stored.is_old => (read.max(was.revision), Since::new(&text, None)),
             Some(was) if was.text == text => (read.max(was.revision), was.since),
             // another project may have another script of this number
             Some(was) if has_moved => (read.max(next(was.revision)), Since::new(&text, None)),
@@ -157,9 +172,9 @@ impl Store {
             }
         };
         Kept {
-            item: stored.item,
-            name: stored.script.name,
-            used_as: used_as(stored.script.used_as),
+            name: stored.name,
+            is_old: stored.is_old,
+            used_as: used_as(stored.value.used_as),
             text,
             hash,
             revision,
@@ -188,6 +203,26 @@ impl Store {
 
     fn kept(&self, script: ScriptId) -> Result<&Kept, ScriptsError> {
         self.scripts.get(&script).ok_or(ScriptsError::UnknownScript)
+    }
+
+    /// [Self::kept] of a script that may run and change: not one of an older version.
+    fn usable(&self, script: ScriptId) -> Result<&Kept, ScriptsError> {
+        let kept = self.kept(script)?;
+        if kept.is_old { Err(ScriptsError::Old) } else { Ok(kept) }
+    }
+
+    /// The scripts of an older version, each with the name it gets, as they are brought in: with their numbers.
+    #[must_use]
+    pub fn old(&self) -> Vec<(Name, StoredScriptOwned)> {
+        let old = self.scripts.iter().filter(|(_, kept)| kept.is_old);
+        old.map(|(script, kept)| (kept.name.clone(), kept.value(*script))).collect()
+    }
+
+    /// The number of the script called `name`, one of an older version not among them.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<ScriptId> {
+        let mut at_paths = self.scripts.iter().filter(|(_, kept)| !kept.is_old);
+        at_paths.find(|(_, kept)| kept.name.as_str() == name).map(|(script, _)| *script)
     }
 
     /// `script` with its text.
@@ -244,78 +279,60 @@ impl Store {
     /// # Errors
     ///
     /// [ScriptsError::NameTaken], [ScriptsError::Limit] past [SCRIPTS_MAX] and when no number is left.
-    pub fn created(
-        &self,
-        name: MaxLen<String, SCRIPT_NAME_MAX>,
-        used_as: ScriptPurpose,
-        text: MaxLen<String, SCRIPT_TEXT_MAX>,
-    ) -> Result<Put, ScriptsError> {
+    pub fn created(&self, name: Name, used_as: ScriptPurpose, text: MaxLen<String, SCRIPT_TEXT_MAX>) -> Result<Put, ScriptsError> {
         let full = |max| ScriptsError::Limit { limit: LimitError::TooMany { max } };
-        if self.scripts.len() >= SCRIPTS_MAX {
+        if self.scripts.values().filter(|kept| !kept.is_old).count() >= SCRIPTS_MAX {
             return Err(full(u32::try_from(SCRIPTS_MAX).unwrap_or(u32::MAX)));
         }
         self.free(&name, None)?;
         let ScriptId(id) = self.next_number().ok_or_else(|| full(u32::MAX))?;
-        let given = self.last.max(id);
-        let script = ProjectScriptOwned { id, given, name, used_as, revision: 1, text };
-        Ok(Put { item: None, script })
+        let value = StoredScriptOwned { id, used_as, revision: 1, text };
+        Ok(Put { had: None, name, value })
     }
 
-    /// Refuses `name` when a script other than `except` has it.
+    /// Refuses `name` when a script other than `except` has it. One of an older version gives way: it gets another name.
     fn free(&self, name: &str, except: Option<ScriptId>) -> Result<(), ScriptsError> {
-        let taken = self.scripts.iter().any(|(id, kept)| Some(*id) != except && kept.name.as_str() == name);
-        if taken { Err(ScriptsError::NameTaken) } else { Ok(()) }
+        let is_taken = self.named(name).is_some_and(|script| Some(script) != except);
+        if is_taken { Err(ScriptsError::NameTaken) } else { Ok(()) }
     }
 
     /// `script` after `change`, made from the revision `base`.
     ///
     /// # Errors
     ///
-    /// [ScriptsError::Changed] when another edit came first, and those of [edit::changed].
+    /// [ScriptsError::Changed] when another edit came first, [ScriptsError::Old] for one of an older version, and those of
+    /// [edit::changed].
     pub fn edited(&self, script: ScriptId, base: ScriptRevision, change: &TextChangeOwned) -> Result<Put, ScriptsError> {
-        let kept = self.kept(script)?;
+        let kept = self.usable(script)?;
         if kept.revision != base {
             return Err(ScriptsError::Changed { now: kept.revision });
         }
-        let mut put = self.put(script, kept);
-        put.script.text = edit::changed(&kept.text, change)?;
-        put.script.revision = kept.revision.0.saturating_add(1);
-        Ok(put)
+        let value = StoredScriptOwned {
+            text: edit::changed(&kept.text, change)?,
+            revision: kept.revision.0.saturating_add(1),
+            ..kept.value(script)
+        };
+        Ok(Put { had: Some(kept.name.clone()), name: kept.name.clone(), value })
     }
 
     /// `script` with the name `name`.
     ///
     /// # Errors
     ///
-    /// [ScriptsError::UnknownScript], [ScriptsError::NameTaken].
-    pub fn renamed(&self, script: ScriptId, name: MaxLen<String, SCRIPT_NAME_MAX>) -> Result<Put, ScriptsError> {
-        let kept = self.kept(script)?;
+    /// [ScriptsError::UnknownScript], [ScriptsError::NameTaken], [ScriptsError::Old].
+    pub fn renamed(&self, script: ScriptId, name: Name) -> Result<Put, ScriptsError> {
+        let kept = self.usable(script)?;
         self.free(&name, Some(script))?;
-        let mut put = self.put(script, kept);
-        put.script.name = name;
-        Ok(put)
+        Ok(Put { had: Some(kept.name.clone()), name, value: kept.value(script) })
     }
 
-    /// The item of `script`, to delete it.
+    /// The name of `script`, to remove it.
     ///
     /// # Errors
     ///
-    /// [ScriptsError::UnknownScript].
-    pub fn item(&self, script: ScriptId) -> Result<EntryRef, ScriptsError> {
-        self.kept(script).map(|kept| kept.item)
-    }
-
-    /// `kept` as its item holds it now.
-    fn put(&self, script: ScriptId, kept: &Kept) -> Put {
-        let script = ProjectScriptOwned {
-            id: script.0,
-            given: self.last,
-            name: kept.name.clone(),
-            used_as: purpose(kept.used_as).unwrap_or(ScriptPurpose::Program),
-            revision: kept.revision.0,
-            text: kept.text.clone(),
-        };
-        Put { item: Some(kept.item), script }
+    /// [ScriptsError::UnknownScript], [ScriptsError::Old].
+    pub fn to_remove(&self, script: ScriptId) -> Result<Name, ScriptsError> {
+        self.usable(script).map(|kept| kept.name.clone())
     }
 
     /// Whether the person saw every risky command of `now` before and ran `script` with them, and no agent changed its
@@ -344,6 +361,16 @@ impl Store {
 }
 
 impl Kept {
+    /// What the project holds of `script` beside its name.
+    fn value(&self, script: ScriptId) -> StoredScriptOwned {
+        StoredScriptOwned {
+            id: script.0,
+            used_as: purpose(self.used_as).unwrap_or(ScriptPurpose::Program),
+            revision: self.revision.0,
+            text: self.text.clone(),
+        }
+    }
+
     /// Whether it may not run before the person ran it here.
     fn waits(&self, known: &Known) -> bool {
         self.used_as != ScriptUse::Program && !known.holds_hash(self.hash)
@@ -357,6 +384,7 @@ impl Kept {
             revision: self.revision,
             changed_by: self.changed_by,
             waits: self.waits(known),
+            is_old: self.is_old,
         }
     }
 }

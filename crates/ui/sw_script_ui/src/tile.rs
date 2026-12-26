@@ -77,7 +77,9 @@ pub(crate) fn listed(ui: &mut Ui, scripts: &[ScriptInfoOwned], shown: Option<Scr
                 choice = Some(Choice::Open(info.script));
             }
             ui.muted_label(use_word(info.used_as));
-            if info.waits {
+            if info.is_old {
+                ui.badge("older version", Tone::Warn, "It is read here and does not run before the Data page brings it in.");
+            } else if info.waits {
                 ui.badge("came with the project", Tone::Warn, "It has not run here yet. Read it before you run it.");
             }
         });
