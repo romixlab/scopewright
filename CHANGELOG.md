@@ -106,6 +106,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Scripts of an older project are read and do not run until they are brought in; each then asks as new (SCR-1).
+- Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
+- Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
 - An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
 - An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
