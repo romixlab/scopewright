@@ -29,10 +29,18 @@ lane. A click on a mark selects its item there.
 
 ## Of a table of the project
 
-Every kind with columns opens above the rows of its table, where the person has it at Chart:
+Every kind with columns opens above the rows of its table, where the person has it at Chart. A table to try it on:
 
-```text
-{"chart":1,"kind":"fit","data":{"table":"data/bench/iv"},"input":{"x":"I","y":"U"}}
+```json
+{"tool":"batch","arguments":{"calls":[{"path":"data.create","args":{"new":{"path":"data/bench/iv","shape":{"Table":{"columns":[{"name":"I","unit":"mA","kind":"Number","role":"Independent"},{"name":"U","unit":"V","kind":"Number","role":"Measured"}]}},"conditions":[],"note":"","replace":false}}},{"path":"data.append","args":{"path":"data/bench/iv","at":null,"cells":{"Rows":[{"cells":[{"Number":1},{"Number":0.5}]},{"cells":[{"Number":2},{"Number":1.1}]},{"cells":[{"Number":3},{"Number":1.4}]}]}}},{"path":"data.finish","args":{"path":"data/bench/iv"}}]}}
+```
+
+```json
+{"tool":"execute","arguments":{"path":"charts.open","args":{"chart":{"chart":1,"kind":"fit","data":{"table":"data/bench/iv"},"input":{"x":"I","y":"U"}},"place":null}}}
+```
+
+```json
+{"tool":"query","arguments":{"path":"charts.tiles","args":{"number":null}}}
 ```
 
 - The fields of `input` name columns; `data.describe` tells those of a table. A column of another table names it,
