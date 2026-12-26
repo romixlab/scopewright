@@ -9,6 +9,8 @@ mod controls;
 mod cut;
 mod words;
 
+pub(crate) use words::number;
+
 use self::cut::{CutPlot, Line};
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};

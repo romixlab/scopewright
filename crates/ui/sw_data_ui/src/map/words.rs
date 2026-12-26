@@ -8,7 +8,7 @@ use sw_panels::shown_name;
 const FIGURES: i32 = 6;
 
 /// `v` with six figures at most and no zeros at its end: `0.375`, `93.2318`, `1.5e12`.
-pub(super) fn number(v: f64) -> String {
+pub(crate) fn number(v: f64) -> String {
     if v.is_infinite() {
         return if v > 0.0 { "infinite" } else { "\u{2212}infinite" }.to_owned();
     }

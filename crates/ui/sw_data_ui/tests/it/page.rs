@@ -16,7 +16,7 @@ const PICK: &str = "Pick an entry to see where it came from";
 const GROUPS: [&str; 6] = ["Tables", "Pictures", "Files", "Scripts", "Notes", "Settings"];
 
 fn full() -> Harness<'static, DataPanel> {
-    settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 0)))
+    settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 0), made::details()))
 }
 
 fn path(path: &str) -> DataPathOwned {
@@ -109,7 +109,7 @@ fn the_settings_name_the_keys_a_project_may_set() {
 fn the_first_entry_takes_the_starts_away_and_moves_nothing() {
     let empty = panel();
     let first = made::entry("data/efficiency", made::table(1), 90);
-    let one = settled(PAGE, |api| DataPanel::reading(api, made::answers(vec![first], 0)));
+    let one = settled(PAGE, |api| DataPanel::reading(api, made::answers(vec![first], 0), made::details()));
     one.get_by_label("Tables, 1");
     one.get_by_label("efficiency, 1 row");
     assert!(one.query_by_label(EMPTY_TITLE).is_none());
@@ -317,7 +317,7 @@ fn the_bar_and_the_first_start_ask_for_a_file_to_import() {
 /// Entries that were not read are said, with the button that reads them.
 #[test]
 fn a_list_cut_short_says_so() {
-    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 7)));
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 7), made::details()));
     h.get_by_label("7 entries are not read yet");
     click(&mut h, "Show more");
     assert_eq!(h.state().entries(), 8);
@@ -329,7 +329,9 @@ fn a_narrow_page_keeps_the_list_and_the_starts() {
     let h = settled(vec2(400.0, 700.0), DataPanel::new);
     h.get_by_label("Tables, 0");
     h.get_by_label(EMPTY_TITLE);
-    let h = settled(vec2(400.0, 700.0), |api| DataPanel::reading(api, made::answers(made::entries(), 0)));
+    let h = settled(vec2(400.0, 700.0), |api| {
+        DataPanel::reading(api, made::answers(made::entries(), 0), made::details())
+    });
     h.get_by_label("Tables, 3");
     h.get_by_label(PICK);
 }

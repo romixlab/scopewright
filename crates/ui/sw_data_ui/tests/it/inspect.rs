@@ -1,1 +1,98 @@
-//! What the inspector says of an entry.
+//! What the Inspector's place tells of the entry picked, from made answers and from a real table.
+
+use crate::bench::{PAGE, api_on, settled};
+use crate::made;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use std::sync::Arc;
+use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_data_api::{
+    CellKindOwned, ColumnNameOwned, ColumnRoleOwned, Data as _, DataCellOwned, NewCellsOwned, NewColumnOwned, NewDatasetOwned, NewRowOwned,
+    NewShapeOwned,
+};
+use sw_commands::SettledTasks;
+use sw_data_ui::DataPanel;
+use ve_basics::calls::im_promise::Spec;
+use ww_api::prelude::MaxLen;
+
+fn click(h: &mut Harness<'_, DataPanel>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(6);
+}
+
+#[test]
+fn the_table_picked_is_told_under_each_heading() {
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 0), made::details()));
+    click(&mut h, "sweeps/efficiency, 401 rows, stale");
+    for says in [
+        "85 \u{b0}C",
+        "B3",
+        "0.01 to 12 A",
+        "41.25 to 93.2 %",
+        "12 rows lie outside a limit",
+        "Imported from sweep.csv",
+        "1 of the 1 entries it was made from changed since",
+        "2025-12-20 00:00:00 UTC",
+        "Second run, after the fan was fixed.",
+    ] {
+        assert!(h.query_by_label(says).is_some(), "it does not say: {says}");
+    }
+    assert_eq!(h.query_all_by_label("Go back").count(), 1, "the current version needs no way back");
+}
+
+/// A script is told no conditions and no columns, and why.
+#[test]
+fn a_script_says_where_the_rest_of_it_is() {
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 0), made::details()));
+    click(&mut h, "burn-in, program");
+    h.get_by_label("The script's own tile has them");
+    assert_eq!(h.query_all_by_label("Only tables and grids have them").count(), 2);
+}
+
+/// A table with one column of `values`, in the place of what lies there.
+fn put(h: &mut Harness<'_, DataPanel>, api: &sw_data_ui::Api, values: &'static [f64]) {
+    let path = || DataPathOwned(MaxLen::new("data/gain".to_owned()).expect("short"));
+    let made = sw_panels::run(api, Spec::command("test.put"), move |caller| async move {
+        let (data, cx) = (caller.data(), caller.cx());
+        let column = NewColumnOwned {
+            name: ColumnNameOwned(MaxLen::new("gain".to_owned()).expect("short")),
+            unit: MaxLen::new("dB".to_owned()).expect("short"),
+            kind: CellKindOwned::Number,
+            role: ColumnRoleOwned::Measured,
+        };
+        let new = NewDatasetOwned {
+            path: path(),
+            shape: NewShapeOwned::Table { columns: MaxLen::new(vec![column]).expect("few") },
+            conditions: MaxLen::default(),
+            note: MaxLen::default(),
+            replace: true,
+        };
+        data.create(&cx, new).await?;
+        let row = |value: &f64| NewRowOwned {
+            cells: MaxLen::new(vec![DataCellOwned::Number(*value)]).expect("few"),
+        };
+        let rows = MaxLen::new(values.iter().map(row).collect()).expect("few");
+        data.append(&cx, path(), None, NewCellsOwned::Rows(rows)).await?;
+        data.finish(&cx, path()).await?;
+        Ok(())
+    });
+    h.run_steps(12);
+    drop(made);
+}
+
+#[test]
+fn a_real_table_goes_back_to_an_older_version() {
+    let tasks = Arc::new(SettledTasks::new());
+    let (api, manual) = api_on(tasks.clone());
+    let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), DataPanel::ui, DataPanel::new(api.clone()));
+    ve_theme::setup(&h.ctx);
+    put(&mut h, &api, &[1.0, 2.0]);
+    put(&mut h, &api, &[7.0, 9.0, 8.0]);
+    click(&mut h, "gain, 3 rows");
+    h.get_by_label("7 to 9 dB");
+    click(&mut h, "Go back");
+    h.run_steps(6);
+    h.get_by_label("1 to 2 dB");
+    h.get_by_label("gain, 2 rows");
+    assert_eq!(h.query_all_by_label("Go back").count(), 2, "the way back is a version of its own");
+}
