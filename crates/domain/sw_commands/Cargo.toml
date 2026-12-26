@@ -53,7 +53,7 @@ sw_decode = { workspace = true }
 sw_export = { workspace = true }
 sw_export_programs = { workspace = true }
 # steps of any module tried on a table (AI-41)
-sw_data = { workspace = true }
+sw_step_run = { workspace = true }
 sw_modules = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }

@@ -161,6 +161,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |
 | [`sw_spi`](crates/domain/sw_spi) | domain | SPI buses: the frames a monitor saw, told as text |
+| [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |

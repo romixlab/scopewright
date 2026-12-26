@@ -50,18 +50,8 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.separator();
             act = program(ui, row).or(act.take());
             let answer = asking_now.as_mut().filter(|asking| asking.is_about(row)).and_then(|asking| asking.ui(ui));
-            match answer {
-                Some(Answer::Allow) => {
-                    if let Some(asking) = asking_now.take() {
-                        allow(&commands, asking);
-                        Across::of(ctx).wake_all();
-                    }
-                }
-                Some(Answer::Not) => {
-                    *asking_now = None;
-                    commands.module_programs().acted();
-                }
-                None => {}
+            if let Some(answer) = answer {
+                answered(ctx, &commands, (answer, asking_now.take()));
             }
         });
     }
@@ -92,6 +82,18 @@ fn told(ui: &mut egui::Ui, shown: &ProgramList) {
         } else {
             "No module programs are installed."
         });
+    }
+}
+
+/// Does what the person answered to the question `asked`, which is over with that.
+fn answered(ctx: &egui::Context, commands: &Commands, (answer, asked): (Answer, Option<Asking>)) {
+    match (answer, asked) {
+        (Answer::Allow, Some(asking)) => {
+            allow(commands, asking);
+            Across::of(ctx).wake_all();
+        }
+        (Answer::Allow, None) => {}
+        (Answer::Not, _) => commands.module_programs().acted(),
     }
 }
 

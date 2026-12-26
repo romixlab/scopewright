@@ -25,14 +25,19 @@ use ww_si::{Count, Index, Permille};
 pub const STEP_ID_MAX: usize = 128;
 /// Longest name a module gives itself, a step or a reader, in bytes.
 pub const STEP_NAME_MAX: usize = 120;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest version of a module, in bytes.
 pub const STEP_VERSION_MAX: usize = 64;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest text on what a step, a reader or a setting is, in bytes.
 pub const STEP_ABOUT_MAX: usize = 600;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest sentence of a module: a note, or why it refuses, in bytes.
 pub const STEP_SENTENCE_MAX: usize = 1000;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Most steps or readers of one page.
 pub const STEPS_PAGE_MAX: usize = 32;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Most settings of one page.
 pub const STEP_SETTINGS_PAGE_MAX: usize = 64;
 /// Most settings groups a step or a reader names.
@@ -43,33 +48,41 @@ pub const STEP_INPUTS_MAX: usize = 16;
 pub const STEP_NEEDS_MAX: usize = 64;
 /// Most extensions of the files a reader reads.
 pub const READER_EXTENSIONS_MAX: usize = 32;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest extension, in bytes.
 pub const READER_EXTENSION_MAX: usize = 32;
 /// Longest name of a setting with those of the settings around it, in bytes.
 pub const STEP_FIELD_MAX: usize = 1024;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest default of a setting as JSON, in bytes.
 pub const STEP_DEFAULT_MAX: usize = 1024;
 /// Most choices one setting names.
 pub const STEP_CHOICES_MAX: usize = 64;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest settings of a try, in bytes.
 pub const TRY_SETTINGS_MAX: usize = 32_768;
 /// Most tables that go into a try.
 pub const TRY_TABLES_MAX: usize = 8;
 /// Most columns of a table of a try.
 pub const TRY_COLUMNS_MAX: usize = 64;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Most rows of a table of a try.
 pub const TRY_ROWS_MAX: usize = 10_000;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Most conditions of a table of a try.
 pub const TRY_CONDITIONS_MAX: usize = 32;
 /// Most cells of all tables of a try together.
 pub const TRY_CELLS_MAX: Count<Item, u32> = Count::new(100_000);
 /// Most first rows of each table a try answers.
 pub const TRY_ROWS_SHOWN_MAX: usize = 200;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Most bands, marks, figures or notes a try answers of each.
 pub const TRY_FOUND_MAX: usize = 100;
+// spirit-level: allow(dead-pub) a limit of the contract, for whoever builds the message
 /// Longest text on what is kept of a try, in bytes.
 pub const TRY_KEPT_MAX: usize = 128;
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A step or a reader of a module.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepRef<'i> {
@@ -79,6 +92,7 @@ pub struct StepRef<'i> {
     pub id: MaxLen<&'i str, STEP_ID_MAX>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// The module of a step or a reader.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepModuleInfo<'i> {
@@ -148,6 +162,7 @@ pub struct StepInput<'i> {
     pub needs: MaxLen<RefVec<'i, StepNeed<'i>>, STEP_NEEDS_MAX>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A step in use.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepEntry<'i> {
@@ -165,6 +180,7 @@ pub struct StepEntry<'i> {
     pub inputs: MaxLen<RefVec<'i, StepInput<'i>>, STEP_INPUTS_MAX>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// One page of steps.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepPage<'i> {
@@ -181,6 +197,7 @@ pub struct StepPage<'i> {
     pub next: Option<Index<Item, u32>>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A reader in use: it makes tables of files.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ReaderEntry<'i> {
@@ -198,6 +215,7 @@ pub struct ReaderEntry<'i> {
     pub groups: MaxLen<RefVec<'i, MaxLen<&'i str, STEP_ID_MAX>>, STEP_GROUPS_MAX>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// One page of readers.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ReaderPage<'i> {
@@ -213,6 +231,7 @@ pub struct ReaderPage<'i> {
     pub next: Option<Index<Item, u32>>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// What a setting takes.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
 pub enum SettingTakes<'i> {
@@ -234,6 +253,7 @@ pub enum SettingTakes<'i> {
     },
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A setting of a step or a reader.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepSetting<'i> {
@@ -251,6 +271,7 @@ pub struct StepSetting<'i> {
     pub says_default: Option<MaxLen<&'i str, STEP_DEFAULT_MAX>>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// One page of settings.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StepSettingPage<'i> {
@@ -262,6 +283,7 @@ pub struct StepSettingPage<'i> {
     pub next: Option<Index<Item, u32>>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A table that goes into a try.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = unib32)]
 pub enum TryTable<'i> {
@@ -280,6 +302,7 @@ pub enum TryTable<'i> {
     Kept(DataRef<'i>),
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A column of a table that goes in.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TryColumn<'i> {
@@ -289,6 +312,7 @@ pub struct TryColumn<'i> {
     pub need: Index<Item, u16>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A table and what it is to the step.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryInput<'i> {
@@ -300,6 +324,7 @@ pub struct TryInput<'i> {
     pub columns: MaxLen<RefVec<'i, TryColumn<'i>>, TRY_COLUMNS_MAX>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A step to try.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct NewTry<'i> {
@@ -314,6 +339,7 @@ pub struct NewTry<'i> {
     pub rows: Count<Row, u16>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// Where a try stands.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = unib32)]
 pub enum TryAnswer<'i> {
@@ -328,6 +354,7 @@ pub enum TryAnswer<'i> {
     Made(TryResult<'i>),
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// Why a command on steps was refused.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
 pub enum StepsError<'i> {
@@ -381,6 +408,7 @@ ww_api::api_error!(StepsErrorOwned);
 // By hand until shrink_wrap's MaxLen has Display, as that of `capture.ask` is. A module's words come last and after a mark.
 #[cfg(feature = "std")]
 impl core::fmt::Display for StepsErrorOwned {
+    // spirit-level: allow(function-complexity) one sentence per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoSuchStep => f.write_str("no such step or reader is in use: `data.steps.list` and `data.steps.readers` name them"),
@@ -405,6 +433,7 @@ impl core::fmt::Display for StepsErrorOwned {
     }
 }
 
+// spirit-level: allow(dead-pub) the trait that defines the resources; callers take its generated client
 /// The steps and readers in use, and a step tried on a table.
 #[ww_trait(local = "Steps")]
 pub trait StepsApi {

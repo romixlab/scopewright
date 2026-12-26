@@ -28,9 +28,9 @@ use layers::Layers;
 use run::{Done, End, Fault, Question, Runner, Subject};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_data::steps::Made;
 use sw_module_form::ModuleForm;
 use sw_modules::StepModule;
+use sw_step_run::Made;
 
 /// How often the progress of a run is looked at.
 const LOOK_AGAIN: Duration = Duration::from_millis(100);

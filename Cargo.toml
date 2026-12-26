@@ -401,6 +401,7 @@ sw_export_programs = { path = "crates/domain/sw_export_programs" }
 sw_modules = { path = "crates/domain/sw_modules" }
 sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
+sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
 sw_sound = { path = "crates/domain/sw_sound" }

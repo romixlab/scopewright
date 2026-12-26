@@ -7,7 +7,7 @@ use eventfull_curve::{Between as Reading, Curve, ResampleSettings as Direct, res
 use eventfull_dataset::{Column, ColumnIndex, Columns, Conditions, HeldTable, Role, Values};
 use eventfull_step_module::api::{Relation, Rows};
 use eventfull_step_module::tables::ColumnAt;
-use sw_data::steps::GoesIn;
+use sw_step_run::GoesIn;
 use sw_steps::{Between, ResampleSettings};
 
 fn curve() -> (Vec<f64>, Vec<f64>) {

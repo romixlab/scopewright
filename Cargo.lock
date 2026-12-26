@@ -7167,7 +7167,6 @@ dependencies = [
  "sw_can",
  "sw_capture",
  "sw_capture_api",
- "sw_data",
  "sw_data_api",
  "sw_decode",
  "sw_decode_api",
@@ -7199,6 +7198,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_take",
  "sw_spi",
+ "sw_step_run",
  "sw_tiling",
  "sw_track_reads",
  "sw_tree",
@@ -7309,7 +7309,6 @@ dependencies = [
  "eventfull_module_api",
  "eventfull_reader_api",
  "eventfull_reader_module",
- "eventfull_step_api",
  "eventfull_table_api",
  "eventfull_table_host",
  "eventfull_table_trial",
@@ -7371,6 +7370,7 @@ dependencies = [
  "sw_modules",
  "sw_panels",
  "sw_session_host",
+ "sw_step_run",
  "sw_ui_testkit",
  "typetag",
  "ve_basics",
@@ -8764,6 +8764,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_step_run"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_dataset",
+ "eventfull_dataset_blocks",
+ "eventfull_module_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "eventfull_table_host",
+ "futures-lite",
+ "wire_weaver",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_steps"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8773,7 +8788,7 @@ dependencies = [
  "eventfull_table_testkit",
  "exact_units",
  "shrink_wrap",
- "sw_data",
+ "sw_step_run",
  "ww_api",
 ]
 

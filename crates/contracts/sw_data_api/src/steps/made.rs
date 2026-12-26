@@ -31,6 +31,7 @@ pub enum TryRelation {
     Over(ColumnPlace),
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A column that came out.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TryColumnMade<'i> {
@@ -44,6 +45,7 @@ pub struct TryColumnMade<'i> {
     pub is: TryRelation,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A cell that came out.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = unib32)]
 pub enum TryCell<'i> {
@@ -57,6 +59,7 @@ pub enum TryCell<'i> {
     Date(WallTime),
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A row that came out.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryRow<'i> {
@@ -64,6 +67,7 @@ pub struct TryRow<'i> {
     pub cells: MaxLen<RefVec<'i, TryCell<'i>>, TRY_COLUMNS_MAX>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A table that came out.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryTableMade<'i> {
@@ -90,6 +94,7 @@ pub struct TryMeasure {
     pub error: Option<f64>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A band a step found: a peak with its width.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryBand<'i> {
@@ -107,6 +112,7 @@ pub struct TryBand<'i> {
     pub area: TryMeasure,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A place or a stretch a step found: a spike.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryMark<'i> {
@@ -133,6 +139,7 @@ pub enum TryPlace {
     Band(Index<Item, u16>),
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A single number with a name.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryFigure<'i> {
@@ -157,6 +164,7 @@ pub enum TryLevel {
     Failed,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A sentence of the step on its result.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TryNote<'i> {
@@ -183,6 +191,7 @@ pub struct TryLeftOut {
     pub tables: Count<Item, u32>,
 }
 
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// What a step made of the tables of a try.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct TryResult<'i> {

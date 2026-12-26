@@ -5,7 +5,7 @@ status: wip
 summary: Spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands as steps on a table.
 code:
   - crates/domain/sw_steps/src
-  - crates/domain/sw_data/src/steps
+  - crates/domain/sw_step_run/src
 tests:
   - crates/domain/sw_steps/tests/it
 related: [DATA-14, DATA-17]

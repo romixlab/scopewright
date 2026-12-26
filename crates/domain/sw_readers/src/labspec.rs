@@ -33,6 +33,7 @@ pub(crate) fn add(module: Module) -> Module {
     module.reader(Labspec).group::<LabspecSettings>()
 }
 
+// spirit-level: allow(dead-pub) the module gives it by its group; a caller fills it from the model
 /// Settings of the reader of LabSpec files.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default))]
 pub struct LabspecSettings {
@@ -40,6 +41,7 @@ pub struct LabspecSettings {
     pub code_page: TextCodePage,
 }
 
+// spirit-level: allow(dead-pub) the module gives it by its group; a caller fills it from the model
 /// A Windows code page.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default), ww_repr = unib32)]
 pub enum TextCodePage {

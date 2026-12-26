@@ -39,6 +39,7 @@ serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
+sw_step_run = { workspace = true }
 # the settings of a step, the modules in use, the steps of the app
 sw_module_form = { workspace = true }
 sw_modules = { workspace = true }
