@@ -52,6 +52,7 @@ pub(crate) mod recover;
 mod replaced;
 mod report;
 mod reveal;
+mod saved;
 mod script_cli;
 mod script_safe;
 mod scripts_run;

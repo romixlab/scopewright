@@ -41,6 +41,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Set up of a sound card offers Shared: it records beside other programs, for voice notes, not for measurements (REC-23).
 - `session.inputs.set_mode` and `ask_rates` set how a card is recorded and ask for its rates (REC-23).
 - `sw_import_labspec` reads spectra from LabSpec's `.ngs` files as tables with conditions; no window uses it yet (DATA-13).
+- A widget that does not read after an update keeps its place and data, and can be started afresh (PLAT-81).
+- A setting, panel or bar whose saved value does not read falls back alone; one message names it (PLAT-81).
+- What a newer version saved survives a save by an older one (PLAT-81).
 
 ### Changed
 
@@ -77,6 +80,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
+- A saved state file that was cut short no longer resets everything (PLAT-81).
 
 ## [0.37.0-beta.2] - 2026-12-25
 
