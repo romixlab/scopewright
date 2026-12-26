@@ -66,40 +66,8 @@ impl Window {
     pub(super) fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) -> Option<Asked> {
         let mut closes = None;
         for fired in fired {
-            if fired.id == record::OPEN {
-                self.record_at(ctx, None);
+            if self.took_fired(ctx, fired) {
                 continue;
-            }
-            match sw_areas_ui::tools::fire(ctx, fired.id, sw_timeline_ui::has_timeline(ctx)) {
-                Ok(true) => continue,
-                Ok(false) => {}
-                Err(why) => {
-                    sw_panels::notice::raise(ctx, "The tool was not taken", why);
-                    continue;
-                }
-            }
-            if fired.id == edit::REPORT {
-                crate::report::open(ctx, None);
-                continue;
-            }
-            if self.undo.fire(ctx, fired) {
-                continue;
-            }
-            if let Some(key) = &fired.key {
-                self.projects.pick(fired.id, key);
-                continue;
-            }
-            match self.agents.fire(fired.id, &mut self.shell) {
-                Ok(true) => {
-                    // this frame drew the windows as they were
-                    ctx.request_repaint();
-                    continue;
-                }
-                Ok(false) => {}
-                Err(why) => {
-                    self.warn(format!("Settings did not open: {why}"));
-                    continue;
-                }
             }
             if fired.id == sw_session_ui::CLOSE {
                 sw_timeline_ui::end_demo(ctx);
@@ -109,6 +77,40 @@ impl Window {
             self.fire(fired.id);
         }
         closes
+    }
+
+    /// Runs `fired` when a part of the window has it as its own: recording, the tools, the report, undo, the projects, the agents.
+    fn took_fired(&mut self, ctx: &egui::Context, fired: &Fired) -> bool {
+        if fired.id == record::OPEN {
+            self.record_at(ctx, None);
+            return true;
+        }
+        if took_tool(ctx, fired) {
+            return true;
+        }
+        if fired.id == edit::REPORT {
+            crate::report::open(ctx, None);
+            return true;
+        }
+        if self.undo.fire(ctx, fired) {
+            return true;
+        }
+        if let Some(key) = &fired.key {
+            self.projects.pick(fired.id, key);
+            return true;
+        }
+        self.took_agents(ctx, fired)
+    }
+
+    /// Runs `fired` when it is an action of the agents.
+    fn took_agents(&mut self, ctx: &egui::Context, fired: &Fired) -> bool {
+        match self.agents.fire(fired.id, &mut self.shell) {
+            // this frame drew the windows as they were
+            Ok(true) => ctx.request_repaint(),
+            Ok(false) => return false,
+            Err(why) => self.warn(format!("Settings did not open: {why}")),
+        }
+        true
     }
 
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
@@ -214,4 +216,15 @@ fn drop_at(ctx: &egui::Context, pos: egui::Pos2) -> sw_session_ui::DropAt {
         return DropAt::Onto { track: onto.track, place, at: onto.at };
     }
     sw_timeline_ui::time_at(ctx, pos).map_or(DropAt::Off, DropAt::Time)
+}
+
+/// Takes the tool that `fired` names, if it names one; a refusal is told.
+fn took_tool(ctx: &egui::Context, fired: &Fired) -> bool {
+    match sw_areas_ui::tools::fire(ctx, fired.id, sw_timeline_ui::has_timeline(ctx)) {
+        Ok(taken) => taken,
+        Err(why) => {
+            sw_panels::notice::raise(ctx, "The tool was not taken", why);
+            true
+        }
+    }
 }

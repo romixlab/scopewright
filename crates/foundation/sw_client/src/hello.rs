@@ -162,25 +162,11 @@ impl Hello {
         if lines.next() != Some(HEAD) {
             return Err(HelloError::Head);
         }
-        let (mut wire, mut name, mut version, mut tile, mut project) = (None, None, None, None, None);
+        let mut parts = Parts::default();
         for (word, value) in lines.filter_map(|line| line.split_once(' ')) {
-            match word {
-                "wire" => once("wire version", &mut wire, WireVersion::from_str(value).ok())?,
-                "name" => once("name", &mut name, line_of("name", value, ACTOR_NAME_MAX).ok())?,
-                "version" => once("version", &mut version, line_of("version", value, VERSION_LEN_MAX).ok())?,
-                "tile" => once("tile", &mut tile, TileToken::parse(value))?,
-                "project" => once("project", &mut project, line_of("project", value, PROJECT_LEN_MAX).ok())?,
-                // a newer program says more
-                _ => {}
-            }
+            parts.take(word, value)?;
         }
-        Ok(Self {
-            wire: wire.ok_or(HelloError::Part("wire version"))?,
-            name: name.ok_or(HelloError::Part("name"))?.to_owned(),
-            version: version.unwrap_or_default().to_owned(),
-            tile,
-            project: project.map(str::to_owned),
-        })
+        parts.whole()
     }
 
     /// Reads a program's hello from `input`, no further than its empty line.
@@ -190,6 +176,42 @@ impl Hello {
     /// When it is none, or longer than [HELLO_LEN_MAX]; the caller bounds the time.
     pub async fn read(input: &mut (impl AsyncRead + Unpin)) -> Result<Self, HelloError> {
         Self::parse(&read_to(input, b"\n\n", HELLO_LEN_MAX).await?)
+    }
+}
+
+/// The parts of a hello read so far.
+#[derive(Default)]
+struct Parts<'a> {
+    wire: Option<WireVersion>,
+    name: Option<&'a str>,
+    version: Option<&'a str>,
+    tile: Option<TileToken>,
+    project: Option<&'a str>,
+}
+
+impl<'a> Parts<'a> {
+    /// Takes the line of `word` with its `value`.
+    fn take(&mut self, word: &str, value: &'a str) -> Result<(), HelloError> {
+        match word {
+            "wire" => once("wire version", &mut self.wire, WireVersion::from_str(value).ok()),
+            "name" => once("name", &mut self.name, line_of("name", value, ACTOR_NAME_MAX).ok()),
+            "version" => once("version", &mut self.version, line_of("version", value, VERSION_LEN_MAX).ok()),
+            "tile" => once("tile", &mut self.tile, TileToken::parse(value)),
+            "project" => once("project", &mut self.project, line_of("project", value, PROJECT_LEN_MAX).ok()),
+            // a newer program says more
+            _ => Ok(()),
+        }
+    }
+
+    /// The hello of these parts, once every line is read.
+    fn whole(self) -> Result<Hello, HelloError> {
+        Ok(Hello {
+            wire: self.wire.ok_or(HelloError::Part("wire version"))?,
+            name: self.name.ok_or(HelloError::Part("name"))?.to_owned(),
+            version: self.version.unwrap_or_default().to_owned(),
+            tile: self.tile,
+            project: self.project.map(str::to_owned),
+        })
     }
 }
 
