@@ -23,7 +23,7 @@ pub(super) fn found(device: &ListedDevice, opened: &OpenedDevices) -> Found {
         key: device.key.clone(),
         product: cut(&info.product, PRODUCT_MAX),
         short_name: api.and_then(|api| api.short_name.as_deref()).map(|short_name| cut(short_name, ROLE_MAX)),
-        board: None,
+        board: api.and_then(|api| api.board.as_deref()).map(|board| cut(board, ROLE_MAX)),
         serial: info.serials.first().map(|serial| cut(serial, SERIAL_MAX)).unwrap_or_default(),
         api: api.map(|api| cut(&format!("{}@{}", api.gid, api.version), API_NAME_MAX)),
         presence,
@@ -132,16 +132,18 @@ mod tests {
     }
 
     #[test]
-    fn the_short_name_comes_from_the_api() {
+    fn the_short_name_and_the_board_come_from_the_api() {
         let mut device = listed(DeviceState::Present, 0);
         device.info.api = Some(wire_weaver_client::ApiInfo {
             gid: "portwright_api".to_owned(),
             version: "0.3.0".parse().expect("a version"),
             signature: wire_weaver_client::ww_version::ApiHashOwned { hash: Vec::new() },
             short_name: Some("pw".to_owned()),
+            board: Some("b153b".to_owned()),
         });
         let found = found(&device, &OpenedDevices::default());
         assert_eq!(found.short_name.as_deref(), Some("pw"));
+        assert_eq!(found.board.as_deref(), Some("b153b"), "listed before it is opened");
         assert_eq!(found.api.as_deref(), Some("portwright_api@0.3.0"));
         assert_eq!(found.serial, "A1");
     }

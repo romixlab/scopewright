@@ -41,7 +41,8 @@ const ACTING: Effects = Effects::ACTUATE
     .union(Effects::DESTRUCTIVE)
     .union(Effects::PERMANENT)
     .union(Effects::PERSIST)
-    .union(Effects::OUTBOUND);
+    .union(Effects::OUTBOUND)
+    .union(Effects::UNPROTECT);
 
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];

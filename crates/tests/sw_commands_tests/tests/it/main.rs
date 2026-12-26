@@ -66,6 +66,7 @@ mod reads;
 mod recompute;
 mod reconnect;
 mod record;
+mod recorded_before;
 mod recover;
 mod rename;
 mod reports;

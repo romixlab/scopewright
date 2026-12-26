@@ -13,7 +13,7 @@ mod file;
 
 pub(crate) use file::Store;
 
-use crate::policy::Device;
+use crate::policy::{self, Device};
 use crate::registry::Connection;
 use crate::ruling::{Call, clipped};
 use crate::{Actors, Settled, State, actor, fit, person, seen};
@@ -139,7 +139,7 @@ pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, (asked, writ
     if call.asks_each_time() || call.once {
         return Err(NotKept::EachTime);
     }
-    if call.effects.union(asked).contains(Effects::PERMANENT) {
+    if policy::is_by_hand(call.effects.union(asked)) {
         return Err(NotKept::Permanent);
     }
     if call.effects.is_empty() || !call.effects.unknown().is_empty() {

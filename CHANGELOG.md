@@ -111,6 +111,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
 - A `scopewright.toml` inside the app's own folder is not read as project settings unless `--config` names it (PLAT-18).
 - Export settings of an older project apply once brought in, on the Data page or by `data.bring_in_old` (DATA-11).
+- Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
+- Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).

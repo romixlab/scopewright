@@ -4,6 +4,7 @@
 //! that does not read grants nothing.
 
 use super::{ChangeError, Entry, Scope, names_one_device};
+use crate::policy::is_by_hand;
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
 use std::fs::{File, Metadata};
@@ -92,8 +93,8 @@ impl Line {
         for name in &self.effects {
             effects = effects.union(Effects::from_name(name).ok_or("a grant has an effect this version does not know")?);
         }
-        if effects.is_empty() || effects.contains(Effects::PERMANENT) {
-            return Err("a grant is for no effect, or for permanent changes".to_owned());
+        if effects.is_empty() || is_by_hand(effects) {
+            return Err("a grant is for no effect, or for one a person alone causes".to_owned());
         }
         let wall = |nanos| WallTime::new(Nanos::new(nanos));
         Ok(Entry {

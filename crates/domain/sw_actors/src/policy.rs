@@ -39,12 +39,25 @@ pub fn counted_for(kind: ActorKind, effects: Effects) -> Effects {
 }
 
 /// The effects a person is asked about before a call runs, by [default_policy]: those that lose data or cannot be
-/// undone. Only a caller that shows the question where the call was made holds the call (DEV-27).
-pub const PERSON_ASKED: Effects = Effects::DESTRUCTIVE.union(Effects::PERMANENT).union(Effects::RESET).union(Effects::PERSIST);
+/// undone, and those that weaken a protection. Only a caller that shows the question where the call was made holds the call (DEV-27).
+pub const PERSON_ASKED: Effects = Effects::DESTRUCTIVE
+    .union(Effects::PERMANENT)
+    .union(Effects::RESET)
+    .union(Effects::PERSIST)
+    .union(Effects::UNPROTECT);
 
-/// The built-in policy: a person is asked for destructive, permanent, reset and persist ([PERSON_ASKED]) and may
+/// The effects a person alone causes, by hand: no script has them, and no yes to an agent is kept for them. A device
+/// cannot tell a person from a program, so nothing after this says no to a weaker protection.
+const BY_HAND: [Effects; 2] = [Effects::PERMANENT, Effects::UNPROTECT];
+
+/// Whether `effects` has one that a person alone causes, by hand.
+pub(crate) fn is_by_hand(effects: Effects) -> bool {
+    BY_HAND.iter().any(|effect| effects.contains(*effect))
+}
+
+/// The built-in policy: a person is asked for destructive, permanent, reset, persist and unprotect ([PERSON_ASKED]) and may
 /// do the rest; an agent or a tool may read, edit and run jobs, is asked for persist, actuate, reset, destructive
-/// and outbound, and is refused permanent.
+/// and outbound, and is refused permanent and unprotect.
 pub fn default_policy() -> PolicyOwned {
     let all = Effects::NAMED.iter().fold(Effects::NONE, |acc, (bit, _)| acc.union(*bit));
     let free = Effects::READ.union(Effects::EDIT).union(Effects::JOB);
@@ -60,7 +73,9 @@ pub fn default_policy() -> PolicyOwned {
     for kind in [ActorKind::Agent, ActorKind::Tool] {
         rules.push(rule(ActorMatch::Kind(kind), free, Decision::Allow));
         rules.push(rule(ActorMatch::Kind(kind), asked, Decision::Ask));
-        rules.push(rule(ActorMatch::Kind(kind), Effects::PERMANENT, Decision::Refuse));
+        for effects in BY_HAND {
+            rules.push(rule(ActorMatch::Kind(kind), effects, Decision::Refuse));
+        }
     }
     PolicyOwned {
         rules: MaxLen::new(rules).expect("the default has fewer rules than POLICY_RULES_MAX"),
@@ -229,7 +244,7 @@ fn strictest(a: Decision, b: Decision) -> Decision {
 
 #[cfg(test)]
 mod tests {
-    use super::{Device, PERSON_ASKED, Rules, counted, counted_for, decide, default_policy};
+    use super::{BY_HAND, Device, PERSON_ASKED, Rules, counted, counted_for, decide, default_policy};
     use crate::tests::{agent, device, person, role};
     use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RoleOwned, RuleOwned};
     use ww_api::prelude::{MaxLen, UNib32};
@@ -335,8 +350,10 @@ mod tests {
             assert_eq!(decided.decision, Decision::Ask, "{bit:?}");
             assert_eq!(decided.asked, bit, "only the asking bit");
         }
-        let permanent = Effects::PERMANENT.union(Effects::ACTUATE);
-        assert_eq!(decide(&policy, &agent, Device::App, permanent).decision, Decision::Refuse, "refuse wins over ask");
+        for by_hand in BY_HAND {
+            let decided = decide(&policy, &agent, Device::App, by_hand.union(Effects::ACTUATE));
+            assert_eq!(decided.decision, Decision::Refuse, "refuse wins over ask: {by_hand:?}");
+        }
     }
 
     #[test]

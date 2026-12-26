@@ -232,7 +232,7 @@ fn mode_note(mode: &VbusMode) -> (String, String) {
             let about = "Plug VBUS goes off when its voltage is above this.";
             (format!("≤ {}", volts(Some(max_voltage.to_f64()))), about.to_owned())
         }
-        VbusMode::Auto { max_voltage, max_current, max_power } => (
+        VbusMode::Auto { max_voltage, max_current, max_power, .. } => (
             format!("≤ {}, {}", volts(Some(max_voltage.to_f64())), amps(Some(max_current.to_f64()))),
             format!("Plug VBUS goes off above these, and above {:.1} W.", max_power.to_f64()),
         ),

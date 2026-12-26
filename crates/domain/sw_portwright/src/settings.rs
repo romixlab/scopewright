@@ -129,7 +129,11 @@ impl PowerOn {
     pub fn vbus_auto(&self) -> Result<VbusMode, NotSendable> {
         let max_voltage = self.vbus_voltage()?;
         let max_power = send::watts(Watt::base(max_voltage.to_f64() * VBUS_CURRENT.to_f64()))?;
-        Ok(VbusMode::Auto { max_voltage, max_current: VBUS_CURRENT, max_power })
+        let trip_delay = match &self.plug_vbus {
+            Some(VbusMode::Auto { trip_delay, .. }) => *trip_delay,
+            _ => Millis::new(0),
+        };
+        Ok(VbusMode::Auto { max_voltage, max_current: VBUS_CURRENT, max_power, trip_delay })
     }
 
     /// The voltage limit that is kept.
@@ -325,6 +329,7 @@ mod tests {
             max_voltage: nine,
             max_current: Ampere::milli(2_000_u32),
             max_power: Watt::milli(18_000_u32),
+            trip_delay: Millis::new(0),
         };
         assert_eq!(kept, all);
         assert_eq!(with_vbus(all).vbus_on().expect("it fits"), VbusMode::ForceOn { max_voltage: nine });

@@ -171,8 +171,10 @@ fn no_script_makes_a_permanent_change() {
     for of in [Connection::LOCAL, AGENT] {
         let actors = bench();
         script(&actors, of, Trust::Every);
-        let permanent = Call { effects: Effects::PERMANENT, ..cycle(SCRIPT) };
-        assert_eq!(refusal(actors.rule(&permanent, at(2))), Refusal::Policy { effects: Effects::PERMANENT });
+        for effects in [Effects::PERMANENT, Effects::UNPROTECT] {
+            let by_hand = Call { effects, ..cycle(SCRIPT) };
+            assert_eq!(refusal(actors.rule(&by_hand, at(2))), Refusal::Policy { effects });
+        }
     }
 }
 
@@ -344,6 +346,7 @@ fn a_script_may_what_its_starter_may_and_nothing_permanent() {
     for of in [Connection::LOCAL, AGENT] {
         assert!(actors.script_may(of, Device::App, Effects::ACTUATE), "asked first or not");
         assert!(!actors.script_may(of, Device::App, Effects::PERMANENT));
+        assert!(!actors.script_may(of, Device::App, Effects::UNPROTECT));
     }
     assert!(!actors.script_may(SCRIPT, Device::App, Effects::READ), "nobody is there");
 }
