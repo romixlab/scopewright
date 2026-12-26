@@ -297,20 +297,20 @@ async fn an_agent_whose_program_ended_reaches_no_project() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_on_another_pc_is_told_names_not_places() {
+async fn an_agent_on_another_pc_is_told_whole_paths() {
     let bench = Bench::on_files();
     let far = far(&bench);
     let session = bench.served.session();
     record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
 
-    let suggested = session.project().suggest_path(&far).await.expect("a name");
-    assert_eq!(Path::new(&*suggested.0).components().count(), 1, "{suggested:?}");
-    let whole = session.project().suggest_path(&Bench::person()).await.expect("a path");
-    assert_eq!(Path::new(&*whole.0), bench.root.path().join("projects").join(&*suggested.0), "the same file");
+    let suggested = session.project().suggest_path(&far).await.expect("a path");
+    let persons = session.project().suggest_path(&Bench::person()).await.expect("a path");
+    assert_eq!(suggested, persons);
+    assert!(Path::new(&*suggested.0).starts_with(bench.root.path().join("projects")), "{suggested:?}");
 }
 
 #[tokio::test]
-async fn an_agent_on_another_pc_reads_the_name_of_an_outputs_file_alone() {
+async fn an_agent_on_another_pc_reads_where_the_file_of_an_output_is() {
     const PRINTED: u32 = 10_500;
     let bench = Bench::on_files();
     let far = far(&bench);
@@ -327,8 +327,7 @@ async fn an_agent_on_another_pc_reads_the_name_of_an_outputs_file_alone() {
     let place = |line: &str| std::path::PathBuf::from(line.strip_prefix("the whole output is in ").expect("its file"));
     let whole = place(&last(&Bench::person()).await);
     assert!(whole.is_file(), "the person reads where: {whole:?}");
-    let name = Path::new(whole.file_name().expect("a file"));
-    assert_eq!(place(&last(&far).await), name);
+    assert_eq!(place(&last(&far).await), whole);
 
     let ((), mut events) = scripts.follow(&far, run).await.expect("served").expect("the run is kept");
     let mut followed = None;
@@ -337,5 +336,5 @@ async fn an_agent_on_another_pc_reads_the_name_of_an_outputs_file_alone() {
             followed = Some(line.text.to_string());
         }
     }
-    assert_eq!(place(&followed.expect("a line")), name);
+    assert_eq!(place(&followed.expect("a line")), whole);
 }

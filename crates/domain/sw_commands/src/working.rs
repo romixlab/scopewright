@@ -11,7 +11,6 @@
 
 use crate::Commands;
 use crate::process::Process;
-use crate::reaching;
 use crate::state::Session;
 use futures_lite::{Stream as _, future, stream};
 use std::collections::BTreeMap;
@@ -318,12 +317,9 @@ impl Process {
     }
 
     /// `session` as the caller of `cx` is told of it.
-    pub(crate) fn told_of(&self, cx: &CallContext, session: &Session) -> SessionInfoOwned {
+    pub(crate) fn told_of(&self, session: &Session) -> SessionInfoOwned {
         let mut info = session.info();
         info.in_front = self.focused().id == session.id;
-        if reaching::hides_paths(self, cx) {
-            info.path = None;
-        }
         info
     }
 

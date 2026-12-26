@@ -43,7 +43,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
-- An agent on another PC exports with the formats of the app alone, starting no program of this PC (FILE-15).
+- An agent on another PC may do what one on this PC may, with the same settings and questions (AI-32, AI-9, FILE-15).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
 - An agent does not join under the name of a script that ended (AI-27).
 - The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).

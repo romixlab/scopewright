@@ -1,7 +1,7 @@
 //! What a script may do: the rights of whoever started it, never more.
 
 use super::{AGENT, BENCH, agent, at, bench, cycle, device, refusal, role};
-use crate::{Actors, Call, Connection, Device, JoinError, Joining, Reach, Refusal, Rights, Ruling, Settled, Tile, Trust};
+use crate::{Actors, Call, Connection, Device, JoinError, Joining, Refusal, Rights, Ruling, Settled, Tile, Trust};
 use sw_actors_api::ActorsError;
 use sw_api_types::{ActorKind, AnswerOwned, DeviceMatchOwned, Effects, Face, GrantEnd, GrantSpecOwned};
 use ww_si::Seq;
@@ -129,25 +129,6 @@ fn the_next_agent_of_a_name_has_nothing_of_the_one_before() {
     assert!(actors.grants(at(3)).is_empty(), "granted to the one before");
     let edit = Call { effects: Effects::EDIT, device: Device::App, ..cycle(SCRIPT) };
     assert!(matches!(actors.rule(&edit, at(4)), Ruling::Refuse { .. }), "the script of the one before");
-}
-
-#[test]
-fn an_agent_of_another_pc_and_its_script_stay_in_the_apps_folders() {
-    let actors = bench();
-    let anywhere = Reach { read_anywhere: true, write_anywhere: true };
-    actors.set_reach(anywhere);
-    let joining = Joining {
-        name: "Claude@build",
-        kind: ActorKind::Agent,
-        face: Face::Mcp,
-        client: None,
-    };
-    let far = Connection(20);
-    actors.join_named(far, (&joining, Tile::far(3)), at(1)).expect("it joins");
-    actors.join_script(SCRIPT, far, ("power", Trust::Every), at(1)).expect("the script joins");
-    assert_eq!([far, SCRIPT, AGENT].map(|on| actors.reach_of(on)), [Reach::NONE, Reach::NONE, anywhere]);
-    actors.leave(far);
-    assert_eq!(actors.reach_of(SCRIPT), Reach::NONE, "also once the agent left");
 }
 
 #[test]

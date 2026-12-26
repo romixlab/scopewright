@@ -22,7 +22,7 @@ mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
-pub use data::{DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far};
+pub use data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden};
@@ -265,19 +265,12 @@ impl Actors {
         self.lock().registry.connections().take(CONNECTIONS_MAX).collect()
     }
 
-    /// How far the file paths of the caller on `connection` reach: an agent on another PC and its scripts stay in the
-    /// app's folders, whatever the settings say.
-    pub fn reach_of(&self, connection: Connection) -> Reach {
-        let state = self.lock();
-        if is_far(&state, connection) { Reach::NONE } else { state.reach }
+    /// How far the file paths of an agent or a tool reach, wherever its program runs.
+    pub fn reach(&self) -> Reach {
+        self.lock().reach
     }
 
-    /// Whether the caller on `connection` is an agent on another PC, or a script such an agent started.
-    pub fn is_far(&self, connection: Connection) -> bool {
-        is_far(&self.lock(), connection)
-    }
-
-    /// Sets how far the paths of an agent or a tool of this PC reach, from the app's settings; no command sets it.
+    /// Sets how far the paths of an agent or a tool reach, from the app's settings; no command sets it.
     pub fn set_reach(&self, reach: Reach) {
         self.lock().reach = reach;
     }

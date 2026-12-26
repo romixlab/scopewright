@@ -18,9 +18,6 @@ use wire_weaver::call::Error;
 /// project may be anyone's.
 const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
 
-/// The commands that open a project or show those of others: an agent on another PC asks first (AI-32).
-const OPENING: [&str; 2] = ["session.open", "session.compare"];
-
 /// The command that closes a project with nothing unsaved: it ends a recording that runs there.
 pub(crate) const CLOSING: &str = "session.project.close";
 
@@ -83,11 +80,10 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
     }
 }
 
-/// Whether the call at `path` with `args` loses, ends or shows work of others, so it asks each time.
+/// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
 fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
         _ if LOSING.contains(&path) => true,
-        _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
         _ if ERASING.contains(&path) => {
             let is_quiet = |session: Arc<Session>| {
@@ -160,11 +156,6 @@ fn cuts(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
     };
     let leaves = named("device").and_then(|key| crate::hub::role_of(process, key));
     recorded.iter().any(|recorded| recorded == role || Some(recorded) == leaves.as_ref())
-}
-
-/// Whether the caller of `cx` runs on another PC, where the path of a project says nothing: it is told none (AI-32).
-pub(crate) fn hides_paths(process: &Process, cx: &CallContext) -> bool {
-    process.actors.is_far(connection(cx))
 }
 
 #[cfg(test)]

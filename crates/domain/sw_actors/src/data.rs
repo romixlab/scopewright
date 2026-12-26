@@ -1,9 +1,8 @@
 //! When an actor asks the person before it acts on what a project keeps beside its recordings (DATA-9).
 //!
-//! [asks] decides by the person's setting, [refused_far] what a caller on another PC may never do, and [question] says
-//! in words what is asked. The gate gives them all they need by value: nothing here takes a lock or reads an entry.
+//! [asks] decides by the person's setting, and [question] says in words what is asked. An agent on another PC is ruled as
+//! one on this PC (AI-32). The gate gives them all they need by value: nothing here takes a lock or reads an entry.
 
-use core::fmt;
 use sw_api_types::{ActorKind, DataRoot, is_hidden};
 
 /// Before which acts on data an agent asks: the person's setting `agents.data_asks`, none by default.
@@ -56,32 +55,6 @@ pub enum DataReason {
     ReadsAFile,
 }
 
-/// Why a caller on another PC may not make a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FarRefusal {
-    /// It names a path of this PC.
-    NamesAPath,
-    /// It writes a file on this PC.
-    WritesHere,
-    /// It starts a program of this PC.
-    StartsAProgram,
-    /// The command is newer than the rules here.
-    Undecided,
-}
-
-impl fmt::Display for FarRefusal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::NamesAPath => "the call names a path of this PC, and an agent on another PC may name none",
-            Self::WritesHere => "the call writes a file on this PC, and an agent on another PC may write none",
-            Self::StartsAProgram => "the call starts a program of this PC, which only a person here may do",
-            Self::Undecided => "this version does not say whether an agent on another PC may make the call",
-        })
-    }
-}
-
-impl core::error::Error for FarRefusal {}
-
 /// What a command does that a rule looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Act {
@@ -97,14 +70,10 @@ enum Act {
     TakesIn,
     /// It writes on this PC, and may take the place of an entry kept there.
     TakesOut,
-    /// It names a path of this PC, which it only notes.
-    NamesAPath,
-    /// A person alone may call it: the gate refuses everyone else.
-    PersonsAlone,
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 34] = [
+const COMMANDS: [(&str, Act); 35] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
@@ -131,7 +100,8 @@ const COMMANDS: [(&str, Act); 34] = [
     ("take_from_pc", Act::Replaces),
     ("bring_in_old", Act::Replaces),
     ("places", Act::Plain),
-    ("attach", Act::NamesAPath),
+    // It only notes the path it names.
+    ("attach", Act::Plain),
     // It gives back a name, no path; the policy asks before it as before `attach`.
     ("detach", Act::Plain),
     ("settings", Act::Plain),
@@ -141,16 +111,12 @@ const COMMANDS: [(&str, Act); 34] = [
     ("steps.settings", Act::Plain),
     ("steps.try_step", Act::Plain),
     ("steps.tried", Act::Plain),
+    // A person alone may call it: the gate refuses everyone else.
+    ("open_outside", Act::Plain),
 ];
-
-/// The command a person alone may call.
-const PERSONS: &str = "open_outside";
 
 /// What `command` does; `None` for one nobody decided on.
 fn act_of(command: &str) -> Option<Act> {
-    if command == PERSONS {
-        return Some(Act::PersonsAlone);
-    }
     COMMANDS.iter().find(|(name, _)| *name == command).map(|(_, act)| *act)
 }
 
@@ -210,20 +176,6 @@ fn reads(act: Act, from: DataFrom) -> bool {
 #[must_use]
 pub fn is_settled(command: &str) -> bool {
     act_of(command) == Some(Act::TakesOut)
-}
-
-/// Why an agent on another PC, or a script of one, may not make `call`, whatever the rules and the policy say; `None` for
-/// one that names no path of this PC and writes no file here.
-#[must_use]
-pub fn refused_far(call: DataCall<'_>) -> Option<FarRefusal> {
-    match act_of(call.command) {
-        Some(Act::TakesOut) => Some(FarRefusal::WritesHere),
-        Some(Act::NamesAPath) => Some(FarRefusal::NamesAPath),
-        Some(Act::TakesIn) => matches!(call.from, DataFrom::Unknown | DataFrom::Disk).then_some(FarRefusal::NamesAPath),
-        Some(Act::PersonsAlone) => Some(FarRefusal::StartsAProgram),
-        Some(Act::Plain | Act::Replaces | Act::ReadsAFile | Act::Shows) => None,
-        None => Some(FarRefusal::Undecided),
-    }
 }
 
 /// The kinds of those who made some entries, each once, for [DataCall::made_by]: a maker that is not known is `None`, and

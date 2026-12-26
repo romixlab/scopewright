@@ -110,7 +110,7 @@ impl Gate {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
-        let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
+        let effects = crate::data_steps::judged(&self.process, (effects, &asked.path), || args.whole());
         asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
         asked.key.module = sending::named(&asked.path, || args.full());
         let call = Call {
@@ -184,7 +184,7 @@ impl Asked {
     /// # Errors
     ///
     /// The project it names closed, or it needs one, names none and its caller's default closed; or [data_asks::ruled]
-    /// or [refused_far](crate::session::refused_far) refuses it.
+    /// refuses it.
     fn of(
         process: &Arc<Process>,
         cx: &CallContext,
@@ -196,9 +196,6 @@ impl Asked {
         // Whatever the call reads of its project from here on, up to the command, is of this one.
         let (project, session) = project_of(process, cx, is_free)?.unzip();
         let cx = &works::fixed_to(cx, project);
-        if let Some(why) = crate::session::refused_far(process, cx, &path, || args.whole()) {
-            return Err(Error::denied(why.to_string()));
-        }
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let declared = declared(resource, is_on_a_persons_run);
         let effects = counted(declared);

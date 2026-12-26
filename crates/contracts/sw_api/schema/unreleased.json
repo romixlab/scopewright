@@ -4048,7 +4048,7 @@
       }
     },
     "session.exports.preview": {
-      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself. An agent on another PC starts no program of this one: a format of one is denied, here and in `targets` and `start`.",
+      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.",
       "effects": [
         "read"
       ],
@@ -12115,7 +12115,7 @@
       }
     },
     "data.steps.try_step": {
-      "description": "Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound too. A caller on another PC starts no program.",
+      "description": "Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound too.",
       "effects": [
         "read"
       ],
@@ -24209,7 +24209,7 @@
               "$ref": "#/$defs/FilePath"
             }
           ],
-          "description": "Its folder or project file on this PC; `None` for the project, and for a caller on another PC."
+          "description": "Its folder or project file on this PC; `None` for the project."
         },
         "is_here": {
           "type": "boolean",
@@ -27044,7 +27044,7 @@
               "$ref": "#/$defs/ProjectPath"
             }
           ],
-          "description": "Where its project was opened or last saved; `None` for an agent on another PC, which cannot read it."
+          "description": "Where its project was opened or last saved."
         },
         "unsaved": {
           "type": "boolean",

@@ -295,7 +295,7 @@ pub struct EntryChange<'i> {
 pub struct PlaceInfo<'i> {
     /// The place, as `data.list` takes it.
     pub place: DataPlace<'i>,
-    /// Its folder or project file on this PC; `None` for the project, and for a caller on another PC.
+    /// Its folder or project file on this PC; `None` for the project.
     pub path: Option<FilePath<'i>>,
     /// Whether it can be read now; a drive that is unplugged is not here.
     pub is_here: bool,
