@@ -41,6 +41,7 @@ mod sound_card;
 mod span;
 mod spectrogram;
 mod spectrum;
+mod spectrum_chart;
 mod spectrum_export;
 mod split;
 mod spotlight;

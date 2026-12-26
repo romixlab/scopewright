@@ -35,6 +35,8 @@ mod app_bar;
 mod ask;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
+#[cfg(not(target_arch = "wasm32"))]
+mod charts;
 mod comments;
 mod compared;
 mod cursor;
@@ -46,6 +48,7 @@ mod drawn;
 mod exporting;
 mod facts;
 mod folds;
+mod frequency;
 mod glide;
 mod head;
 mod hints;
@@ -535,6 +538,7 @@ impl Widget for TimelinePanel {
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
         ask::dragged(ui, &commands, drawn);
+        frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);
         let names = drawn.captures.store().clock_names();

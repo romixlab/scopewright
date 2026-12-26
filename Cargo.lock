@@ -1670,17 +1670,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "egui_plot"
-version = "0.37.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90f3711a5032bb65a41011b23fcdc6c4bb599757b82cc0181d41e7d1de16986a"
-dependencies = [
- "ahash",
- "egui",
- "emath",
-]
-
-[[package]]
 name = "egui_tabular"
 version = "0.6.0"
 source = "git+https://github.com/romixlab/egui_tabular#fbd987e2af108e247800e92f8c12b9a3d29c6603"
@@ -8926,7 +8915,6 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui_kittest",
- "egui_plot",
  "eventfull_audio_in",
  "eventfull_audio_out",
  "eventfull_gpu",

@@ -267,7 +267,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): The spectrogram of a series with several channels reads the channel picked in its lane's head or menu.
 - ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, two plays, pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
-- ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, averaged over the selected span.
+- ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, with tones, harmonics, cursors and limits.
 - ✅ [TL-296 Tracks of a sound card's recording](features/tl/TL-296-recording-tracks.md): A sound card's chosen channels go onto one track or a track each, continuing its last tracks or starting new ones.
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.

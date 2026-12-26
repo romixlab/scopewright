@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
+- Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
+- Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
+- A spectrum can be compared with a kept trace; its 0 dB reference is a choice (TL-291).
+- The frequency under the pointer is marked on spectrogram and spectrum alike (TL-291).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
@@ -53,6 +58,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
@@ -68,6 +74,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).
 - A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
