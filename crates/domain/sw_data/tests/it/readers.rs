@@ -19,9 +19,9 @@ use eventfull_table_api::{
 };
 use eventfull_table_trial::{CountsSettings, Lie, LyingReaders, counts_file, faulty_readers};
 use std::io::{self, Write};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use sw_data::import::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
 use sw_data::import::{
     FIRST_ROWS_MAX, FileBytes, FileChange, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report,
@@ -33,7 +33,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::*;
 use ww_si::units::Item;
-use ww_si::{Bytes, Index, Millis};
+use ww_si::{Bytes, Index, Millis, Ppm};
 
 /// Short, so a test of a silent module is over soon. No honest module meets it.
 const SHORT: Millis<u32> = Millis::new(40);
@@ -550,15 +550,110 @@ fn silent_programs_have_one_time_together_to_say_whether_a_file_is_theirs() {
 }
 
 #[test]
-fn a_look_ends_after_its_whole_time_though_no_answer_is_late() {
+fn a_look_that_gets_no_further_ends_though_no_answer_is_late() {
     for at in [Call::Begin, Call::Take, Call::Give, Call::Read] {
         let Stalling { module, alive, .. } = stalling(at);
         // each answer may take half a minute
-        let importer = Importer::in_place().look_within(SHORT);
+        let importer = Importer::in_place().still_within(SHORT);
         let error = importer.look(&[module], &mut Memory::two_curves(), &counts()).expect_err("it goes on");
         let fault = fault_of(error, "Trial readers");
         assert!(matches!(fault, ModuleFault::Slow { max } if max == SHORT), "{at:?}: {fault:?}");
         assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+    }
+}
+
+/// How a slow reader gets further.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Further {
+    /// It says that more is done.
+    Told,
+    /// It asks for bytes.
+    Given,
+    /// It says nothing.
+    Not,
+    /// It says the same again and again.
+    Same,
+}
+
+/// Takes 18 s to find its table and as long to read it, by a clock of its own.
+struct Slowly {
+    further: Further,
+    millis: Arc<AtomicU64>,
+}
+
+impl Slowly {
+    async fn work(further: Further, millis: &AtomicU64, desk: &mut Desk) -> eventfull_reader_module::Result<()> {
+        for n in 1..=20 {
+            millis.fetch_add(900, Ordering::Relaxed);
+            match further {
+                Further::Told => desk.rest(Some(Ppm::new(n * 40_000))).await,
+                Further::Given => drop(desk.bytes(0, 1).await?),
+                Further::Not => desk.rest(None).await,
+                Further::Same => desk.rest(Some(Ppm::new(40_000))).await,
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Reader for Slowly {
+    fn info(&self) -> ReaderInfoOwned {
+        Takes { id: "slowly", ..BY_NAME }.info()
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        None
+    }
+
+    fn read(&self, _request: ReadRequest, mut desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        let (further, millis) = (self.further, Arc::clone(&self.millis));
+        Box::pin(async move {
+            Self::work(further, &millis, &mut desk).await?;
+            let counts = ColumnOwned {
+                name: "counts".to_owned(),
+                unit: String::new(),
+                role: Role::Measured,
+                kind: KindOwned::Number { stored: Stored::U16 },
+            };
+            let part = PartOwned {
+                name: "slow".to_owned(),
+                conditions: Vec::new(),
+                shape: PartShapeOwned::Table { columns: vec![counts], rows: Some(1) },
+            };
+            desk.choose(only(part)).await;
+            Self::work(further, &millis, &mut desk).await?;
+            let values = ValuesOwned::U16(vec![7]);
+            desk.give(0, vec![CellsOwned { missing: Vec::new(), values }]).await;
+            Ok(RestOwned::default())
+        })
+    }
+}
+
+#[test]
+fn a_look_takes_as_long_as_it_gets_further() {
+    let most = Millis::new(2_000);
+    for further in [Further::Told, Further::Given, Further::Not, Further::Same] {
+        let (start, millis) = (Instant::now(), Arc::<AtomicU64>::default());
+        let passed = Arc::clone(&millis);
+        let now = move || start + Duration::from_millis(passed.load(Ordering::Relaxed));
+        let made = move || {
+            let slowly = Slowly { further, millis: Arc::clone(&millis) };
+            Module::new("tech.vhrd.slowly", "Slowly", "1.0.0", "MIT").reader(slowly)
+        };
+        let in_use = [program(&made(), move || Box::new(made()))];
+        let read_as = ReadAs {
+            reader: ReaderId { module: in_use[0].id.clone(), reader: "slowly".to_owned() },
+            settings: Vec::new(),
+        };
+        let importer = Importer::in_place().still_within(most).clock(now);
+        let looked = importer.look(&in_use, &mut Memory::two_curves(), &read_as);
+        if matches!(further, Further::Told | Further::Given) {
+            let looked = looked.unwrap_or_else(|error| panic!("{further:?}: {error}"));
+            assert!(looked.first[0].is_some(), "{further:?}");
+        } else {
+            let fault = fault_of(looked.expect_err("it gets no further"), "Slowly");
+            assert!(matches!(fault, ModuleFault::Slow { max } if max == most), "{further:?}: {fault:?}");
+        }
     }
 }
 

@@ -49,9 +49,9 @@ pub enum ModuleFault {
         /// The name of the part.
         part: String,
     },
-    /// It answered, but was not done looking at the file after so long, so it was ended.
+    /// It answered, but got no further with the file for so long, so it was ended.
     Slow {
-        /// The most a look may take.
+        /// The longest a look may get no further.
         max: Millis<u32>,
     },
     /// It ended, or failed without a reason of its own.
@@ -76,7 +76,7 @@ impl fmt::Display for ModuleError {
             ModuleFault::Grid { part } => write!(f, "gives \u{201c}{part}\u{201d} as a grid, and only tables are taken in"),
             ModuleFault::Slow { max } => {
                 let max = core::time::Duration::from(*max);
-                write!(f, "was not done looking at the file after {max:?} and was ended")
+                write!(f, "got no further with the file for {max:?} and was ended")
             }
             ModuleFault::Died(why) => write!(f, "failed: {why}"),
         }

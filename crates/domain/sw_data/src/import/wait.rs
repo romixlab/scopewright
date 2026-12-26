@@ -27,7 +27,7 @@ pub(crate) const NO_LIMIT: Millis<u32> = Millis::new(u32::MAX);
 /// A module of readers that runs.
 pub(crate) type Started = Box<dyn eventfull_reader_api::ReaderModuleDyn>;
 
-pub(crate) use clock::Whole;
+pub(crate) use clock::{Clock, Whole};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod clock {
@@ -54,9 +54,25 @@ mod clock {
         }
     }
 
+    /// Where the time comes from: the system, or a test.
+    #[derive(Clone, Default)]
+    pub(crate) struct Clock(Option<Arc<dyn Fn() -> Instant + Send + Sync>>);
+
+    impl Clock {
+        #[cfg(feature = "test-support")]
+        pub(crate) fn by(now: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+            Self(Some(Arc::new(now)))
+        }
+
+        fn now(&self) -> Instant {
+            self.0.as_ref().map_or_else(Instant::now, |now| now())
+        }
+    }
+
     /// The time a piece of work may take in all, however often it answers. It is looked at many times a second: a longer gap
     /// is an app that was asleep, and counts for one second at most.
     pub(crate) struct Whole {
+        clock: Clock,
         so_far: Cell<Duration>,
         last: Cell<Instant>,
         max: Millis<u32>,
@@ -64,18 +80,25 @@ mod clock {
 
     impl Whole {
         /// From now on.
-        pub(crate) fn new(max: Millis<u32>) -> Self {
+        pub(crate) fn new(max: Millis<u32>, clock: &Clock) -> Self {
             Self {
+                clock: clock.clone(),
                 so_far: Cell::new(Duration::ZERO),
-                last: Cell::new(Instant::now()),
+                last: Cell::new(clock.now()),
                 max,
             }
+        }
+
+        /// The work got further: all of the time is there again.
+        pub(crate) fn again(&self) {
+            self.so_far.set(Duration::ZERO);
+            self.last.set(self.clock.now());
         }
 
         /// Whether the time is over.
         pub(crate) fn is_over(&self) -> bool {
             const GAP_MAX: Duration = Duration::from_secs(1);
-            let now = Instant::now();
+            let now = self.clock.now();
             let gap = now.duration_since(self.last.replace(now)).min(GAP_MAX);
             self.so_far.set(self.so_far.get().saturating_add(gap));
             self.so_far.get() >= Duration::from(self.max)
@@ -143,13 +166,20 @@ mod clock {
         }
     }
 
-    /// Never over: the web has no clock here, and nothing that would wait.
+    /// The web has none here.
+    #[derive(Clone, Default)]
+    pub(crate) struct Clock;
+
+    /// Never over: there is no clock, and nothing that would wait.
     pub(crate) struct Whole;
 
     impl Whole {
-        pub(crate) fn new(_: Millis<u32>) -> Self {
+        pub(crate) fn new(_: Millis<u32>, _: &Clock) -> Self {
             Self
         }
+
+        #[expect(clippy::unused_self, reason = "elsewhere it has a clock")]
+        pub(crate) fn again(&self) {}
 
         #[expect(clippy::unused_self, reason = "elsewhere it has a clock")]
         pub(crate) fn is_over(&self) -> bool {

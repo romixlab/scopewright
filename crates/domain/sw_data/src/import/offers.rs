@@ -116,7 +116,7 @@ impl Importer {
             return Err(ImportError::Source(io::Error::new(io::ErrorKind::InvalidInput, breach.to_string())));
         }
         let ask = |at: usize, go: Go<'_>| in_use.get(at).map_or_else(|| Ok(Vec::new()), |module| self.guesses(module, head, go));
-        let answers = together(in_use.len(), &ask, go, &Whole::new(self.offers_max)).ok_or(ImportError::Cancelled)?;
+        let answers = together(in_use.len(), &ask, go, &Whole::new(self.offers_max, &self.clock)).ok_or(ImportError::Cancelled)?;
         let none = || {
             if answers.is_over {
                 ModuleFault::Hangs { after: self.offers_max }
