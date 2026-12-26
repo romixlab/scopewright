@@ -9,7 +9,8 @@ use sw_data_api::{
 use sw_places::Found;
 use ww_si::{Count, Index};
 
-fn write(bench: &Bench, path: &str, text: &str) {
+/// Puts `text` into the library as the file `path`, as a person would by hand.
+pub(crate) fn write(bench: &Bench, path: &str, text: &str) {
     let file = bench.library(path);
     std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
     std::fs::write(file, text).expect("written");

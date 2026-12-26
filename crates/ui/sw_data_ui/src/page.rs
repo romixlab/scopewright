@@ -200,6 +200,10 @@ impl DataPanel {
         match self.editor.poll(ui.ctx()) {
             Some(Show::Entry(changed)) => self.show_entry(changed),
             Some(Show::Place(place)) => self.show_place(place),
+            Some(Show::OnPc(path)) => {
+                (self.picked, self.awaited) = (Some(path.clone()), Some(path));
+                self.show_place(Place::Pc);
+            }
             None => {}
         }
         let mut act = bar::ui(ui);
@@ -241,13 +245,13 @@ impl DataPanel {
     fn change(&mut self, ctx: &egui::Context, act: Act) {
         let Some((entry, place)) = self.picked_for(act) else { return };
         match act {
-            Act::Rename => self.editor.rename(&entry),
+            Act::Rename => self.editor.rename(&entry, &place),
             Act::Note => self.editor.note(&entry, self.inspector.note()),
             Act::KeepOnPc => self.editor.copy(&Copy::ToPc(entry.path)),
             Act::TakeIn => self.editor.copy(&Copy::IntoProject(DataRefOwned { place: place.asked(), path: entry.path })),
             Act::TakeOut => self.editor.take_out(ctx, entry.path),
             Act::OpenOutside => self.editor.open_outside(entry.path),
-            _ => self.editor.remove(entry.path),
+            _ => self.editor.remove(entry.path, &place),
         }
     }
 

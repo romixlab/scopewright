@@ -1,6 +1,6 @@
 //! The places of data outside a project (DATA-8): what this PC keeps for every project, and what is attached.
 //!
-//! - [Places] lists them, attaches and detaches, and finds an entry in one.
+//! - [Places] lists them, attaches and detaches, finds an entry in one, and renames and removes those of this PC.
 //! - [Found] is an entry found: a table or a grid in a project file, or a file to read in parts.
 //! - [Keeping] copies entries of a project to this PC, [TakingIn] copies entries of a place into a project.
 //!
@@ -11,6 +11,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod attached;
+mod change;
 mod copied;
 mod error;
 mod folder;

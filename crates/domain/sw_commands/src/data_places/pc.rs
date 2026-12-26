@@ -151,6 +151,23 @@ pub(crate) async fn detach(process: &Process, cx: &CallContext, name: String) ->
     Ok(())
 }
 
+pub(crate) async fn rename_on_pc(process: &Process, cx: &CallContext, path: DataPathOwned, to: DataPathOwned) -> Reply<()> {
+    on_disk(process, cx, move |places| places.rename(path.0.as_str(), to.0.as_str())).await?;
+    process.note(ChangeKind::Data);
+    Ok(())
+}
+
+pub(crate) async fn remove_on_pc(process: &Process, cx: &CallContext, paths: Vec<DataPathOwned>) -> Reply<()> {
+    let remove = move |places: &Places| {
+        let paths: Vec<_> = paths.iter().map(|path| path.0.as_str()).collect();
+        places.remove(&paths)
+    };
+    let removed = on_disk(process, cx, remove).await;
+    // also where the disk refused one: those before it are gone
+    process.note(ChangeKind::Data);
+    removed
+}
+
 /// The folder or the file at `path` for the caller of `cx`: a person's as given, another's as its reach allows a read. What is
 /// closed to every agent is attached by nobody, as each agent reads what is attached.
 fn named(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {

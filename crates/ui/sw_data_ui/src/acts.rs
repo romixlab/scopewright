@@ -212,7 +212,7 @@ const WORDS: [Words; 23] = [
         act: Act::Remove,
         label: "Remove",
         icon: ph::PLUS,
-        help: "Takes the entry out of the project; undo brings it back",
+        help: "Takes the entry out of the project, and undo brings it back; one of this PC goes for good, after a question",
         off: None,
     },
     Words {
@@ -245,6 +245,12 @@ const _: () = {
         at += 1;
     }
 };
+
+/// Whether `entry` of this PC is a saved list of I2C transactions.
+fn is_i2c_list(entry: &EntryInfoOwned) -> bool {
+    const LISTS: &str = "files/i2c/";
+    entry.path.0.get(..LISTS.len()).is_some_and(|start| start.eq_ignore_ascii_case(LISTS))
+}
 
 impl Act {
     /// The kinds of the menu New.
@@ -339,9 +345,9 @@ impl Act {
             (Self::TakeIn, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
             (Self::TakeIn, ..) => None,
             (Self::KeepOnPc, Place::Pc, _) => Some("This PC keeps it already"),
-            (Self::Remove | Self::Rename | Self::Note, Place::Pc, _) => {
-                Some("Not built yet: this version adds to what this PC keeps and changes nothing there")
-            }
+            (Self::Remove | Self::Rename, Place::Pc, _) if is_i2c_list(entry) => Some("The I2C panel keeps this list: change it there"),
+            (Self::Remove | Self::Rename, Place::Pc, _) => None,
+            (Self::Note, Place::Pc, _) => Some("Not built yet: the note of what this PC keeps is written in the project it came from"),
             (Self::Remove | Self::Rename | Self::Note, ..) => Some("What is attached is only read"),
             (Self::Open, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
             (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Unknown(_)) => {

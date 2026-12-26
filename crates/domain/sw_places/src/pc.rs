@@ -44,7 +44,7 @@ pub(crate) fn place_for(library: &Path, at: &str) -> Result<PathBuf, DataError> 
     let root = check_new(at)?;
     let rest = at.strip_prefix(root.prefix()).unwrap_or_default();
     match root {
-        DataRoot::Files if rest.split('/').next().is_some_and(|first| first.eq_ignore_ascii_case(I2C)) => Err(path(PathError::ReadOnly)),
+        DataRoot::Files if is_i2c(rest) => Err(path(PathError::ReadOnly)),
         DataRoot::Files => Ok(folder_of(library, root).join(rest)),
         DataRoot::Data => {
             let name = format!("{rest}{PROJECT}");
@@ -58,28 +58,76 @@ pub(crate) fn place_for(library: &Path, at: &str) -> Result<PathBuf, DataError> 
 
 /// The entry at `at`.
 pub(crate) fn find(held: &Held, library: &Path, at: &str) -> Result<Found, DataError> {
-    let (root, rest) = DataRoot::split(at).ok_or(path(PathError::Malformed))?;
-    let nothing = path(PathError::NothingThere);
-    match root {
-        DataRoot::Scripts if file_name(rest) != rest => Err(nothing),
-        DataRoot::Scripts => {
-            let file = folder::file_in(&library.join("scripts"), &format!("{rest}{SCRIPT}"))?;
-            PlainFile::open(&file).map(Found::OnDisk).map_err(|error| io(&error))
-        }
-        DataRoot::Files => {
-            let file = match rest.split_once('/') {
-                Some((I2C, list)) => folder::file_in(&library.join(I2C), list)?,
-                _ => folder::file_in(&folder_of(library, root), rest)?,
-            };
-            PlainFile::open(&file).map(Found::OnDisk).map_err(|error| io(&error))
-        }
-        DataRoot::Data => {
-            let file = folder::file_in(&folder_of(library, root), &format!("{rest}{PROJECT}"))?;
-            let project = held.open(&file)?;
-            Ok(Found::Stored { project, path: kept_path() })
-        }
-        DataRoot::Settings => Err(nothing),
+    let file = file_of(library, at)?;
+    if at.starts_with(DataRoot::Data.prefix()) {
+        let project = held.open(&file)?;
+        return Ok(Found::Stored { project, path: kept_path() });
     }
+    PlainFile::open(&file).map(Found::OnDisk).map_err(|error| io(&error))
+}
+
+/// The file that keeps the entry at `at`, with all links on the way followed.
+fn file_of(library: &Path, at: &str) -> Result<PathBuf, DataError> {
+    let (root, rest) = DataRoot::split(at).ok_or(path(PathError::Malformed))?;
+    match root {
+        DataRoot::Scripts if file_name(rest) == rest => folder::file_in(&library.join("scripts"), &format!("{rest}{SCRIPT}")),
+        DataRoot::Scripts | DataRoot::Settings => Err(path(PathError::NothingThere)),
+        DataRoot::Files => match rest.split_once('/') {
+            Some((I2C, list)) => folder::file_in(&library.join(I2C), list),
+            _ => folder::file_in(&folder_of(library, root), rest),
+        },
+        DataRoot::Data => folder::file_in(&folder_of(library, root), &format!("{rest}{PROJECT}")),
+    }
+}
+
+/// [file_of], for an entry that is about to be renamed or removed.
+///
+/// # Errors
+///
+/// [PathError::ReadOnly] for the lists of I2C transactions, which the panel of a bus changes.
+pub(crate) fn file_to_change(library: &Path, at: &str) -> Result<PathBuf, DataError> {
+    if DataRoot::split(at).is_some_and(|(root, rest)| root == DataRoot::Files && is_i2c(rest)) {
+        return Err(path(PathError::ReadOnly));
+    }
+    let file = file_of(library, at)?;
+    if file.is_file() {
+        Ok(file)
+    } else {
+        Err(path(PathError::NothingThere))
+    }
+}
+
+/// [place_for], where a script has its place too.
+///
+/// # Errors
+///
+/// As [place_for]; [PathError::Malformed] for a script whose name its file cannot have.
+pub(crate) fn place_for_kept(library: &Path, at: &str) -> Result<PathBuf, DataError> {
+    match at.strip_prefix(DataRoot::Scripts.prefix()) {
+        Some(name) if file_name(name) == name => Ok(library.join("scripts").join(format!("{name}{SCRIPT}"))),
+        Some(_) => Err(path(PathError::Malformed)),
+        None => place_for(library, at),
+    }
+}
+
+/// Makes the folder of the file `place` where it is not there.
+///
+/// # Errors
+///
+/// [DiskError::Refused] where a link on the way leads out of the library.
+pub(crate) fn folder_for(place: &Path) -> Result<&Path, DataError> {
+    let folder = place.parent().ok_or(path(PathError::Malformed))?;
+    std::fs::create_dir_all(folder).map_err(|error| io(&error))?;
+    if folder.canonicalize().map_err(|error| io(&error))? == folder {
+        Ok(folder)
+    } else {
+        Err(disk(DiskError::Refused))
+    }
+}
+
+/// Whether the file `rest` is one of the saved lists of I2C transactions. A drive may take `I2C` for the same folder.
+fn is_i2c(rest: &str) -> bool {
+    rest.split('/').next().is_some_and(|first| first.eq_ignore_ascii_case(I2C))
 }
 
 /// [KEPT] as a path.

@@ -11987,6 +11987,108 @@
         ]
       }
     },
+    "data.rename_on_pc": {
+      "description": "Gives an entry of This PC another path, for every project. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "to": {
+            "$ref": "#/$defs/DataPath"
+          }
+        },
+        "required": [
+          "path",
+          "to"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.remove_on_pc": {
+      "description": "Removes entries of This PC, for every project. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/DataPath"
+            },
+            "maxItems": 1024
+          }
+        },
+        "required": [
+          "paths"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "data.steps.list": {
       "description": "The steps in use, a page at a time; `from` is the `next` of the page before.",
       "effects": [

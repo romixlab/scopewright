@@ -2,6 +2,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod attached;
+mod change;
 mod copies;
 mod made;
 mod pc;

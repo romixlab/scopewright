@@ -32,6 +32,10 @@ const NOTE_LINES: usize = 5;
 enum Form {
     /// The path of the entry below its root.
     Path { of: DataPathOwned, typed: String },
+    /// The path of an entry of this PC below its root.
+    PathOnPc { of: DataPathOwned, typed: String },
+    /// An entry of this PC to remove for good.
+    RemoveOnPc(DataPathOwned),
     /// The note of the entry.
     Note { of: DataPathOwned, typed: String },
     /// A note that is not there yet, a file of its own.
@@ -54,6 +58,8 @@ enum Done {
     Goes(Copy, JobId),
     /// The places changed; this one is shown now.
     Shows(Place),
+    /// The entry of this PC to pick; none where it was removed.
+    OnPc(Option<DataPathOwned>),
     /// An entry lies where this copy goes.
     IsThere(Copy),
 }
@@ -70,6 +76,8 @@ pub(crate) enum Show {
     Entry(DataPathOwned),
     /// What this place keeps.
     Place(Place),
+    /// This entry of this PC.
+    OnPc(DataPathOwned),
 }
 
 /// The form open, and the command it sent.
@@ -102,9 +110,13 @@ impl Editor {
         self.form.is_some()
     }
 
-    pub(crate) fn rename(&mut self, entry: &EntryInfoOwned) {
-        let typed = list::below_root(entry).to_owned();
-        self.open(Form::Path { of: entry.path.clone(), typed });
+    pub(crate) fn rename(&mut self, entry: &EntryInfoOwned, place: &Place) {
+        let (of, typed) = (entry.path.clone(), list::below_root(entry).to_owned());
+        self.open(if *place == Place::Pc {
+            Form::PathOnPc { of, typed }
+        } else {
+            Form::Path { of, typed }
+        });
     }
 
     /// Opens the note of `entry`, which is `note` now; `None` where it is not read yet.
@@ -155,7 +167,11 @@ impl Editor {
         }));
     }
 
-    pub(crate) fn remove(&mut self, path: DataPathOwned) {
+    /// Removes the entry at `path` of `place`; one of this PC, which no undo brings back, after a question.
+    pub(crate) fn remove(&mut self, path: DataPathOwned, place: &Place) {
+        if *place == Place::Pc {
+            return self.open(Form::RemoveOnPc(path));
+        }
         if !self.may_send() {
             return;
         }
@@ -245,6 +261,10 @@ impl Editor {
                 self.close();
                 Some(Show::Entry(path))
             }
+            Ok(Done::OnPc(path)) => {
+                self.close();
+                path.map(Show::OnPc)
+            }
             Ok(Done::Shows(place)) => {
                 if matches!(self.form, Some(Form::Attach { .. })) {
                     self.close();
@@ -319,6 +339,11 @@ impl Form {
     const fn title(&self) -> (&'static str, &'static str) {
         match self {
             Self::Path { .. } => ("Rename or move", "The entry keeps its history, and undo brings the old name back"),
+            Self::PathOnPc { .. } => (
+                "Rename or move on this PC",
+                "Every project finds it under the new name. Undo does not take that back",
+            ),
+            Self::RemoveOnPc(_) => ("Remove from this PC", "No project finds it here any more; copies in projects stay"),
             Self::Note { .. } => ("Write a note", "What the next person should know of the entry"),
             Self::NewNote { .. } => ("New note", "A text in Markdown, kept as a file of the project"),
             Self::Table(_) => ("New table", "A table typed in here: its columns, then its rows"),
@@ -332,6 +357,8 @@ impl Form {
         match self {
             Self::Attach { .. } => ("Attach", "Shows the place beside this PC, in every project; nothing there is changed"),
             Self::Replace(copy) => ("Replace", copy.replaces()),
+            Self::PathOnPc { .. } => ("Save", "Renames the entry on this PC. Undo does not take that back"),
+            Self::RemoveOnPc(_) => ("Remove for good", "Deletes the entry on this PC. Undo does not bring it back"),
             _ => ("Save", "Changes the project; undo takes it back"),
         }
     }
@@ -339,7 +366,7 @@ impl Form {
     /// Draws the fields; whether one was changed.
     fn ui(&mut self, ui: &mut Ui) -> bool {
         match self {
-            Self::Path { of, typed } => {
+            Self::Path { of, typed } | Self::PathOnPc { of, typed } => {
                 ui.muted_label(sw_panels::shown_name(of.0.as_str()));
                 line(ui, "New name", "A / makes a folder: sweeps/efficiency", typed)
             }
@@ -356,6 +383,10 @@ impl Form {
                 let is_named = line(ui, "Name of the place", "What it is called in the list: lab drive", name);
                 is_named | line(ui, "Folder or project file", "Its whole path on this PC: /mnt/lab/measured", path)
             }
+            Self::RemoveOnPc(path) => {
+                ui.muted_label(sw_panels::shown_name(path.0.as_str()));
+                false
+            }
             Self::Replace(copy) => {
                 ui.muted_label(sw_panels::shown_name(copy.path().0.as_str()));
                 false
@@ -366,7 +397,7 @@ impl Form {
     /// Why it cannot be saved as it is.
     fn problem(&self) -> Option<String> {
         match self {
-            Self::Path { of, typed } => match path_as(of, typed) {
+            Self::Path { of, typed } | Self::PathOnPc { of, typed } => match path_as(of, typed) {
                 Ok(to) if to == *of => Some("The name is the one it has".to_owned()),
                 Ok(_) => None,
                 Err(why) => Some(why),
@@ -375,7 +406,7 @@ impl Form {
             Self::NewNote { name, typed } => new_note(name, typed).err(),
             Self::Table(table) => table.read().err(),
             Self::Attach { name, path } => places::named(name, path).err(),
-            Self::Replace(_) => None,
+            Self::Replace(_) | Self::RemoveOnPc(_) => None,
         }
     }
 
@@ -393,6 +424,8 @@ impl Form {
             Self::NewNote { name, typed } => return Ok(put(api, new_note(name, typed)?)),
             Self::Table(table) => return Ok(table.read()?.make(api)),
             Self::Attach { name, path } => return Ok(places::attach(api, places::named(name, path)?)),
+            Self::PathOnPc { of, typed } => return Ok(places::rename(api, of.clone(), path_as(of, typed)?)),
+            Self::RemoveOnPc(path) => return Ok(places::remove(api, path.clone())),
             Self::Replace(copy) => return Ok(copy.send(api, true)),
         };
         let of = of.clone();

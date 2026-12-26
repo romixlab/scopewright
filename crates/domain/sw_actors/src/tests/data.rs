@@ -45,6 +45,8 @@ const COMMANDS: [(&str, [bool; 3]); 30] = [
     ("settings", [false, false, false]),
     ("set_setting", [true, false, false]),
     ("open_outside", [false, false, false]),
+    ("rename_on_pc", [false, false, false]),
+    ("remove_on_pc", [false, false, false]),
 ];
 
 /// The call `command` in the place of what `made_by` put in.

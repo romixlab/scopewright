@@ -16,7 +16,7 @@ use sw_script_api::{NewScriptOwned, ScriptInfoOwned, ScriptUse, Scripts as _};
 use sw_session_api::{FilePathOwned, History as _, JobId, JobStateOwned, Session as _};
 use sw_settings::DataAsk;
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Index};
 
@@ -220,4 +220,25 @@ async fn an_agent_asks_before_it_replaces_what_this_pc_keeps() {
     assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.keep_on_pc");
     done(&bench, call.await.expect("the task ends")).await;
     assert_eq!(std::fs::read_to_string(library(&bench, NOTES)).expect("kept"), "two");
+}
+
+/// What every project uses goes for good, so no agent does it, whatever its policy says.
+#[tokio::test(start_paused = true)]
+async fn only_the_person_renames_and_removes_on_this_pc() {
+    let bench = Bench::on_files();
+    let (agent, person) = (Bench::agent(), Bench::person());
+    put(&bench, &person, NOTES, "# Notes").await;
+    done(&bench, keep(&bench, &person, NOTES, false).await).await;
+    let data = bench.served.data();
+    let to = || path("files/kept.md");
+    let renamed = data.rename_on_pc(&agent, path(NOTES), to()).await.expect_err("refused");
+    let removed = data.remove_on_pc(&agent, paths(&[NOTES])).await.expect_err("refused");
+    assert_eq!((renamed.kind(), removed.kind()), (Some(ErrorKind::Denied), Some(ErrorKind::Denied)));
+    assert_eq!(listed(&bench, DataPlaceOwned::Pc).await, [NOTES]);
+
+    data.rename_on_pc(&person, path(NOTES), to()).await.expect("renamed");
+    assert_eq!(listed(&bench, DataPlaceOwned::Pc).await, ["files/kept.md"]);
+    data.remove_on_pc(&person, paths(&["files/kept.md"])).await.expect("removed");
+    assert!(listed(&bench, DataPlaceOwned::Pc).await.is_empty());
+    assert_eq!(listed(&bench, DataPlaceOwned::Project).await, [NOTES], "the project keeps its own");
 }

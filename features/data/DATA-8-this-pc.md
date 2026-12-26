@@ -28,4 +28,6 @@ attached under a name; it is only read. `data.places` lists all of them, and the
 - The page attaches a place, lets go of it, and copies both ways. A place whose drive is not here stays listed.
 - Files in `library/files/i2c` are not written: what lies there is sent to devices.
 - An entry of another place opens in a tile as one of the project does: read from there, its charts out of reach of commands.
-- Missing: renaming or removing what this PC keeps.
+- `data.rename_on_pc` and `data.remove_on_pc` change what this PC keeps. Undo takes neither back, so the page asks before it
+  removes, and the gate refuses both to everyone but a person.
+- Missing: the note of an entry of this PC.

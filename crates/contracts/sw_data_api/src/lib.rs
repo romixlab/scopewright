@@ -179,6 +179,14 @@ pub trait DataApi {
     #[effect(outbound)]
     fn open_outside(at: DataRef<'i>) -> Result<(), DataError>;
 
+    /// Gives an entry of This PC another path, for every project. Undo does not take that back. Persons alone may call it.
+    #[effect(persist)]
+    fn rename_on_pc(path: DataPath<'i>, to: DataPath<'i>) -> Result<(), DataError>;
+
+    /// Removes entries of This PC, for every project. Undo does not take that back. Persons alone may call it.
+    #[effect(persist)]
+    fn remove_on_pc(paths: MaxLen<RefVec<'i, DataPath<'i>>, PATHS_MAX>) -> Result<(), DataError>;
+
     /// The steps and readers in use, and a step tried on a table (AI-41).
     ww_impl!(steps: StepsApi);
 }

@@ -72,3 +72,11 @@ pub(crate) async fn keep_on_pc(_: &Process, _: &CallContext, _: Vec<DataPathOwne
 pub(crate) async fn take_from_pc(_: &std::sync::Arc<Process>, _: &CallContext, _: Vec<DataRefOwned>, _: bool) -> Reply<JobId> {
     no_files()
 }
+
+pub(crate) async fn rename_on_pc(_: &Process, _: &CallContext, _: DataPathOwned, _: DataPathOwned) -> Reply<()> {
+    no_files()
+}
+
+pub(crate) async fn remove_on_pc(_: &Process, _: &CallContext, _: Vec<DataPathOwned>) -> Reply<()> {
+    no_files()
+}

@@ -191,4 +191,12 @@ impl sw_data_api::Data for DataArea<'_> {
     async fn open_outside(&self, cx: &CallContext, at: DataRefOwned) -> Reply<()> {
         data_files::open_outside(&self.process, cx, at).await
     }
+
+    async fn rename_on_pc(&self, cx: &CallContext, path: DataPathOwned, to: DataPathOwned) -> Reply<()> {
+        data_places::rename_on_pc(self.process, cx, path, to).await
+    }
+
+    async fn remove_on_pc(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>) -> Reply<()> {
+        data_places::remove_on_pc(self.process, cx, paths.into_inner()).await
+    }
 }

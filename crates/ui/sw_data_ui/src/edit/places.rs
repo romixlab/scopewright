@@ -236,6 +236,28 @@ pub(super) fn detach(api: &Api, name: PlaceName) -> Sent {
     })
 }
 
+/// Gives the entry at `path` of this PC the path `to`.
+pub(super) fn rename(api: &Api, path: DataPathOwned, to: DataPathOwned) -> Sent {
+    sw_panels::run(api, Spec::command("data.rename_on_pc"), move |caller| {
+        let (path, to) = (path.clone(), to.clone());
+        async move {
+            caller.data().rename_on_pc(&caller.cx(), path, to.clone()).await?;
+            Ok(Done::OnPc(Some(to)))
+        }
+    })
+}
+
+/// Removes the entry at `path` of this PC, once the person said so.
+pub(super) fn remove(api: &Api, path: DataPathOwned) -> Sent {
+    sw_panels::run(api, Spec::command("data.remove_on_pc"), move |caller| {
+        let paths = MaxLen::new(vec![path.clone()]).expect("one path is within PATHS_MAX");
+        async move {
+            caller.data().remove_on_pc(&caller.cx(), paths).await?;
+            Ok(Done::OnPc(None))
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
