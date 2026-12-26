@@ -15,7 +15,7 @@ pub type ReplySize = Count<Byte, u64>;
 /// own limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct McpSettings {
-    /// Whether the app listens for agents on its local socket, which only its own user can open.
+    /// Whether the app listens for agents and programs on its local sockets, which only its own user can open.
     pub socket: bool,
     /// Most commands in one page of `list`.
     pub list_page_max: NonZeroUsize,

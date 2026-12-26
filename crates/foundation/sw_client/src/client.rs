@@ -12,7 +12,8 @@ use wire_weaver_client::{ClientConfig, Commander, ConnectionState, Error, WwClie
 /// It does not connect again by itself: [connect](crate::connect) does, maybe to another window.
 ///
 /// A stream on this connection pauses while a call of it waits for the person: a program that follows a track and also changes
-/// things opens a second connection.
+/// things opens a second connection. A stream opened twice on one connection goes to the later opening, and the earlier one ends: ask for
+/// several tracks in one `live`, or connect twice.
 #[derive(Clone)]
 pub struct Client {
     caller: Caller,

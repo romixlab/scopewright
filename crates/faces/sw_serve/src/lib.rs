@@ -1,8 +1,9 @@
 //! The hosts of the app's ways in: how an agent or a program on this PC reaches a running Scopewright.
 //!
-//! - [McpHost]: the two sockets the app listens on, a pair per window: one of MCP, one of the command API for programs that
-//!   connect with `sw_client` (SCR-3). Only its own user can open them: they lie in a folder of mode 0700, have mode 0600, and the system's word on who connects is checked at each accept (on Windows, a named
-//!   pipe with that user as its one access entry).
+//! - [McpHost]: the two sockets the app listens on, a pair per window: one of MCP, one of the command API for programs
+//!   that connect with `sw_client` (SCR-3). Only its own user can open them: they lie in a folder of mode 0700, have mode
+//!   0600, and the system's word on who connects is checked at each accept (on Windows, a named pipe with that user as
+//!   its one access entry).
 //! - [stdio]: the bridge behind `scopewright mcp`, for an agent that starts its MCP server as a program. It only
 //!   copies bytes to the socket, after one line with the token of the tile the agent runs in, if it runs in one (AI-27); the
 //!   app's gate, policies and approvals rule it like any connection.

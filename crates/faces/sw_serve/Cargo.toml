@@ -1,6 +1,6 @@
 [package]
 name = "sw_serve"
-description = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window"
+description = "The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -39,6 +39,8 @@ ww_si = { workspace = true, features = ["std"] }
 ww_stream = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# the items of a live track
+futures-util = { workspace = true }
 # an agent's MCP client, over the real socket
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }

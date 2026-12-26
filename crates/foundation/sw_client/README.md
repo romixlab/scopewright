@@ -1,6 +1,6 @@
 # sw_client
 
-Connects a program outside the app to its command API: finds the running app, starts one without a window, shows the token of its tile.
+Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile.
 
 ```rust
 let app = connect(&Options::new("bench test").project("motor bench")).await?;

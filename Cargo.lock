@@ -9118,6 +9118,7 @@ dependencies = [
 name = "sw_serve"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-util",
  "if-addrs",
  "logweaver_marks",
  "rmcp",

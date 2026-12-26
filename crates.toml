@@ -95,7 +95,7 @@ sw_process = { layer = "foundation", wasm = true, desc = "Starts a program of ou
 sw_script_engine = { layer = "foundation", wasm = true, desc = "The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults", deps = [] }
 sw_settings = { layer = "foundation", wasm = true, desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
 sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses", deps = ["sw_paths", "sw_api_types", "sw_layouts_api"] }
-sw_client = { layer = "foundation", desc = "Connects a program outside the app to its command API: finds the running app, starts one without a window, shows the token of its tile", deps = ["sw_api"] }
+sw_client = { layer = "foundation", desc = "Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile", deps = ["sw_api"] }
 sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
 # --- domain: devices (DEV)
@@ -206,7 +206,7 @@ sw_net_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Network
 
 # --- faces
 sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_paths", "sw_script_rhai", "sw_settings", "sw_tree", "sw_session_host"] }
-sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_api", "sw_commands", "sw_agent", "sw_client", "sw_mcp", "sw_link"] }
+sw_serve = { layer = "faces", desc = "The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window", deps = ["sw_api", "sw_commands", "sw_agent", "sw_client", "sw_mcp", "sw_link"] }
 
 # --- product
 scopewright = { layer = "product", wasm = true, tiers = ["ui", "egui"], deps = ["sw_across", "sw_actors", "sw_actors_ui", "sw_adc", "sw_agent", "sw_agent_ui", "sw_api", "sw_audio_in_ui", "sw_can_ui", "sw_capture", "sw_commands", "sw_data", "sw_modules", "sw_data_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_demo_dongle", "sw_devices", "sw_devices_ui", "sw_export_programs", "sw_export_ui", "sw_gpio_ui", "sw_hub_testkit", "sw_i2c_ui", "sw_import_ui", "sw_imports", "sw_inspector_ui", "sw_items", "sw_launch", "sw_layouts", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_panel_testkit", "sw_panels", "sw_paths", "sw_portwright_ui", "sw_record_ui", "sw_regmap_ui", "sw_script_api", "sw_script_process", "sw_script_rhai", "sw_script_ui", "sw_serve", "sw_session_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_session_host", "sw_areas_ui", "sw_report", "sw_charts", "sw_chart_tracks", "sw_chart_ui"] }

@@ -1,12 +1,31 @@
 ---
 id: SCR-3
 title: Python and Rust clients
-status: planned
-later: true
+status: wip
 summary: A Python package and a Rust crate drive a running Scopewright over one connection that stays open.
-related: [AI-1, AI-6, SCR-1]
+related: [AI-1, AI-6, AI-12, AI-27, SCR-1]
+code:
+  - crates/faces/sw_serve/src/api_socket.rs
+  - crates/faces/sw_serve/src/api_server.rs
+  - crates/faces/sw_serve/src/api_devices.rs
+  - crates/domain/sw_commands/src/programs.rs
+  - crates/foundation/sw_client
+tests:
+  - crates/faces/sw_serve/tests/it/programs.rs
 ---
 
-A program opens one connection to `api.sock`, keeps it, and makes many calls and streams on it. The Rust client is
-`sw_client`. The Python package `scopewright` comes from PyPI and is made from the `ApiBundle`, with typed stubs,
+A program opens one connection to `api_N.sock` of a window, keeps it, and makes many calls and streams on it. The Rust client
+is `sw_client`: `connect` finds the window and answers with the command API as the app's panels call it.
+
+- The socket lies beside the one of MCP (AI-12) with the same guards: this user of this PC only, 32 programs at once. The
+  setting `mcp.socket` turns both off.
+- A program with the token of a tile (AI-27) is that tile's agent. Any other is an actor of its own that asks the person as an
+  agent does and never counts as one. The token guards against mistakes: a program may leave it out.
+- The window is the one named, the tile's, or the one that had the focus last. A named project must be open there.
+- A program whose wire version does not fit is refused with the versions of both sides.
+- A closed window ends every call and stream; the program connects again itself.
+- Devices answer calls, reads and writes. Their streams, sinks and observed values are refused; recorded ones are read as
+  live tracks.
+
+Not built yet: the Python client. The Python package `scopewright` comes from PyPI and is made from the `ApiBundle`, with typed stubs,
 quantities with units and live tracks. A program has the rights of who started it (SCR-1).

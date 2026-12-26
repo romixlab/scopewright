@@ -1,6 +1,6 @@
 [package]
 name = "sw_client"
-description = "Connects a program outside the app to its command API: finds the running app, starts one without a window, shows the token of its tile"
+description = "Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true

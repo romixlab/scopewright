@@ -202,7 +202,7 @@ impl Door for ApiDoor {
         tokio::select! {
             biased;
             () = ended => {}
-            () = self.run(stream, peer.clone(), caller.clone()) => {}
+            () = self.run(stream, peer, caller.clone()) => {}
         }
         caller.leave();
         marks::program_ended(&peer);

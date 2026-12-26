@@ -62,7 +62,8 @@ flowchart LR
 - `sw_commands` implements the API. It checks each call against the caller's policy (`sw_actors`): by actor, device
   and effect, a command runs, waits for a person's approval, or is refused. Full auto is a policy too.
 - `sw_mcp` turns the API into MCP tools through wire_weaver's JSON codec and schema. JSON exists only at that edge.
-- `sw_serve` holds a session without a window, for benches and CI. The app links it to serve MCP while it runs.
+- `sw_serve` holds a session without a window, for benches and CI. The app links it to serve MCP and the
+  command API on two sockets while it runs; `sw_client` connects a program to the second.
 - Actions on hardware land on the Who track with their actor, next to what they caused.
 
 ## Where decoders run
@@ -113,7 +114,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
-| [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app, starts one without a window, shows the token of its tile |
+| [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile |
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
@@ -212,7 +213,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |
 | [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge |
-| [`sw_serve`](crates/faces/sw_serve) | faces | The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window |
+| [`sw_serve`](crates/faces/sw_serve) | faces | The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_labspec_reader`](crates/product/sw_labspec_reader) | product | The reader of LabSpec files as a module program: the same reader the app has, in a process of its own |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
