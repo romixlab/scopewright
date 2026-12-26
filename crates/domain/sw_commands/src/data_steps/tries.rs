@@ -1,14 +1,14 @@
 //! A step run for a try: at once where it is short, else as a job of the session, whose answer waits for its caller.
 
 use super::given::Given;
-use super::options::unusable;
+use super::options::{has, unusable};
 use super::text::said;
-use super::{Reply, TRYING, made};
+use super::{Reply, TRYING, entries, made};
 use crate::process::Process;
 use crate::state::Session;
 use core::cell::Cell;
 use core::ops::ControlFlow;
-use eventfull_module_api::GroupValueOwned;
+use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_step_api::StepInfoOwned;
 use eventfull_table_api::JobErrorOwned;
 use std::collections::VecDeque;
@@ -86,6 +86,8 @@ impl Work {
             tell(permille(progress), WORKING);
             ControlFlow::Continue(())
         };
+        // the module was asked for by these, so it has them
+        let groups = entries::groups(&self.module, &self.info.settings).unwrap_or_default();
         let made = sw_data::steps::run(&*module, &self.info, &self.given.goes_in(), self.settings, &pace);
         let made = made.map_err(|error| {
             if is_too_much.get() {
@@ -96,10 +98,10 @@ impl Work {
                 // the call of a program that is stopped fails as one of a program that ended does
                 StepsErrorOwned::Stopped
             } else {
-                refused(&error)
+                refused(&error, &groups)
             }
         })?;
-        made::answer(self.step, &self.given, &made, self.rows).map_err(|error| refused(&StepError::Table(error)))
+        made::answer(self.step, &self.given, &made, self.rows).map_err(|error| refused(&StepError::Table(error), &groups))
     }
 }
 
@@ -109,11 +111,14 @@ fn permille(progress: Progress) -> Permille<u16> {
     Permille::new(u16::try_from(done).unwrap_or(1_000))
 }
 
-/// Why the step made nothing.
-fn refused(error: &StepError) -> StepsErrorOwned {
+/// Why the step of the settings `groups` made nothing. A setting that the step does not have is no name a caller can use: what
+/// the module calls so stays among its words.
+fn refused(error: &StepError, groups: &[&SettingsGroupOwned]) -> StepsErrorOwned {
     match error {
         StepError::Run(RunError::Stopped) => StepsErrorOwned::Stopped,
-        StepError::Run(RunError::Module(JobErrorOwned::Setting { group, field, reason })) => unusable(group, field, reason),
+        StepError::Run(RunError::Module(JobErrorOwned::Setting { group, field, reason })) if has(groups, group, field) => {
+            unusable(group, field, reason)
+        }
         _ => StepsErrorOwned::Step { says_reason: said(&error.to_string()) },
     }
 }

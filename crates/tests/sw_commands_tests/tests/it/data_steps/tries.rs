@@ -14,6 +14,7 @@ use sw_session_api::{JobId, JobStateOwned, Jobs as _, Session as _};
 use sw_session_host::HeldTasks;
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
+use ww_api::prelude::MaxLen;
 use ww_si::Permille;
 
 /// The name of the work that runs a step.
@@ -82,6 +83,21 @@ async fn settings_count_and_a_wrong_one_is_named() {
     args["new"]["settings"] = json!("stiffness = 5");
     let refused = agent(&bench, "try_step", args).await;
     assert!(refused["Err"]["Settings"]["why"].is_string(), "{refused}");
+}
+
+/// The names of a setting may be the caller's or a module's: they stand in quotes, as its reason does.
+#[test]
+fn a_setting_is_named_in_quotes() {
+    let refused = |field: &str| StepsErrorOwned::Setting {
+        group: MaxLen::new("org.example.group".to_owned()).expect("a short text"),
+        field: MaxLen::new(field.to_owned()).expect("a short text"),
+        says_reason: MaxLen::new("it is below 0".to_owned()).expect("a short text"),
+    };
+    assert_eq!(
+        refused("level").to_string(),
+        r#"the setting "level" of "org.example.group" cannot be used: "it is below 0""#
+    );
+    assert_eq!(refused("").to_string(), r#"the settings "org.example.group" cannot be used: "it is below 0""#);
 }
 
 #[tokio::test(start_paused = true)]

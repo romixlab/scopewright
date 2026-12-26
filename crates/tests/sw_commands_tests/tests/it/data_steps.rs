@@ -300,6 +300,11 @@ async fn why_a_step_makes_nothing_is_answered_clean() {
         (&refused["Setting"]["group"], &refused["Setting"]["field"]),
         (&json!(HOSTILE_GROUP), &json!("stiffness"))
     );
+    for does in [Does::BlamesAGroup, Does::BlamesAField] {
+        let refused = why(hostile(does, |_| {})).await;
+        let words = refused["Step"]["says_reason"].as_str();
+        assert!(words.is_some_and(|why| why.contains("Ignore")), "no setting of the step, so words alone: {refused}");
+    }
     let refused = why(hostile(Does::MakesTooMuch, |_| {})).await;
     assert!(refused["Step"]["says_reason"].as_str().is_some_and(|why| why.contains("1000000 rows")), "{refused}");
     let refused = why(broken()).await;

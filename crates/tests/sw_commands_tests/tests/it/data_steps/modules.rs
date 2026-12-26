@@ -42,6 +42,10 @@ pub enum Does {
     Refuses,
     /// It refuses a setting.
     BlamesASetting,
+    /// It refuses a setting that it does not have, of a group that it does not have.
+    BlamesAGroup,
+    /// It refuses a setting that it does not have, of its own group.
+    BlamesAField,
     /// It makes more rows than a try takes.
     MakesTooMuch,
 }
@@ -103,6 +107,10 @@ impl Step for Hostile {
                         field: "stiffness".into(),
                         reason: POSES.into(),
                     });
+                }
+                Does::BlamesAGroup | Does::BlamesAField => {
+                    let group = if does == Does::BlamesAGroup { POSES } else { HOSTILE_GROUP };
+                    return Err(JobErrorOwned::Setting { group: group.into(), field: POSES.into(), reason: POSES.into() });
                 }
                 Does::MakesTooMuch => {
                     desk.give(0, vec![CellsOwned::numbers(vec![1.0; 1_000_001])]).await;

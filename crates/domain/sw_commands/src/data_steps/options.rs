@@ -30,6 +30,15 @@ pub(super) fn rows(groups: &[&SettingsGroupOwned]) -> Result<Vec<StepSettingOwne
     Ok(rows)
 }
 
+/// Whether the step of the settings `groups` has the field `field` of `group`; an empty one is the whole group. A module may
+/// name anything.
+pub(super) fn has(groups: &[&SettingsGroupOwned], group: &str, field: &str) -> bool {
+    let Some(described) = groups.iter().find(|described| described.id == group) else {
+        return false;
+    };
+    field.is_empty() || rows(&[*described]).is_ok_and(|rows| rows.iter().any(|row| row.field.as_str() == field))
+}
+
 /// The fields of one settings group as they are gathered.
 struct Fields<'a> {
     id: &'a str,

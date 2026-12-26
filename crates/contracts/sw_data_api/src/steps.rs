@@ -385,10 +385,10 @@ impl core::fmt::Display for StepsErrorOwned {
             Self::NoSuchStep => f.write_str("no such step or reader is in use: `data.steps.list` and `data.steps.readers` name them"),
             Self::Settings { why } => write!(f, "the settings cannot be read: {}", **why),
             Self::Setting { group, field, says_reason } if field.is_empty() => {
-                write!(f, "the settings {} cannot be used: \"{}\"", **group, **says_reason)
+                write!(f, "the settings \"{}\" cannot be used: \"{}\"", **group, **says_reason)
             }
             Self::Setting { group, field, says_reason } => {
-                write!(f, "the setting {} of {} cannot be used: \"{}\"", **field, **group, **says_reason)
+                write!(f, "the setting \"{}\" of \"{}\" cannot be used: \"{}\"", **field, **group, **says_reason)
             }
             Self::KeptTable => {
                 f.write_str("a table of the project cannot be tried by this version: give its columns and rows with the call, as `Given`")
