@@ -178,6 +178,9 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
             });
         }
         always(ui, approval, &who, asks);
+    });
+    // on a line of its own: a button in the danger colour does not move to the next line by itself
+    ui.horizontal(|ui| {
         let field = TextEdit::singleline(reason).hint_text("Why refused (optional)").char_limit(REASON_MAX);
         let field = ui.add(field.desired_width(REASON_WIDTH_POINTS));
         Tip::new("Why refused").text("The reason the agent gets with the refusal").show(field);

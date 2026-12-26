@@ -156,3 +156,18 @@ fn until(h: &mut Harness<'_, AgentsPanel>, is_so: impl Fn(&Harness<'_, AgentsPan
         h.run_steps(1);
     }
 }
+
+#[test]
+fn no_answer_is_cut_off_at_the_edge() {
+    let bench = Bench::new();
+    let _call = bench.agent_cycles();
+    let mut h = bench.harness();
+    for width in [760.0, 700.0, 600.0, 460.0] {
+        h.set_size(egui::vec2(width, 900.0));
+        h.run_steps(3);
+        for label in ["Approve once", "Always on this PC: pw0 actuate", "Refuse", "Silence"] {
+            let right = h.get_by_label(label).rect().right();
+            assert!(right <= width, "{label} ends at {right} of {width}");
+        }
+    }
+}
