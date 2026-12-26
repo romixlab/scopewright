@@ -8,6 +8,7 @@
 
 mod approvals;
 mod data;
+mod far;
 mod grants;
 mod kept;
 mod paths;
@@ -24,9 +25,11 @@ mod watch;
 
 pub use approvals::{Settled, Waiter};
 pub use data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question, removes, takes_in};
+pub use far::FarText;
+pub use kept::is_guarded;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden};
 #[cfg(not(target_arch = "wasm32"))]
-pub use paths::{lies_in, resolved};
+pub use paths::{Place, leads_to, lies_in, resolved};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use project::{Named, Nth, ProjectKey};
@@ -269,7 +272,13 @@ impl Actors {
         self.lock().registry.connections().take(CONNECTIONS_MAX).collect()
     }
 
-    /// How far the file paths of an agent or a tool reach, wherever its program runs.
+    /// Whether the caller on `connection` is an agent on another PC or its script.
+    pub fn is_far(&self, connection: Connection) -> bool {
+        is_far(&self.lock(), connection)
+    }
+
+    /// How far the file paths of an agent or a tool reach, wherever its program runs. One on another PC asks first all the
+    /// same ([Self::asks_to_read]).
     pub fn reach(&self) -> Reach {
         self.lock().reach
     }

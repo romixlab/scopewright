@@ -74,6 +74,7 @@ impl Asking {
             effects: Effects::ACTUATE,
             rights: Rights::Policy,
             instructions: &[],
+            reads: None,
             says: "",
         };
         match actors.rule(&call, now) {

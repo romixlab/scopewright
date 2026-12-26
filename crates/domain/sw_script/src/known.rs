@@ -22,6 +22,18 @@ impl TextHash {
         Self(hash(text))
     }
 
+    /// Its 64 hex digits.
+    #[must_use]
+    pub fn to_hex(self) -> String {
+        hex(&self.0)
+    }
+
+    /// The hash of these 64 hex digits; `None` for anything else.
+    #[must_use]
+    pub fn from_hex(digits: &str) -> Option<Self> {
+        read(digits).map(Self)
+    }
+
     /// Its first 64 bits, which tell one text from another.
     #[must_use]
     pub fn first(self) -> u64 {
@@ -65,10 +77,7 @@ impl Known {
     pub fn to_text(&self) -> String {
         let mut text = String::new();
         for hash in &self.0 {
-            for byte in hash {
-                // writing to a String cannot fail
-                let _ = write!(text, "{byte:02x}");
-            }
+            text.push_str(&hex(hash));
             text.push('\n');
         }
         text
@@ -82,6 +91,15 @@ impl Known {
         }
         self.0.push_back(hash);
     }
+}
+
+fn hex(hash: &Hash) -> String {
+    let mut text = String::with_capacity(64);
+    for byte in hash {
+        // writing to a String cannot fail
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
 }
 
 fn hash(text: &str) -> Hash {

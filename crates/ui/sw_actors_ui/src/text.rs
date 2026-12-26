@@ -112,6 +112,16 @@ pub(crate) fn wait(now: SessionTime, until: SessionTime) -> Millis<u32> {
     wait.unwrap_or(Millis::new(u32::MAX))
 }
 
+/// What a stop leaves: `kept` yeses for always, which count for the next agent.
+pub(crate) fn still_kept(kept: usize) -> String {
+    let answers = if kept == 1 {
+        "1 answer still counts".to_owned()
+    } else {
+        format!("{kept} answers still count")
+    };
+    format!("Always on this PC: {answers} for the next agent. Settings, Agents lists what is kept and takes it back.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -13,6 +13,8 @@ struct Bench {
     given: u32,
     version: u64,
     project: u64,
+    /// As whom on another PC the next write is made.
+    writes: FarText,
 }
 
 fn name(name: &str) -> Name {
@@ -44,6 +46,7 @@ impl Bench {
             is_old: false,
             changed_by: Some(by),
             agent,
+            far: self.writes.clone(),
         });
         self.follow();
         id
@@ -64,6 +67,7 @@ impl Bench {
             is_old: true,
             changed_by: Some(ROMAN),
             agent: None,
+            far: FarText::Absent,
         });
         self.follow();
         ScriptId(number)
@@ -268,4 +272,58 @@ fn a_script_brought_in_starts_unseen_and_is_told() {
     assert!(bench.store.old().is_empty());
     assert_eq!(bench.store.saw(id, &paths(&["x"])), Ok(false), "what was seen of the old one says nothing");
     assert_eq!(bench.store.take_changed(), BTreeSet::from([id]), "its results may start now");
+}
+
+#[test]
+fn who_wrote_on_another_pc_stays_with_a_script() {
+    let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
+    let mut bench = Bench::default();
+    let mut known = FarTexts::default();
+    let script = bench.create("sweep", "one\n", ScriptPurpose::Program);
+    assert!(bench.store.note_far(&known).is_empty());
+    let edits = |bench: &mut Bench, to: &str, by: ActorId, far: FarText| {
+        bench.writes = far;
+        bench.edit(script, to, by);
+        bench.writes = FarText::Absent;
+    };
+    edits(&mut bench, "one\ntwo\n", AGENT, far.clone());
+    let new = bench.store.note_far(&known);
+    assert_eq!(new, [(TextHash::of("one\ntwo\n"), far.clone())]);
+    new.into_iter().for_each(|(hash, far)| known.add(hash, far));
+    bench.store.runs(script);
+    edits(&mut bench, "three\n", ROMAN, FarText::Absent);
+    assert_eq!(bench.store.note_far(&known).len(), 1, "a text made from it is noted too");
+    assert_eq!(bench.store.far(script), Ok(far.clone()), "a run and an edit of the person take nothing off");
+    let put = bench.store.renamed(script, name("runs/sweep")).expect("free");
+    bench.write(put, ROMAN);
+    assert_eq!(bench.store.far(script), Ok(far.clone()), "nor does a move to another path");
+    edits(&mut bench, "\n", ROMAN, FarText::Absent);
+    bench.store.note_far(&known);
+    assert_eq!(bench.store.far(script), Ok(FarText::Absent), "an empty text is nobody's");
+
+    let copy = bench.create("copy", "one\ntwo\n", ScriptPurpose::Program);
+    bench.store.note_far(&known);
+    assert_eq!(bench.store.far(copy), Ok(far), "the text is known wherever it is");
+}
+
+/// A script of an older version is known by its text, and stays so where the person brings it in.
+#[test]
+fn who_wrote_on_another_pc_stays_with_a_script_brought_in() {
+    let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
+    let mut bench = Bench::default();
+    let mut known = FarTexts::default();
+    known.add(TextHash::of("theirs"), far.clone());
+    let script = bench.keep_as_before(4, "sweep", ScriptPurpose::Program, "theirs");
+    bench.store.note_far(&known);
+    assert_eq!(bench.store.far(script), Ok(far.clone()));
+    bench.held.iter_mut().for_each(|stored| stored.is_old = false);
+    bench.follow();
+    assert_eq!(bench.store.far(script), Ok(far), "before the texts are looked at again too");
+
+    // another project, with another script of this number
+    bench.project += 1;
+    bench.held.iter_mut().for_each(|stored| (stored.is_old, stored.value.text) = (true, text("mine")));
+    bench.follow();
+    assert!(bench.store.note_far(&known).is_empty());
+    assert_eq!(bench.store.far(script), Ok(FarText::Absent));
 }

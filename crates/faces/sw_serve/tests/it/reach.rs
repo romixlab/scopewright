@@ -135,15 +135,21 @@ pub(crate) async fn says_yes(bench: &Bench) {
 
 /// A bench whose projects are files, as in the installed app.
 pub(crate) fn on_files() -> Bench {
+    on_folder(tempfile::tempdir().expect("a scratch folder"))
+}
+
+/// The same with the folders `folder` holds, as after a restart.
+pub(crate) fn on_folder(folder: tempfile::TempDir) -> Bench {
     let clock = Arc::new(sw_session_host::SystemClock::new());
     let now = sw_session_host::Clock::now(&*clock);
     let actors = sw_actors::Actors::new("person", sw_actors::Settings::default(), now).expect("the person joins");
-    let folder = tempfile::tempdir().expect("a scratch folder");
     let folders = sw_paths::Folders::under(folder.path().join("app"));
     let limits = sw_commands::Limits::default();
     let commands = sw_commands::Commands::on_files(Arc::new(actors), clock, Arc::new(sw_session_host::Threads), folders, [7; 16], limits);
     let device = Arc::new(sw_fake_device::FakePortwright::new());
-    Bench { commands: commands.expect("an untitled project"), device, folder }
+    let commands = commands.expect("an untitled project");
+    commands.answer_disk_left(ww_si::Count::new(u64::MAX));
+    Bench { commands, device, folder }
 }
 
 /// Saves the project in the person's window to `file`.
@@ -194,12 +200,13 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file_elsewhere_unless_the_se
 
     bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: false });
     let run = named_script(&client, ("again", &text)).await;
+    says_yes(&bench).await;
     let (status, output) = ended(&client, &run).await;
     assert!(output.contains("private words"), "{output}\n{status}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it() {
+async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_and_the_person_let_it() {
     let bench = on_files();
     bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: false, write_anywhere: false });
     let (client, _host, _shown, _door) = far(&bench).await;
@@ -232,13 +239,13 @@ async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it
 
     bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: false });
     for (tool, path, args) in calls(&there) {
-        let (_, text) = ask(&client, tool, path, args).await;
+        let ((_, text), ()) = tokio::join!(ask(&client, tool, path, args), says_yes(&bench));
         assert!(!text.contains("PathRefused"), "{path}: {text}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_projects_unasked_and_asks_to_compare_them() {
+async fn an_agent_of_another_pc_opens_and_compares_projects_unasked() {
     let bench = on_files();
     let (client, _host, _shown, _door) = far(&bench).await;
     let folder = bench.folder.path().join("app").join("projects");
@@ -252,10 +259,10 @@ async fn an_agent_of_another_pc_opens_projects_unasked_and_asks_to_compare_them(
     for call in [
         ("session.open", json!({ "path": "bench.wwt" })),
         ("session.tapes.open_file", as_a_file),
+        ("session.compare", compares),
     ] {
         crate::asks::runs(&bench, &client, call).await;
     }
-    crate::acts::is_asked(&bench, &client, ("session.compare", compares)).await;
     let tab = ask(&client, "execute", "session.tab", json!({ "session": other.0 })).await;
     assert!(tab.0, "a tab on another project: {}", tab.1);
 }

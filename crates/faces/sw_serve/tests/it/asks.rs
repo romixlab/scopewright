@@ -28,8 +28,8 @@ async fn waiting(bench: &Bench) -> ApprovalOwned {
     bench.commands.actors().approvals(filter, bench.commands.now()).remove(0)
 }
 
-/// Grants the agent of `client` the `effects` on the app for the session: the question about a layout makes no such grant, so the person
-/// makes it.
+/// Grants the agent of `client` the `effects` on the app for the session: a question that is put each time makes no such
+/// grant, so the person makes it.
 async fn granted(bench: &Bench, client: &Client, effects: Effects) {
     let answers = async {
         let (actors, asked) = (bench.commands.actors(), waiting(bench).await);
@@ -42,7 +42,7 @@ async fn granted(bench: &Bench, client: &Client, effects: Effects) {
         actors.grant(Connection::LOCAL, (spec, bench.in_front()), now).expect("granted");
         actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Once, now).expect("answered");
     };
-    tokio::join!(ask(client, "execute", "layouts.load", json!({ "name": "bench" })), answers);
+    tokio::join!(ask(client, "execute", "session.discard_untitled", json!({ "path": "none.wwt" })), answers);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -249,7 +249,7 @@ async fn an_agent_on_the_connection_of_an_ended_one_has_not_made_its_project() {
 async fn a_refused_agent_does_not_ask_again_at_once() {
     let bench = Bench::new();
     let (client, _host, _shown, _door) = far(&bench).await;
-    let args: Value = json!({ "name": "bench" });
+    let args: Value = json!({ "path": "none.wwt" });
     let no = async {
         let asked = waiting(&bench).await;
         let no = AnswerOwned::Refuse { why: MaxLen::new("no".to_owned()).expect("short") };
@@ -260,15 +260,15 @@ async fn a_refused_agent_does_not_ask_again_at_once() {
             .expect("answered");
         asked.actor
     };
-    let (_, agent) = tokio::join!(ask(&client, "execute", "layouts.load", args.clone()), no);
-    let other = json!({ "name": "another" });
-    let (_, answer) = ask(&client, "execute", "layouts.load", other).await;
+    let (_, agent) = tokio::join!(ask(&client, "execute", "session.discard_untitled", args.clone()), no);
+    let other = json!({ "path": "another.wwt" });
+    let (_, answer) = ask(&client, "execute", "session.discard_untitled", other).await;
     assert!(answer.contains("may ask again in"), "refused without a question: {answer}");
 
     bench.commands.actors().silence(Connection::LOCAL, agent).expect("silenced");
-    let (_, answer) = ask(&client, "execute", "layouts.load", json!({ "name": "a third" })).await;
+    let (_, answer) = ask(&client, "execute", "session.discard_untitled", json!({ "path": "third.wwt" })).await;
     assert!(answer.contains("lets this actor ask nothing"), "{answer}");
     assert_eq!(bench.waiting(), 0);
     bench.commands.actors().resume(Connection::LOCAL, agent).expect("resumed");
-    is_asked(&bench, &client, ("layouts.load", args)).await;
+    is_asked(&bench, &client, ("session.discard_untitled", args)).await;
 }

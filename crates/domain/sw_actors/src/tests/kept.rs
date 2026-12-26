@@ -1,7 +1,7 @@
 //! Grants kept on this PC: for which agent, call and device a yes for always counts, and what the file of them does.
 
 use super::{BENCH, at, cycle, device};
-use crate::{Actors, Call, Connection, Device, Joining, Named, Nth, ProjectKey, Rights, Ruling, Settings, Settled, Tile};
+use crate::{Actors, Call, Connection, Device, FarText, Joining, Named, Nth, ProjectKey, Rights, Ruling, Settings, Settled, Tile, Trust};
 use std::path::{Path, PathBuf};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
@@ -196,6 +196,9 @@ fn what_cannot_be_kept_says_why() {
         (Call { device: device("pw0", Some("can:1:5")), ..app_call }, NotKept::Device),
         (Call { device: device("pw0", None), ..app_call }, NotKept::Device),
         (sends(typed), NotKept::NoAgent),
+        (Call { path: "picture.window", ..app_call }, NotKept::Guarded),
+        (Call { path: "picture.private_tile", ..app_call }, NotKept::Guarded),
+        (Call { path: "updates.switch", effects: Effects::PERSIST, ..app_call }, NotKept::Guarded),
     ];
     for (call, why) in cases {
         assert_eq!(why_not(&actors, &call), why, "{call:?}");
@@ -364,6 +367,32 @@ fn a_file_others_may_write_grants_nothing() {
     held(&actors, &sends(agent), 2);
 }
 
+/// A list lies in a folder that was open to others: the next yes begins a new list and takes nothing over from it.
+#[cfg(unix)]
+#[test]
+fn a_list_from_an_open_folder_never_counts_after_the_next_yes() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let source = tempfile::tempdir().expect("a scratch folder");
+    let theirs = app(source.path());
+    let one = joins(&theirs, (20, "Claude"), claude(1));
+    always(&theirs, &sends(one));
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    std::fs::copy(list(source.path()), list(folder.path())).expect("put there");
+    std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o777)).expect("set");
+    let actors = app(folder.path());
+    let two = joins(&actors, (20, "Claude"), claude(1));
+    let refused = actors.revoke(Connection::LOCAL, GrantId(1));
+    assert!(refused.is_err(), "nothing of it counts, so nothing is taken back: {refused:?}");
+    held(&actors, &sends(two), 1);
+    always(&actors, &on_board(two));
+    assert!(folder.path().join("grants.json.broken").exists(), "it is put aside");
+    let mode = std::fs::metadata(folder.path()).expect("there").permissions().mode();
+    assert_eq!(mode & 0o777, 0o700, "the folder is this person's again");
+    assert_eq!(kept(&actors).grants.len(), 1);
+    held(&actors, &sends(two), 2);
+    granted(&actors, &on_board(two), 3);
+}
+
 #[test]
 fn a_busy_or_full_list_keeps_nothing_and_the_call_still_waits() {
     let folder = tempfile::tempdir().expect("a scratch folder");
@@ -392,4 +421,131 @@ fn without_a_folder_no_yes_is_kept() {
     let agent = joins(&actors, (20, "Claude"), claude(1));
     assert_eq!(why_not(&actors, &sends(agent)), NotKept::NoFiles);
     assert!(kept(&actors).trouble.is_some(), "the page says so");
+}
+
+/// The agent on `connection` looks into `file`, which lies outside the app's folders.
+fn looks(connection: Connection, file: &Path) -> Call<'_> {
+    Call {
+        path: "data.preview_import",
+        effects: Effects::READ,
+        reads: Some(file),
+        ..sends(connection)
+    }
+}
+
+/// The question `approval` as it is shown.
+fn question(actors: &Actors, approval: ApprovalId) -> sw_api_types::ApprovalOwned {
+    let all = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(1));
+    all.into_iter().find(|a| a.id == approval).expect("it waits")
+}
+
+#[test]
+fn a_yes_to_reading_files_is_a_kind_of_its_own() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let far = |id| Tile::far(id, "ann@build").running("Claude");
+    let agent = joins(&actors, (20, "Claude"), far(1));
+    let (one, other) = (Path::new("/lab/a.csv"), Path::new("/lab/b.csv"));
+
+    // kept yeses to send and to save do not cover it, nor does it cover them
+    always(&actors, &sends(agent));
+    let asked = question(&actors, held(&actors, &looks(agent, one), 1));
+    assert_eq!(asked.reads.as_ref().map(|file| file.as_str()), Some("/lab/a.csv"));
+    assert!(asked.grants.is_none(), "no grant for the session: {asked:?}");
+    actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Once, at(1)).expect("answered");
+    assert!(actors.asks_to_read(agent), "once is once");
+    always(&actors, &looks(agent, one));
+    let grant = granted(&actors, &looks(agent, other), 2);
+    assert!(!actors.asks_to_read(agent));
+    let saves = Call {
+        effects: Effects::PERSIST,
+        path: "layouts.import",
+        ..looks(agent, one)
+    };
+    let left = question(&actors, held(&actors, &saves, 2));
+    assert!(left.reads.is_none(), "only its effects still ask: {left:?}");
+    assert_eq!(left.grants, Some(Effects::PERSIST));
+
+    let shown = kept(&actors);
+    let files = shown.grants.iter().find(|grant| grant.files).expect("one for files");
+    assert_eq!((files.id, files.effects, files.device.is_none()), (grant, Effects::NONE, true));
+    assert_eq!(shown.grants.len(), 2);
+
+    // after a restart, for the program on that PC alone
+    let again = app(folder.path());
+    let same = joins(&again, (30, "Claude"), far(5));
+    granted(&again, &looks(same, one), 3);
+    let elsewhere = joins(&again, (31, "Claude 2"), Tile::far(6, "ann@lab").running("Claude"));
+    held(&again, &looks(elsewhere, one), 3);
+    let files = kept(&again).grants.iter().find(|grant| grant.files).expect("still there").id;
+    again.revoke(Connection::LOCAL, files).expect("taken back");
+    held(&again, &looks(same, one), 4);
+}
+
+#[test]
+fn a_kept_yes_to_files_covers_the_scripts_that_agent_wrote_whoever_runs_them() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let agent = joins(&actors, (20, "Claude"), Tile::far(1, "ann@build").running("Claude"));
+    let theirs = actors.far_text_by(actors.me(agent).expect("it is here").id);
+    let file = Path::new("/lab/a.csv");
+    let runs = |id: u32, far: FarText| {
+        let script = Connection(id);
+        let name = format!("sweep {id}");
+        actors.join_script(script, Connection::LOCAL, (&name, Trust::Every), at(1)).expect("it joins");
+        actors.holds_far_text(script, far);
+        script
+    };
+    let (one, both) = (runs(40, theirs.clone()), runs(41, theirs.with(FarText::Unknown)));
+    let asked = question(&actors, held(&actors, &looks(one, file), 1));
+    assert_eq!(asked.runs_on.as_ref().map(|pc| pc.as_str()), Some("ann@build"));
+    let of_both = question(&actors, held(&actors, &looks(both, file), 1));
+    assert!(matches!(of_both.keeps, KeepsOwned::Not { .. }), "{of_both:?}");
+    assert!(actors.is_far(one) && actors.asks_to_read(one));
+
+    always(&actors, &looks(agent, file));
+    granted(&actors, &looks(one, file), 2);
+    assert!(!actors.asks_to_read(one));
+    held(&actors, &looks(both, file), 2);
+    assert!(!actors.is_far(runs(42, FarText::Absent)), "a script of the person alone");
+
+    // what such a script writes is that agent's too, also once it ended
+    let script = actors.me(one).expect("it runs").id;
+    actors.leave(one);
+    assert!(actors.far_text_by(script).is_far());
+}
+
+#[test]
+fn one_question_asks_for_the_file_and_the_effects_and_keeps_the_file_alone() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let agent = joins(&actors, (20, "Claude"), Tile::far(1, "ann@build").running("Claude"));
+    let file = Path::new("/lab/a.json");
+    let saves = Call {
+        effects: Effects::PERSIST,
+        path: "layouts.import",
+        ..looks(agent, file)
+    };
+    always(&actors, &saves);
+    let [grant] = &**kept(&actors).grants else { panic!("one") };
+    assert!(grant.files && grant.effects.is_empty(), "{grant:?}");
+    let left = question(&actors, held(&actors, &saves, 2));
+    assert!(left.reads.is_none(), "{left:?}");
+    actors.answer(Connection::LOCAL, left.id, AnswerOwned::Always, at(2)).expect("kept");
+    granted(&actors, &saves, 3);
+}
+
+#[test]
+fn a_stopped_agent_reads_no_file_elsewhere_and_a_path_too_long_is_only_refused() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let agent = joins(&actors, (20, "Claude"), Tile::far(1, "ann@build").running("Claude"));
+    let long = PathBuf::from(format!("/{}", "a/".repeat(600)));
+    let asked = question(&actors, held(&actors, &looks(agent, &long), 1));
+    assert!(asked.args_hidden.get() > 0, "{asked:?}");
+    let yes = actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Always, at(1));
+    assert!(yes.is_err(), "{yes:?}");
+    let id = actors.me(agent).expect("it is here").id;
+    actors.stop(Connection::LOCAL, Some(id)).expect("stopped");
+    assert!(matches!(actors.rule(&looks(agent, Path::new("/lab/a.csv")), at(2)), Ruling::Refuse { .. }));
 }

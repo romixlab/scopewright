@@ -34,7 +34,7 @@ fn described((host, cx): (&impl ChartHost, &CallContext), store: &Store, json: &
 /// The whole path of `file`, which the caller of `cx` may read; else why not.
 #[cfg(not(target_arch = "wasm32"))]
 fn readable((host, cx): (&impl ChartHost, &CallContext), file: &str) -> Result<String, String> {
-    let named = crate::NamedFile { path: file, extension: "s2p", arg: 0 };
+    let named = crate::NamedFile { path: file, extension: crate::NETWORK_EXTENSION, arg: 0 };
     let path = host.file(cx, sw_actors::Access::Read, named);
     let path = path.map_err(|refused| format!("the caller may not read this file: {refused}"))?;
     let path = path.to_str().filter(|path| path.len() <= sw_chart_tracks::PATH_BYTES_MAX);
@@ -82,11 +82,16 @@ pub(crate) async fn opened<S: Described>(
 pub(crate) fn set(host: &impl ChartHost, cx: &CallContext, (number, chart): (u32, JsonTextOwned)) -> Reply<()> {
     let store = host.store(cx)?;
     let number = ChartNumber(number);
-    let foreign = |tile: &ChartTile| tile.number() == number && !is_of((host, cx), &store, tile);
+    // first: a caller who is asked for the file of the chart may read it once, and a tile of that file is then theirs to change
+    let spec = described((host, cx), &store, &chart.json).map_err(CallError::Api);
+    let file = |spec: &Spec| spec.kind.is_of_file().then(|| spec.settings.network.file.clone());
+    let given = spec.as_ref().ok().and_then(|(_, spec)| file(spec));
+    let is_given = |tile: &ChartTile| given.is_some() && tile.shown().chart.as_ref().and_then(file) == given;
+    let foreign = |tile: &ChartTile| tile.number() == number && !is_given(tile) && !is_of((host, cx), &store, tile);
     if host.board().tiles().iter().any(|tile| foreign(tile)) {
         return Err(CallError::Api(ChartErrorOwned::NotOpen));
     }
-    let (_, spec) = described((host, cx), &store, &chart.json).map_err(CallError::Api)?;
+    let (_, spec) = spec?;
     host.board().set(number, spec).map_err(|_not_open| CallError::Api(ChartErrorOwned::NotOpen))
 }
 

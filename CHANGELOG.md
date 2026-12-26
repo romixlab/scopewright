@@ -17,6 +17,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
 - "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
 - A Python package reads projects without the app: samples as numpy arrays, events and tables as Arrow, files (SCR-11).
+- An agent on another PC asks before it reads a file outside the app's folders; the question names the file (AI-32).
+- A script that an agent on another PC wrote any of asks before it reads a file elsewhere, whoever runs it (AI-32).
+- The list before a script's first run names the commands that read a file of this PC (SCR-1).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
@@ -120,6 +123,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
+- An agent measures an input, compares projects, opens the projects folder and checks for updates without asking (AI-3).
+- An agent asks again before it saves once the disk has less left than `data.keep_free` keeps (AI-3).
+- No kept yes covers a picture of the window or of a private tile, or the switch to another release (AI-42).
+- Stopping an agent says how many yeses kept on this PC still count for the next one (AI-42).
+- A list of kept yeses that belongs to another user, or lay in an open folder, never counts (AI-42).
+- A list of allowed module programs that other users could change is put aside, and Settings says so (DATA-14).
+- An agent started on another PC by a command the person typed gets no yes for always (AI-42).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
@@ -193,7 +203,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `updates.download` starts the newest release's download before its planned time (PLAT-48).
 - Agents work in every open project: a call names its `project`, and the answer says which it was (AI-27).
 - The card of an agent's light lists the projects the agent worked in (AI-30).
-- A question about what all projects share, such as a device's name, is asked once per agent program (AI-3).
+- An agent is asked about what all projects share only while another project records, once per program (AI-3).
 - `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
 - `just web-publish` takes only a release signed with a release key (PLAT-6).
 - The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
@@ -314,7 +324,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A switch to a kept release during an update's download takes effect at once, and no update undoes it (PLAT-48).
 - A save, recording, decoder, script start or wait ends with its project, never going on in the next (AI-27).
 - An agent on another PC reads file names without their folders on this PC (AI-32).
-- Agents rename or pin a device, or set how all projects record an input, only after the person's yes (AI-3).
+- While another project records, agents rename or pin a device or set up an input only after a yes (AI-3).
 - A click on an agent's link opens the project the link was made in, whichever is in front (AI-28).
 - The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
 - An agent gets a drawn area with other agents' terminals blank, and nothing about them (PLAT-79).

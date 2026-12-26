@@ -41,7 +41,7 @@ tests:
 - An agent whose program ended has no default, and the project in front is never taken for one.
 - A script starts in the project its call was for, has a default of its own and ends with the project it started in.
 - Several agents work in different projects at once, each with its own default.
-- To load a layout or change what all projects share, an agent asks the person once per program (AI-3).
+- To load a layout or change what all projects share, an agent asks the person only while another project records (AI-3).
 - Agents and scripts leave a quarter of `session.open_max` to the person, at least one, so one more project opens for them.
 - A variable that is empty, or left as its own name (`$SCOPEWRIGHT_TILE`), counts as not set. Gemini hands on an unset one
   like that.

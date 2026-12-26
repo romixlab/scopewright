@@ -262,6 +262,7 @@ fn waiting_call(bench: &Bench) -> Waiter {
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
         instructions: &[],
+        reads: None,
         says: "",
     };
     match actors.rule(&call, now) {

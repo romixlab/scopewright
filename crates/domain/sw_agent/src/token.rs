@@ -92,6 +92,8 @@ pub struct OtherPc {
     pub short: String,
     /// Its whole address, as `ssh` takes it: `ann@build-1.example.org`. What is allowed there holds for this address alone.
     pub address: String,
+    /// The person typed the command that starts the agent there, other than its preset's own: it may be any program.
+    pub is_typed: bool,
 }
 
 /// Who runs in a tile.
@@ -113,6 +115,12 @@ impl Seat {
     /// The short name of the other PC it runs on.
     pub fn short_host(&self) -> Option<&str> {
         self.host.as_ref().map(|pc| pc.short.as_str())
+    }
+
+    /// The agent's program, where the app knows that it runs that one: it started the preset's own command.
+    pub fn own_program(&self) -> Option<&'static str> {
+        let is_known = self.preset.is_connected() && self.host.as_ref().is_none_or(|pc| !pc.is_typed);
+        is_known.then(|| self.preset.name())
     }
 
     /// Its name as the project keeps it: without the other PC, which is nobody else's business.

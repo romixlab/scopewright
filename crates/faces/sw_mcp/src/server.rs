@@ -74,8 +74,8 @@ struct Shared {
 }
 
 /// What an agent on another PC than the app is told before the guide (AI-32).
-const FAR: &str = "You run on another PC than Scopewright. A path in a call or an answer names a file on the PC of Scopewright, \
-which you cannot read.";
+const FAR: &str = "You run on another PC than Scopewright. A path names a file there, not on yours; to read one outside the app's folders asks \
+the person.";
 
 /// Why a session ended badly.
 #[derive(Debug)]
@@ -249,10 +249,9 @@ impl Session {
                     None => Tile::here(seat.tile.0),
                 };
                 // the app started this program itself; a command the person typed may be any
-                let tile = if seat.preset.is_connected() {
-                    tile.running(seat.preset.name())
-                } else {
-                    tile
+                let tile = match seat.own_program() {
+                    Some(program) => tile.running(program),
+                    None => tile,
                 };
                 actors.join_named(connection, (joining, tile), now)
             }

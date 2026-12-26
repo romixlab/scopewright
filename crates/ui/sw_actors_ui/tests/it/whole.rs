@@ -38,6 +38,7 @@ fn asked_as(bench: &Bench, (args, hidden): (&str, u32), (rights, instructions): 
         effects: Effects::ACTUATE,
         rights,
         instructions,
+        reads: None,
         says,
     };
     match bench.commands.actors().rule(&call, bench.commands.now()) {
