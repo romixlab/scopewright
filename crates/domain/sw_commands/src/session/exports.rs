@@ -8,6 +8,7 @@ use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{ActorKind, TrackId};
+use sw_data_api::DataError;
 use sw_export::api::ExportErrorOwned;
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
 use sw_export_programs::Blame;
@@ -16,7 +17,7 @@ use sw_session_api::{
     EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
     ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, SessionError,
 };
-use sw_session_host::calls::{connection, tape_error};
+use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -51,7 +52,7 @@ impl<'a> ExportsLevel<'a> {
 
     /// What `choose` makes of `settings` over those of `session`'s project and the program.
     fn how(&self, session: &Session, settings: &str, choose: impl Fn(&Layers<'_>) -> Result<Chosen, ExportRefused>) -> Reply<Chosen> {
-        let project = session.tapes().export_settings();
+        let project = crate::data_settings::exports_of(self.area.process, session).map_err(refused)?;
         let program = locked(&self.area.process.exports).clone();
         let layers = Layers { program: Some(&program), project: &project, export: settings };
         let chosen = choose(&layers).map_err(refused)?;
@@ -112,15 +113,15 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     }
 
     async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaultsOwned> {
-        let project = self.area.session(cx)?.tapes().export_settings();
+        let session = self.area.session(cx)?;
+        let project = crate::data_settings::exports_of(self.area.process, &session).map_err(refused)?;
         let program = locked(&self.area.process.exports).clone();
         sw_export::defaults(&self.in_use(), &program, project).map_err(refused)
     }
 
     async fn set_project_settings(&self, cx: &CallContext, settings: Settings) -> Reply<()> {
-        let session = self.area.session(cx)?;
         let settings = sw_export::checked(&self.in_use(), settings).map_err(refused)?;
-        session.change_tapes(|tapes| tapes.set_export_settings(settings)).map_err(tape_error)?;
+        crate::data_settings::keep_exports(self.area.process, cx, &settings).await.map_err(not_kept)?;
         // the project has something new to save
         self.area.process.note(ChangeKind::Sessions);
         Ok(())
@@ -284,6 +285,15 @@ fn origin(session: &Session, what: &ExportWhatOwned, app: String) -> Origin {
     }
     let file = (!files.is_empty()).then(|| files.join(", "));
     Origin { project, file, app }
+}
+
+/// The answer to settings that the project did not keep.
+fn not_kept(error: CallError<DataError>) -> CallError<SessionError> {
+    match error {
+        CallError::Api(DataError::Setting { .. }) => refused(ExportRefused::Settings),
+        CallError::Api(error) => Error::internal(error.to_string()).into(),
+        other => other.map_api(|_refused| SessionError::Export { why: ExportRefused::Settings }),
+    }
 }
 
 /// The refusal of an export, for `why`.

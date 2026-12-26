@@ -70,6 +70,13 @@ fn the_menu_offers_the_page() {
     assert!(inventory::iter::<WidgetInfo>().any(|widget| widget.base_title == DATA_TITLE));
 }
 
+/// In a low window the card keeps its frame whole, and what it says scrolls inside.
+#[test]
+fn the_card_of_an_empty_project_keeps_its_frame_in_a_low_window() {
+    let mut h = settled(vec2(1050.0, 330.0), DataPanel::new);
+    h.snapshot_options("data_page_empty_low", &sw_ui_testkit::snapshot_options());
+}
+
 /// An empty project shows the whole page: the bar, both places, every group with 0, the four starts, the Inspector's
 /// headings.
 #[test]
@@ -83,7 +90,7 @@ fn an_empty_project_shows_the_whole_page() {
         h.get_by_label(&format!("{group}, 0"));
     }
     h.get_by_label(EMPTY_TITLE);
-    h.get_by_label_contains("dropped on this page");
+    h.get_by_label_contains("dropped here opens");
     h.get_by_label_contains("A table, a note or a script is written here");
     for start in ["Import a table", "Make a table from a selection", "Put in example data"] {
         h.get_by_label(start);
@@ -279,7 +286,6 @@ fn each_action_that_is_off_says_why() {
         ("In files", "the text inside files is not"),
         ("Add a picture", "an agent can put a file into the project"),
         ("Add a file", "an agent can put a file into the project"),
-        ("Add a setting", "cannot hold settings"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),

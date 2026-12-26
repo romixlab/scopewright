@@ -66,15 +66,7 @@ pub(crate) fn ui(ui: &mut egui::Ui, (spec, reader, file_off): (&Spec, &Reader, O
     let mut chosen = None;
     segments::strip(ui, TOOLBAR_PX, (tokens.colors.surface, foot), |ui| {
         let out = tools(spec, reader, file_off).show(ui);
-        match out.picked {
-            Some(Tool::Linked) => wanted.linked = !spec.linked,
-            Some(Tool::All) => wanted.span = None,
-            Some(Tool::Stop) => chosen = Some(Chosen::Stop),
-            Some(Tool::Compute) => chosen = Some(Chosen::Again),
-            Some(Tool::Anew) => chosen = Some(Chosen::Anew),
-            Some(Tool::File) => chosen = Some(Chosen::File),
-            Some(Tool::Kind | Tool::Settings) | None => {}
-        }
+        chosen = out.picked.and_then(|tool| picked(tool, &mut wanted));
         if let Some(button) = out.segment(&Tool::Kind) {
             egui::Popup::menu(button).show(|ui| kinds(ui, &mut wanted, &(lanes.offers)()));
         }
@@ -97,6 +89,20 @@ pub(crate) fn ui(ui: &mut egui::Ui, (spec, reader, file_off): (&Spec, &Reader, O
     } else {
         Some(Chosen::Show(Box::new(wanted)))
     }
+}
+
+/// What a click on `tool` chooses, or changes in `wanted`.
+fn picked(tool: Tool, wanted: &mut Spec) -> Option<Chosen> {
+    match tool {
+        Tool::Linked => wanted.linked = !wanted.linked,
+        Tool::All => wanted.span = None,
+        Tool::Stop => return Some(Chosen::Stop),
+        Tool::Compute => return Some(Chosen::Again),
+        Tool::Anew => return Some(Chosen::Anew),
+        Tool::File => return Some(Chosen::File),
+        Tool::Kind | Tool::Settings => {}
+    }
+    None
 }
 
 /// The toolbar's segments as `spec` and `reader` stand.

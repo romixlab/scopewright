@@ -520,3 +520,22 @@ fn the_drawing_page_keeps_a_renderer_for_the_next_start() {
     assert_eq!(*kept.lock().expect("no test panicked with it"), [Choice::WebGpu, Choice::WebGl]);
     assert!(h.query_by_label_contains("the browser is full").is_none(), "kept now");
 }
+
+/// The page Editing says what undo steps over (DATA-12): a switch writes the person's file, and off again takes it out.
+#[test]
+fn the_editing_page_sets_what_undo_steps_over() {
+    let home = Home::with("");
+    let mut h = app_started(TestSession::new("roman", [1; 16]), home.layered(&[], &[]));
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("undo");
+    h.run_steps(4);
+    assert_eq!(crate::ui::setting_switches(&h).count(), 5, "one for each kind");
+    crate::ui::setting_switch(&h).click();
+    h.run_steps(4);
+    assert_eq!(h.state().app().settings().settings().undo.step_over, [sw_settings::EditKind::Settings]);
+    assert_eq!(home.text(), "[undo]\nstep_over = [\"settings\"]\n");
+    crate::ui::setting_switch(&h).click();
+    h.run_steps(4);
+    assert!(h.state().app().settings().settings().undo.step_over.is_empty());
+    assert!(!home.text().contains("step_over"), "{}", home.text());
+}

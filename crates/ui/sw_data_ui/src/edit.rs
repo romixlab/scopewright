@@ -86,12 +86,28 @@ impl Editor {
         (self.form, self.is_changed, self.refused) = (None, false, None);
     }
 
-    pub(crate) fn remove(&mut self, path: DataPathOwned) {
-        if self.sent.is_some() {
-            self.refused = Some("The last change is still on its way: try again in a moment".to_owned());
+    /// Whether a command may be sent; if not, it is said.
+    fn may_send(&mut self) -> bool {
+        let is_free = self.sent.is_none();
+        self.refused = (!is_free).then(|| "The last change is still on its way: try again in a moment".to_owned());
+        is_free
+    }
+
+    /// Brings in what the project keeps of an older version.
+    pub(crate) fn bring_in_old(&mut self) {
+        if !self.may_send() {
             return;
         }
-        self.refused = None;
+        self.sent = Some(sw_panels::run(&self.api, Spec::command("data.bring_in_old"), |caller| async move {
+            caller.data().bring_in_old(&caller.cx()).await?;
+            Ok(None)
+        }));
+    }
+
+    pub(crate) fn remove(&mut self, path: DataPathOwned) {
+        if !self.may_send() {
+            return;
+        }
         self.sent = Some(sw_panels::run(&self.api, Spec::command("data.remove"), move |caller| {
             let path = path.clone();
             async move {

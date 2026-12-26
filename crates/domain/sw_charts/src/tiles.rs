@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sw_api_types::{TrackRef, WidgetSourceOwned};
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::JsonTextOwned;
-use sw_chart_board::{ChartNumber, ChartTile};
+use sw_chart_board::{Board, ChartNumber, ChartTile, Described};
 use sw_chart_tracks::{CHART_VIEW, Spec, shows};
 use sw_charts_api::{ChartErrorOwned, OpenedChartOwned};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
@@ -54,12 +54,21 @@ pub(crate) async fn open(
     (chart, place): (JsonTextOwned, Option<WidgetPlace>),
 ) -> Reply<OpenedChartOwned> {
     let (track, spec) = described((host, cx), &*host.store(cx)?, &chart.json).map_err(CallError::Api)?;
-    let number = host.board().leave(spec);
     let source = track.map(WidgetSourceOwned::Track);
-    match host.layouts().open_widget(cx, limited(CHART_VIEW), source, place, None, None).await {
+    opened((host, cx), (host.board(), spec), (CHART_VIEW, source, place)).await
+}
+
+/// Opens the widget of `kind` on `source` at `place`, with `spec` left for it on `board`.
+pub(crate) async fn opened<S: Described>(
+    (host, cx): (&impl ChartHost, &CallContext),
+    (board, spec): (&Board<S>, S),
+    (kind, source, place): (&str, Option<WidgetSourceOwned>, Option<WidgetPlace>),
+) -> Reply<OpenedChartOwned> {
+    let number = board.leave(spec);
+    match host.layouts().open_widget(cx, limited(kind), source, place, None, None).await {
         Ok(opened) => Ok(OpenedChartOwned { number: number.0, opened }),
         Err(error) => {
-            host.board().take_back(number);
+            board.take_back(number);
             Err(match error {
                 CallError::Api(why) => CallError::Api(ChartErrorOwned::NotOpened { why: limited(&why.to_string()) }),
                 CallError::Common(common) => CallError::Common(common),
@@ -84,13 +93,18 @@ pub(crate) fn set(host: &impl ChartHost, cx: &CallContext, (number, chart): (u32
 /// The open charts of the caller's project, or the one of `number` with what was read from it.
 pub(crate) fn tiles(host: &impl ChartHost, cx: &CallContext, number: Option<u32>) -> Reply<JsonTextOwned> {
     let store = host.store(cx)?;
-    let is_asked = |tile: &ChartTile| number.is_none_or(|number| tile.number() == ChartNumber(number));
-    let open = host.board().tiles();
-    let told: Vec<Value> = open
-        .iter()
-        .filter(|tile| is_asked(tile) && is_of((host, cx), &store, tile))
-        .map(|tile| told(tile, number))
+    let is_asked = |at: ChartNumber| number.is_none_or(|number| at == ChartNumber(number));
+    let of_tracks = host.board().tiles();
+    let of_tracks = of_tracks.iter().filter(|tile| is_asked(tile.number()) && is_of((host, cx), &store, tile));
+    let of_tables = crate::table_tiles::of_project(host.table_board(), store.project().id());
+    let of_tables = of_tables.iter().filter(|tile| is_asked(tile.number()));
+    let mut found: Vec<(ChartNumber, Value)> = of_tracks
+        .map(|tile| (tile.number(), told(tile, number, Spec::json)))
+        .chain(of_tables.map(|tile| (tile.number(), told(tile, number, crate::table_tiles::json))))
         .collect();
+    // in the order they opened, whatever each is of
+    found.sort_by_key(|(at, _)| *at);
+    let told: Vec<Value> = found.into_iter().map(|(_, told)| told).collect();
     if number.is_some() && told.is_empty() {
         return Err(CallError::Api(ChartErrorOwned::NotOpen));
     }
@@ -108,11 +122,11 @@ fn is_of(caller: (&impl ChartHost, &CallContext), store: &Store, tile: &ChartTil
 }
 
 /// What `tile` shows; asked for by its number, also what was read from it.
-fn told(tile: &ChartTile, number: Option<u32>) -> Value {
+fn told<S: Clone>(tile: &ChartTile<S>, number: Option<u32>, json: impl Fn(&S) -> Value) -> Value {
     let shown = tile.shown();
     let mut told = json!({
         "number": tile.number().0,
-        "chart": shown.chart.map(|spec| spec.json()),
+        "chart": shown.chart.as_ref().map(json),
         "problem": shown.problem,
     });
     if number.is_some() {

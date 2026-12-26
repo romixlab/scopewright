@@ -1,6 +1,7 @@
 //! Why a description makes no chart.
 
 use crate::{ChartKind, NetworkProblem};
+use core::error::Error as _;
 use eventfull_store::StoreError;
 use ve_chart_kinds::protocol::ProtocolError;
 use ve_chart_kinds::radio::{ConstellationError, MaskError, WaterfallError};
@@ -73,13 +74,9 @@ impl core::fmt::Display for NoChart {
             Self::Inputs(eventfull_chart_inputs::Error::TooManyNames(max)) => {
                 write!(f, "more than {max} partners: select a shorter span on the timeline")
             }
-            Self::Inputs(error) => write!(f, "{error}"),
-            Self::Signal(error) => write!(f, "{error}"),
-            Self::Store(error) => write!(f, "{error}"),
-            Self::Kind(error) => write!(f, "{error}"),
-            Self::Timing(error) => write!(f, "{error}"),
-            Self::Radio(error) => write!(f, "{error}"),
             Self::Stopped => f.write_str("stopped"),
+            // the others say what their cause says
+            _ => self.source().map_or(Ok(()), |error| write!(f, "{error}")),
         }
     }
 }

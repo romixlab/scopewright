@@ -5,6 +5,7 @@
 //! written only where the caller may write.
 
 use crate::{DocError, Figure};
+use eventfull_dataset::TableSource;
 use serde_json::Map;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -14,7 +15,8 @@ use sw_actors::Access;
 use sw_actors::clipped;
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{JsonTextOwned, READ_REPLY_MAX};
-use sw_chart_board::Board;
+use sw_chart_board::{Board, TableSpec};
+use sw_chart_tables::Tables;
 use sw_charts_api::{CHART_ABOUT_MAX, CHART_KIND_MAX, CHART_KINDS_MAX, CHART_PATH_MAX, ChartErrorOwned, ChartKindOwned, OpenedChartOwned};
 use sw_layouts_api::{Layouts, WidgetPlace};
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,10 +28,10 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// What the thread that makes a chart is called.
-const CHART_TASK: &str = "sw-chart";
+pub(crate) const CHART_TASK: &str = "sw-chart";
 
 /// Most charts made at once, for all callers.
-const CHARTS_MAX: u8 = 4;
+pub(crate) const CHARTS_MAX: u8 = 4;
 
 /// What the face puts around an answer, `{"Ok":..}`, in bytes.
 const ENVELOPE_JSON_MAX: usize = 64;
@@ -58,6 +60,9 @@ pub trait ChartHost: Clone + Send + Sync + 'static {
 
     /// The open charts of recorded tracks.
     fn board(&self) -> &Board;
+
+    /// The open charts of tables.
+    fn table_board(&self) -> &Board<TableSpec>;
 
     /// The recordings of the project of the caller of `cx`.
     ///
@@ -125,7 +130,8 @@ impl<H: ChartHost> ChartsArea<H> {
     }
 }
 
-/// The chart of the description `json`; the files it names are looked for as the caller of `cx` reads files.
+/// The chart of the description `json`; the files it names are looked for as the caller of `cx` reads files, the tables in
+/// the project that caller is on.
 #[cfg(not(target_arch = "wasm32"))]
 fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, DocError> {
     let find = |name: &str| {
@@ -133,13 +139,23 @@ fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, 
         host.file(&cx, Access::Read, named)
             .map_err(|refused| crate::FileError(format!("the caller may not read this file: {refused}")))
     };
-    Figure::read(json, &crate::Files(find))
+    let files = crate::Files(find);
+    Figure::read(json, &Tables { find: |path: &str| table(host, &cx, path), files })
 }
 
 /// The chart of the description `json`; the browser gives no files.
 #[cfg(target_arch = "wasm32")]
-fn figure(_host: &impl ChartHost, _cx: CallContext, json: &str) -> Result<Figure, DocError> {
-    Figure::read(json, &crate::NoFiles)
+fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, DocError> {
+    let files = crate::NoFiles;
+    Figure::read(json, &Tables { find: |path: &str| table(host, &cx, path), files })
+}
+
+/// The table at `path` of the project that the caller of `cx` is on.
+fn table(host: &impl ChartHost, cx: &CallContext, path: &str) -> Result<Arc<dyn TableSource>, crate::FileError> {
+    let store = host
+        .store(cx)
+        .map_err(|error| crate::FileError(format!("no project to look for the table in: {error}")))?;
+    sw_chart_tables::stored(&store, path)
 }
 
 /// Draws `figure` to the new file `file`, and what was read from it, with the file's path.
@@ -166,7 +182,8 @@ pub(crate) fn limited<const MAX: usize>(value: &str) -> MaxLen<String, MAX> {
     MaxLen::new(clipped(value, MAX)).expect("clipped to its most")
 }
 
-fn not_a_chart(error: &DocError) -> ChartErrorOwned {
+/// Why a description is none, as the contract tells it.
+pub(crate) fn not_a_chart(error: &DocError) -> ChartErrorOwned {
     ChartErrorOwned::NotAChart {
         field: limited(&error.field),
         why: limited(&error.why.to_string()),
@@ -212,10 +229,16 @@ impl<H: ChartHost> sw_charts_api::Charts for ChartsArea<H> {
     }
 
     async fn open(&self, cx: &CallContext, chart: JsonTextOwned, place: Option<WidgetPlace>) -> Reply<OpenedChartOwned> {
+        if crate::table_tiles::is_of_table(&chart.json) {
+            return crate::table_tiles::open(&self.host, cx, (chart, place)).await;
+        }
         crate::tiles::open(&self.host, cx, (chart, place)).await
     }
 
     async fn set(&self, cx: &CallContext, number: u32, chart: JsonTextOwned) -> Reply<()> {
+        if crate::table_tiles::is_of_table(&chart.json) {
+            return crate::table_tiles::set(&self.host, cx, (number, chart)).await;
+        }
         crate::tiles::set(&self.host, cx, (number, chart))
     }
 
