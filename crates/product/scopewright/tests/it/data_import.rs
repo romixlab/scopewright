@@ -128,3 +128,24 @@ fn a_file_that_does_not_open_is_told() {
     pick(&mut h);
     until(&mut h, "it is told", |h| h.query_by_label_contains("gone.csv was not opened").is_some());
 }
+
+/// Keep a file on the Data page asks for any file, and its window offers first to keep it as it is.
+#[test]
+fn a_file_picked_on_the_data_page_is_kept_as_it_is() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("run.csv");
+    std::fs::write(&file, b"level;gain\n1,5;2\n").expect("written");
+    let session = TestSession::new("roman", [1; 16]);
+    session.commands().use_importer(Importer::in_place());
+    let mut h = app_on(session);
+    let picker = Arc::new(Answers::new(file));
+    h.state_mut().app_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().show_page(Page::Data);
+    until(&mut h, "the page is there", |h| h.query_all_by_label("Keep a file").next().is_some());
+    h.get_all_by_label("Keep a file").next().expect("in the bar").click();
+    until(&mut h, "the dialog", |_| !picker.asked().is_empty());
+    assert_eq!(picker.asked(), [PickKind::File]);
+    until(&mut h, "it can be added", |h| !is_off(h, "Add the file"));
+    h.get_by_label("Add the file").click();
+    until(&mut h, "it is told", |h| h.query_by_label_contains("Took run.csv in as files/run.csv").is_some());
+}

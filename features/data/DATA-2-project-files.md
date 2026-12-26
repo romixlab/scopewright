@@ -25,4 +25,5 @@ related: [FILE-1]
 - Done: files taken out leave `data.keep_free` on their drive for an agent, must fit for a person, and are an act once written.
 - Done: `open_outside` opens a read-only copy in another program, for the person alone, never a program or script.
 - Done: `data.import` and the import window keep any file as it is, as a job.
-- Left: tables and grids taken out, notes on files, files kept on this PC, the page's buttons.
+- Done: the page keeps a file, takes one out and opens one outside; files are kept on this PC (DATA-8).
+- Left: tables, grids and scripts taken out, notes on files.

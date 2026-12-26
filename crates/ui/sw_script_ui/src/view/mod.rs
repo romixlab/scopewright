@@ -130,10 +130,12 @@ impl ScriptView {
         &self.kept.info
     }
 
-    /// Takes a new name, or that the script no longer waits for the person's yes, from the list of scripts.
+    /// Takes a new name, that the script no longer waits for the person's yes, or that it was brought in, from the list of
+    /// scripts.
     pub(crate) fn told(&mut self, info: &ScriptInfoOwned) {
         self.kept.info.name = info.name.clone();
         self.kept.info.waits = info.waits;
+        self.kept.info.is_old = info.is_old;
     }
 
     /// The newest revision the view was told of.
@@ -372,7 +374,9 @@ impl ScriptView {
 
     /// Why the text shown cannot be saved now; `None` when it can.
     pub(crate) fn why_no_save(&self) -> Option<&'static str> {
-        if self.theirs.is_some() {
+        if self.kept.info.is_old {
+            Some(OLD)
+        } else if self.theirs.is_some() {
             Some("the script changed elsewhere too: choose a text first")
         } else if self.is_too_long() {
             Some("the text is longer than the 48 KiB a script may be")
@@ -385,6 +389,8 @@ impl ScriptView {
     pub(crate) fn why_no_run(&self, on: ScriptRunOn) -> Option<&'static str> {
         if cfg!(target_arch = "wasm32") {
             Some("a browser runs no scripts: open the project in the app")
+        } else if self.kept.info.is_old {
+            Some(OLD)
         } else if self.running().is_some() {
             Some("it runs already: stop it first")
         } else if self.theirs.is_some() || self.is_too_long() {
@@ -401,9 +407,12 @@ impl ScriptView {
 
     /// Whether the first run is the person's yes to a script that came with a project and runs on tracks.
     pub(crate) fn waits_for_yes(&self) -> bool {
-        self.kept.info.waits && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder)
+        self.kept.info.waits && !self.kept.info.is_old && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder)
     }
 }
+
+/// Why a script of an older version is only read.
+pub(crate) const OLD: &str = "it is from an older version: open the Data page and press Bring them in first";
 
 /// Why nobody runs a script for `used_as` by itself; `None` for a program.
 fn runs_on_tracks(used_as: ScriptUse) -> Option<&'static str> {
@@ -428,6 +437,7 @@ pub(crate) mod tests {
                 revision: ScriptRevision(revision),
                 changed_by: None,
                 waits: false,
+                is_old: false,
             },
             text: MaxLen::new(text.to_owned()).expect("a text"),
         }
@@ -527,5 +537,24 @@ pub(crate) mod tests {
         let view = ScriptView::new(analysis);
         assert!(view.waits_for_yes());
         assert_eq!(view.why_no_run(ScriptRunOn::Session), None);
+    }
+
+    #[test]
+    fn a_script_of_an_older_version_is_only_read() {
+        let mut old = kept(1, "a");
+        (old.info.is_old, old.info.waits, old.info.used_as) = (true, true, ScriptUse::Analysis);
+        let mut view = ScriptView::new(old.clone());
+        assert_eq!(
+            [
+                view.why_no_save(),
+                view.why_no_run(ScriptRunOn::Session),
+                view.why_no_run(ScriptRunOn::Demo)
+            ],
+            [Some(OLD); 3]
+        );
+        assert!(!view.waits_for_yes(), "a yes does not run it");
+        old.info.is_old = false;
+        view.told(&old.info);
+        assert_eq!(view.why_no_run(ScriptRunOn::Session), None, "it was brought in, and a yes runs it");
     }
 }

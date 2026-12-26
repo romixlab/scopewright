@@ -100,6 +100,17 @@ pub enum PickKind {
     Audio,
     /// A file with tables, of any format.
     Data,
+    /// Any file, for the project to keep as it is.
+    File,
+}
+
+/// A file picked for the project's data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PickedData {
+    /// Where it is.
+    pub path: PathBuf,
+    /// The person wants it kept as it is; else the app looks for tables in it first.
+    pub is_kept: bool,
 }
 
 /// The File menu's Open, and its Import submenu.
@@ -220,7 +231,7 @@ pub struct Files {
     /// The bug reports picked or dropped since the last [Files::take_reports].
     reports: Vec<PathBuf>,
     /// The files for the project's data picked since the last [Files::take_data].
-    data: Vec<PathBuf>,
+    data: Vec<PickedData>,
     notices: Vec<Notice>,
 }
 
@@ -281,8 +292,17 @@ impl Files {
 
     /// Asks the person for a file for the project's data, which [Self::take_data] then gives.
     pub fn ask_data(&mut self) {
-        let Some(picker) = self.asking(PickKind::Data) else { return };
-        self.start("data.import", model::pick_data((picker, self.folders.clone())));
+        self.ask_for_data(PickKind::Data);
+    }
+
+    /// Asks the person for a file the project keeps as it is, which [Self::take_data] then gives.
+    pub fn ask_file(&mut self) {
+        self.ask_for_data(PickKind::File);
+    }
+
+    fn ask_for_data(&mut self, kind: PickKind) {
+        let Some(picker) = self.asking(kind) else { return };
+        self.start("data.import", model::pick_data(picker, kind, self.folders.clone()));
     }
 
     /// What asks for files of `kind`; when none can, a notice says why.
@@ -419,7 +439,7 @@ impl Files {
     }
 
     /// The files picked for the project's data since the last call: the app asks what becomes of each (DATA-6).
-    pub fn take_data(&mut self) -> Vec<PathBuf> {
+    pub fn take_data(&mut self) -> Vec<PickedData> {
         std::mem::take(&mut self.data)
     }
 

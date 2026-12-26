@@ -18,7 +18,6 @@ mod limits;
 mod list;
 mod map;
 mod moment;
-mod on_pc;
 mod open;
 mod page;
 mod picked;

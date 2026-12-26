@@ -2,6 +2,7 @@
 //!
 //! [WORDS] says it all in one place, also why an action whose part is still missing is off.
 
+use crate::finder::Place;
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
 use ve_theme::ActionButton;
 use ve_theme::icons::ph;
@@ -31,6 +32,8 @@ pub(crate) enum Act {
     SetSetting,
     /// A folder or a project elsewhere, read as one more place.
     Attach,
+    /// The place shown, no longer attached.
+    Detach,
     /// The text inside the files.
     SearchFiles,
     /// The entry in a tile.
@@ -43,6 +46,8 @@ pub(crate) enum Act {
     OpenOutside,
     /// A copy for every project of this PC.
     KeepOnPc,
+    /// A copy in the project of an entry of another place.
+    TakeIn,
     /// The entry gone from the project.
     Remove,
     /// Another name or folder for the entry.
@@ -69,7 +74,7 @@ struct Words {
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 21] = [
+const WORDS: [Words; 23] = [
     Words {
         act: Act::NewTable,
         label: "Table",
@@ -116,8 +121,8 @@ const WORDS: [Words; 21] = [
         act: Act::KeepFile,
         label: "Keep a file",
         icon: ph::FILE_PLUS,
-        help: "Takes a photo, a PDF or any other file in as it is",
-        off: Some("Not built yet here: an agent can put a file into the project"),
+        help: "Takes a photo, a PDF or any other file in as it is, byte for byte",
+        off: None,
     },
     Words {
         act: Act::FromSelection,
@@ -145,7 +150,14 @@ const WORDS: [Words; 21] = [
         label: "Attach a place",
         icon: ph::PLUS,
         help: "Shows a folder on another drive or the data of another project here, to read",
-        off: Some("Not built yet: only this project and this PC are shown in this version"),
+        off: None,
+    },
+    Words {
+        act: Act::Detach,
+        label: "Let go",
+        icon: ph::X,
+        help: "Takes this place off the list; what lies there stays as it is",
+        off: None,
     },
     Words {
         act: Act::SearchFiles,
@@ -173,21 +185,28 @@ const WORDS: [Words; 21] = [
         label: "Take out",
         icon: ph::PLUS,
         help: "Writes the entry to a file outside the project",
-        off: Some("Not built yet here: an agent can write a file of the project to disk"),
+        off: None,
     },
     Words {
         act: Act::OpenOutside,
         label: "Open outside",
         icon: ph::PLUS,
-        help: "Opens a copy in the program this PC has for such a file",
-        off: Some("Not built yet: entries cannot be opened in another program in this version"),
+        help: "Opens a copy in the program this PC has for such a file. What is changed there does not come back",
+        off: None,
     },
     Words {
         act: Act::KeepOnPc,
         label: "Keep on this PC",
         icon: ph::PLUS,
         help: "Copies the entry to this PC, for every project",
-        off: Some("Not built yet: this PC cannot keep entries in this version"),
+        off: None,
+    },
+    Words {
+        act: Act::TakeIn,
+        label: "Put into the project",
+        icon: ph::PLUS,
+        help: "Copies the entry from here into the project, under the same name; undo takes it out again",
+        off: None,
     },
     Words {
         act: Act::Remove,
@@ -235,7 +254,7 @@ impl Act {
     /// The starts of an empty project.
     pub(crate) const STARTS: [Self; 4] = [Self::Import, Self::KeepFile, Self::FromSelection, Self::Example];
     /// What the Inspector's place offers for the entry picked.
-    pub(crate) const ENTRY: [Self; 8] = [
+    pub(crate) const ENTRY: [Self; 9] = [
         Self::Open,
         Self::Rename,
         Self::Note,
@@ -243,6 +262,7 @@ impl Act {
         Self::TakeOut,
         Self::OpenOutside,
         Self::KeepOnPc,
+        Self::TakeIn,
         Self::Remove,
     ];
 
@@ -275,11 +295,14 @@ impl Act {
         &WORDS[self as usize]
     }
 
-    /// Why it is off for `entry`, the one picked; an action that needs none asks [Self::off].
-    pub(crate) fn off_for(self, entry: Option<&EntryInfoOwned>) -> Option<&'static str> {
+    /// Why it is off for `entry`, the one picked in `place`; an action that needs none asks [Self::off].
+    pub(crate) fn off_for(self, entry: Option<&EntryInfoOwned>, place: &Place) -> Option<&'static str> {
         let Some(entry) = entry else {
             return Some("Pick an entry in the list first");
         };
+        if *place != Place::Project {
+            return self.off_outside(entry, place);
+        }
         if self == Self::Open {
             return match (&entry.kind, &entry.state) {
                 (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
@@ -289,9 +312,16 @@ impl Act {
             };
         }
         let own = match (self, &entry.kind) {
-            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Script { .. }) => {
-                Some("A script is changed in its own tile: open it")
+            (Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc, EntryKindOwned::Script { is_old: true, .. }) => {
+                Some("It is from an older version: press Bring them in, above the list, first")
             }
+            (Self::TakeOut | Self::OpenOutside, EntryKindOwned::File { .. }) => None,
+            (Self::OpenOutside, EntryKindOwned::Script { .. }) => Some("Another program could run it: open it in its tile"),
+            (Self::TakeOut | Self::OpenOutside, _) => Some("Not built yet: in this version only a file leaves the project so"),
+            (Self::TakeIn, _) => Some("It is in the project already"),
+            (Self::KeepOnPc, EntryKindOwned::Setting) => Some("A setting holds for one project"),
+            (Self::KeepOnPc, EntryKindOwned::Unknown(_)) => Some("Not built yet: this version only lists such an entry"),
+            (Self::Note, EntryKindOwned::Script { .. }) => Some("A script has no note: it says all in its own text"),
             (Self::Rename, EntryKindOwned::Setting) => Some("Its name is the setting: open it to change its value"),
             (Self::Note, EntryKindOwned::Setting) => Some("A setting has no note. New, then Note, writes a note of its own"),
             (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Unknown(_)) => {
@@ -300,12 +330,36 @@ impl Act {
             (Self::Note, EntryKindOwned::File { .. }) => Some("Only a table or a grid has one: New, then Note, writes a note of its own"),
             _ => None,
         };
-        own.or(self.words().off)
+        own.or(self.off())
+    }
+
+    /// Why it is off for `entry` of `place`, another than the project.
+    fn off_outside(self, entry: &EntryInfoOwned, place: &Place) -> Option<&'static str> {
+        match (self, place, &entry.state) {
+            (Self::TakeIn, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+            (Self::TakeIn, ..) => None,
+            (Self::KeepOnPc, Place::Pc, _) => Some("This PC keeps it already"),
+            (Self::Remove | Self::Rename | Self::Note, Place::Pc, _) => {
+                Some("Not built yet: this version adds to what this PC keeps and changes nothing there")
+            }
+            (Self::Remove | Self::Rename | Self::Note, ..) => Some("What is attached is only read"),
+            _ => Some("Put it into the project first"),
+        }
     }
 
     /// Why it is off now, for an action that needs no entry.
     pub(crate) fn off(self) -> Option<&'static str> {
-        self.words().off
+        self.words().off.or(self.off_on_web())
+    }
+
+    /// Why the web page has it off: a browser gives a page no folder and no program of this PC.
+    const fn off_on_web(self) -> Option<&'static str> {
+        match self {
+            Self::Attach | Self::Detach | Self::KeepOnPc | Self::TakeOut | Self::OpenOutside if cfg!(target_arch = "wasm32") => {
+                Some("A browser gives a page no folder of this PC. The app on this PC does it")
+            }
+            _ => None,
+        }
     }
 
     /// Its button, labelled `label` with its icon before it.
@@ -326,7 +380,7 @@ mod tests {
             &Act::BAR,
             &Act::STARTS,
             &Act::ENTRY,
-            &[Act::SetSetting, Act::Attach, Act::SearchFiles, Act::BringInOld],
+            &[Act::SetSetting, Act::Attach, Act::Detach, Act::SearchFiles, Act::BringInOld],
         ];
         for act in all.into_iter().flatten() {
             assert!(!act.help().is_empty(), "{act:?}");

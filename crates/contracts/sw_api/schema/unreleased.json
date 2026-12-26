@@ -18248,12 +18248,17 @@
                 "revision": {
                   "$ref": "#/$defs/ScriptRevision",
                   "description": "Its text's revision."
+                },
+                "is_old": {
+                  "type": "boolean",
+                  "description": "Whether it is still in the way of an older version, so it does not run: `data.bring_in_old` puts it at this path."
                 }
               },
               "required": [
                 "script",
                 "used_as",
-                "revision"
+                "revision",
+                "is_old"
               ],
               "additionalProperties": false
             }
@@ -26954,6 +26959,10 @@
         "waits": {
           "type": "boolean",
           "description": "Whether it waits for a first Run: it came with a project and no one here wrote or ran it."
+        },
+        "is_old": {
+          "type": "boolean",
+          "description": "Whether it is still in the way of an older version: it is read, and it does not run nor change before `data.bring_in_old`. Its name is the one it gets then."
         }
       },
       "required": [
@@ -26961,7 +26970,8 @@
         "name",
         "used_as",
         "revision",
-        "waits"
+        "waits",
+        "is_old"
       ],
       "additionalProperties": false,
       "description": "A script as a list shows it.",
@@ -27564,6 +27574,10 @@
         {
           "const": "NotAProgram",
           "description": "Only a program is run: an analysis and a decoder run on the tracks they are given."
+        },
+        {
+          "const": "Old",
+          "description": "The script is from an older version of the app: bring it in with `data.bring_in_old` first."
         },
         {
           "type": "string",

@@ -1,7 +1,7 @@
 //! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the Inspector's place.
 
 use crate::acts::Act;
-use crate::edit::Editor;
+use crate::edit::{Copy, Editor, Show};
 use crate::finder::{self, Look, Place};
 use crate::inspect::Inspector;
 use crate::list::{self, Group};
@@ -11,8 +11,8 @@ use crate::wish::{self, DataWish};
 use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
 use serde::{Deserialize, Serialize};
-use sw_api::sw_api_types::{DataPathOwned, SessionId};
-use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned};
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
+use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
@@ -101,6 +101,9 @@ pub struct DataPanel {
     text: String,
     entries_max: usize,
     shown: Option<Shown>,
+    /// Every place there is, as last read; kept while a list is not read.
+    places: Vec<PlaceInfoOwned>,
+    places_feed: Feed<Vec<PlaceInfoOwned>, Failed, Changes>,
     groups: Vec<Group>,
     failed: Option<String>,
     /// Transient: the line picked.
@@ -124,6 +127,7 @@ impl DataPanel {
     pub fn reading(api: Api, read_entries: ReadEntries, read_detail: ReadDetail) -> Self {
         Self {
             feed: following(&api),
+            places_feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data)),
             inspector: Inspector::new(api.clone(), read_detail),
             editor: Editor::new(api.clone()),
             api,
@@ -132,6 +136,7 @@ impl DataPanel {
             text: String::new(),
             entries_max: LISTED_MAX,
             shown: None,
+            places: Vec::new(),
             groups: list::arranged(&[], &Said::default(), list::By::default()),
             failed: None,
             picked: None,
@@ -170,6 +175,13 @@ impl DataPanel {
         self.reveal_awaited();
     }
 
+    /// Lists what `place` keeps.
+    fn show_place(&mut self, place: Place) {
+        self.look.place = place;
+        self.entries_max = LISTED_MAX;
+        self.ask_again();
+    }
+
     /// Scrolls to the entry awaited where it is listed.
     fn reveal_awaited(&mut self) {
         let Some(path) = &self.awaited else { return };
@@ -185,8 +197,10 @@ impl DataPanel {
     /// A frame of the page: reads when something changed, and draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll(ui.ctx());
-        if let Some(changed) = self.editor.poll(ui.ctx()) {
-            self.show_entry(changed);
+        match self.editor.poll(ui.ctx()) {
+            Some(Show::Entry(changed)) => self.show_entry(changed),
+            Some(Show::Place(place)) => self.show_place(place),
+            None => {}
         }
         let mut act = bar::ui(ui);
         let gap = ui.tokens().space.xs;
@@ -199,32 +213,40 @@ impl DataPanel {
             act = act.or(within(ui, "data.middle", middle, |ui| self.middle_ui(ui)));
         }
         let picked = self.entry_picked().cloned();
-        self.inspector.poll(ui.ctx(), picked.as_ref());
-        let none = Said::default();
-        let said = self.shown.as_ref().map_or(&none, |shown| &shown.settings);
+        let (none, here) = (Said::default(), Place::default());
+        let (said, place) = self.shown.as_ref().map_or((&none, &here), |shown| (&shown.settings, &shown.place));
+        let asked = place.asked();
+        self.inspector.poll(ui.ctx(), picked.as_ref().map(|entry| (entry, &asked)));
         act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
             // a narrow page has no middle: the starts stand here until there is an entry to look at
             if parts.middle.is_none() && is_empty && !self.editor.is_open() {
                 empty::ui(ui)
             } else {
-                detail::ui(ui, &mut self.editor, &mut self.inspector, picked.as_ref().map(|entry| (entry, said)))
+                detail::ui(
+                    ui,
+                    &mut self.editor,
+                    &mut self.inspector,
+                    picked.as_ref().map(|entry| detail::Of { entry, place, said }),
+                )
             }
         }));
         lines(ui, area, &parts);
         ui.advance_cursor_after_rect(area);
         if let Some(act) = act {
-            self.follow(act);
+            self.follow(ui.ctx(), act);
         }
     }
 
     /// Does `act` of the entry picked, where it is on for it.
-    fn change(&mut self, act: Act) {
-        let Some(entry) = self.entry_picked().filter(|entry| act.off_for(Some(entry)).is_none()).cloned() else {
-            return;
-        };
+    fn change(&mut self, ctx: &egui::Context, act: Act) {
+        let Some((entry, place)) = self.picked_for(act) else { return };
         match act {
             Act::Rename => self.editor.rename(&entry),
             Act::Note => self.editor.note(&entry, self.inspector.note()),
+            Act::KeepOnPc => self.editor.copy(&Copy::ToPc(entry.path)),
+            Act::TakeIn => self.editor.copy(&Copy::IntoProject(DataRefOwned { place: place.asked(), path: entry.path })),
+            Act::TakeOut => self.editor.take_out(ctx, entry.path),
+            Act::OpenOutside => self.editor.open_outside(entry.path),
             _ => self.editor.remove(entry.path),
         }
     }
@@ -233,6 +255,12 @@ impl DataPanel {
     fn is_empty_project(&self) -> bool {
         let is_read_empty = self.shown.as_ref().is_some_and(|shown| shown.entries.is_empty());
         is_read_empty && self.look.place == Place::Project && self.text.trim().is_empty()
+    }
+
+    /// The entry picked and its place, where `act` is on for it.
+    fn picked_for(&self, act: Act) -> Option<(EntryInfoOwned, Place)> {
+        let (entry, place) = (self.entry_picked()?, &self.shown.as_ref()?.place);
+        act.off_for(Some(entry), place).is_none().then(|| (entry.clone(), place.clone()))
     }
 
     fn entry_picked(&self) -> Option<&EntryInfoOwned> {
@@ -249,7 +277,7 @@ impl DataPanel {
                 ui,
                 match self.look.place {
                     Place::Project => "Double-click an entry, or press Enter on it, to open it in a tile",
-                    Place::Pc => "What this PC keeps is taken into a project before it opens in a tile",
+                    Place::Pc | Place::Attached(_) => "What is kept here is put into a project before it opens in a tile",
                 },
             );
         }
@@ -257,7 +285,7 @@ impl DataPanel {
     }
 
     fn list_ui(&mut self, ui: &mut Ui) -> Option<Act> {
-        let did = finder::ui(ui, &mut self.look, &mut self.text);
+        let did = finder::ui(ui, &mut self.look, &self.places, &mut self.text);
         if did.asks_again {
             self.entries_max = LISTED_MAX;
             self.ask_again();
@@ -345,7 +373,7 @@ impl DataPanel {
     }
 
     /// Does `act`, or keeps it as a wish for the app.
-    fn follow(&mut self, act: Act) {
+    fn follow(&mut self, ctx: &egui::Context, act: Act) {
         self.wish = match act {
             Act::NewNote => {
                 self.editor.new_note();
@@ -355,26 +383,34 @@ impl DataPanel {
                 self.editor.new_table();
                 None
             }
-            Act::Rename | Act::Note | Act::Remove => {
-                self.change(act);
+            Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn | Act::TakeOut | Act::OpenOutside => {
+                self.change(ctx, act);
                 None
             }
             Act::BringInOld => {
                 self.editor.bring_in_old();
                 None
             }
+            Act::Attach => {
+                self.editor.attach();
+                None
+            }
+            Act::Detach => {
+                if let Place::Attached(name) = &self.look.place {
+                    self.editor.detach(name.clone());
+                }
+                None
+            }
             Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
+            Act::KeepFile => Some(DataWish::KeepFile),
             Act::Step => self.picked.clone().map(DataWish::Step),
-            Act::Open => self
-                .entry_picked()
-                .filter(|entry| act.off_for(Some(entry)).is_none())
-                .map(|entry| match entry.kind {
-                    EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
-                    EntryKindOwned::Setting => DataWish::Settings,
-                    _ => DataWish::Entry(entry.path.clone()),
-                }),
+            Act::Open => self.picked_for(act).map(|(entry, _)| match entry.kind {
+                EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
+                EntryKindOwned::Setting => DataWish::Settings,
+                _ => DataWish::Entry(entry.path.clone()),
+            }),
             _ => {
                 debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");
                 None
@@ -396,6 +432,12 @@ impl DataPanel {
 
     fn poll(&mut self, ctx: &egui::Context) {
         let (api, read_entries) = (&self.api, &self.read_entries);
+        let read_places = || sw_panels::run(api, Spec::read("data.places"), reads::places);
+        // the last list stays where they are not read: an entry of a place that is gone says why itself
+        if let Some(places) = self.places_feed.poll(ctx, read_places).into_iter().filter_map(Result::ok).next_back() {
+            self.places = places;
+        }
+        let _unread = sw_panels::failed_read(&mut self.places_feed, ctx, RETRY);
         let asked = ListAsked::of(&self.look, &self.text, self.entries_max);
         let read = || {
             let (read_entries, asked) = (read_entries.clone(), asked.clone());

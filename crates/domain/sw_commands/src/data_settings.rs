@@ -1,4 +1,5 @@
-//! `data.settings`, `set_setting` and the export settings of `bring_in_old`: what a project sets for all who open it (DATA-11).
+//! `data.settings`, `set_setting` and `bring_in_old`: what a project sets for all who open it (DATA-11), and what it keeps in the
+//! way of an older version.
 //!
 //! Where a value lies is [sw_data::settings]'. Which keys a project may set, and what they take, is
 //! [sw_settings::project_keys]'. Here is who calls, on which project, and that a change is in use at once.
@@ -17,6 +18,7 @@ use sw_data_api::{
     DATA_REPLY_MAX, DataError, OldItems, ProjectSettingOwned, SETTINGS_PAGE_MAX, SettingError, SettingLayer, SettingPageOwned,
     SettingUseOwned,
 };
+use sw_scripts::ScriptsArea;
 use sw_session_api::{ChangeKind, EXPORT_SETTINGS_MAX, ExportRefused};
 use sw_session_host::calls::cut;
 use sw_session_host::host::blocking;
@@ -25,7 +27,6 @@ use sw_settings::project_keys::{self, Became, EXPORT_GROUPS, Later, NotForProjec
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-use ww_si::Count;
 
 /// What a setting takes in a reply beside its key, its value and its reason, as JSON.
 const REST_JSON_MAX: usize = 128;
@@ -156,11 +157,7 @@ pub(crate) fn exports_of(process: &Process, session: &Session) -> Result<MaxLen<
 
 /// Keeps `groups`, export settings as JSON that the modules took, as the caller's project's own; empty takes them out.
 pub(crate) async fn keep_exports(process: &Process, cx: &CallContext, groups: &str) -> Reply<()> {
-    let value = if groups.is_empty() {
-        None
-    } else {
-        Some(sw_export::to_toml(groups).map_err(|_refused| why(SettingError::WrongValue))?)
-    };
+    let value = if groups.is_empty() { None } else { Some(exports_toml(groups)?) };
     write(process, cx, move |store, by| match value {
         Some(value) => settings::put(store, by, EXPORT_GROUPS, &value).map(Some),
         None if settings::is_set(store, EXPORT_GROUPS) => settings::remove(store, by, EXPORT_GROUPS),
@@ -169,25 +166,42 @@ pub(crate) async fn keep_exports(process: &Process, cx: &CallContext, groups: &s
     .await
 }
 
-/// What the project of `session` keeps in the way of an older version, and does not use. Export settings count while the project
-/// has none of its own.
-pub(crate) fn old_items(session: &Session) -> OldItems {
-    let tapes = session.tapes();
-    let is_own = settings::is_set(tapes.captures().store(), EXPORT_GROUPS);
-    OldItems {
-        // TODO(SCR-1): count the scripts of an older version.
-        scripts: Count::new(0),
-        has_export_settings: !is_own && !tapes.old_export_settings().is_empty(),
-    }
+/// `groups`, export settings as JSON, as the TOML a project keeps.
+fn exports_toml(groups: &str) -> Reply<String> {
+    sw_export::to_toml(groups).map_err(|_refused| why(SettingError::WrongValue))
 }
 
-/// Brings in what [old_items] tells of the caller's project. The old items stay as they are.
-pub(crate) async fn bring_in_old(process: &Process, cx: &CallContext) -> Reply<OldItems> {
+/// What the project of `session` keeps in the way of an older version, and does not use; its scripts as they were last
+/// followed. Export settings count while the project has none of its own.
+pub(crate) fn old_items(process: &Process, session: &Session) -> OldItems {
+    let scripts = process.scripts.old_of(session.id);
+    OldItems { scripts, has_export_settings: has_old_exports(session) }
+}
+
+fn has_old_exports(session: &Session) -> bool {
+    let tapes = session.tapes();
+    let is_own = settings::is_set(tapes.captures().store(), EXPORT_GROUPS);
+    !is_own && !tapes.old_export_settings().is_empty()
+}
+
+/// Brings in what the caller's project keeps in the way of an older version, by one entry, and answers what it was. The old
+/// items stay as they are.
+pub(crate) async fn bring_in_old(process: &Arc<Process>, cx: &CallContext) -> Reply<OldItems> {
     let session = process.session(cx)?;
-    let old = old_items(&session);
-    if old.has_export_settings {
+    let has_export_settings = has_old_exports(&session);
+    let exports = if has_export_settings {
         let groups = session.tapes().old_export_settings();
-        keep_exports(process, cx, &groups).await?;
+        let edit = settings::putting(EXPORT_GROUPS, &exports_toml(&groups)?);
+        Some(edit.map_err(CallError::Api)?)
+    } else {
+        None
+    };
+    let brought = ScriptsArea::new(process).bring_in_old(cx, exports).await;
+    // another entry took a name in between
+    let scripts = brought.map_err(|error| error.map_api(|_taken| DataError::Conflict))?;
+    if has_export_settings || scripts.get() > 0 {
+        session.note(ChangeKind::Data);
+        follow(process, &session);
     }
-    Ok(old)
+    Ok(OldItems { scripts, has_export_settings })
 }

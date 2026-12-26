@@ -13,9 +13,11 @@ mod read;
 pub use media::media_type;
 pub use moving::{Moving, adds};
 pub use put::{FileWriter, Giver, PUTS_MAX, PUTS_OF_ONE_MAX, Puts, Room, Taken};
-pub use read::Reads;
+#[cfg(not(target_arch = "wasm32"))]
+pub use read::media_type_from;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use read::media_type_of;
+pub use read::{FileKey, FileSource, Reads, TextFile};
 
 use crate::names;
 use eventfull_core::{BlobRef, PathContentOwned};
@@ -53,8 +55,13 @@ fn check_root(path: &str) -> Result<(), DataError> {
     Err(DataError::Path { why })
 }
 
-/// Refuses a path that something new may not have: each of its parts is a name that [names::check] takes.
-pub(crate) fn check_new(path: &str) -> Result<DataRoot, DataError> {
+/// Refuses a path that something new may not have: each of its parts is a name that [names::check] takes. It answers its
+/// root.
+///
+/// # Errors
+///
+/// [PathError::Malformed].
+pub fn check_new(path: &str) -> Result<DataRoot, DataError> {
     let split = DataRoot::split(path).filter(|(_, rest)| rest.split('/').all(|part| names::check(part).is_ok()));
     split.map(|(root, _)| root).ok_or(DataError::Path { why: PathError::Malformed })
 }

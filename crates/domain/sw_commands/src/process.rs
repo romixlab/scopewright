@@ -58,6 +58,9 @@ pub struct Process {
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
+    /// What this PC keeps for every project and what is attached, once a call asked for it (DATA-8).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) data_places: Mutex<Option<Arc<sw_places::Places>>>,
     /// The spilled untitled projects left in the untitled folder at start, offered back by `session.untitled`
     /// (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
@@ -161,6 +164,8 @@ impl Process {
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            data_places: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             recoverable: Mutex::default(),
             page_files: Mutex::default(),

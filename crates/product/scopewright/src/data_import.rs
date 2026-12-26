@@ -5,14 +5,13 @@
 //! project has one such window at a time, which shows while the project is in front.
 
 use eframe::egui::{self, Context};
-use std::path::PathBuf;
 use std::time::Duration;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_commands::Commands;
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish};
 use sw_imports::{FileBytes as _, ImportError, Looked, Part, Picked, Running, TakeIn, refused_setting};
-use sw_session_ui::Notice;
+use sw_session_ui::{Notice, PickedData};
 use ve_theme::Tone;
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
@@ -35,6 +34,8 @@ struct Import {
     /// The session it is for.
     session: SessionId,
     name: String,
+    /// The person wants it kept as it is.
+    is_kept: bool,
     stage: Stage,
 }
 
@@ -76,8 +77,9 @@ impl DataImports {
     /// # Errors
     ///
     /// Why no window opens, in a sentence.
-    pub(crate) fn open(&mut self, commands: &Commands, file: PathBuf) -> Result<(), String> {
+    pub(crate) fn open(&mut self, commands: &Commands, picked: PickedData) -> Result<(), String> {
         let session = commands.focused();
+        let PickedData { path: file, is_kept } = picked;
         let name = file.file_name().map(|name| sw_panels::shown_name(&name.to_string_lossy())).unwrap_or_default();
         // taken also where it is refused below: a page would hold its bytes on
         let from = commands
@@ -88,7 +90,7 @@ impl DataImports {
         }
         let imports = commands.imports().map_err(|error| error.to_string())?;
         let stage = Stage::Opening(imports.pick(from));
-        self.open.push(Import { session, name, stage });
+        self.open.push(Import { session, name, is_kept, stage });
         Ok(())
     }
 
@@ -160,7 +162,7 @@ impl Import {
                 let is_over = shown && opening_ui(ctx, &self.name);
                 return Ok(if is_over { Went::Closed } else { Went::On });
             };
-            self.stage = Stage::of(opened.map_err(|error| error.to_string())?);
+            self.stage = Stage::of(opened.map_err(|error| error.to_string())?, self.is_kept);
         }
         Ok(match &mut self.stage {
             Stage::Opening(_) => Went::On,
@@ -190,8 +192,8 @@ impl Import {
 }
 
 impl Stage {
-    /// The window for what `picked` is.
-    fn of(picked: Picked) -> Self {
+    /// The window for what `picked` is, which offers first to keep it as it is where it `is_kept`.
+    fn of(picked: Picked, is_kept: bool) -> Self {
         let source = ImportSource {
             // it is read where it was opened, never by a path again
             from: ImportFromOwned::Text(MaxLen::default()),
@@ -200,9 +202,11 @@ impl Stage {
         };
         if FileImportWindow::is_for(picked.offered(), &sw_imports::csv_reader()) {
             let window = FileImportWindow::new(source, picked.offered().clone());
+            let window = if is_kept { window.kept() } else { window };
             Self::File(Box::new(OfReaders { picked, window, look: None, import: None }))
         } else {
             let window = ImportWindow::new(source);
+            let window = if is_kept { window.kept() } else { window };
             Self::Text(Box::new(OfText { picked, window, preview: None, import: None }))
         }
     }

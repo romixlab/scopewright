@@ -1,15 +1,16 @@
-//! What stands over the list: the two places, the search field, and how the entries are grouped and sorted.
+//! What stands over the list: the places, the search field, and how the entries are grouped and sorted.
 
 use crate::acts::Act;
 use crate::list::{By, Folds};
 use egui::{Key, Ui};
 use serde::{Deserialize, Serialize};
-use sw_api::sw_api_types::DataPlaceOwned;
-use sw_api::sw_data_api::{EntrySort, SEARCH_MAX};
+use sw_api::sw_api_types::{DATA_PLACE_NAME_MAX, DataPlaceOwned};
+use sw_api::sw_data_api::{EntrySort, PlaceInfoOwned, SEARCH_MAX};
 use ve_theme::icons::ph;
 use ve_theme::props::filter_field;
 use ve_theme::segments::{Segment, Segments};
 use ve_theme::{ActionButton, Tip};
+use ww_api::prelude::MaxLen;
 
 /// The search field's name.
 pub(crate) const SEARCH: &str = "Name, column or condition";
@@ -17,20 +18,23 @@ pub(crate) const SEARCH: &str = "Name, column or condition";
 const SEARCH_CHARS_MAX: usize = SEARCH_MAX / 4;
 
 /// Where the entries listed are kept.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Place {
     /// The project of the window.
     #[default]
     Project,
     /// This PC, for every project.
     Pc,
+    /// The folder or the project attached under this name.
+    Attached(MaxLen<String, DATA_PLACE_NAME_MAX>),
 }
 
 impl Place {
-    pub(crate) fn asked(self) -> DataPlaceOwned {
+    pub(crate) fn asked(&self) -> DataPlaceOwned {
         match self {
             Self::Project => DataPlaceOwned::Project,
             Self::Pc => DataPlaceOwned::Pc,
+            Self::Attached(name) => DataPlaceOwned::Attached(name.clone()),
         }
     }
 }
@@ -79,10 +83,10 @@ pub(crate) struct Did {
     pub(crate) act: Option<Act>,
 }
 
-/// Draws the places, the search field over `text`, and the menus.
-pub(crate) fn ui(ui: &mut Ui, look: &mut Look, text: &mut String) -> Did {
+/// Draws the places with those of `attached`, the search field over `text`, and the menus.
+pub(crate) fn ui(ui: &mut Ui, look: &mut Look, attached: &[PlaceInfoOwned], text: &mut String) -> Did {
     let mut did = Did::default();
-    places(ui, look, &mut did);
+    places(ui, look, attached, &mut did);
     search(ui, text, &mut did);
     ui.horizontal_wrapped(|ui| {
         grouping(ui, look, &mut did);
@@ -96,9 +100,9 @@ pub(crate) fn ui(ui: &mut Ui, look: &mut Look, text: &mut String) -> Did {
     did
 }
 
-fn places(ui: &mut Ui, look: &mut Look, did: &mut Did) {
-    ui.horizontal(|ui| {
-        let items = [
+fn places(ui: &mut Ui, look: &mut Look, attached: &[PlaceInfoOwned], did: &mut Did) {
+    ui.horizontal_wrapped(|ui| {
+        let mut items = vec![
             (
                 Place::Project,
                 Segment::text("This project", "What this project keeps; it goes along when the project is sent"),
@@ -108,17 +112,43 @@ fn places(ui: &mut Ui, look: &mut Look, did: &mut Did) {
                 Segment::text("This PC", "What this PC keeps for every project, and what is attached from elsewhere"),
             ),
         ];
+        items.extend(attached.iter().filter_map(segment));
+        // one saved as the place shown, and let go since: it stays in sight until another is picked
+        if !items.iter().any(|(place, _)| *place == look.place)
+            && let Place::Attached(name) = &look.place
+        {
+            let gone = Segment::text(sw_panels::shown_name(name), "It is not attached any more");
+            items.push((look.place.clone(), gone));
+        }
         let out = Segments::new("data.places").choice(&look.place, items).show(ui);
         if let Some(place) = out.picked {
             look.place = place;
             did.asks_again = true;
         }
-        let act = Act::Attach;
-        let attach = ActionButton::icon(ph::PLUS, act.label(), act.help()).disabled_because(act.off());
-        if ui.add(attach).clicked() {
-            did.act = Some(act);
+        let is_attached = matches!(look.place, Place::Attached(_));
+        for (act, icon) in [(Act::Attach, ph::PLUS), (Act::Detach, ph::X)] {
+            let nothing = (act == Act::Detach && !is_attached).then_some("Pick an attached place first");
+            let button = ActionButton::icon(icon, act.label(), act.help()).disabled_because(act.off().or(nothing));
+            if ui.add(button).clicked() {
+                did.act = Some(act);
+            }
         }
     });
+}
+
+/// The control of `place`, where it is attached.
+fn segment(place: &PlaceInfoOwned) -> Option<(Place, Segment)> {
+    let DataPlaceOwned::Attached(name) = &place.place else {
+        return None;
+    };
+    let shown = sw_panels::shown_name(name);
+    let path = place.path.as_ref().map(|path| sw_panels::shown(&path.0)).unwrap_or_default();
+    let segment = if place.is_here {
+        Segment::text(shown, format!("Attached, to read: {path}"))
+    } else {
+        Segment::text(format!("{shown}, not here"), format!("Its drive or its file is not here now: {path}"))
+    };
+    Some((Place::Attached(name.clone()), segment))
 }
 
 fn search(ui: &mut Ui, text: &mut String, did: &mut Did) {

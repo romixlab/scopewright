@@ -72,6 +72,8 @@ sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }
 sw_paths = { workspace = true }
+# what this PC keeps for every project, and what is attached (DATA-8)
+sw_places = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 # the clock, the background work, the sessions open in the process and the streams each records (PLAT-8, PLAT-39)

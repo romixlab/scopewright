@@ -33,8 +33,8 @@ a double click or Enter opens a script beside the list; a table opens as its plo
 keeps the path: it takes in new rows, and shows what took the entry's place. Import takes a file in as a table (DATA-6), and the
 page picks it. A file opens in its viewer; the address of a link in a note is shown and never opened. New makes a table or a
 note from what is typed in. An entry is renamed, moved into a folder by a / in its name, given a note or removed, each undone
-in one step. A folder is there while an entry lies in it. Settings are not kept yet, so their actions are off, and a file
-dropped on the page is refused with the reason. A project, a sound or a bug report dropped there opens as on any page.
+in one step. A folder is there while an entry lies in it. A file dropped
+on the page is refused with the reason. A project, a sound or a bug report dropped there opens as on any page.
 
 At the right stand the conditions of the entry picked, its columns with unit and range, where it came from, its versions and its
 note. A version before the current one has Go back, a new change that undo takes back. The ranges are read once: a table that

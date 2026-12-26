@@ -16,21 +16,21 @@ fn page() -> Harness<'static, DataPanel> {
     page_of(api, manual, tasks)
 }
 
-fn page_of(api: Api, manual: Manual, tasks: Arc<SettledTasks>) -> Harness<'static, DataPanel> {
+pub(crate) fn page_of(api: Api, manual: Manual, tasks: Arc<SettledTasks>) -> Harness<'static, DataPanel> {
     let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), DataPanel::ui, DataPanel::new(api));
     ve_theme::setup(&h.ctx);
     h.run_steps(6);
     h
 }
 
-fn click(h: &mut Harness<'_, DataPanel>, label: &str) {
+pub(crate) fn click(h: &mut Harness<'_, DataPanel>, label: &str) {
     h.get_by_label(label).click();
     // a form's command, the change it makes and the read after it
     h.run_steps(16);
 }
 
 /// Types `text` at the end of the field `label`.
-fn enter(h: &mut Harness<'_, DataPanel>, label: &str, text: &str) {
+pub(crate) fn enter(h: &mut Harness<'_, DataPanel>, label: &str, text: &str) {
     // its caption has the same name and stands before it
     h.get_all_by_label(label).last().expect("the field").click();
     h.run_steps(2);
@@ -39,7 +39,7 @@ fn enter(h: &mut Harness<'_, DataPanel>, label: &str, text: &str) {
     h.run_steps(4);
 }
 
-fn is_off(h: &Harness<'_, DataPanel>, label: &str) -> bool {
+pub(crate) fn is_off(h: &Harness<'_, DataPanel>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 

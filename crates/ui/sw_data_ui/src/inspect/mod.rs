@@ -9,7 +9,7 @@ pub(crate) use draw::when;
 
 use crate::reads::{Detail, DetailAsked, ReadDetail};
 use egui::{Context, Ui};
-use sw_api::sw_api_types::{DataPathOwned, EntryRef};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, EntryRef};
 use sw_api::sw_data_api::{Data as _, EntryInfoOwned, EntryKindOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
@@ -57,11 +57,11 @@ impl Inspector {
         }
     }
 
-    /// Takes `picked` as the entry to tell of, and what was read of it since the last frame.
-    pub(crate) fn poll(&mut self, ctx: &Context, picked: Option<&EntryInfoOwned>) {
-        let path = picked.filter(|entry| is_told(entry)).map(|entry| &entry.path);
-        if self.asked.as_ref().map(|asked| &asked.path) != path {
-            self.asked = path.cloned().map(DetailAsked::new);
+    /// Takes `picked` of `place` as the entry to tell of, and what was read of it since the last frame.
+    pub(crate) fn poll(&mut self, ctx: &Context, picked: Option<(&EntryInfoOwned, &DataPlaceOwned)>) {
+        let at = picked.filter(|(entry, _)| is_told(entry)).map(|(entry, place)| (place, &entry.path));
+        if self.asked.as_ref().map(|asked| (&asked.place, &asked.path)) != at {
+            self.asked = at.map(|(place, path)| DetailAsked::new(place.clone(), path.clone()));
             self.picked_at = Some(sw_panels::window_time(ctx));
             (self.feed, self.shown, self.failed, self.refused) = (None, None, None, None);
         }

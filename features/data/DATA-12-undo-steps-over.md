@@ -16,4 +16,3 @@ A plot that is drawn on keeps these keys while it has the keyboard.
 - Undo is refused when a later change of the same stands in the way. Nothing changes then, and the message names that change,
   its author and its time. An agent gets its entry as `ChangedSince`, which `session.history.revert` takes.
 - Code: `sw_commands/src/undo_next.rs`, `sw_entries/src/told.rs`, `sw_data_ui/src/undo_words.rs`, `scopewright/src/undo.rs`.
-- Missing: a script counts as a note until scripts lie at paths of the project (SCR-1).
