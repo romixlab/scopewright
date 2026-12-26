@@ -6,12 +6,12 @@ use eventfull_dataset::{
     Axis, Column, Columns, Conditions, GridSource, HeldTable, MemoryGrid, MemoryTable, OpenDataset, StoredCells, StoredRows, TableSource,
     Values,
 };
-use eventfull_store::{Store, StoreOptions};
+use eventfull_store::{MemoryBound, Store, StoreOptions};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, DataRefOwned, LimitError};
 use sw_data::import::{SinkError, TableSink};
-use sw_data::tables::{Maker, Place, StoreSink, StoredAt, TABLES_MAX, Tables, WriterId, open, write_table};
+use sw_data::tables::{Maker, Place, StoreSink, StoredAt, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId, open, write_table};
 use sw_data::{boxes, rows};
 use sw_data_api::{
     AxisPlacesOwned, AxisSpan, BoxQueryOwned, CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DATA_REPLY_MAX, DataCellOwned, DataError,
@@ -240,6 +240,34 @@ fn a_path_in_use_is_taken_only_with_replace() {
 }
 
 #[test]
+fn a_table_asked_for_wrongly_leaves_the_one_being_filled() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let tables = Tables::new(&store, SESSION);
+    tables.create(ANNE, maker(), &gain(PATH)).expect("made");
+    tables.append(ANNE, PATH, None, &gains(&[1.0])).expect("added");
+    let twice = table(PATH, vec![column("a", CellKindOwned::Number), column("a", CellKindOwned::Number)]);
+    tables.create(ANNE, maker(), &NewDatasetOwned { replace: true, ..twice }).expect_err("a name twice");
+    let added = tables.append(ANNE, PATH, None, &gains(&[2.0])).expect("it is filled on");
+    assert_eq!(added.now.get(), 2);
+}
+
+#[test]
+fn a_project_that_drops_its_oldest_takes_no_table_until_it_lies_on_disk() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = Store::memory(StoreOptions::deterministic(), MemoryBound::dropping(1 << 26)).expect("in memory");
+    let store = Arc::new(store);
+    let tables = Tables::new(&store, SESSION);
+    let refused = Err(DataError::Path { why: PathError::Dropping });
+    assert_eq!(tables.create(ANNE, maker(), &gain(PATH)), refused);
+    let copied = write_table(StoreSink::new(&store, place(PATH), maker()), &long(3), &mut |_| ControlFlow::Continue(()));
+    assert!(matches!(copied, Err(SinkError::Failed(_))), "{copied:?}");
+    assert_eq!(store.path_value(PATH), None);
+    store.spill(&root.path().join("p.wwt")).expect("spilled");
+    tables.create(ANNE, maker(), &gain(PATH)).expect("a file keeps all");
+}
+
+#[test]
 fn what_no_table_can_be_is_refused_at_its_place() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
@@ -291,11 +319,17 @@ fn only_so_many_tables_are_filled_at_once() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
+    let too_many = |max: usize| Err(DataError::Limit { limit: LimitError::TooMany { max: max as u32 } });
+    let of = |n: usize| WriterId { connection: 1 + (n / TABLES_OF_ONE_MAX) as u64, ..ANNE };
     for n in 0..TABLES_MAX {
-        tables.create(ANNE, maker(), &gain(&format!("data/{n}"))).expect("made");
+        if n == TABLES_OF_ONE_MAX {
+            let more = tables.create(ANNE, maker(), &gain(PATH));
+            assert_eq!(more, too_many(TABLES_OF_ONE_MAX), "one connection leaves places to others");
+        }
+        tables.create(of(n), maker(), &gain(&format!("data/{n}"))).expect("made");
     }
-    let more = tables.create(ANNE, maker(), &gain(PATH));
-    assert_eq!(more, Err(DataError::Limit { limit: LimitError::TooMany { max: TABLES_MAX as u32 } }));
+    let more = tables.create(WriterId { connection: 99, ..ANNE }, maker(), &gain(PATH));
+    assert_eq!(more, too_many(TABLES_MAX));
     tables.finish(ANNE, "data/0").expect("whole");
     tables.create(ANNE, maker(), &gain(PATH)).expect("there is a place again");
 }
@@ -396,6 +430,24 @@ fn counted(counts: &[u32]) -> MemoryGrid {
 }
 
 #[test]
+fn a_cell_without_an_end_is_refused_and_the_mean_of_large_ones_is_told() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let tables = Tables::new(&store, SESSION);
+    let cells = |cells: &[f64]| NewCellsOwned::Numbers(MaxLen::new(cells.iter().copied().map(Some).collect()).expect("few"));
+    tables.create(ANNE, maker(), &map()).expect("made");
+    for wrong in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let at = Err(table_error(TableError::Cell { row: Index::new(0), cell: Index::new(1) }));
+        assert_eq!(tables.append(ANNE, PATH, None, &cells(&[1.0, wrong])), at);
+    }
+    tables.append(ANNE, PATH, None, &cells(&[f64::MAX; 6])).expect("added");
+    tables.finish(ANNE, PATH).expect("whole");
+    let one = boxes::answer(&grid(&store, PATH), &box_of(vec![span(0, None, 1), span(0, None, 1)])).expect("a box");
+    let mean = one.cells[0].expect("no cell is missing");
+    assert!((mean / f64::MAX - 1.0).abs() < 1e-12, "{mean}");
+}
+
+#[test]
 fn a_reduced_box_holds_the_mean_of_the_cells_each_place_stands_for() {
     let grid = counted(&[2, 5]);
     let answer = boxes::answer(&grid, &box_of(vec![span(0, None, 9), span(0, None, 3)])).expect("a box");
@@ -425,6 +477,15 @@ fn a_box_of_a_large_grid_fits_a_reply_and_goes_on_where_it_was_cut() {
         from = next.get();
     }
     assert_eq!(cells, (0..20 * 700).map(|n| Some(f64::from(n))).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_box_of_more_cells_than_one_call_reads_is_asked_for_in_parts() {
+    let grid = counted(&[1 << 13, (1 << 11) + 1]);
+    let whole = boxes::answer(&grid, &box_of(Vec::new()));
+    assert_eq!(whole, Err(DataError::Limit { limit: LimitError::TooMany { max: boxes::CELLS_READ_MAX } }));
+    let part = boxes::answer(&grid, &box_of(vec![span(0, Some(64), 4), span(0, None, 4)]));
+    assert_eq!(part.expect("a part").cells.len(), 16);
 }
 
 #[test]
@@ -482,6 +543,25 @@ fn a_page_ends_early_rather_than_pass_a_reply() {
     let table = HeldTable::new(Columns::new(wide).expect("columns"), Conditions::default(), cells).expect("a table");
     let refused = page(&table, &query(0, None, RowPick::Every));
     assert_eq!(refused, Err(DataError::Limit { limit: LimitError::TooMany { max: 2000 } }));
+}
+
+#[test]
+fn rows_of_long_texts_are_read_a_few_at_a_time() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let tables = Tables::new(&store, SESSION);
+    let names: Vec<String> = (0..10).map(|n| format!("text {n}")).collect();
+    let columns = names.iter().map(|name| column(name, CellKindOwned::Text)).collect();
+    tables.create(ANNE, maker(), &table(PATH, columns)).expect("made");
+    let long = "x".repeat(4000);
+    for _ in 0..100 {
+        let rows = (0..10).map(|_| row(vec![DataCellOwned::Text(len(&long)); 10])).collect();
+        tables.append(ANNE, PATH, None, &rows_of(rows)).expect("added");
+    }
+    tables.finish(ANNE, PATH).expect("whole");
+    let answer = page(&stored(&store, PATH), &query(0, None, RowPick::Every)).expect("a page");
+    assert!(!answer.rows.is_empty(), "a page has a row at least");
+    assert_eq!(answer.next.map(Index::get), Some(answer.rows.len() as u64), "and says where it goes on");
 }
 
 #[test]

@@ -54,10 +54,10 @@ impl HeldGrid {
         self.cells.len() as u64
     }
 
-    /// Adds `cells`, `None` a missing one. None is added when one of them is refused.
+    /// Adds `cells`, `None` a missing one; a number that is none or has no end is refused. None is added when one of them is refused.
     pub(super) fn append(&mut self, cells: &[Option<f64>]) -> Result<(), DataError> {
         let cell = |at: usize| TableError::Cell { row: Index::new(0), cell: super::new::place(at) };
-        if let Some(at) = cells.iter().position(|cell| cell.is_some_and(f64::is_nan)) {
+        if let Some(at) = cells.iter().position(|cell| cell.is_some_and(|cell| !cell.is_finite())) {
             return Err(refused(cell(at)));
         }
         let room = self.of - self.cells.len();

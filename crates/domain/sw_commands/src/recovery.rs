@@ -115,7 +115,7 @@ enum Unopened {
     NoProject,
 }
 
-/// Whether the scratch project at `path` has tapes or user items stored. It is opened to write, which finds one another
+/// Whether the scratch project at `path` holds something ([Tapes::holds_something]). It is opened to write, which finds one another
 /// process holds and mends one a crash left, and closed again with the modified times it had, which [age_of] reads.
 #[cfg(not(target_arch = "wasm32"))]
 fn holds_something(path: &Path) -> Result<bool, Unopened> {
@@ -131,7 +131,7 @@ fn holds_something(path: &Path) -> Result<bool, Unopened> {
         marks::project_failed("dated", &error);
     }
     let tapes = tapes.map_err(|_error| Unopened::NoProject)?;
-    Ok(!tapes.list().is_empty() || tapes.has_items())
+    Ok(tapes.holds_something())
 }
 
 /// Sets the modified time of each file under `path` written after `when` to `when`.

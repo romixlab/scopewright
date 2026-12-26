@@ -24236,6 +24236,10 @@
           "description": "No place of that name is attached, or its drive is not here; `data.places` lists them."
         },
         {
+          "const": "Dropping",
+          "description": "The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to disk, or save the project."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."

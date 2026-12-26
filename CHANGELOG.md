@@ -39,7 +39,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
 - `data`: commands for a project's files, tables and settings; those not built say so (DATA-1, DATA-9).
-- Settings `data.ask_above`, `data.keep_free`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- A table takes no rows that would leave less than `data.keep_free` on the project's drive (DATA-12).
+- Settings `data.ask_above`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
@@ -70,6 +71,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).
+- A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
+- Saving a project under another name ends a table being filled, with the rows it has (DATA-4).
+- Tables of long texts are read in smaller replies; a grid refuses infinite cells (DATA-4).
 - A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).

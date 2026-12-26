@@ -18,7 +18,7 @@ use sw_api_types::eventfull_core::{
     CallOwned, DeleteItem, EditItemsOwned, EntryRef, ItemEditOwned, NewItemOwned, ProjectModel, PutItemsOwned, TypedItemOwned,
     UserItemOwned,
 };
-use sw_api_types::{ActorId, LookupError};
+use sw_api_types::{ActorId, DataRoot, LookupError};
 use sw_items::ITEMS_CRATE;
 use sw_items::project_script::{PROJECT_SCRIPT_PATH, ProjectScriptOwned, ScriptPurpose};
 use ww_api::prelude::MaxLen;
@@ -82,6 +82,14 @@ impl Tapes {
             .user_items()
             .iter()
             .any(|(item, _)| is_note(&item.payload) || is_script(item))
+    }
+
+    /// Whether the project holds what a person would miss: a tape, a comment, a marker, a script, or anything at a path.
+    pub fn holds_something(&self) -> bool {
+        let store = self.captures().store();
+        let one = ww_si::Count::new(1);
+        let has_path = || DataRoot::ALL.iter().any(|root| !store.paths_below(root.prefix(), None, one).paths.is_empty());
+        !self.list().is_empty() || self.has_items() || has_path()
     }
 
     /// How many entries the project took since it was opened: while it is the same, [Self::scripts] is too.
