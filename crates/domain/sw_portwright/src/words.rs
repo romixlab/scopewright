@@ -93,6 +93,7 @@ impl Words for PdSourceError {
             Self::UnsafeOffer => "The offer is not safe".to_owned(),
             Self::ReversePower => "The device's VBUS is above the computer's and would feed it".to_owned(),
             Self::NoMeasurement => "VBUS is not measured yet".to_owned(),
+            Self::PdSink => "The plug reads a charger until its VBUS is gone".to_owned(),
             Self::Unknown(number) => newer(*number),
         }
     }
@@ -134,6 +135,7 @@ pub fn action_refusal(outcome: &ActionOutcome) -> Option<String> {
 pub fn held(cause: &Cause) -> String {
     match cause {
         Cause::Unknown(_) => "In use by something this version of the app does not know".to_owned(),
+        Cause::PlugCan | Cause::HeaderCan | Cause::HeaderSwd => format!("In use by {cause}"),
         Cause::Holder(holder) => format!("In use by {holder}"),
         cause => cause.to_string(),
     }

@@ -32,8 +32,8 @@ pub struct Found {
     pub product: String,
     /// The short name of the product its API declares: "pw"; its roles are named from it.
     pub short_name: Option<String>,
-    /// The number and revision of its board, "b135b", once this app opened it and it told. The roles of a device whose
-    /// API declares no short name are named from it.
+    /// The number and revision of its board, "b135b": from the listing, or once this app opened it and it told. The
+    /// roles of a device whose API declares no short name are named from it.
     pub board: Option<String>,
     /// The serial number.
     pub serial: String,
