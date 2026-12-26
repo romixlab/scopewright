@@ -9,6 +9,7 @@ use ww_si::{IndexFrom1, Minutes};
 /// The furthest a clock may be ahead of UTC or behind it: just under 26 hours, as far as a date can be shifted.
 const UTC_OFFSET_MAX: Minutes<i16> = Minutes::new(26 * 60 - 1);
 
+// spirit-level: allow(dead-pub) the module gives it by its group; a caller fills it from the model
 /// How a text is read as a table. What is not set is guessed.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq, Eq, Default))]
 pub struct CsvSettings<'i> {
