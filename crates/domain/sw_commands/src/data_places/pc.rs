@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime};
+use sw_data::files::Elsewhere;
 use sw_data_api::{
     BoxQueryOwned, CellBoxOwned, DataError, DiskError, EntryDetailOwned, EntryPageOwned, EntryQueryOwned, FilePartOwned, NewPlaceOwned,
     PLACES_MAX, PartWanted, PathError, PlaceInfoOwned, RowPageOwned, RowQueryOwned, TableError,
@@ -33,6 +34,23 @@ fn of(process: &Process) -> Option<Arc<Places>> {
 /// [of], or why there are none.
 pub(super) fn needed(process: &Process) -> Result<Arc<Places>, Error> {
     of(process).ok_or_else(|| Error::unavailable(NO_FILES))
+}
+
+/// The entry `at`, for the app itself to show. It waits for the disk.
+///
+/// # Errors
+///
+/// [PathError::NoPlace], also where the sessions keep no files, and why it does not read.
+pub(crate) fn elsewhere(process: &Process, at: &DataRefOwned) -> Result<Elsewhere, DataError> {
+    let places = of(process).ok_or(DataError::Path { why: PathError::NoPlace })?;
+    Ok(match places.find(at)? {
+        Found::Stored { project, path } => Elsewhere::Stored {
+            store: Arc::clone(&project.store),
+            path: path.0.as_str().to_owned(),
+        },
+        Found::OnDisk(file) => Elsewhere::File(Arc::new(file)),
+        Found::Script { text, .. } => Elsewhere::File(Arc::new(text)),
+    })
 }
 
 /// Runs `work` on the places where it may wait for the disk.

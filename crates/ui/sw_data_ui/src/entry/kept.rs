@@ -1,11 +1,11 @@
-//! The bytes of a file of the project, for its viewer.
+//! The bytes of a file, for its viewer: one of a project, or one of a folder.
 
 use crate::open::{FileSource, OpenFile};
 use eventfull_core::{BlobRef, PathContentOwned, PathValueOwned};
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot};
-use sw_api::sw_data_api::{PartContentOwned, PartWanted};
+use sw_api::sw_data_api::{DataError, FilePartOwned, PartContentOwned, PartWanted};
 use sw_data::files::Reads;
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -18,12 +18,12 @@ pub(super) fn blob_of(value: &PathValueOwned) -> Option<BlobRef> {
     }
 }
 
-/// The file at `path` of `store`; `None` where no file lies.
-pub(super) fn open(store: &Arc<Store>, reads: &Arc<Reads>, path: &str) -> Option<OpenFile> {
+/// The file at `path` of `store`, the project of `place`; `None` where no file lies.
+pub(super) fn open(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&DataPlaceOwned, &str)) -> Option<OpenFile> {
     let value = store.path_value(path)?;
     let PathContentOwned::Blob(kept) = value.content else { return None };
     let at = DataRefOwned {
-        place: DataPlaceOwned::Project,
+        place: place.clone(),
         path: DataPathOwned(MaxLen::new(path.to_owned()).ok()?),
     };
     Some(OpenFile {
@@ -44,27 +44,66 @@ struct Kept {
 impl FileSource for Kept {
     fn read(&self, from: Bytes<u64>, most: Bytes<u32>) -> Result<Vec<u8>, String> {
         let store = self.store.upgrade().ok_or("Its project was closed")?;
-        let most = usize::try_from(most.get()).unwrap_or(usize::MAX);
-        let mut read = Vec::new();
-        while read.len() < most {
-            let next = from.get().saturating_add(read.len() as u64);
-            let part = self.reads.part(&store, &self.at, PartWanted::BytesFrom(Bytes::new(next)));
-            let part = part.map_err(|why| why.to_string())?;
-            let PartContentOwned::Bytes(bytes) = part.content else {
-                return Err("Its bytes were not given".to_owned());
-            };
-            if bytes.is_empty() {
-                break;
-            }
-            let room = most.saturating_sub(read.len());
-            read.extend(bytes.iter().copied().take(room));
-        }
-        Ok(read)
+        bytes(from, most, |wanted| self.reads.part(&store, &self.at, wanted))
     }
 
     fn beside(&self, path: &str) -> Option<OpenFile> {
         let path = beside(self.at.path.0.as_str(), path)?;
-        open(&self.store.upgrade()?, &self.reads, &path)
+        open(&self.store.upgrade()?, &self.reads, (&self.at.place, &path))
+    }
+}
+
+/// At most `most` bytes from `from` on, of the file that `part` gives in parts.
+fn bytes(from: Bytes<u64>, most: Bytes<u32>, part: impl Fn(PartWanted) -> Result<FilePartOwned, DataError>) -> Result<Vec<u8>, String> {
+    let most = usize::try_from(most.get()).unwrap_or(usize::MAX);
+    let mut read = Vec::new();
+    while read.len() < most {
+        let next = from.get().saturating_add(read.len() as u64);
+        let part = part(PartWanted::BytesFrom(Bytes::new(next))).map_err(|why| why.to_string())?;
+        let PartContentOwned::Bytes(bytes) = part.content else {
+            return Err("Its bytes were not given".to_owned());
+        };
+        if bytes.is_empty() {
+            break;
+        }
+        let room = most.saturating_sub(read.len());
+        read.extend(bytes.iter().copied().take(room));
+    }
+    Ok(read)
+}
+
+/// What a script is told to be: a file does not say it.
+const SCRIPT: &str = "text/x-script";
+
+/// The file `at` of another place, read from `source`.
+pub(super) fn of_place(source: Source, reads: &Arc<Reads>, at: &DataRefOwned) -> Result<OpenFile, DataError> {
+    let first = reads.part_of(source.as_ref(), at, PartWanted::BytesFrom(Bytes::new(0)))?;
+    let is_script = at.path.0.starts_with(DataRoot::Scripts.prefix());
+    Ok(OpenFile {
+        at: at.clone(),
+        media_type: if is_script {
+            SCRIPT.to_owned()
+        } else {
+            first.media_type.to_string()
+        },
+        size: source.size(),
+        source: Arc::new(OfPlace { source, reads: Arc::clone(reads), at: at.clone() }),
+    })
+}
+
+/// What a file of another place is read from.
+pub(super) type Source = Arc<dyn sw_data::files::FileSource + Send + Sync>;
+
+/// A file of another place. It names no other: a folder attached is no project.
+struct OfPlace {
+    source: Source,
+    reads: Arc<Reads>,
+    at: DataRefOwned,
+}
+
+impl FileSource for OfPlace {
+    fn read(&self, from: Bytes<u64>, most: Bytes<u32>) -> Result<Vec<u8>, String> {
+        bytes(from, most, |wanted| self.reads.part_of(self.source.as_ref(), &self.at, wanted))
     }
 }
 

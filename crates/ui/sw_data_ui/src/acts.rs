@@ -343,6 +343,12 @@ impl Act {
                 Some("Not built yet: this version adds to what this PC keeps and changes nothing there")
             }
             (Self::Remove | Self::Rename | Self::Note, ..) => Some("What is attached is only read"),
+            (Self::Open, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+            (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Unknown(_)) => {
+                Some("Not built yet: this version only lists such an entry")
+            }
+            (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Setting) => Some("A setting is shown for the project in front alone"),
+            (Self::Open, ..) => None,
             _ => Some("Put it into the project first"),
         }
     }

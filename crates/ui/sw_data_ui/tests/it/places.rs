@@ -7,10 +7,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_commands::SettledTasks;
-use sw_data_ui::DataPanel;
+use sw_data_ui::{DataPanel, DataWish};
 use sw_export_ui::SavePicker;
 use wire_weaver::call::BoxFuture;
+use ww_api::prelude::MaxLen;
 
 /// The page of a project saved in `folder`.
 fn page_in(folder: &Path) -> Harness<'static, DataPanel> {
@@ -43,7 +45,11 @@ fn a_folder_attached_is_shown_to_read_and_let_go() {
     let mut h = with_lab(root.path(), folder.path());
     h.get_by_label("lab");
     click(&mut h, "run.txt, 3 B");
-    for label in ["Open", "Rename or move", "Write a note", "Remove"] {
+    click(&mut h, "Open");
+    let lab = DataPlaceOwned::Attached(MaxLen::new("lab".to_owned()).expect("short"));
+    let path = DataPathOwned(MaxLen::new("files/run.txt".to_owned()).expect("short"));
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Elsewhere(DataRefOwned { place: lab, path })));
+    for label in ["Rename or move", "Write a note", "Remove"] {
         assert!(is_off(&h, label), "{label} is on");
     }
     copies(&mut h, "Put into the project");

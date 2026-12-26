@@ -273,13 +273,7 @@ impl DataPanel {
             return empty::ui(ui);
         }
         if self.shown.is_some() {
-            detail::nothing_open(
-                ui,
-                match self.look.place {
-                    Place::Project => "Double-click an entry, or press Enter on it, to open it in a tile",
-                    Place::Pc | Place::Attached(_) => "What is kept here is put into a project before it opens in a tile",
-                },
-            );
+            detail::nothing_open(ui, "Double-click an entry, or press Enter on it, to open it in a tile");
         }
         None
     }
@@ -406,7 +400,8 @@ impl DataPanel {
             Act::Import => Some(DataWish::Import),
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Step => self.picked.clone().map(DataWish::Step),
-            Act::Open => self.picked_for(act).map(|(entry, _)| match entry.kind {
+            Act::Open => self.picked_for(act).map(|(entry, place)| match entry.kind {
+                _ if place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
                 EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
                 EntryKindOwned::Setting => DataWish::Settings,
                 _ => DataWish::Entry(entry.path.clone()),

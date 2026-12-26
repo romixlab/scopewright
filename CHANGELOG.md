@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
 - The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
 - The Data page attaches a folder or another project's data, to read and copy from (DATA-8).
+- What this PC keeps, and what is attached, opens in a tile without being copied into the project (DATA-8).
 - `data.places`, `attach`, `detach`, `keep_on_pc` and `take_from_pc` do the same for agents and scripts (DATA-8).
 - The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
 - "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).

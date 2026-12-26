@@ -1,4 +1,4 @@
-//! An entry of the project in a tile beside the list: a table as its plot over its rows, a grid as its map, a file in its viewer
+//! An entry of the project, or of another place, in a tile beside the list: a table as its plot over its rows, a grid as its map, a file in its viewer
 //! (DATA-1).
 //!
 //! The tile holds a path, not a table. What lies there is opened off the frame and looked at again with each change of the
@@ -6,6 +6,7 @@
 
 mod kept;
 
+use crate::finder::Place;
 use crate::map::MapView;
 use crate::open::{OpenFile, OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
@@ -18,10 +19,11 @@ use eventfull_store::Store;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
+use sw_api::sw_data_api::{DataError, PathError};
 use sw_api::sw_session_api::ChangeKind;
 use sw_chart_board::{Board, ChartTile, TableSpec};
 use sw_chart_tables::TableChart;
-use sw_data::files::Reads;
+use sw_data::files::{Elsewhere, FileKey, Reads};
 use sw_panels::{Api, Changes, Failed, WidgetKind};
 use ve_basics::calls::Feed;
 use ve_theme::props::hint;
@@ -55,6 +57,9 @@ pub struct InFront {
     pub moves: Box<dyn Fn() -> u64 + Send>,
 }
 
+/// Finds an entry of another place than the project; it may wait for a disk.
+pub type FindElsewhere = Arc<dyn Fn(&DataRefOwned) -> Result<Elsewhere, DataError> + Send + Sync>;
+
 /// What lies at a path, opened.
 #[derive(Clone)]
 enum Opened {
@@ -66,7 +71,12 @@ enum Opened {
 /// An entry that was opened: from which store, and the runs that its path named then.
 #[derive(Clone)]
 struct Held {
+    /// Of a file of a folder: none.
     store: std::sync::Weak<Store>,
+    /// The project of another place, which only this holds open.
+    keeps: Option<Arc<Store>>,
+    /// What a file of a folder is known by.
+    key: Option<FileKey>,
     runs: Vec<RunId>,
     /// The bytes, where it is a file.
     blob: Option<BlobRef>,
@@ -82,8 +92,38 @@ enum Look {
     Gone,
 }
 
-/// Looks at `path` of `store`, where `held` was opened before. It reads the disk.
-fn look(store: &Arc<Store>, reads: &Arc<Reads>, path: &str, held: Option<Held>) -> Result<Look, Failed> {
+/// Looks at the entry `at` of another place, which `find` finds, where `held` was opened before. It reads the disk.
+fn look_elsewhere(find: &FindElsewhere, reads: &Arc<Reads>, at: &DataRefOwned, held: Option<Held>) -> Result<Look, Failed> {
+    use PathError::{NoPlace, NothingThere};
+    let failed = |error: DataError| Failed::new(error.to_string());
+    let source = match find(at) {
+        Ok(Elsewhere::Stored { store, path }) => {
+            return Ok(match look(&store, reads, (&at.place, &path), held)? {
+                Look::Other(held) => Look::Other(Held { keeps: Some(store), ..held }),
+                look => look,
+            });
+        }
+        Ok(Elsewhere::File(source)) => source,
+        Err(DataError::Path { why: NothingThere | NoPlace }) => return Ok(Look::Gone),
+        Err(error) => return Err(failed(error)),
+    };
+    let key = Some(source.key());
+    if let Some(held) = held.filter(|held| held.key == key) {
+        return Ok(Look::Same(held));
+    }
+    let file = kept::of_place(source, reads, at).map_err(failed)?;
+    Ok(Look::Other(Held {
+        store: std::sync::Weak::new(),
+        keeps: None,
+        key,
+        runs: Vec::new(),
+        blob: None,
+        opened: Opened::File(file),
+    }))
+}
+
+/// Looks at `path` of `store`, the project of `place`, where `held` was opened before. It reads the disk.
+fn look(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&DataPlaceOwned, &str), held: Option<Held>) -> Result<Look, Failed> {
     let Some(value) = store.path_value(path) else {
         return Ok(Look::Gone);
     };
@@ -98,15 +138,24 @@ fn look(store: &Arc<Store>, reads: &Arc<Reads>, path: &str, held: Option<Held>) 
         }
         return Ok(Look::Same(held));
     }
-    if let Some(file) = kept::open(store, reads, path) {
-        let (runs, opened) = (value.runs, Opened::File(file));
-        return Ok(Look::Other(Held { store: Arc::downgrade(store), runs, blob, opened }));
+    let held = |opened| {
+        Look::Other(Held {
+            store: Arc::downgrade(store),
+            keeps: None,
+            key: None,
+            runs: value.runs,
+            blob,
+            opened,
+        })
+    };
+    if let Some(file) = kept::open(store, reads, (place, path)) {
+        return Ok(held(Opened::File(file)));
     }
     let opened = match eventfull_dataset::open(store, path).map_err(|error| Failed::new(error.to_string()))? {
         OpenDataset::Table(rows) => Opened::Table(Arc::from(rows)),
         OpenDataset::Grid(quantities) => Opened::Grid(quantities.into_iter().map(Arc::new).collect()),
     };
-    Ok(Look::Other(Held { store: Arc::downgrade(store), runs: value.runs, blob, opened }))
+    Ok(held(opened))
 }
 
 /// What the tile shows.
@@ -120,11 +169,13 @@ enum Shown {
     File(Box<FileView>, Option<String>),
 }
 
-/// The entry at one path of the project in front.
+/// The entry at one path of the project in front, or of another place.
 pub struct EntryPanel {
     at: DataRefOwned,
     reader: Reader,
     in_front: InFront,
+    /// Finds the entry, where it is one of another place.
+    elsewhere: Option<FindElsewhere>,
     /// What the parts of a file read last tell of the next.
     reads: Arc<Reads>,
     feed: Feed<Look, Failed, Changes>,
@@ -147,6 +198,7 @@ impl EntryPanel {
             reader,
             moves: (in_front.moves)(),
             in_front,
+            elsewhere: None,
             reads: Arc::default(),
             feed: sw_panels::following(api, |kind| matches!(kind, ChangeKind::Data)),
             held: None,
@@ -154,6 +206,17 @@ impl EntryPanel {
             failed: None,
             chart: String::new(),
             tile: None,
+        }
+    }
+
+    /// The tile of the entry at the same path of `place`, another than the project, which `find` finds. It is only read, and
+    /// commands reach no chart of it.
+    #[must_use]
+    pub fn in_place(self, place: DataPlaceOwned, find: FindElsewhere) -> Self {
+        Self {
+            at: DataRefOwned { place, ..self.at },
+            elsewhere: Some(find),
+            ..self
         }
     }
 
@@ -179,6 +242,9 @@ impl EntryPanel {
     /// Takes the chart that a command left on `board` for this tile, or wants it to show; call it before every frame, also in
     /// a tab behind.
     pub fn follow(&mut self, board: &Board<TableSpec>) {
+        if self.elsewhere.is_some() {
+            return;
+        }
         if self.tile.is_none() {
             let project = (self.in_front.store)().project().id();
             let at = self.chart.is_empty().then(|| (project, self.at.path.0.to_string()));
@@ -236,9 +302,10 @@ impl EntryPanel {
             Shown::Opening => drop(hint(ui, "Opening…")),
             Shown::Gone => {
                 let path = sw_panels::shown(&self.at.path.0);
+                let place = Place::of(&self.at.place).unwrap_or_default().title();
                 drop(hint(
                     ui,
-                    format!("The project in front has nothing at {path}. The tile shows it as soon as something lies there."),
+                    format!("{place} has nothing at {path}. The tile shows it as soon as something lies there."),
                 ));
             }
             Shown::Table(table) => {
@@ -276,9 +343,13 @@ impl EntryPanel {
             self.feed.read_within(ctx, core::time::Duration::ZERO);
         }
         let read = || {
-            let (store, path, held) = ((self.in_front.store)(), self.at.path.0.to_string(), self.held.clone());
-            let reads = Arc::clone(&self.reads);
-            self.reader.once("data.look", move || look(&store, &reads, &path, held))
+            let (at, held, reads) = (self.at.clone(), self.held.clone(), Arc::clone(&self.reads));
+            // taken in the frame: another project may be in front as the look runs
+            let from = self.elsewhere.clone().ok_or_else(|| (self.in_front.store)());
+            self.reader.once("data.look", move || match &from {
+                Ok(find) => look_elsewhere(find, &reads, &at, held),
+                Err(store) => look(store, &reads, (&at.place, at.path.0.as_str()), held),
+            })
         };
         let looks: Vec<Look> = self.feed.poll(ctx, read).into_iter().filter_map(Result::ok).collect();
         for look in looks {
@@ -308,7 +379,8 @@ impl EntryPanel {
             }
             Look::Other(held) => held,
         };
-        let project = held.store.upgrade();
+        // a chart takes columns of other tables of the project in front alone
+        let project = held.store.upgrade().filter(|_| self.elsewhere.is_none());
         self.shown = match (&held.opened, core::mem::replace(&mut self.shown, Shown::Opening)) {
             (Opened::Table(rows), shown) => {
                 let table = OpenTable::new(self.at.clone(), rows.clone());
@@ -364,10 +436,11 @@ fn file_ui(ui: &mut Ui, file: &mut FileView, link: &mut Option<String>) {
     file.ui(ui);
 }
 
-/// An entry in a tile. The layout keeps its path and how a table is charted, never what lies there.
+/// An entry in a tile. The layout keeps its place, its path and how a table is charted, never what lies there.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntryWidget {
+    place: Place,
     path: Option<String>,
     /// The chart in the place of the plot of a table: a document, empty for the plot (DATA-21).
     chart: String,
@@ -385,6 +458,12 @@ impl EntryWidget {
     #[must_use]
     pub fn of(path: &DataPathOwned) -> Self {
         Self { path: Some(path.0.to_string()), ..Self::default() }
+    }
+
+    /// A tile of the entry `at`, of any place; `None` where this version does not know the place.
+    #[must_use]
+    pub fn in_place(at: &DataRefOwned) -> Option<Self> {
+        Some(Self { place: Place::of(&at.place)?, ..Self::of(&at.path) })
     }
 
     /// A tile of the entry that `source` names, of the project; one without an entry where it names none.
@@ -418,12 +497,17 @@ impl Widget for EntryWidget {
         self.panel = parts.map(|((path, api), commands)| {
             let reader = Reader::new(api.runtime().clone(), commands.tasks());
             let counts = commands.clone();
+            let find = commands.elsewhere();
             let in_front = InFront {
                 store: Box::new(move || commands.captures().store().clone()),
                 moves: Box::new(move || counts.stores()),
             };
             let panel = EntryPanel::new(api, reader, in_front, path).with_chart(self.chart.clone());
-            EntryPanel { tile, ..panel }
+            if self.place == Place::Project {
+                EntryPanel { tile, ..panel }
+            } else {
+                panel.in_place(self.place.asked(), find)
+            }
         });
     }
 
@@ -443,7 +527,12 @@ impl Widget for EntryWidget {
     }
 
     fn widget_text(&self) -> WidgetText {
-        self.panel.as_ref().map_or_else(|| TITLE.to_owned(), |panel| name_of(&panel.at)).into()
+        let Some(panel) = &self.panel else { return TITLE.into() };
+        let name = name_of(&panel.at);
+        match self.place {
+            Place::Project => name.into(),
+            _ => format!("{name} ({})", self.place.title()).into(),
+        }
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
@@ -458,7 +547,7 @@ impl Widget for EntryWidget {
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            about: "One entry of the project: a table with its plot and its rows, a grid with its map, or a file in its viewer.".to_owned(),
+            about: "One entry of the project, of this PC or of an attached place: a table with its plot and its rows, a grid with its map, or a file in its viewer.".to_owned(),
             ..FrameSpec::default()
         }
     }
