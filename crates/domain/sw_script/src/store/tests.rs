@@ -327,3 +327,17 @@ fn who_wrote_on_another_pc_stays_with_a_script_brought_in() {
     assert!(bench.store.note_far(&known).is_empty());
     assert_eq!(bench.store.far(script), Ok(FarText::Absent));
 }
+
+#[test]
+fn a_name_holds_the_script_there_alone() {
+    let mut bench = Bench::default();
+    assert!(bench.store.holds("a", None));
+    let put = bench.store.created(name("a"), ScriptPurpose::Program, text("1")).expect("a free name");
+    let first = put.value.clone();
+    let id = bench.write(put, ROMAN);
+    assert!(bench.store.holds("a", Some(&first)) && !bench.store.holds("a", None));
+    let revision = bench.store.revision_of(id).expect("there");
+    let put = bench.store.edited(id, revision, &whole("2")).expect("edited");
+    bench.write(put, ROMAN);
+    assert!(!bench.store.holds("a", Some(&first)), "another text");
+}

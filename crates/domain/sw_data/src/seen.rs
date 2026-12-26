@@ -1,12 +1,14 @@
 //! What lies at some entries as a person is asked about them, so that their yes counts for that alone (DATA-9).
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::disk::Taking;
+use crate::disk::{Taking, There};
 use crate::edit::names_below;
 use eventfull_core::{EDIT_PATHS_MAX, ProjectModel};
 use eventfull_store::Store;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
 use sw_data_api::{DataError, PathError};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
@@ -98,7 +100,11 @@ impl Lying {
     }
 
     /// [Self::check] just before a call that is made elsewhere.
-    pub(crate) fn check_now(store: &Store, path: &str, seen: Option<Mark>) -> Result<(), DataError> {
+    ///
+    /// # Errors
+    ///
+    /// [PathError::Changed].
+    pub fn check_now(store: &Store, path: &str, seen: Option<Mark>) -> Result<(), DataError> {
         same(seen, || Self::at(store, &[path]).mark)
     }
 }
@@ -108,6 +114,36 @@ fn same(seen: Option<Mark>, now: impl FnOnce() -> Mark) -> Result<(), DataError>
         return Err(DataError::Path { why: PathError::Changed });
     }
     Ok(())
+}
+
+/// What lies at each of some paths that one call takes, one after the other.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Each {
+    /// Which paths, and what lies at each.
+    pub mark: Mark,
+    of: BTreeMap<String, Mark>,
+}
+
+impl Each {
+    /// What lies at each of `paths` of `store`.
+    #[must_use]
+    pub fn at(store: &Store, paths: &[&str]) -> Self {
+        let mut folding = Folding::new("each");
+        let mut of = BTreeMap::new();
+        for path in paths {
+            let mark = Lying::at(store, &[path]).mark;
+            folding.add(path.as_bytes());
+            folding.add(mark.as_bytes());
+            of.insert((*path).to_owned(), mark);
+        }
+        Self { mark: folding.mark(), of }
+    }
+
+    /// What lies at `path`; `None` for one that is not among them.
+    #[must_use]
+    pub fn of(&self, path: &str) -> Option<Mark> {
+        self.of.get(path).copied()
+    }
 }
 
 /// `paths` in their order, without one that is named again or lies in another of them.
@@ -207,6 +243,36 @@ impl Taking {
     pub fn size(&self) -> Bytes<u64> {
         Bytes::new(self.files().iter().fold(0, |sum, file| sum.saturating_add(file.blob.len)))
     }
+}
+
+/// An entry of a project on its way to a file of this PC.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, Copy)]
+pub struct ToFile<'a> {
+    /// Its path in the project.
+    pub from: &'a str,
+    /// What lies there.
+    pub lies: Mark,
+    /// The file.
+    pub place: &'a Path,
+    /// What is at its place.
+    pub there: Option<There>,
+}
+
+/// Tells a call that keeps `files` and `others` on this PC, over what is there with `replace`, from any other.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn keeping<'a>(replace: bool, files: Option<Mark>, others: impl IntoIterator<Item = ToFile<'a>>) -> Mark {
+    let mut folding = Folding::new("keep_on_pc");
+    folding.add(&[u8::from(replace)]);
+    folding.add(files.as_ref().map_or(&[], |files| files.as_bytes()));
+    for one in others {
+        folding.add(one.from.as_bytes());
+        folding.add(one.lies.as_bytes());
+        folding.add(one.place.as_os_str().as_encoded_bytes());
+        folding.add(format!("{:?}", one.there).as_bytes());
+    }
+    folding.mark()
 }
 
 /// `size` as a question says it: in the largest unit it fills, with one decimal, rounded down.

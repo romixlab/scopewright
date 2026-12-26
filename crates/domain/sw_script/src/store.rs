@@ -284,6 +284,13 @@ impl Store {
         self.scripts.get(&script).map(|kept| kept.revision)
     }
 
+    /// Whether the script called `name` is `script`, or none has the name where that is `None`.
+    #[must_use]
+    pub fn holds(&self, name: &str, script: Option<&StoredScriptOwned>) -> bool {
+        let there = self.named(name).and_then(|there| Some(self.scripts.get(&there)?.value(there)));
+        there.as_ref() == script
+    }
+
     /// `script` with its text.
     ///
     /// # Errors

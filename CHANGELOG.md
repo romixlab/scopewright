@@ -185,6 +185,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.put_file` takes the `whole` size of a file with its first part, and holds the file to it (DATA-9).
 - A yes to replace, change or take out an entry holds for what lies there as it was asked (DATA-9).
 - `data.recipes.put` and `run` hold to that too, also where the recipe runs a program with the network (DATA-20).
+- A yes to `data.keep_on_pc` or `data.take_from_pc` counts for what was shown; changed entries are refused (DATA-9).
 - Names stand in quotes in what a call on data asks (DATA-9).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).

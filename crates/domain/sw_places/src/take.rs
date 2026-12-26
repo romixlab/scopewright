@@ -1,9 +1,9 @@
 //! Entries of this PC, or of a place attached, copied into a project.
 
-use crate::copied::{self, Maker, Not, NotCopied, Room, Target};
+use crate::copied::{self, Dataset, Maker, Not, NotCopied, Room, Target};
 use crate::error::path;
 use crate::keep::share;
-use crate::places::{Found, Places};
+use crate::places::{Found, Places, script_at};
 use core::ops::ControlFlow;
 use eventfull_core::BlobRef;
 use eventfull_store::Store;
@@ -12,8 +12,10 @@ use std::sync::Arc;
 use sw_api_types::{DataRefOwned, DataRoot};
 use sw_data::files::{self, FileSource as _, FileWriter};
 use sw_data::on_pc::PlainFile;
+use sw_data::seen::Each;
 use sw_data::tables::{check_new, open, store_error};
 use sw_data_api::{DataError, PathError};
+use sw_items::project_script::StoredScriptOwned;
 use sw_script_api::{SCRIPT_TEXT_MAX, ScriptUse};
 use ww_si::{Bytes, Permille};
 
@@ -26,6 +28,8 @@ pub struct TakenScript {
     pub text: String,
     /// What it is for; `None` for one of this PC, whose file does not say.
     pub used_as: Option<ScriptUse>,
+    /// The script of the project whose place it takes.
+    pub over: Option<StoredScriptOwned>,
 }
 
 /// Entries of places that are about to be copied into a project.
@@ -34,6 +38,8 @@ pub struct TakingIn {
     store: Arc<Store>,
     ones: Vec<(String, Found)>,
     replace: bool,
+    /// What lay at the paths as the person was asked: they take the place of that alone.
+    seen: Option<Each>,
 }
 
 impl TakingIn {
@@ -60,13 +66,20 @@ impl TakingIn {
             let found = places.find(entry)?;
             let root = files::check_new(at)?;
             if root == DataRoot::Scripts {
-                scripts.push(script(at, &found)?);
+                scripts.push(TakenScript { over: script_at(store, at), ..script(at, &found)? });
             } else {
                 check_goes(store, (root, at), &found, replace)?;
                 ones.push((at.to_owned(), found));
             }
         }
-        Ok((Self { store: Arc::clone(store), ones, replace }, scripts))
+        let taking = Self { store: Arc::clone(store), ones, replace, seen: None };
+        Ok((taking, scripts))
+    }
+
+    /// The same, for the places of what was `seen` alone: an entry that changed since stays.
+    #[must_use]
+    pub fn held_to(self, seen: Option<Each>) -> Self {
+        Self { seen, ..self }
     }
 
     /// Whether only scripts were asked for.
@@ -93,6 +106,7 @@ impl TakingIn {
                 store: &self.store,
                 path: at,
                 replace: self.replace,
+                seen: self.seen.as_ref().and_then(|seen| seen.of(at)),
                 maker: maker.clone(),
                 room,
             };
@@ -126,7 +140,7 @@ fn copy(found: &Found, at: &str, to: Target<'_>, go: copied::Go<'_>) -> Result<(
     match found {
         // the clocks of another project lead nowhere here
         Found::Stored { project, path } if at.starts_with(DataRoot::Data.prefix()) => {
-            copied::dataset(&project.store, path.0.as_str(), to, &|_clock| None, go)
+            Dataset::of(&project.store, path.0.as_str())?.copy(to, &|_clock| None, go)
         }
         Found::Stored { project, path } => stored_file(&project.store, files::find(&project.store, path.0.as_str())?, to, go),
         Found::OnDisk(file) => plain_file(file, to, go),
@@ -158,10 +172,15 @@ fn plain_file(file: &PlainFile, to: Target<'_>, go: copied::Go<'_>) -> Result<()
 fn script(at: &str, found: &Found) -> Result<TakenScript, DataError> {
     let name = at.strip_prefix(DataRoot::Scripts.prefix()).unwrap_or(at).to_owned();
     match found {
-        Found::Script { text, used_as, .. } => Ok(TakenScript { name, text: text.text().to_owned(), used_as: Some(*used_as) }),
+        Found::Script { text, used_as, .. } => Ok(TakenScript {
+            name,
+            text: text.text().to_owned(),
+            used_as: Some(*used_as),
+            over: None,
+        }),
         Found::OnDisk(file) if file.size().get() <= SCRIPT_TEXT_MAX as u64 => {
             let text = String::from_utf8(file.read_at(Bytes::new(0))?).map_err(|_error| DataError::Damaged)?;
-            Ok(TakenScript { name, text, used_as: None })
+            Ok(TakenScript { name, text, used_as: None, over: None })
         }
         Found::OnDisk(_) | Found::Stored { .. } => Err(DataError::Damaged),
     }
