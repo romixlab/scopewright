@@ -183,7 +183,10 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file_elsewhere_unless_the_se
     let (client, _host, _shown, _door) = far(&bench).await;
     let path = json!({ "path": file.to_str() });
     let direct = ask(&client, "execute", "session.open", path).await;
-    let text = format!("session.open({:?}); print(session.threads.user_items((), 10));", file.to_str().expect("UTF-8"));
+    let text = format!(
+        "session.attach(session.open({:?})); print(session.threads.user_items((), 10));",
+        file.to_str().expect("UTF-8")
+    );
     let run = script(&client, &text).await;
     let (status, output) = ended(&client, &run).await;
     assert!(direct.1.contains("PathRefused"), "{direct:?}");
