@@ -11,6 +11,7 @@ use crate::stored;
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use eventfull_view::LayoutOwned;
+use eventfull_view::numbers::LaneNumbers;
 use std::path::Path;
 use sw_api_types::eventfull_core::{self, CallOwned, EntryRef, FullVersion, ProjectId, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, TrackRef};
@@ -113,6 +114,7 @@ impl Tapes {
         let captures = self.captures().clone();
         let members = attach_all(&captures, files)?;
         let mut layout = LayoutOwned::new(VIEW);
+        layout.numbers = LaneNumbers::Graphs;
         for member in &members {
             layout.set_apart(member.project, true);
         }

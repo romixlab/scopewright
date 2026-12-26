@@ -296,6 +296,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-375 Charts of recorded tracks](features/tl/TL-375-charts-of-tracks.md): A tile draws messages, bus load, timing and spectrum of a lane, linked with the timeline, or a network from its Touchstone file.
 - ✅ [TL-376 Play a take while it records](features/tl/TL-376-play-a-take-while-it-records.md): Play sounds a take behind its own recording, waits at the newest sample without a click, and goes on as more is recorded.
 - ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
+- 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 
 ## Decoding (`DEC`)
 
