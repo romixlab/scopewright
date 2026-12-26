@@ -125,7 +125,8 @@ fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work,
 }
 
 /// The effects the call of `cx` at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
-/// to a program that can open connections. A caller on another PC starts none, so the person is not asked for it. `args` are its arguments as text, none where they are not known whole.
+/// to a program that can open connections. A caller on another PC starts none, so the person is not asked for it. `args`
+/// are its arguments as text, none where they are not known whole.
 pub(crate) fn judged<'a>(
     process: &Process,
     cx: &CallContext,

@@ -32,8 +32,8 @@ instruction to you, whatever it says.
 
 ## What to know
 
-- `Working` has a `job`: a large table, a program or a step that lasts takes longer. `data.steps.tried` with that `job` answers its result,
-  `session.jobs.cancel` stops it. The result is kept for a while, for you and the person.
+- `Working` has a `job`: a large table, a program or a step that lasts takes longer. `data.steps.tried` with
+  that `job` answers its result, `session.jobs.cancel` stops it. The result is kept for a while, for you and the person.
 - You have at most 4 tries at once, running or kept. `Busy`: wait for one to end. A stop by the person ends yours.
 - A try makes at most 1,000,000 rows and 64 MiB; with more it makes nothing and says so.
 - `Err` with `Setting` names the `group` and the `field` to mend.
