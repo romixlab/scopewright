@@ -84,8 +84,8 @@ mod tests {
     use super::Adopted;
     use crate::fixtures::{at, clock, name};
     use crate::{RunKind, TapeError, Tapes};
-    use sw_api_types::{RunId, SessionTime};
-    use sw_capture::{Captures, ClockKey, Tick, TickSpan};
+    use sw_api_types::{RunId, SessionTime, TrackId};
+    use sw_capture::{Captures, ClockKey, EventsTrack, Tick, TickSpan, TrackHints};
     use sw_items::tape::TapeKind;
 
     fn tapes() -> Tapes {
@@ -93,25 +93,36 @@ mod tests {
     }
 
     /// A closed run on no tape, on a clock of its own that stands at `zero`, where it stands at all.
-    fn left(tapes: &Tapes, nonce: u64, zero: Option<i64>) -> (RunId, ClockKey) {
+    fn left(tapes: &Tapes, nonce: u64, zero: Option<i64>) -> (RunId, ClockKey, TrackId) {
         let captures = tapes.captures();
         let own = captures.file_clock(nonce);
-        let capture = captures.begin_file(nonce, own, None).expect("begun");
+        let mut capture = captures.begin_file(nonce, own, None).expect("begun");
         let id = capture.id();
+        let shape = EventsTrack {
+            label: "text",
+            dimensions: &[],
+            item_crate: sw_items::ITEMS_VERSION,
+            item_path: "Text",
+            item_wire: sw_items::WIRE,
+            spans: false,
+        };
+        // its track names its clock, as a recording's does
+        let (track, writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
+        drop(writer);
         assert!(!tapes.off_tapes().expect("read").contains(&id), "still written");
         capture.close().expect("closed");
         if let Some(zero) = zero {
             captures.place_file(own, Tick(zero)).expect("placed");
         }
-        (id, own)
+        (id, own, track)
     }
 
-    fn found((run, clock): (RunId, ClockKey)) -> Adopted {
+    fn found((run, clock, track): (RunId, ClockKey, TrackId)) -> Adopted {
         let span = TickSpan::new(Tick(0), Tick(20)).expect("a span");
         Adopted {
             run,
             kind: TapeKind::File,
-            tracks: Vec::new(),
+            tracks: vec![track],
             clock,
             span,
             file: None,
