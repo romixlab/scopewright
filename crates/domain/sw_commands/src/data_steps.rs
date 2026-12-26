@@ -78,12 +78,25 @@ fn answer(stands: Stands<Tried>) -> Reply<TryAnswerOwned> {
     }
 }
 
-fn not_begun(error: &NotBegun) -> CallError<StepsErrorOwned> {
+/// Why a try did not begin; `busy` is how the area says that too much runs.
+pub(crate) fn not_begun<E>(error: &NotBegun, busy: E) -> CallError<E> {
     match error {
-        NotBegun::Busy => CallError::Api(StepsErrorOwned::Busy),
+        NotBegun::Busy => CallError::Api(busy),
         NotBegun::Stopped => Error::denied(Refusal::Stopped.to_string()).into(),
         NotBegun::Thread(_) => Error::unavailable(error.to_string()).into(),
     }
+}
+
+/// Who the caller of `cx` is.
+pub(crate) fn me(process: &Process, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
+    process.actors.me(connection(cx)).map_err(|unknown| Error::denied(unknown.to_string()))
+}
+
+/// Where the try or run `job` of the caller of `cx` stands; `unknown` is how the area says that they have none.
+pub(crate) fn stands<E>(process: &Process, cx: &CallContext, job: JobId, unknown: E) -> Result<Stands<Tried>, CallError<E>> {
+    let me = me(process, cx)?;
+    let session = process.session(cx)?;
+    process.tries.answer(&session, job, &me).ok_or(CallError::Api(unknown))
 }
 
 /// The area `data.steps` of a caller.
@@ -94,12 +107,6 @@ pub struct StepsLevel<'a> {
 impl<'a> StepsLevel<'a> {
     pub(crate) fn new(process: &'a Arc<Process>) -> Self {
         Self { process }
-    }
-
-    /// Who the caller of `cx` is.
-    fn me(&self, cx: &CallContext) -> Reply<ActorInfoOwned> {
-        let me = self.process.actors.me(connection(cx));
-        Ok(me.map_err(|unknown| Error::denied(unknown.to_string()))?)
     }
 }
 
@@ -117,7 +124,7 @@ impl sw_data_api::Steps for StepsLevel<'_> {
     }
 
     async fn try_step(&self, cx: &CallContext, new: NewTryOwned) -> Reply<TryAnswerOwned> {
-        let me = self.me(cx)?;
+        let me = me(self.process, cx)?;
         let session = self.process.session(cx)?;
         let by = if me.kind == ActorKind::Person {
             StartedBy::Person
@@ -150,14 +157,11 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         } else {
             process.tries.begin(&session, &new, run)
         };
-        answer(stands.map_err(|error| not_begun(&error))?)
+        answer(stands.map_err(|error| not_begun(&error, StepsErrorOwned::Busy))?)
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
-        let me = self.me(cx)?;
-        let session = self.process.session(cx)?;
-        let stands = self.process.tries.answer(&session, job, &me);
-        answer(stands.ok_or(CallError::Api(StepsErrorOwned::UnknownTry))?)
+        answer(stands(self.process, cx, job, StepsErrorOwned::UnknownTry)?)
     }
 }
 

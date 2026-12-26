@@ -2,7 +2,7 @@
 id: DATA-20
 title: Recipes of steps
 status: wip
-summary: Steps on a table in their order, each on or off, kept in the project, tried and run on any table; a result knows its recipe.
+summary: Steps on a table in their order, kept in the project, tried and run on any table; a result knows its recipe.
 code:
   - crates/contracts/sw_data_api/src/recipes.rs
   - crates/contracts/sw_items/src/recipe.rs
