@@ -179,6 +179,7 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file_elsewhere_unless_the_se
         saved(&theirs, &file).await;
     }
     let bench = on_files();
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: false, write_anywhere: false });
     let (client, _host, _shown, _door) = far(&bench).await;
     let path = json!({ "path": file.to_str() });
     let direct = ask(&client, "execute", "session.open", path).await;
@@ -197,6 +198,7 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file_elsewhere_unless_the_se
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it() {
     let bench = on_files();
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: false, write_anywhere: false });
     let (client, _host, _shown, _door) = far(&bench).await;
     let (there, missing) = (bench.folder.path().join("voice.wav"), bench.folder.path().join("none.wav"));
     sw_sound_testkit::Clip { rate: 48_000, bytes: 2 }.wav(&there, &[1, 2, 3, 4]).expect("written");
@@ -233,7 +235,7 @@ async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_and_compares_projects_unasked() {
+async fn an_agent_of_another_pc_opens_projects_unasked_and_asks_to_compare_them() {
     let bench = on_files();
     let (client, _host, _shown, _door) = far(&bench).await;
     let folder = bench.folder.path().join("app").join("projects");
@@ -247,10 +249,10 @@ async fn an_agent_of_another_pc_opens_and_compares_projects_unasked() {
     for call in [
         ("session.open", json!({ "path": "bench.wwt" })),
         ("session.tapes.open_file", as_a_file),
-        ("session.compare", compares),
     ] {
         crate::asks::runs(&bench, &client, call).await;
     }
+    crate::acts::is_asked(&bench, &client, ("session.compare", compares)).await;
     let tab = ask(&client, "execute", "session.tab", json!({ "session": other.0 })).await;
     assert!(tab.0, "a tab on another project: {}", tab.1);
 }
