@@ -34,7 +34,7 @@ pub(crate) fn table(rows: u64) -> EntryKindOwned {
     EntryKindOwned::Table { rows: Count::new(rows), columns: Count::new(3) }
 }
 
-fn file(media_type: &str) -> EntryKindOwned {
+pub(crate) fn file(media_type: &str) -> EntryKindOwned {
     EntryKindOwned::File { media_type: MaxLen::new(media_type.to_owned()).expect("short") }
 }
 

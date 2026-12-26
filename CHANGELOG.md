@@ -18,6 +18,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script can say how a track's items look: label, colour, row, value and card (SCR-12).
 - A lane's menu, under Look, chooses the script that shows it, or the plain fields (SCR-12).
 - `session.looks.choose`, `clear` and `list` do the same for agents and tell a look's error (SCR-12).
+- A file dropped on the Data page opens its import window; several wait on one card (DATA-1).
+- Ctrl+V on the Data page takes in a table, a text, a picture or copied files (DATA-1).
+- A large file, or one that nearly fills the drive, is asked for with its size and what is left (DATA-2).
 - The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
 - The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
 - The Data page attaches a folder or another project's data, to read and copy from (DATA-8).

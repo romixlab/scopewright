@@ -24,6 +24,7 @@ pub use keep::{NewFile, import_file};
 pub use picked::{From, Imports, NotTaken, Part, Picked, TakeIn, csv_reader};
 pub use running::Running;
 pub use source::SourceFile;
+pub use sw_data::disk::Weighs;
 pub use sw_data::import::{FileBytes, ImportError, Looked};
 pub use text::{NewText, import_text, preview_text};
 pub use told::{RefusedSetting, data_error, job_error, refused_setting};

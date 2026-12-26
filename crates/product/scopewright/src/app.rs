@@ -390,6 +390,11 @@ impl App {
         self.dialogs.picker = Some(picker);
     }
 
+    /// Pastes what `clipboard` holds in place of the system's, such as a test's, in the main window.
+    pub fn use_clipboard(&mut self, clipboard: Arc<dyn crate::Clipboard>) {
+        self.main.outside.use_clipboard(clipboard);
+    }
+
     /// The settings from their layers.
     pub fn settings(&self) -> MutexGuard<'_, Layered> {
         self.host.settings.layered()

@@ -23,6 +23,7 @@ use ve_dash::{Item, Message};
 
 use crate::agent_panel::Starter;
 use crate::data_import::DataImports;
+use crate::data_outside::DataOutside;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{BESIDE_SHARE, Desks};
@@ -116,8 +117,8 @@ pub(crate) struct Window {
     pub(crate) tabs: ProjectTabs,
     /// The Record panel the record button opens (REC-21).
     record: RecordTool,
-    /// The files dropped on the Data page (DATA-1).
-    ways: sw_data_ui::Ways,
+    /// The files dropped on the Data page, and what is pasted there (DATA-1).
+    pub(crate) outside: DataOutside,
     /// The files taken into the project's data in windows of their own (DATA-6).
     data_imports: DataImports,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
@@ -176,7 +177,7 @@ impl Window {
             files: Files::new(caller.clone(), dialogs),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
-            ways: sw_data_ui::Ways::new(caller.clone()),
+            outside: DataOutside::default(),
             data_imports: DataImports::default(),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
@@ -213,9 +214,6 @@ impl Window {
             self.warn(why);
         }
         for why in self.starts.poll(ctx) {
-            self.warn(why);
-        }
-        for why in self.ways.poll() {
             self.warn(why);
         }
         let tabbed = self.tabs.poll(ctx);

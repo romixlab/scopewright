@@ -294,6 +294,8 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 close_fds = { version = "0.3.2", default-features = false }
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
+# The clipboard's files and pictures, for a paste on the Data page (DATA-1); the version egui uses, without another feature
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 # a picture's head and pixels, for a comment on an area (TL-364)
 png = { version = "0.18", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }

@@ -150,7 +150,7 @@ fn a_script_is_made_and_opened_from_the_data_page() {
     });
 }
 
-/// A file dropped on the Data page goes to the project's data, which says why it is not kept; the timeline stays empty.
+/// A file dropped on the Data page goes to the project's data, which says why it does not open; the timeline stays empty.
 #[test]
 fn a_file_dropped_on_the_data_page_goes_to_the_projects_data() {
     let mut h = held_app();
@@ -159,7 +159,7 @@ fn a_file_dropped_on_the_data_page_goes_to_the_projects_data() {
     let pos = h.get_by_label(sw_data_ui::EMPTY_TITLE).rect().center();
     crate::open::drop_at(&mut h, pos, "/nowhere/setup photo.jpg".into());
     until(&mut h, "the answer shows", |h| {
-        h.query_by_label_contains("setup photo.jpg was not taken in").is_some()
+        h.query_by_label_contains("setup photo.jpg was not opened").is_some()
     });
     assert_alone(&h, Page::Data);
 }

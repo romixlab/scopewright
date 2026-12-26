@@ -6671,6 +6671,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "scopewright"
 version = "0.37.0-beta.2"
 dependencies = [
+ "arboard",
  "arrow-array",
  "arrow-ipc",
  "clap",
@@ -6705,6 +6706,7 @@ dependencies = [
  "logweaver_testkit",
  "logweaver_tracing",
  "minisign",
+ "png 0.18.1",
  "rustix 1.1.6",
  "serde",
  "serde_json",

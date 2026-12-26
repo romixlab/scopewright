@@ -87,7 +87,7 @@ mod tests {
         let ctx = Context::default();
         ctx.begin_pass(RawInput { events, ..RawInput::default() });
         let came = pasting.poll(&ctx, has_keys);
-        let _output = ctx.end_pass();
+        ctx.end_pass().drop_without_applying_deltas();
         came
     }
 

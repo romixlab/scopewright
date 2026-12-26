@@ -18,6 +18,8 @@ impl Window {
         }
         let notices = self.data_imports.ui(ctx, &self.commands);
         self.tell(notices);
+        let notices = self.outside.ui(ctx, &self.commands, &mut self.data_imports);
+        self.tell(notices);
     }
 
     /// Takes the files dropped on the window: on the Data page into the project's data, but for those
@@ -26,7 +28,10 @@ impl Window {
         if self.page() == Page::Data {
             let dropped = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
             let (opened, kept): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| sw_session_ui::opens(file.path()));
-            self.ways.take(kept.into_iter().map(|file| file.path().to_path_buf()));
+            let kept = kept.into_iter().map(|file| file.path().to_path_buf()).collect();
+            for why in self.outside.dropped(&self.commands, &mut self.data_imports, kept) {
+                self.warn(why);
+            }
             ctx.input_mut(|input| input.raw.dropped_files = opened);
         }
         self.files.take_drops(ctx, |pos| drop_at(ctx, pos));
@@ -138,6 +143,11 @@ impl Window {
         match wish {
             DataWish::Import => self.files.ask_data(),
             DataWish::KeepFile => self.files.ask_file(),
+            DataWish::Paste(text) => {
+                if let Err(why) = self.outside.paste(ctx, &self.commands, text) {
+                    self.warn(why);
+                }
+            }
             DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
             DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
