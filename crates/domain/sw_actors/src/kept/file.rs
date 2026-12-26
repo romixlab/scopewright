@@ -229,8 +229,8 @@ impl Store {
     }
 }
 
-/// The bytes of `file` in `folder`, which nobody but this person may change; `None` where there is no file.
-fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
+/// `file` in `folder`, open to read, which nobody but this person may change; `None` where there is no file.
+fn opened(folder: &Path, file: &Path) -> io::Result<Option<File>> {
     // looked at before it is opened: a pipe would hold the reader
     let there = match std::fs::symlink_metadata(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -244,6 +244,14 @@ fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
     if is_open_to_others(&open.metadata()?) || is_open_to_others(&std::fs::metadata(folder)?) {
         return Err(refuse("other users of this PC may change it"));
     }
+    Ok(Some(open))
+}
+
+/// The bytes of `file` in `folder`, as [opened] lets them be read; `None` where there is no file.
+fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
+    let Some(open) = opened(folder, file)? else {
+        return Ok(None);
+    };
     let mut text = Vec::new();
     open.take(BYTES_MAX + 1).read_to_end(&mut text)?;
     if u64::try_from(text.len()).is_ok_and(|len| len <= BYTES_MAX) {

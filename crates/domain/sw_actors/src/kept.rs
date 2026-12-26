@@ -133,20 +133,25 @@ pub(crate) fn names_one_device(key: &str) -> bool {
     is_usb && has_text() && has_text() && has_text()
 }
 
-/// The scope in which a yes to `call`, made for the actor `of`, can be kept; `asked` are the effects that ask, those of
-/// `written` by a rule that a person wrote.
-pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, (asked, written): (Effects, Effects)) -> Result<Scope, NotKept> {
+/// Why no yes to `call` can be kept, whoever made it; `asked` are the effects that ask, those of `written` by a rule that a
+/// person wrote.
+fn ruled_out(call: &Call<'_>, (asked, written): (Effects, Effects)) -> Option<NotKept> {
     if call.asks_each_time() || call.once {
-        return Err(NotKept::EachTime);
+        Some(NotKept::EachTime)
+    } else if call.effects.union(asked).contains(Effects::PERMANENT) {
+        Some(NotKept::Permanent)
+    } else if call.effects.is_empty() || !call.effects.unknown().is_empty() {
+        Some(NotKept::Undeclared)
+    } else {
+        (written != Effects::NONE).then_some(NotKept::OwnRule)
     }
-    if call.effects.union(asked).contains(Effects::PERMANENT) {
-        return Err(NotKept::Permanent);
-    }
-    if call.effects.is_empty() || !call.effects.unknown().is_empty() {
-        return Err(NotKept::Undeclared);
-    }
-    if written != Effects::NONE {
-        return Err(NotKept::OwnRule);
+}
+
+/// The scope in which a yes to `call`, made for the actor `of`, can be kept; `asks` are the effects that ask, and those of
+/// them that a rule written by a person asks about.
+pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, asks: (Effects, Effects)) -> Result<Scope, NotKept> {
+    if let Some(why) = ruled_out(call, asks) {
+        return Err(why);
     }
     let tile = state.registry.tile_of(of).ok_or(NotKept::NoAgent)?;
     let program = tile.program().ok_or(NotKept::NoAgent)?;
