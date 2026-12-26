@@ -25,6 +25,7 @@ enum Act {
     Ask(Asking),
     TakeBack(String, Grant),
     Forget(String),
+    ForgetOthers(Box<ModuleFile>),
 }
 
 /// The page's body, in any window of the app.
@@ -63,6 +64,7 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
         Some(Act::Ask(asking)) => *asking_now = Some(asking),
         Some(Act::TakeBack(module, grant)) => commands.module_programs().take_back(module, grant),
         Some(Act::Forget(module)) => commands.module_programs().forget(module),
+        Some(Act::ForgetOthers(file)) => commands.module_programs().forget_others(*file),
         None => return,
     }
     Across::of(ctx).wake_all();
@@ -155,6 +157,7 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
         Standing::Allowed(grants) => allowed(ui, file, grants),
         _ => None,
     };
+    let taken = others(ui, row, file).or(taken);
     let button = |ui: &mut egui::Ui| buttons(ui, row, (file, standing));
     ui.horizontal_wrapped(button).inner.or(taken)
 }
@@ -218,6 +221,27 @@ fn allowed(ui: &mut egui::Ui, file: &ModuleFile, grants: &Grants) -> Option<Act>
         });
     }
     taken
+}
+
+/// How many other versions of the program of `file` may run too, with a button that takes them back; nothing where none may.
+fn others(ui: &mut egui::Ui, row: &ProgramRow, file: &ModuleFile) -> Option<Act> {
+    let others = row.others.get();
+    if others == 0 {
+        return None;
+    }
+    let what = if others == 1 {
+        "1 other version is allowed too".to_owned()
+    } else {
+        format!("{others} other versions are allowed too")
+    };
+    let row = ui.horizontal_wrapped(|ui| {
+        Tip::new("Other versions")
+            .text("Versions with other files that you allowed, such as older ones. If their files come back, they start without a question")
+            .show(ui.label(what));
+        let button = ActionButton::new("Forget the others", "Other versions ask again; what this one may stays");
+        ui.add(button).clicked()
+    });
+    row.inner.then(|| Act::ForgetOthers(Box::new(file.clone())))
 }
 
 /// The grant that `kind` asks for; `None` for what is never granted.
