@@ -169,6 +169,26 @@ enum Shown {
     File(Box<FileView>, Option<String>),
 }
 
+/// The map of one quantity of a grid, `at` of `maps`, under a tab for each.
+fn grid_ui(ui: &mut Ui, maps: &mut [(String, MapView)], at: &mut usize) {
+    if maps.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            for (number, (name, _)) in maps.iter().enumerate() {
+                let tab = ui.selectable_label(*at == number, name.as_str());
+                let is_clicked = tab.clicked();
+                Tip::new(name.as_str()).text("Shows the map of this quantity").show(tab);
+                if is_clicked {
+                    *at = number;
+                }
+            }
+        });
+    }
+    match maps.get_mut(*at) {
+        Some((_, map)) => map.ui(ui),
+        None => drop(hint(ui, "This grid holds no quantity.")),
+    }
+}
+
 /// The entry at one path of the project in front, or of another place.
 pub struct EntryPanel {
     at: DataRefOwned,
@@ -315,24 +335,7 @@ impl EntryPanel {
                 }
             }
             Shown::File(file, link) => file_ui(ui, file, link),
-            Shown::Grid(maps, at) => {
-                if maps.len() > 1 {
-                    ui.horizontal_wrapped(|ui| {
-                        for (number, (name, _)) in maps.iter().enumerate() {
-                            let tab = ui.selectable_label(*at == number, name.as_str());
-                            let is_clicked = tab.clicked();
-                            Tip::new(name.as_str()).text("Shows the map of this quantity").show(tab);
-                            if is_clicked {
-                                *at = number;
-                            }
-                        }
-                    });
-                }
-                match maps.get_mut(*at) {
-                    Some((_, map)) => map.ui(ui),
-                    None => drop(hint(ui, "This grid holds no quantity.")),
-                }
-            }
+            Shown::Grid(maps, at) => grid_ui(ui, maps, at),
         }
     }
 

@@ -216,7 +216,7 @@ fn a_command_leaves_a_chart_for_a_new_tile_and_sets_an_open_one() {
     let tile = board.tiles().into_iter().find(|tile| tile.number() == number).expect("it took the number");
     let shown = tile.shown();
     assert_eq!((shown.chart, shown.problem), (Some(left), None));
-    assert!(shown.read.is_some_and(|read| read["tables"].is_array()));
+    assert!(shown.read.is_some_and(|read| read["facts"].is_array()));
 
     let wrong = project.fit(json!("loss"));
     board.set(number, wrong.clone()).expect("it is open");
@@ -248,8 +248,11 @@ fn columns_of_another_table_join_the_menus_and_go_with_it() {
     project.begin_at(COLD, "gain", 5).finish().expect("whole");
     let mut h = project.tile(GAIN);
     let press = |h: &mut Harness<'static, EntryPanel>, name: &str| {
-        // the inputs scroll, and what is below the edge is pressed too
-        h.get_by_label(name).click_accesskit();
+        // the head of a column in the rows has the same words as its entry in a menu
+        // the inputs scroll, and some stand below the edge
+        h.get_by_role_and_label(egui::accesskit::Role::Button, name).scroll_to_me();
+        h.run_steps(8);
+        h.get_by_role_and_label(egui::accesskit::Role::Button, name).click();
         h.run_steps(8);
     };
     press(&mut h, "Chart");

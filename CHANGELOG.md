@@ -21,7 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `charts.read` and `charts.draw` take a table of the project: `"data":{"table":"data/..."}` (AI-43).
 - An import can keep any file as it is, byte for byte, in the window and by `data.import` (DATA-2).
 - `data.open_outside` opens a read-only copy of a file in another program, for the person alone; never a script (DATA-2).
-- Edit, Undo and Redo name the change they are about; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y run them (DATA-12).
+- Edit, Undo and Redo name their change; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y run them (DATA-12).
 - Settings, Editing: undo can step over changes of settings, data, scripts, notes or the timeline (DATA-12).
 - A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
 - A project keeps settings of its own, for everyone who opens it: Settings, This project (DATA-11).
@@ -111,7 +111,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
 - A `scopewright.toml` inside the app's own folder is not read as project settings unless `--config` names it (PLAT-18).
-- Export settings an older project holds apply once they are brought in, on the Data page or by `data.bring_in_old` (DATA-11).
+- Export settings of an older project apply once brought in, on the Data page or by `data.bring_in_old` (DATA-11).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
@@ -137,7 +137,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
 - `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
 - Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
-- `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it no longer does (DATA-1).
+- `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it does not (DATA-1).
 - The scripts' help gives whole examples for deeply nested arguments, such as those of `data.steps.try_step` (SCR-1).
 - Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).
 - An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).

@@ -12434,7 +12434,7 @@
       }
     },
     "charts.open": {
-      "description": "Opens a chart of recorded tracks in the app. `chart` names a kind, `message_ladder`, `answer_times` or `bus_load`, its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the session. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
+      "description": "Opens a chart in the app. One of recorded tracks names a kind, `message_ladder`, `answer_times` or `bus_load`, its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the session. One of a table of the project has `data.table`, its path, and opens above the rows of that table. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
       "effects": [
         "edit"
       ],
@@ -12490,7 +12490,7 @@
       }
     },
     "charts.set": {
-      "description": "Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now.",
+      "description": "Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now. A chart of a table stays one of that table.",
       "effects": [
         "edit"
       ],
