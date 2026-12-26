@@ -120,10 +120,13 @@ fn a_picture_of_another_time_leaves_the_person_s_views_where_they_are() {
     let middle = whole.start.raw() + (whole.end.raw() - whole.start.raw()) / 2;
     let at = |ns| SessionTime::new(Nanos::new(ns));
     let asked = TimeRange { start: at(middle), end: at(middle + 100_000_000) };
+    let is_drawn = |h: &Harness<'static, Settled>| !crate::keep::texts(h).contains("Drawing the path");
+    until(&mut h, "the demo's curve drawn", is_drawn);
     let before = crate::keep::texts(&h);
     let part = taken(&mut h, &session, lane(track, Some(asked)));
     assert_eq!(span(&part), asked, "the span asked");
     h.run_steps(2);
+    until(&mut h, "the curve drawn again, where it was", is_drawn);
     assert_eq!(crate::keep::texts(&h), before, "the window shows what it did");
 
     let (other, ..) = lanes(&session).into_iter().find(|(_, _, name)| name == "Y out").expect("the other output");

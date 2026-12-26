@@ -24,7 +24,7 @@ use crate::scene::Tile;
 
 /// The kinds of tile the app knows, by the name each is saved by: what it is called and what it holds. A tile that shows
 /// what a device or a program sends as text is a terminal, whatever it is headed.
-const KINDS: [(&str, &str, Holds); 18] = [
+const KINDS: [(&str, &str, Holds); 19] = [
     ("TimelinePanel", "timeline", Holds::Recorded),
     ("EventTableWidget", "event table", Holds::Recorded),
     ("HistogramWidget", "histogram", Holds::Recorded),
@@ -46,6 +46,7 @@ const KINDS: [(&str, &str, Holds); 18] = [
     ("DecodersWidget", "decoders", Holds::Recorded),
     ("DataWidget", "data page", Holds::Recorded),
     ("EntryWidget", "data entry", Holds::Recorded),
+    ("StepWidget", "data step", Holds::Recorded),
 ];
 
 /// The name every panel of a device is saved by; its title tells them apart.
