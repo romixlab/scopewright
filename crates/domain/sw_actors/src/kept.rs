@@ -81,6 +81,7 @@ impl Entry {
 
 /// Why the list was not changed.
 #[derive(Debug)]
+#[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a page of the web has no list to change"))]
 pub(crate) enum ChangeError {
     /// Another process writes it.
     Busy,
