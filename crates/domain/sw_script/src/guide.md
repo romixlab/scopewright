@@ -1,6 +1,6 @@
 # Scripts in Scopewright
 
-A script is a program that calls the commands of the app, an analysis of a track, or a decoder. It is written in Rhai,
+A script is a program that calls the commands of the app, an analysis of a track, a decoder, or a look. It is written in Rhai,
 which reads like JavaScript or Rust. This is a whole program:
 
 ```rust
@@ -146,6 +146,37 @@ fn feed(chunk, out) {
 A value is a flag, a number, a quantity, or a text; `ok` marks the item as good or bad, and `bytes` are its raw bytes.
 With `, reads i2c` after the version a decoder gets transfers with `address`, `read`, `data`, and `ack`.
 
+## Looks
+
+A look says how the items of a track are shown, in the lane and in the card over an item. It has no commands, no track
+to write to, and keeps nothing from one item to the next: there is no `this`.
+
+```rust
+// scopewright 47
+// Shows the sentences of a GPS receiver: fixes and other sentences apart, the wrong ones as errors.
+fn show(item) {
+    let is_fix = item.title.ends_with("GGA");
+    #{
+        label: `${item.title}, ${item.fields} fields`, short: item.title,
+        row: if is_fix { "fix" } else { "other" }, colour: if is_fix { "teal" } else { "grey" },
+        severity: if item.ok == false { "error" } else { "normal" }, value: item.fields,
+        details: [["Sentence", item.title], ["Fields", item.fields], ["Bytes", hex(item.bytes)]],
+    }
+}
+fn summary(items, count) { [["Sentences", count], ["First", items[0].title]] }
+```
+
+- `show` gives a map. Only `label` must be there. `short` is for a narrow place, `row` names the line of the lane.
+- `colour` is a colour of the theme: `blue`, `purple`, `green`, `teal`, `brown`, `grey`. `severity` is `normal`,
+  `warning`, or `error`; a problem is always a severity, never a colour.
+- `details` are the lines of the card, `[name, value]` in order. Write bytes with `hex(data)`.
+- `summary` may be left out. Its `items` are the first of the group, up to 256, and `count` is how many it has.
+- An item of a decoder has `title`, `ok`, `bytes`, and its values by name. A chunk of a UART has `data`, a transaction of
+  an I2C bus `transfers`. An item of another type has the fields that its table shows, by the names of the columns.
+- `session.looks.choose(track, script)` shows a track by it, `session.looks.clear(track)` ends that.
+  **`session.looks.list()` tells whether it works, and its error.** A look that fails shows the plain fields until its
+  text changes. Look at the result with `picture.take`.
+
 ## Bytes
 
 - Cut from the front: `rest.take_lines()`, `take(n)`, `take_until(byte)`. The last two give `()` when it is too short.
@@ -155,8 +186,8 @@ With `, reads i2c` after the version a decoder gets transfers with `address`, `r
 
 ## Limits and traps
 
-- A program fails after 20 billion steps without a command or a wait, an analysis after 2 billion in all, and a decoder
-  after 100 million for one item. A text holds 1,000,000 bytes, a list 100,000 values, a run of bytes 100,000, and a map
+- A program fails after 20 billion steps without a command or a wait, an analysis after 2 billion in all, a decoder
+  after 100 million for one item, and a look after 50,000 for one item or 500,000 for a summary. A text holds 1,000,000 bytes, a list 100,000 values, a run of bytes 100,000, and a map
   10,000. A track of an analysis holds 1,000,000 values. Functions call each other 32 deep.
 - `a & 1 != 0` means `a & (1 != 0)`: write `(a & 1) != 0`. `call`, `curry`, `eval`, and `Fn` cannot be names of yours.
 - A function gets a copy: what it changes in an argument is lost, so return the new value. It does not see the variables

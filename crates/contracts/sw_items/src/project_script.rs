@@ -75,4 +75,7 @@ pub enum ScriptPurpose {
     Analysis,
     /// A decoder: it reads items and writes others.
     Decoder,
+    /// A look: it says how the items of a track are shown (SCR-12).
+    #[since = "w1.19"]
+    Look,
 }

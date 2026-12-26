@@ -13,10 +13,11 @@ use std::sync::mpsc::sync_channel;
 use std::time::{Duration, Instant};
 use sw_link::frame::{self, FrameError};
 use sw_link::script::{
-    BadScriptOwned, Badness, FromScriptOwned, HoldsOwned, MADE_MAX, MadeItemOwned, POINTS_MAX, Point, PurposeOwned, ToScriptOwned, VERSION,
+    BadScriptOwned, Badness, FlatOwned, FromScriptOwned, HoldsOwned, LookSaidOwned, MADE_MAX, MadeItemOwned, POINTS_MAX, Point,
+    PurposeOwned, ToScriptOwned, VERSION,
 };
 use sw_link::{Engine, EngineError, PART_TIME_MAX, StepOwned};
-use sw_script::{Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Value};
+use sw_script::{Fault, FaultKind, Go, Host, Language, Limits, Look, MadeData, MadeTrack, Samples, Value};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Count};
 
@@ -144,8 +145,8 @@ fn refuse(line: &Line, why: &str) {
 /// The script's thread.
 fn run(language: &dyn Language, script: Script, line: &Arc<Line>) {
     let Script { text, limits, purpose } = script;
-    let look = Arc::clone(line);
-    let go: GoOn = Arc::new(move || look.flags.go());
+    let asked = Arc::clone(line);
+    let go: GoOn = Arc::new(move || asked.flags.go());
     let ended = match purpose {
         PurposeOwned::Program { names } => {
             line.say(&FromScriptOwned::Ready);
@@ -174,6 +175,10 @@ fn run(language: &dyn Language, script: Script, line: &Arc<Line>) {
                 Err(fault) => Err(fault),
             }
         }
+        PurposeOwned::Look => match language.look(&text, &limits, go) {
+            Ok(look) => show(look, line),
+            Err(fault) => Err(fault),
+        },
         PurposeOwned::Unknown(_) => return refuse(line, "this program does not know what the script is to be"),
     };
     line.say(&FromScriptOwned::Ended { fault: ended.err().as_ref().map(fault) });
@@ -242,12 +247,35 @@ fn decode(mut engine: Engine, line: &Line) {
                 step(line, engine.finish().map(|step| (step, 0)));
                 return;
             }
-            // no decoder asks, so nothing is answered
-            Told::Answer(_) => return,
+            // no decoder asks, so nothing is answered, and nobody asks it as a look
+            Told::Answer(_) | Told::Show(_) | Told::Sum(..) => return,
         };
         if !goes_on {
             return;
         }
+    }
+}
+
+/// Answers what the app asks the look, until it fails or the app is gone.
+fn show(mut look: Box<dyn Look>, line: &Line) -> Result<(), Fault> {
+    line.say(&FromScriptOwned::Ready);
+    while let Some(told) = line.told() {
+        let said = match told {
+            Told::Show(items) => LookSaidOwned::Items { shown: look.show(items_of(items)?)? },
+            Told::Sum(first, count) => LookSaidOwned::Summary { summary: look.summary(items_of(first)?, count)? },
+            // it is no decoder, and asks nothing
+            Told::Answer(_) | Told::Feed(_) | Told::Finish => break,
+        };
+        line.try_say(&FromScriptOwned::Look { said }).map_err(|error| bad(error.to_string()))?;
+    }
+    Ok(())
+}
+
+/// The items of a message to a look.
+fn items_of(items: FlatOwned) -> Result<Vec<Value>, Fault> {
+    match crate::convert::value(items).map_err(|error| bad(error.to_string()))? {
+        Value::List(items) => Ok(items),
+        _ => Err(bad("the app gave a look no list of items".to_owned())),
     }
 }
 

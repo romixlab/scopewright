@@ -52,3 +52,6 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 
 4. A decoder is a script with `fn feed(chunk, out)`. It gets each chunk of a UART, `chunk.data`, keeps its state in
    `this`, and calls `out.put(first, last, title, #{ .. })`. `session.sources.attach_decoder` starts it.
+
+5. A look is a script with `fn show(item)`: how the items of a track are shown. `session.looks.choose` gives it the
+   track, `session.looks.list` tells its error. The guide of scripts has an example.

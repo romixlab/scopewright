@@ -25,6 +25,7 @@ fn use_word(used_as: ScriptUse) -> &'static str {
         ScriptUse::Program => "program",
         ScriptUse::Analysis => "analysis",
         ScriptUse::Decoder => "decoder",
+        ScriptUse::Look => "look",
         // what a newer app has and this build cannot name
         _ => "script",
     }
@@ -41,7 +42,7 @@ pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], (is_gone, is_wait
         ve_theme::props::hint(ui, "The project has no scripts yet.");
         return choice;
     }
-    ui.section_header("Scripts of the project", "The programs, analyses and decoders kept in the project");
+    ui.section_header("Scripts of the project", "The programs, analyses, decoders and looks kept in the project");
     ScrollArea::vertical()
         .id_salt("scripts")
         .auto_shrink([false; 2])
@@ -57,6 +58,7 @@ pub(crate) fn new_ones(ui: &mut Ui, is_waiting: bool) -> Option<Choice> {
         (ScriptUse::Program, "A program calls commands: it sets devices, captures and measures. You run it."),
         (ScriptUse::Analysis, "An analysis reads a track and writes others. It calls no commands."),
         (ScriptUse::Decoder, "A decoder reads items and writes decoded ones. It calls no commands."),
+        (ScriptUse::Look, "A look says how the items of a track are shown. It calls no commands."),
     ] {
         let button = ActionButton::new(format!("New {}", use_word(used_as)), help);
         if ui.add(button.disabled_because(is_waiting.then_some(WAITS))).clicked() {

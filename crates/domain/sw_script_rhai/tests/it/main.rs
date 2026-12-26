@@ -10,6 +10,7 @@ mod examples;
 mod files;
 mod gate;
 mod limits;
+mod looks;
 mod programs;
 mod safe;
 mod shapes;

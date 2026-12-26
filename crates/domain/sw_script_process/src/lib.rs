@@ -14,6 +14,7 @@ pub mod convert;
 mod decoder;
 mod flags;
 mod line;
+mod look;
 mod processes;
 mod program;
 mod remote;

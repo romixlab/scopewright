@@ -158,6 +158,7 @@ pub(crate) async fn create(api: Caller, used_as: ScriptUse) -> Done {
     let (kind, body) = match used_as {
         ScriptUse::Analysis => ("analysis", "fn analyse(input, settings) {\n}\n"),
         ScriptUse::Decoder => ("decoder", "fn feed(item, out) {\n}\n"),
+        ScriptUse::Look => ("look", "fn show(item) {\n    #{ label: \"\" }\n}\n"),
         _ => ("program", ""),
     };
     let text = format!("{}\n\n{body}", sw_script::head::first_line().trim_end());

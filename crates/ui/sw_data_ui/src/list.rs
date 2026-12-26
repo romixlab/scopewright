@@ -182,6 +182,7 @@ pub(crate) fn fact(entry: &EntryInfoOwned) -> String {
             ScriptUse::Program => "program".to_owned(),
             ScriptUse::Analysis => "analysis".to_owned(),
             ScriptUse::Decoder => "decoder".to_owned(),
+            ScriptUse::Look => "look".to_owned(),
             ScriptUse::Unknown(_) => "script".to_owned(),
         },
         EntryKindOwned::Setting | EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => bytes_text(entry.size.get()),
