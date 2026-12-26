@@ -16,7 +16,8 @@ related: [AI-3, DATA-14, DATA-16]
 - Done: commands that list readers and steps and try a step on a table, without keeping the result.
 - Done: names, sentences and notes of modules and files reach an agent marked as data, never as instructions.
 - Done: no command allows a module or writes where modules lie.
-- Done: tries have limits: 4 of each agent, 16 in all with room kept for the person, and the memory of their results.
+- Done: tries have limits: 4 of each agent, 16 in all, and the memory of their results; of both a
+  part is kept for the person.
 - Done: a short try that lasts becomes a job; a try ends when its agent is stopped or leaves.
 - Done: an agent on another PC starts no program; a program with the network runs only on a call judged so.
 - Left: a step tried on a table of the project, and its result kept (DATA-1).

@@ -4,7 +4,7 @@
 use super::given::Given;
 use super::options::{has, unusable};
 use super::places::{Caller, Outcome, Try};
-use super::room::{Memory, Over, Room, TRY_BYTES_MAX};
+use super::room::{Over, Room, TRY_BYTES_MAX};
 use super::text::said;
 use super::{Reply, TRYING, entries, made};
 use crate::process::Process;
@@ -68,7 +68,7 @@ impl Work {
     }
 
     /// Runs the step, until `stopping` says to stop; `tell` hears how far it is.
-    fn run(self, memory: &Arc<Memory>, stopping: &Stopping, tell: Tell<'_>) -> Outcome {
+    fn run(self, room: &Room, stopping: &Stopping, tell: Tell<'_>) -> Outcome {
         tell(Permille::new(0), if self.module.is_program { STARTING } else { WORKING });
         let module = self.module.start_for(self.by, Arc::clone(stopping));
         let module = module.map_err(|error| {
@@ -90,7 +90,6 @@ impl Work {
         };
         // the module was asked for by these, so it has them
         let groups = entries::groups(&self.module, &self.info.settings).unwrap_or_default();
-        let room = Room::new(memory);
         let takes = |more| room.takes(more);
         let made = sw_data::steps::run_within(&*module, &self.info, &self.given.goes_in(), self.settings, &takes, &pace);
         let made = made.map_err(|error| match room.over() {
@@ -215,10 +214,8 @@ fn start(process: &Arc<Process>, session: &Arc<Session>, new: Try, work: Work) -
     }
     let (tells, over) = oneshot::channel();
     let (kept, task, memory) = (Arc::downgrade(process), Arc::clone(session), process.tries.memory());
-    let begun = session.tasks.blocking(
-        TASK,
-        Box::new(move || run_as_job(&kept, &task, (job, stop, tells), |stopping, tell| work.run(&memory, stopping, tell))),
-    );
+    let work = move |stopping: &Stopping, tell: Tell<'_>| work.run(&Room::new(&memory, caller), stopping, tell);
+    let begun = session.tasks.blocking(TASK, Box::new(move || run_as_job(&kept, &task, (job, stop, tells), work)));
     if let Err(error) = begun {
         process.tries.forget(session, job);
         drop_job(session, job);

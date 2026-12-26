@@ -12,6 +12,7 @@ use crate::tiling;
 use crate::working as works;
 use core::cell::OnceCell;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{ArgsShown, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, clipped, counted};
@@ -110,6 +111,7 @@ impl Gate {
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
         let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
         asked.payload.extend_from_slice(crate::data_steps::mark(&asked.path, effects));
+        asked.key.module = crate::data_steps::module_of(&asked.path, || args.full());
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked
@@ -365,16 +367,23 @@ impl Binding {
     }
 }
 
-/// Which call a binding is for: the connection, the caller's trace, what it does and the path.
+/// Which call a binding is for: the connection, the caller's trace, what it does, the path and, for a try, the module.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BindingKey {
     connection: u32,
     trace: Option<[u8; 16]>,
     access: Access,
     path: String,
+    /// The module whose step the call tries, so that no try finds the leave of one of another module.
+    module: Option<String>,
 }
 
 impl BindingKey {
+    /// The same for a try of a step of `module`.
+    pub(crate) fn with_module(self, module: &str) -> Self {
+        Self { module: Some(module.to_owned()), ..self }
+    }
+
     pub(crate) fn of(cx: &CallContext, access: Access, path: &str) -> Self {
         let trace = cx.trace.map(|trace| trace.trace_id.0);
         Self {
@@ -382,6 +391,7 @@ impl BindingKey {
             trace,
             access,
             path: path.to_owned(),
+            module: None,
         }
     }
 }
@@ -632,6 +642,12 @@ impl<'r> Args<'r> {
     pub(crate) fn whole(&self) -> Option<&str> {
         let read = self.read();
         (read.hidden == Bytes::new(0)).then_some(read.text.as_str())
+    }
+
+    /// Their text, however long; `None` where they cannot be read.
+    fn full(&self) -> Option<Cow<'_, str>> {
+        let long = || self.resource.payload_text(usize::MAX).ok().flatten().map(|shown| Cow::Owned(shown.text));
+        self.whole().map(Cow::Borrowed).or_else(long)
     }
 }
 
