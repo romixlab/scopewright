@@ -331,6 +331,7 @@ sw_api = { path = "crates/contracts/sw_api", default-features = false }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
 sw_chart_board = { path = "crates/domain/sw_chart_board" }
 sw_chart_ui = { path = "crates/ui/sw_chart_ui" }
+sw_chart_tables = { path = "crates/domain/sw_chart_tables" }
 sw_chart_tracks = { path = "crates/domain/sw_chart_tracks" }
 sw_can = { path = "crates/domain/sw_can" }
 sw_can_ui = { path = "crates/ui/sw_can_ui" }
