@@ -13,6 +13,7 @@ mod demo;
 mod export;
 mod folds;
 mod heat_map;
+mod histogram_chart;
 mod i2c;
 mod idle;
 mod lane_export;

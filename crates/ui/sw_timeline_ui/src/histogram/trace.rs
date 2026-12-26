@@ -1,0 +1,107 @@
+//! The values a histogram counts against the time of their events: the trace beside the histogram, and the values of
+//! events that another view points at.
+
+use crate::linked::Reading;
+use eventfull_view::histogram::Quantity;
+use sw_capture::eventfull_store::{EventReads, StoreError};
+use ve_chart::Series;
+
+/// How much a trace grows before its line is made again, as a share of it: a long one is not made in every frame.
+const GROWN_BY: usize = 64;
+
+/// The time and the value of each event read, in the order of the track.
+#[derive(Debug, Default)]
+pub(super) struct Trace {
+    /// The next event to read.
+    next: u64,
+    /// The start of the first event, in ticks: the line's times count from it.
+    origin: Option<i64>,
+    /// The start of the event before `next`, for a gap.
+    last_start: Option<i64>,
+    /// Seconds from the first event.
+    times: Vec<f64>,
+    values: Vec<f64>,
+    series: Option<Series>,
+}
+
+impl Trace {
+    /// Reads at most `events_max` events not read yet, and makes the line anew once it grew enough or is whole; true
+    /// once it read every one there is.
+    ///
+    /// # Errors
+    ///
+    /// The store refused a read; the next call goes on from there.
+    pub(super) fn catch_up(
+        &mut self,
+        reading: &Reading,
+        quantity: &Quantity,
+        reads: &EventReads<'_>,
+        events_max: u64,
+    ) -> Result<bool, StoreError> {
+        let first = reads.first_ordinal().unwrap_or(0);
+        if self.next < first {
+            (self.next, self.last_start) = (first, None);
+        }
+        let end = reads.end_ordinal().min(self.next.saturating_add(events_max));
+        if let Quantity::Field(field) = quantity {
+            for item in reads.iter_items(self.next..end) {
+                let item = item?;
+                let value = reading.decoder.number(&item.payload, item.flags, &field.path);
+                self.add(reading, (item.ordinal, item.start), value);
+            }
+        } else {
+            for times in reads.iter_times(self.next..end) {
+                let times = times?;
+                let from = if *quantity == Quantity::Gap {
+                    self.last_start
+                } else {
+                    Some(times.start)
+                };
+                let to = if *quantity == Quantity::Gap { times.start } else { times.end };
+                let value = from.and_then(|from| reading.seconds_between(from, to));
+                self.add(reading, (times.ordinal, times.start), value);
+            }
+        }
+        let whole = self.next >= reads.end_ordinal();
+        let made = self.series.as_ref().map_or(0, Series::len);
+        let grown = self.times.len() - made;
+        if grown > 0 && (whole || grown > made / GROWN_BY) {
+            self.series = Series::new(self.times.clone(), self.values.clone()).ok();
+        }
+        Ok(whole)
+    }
+
+    /// Takes in event `ordinal`, which starts at tick `start`, with its value where it carries one.
+    fn add(&mut self, reading: &Reading, (ordinal, start): (u64, i64), value: Option<f64>) {
+        let origin = *self.origin.get_or_insert(start);
+        if let Some((at, value)) = reading.seconds_between(origin, start).zip(value) {
+            self.times.push(at);
+            self.values.push(value);
+        }
+        (self.next, self.last_start) = (ordinal + 1, Some(start));
+    }
+
+    /// The line, once a value is read.
+    pub(super) fn series(&self) -> Option<&Series> {
+        self.series.as_ref()
+    }
+}
+
+/// The `quantity` of event `ordinal`; `None` where it carries none.
+///
+/// # Errors
+///
+/// The store refused a read.
+pub(super) fn value(reading: &Reading, quantity: &Quantity, reads: &EventReads<'_>, ordinal: u64) -> Result<Option<f64>, StoreError> {
+    match quantity {
+        Quantity::Field(field) => {
+            let item = reads.get(ordinal)?;
+            Ok(item.and_then(|item| reading.decoder.number(&item.payload, item.flags, &field.path)))
+        }
+        Quantity::Duration => Ok(reads.times(ordinal)?.and_then(|times| reading.seconds_between(times.start, times.end))),
+        Quantity::Gap => {
+            let before = ordinal.checked_sub(1).map(|before| reads.start(before)).transpose()?.flatten();
+            Ok(before.zip(reads.start(ordinal)?).and_then(|(from, to)| reading.seconds_between(from, to)))
+        }
+    }
+}

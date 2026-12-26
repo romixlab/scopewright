@@ -13,6 +13,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
 - A spectrum can be compared with a kept trace; its 0 dB reference is a choice (TL-291).
 - The frequency under the pointer is marked on spectrogram and spectrum alike (TL-291).
+- A histogram shows the mean, the standard deviation and named percentiles over its bars (TL-19).
+- A histogram can stand beside the trace of its values, on one value axis (TL-19).
+- Events another view points at, selects or marks light their bars in a histogram (TL-19).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).

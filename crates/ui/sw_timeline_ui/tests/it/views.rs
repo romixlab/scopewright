@@ -98,7 +98,7 @@ fn table<'h>(h: &'h Harness<'_, State>) -> &'h EventTableWidget {
     }
 }
 
-fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
+pub(crate) fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
     match &h.state().side {
         Some(Side::Histogram(histogram)) => histogram,
         _ => panic!("a histogram beside the timeline"),
@@ -197,7 +197,7 @@ fn analyse_table_lists_the_decoded_chunks_of_a_uart_with_their_text() {
 }
 
 /// Drags across the histogram's bars from left to right, a frame a step.
-fn drag_across(h: &mut Harness<'_, State>) {
+pub(crate) fn drag_across(h: &mut Harness<'_, State>) {
     let plot = histogram(h).plot_rect().expect("the bars were drawn");
     let (from, to) = (pos2(plot.left() + 2.0, plot.center().y), pos2(plot.right() - 2.0, plot.center().y));
     h.event(egui::Event::PointerMoved(from));
