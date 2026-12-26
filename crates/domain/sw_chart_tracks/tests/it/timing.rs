@@ -5,7 +5,7 @@ use core::num::{NonZeroU16, NonZeroU32};
 use serde_json::{Value, json};
 use sw_api_types::TrackRef;
 use sw_capture::{Capture, Captures, EventsTrack, SeriesTrack, SessionClock, Tick, TrackHints};
-use sw_chart_tracks::{ChartKind, EyeMask, Fields, Figure, From, Hexagon, NoChart, Progress, Spec, clocks_of, offers_of};
+use sw_chart_tracks::{ChartKind, EyeMask, Fields, Figure, From, Hexagon, NoChart, Progress, Spec, clocks_of, lanes_of, offers_of};
 use ve_chart_kinds::timing::{Bathtub, EdgeTiming};
 use ww_si::Magnitude;
 use ww_tape::Element;
@@ -268,7 +268,8 @@ fn a_clock_line_samples_the_bits() {
     // it rises in the middle of each bit, and begins later than the signal
     let rises: Vec<f64> = (0..780).map(|n| (0.5 + 0.5 * f64::from(n)) * BIT).collect();
     let line = signals.lane("clock", &[(START + 2_000, &samples(&rises, 39_000))]);
-    assert!(clocks_of(signals.captures.store(), lane).contains(&line));
+    assert_eq!(clocks_of(signals.captures.store(), lane), [line]);
+    assert_eq!(lanes_of(signals.captures.store()).len(), 2, "both are offered while they are recorded");
     let mut spec = Spec::new(ChartKind::Eye, lane);
     spec.from.push(From { track: line, fields: Fields::Known });
     spec.settings.timing.mask = hexagon();

@@ -5,7 +5,7 @@ use crate::{ChartKind, Fields, NoChart, radio, timing};
 use eventfull_core::TrackKindOwned;
 use eventfull_store::Store;
 use std::collections::BTreeSet;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use ww_tape::{Ends, TrackDefOwned};
 
 /// The kind of the chart tile in a layout.
@@ -39,20 +39,23 @@ pub fn lanes_of(store: &Store) -> Vec<TrackRef> {
 /// The tracks of `store`, those still written too.
 fn tracks_of(store: &Store) -> BTreeSet<TrackId> {
     let Ok(shown) = store.snapshot() else { return BTreeSet::new() };
-    let written = shown.runs.values().flat_map(|run| run.tracks.keys());
-    shown.layers.keys().chain(written).copied().collect()
+    let written = shown.runs.keys().flat_map(|run| tracks_of_run(store, *run));
+    shown.layers.keys().copied().chain(written).collect()
+}
+
+/// The lanes that `run` of `store` defines, of items and of samples.
+fn tracks_of_run(store: &Store, run: RunId) -> Vec<TrackId> {
+    let Ok(described) = store.described(run) else { return Vec::new() };
+    let own: BTreeSet<TrackId> = described.own_tracks().collect();
+    let tracks = described.tracks.values().map(eventfull_store::describe::track_def_id);
+    tracks.filter(|track| !own.contains(track)).collect()
 }
 
 /// The recording a chart of the lane of `track` reads: the one that is written now, else the one that shows over the
 /// others. `None` for a lane `store` lacks.
 pub fn lane_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    let written = store
-        .snapshot()
-        .ok()?
-        .runs
-        .iter()
-        .find(|(_, run)| run.tracks.contains_key(&track))
-        .map(|(run, _)| *run);
+    let shown = store.snapshot().ok()?;
+    let written = shown.runs.keys().copied().find(|run| def_of(store, TrackRef { run: *run, track }).is_some());
     let run = written.or_else(|| store.stack(track).last().map(|top| top.run))?;
     Some(TrackRef { run, track })
 }
@@ -60,7 +63,7 @@ pub fn lane_of(store: &Store, track: TrackId) -> Option<TrackRef> {
 /// The lanes that can be the clock line of an eye of `signal`: those of its recording and its clock that have edges.
 pub fn clocks_of(store: &Store, signal: TrackRef) -> Vec<TrackRef> {
     let Some(own) = def_of(store, signal) else { return Vec::new() };
-    let of_run = tracks_of(store).into_iter().filter(|track| *track != signal.track);
+    let of_run = tracks_of_run(store, signal.run).into_iter().filter(|track| *track != signal.track);
     let lanes = of_run.map(|track| TrackRef { run: signal.run, track });
     let has_edges = |lane: &TrackRef| {
         let def = def_of(store, *lane);
