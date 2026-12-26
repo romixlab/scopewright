@@ -1,6 +1,6 @@
 //! The Firmware panel on the mock dongle, with a fake updater in place of the real one.
 
-use egui::vec2;
+use egui::{Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
 use std::ops::Deref;
@@ -18,6 +18,7 @@ const QUESTION: &str = "Send this to portwright0?";
 /// Why a write breaks.
 const STOPPED: &str = "The bootloader stopped answering.";
 const SERIAL: &str = "A000";
+const WINDOW: Vec2 = vec2(420.0, 400.0);
 
 /// A session whose mock dongle comes from a hub, as an update needs it, and what updates it.
 struct Bench {
@@ -80,7 +81,7 @@ impl Bench {
 /// The panel on a dongle that runs 0.`minor`.0.
 fn open(bench: &Bench, minor: u32) -> Harness<'static, Opened> {
     bench.mock.with(move |state| state.firmware_version = [0, minor, 0]);
-    let mut h = bench.open("device-firmware", "device.dfu", vec2(420.0, 400.0));
+    let mut h = bench.open("device-firmware", "device.dfu", WINDOW);
     until(&mut h, "the running version", |h| shows(h, &format!("runs: 0.{minor}.0")));
     h
 }
@@ -90,14 +91,23 @@ fn update(bench: &Bench, script: Script) -> Harness<'static, Opened> {
     bench.updater.play(script);
     let mut h = open(bench, 24);
     until(&mut h, "the latest release", |h| shows(h, "latest: 0.25.0 9 Dec 2026"));
-    h.get_by_label("Update").click();
+    click(&mut h, "Update");
     h
+}
+
+/// Clicks the button `label` once it is in view: a new question scrolls there a frame after it shows.
+fn click(h: &mut Harness<'_, Opened>, label: &str) {
+    until(h, &format!("{label} in view"), |h| {
+        let rect = h.query_by_label(label).map(|button| button.rect());
+        rect.is_some_and(|rect| rect.top() >= 0.0 && rect.bottom() <= WINDOW.y)
+    });
+    h.get_by_label(label).click();
 }
 
 /// Says yes to the update, which the panel asks about.
 fn say_yes(h: &mut Harness<'_, Opened>) {
     until(h, "the question", |h| shows(h, QUESTION));
-    h.get_by_label("Send it").click();
+    click(h, "Send it");
 }
 
 /// Whether a value says that it is the last one of a dongle that left.
@@ -149,7 +159,7 @@ fn the_write_goes_on_without_the_panel() {
     assert!(shows(&h, "Plug VBUS is off until the dongle is back."));
 
     drop(h);
-    let mut h = bench.open("device-firmware", "device.dfu", vec2(420.0, 400.0));
+    let mut h = bench.open("device-firmware", "device.dfu", WINDOW);
     until(&mut h, "the bytes in a new panel", |h| shows(h, "Update: 42 %"));
 }
 
@@ -166,7 +176,7 @@ fn a_broken_write_is_finished_from_the_panel() {
     // a second try that fails before the write still leaves half an image; the question shows without a dongle
     bench.updater.play(Script::FailsAt(Step::Check, "GitHub did not answer."));
     until(&mut h, "another try", |h| shows(h, "Try again"));
-    h.get_by_label("Try again").click();
+    click(&mut h, "Try again");
     say_yes(&mut h);
     until(&mut h, "the check", |h| shows(h, "Update steps: failed, 0 of 4 done"));
     assert!(shows(&h, "the update goes on from the bootloader"));
@@ -174,7 +184,7 @@ fn a_broken_write_is_finished_from_the_panel() {
     bench.run_the_latest();
     bench.updater.play(Script::Works);
     until(&mut h, "another try", |h| shows(h, "Try again"));
-    h.get_by_label("Try again").click();
+    click(&mut h, "Try again");
     say_yes(&mut h);
     until(&mut h, "the end", |h| shows(h, "runs: 0.25.0"));
 }
@@ -207,7 +217,7 @@ fn a_no_leaves_the_update_to_be_started() {
     until(&mut h, "the question", |h| shows(h, QUESTION));
     assert!(!shows(&h, "Plug VBUS is off until the dongle is back."));
 
-    h.get_by_label("Cancel").click();
+    click(&mut h, "Cancel");
     until(&mut h, "the no", |h| shows(h, "Not sent: cancelled in the panel."));
     assert!(bench.updater.asked().is_empty());
     assert!(!shows(&h, "Try again"), "a no is no trouble");
@@ -221,7 +231,7 @@ fn a_dongle_in_use_says_what_the_update_ends() {
     until(&mut h, "the question", |h| shows(h, QUESTION));
     assert!(shows(&h, "drives plug VBUS"));
     assert!(shows(&h, "Nothing is written yet."));
-    h.get_by_label("Send it").click();
+    click(&mut h, "Send it");
     until(&mut h, "the update", |_| bench.updater.asked() == [SERIAL]);
 }
 
@@ -232,14 +242,14 @@ fn a_release_that_could_not_be_looked_up_is_asked_again() {
     let mut h = open(&bench, 24);
     until(&mut h, "the reason", |h| shows(h, "GitHub did not answer."));
     bench.updater.go_offline(None);
-    h.get_by_label("Check again").click();
+    click(&mut h, "Check again");
     until(&mut h, "the latest release", |h| shows(h, "latest: 0.25.0"));
 }
 
 #[test]
 fn without_an_updater_the_button_says_why() {
     let bench = sw_panel_testkit::Bench::start();
-    let mut h = bench.open("device-firmware", "device.dfu", vec2(420.0, 400.0));
+    let mut h = bench.open("device-firmware", "device.dfu", WINDOW);
     until(&mut h, "the reason", |h| shows(h, "This session has no part that updates firmware."));
     assert!(h.get_by_label("Update").accesskit_node().is_disabled());
 }

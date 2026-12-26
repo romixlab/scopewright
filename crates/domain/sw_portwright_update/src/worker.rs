@@ -1,6 +1,6 @@
 //! The thread an update runs on.
 
-use crate::UpdateError;
+use crate::{ThreadError, UpdateError};
 use futures_channel::oneshot;
 use std::io;
 use tokio::runtime::{Builder, Runtime};
@@ -17,12 +17,14 @@ where
 {
     let (answer, answered) = oneshot::channel();
     let run = move || {
-        let result = runtime().map_err(UpdateError::Start).and_then(|runtime| runtime.block_on(work()));
+        let result = runtime()
+            .map_err(|error| ThreadError::Start(error).into())
+            .and_then(|runtime| runtime.block_on(work()));
         // a caller that is gone wants no answer
         answer.send(result).ok();
     };
-    std::thread::Builder::new().name(name.to_owned()).spawn(run).map_err(UpdateError::Start)?;
-    answered.await.map_err(UpdateError::Ended)?
+    std::thread::Builder::new().name(name.to_owned()).spawn(run).map_err(ThreadError::Start)?;
+    answered.await.map_err(ThreadError::Ended)?
 }
 
 fn runtime() -> io::Result<Runtime> {
