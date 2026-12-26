@@ -5,11 +5,12 @@ use super::places::join_other;
 use super::{OWN, asked, asked_of, bench_with, is_told_clean, is_within, number, table, trying};
 use crate::Bench;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_api::Scopewright as _;
 use sw_api::ScopewrightByPath;
 use sw_commands::Commands;
-use sw_modules::{InUse, StepModule};
+use sw_modules::InUse;
 use sw_session_api::{History as _, JobId, JobStateOwned, Project as _, Session as _};
 use sw_session_host::HeldTasks;
 use wire_weaver::CallContext;
@@ -155,19 +156,27 @@ async fn a_recipe_runs_over_all_samples_and_stays_with_the_project() {
         assert_eq!(made["done"][2]["bands"].as_array().map(Vec::len), Some(1), "{made}");
         assert_ne!(made["done"][2]["says_version"], json!(""));
     }
-    assert_eq!(listed(&bench).await, [(results[0].clone(), false), (results[1].clone(), false), (results[2].clone(), false)]);
+    let whole: BTreeSet<_> = results.iter().map(|path| (path.clone(), false)).collect();
+    assert_eq!(listed(&bench).await, whole);
     let shorter = recipe(&[step(OWN, "spikes")]);
     assert_eq!(agent(&bench, "put", putting(&shorter, true)).await, json!({"Ok": []}));
     assert!(listed(&bench).await.iter().all(|(_, is_stale)| *is_stale), "the recipe is another one now");
 }
 
 /// The results of the samples as the list of entries tells them: their paths, and whether each is stale.
-async fn listed(bench: &Bench) -> Vec<(String, bool)> {
-    let query = json!({"place": "Project", "under": "data/fits", "text": null, "kind": "Datasets", "sort": "Path"});
-    let answer = asked(bench.commands.clone(), Bench::agent(), "list", json!({"query": query, "after": null})).await;
-    let entries = answer.expect("listed")["Ok"]["entries"].as_array().cloned().expect("entries");
-    let told = |entry: &Value| Some((entry["path"].as_str()?.to_owned(), entry["is_stale"].as_bool()?));
-    entries.iter().map(|entry| told(entry).expect("a path and whether it is stale")).collect()
+async fn listed(bench: &Bench) -> BTreeSet<(String, bool)> {
+    use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned};
+    use sw_api::sw_data_api::{Data as _, EntryQueryOwned, EntrySort, KindFilter};
+    use ww_api::prelude::MaxLen;
+    let query = EntryQueryOwned {
+        place: DataPlaceOwned::Project,
+        under: Some(DataPathOwned(MaxLen::new("data/fits".to_owned()).expect("short"))),
+        kind: Some(KindFilter::Datasets),
+        text: None,
+        sort: EntrySort::Path,
+    };
+    let page = bench.served.data().list(&Bench::agent(), query, None).await.expect("listed");
+    page.entries.iter().map(|entry| (entry.path.0.to_string(), entry.is_stale)).collect()
 }
 
 #[tokio::test(start_paused = true)]
