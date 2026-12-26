@@ -34,6 +34,8 @@ sw_items = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# a fake sound card, whose take is read as it records (TL-376)
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
 

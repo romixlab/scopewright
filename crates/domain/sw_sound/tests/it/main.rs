@@ -13,6 +13,7 @@ mod events;
 mod lane;
 mod spectrogram;
 mod spectrum;
+mod take;
 
 /// The rate of the clips: that of the recordings this reads.
 const RATE: u32 = 192_000;

@@ -68,6 +68,11 @@ impl Commands {
         self.shown().view().take_play(self.now())
     }
 
+    /// The tracks of the shown session whose sound the timeline leaves out as it plays (`view.silence`).
+    pub fn silenced(&self) -> std::collections::BTreeSet<TrackId> {
+        self.shown().view().silenced().iter().map(|track| track.track).collect()
+    }
+
     /// The session this handle's caller is bound to: the one the person last attached to, made or opened in its window.
     pub fn focused(&self) -> SessionId {
         self.shown().id

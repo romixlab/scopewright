@@ -185,6 +185,8 @@ inventory::submit!(INFO);
 const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
 /// What stands before the cause when the timeline did not draw.
 const NOT_DRAWN: &str = "The timeline could not draw";
+/// What the panel says while a sound card records and the timeline plays (TL-376).
+const HEARD_BY_A_CARD: &str = "A sound card records while sound plays: a microphone, or an input of the system's own sound, records what the speakers play. Nothing is muted for it and no input is played by itself; headphones or pause keep it out";
 /// The timeline panel: every track of the session's store, following the session's time while it records.
 #[derive(Default, Serialize, Deserialize)]
 pub struct TimelinePanel {
@@ -327,6 +329,7 @@ impl TimelinePanel {
         if self.empty || self.drawn.as_ref().is_some_and(|drawn| !drawn.timeline.settled()) {
             self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
         }
+        self.playback.leave_out(commands.silenced());
         Now {
             at: Tick(commands.now().raw()),
             records: commands.records(),
@@ -568,6 +571,7 @@ impl Widget for TimelinePanel {
                 .playback
                 .fault()
                 .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound")))
+                .or_else(|| self.playback.heard_by_a_card().then(|| (Status::Warn, HEARD_BY_A_CARD.to_owned())))
                 .or_else(|| self.analysis_failed().map(|failed| (Status::Warn, failed.to_owned())))
                 .or_else(|| self.layout_failed().map(|failed| (Status::Warn, failed.to_owned())))
                 .or_else(|| self.start.failed().map(|failed| (Status::Warn, failed))),

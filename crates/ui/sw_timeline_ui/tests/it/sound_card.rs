@@ -49,14 +49,14 @@ const WRITTEN_WITHIN: Duration = Duration::from_secs(30);
 const LANE_WITHIN_FRAMES: usize = 6;
 
 /// The test's end of a [SlowCard]'s stream.
-struct Blocks {
+pub(crate) struct Blocks {
     due: Sender<()>,
     written: Receiver<()>,
 }
 
 impl Blocks {
     /// Lets the card deliver its next block, and returns once the take wrote it.
-    fn deliver(&self) {
+    pub(crate) fn deliver(&self) {
         self.due.send(()).expect("the card records");
         self.written.recv_timeout(WRITTEN_WITHIN).expect("the block is written");
     }
@@ -175,7 +175,7 @@ fn role() -> RoleOwned {
 }
 
 /// Binds the card to [ROLE] and mounts it, its format [AT_96K], for `TAKES` takes.
-fn plug_card<const TAKES: usize>(bench: &Bench) -> [Blocks; TAKES] {
+pub(crate) fn plug_card<const TAKES: usize>(bench: &Bench) -> [Blocks; TAKES] {
     plug_card_at(bench, AT_96K)
 }
 
@@ -200,7 +200,7 @@ fn plug_card_at<const TAKES: usize>(bench: &Bench, format: Format) -> [Blocks; T
 }
 
 /// Records the card's samples from now on.
-fn record_card(bench: &Bench) {
+pub(crate) fn record_card(bench: &Bench) {
     let source = SourceRefOwned {
         role: role(),
         path: MaxLen::new("samples".to_owned()).expect("short"),
@@ -213,13 +213,13 @@ fn record_card(bench: &Bench) {
     bench.run(async { served.capture().record(&CallContext::local(), spec).await }).expect("records");
 }
 
-fn stop(bench: &Bench) {
+pub(crate) fn stop(bench: &Bench) {
     let served = bench.commands.clone().served();
     bench.run(async { served.capture().stop(&CallContext::local(), None).await }).expect("stops");
 }
 
 /// The card's run, while it records.
-fn take(bench: &Bench) -> RunId {
+pub(crate) fn take(bench: &Bench) -> RunId {
     let snapshot = bench.commands.captures().store().snapshot().expect("the store is readable");
     let mut takes = snapshot.runs.iter().filter(|(_, held)| !held.series.is_empty());
     *takes.next().expect("the card's samples").0

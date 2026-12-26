@@ -1,149 +1,79 @@
-//! A lane's sound: the runs of files on one track played as one, silence between them (FILE-7).
+//! One track's voice in a lane's sound: the runs on the track played as one, silence between them (FILE-7).
 
+use crate::reach::Reach;
 use crate::track::div_ceil;
 use crate::{SoundError, TrackSound, TrackStream};
 use eventfull_core::TrackId;
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
-use eventfull_store::{Store, describe};
+use eventfull_store::Store;
 use eventfull_symphonia::{Reshape, Reshaped};
 use eventfull_time::{Tick, TickSpan};
-use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
 
-/// The sound of every file's run on one track, as one: each run where it stands, silence between them.
+/// The sound of every run on one track, as one: each run where it stands, silence between them.
 ///
 /// Where two runs overlap, the one the lane draws on top plays. The sound is given at any
 /// shape: each run's own is mixed and resampled to it.
 #[derive(Clone, Debug)]
-pub struct LaneSound {
+pub(crate) struct Voice {
     track: TrackId,
     /// Where each run plays, in time order; no two overlap.
     parts: Vec<Part>,
     info: AudioInfo,
-    /// From the first part's start to the last one's end.
-    span: TickSpan,
+    reach: Reach,
 }
 
 /// A run's sound and the span of the lane where it plays.
 #[derive(Clone, Debug)]
 struct Part {
+    /// Without an end that a tick reaches where the run is a take that still records.
     span: TickSpan,
     sound: TrackSound,
 }
 
-impl LaneSound {
-    /// The sound of `track` in `captures`: every run the project shows that holds it as a file's sound, each where it
-    /// stands on the session's clock. None where no such run holds it.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn open(captures: &Captures, track: TrackId) -> Result<Option<Self>, SoundError> {
-        let sounds = sounds(captures)?;
-        Ok(Self::of(
-            captures.store(),
-            track,
-            sounds.into_iter().filter(|sound| sound.track() == track).collect(),
-        ))
-    }
-
-    /// The sound of the lane that stands at `at` on the session's clock of `captures`: the first track, by its first
-    /// run in the order of their ids, whose runs of files span `at`, a gap between two of them included. None where
-    /// no lane stands. Where runs overlap, the one the lane draws on top plays.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn at(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
-        Ok(Self::all(captures)?.into_iter().find(|lane| lane.span.contains(at)))
-    }
-
-    /// The sound of the lane that starts first after `at` on the session's clock of `captures`; of lanes that start
-    /// together, the first as for [Self::at]. None where no lane starts later.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn after(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
-        let later = Self::all(captures)?.into_iter().filter(|lane| lane.span.start() > at);
-        Ok(later.min_by_key(|lane| lane.span.start()))
-    }
-
-    /// The sound of the lane that ends last at or before `at` on the session's clock of `captures`, which play backward
-    /// comes to next; of lanes that end together, the first as for [Self::at]. None where no lane ends earlier.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn before(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
-        let earlier = Self::all(captures)?.into_iter().filter(|lane| lane.span.end() <= at);
-        Ok(earlier.rev().max_by_key(|lane| lane.span.end()))
-    }
-
-    /// Every lane with sound of files, by its first run in the order of their ids.
-    fn all(captures: &Captures) -> Result<Vec<Self>, SoundError> {
-        let sounds = sounds(captures)?;
-        let mut tracks: Vec<TrackId> = Vec::new();
-        for sound in &sounds {
-            if !tracks.contains(&sound.track()) {
-                tracks.push(sound.track());
-            }
-        }
-        let lane = |track| {
-            let on = sounds.iter().filter(|sound| sound.track() == track).cloned().collect();
-            Self::of(captures.store(), track, on)
-        };
-        Ok(tracks.into_iter().filter_map(lane).collect())
-    }
-
-    /// The lane of `track` in `store` holding `sounds`, stacked as the lane draws its layers; none for no sound.
-    fn of(store: &Store, track: TrackId, mut sounds: Vec<TrackSound>) -> Option<Self> {
+impl Voice {
+    /// The voice of `track` in `store` holding `sounds`, stacked as the lane draws its layers; none for no sound.
+    pub(crate) fn of(store: &Store, track: TrackId, mut sounds: Vec<TrackSound>) -> Option<Self> {
         let rate = sounds.iter().map(|sound| sound.info().rate).max()?;
         let channels = sounds.iter().map(|sound| sound.info().channels).max()?;
         let layers = store.layers(track);
         // a run the lane holds no layer of yet lies under those it does
         sounds.sort_by_key(|sound| layers.iter().position(|layer| layer.run == sound.run()).map_or(0, |at| at + 1));
+        let recording: Vec<TrackSound> = sounds.iter().filter(|sound| sound.records()).cloned().collect();
         let parts = parts(sounds);
-        let span = parts.iter().map(|part| part.span).reduce(TickSpan::hull)?;
-        let info = AudioInfo { rate, channels, length: span.len() };
-        Some(Self { track, parts, info, span })
+        let start = parts.iter().map(|part| part.span.start()).min()?;
+        let ended = parts.iter().filter(|part| !part.sound.records());
+        let closed = ended.map(|part| part.span.end()).max().unwrap_or(start);
+        let length = if recording.is_empty() {
+            TickSpan::new(start, closed).and_then(TickSpan::len)
+        } else {
+            None
+        };
+        Some(Self {
+            track,
+            parts,
+            info: AudioInfo { rate, channels, length },
+            reach: Reach::new(start, closed, recording),
+        })
     }
 
     /// Where its sound stands: from its first run's first sample to just after its last run's last.
-    pub const fn span(&self) -> TickSpan {
-        self.span
+    pub(crate) const fn reach(&self) -> &Reach {
+        &self.reach
     }
 
     /// Its track.
-    pub const fn track(&self) -> TrackId {
+    pub(crate) const fn track(&self) -> TrackId {
         self.track
     }
-}
-
-/// The sound of every track of a file the project shows, of the runs in the order of their ids.
-fn sounds(captures: &Captures) -> Result<Vec<TrackSound>, SoundError> {
-    let store = captures.store();
-    let state = store.project().state();
-    let mut sounds = Vec::new();
-    for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
-        let described = store.described(*run)?;
-        for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
-            match TrackSound::open(captures, *run, describe::track_def_id(def)) {
-                Ok(sound) => sounds.push(sound),
-                Err(SoundError::NotSound(_)) => {}
-                Err(e) => return Err(e),
-            }
-        }
-    }
-    Ok(sounds)
 }
 
 /// Where each of `sounds`, the lowest first, plays, in time order: a higher sound over a lower one, so none overlap.
 fn parts(sounds: Vec<TrackSound>) -> Vec<Part> {
     let mut parts: Vec<Part> = Vec::new();
     for sound in sounds.into_iter().rev() {
-        let mut free = vec![sound.span()];
+        let mut free = vec![sound.plays()];
         for taken in &parts {
             free = free.into_iter().flat_map(|span| without(span, taken.span)).collect();
         }
@@ -160,19 +90,19 @@ fn without(span: TickSpan, taken: TickSpan) -> impl Iterator<Item = TickSpan> {
     [before, after].into_iter().flatten().filter(|span| !span.is_instant())
 }
 
-impl SoundRead for LaneSound {
+impl SoundRead for Voice {
     type Error = SoundError;
-    type Stream<'r> = LaneStream;
+    type Stream<'r> = VoiceStream;
 
     /// The highest rate and the most channels of its runs.
     fn info(&self) -> &AudioInfo {
         &self.info
     }
 
-    fn sound(&mut self, span: TickSpan, shape: SoundShape) -> Result<LaneStream, SoundError> {
+    fn sound(&mut self, span: TickSpan, shape: SoundShape) -> Result<VoiceStream, SoundError> {
         let parts = self.parts.iter().filter(|part| part.span.overlaps(span)).cloned().collect();
         let total = samples_in(span.start(), span.end(), shape).ok_or(SoundError::Span)?.get();
-        Ok(LaneStream {
+        Ok(VoiceStream {
             parts,
             next_part: 0,
             shape,
@@ -191,8 +121,8 @@ fn samples_in(start: Tick, t: Tick, shape: SoundShape) -> Option<Count<Sample, i
     i64::try_from(samples).ok().map(Count::new)
 }
 
-/// The sound of a span of a [LaneSound], read on in order: each run's sound where it plays, silence elsewhere.
-pub struct LaneStream {
+/// The sound of a span of a [Voice], read on in order: each run's sound where it plays, silence elsewhere.
+pub(crate) struct VoiceStream {
     /// The parts that overlap the span, in time order.
     parts: Vec<Part>,
     /// The part to play after the one playing.
@@ -207,9 +137,9 @@ pub struct LaneStream {
     playing: Option<(Reshaped<TrackStream>, i64)>,
 }
 
-impl core::fmt::Debug for LaneStream {
+impl core::fmt::Debug for VoiceStream {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("LaneStream")
+        f.debug_struct("VoiceStream")
             .field("start", &self.start)
             .field("next", &self.next)
             .field("total", &self.total)
@@ -217,7 +147,7 @@ impl core::fmt::Debug for LaneStream {
     }
 }
 
-impl LaneStream {
+impl VoiceStream {
     /// The samples of the next part to play, from the span's start, cut to the span; none when no part is left.
     fn next_samples(&self) -> Option<(i64, i64)> {
         let part = self.parts.get(self.next_part)?;
@@ -264,7 +194,7 @@ impl LaneStream {
     }
 }
 
-impl SoundStream for LaneStream {
+impl SoundStream for VoiceStream {
     type Error = SoundError;
 
     fn shape(&self) -> SoundShape {

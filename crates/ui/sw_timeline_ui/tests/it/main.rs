@@ -27,6 +27,7 @@ mod marks_by_hand;
 mod not_recording;
 mod past_lane;
 mod pictures;
+mod play_live;
 mod popped_out;
 mod puck;
 mod rate;
