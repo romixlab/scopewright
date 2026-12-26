@@ -92,6 +92,9 @@ pub(crate) fn def_of(store: &Store, track: TrackRef) -> Option<TrackDefOwned> {
 
 /// What `def` lacks for a chart of `kind`.
 fn lacks(def: &TrackDefOwned, (kind, fields): (ChartKind, &Fields)) -> Option<&'static str> {
+    if kind.is_of_file() {
+        return Some("This chart is of a network. Open a Chart from the Views menu and choose its Touchstone file there.");
+    }
     if kind.is_of_timing() {
         return timing::lacks(def, kind);
     }

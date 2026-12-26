@@ -2,7 +2,7 @@
 id: TL-375
 title: Charts of recorded tracks
 status: wip
-summary: A tile beside the timeline draws messages, the load of a bus or the timing and spectrum of a signal from a lane, linked both ways.
+summary: A tile draws messages, bus load, timing and spectrum of a lane, linked with the timeline, or a network from its Touchstone file.
 related: [AI-43, TL-10, TL-18, TL-291]
 code:
   - crates/domain/sw_chart_tracks
@@ -34,4 +34,7 @@ One tile for every kind of chart. It says what it reads, over which span and wha
 - Limits, said in the tile: the lanes of one chart share one clock; bus load counts what was not recorded as free; a chart
   of timing holds 4,000,000 samples and 1,000,000 edges; an eye is of the longest stretch without a gap,
   as is a constellation, of 50,000 symbols at most, whose symbol time is taken as exact and whose carrier is not tracked.
-- Left: Smith chart and S-parameters from Touchstone files.
+- Done: S-parameters and Smith chart of a Touchstone file, which an empty tile asks for or `charts.open` names. The frequency
+  under the pointer is marked in every pane, with the circles through it on the Smith chart. An agent is told of such a
+  chart only where it may read the file.
+- Left: S-parameters from a table of the project; marks of modules.

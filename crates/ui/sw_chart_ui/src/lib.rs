@@ -2,15 +2,20 @@
 //!
 //! It says what it reads, over which span and what is missing. The chart is computed on the session's pool for
 //! blocking work, goes on as its recording grows, and is linked with the timeline both ways while
-//! its Linked switch is on.
+//! its Linked switch is on. A chart of a network is read from a Touchstone file and has no such link.
 
+mod file;
 mod lanes;
 mod link;
+mod network_tools;
 mod radio_tools;
 mod reader;
 mod timing_tools;
 mod tools;
 
+pub use file::{Picked, Picker, use_picker};
+
+use file::Choice;
 use link::Link;
 use reader::{Place, Reader};
 use serde::{Deserialize, Serialize};
@@ -19,7 +24,7 @@ use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
 use sw_capture::{Captures, TickSpan};
 use sw_chart_board::{ChartTile, Shown};
-use sw_chart_tracks::{ChartKind, Figure, Spec, clocks_of, offers_of};
+use sw_chart_tracks::{ChartKind, Figure, NetworkSettings, Spec, clocks_of, offers_of};
 use sw_commands::Commands;
 use sw_panels::{Api, Home, WidgetKind};
 use sw_timeline_ui::{Bound, Follow, draws, missing_ui};
@@ -35,12 +40,14 @@ pub const CHART: &str = sw_chart_tracks::CHART_VIEW;
 /// What the tile is called before it shows a chart.
 const TITLE: &str = "Chart";
 /// What the tile says of itself.
-const ABOUT: &str = "A chart of recorded tracks. A click on a mark selects its item on the timeline, a span selected there is the span of \
-                     the chart. Drag to move, Ctrl and scroll to zoom, a double-click shows it all.";
+const ABOUT: &str = "A chart of recorded tracks, or of the Touchstone file of a network. A click on a mark \
+                     selects its item on the timeline, a span selected there is the span of the chart. \
+                     Drag to move, Ctrl and scroll to zoom, a double-click shows it all.";
 
 inventory::submit!(WidgetKind {
     kind: CHART,
-    about: "A chart of a track's items: a message ladder, answer times or the load of a bus, linked to the timeline",
+    about: "A chart of a track's items: a message ladder, answer times or the load of a bus, linked to the timeline; or \
+            of a network's Touchstone file",
     traits: &[],
     spawn: |source| Box::new(ChartWidget { bound: Bound::of(source), ..ChartWidget::default() }),
 });
@@ -49,7 +56,19 @@ inventory::submit!(WidgetKind {
 const INFO: WidgetInfo = WidgetInfo {
     base_title: TITLE,
     group_path: "session",
-    tags: &["chart", "ladder", "messages", "answer", "latency", "load", "bus", "analyse"],
+    tags: &[
+        "chart",
+        "ladder",
+        "messages",
+        "answer",
+        "latency",
+        "load",
+        "bus",
+        "analyse",
+        "touchstone",
+        "smith",
+        "s-parameters",
+    ],
     spawn_fn: || Box::new(ChartWidget::default()),
 };
 inventory::submit!(INFO);
@@ -82,6 +101,9 @@ pub struct ChartWidget {
     /// Transient: this tile as commands reach it.
     #[serde(skip)]
     tile: Option<Arc<ChartTile>>,
+    /// Transient: the choice of a file, while the person makes it.
+    #[serde(skip)]
+    choice: Choice,
     /// Transient: reads and computes the chart.
     #[serde(skip)]
     reader: Reader,
@@ -147,7 +169,12 @@ impl ChartWidget {
         };
         let is_new = self.chart.is_empty();
         let track = self.bound.map(Bound::track);
-        let (tile, left) = commands.chart_board().open(track.filter(|_| is_new));
+        let board = commands.chart_board();
+        let (tile, left) = if is_new && track.is_none() {
+            board.open_bare()
+        } else {
+            board.open(track.filter(|_| is_new))
+        };
         self.tile = Some(tile);
         if !is_new {
             self.spec = Some(Spec::read(&self.chart).map_err(|error| error.to_string()));
@@ -169,13 +196,37 @@ impl ChartWidget {
         }
     }
 
+    /// Shows the network of the file the person picked: the kind of chart stays where it is of one.
+    fn take_file(&mut self) {
+        let Some(file) = self.choice.poll() else { return };
+        let mut spec = Spec::of_file(ChartKind::SParameters, file.as_str());
+        if let Some(own) = self.spec().filter(|own| own.kind.is_of_file()) {
+            // the parameters and frequencies chosen are those of the other file
+            let own = own.clone();
+            spec.kind = own.kind;
+            let network = own.settings.network;
+            spec.settings.network = NetworkSettings {
+                file,
+                parameters: Vec::new(),
+                markers: Vec::new(),
+                at: None,
+                ..network
+            };
+        }
+        self.view = None;
+        self.set(spec);
+    }
+
     /// The chart under its toolbar and the line of what it reads.
     fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures)) {
+        self.take_file();
         let spec = match &self.spec {
             None => {
                 if let Some(track) = lanes::ui(ui, captures) {
                     self.set(plain(captures, track));
+                    return;
                 }
+                self.choice.offer(ui, self.api.as_ref());
                 return;
             }
             Some(Err(why)) => {
@@ -196,6 +247,7 @@ impl ChartWidget {
             self.tell();
         }
         let store = captures.store();
+        // none for a chart that is of a file
         let first = spec.from.first().map(|from| from.track);
         let lanes = tools::Lanes {
             offers: &|| first.map(|track| offers_of(store, track)).unwrap_or_default(),
@@ -204,25 +256,39 @@ impl ChartWidget {
                 clocks.into_iter().map(|clock| (clock, lanes::name_of(captures, clock.track))).collect()
             },
         };
-        let chosen = tools::ui(ui, (&spec, &self.reader), &lanes);
-        self.choose(chosen);
+        let file_off = self.choice.off(ui.ctx());
+        let chosen = tools::ui(ui, (&spec, &self.reader, file_off), &lanes);
+        self.choose(ui.ctx(), chosen);
+        self.choice.problem(ui);
         lanes::heading(ui, captures, (&spec, &self.reader));
         self.problem(ui);
         self.draw(ui, captures, &spec);
     }
 
+    /// Shows `spec` in place of its own chart.
+    fn show(&mut self, spec: Spec) {
+        if self.spec().is_some_and(|own| own.kind != spec.kind) {
+            // what was zoomed and pinned is another chart's
+            self.view = None;
+        }
+        self.set(spec);
+    }
+
     /// Does what was chosen in the toolbar.
-    fn choose(&mut self, chosen: Option<Chosen>) {
+    fn choose(&mut self, ctx: &egui::Context, chosen: Option<Chosen>) {
         match chosen {
-            Some(Chosen::Show(spec)) => {
-                if self.spec().is_some_and(|own| own.kind != spec.kind) {
-                    // what was zoomed and pinned is another chart's
-                    self.view = None;
-                }
-                self.set(*spec);
-            }
+            Some(Chosen::Show(spec)) => self.show(*spec),
             Some(Chosen::Stop) => self.reader.stop(),
             Some(Chosen::Again) => self.reader.again(),
+            Some(Chosen::Anew) => {
+                self.reader.anew();
+                ctx.request_repaint();
+            }
+            Some(Chosen::File) => {
+                if let Some(api) = &self.api {
+                    self.choice.ask(ctx, api);
+                }
+            }
             None => {}
         }
     }
@@ -308,7 +374,7 @@ impl Widget for ChartWidget {
         }
         self.begin();
         if let Some(spec) = self.tile.as_ref().and_then(|tile| tile.take()) {
-            self.choose(Some(Chosen::Show(Box::new(spec))));
+            self.show(spec);
         }
     }
 

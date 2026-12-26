@@ -117,7 +117,8 @@ impl Job {
     ///
     /// # Errors
     ///
-    /// [NoChart] for tracks the project lacks, or that do not have what the chart needs.
+    /// [NoChart] for tracks the project lacks, or that do not have what the chart needs; [NoChart::NoTrack] for a chart that is
+    /// of a file, which [crate::chart_of_file] makes.
     pub fn new(asked: Asked) -> Result<Self, NoChart> {
         let store = asked.captures.store();
         let spec = &asked.spec;

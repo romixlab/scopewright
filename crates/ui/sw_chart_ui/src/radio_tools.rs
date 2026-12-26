@@ -13,7 +13,7 @@ const OVER: f64 = 3.0;
 /// The smallest step of a frequency by a point of a drag, in hertz.
 const HERTZ_STEP: f64 = 1.0;
 /// The step of a level by a point of a drag, in decibels.
-const LEVEL_STEP: f64 = 0.1;
+pub(crate) const LEVEL_STEP: f64 = 0.1;
 /// Bandwidths there can be, in hertz.
 const BANDWIDTHS: core::ops::RangeInclusive<f64> = 1e-6..=1e12;
 
@@ -38,7 +38,7 @@ pub(crate) fn ui(ui: &mut egui::Ui, wanted: &mut Spec, figure: Option<&Figure>) 
 }
 
 /// The number called `name` that was read of the chart shown.
-fn told(figure: Option<&Figure>, name: &str) -> Option<f64> {
+pub(crate) fn told(figure: Option<&Figure>, name: &str) -> Option<f64> {
     figure?.read.pointer(name)?.as_f64()
 }
 
@@ -250,7 +250,7 @@ fn has_width(mask: &[[f64; 2]]) -> bool {
 }
 
 /// How much `frequency` changes by a point of a drag.
-fn step(frequency: f64) -> f64 {
+pub(crate) fn step(frequency: f64) -> f64 {
     (frequency.abs() * DRAG).max(HERTZ_STEP)
 }
 

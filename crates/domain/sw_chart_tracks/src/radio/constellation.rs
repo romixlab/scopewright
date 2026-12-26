@@ -57,7 +57,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, (run, shift): Place)
     let read = json_of(&got, (settings, &symbols, symbol), origin);
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         // across is I
         origin: None,
         read,
@@ -65,6 +65,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, (run, shift): Place)
         // the symbols, and the error of each beside them
         moments: HashMap::from([([0, 1], moments.clone()), ([1, 0], moments)]),
         rows: None,
+        sweep: None,
         is_of_samples: true,
     })
 }

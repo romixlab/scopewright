@@ -64,13 +64,14 @@ pub(crate) fn draw(lanes: &Lanes, settings: &TimingSettings, (run, shift): Place
     let read = eye_json(&got, (&held.symbol(), origin));
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         // across is the time in a bit
         origin: None,
         read,
         leads: HashMap::new(),
         moments,
         rows: None,
+        sweep: None,
         is_of_samples: true,
     })
 }

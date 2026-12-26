@@ -162,12 +162,13 @@ pub(crate) fn ladder(mut said: Said, settings: &Settings, ((run, shift), words):
     });
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         origin: Some(origin),
         read,
         leads: leads.collect(),
         moments: HashMap::new(),
         rows: None,
+        sweep: None,
         is_of_samples: false,
     })
 }
@@ -246,12 +247,13 @@ pub(crate) fn answer_times(said: Said, settings: &Settings, ((run, shift), words
     });
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         origin: Some(origin),
         read,
         leads,
         moments: HashMap::new(),
         rows: None,
+        sweep: None,
         is_of_samples: false,
     })
 }
@@ -333,12 +335,13 @@ pub(crate) fn bus_load(
     });
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         origin: Some(origin),
         read,
         leads,
         moments: HashMap::new(),
         rows: None,
+        sweep: None,
         is_of_samples: false,
     })
 }

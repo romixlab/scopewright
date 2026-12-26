@@ -50,12 +50,13 @@ pub(crate) fn draw(lanes: &Lanes, (kind, settings): (ChartKind, &TimingSettings)
     notes.extend(edges.notes.iter().cloned());
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         origin,
         read,
         leads: led.items,
         moments: led.moments,
         rows: None,
+        sweep: None,
         is_of_samples: edges.ordinals.is_empty(),
     })
 }

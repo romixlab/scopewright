@@ -1,6 +1,6 @@
-//! The kinds of charts that open from recorded tracks.
+//! The kinds of charts that open from recorded tracks, and from the file of a network.
 
-/// A kind of chart that opens from recorded tracks.
+/// A kind of chart that opens from recorded tracks, or from a file where it [is of one](Self::is_of_file).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChartKind {
     /// Messages between partners as arrows on their time.
@@ -21,11 +21,15 @@ pub enum ChartKind {
     SpectralMask,
     /// The spectrum of a signal over time.
     Waterfall,
+    /// What a network passes and reflects over frequency.
+    SParameters,
+    /// The reflections of a network over a grid of impedances.
+    Smith,
 }
 
 impl ChartKind {
     /// Every kind, in the order of a menu.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::MessageLadder,
         Self::AnswerTimes,
         Self::BusLoad,
@@ -35,6 +39,8 @@ impl ChartKind {
         Self::Constellation,
         Self::SpectralMask,
         Self::Waterfall,
+        Self::SParameters,
+        Self::Smith,
     ];
 
     /// Its name in a document, the one `charts.kinds` lists.
@@ -49,6 +55,8 @@ impl ChartKind {
             Self::Constellation => "constellation",
             Self::SpectralMask => "spectral_mask",
             Self::Waterfall => "waterfall",
+            Self::SParameters => "s_parameters",
+            Self::Smith => "smith",
         }
     }
 
@@ -72,6 +80,11 @@ impl ChartKind {
         matches!(self, Self::Constellation | Self::SpectralMask | Self::Waterfall)
     }
 
+    /// Whether it is of a network and reads its Touchstone file, not tracks.
+    pub const fn is_of_file(self) -> bool {
+        matches!(self, Self::SParameters | Self::Smith)
+    }
+
     /// Most tracks it reads.
     pub const fn tracks_max(self) -> usize {
         match self {
@@ -79,6 +92,7 @@ impl ChartKind {
             // the signal and its clock line
             Self::Eye => 2,
             Self::BusLoad | Self::EdgeTiming | Self::Bathtub | Self::Constellation | Self::SpectralMask | Self::Waterfall => 1,
+            Self::SParameters | Self::Smith => 0,
         }
     }
 
@@ -94,6 +108,8 @@ impl ChartKind {
             Self::Constellation => "Constellation",
             Self::SpectralMask => "Spectrum and mask",
             Self::Waterfall => "Waterfall",
+            Self::SParameters => "S-parameters",
+            Self::Smith => "Smith chart",
         }
     }
 
@@ -126,6 +142,14 @@ impl ChartKind {
             Self::Waterfall => {
                 "The spectrum of a signal over time: which frequencies are used when. The spectrum of the row under the pointer is drawn \
                  above."
+            }
+            Self::SParameters => {
+                "What a network passes and reflects over frequency, from its Touchstone file: decibels, phase, group delay, and the \
+                 reflections on a Smith chart. The frequency under the pointer is marked in all of them."
+            }
+            Self::Smith => {
+                "The reflections of a network over a grid of impedances, from its Touchstone file, with circles of standing wave ratio, \
+                 noise, gain and stability."
             }
         }
     }

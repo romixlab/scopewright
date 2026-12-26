@@ -5,12 +5,15 @@
 //! - [Preset]: who sends, who gets and what a message is called, for the app's own items;
 //! - [Job]: reads the tracks of a [Spec] a step at a time and computes its [Figure];
 //! - [Figure]: the chart, the items its marks lead to, and what was read of it;
+//! - [chart_of_file]: the same of a network, whose S-parameters a Touchstone file has, not a track;
 //! - [offers_of]: the charts a track has, and why it lacks the others.
 
 mod error;
 mod figure;
+mod files;
 mod job;
 mod kind;
+mod network;
 mod offers;
 mod pairing;
 mod preset;
@@ -22,8 +25,12 @@ mod words;
 
 pub use error::{NoChart, RadioError, SpecError};
 pub use figure::{Figure, Lead, Marked, Moments};
+pub use files::{ReadError, read_bytes, read_text};
 pub use job::{Asked, Job, Progress, READ_A_STEP, start_of};
 pub use kind::ChartKind;
+pub use network::{
+    Circle, LISTED_MAX, NetworkEnd, NetworkProblem, NetworkSettings, NetworkView, PATH_BYTES_MAX, Sweep, VIEWS, chart_of_file,
+};
 pub use offers::{CHART_VIEW, ChartOffer, clocks_of, holds_samples, lane_of, lanes_of, offers_of, shows};
 pub use preset::Preset;
 pub use radio::{MASK_POINTS_MAX, MODULATIONS, MaskReference, Modulation, POINTS, RadioSettings};

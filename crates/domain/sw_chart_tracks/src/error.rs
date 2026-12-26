@@ -1,6 +1,6 @@
 //! Why a description makes no chart.
 
-use crate::ChartKind;
+use crate::{ChartKind, NetworkProblem};
 use eventfull_store::StoreError;
 use ve_chart_kinds::protocol::ProtocolError;
 use ve_chart_kinds::radio::{ConstellationError, MaskError, WaterfallError};
@@ -131,6 +131,8 @@ pub enum RadioError {
     Mask(MaskError),
     /// The waterfall.
     Waterfall(WaterfallError),
+    /// A chart of a network, or its file.
+    Network(NetworkProblem),
 }
 
 impl core::fmt::Display for RadioError {
@@ -139,6 +141,7 @@ impl core::fmt::Display for RadioError {
             Self::Constellation(error) => write!(f, "{error}"),
             Self::Mask(error) => write!(f, "{error}"),
             Self::Waterfall(error) => write!(f, "{error}"),
+            Self::Network(error) => write!(f, "{error}"),
         }
     }
 }
@@ -149,6 +152,7 @@ impl core::error::Error for RadioError {
             Self::Constellation(error) => Some(error),
             Self::Mask(error) => Some(error),
             Self::Waterfall(error) => Some(error),
+            Self::Network(error) => Some(error),
         }
     }
 }

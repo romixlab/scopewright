@@ -1,5 +1,6 @@
 //! A computed chart, and the items its marks lead to.
 
+use crate::network::Sweep;
 use eventfull_chart_inputs::ItemAt;
 use eventfull_core::ItemRef;
 use std::collections::{BTreeSet, HashMap};
@@ -19,8 +20,8 @@ const TICKS_A_SECOND: f64 = 1e9;
 pub struct Figure {
     /// The chart. Its notes say what it assumes and what it leaves out.
     pub chart: Chart,
-    /// The run its items are of.
-    pub run: RunId,
+    /// The run its items are of; `None` for a chart that is of a file.
+    pub run: Option<RunId>,
     /// Where its time 0 lies on the session's; `None` for a chart without a time.
     pub origin: Option<Tick>,
     /// What was read of it, as JSON: the values an agent takes in place of the picture.
@@ -31,6 +32,8 @@ pub struct Figure {
     pub moments: HashMap<[usize; 2], Moments>,
     /// The pane and layer of cells whose rows are spectra: the one pointed at is drawn in the first pane too.
     pub rows: Option<[usize; 2]>,
+    /// The layers that are curves over one list of frequencies: the one pointed at is marked in every pane.
+    pub sweep: Option<Sweep>,
     /// Whether samples were read, not items.
     pub is_of_samples: bool,
 }
@@ -120,18 +123,16 @@ impl Marked {
 impl Figure {
     /// The items the mark at `row` of layer `at` (pane, layer) leads to; none for one that stands for no item.
     pub fn items(&self, at: [usize; 2], row: usize) -> Vec<ItemRef> {
+        let Some(run) = self.run else { return Vec::new() };
         let items = self.leads.get(&at).map(|lead| lead.row(row)).unwrap_or_default();
-        items
-            .iter()
-            .map(|item| ItemRef { run: self.run, track: item.track, ordinal: item.ordinal })
-            .collect()
+        items.iter().map(|item| ItemRef { run, track: item.track, ordinal: item.ordinal }).collect()
     }
 
     /// The first item the mark at `row` of layer `at` leads to, and how many it leads to.
     pub fn first(&self, at: [usize; 2], row: usize) -> Option<(ItemRef, usize)> {
         let items = self.leads.get(&at)?.row(row);
         let item = items.first()?;
-        Some((ItemRef { run: self.run, track: item.track, ordinal: item.ordinal }, items.len()))
+        Some((ItemRef { run: self.run?, track: item.track, ordinal: item.ordinal }, items.len()))
     }
 
     /// The track and the stretch of it that the mark at `row` of layer `at` leads to; `None` for one that leads to items or
@@ -141,8 +142,12 @@ impl Figure {
         Some((moments.track, *moments.spans.get(row.checked_div(moments.marks_a_span)?)?))
     }
 
-    /// The row of [Self::rows] that the mark `row` of layer `at` is in.
+    /// What to draw with [Self::marked_with] while the mark `row` of layer `at` is pointed at: the row of [Self::rows] it is
+    /// in, or the place on a curve of [Self::sweep].
     pub fn row_of(&self, at: [usize; 2], row: usize) -> Option<usize> {
+        if let Some(sweep) = &self.sweep {
+            return sweep.place_of(&self.chart, at, row);
+        }
         self.rows.filter(|rows| *rows == at)?;
         row.checked_div(self.moments.get(&at)?.marks_a_span)
     }
@@ -182,13 +187,17 @@ impl Figure {
         self.marked_with(selected, None)
     }
 
-    /// As [Self::marked], with `row` of [Self::rows] drawn in the first pane.
+    /// As [Self::marked], with what `row` of [Self::row_of] stands for: a row of [Self::rows] is drawn in the first pane; a
+    /// place of [Self::sweep] is ringed in every pane, with the circles through it on a Smith chart.
     pub fn marked_with(&self, selected: &[ItemRef], row: Option<usize>) -> Marked {
-        let own = selected.iter().filter(|item| item.run == self.run);
+        let own = selected.iter().filter(|item| Some(item.run) == self.run);
         let items: BTreeSet<(TrackId, u64)> = own.map(|item| (item.track, item.ordinal)).collect();
         let mut marked = Marked { chart: self.chart.clone(), rings: HashMap::new() };
         if let Some((line, pane)) = row.and_then(|row| self.line_of(row)).zip(marked.chart.panes.first_mut()) {
             pane.layers.push(line);
+        }
+        if let Some((sweep, place)) = self.sweep.as_ref().zip(row) {
+            self.mark_place(&mut marked, (sweep, place));
         }
         if items.is_empty() {
             return marked;
@@ -204,6 +213,22 @@ impl Figure {
             }
         }
         marked
+    }
+
+    /// Adds to `marked` the rings and the circles of `place` on a curve of `sweep`.
+    fn mark_place(&self, marked: &mut Marked, (sweep, place): (&Sweep, usize)) {
+        if let Some((at, circles)) = sweep.through(&self.chart, place)
+            && let Some(pane) = marked.chart.panes.get_mut(at)
+        {
+            pane.layers.extend(circles);
+        }
+        for mark in sweep.marks(&self.chart, place) {
+            let [at, layer] = mark.at;
+            let Some(pane) = marked.chart.panes.get_mut(at) else { continue };
+            // a ring means the mark it is about
+            marked.rings.insert([at, pane.layers.len()], (layer, vec![mark.row]));
+            pane.layers.push(mark.ring);
+        }
     }
 }
 

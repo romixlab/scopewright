@@ -2,5 +2,6 @@
 
 mod bench;
 mod linked;
+mod network;
 mod pictures;
 mod tile;

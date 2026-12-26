@@ -215,8 +215,8 @@ fn tile(offer: &Offer, holds: LaneInput) -> (LaneInput, LanePicture) {
 /// The picture of a chart of a radio signal; `None` for another kind.
 const fn of_radio(kind: ChartKind) -> Option<LanePicture> {
     match kind {
-        ChartKind::Constellation => Some(LanePicture::XY),
-        ChartKind::SpectralMask => Some(LanePicture::SPECTRUM),
+        ChartKind::Constellation | ChartKind::Smith => Some(LanePicture::XY),
+        ChartKind::SpectralMask | ChartKind::SParameters => Some(LanePicture::SPECTRUM),
         ChartKind::Waterfall => Some(LanePicture::SPECTROGRAM),
         _ => None,
     }

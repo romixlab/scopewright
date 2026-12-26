@@ -1,7 +1,7 @@
 # sw_chart_tracks
 
 Charts of recorded tracks: a ladder of messages, answer times, the load of a bus, edge timing, eye and bathtub, constellation,
-spectral mask and waterfall (TL-375).
+spectral mask and waterfall; and S-parameters and Smith chart of a Touchstone file (TL-375).
 
 Layer `domain`, builds for wasm32, no egui.
 
@@ -21,6 +21,9 @@ of time, `Figure::moments`.
 
 Charts of radio signals read complex samples, two channels as I and Q, or one real channel. A spectrum is the mean of
 windowed frames that share half their samples; its levels are the power within the bandwidth set.
+
+Charts of a network read a Touchstone file: `chart_of_file` makes them, without a `Job`. They have no time and lead to no
+item. `Figure::sweep` knows which layers are curves over the same frequencies, so one is marked in all panes.
 
 What a chart cannot know it says in its notes: messages past a limit, items without a sender, and that stretches
 without a recording count as free time of the bus.

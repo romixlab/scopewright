@@ -91,13 +91,14 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, _), progress)
     });
     Ok(Figure {
         chart: noted(chart, notes),
-        run,
+        run: Some(run),
         // across is frequency
         origin: None,
         read,
         leads: HashMap::new(),
         moments: HashMap::new(),
         rows: None,
+        sweep: None,
         is_of_samples: true,
     })
 }

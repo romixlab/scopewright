@@ -9,8 +9,10 @@
 //!             "span": [0, 2000000000]},
 //!  "linked": true}
 //! ```
+//!
+//! A chart of a network has no `tracks`: its `input` names the file, as `{"touchstone": {"file": "amplifier.s2p"}}`.
 
-use crate::{ChartKind, Preset, RadioSettings, SpecError, TimingSettings};
+use crate::{ChartKind, NetworkSettings, Preset, RadioSettings, SpecError, TimingSettings};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use sw_api_types::{RunId, TrackId, TrackRef};
@@ -36,7 +38,7 @@ pub struct Spec {
     pub title: Option<String>,
     /// The settings of the kind.
     pub settings: Settings,
-    /// The tracks it reads, one at least; of an eye the second is its clock line.
+    /// The tracks it reads, one at least; of an eye the second is its clock line. None for a chart that is of a file.
     pub from: Vec<From>,
     /// What of them, on the session's time; `None`: all.
     pub span: Option<TickSpan>,
@@ -96,6 +98,8 @@ pub struct Settings {
     pub timing: TimingSettings,
     /// Those of constellation, spectral mask and waterfall.
     pub radio: RadioSettings,
+    /// Those of the charts of a network, and its file.
+    pub network: NetworkSettings,
 }
 
 impl Default for Settings {
@@ -109,6 +113,7 @@ impl Default for Settings {
             window: None,
             timing: TimingSettings::default(),
             radio: RadioSettings::default(),
+            network: NetworkSettings::default(),
         }
     }
 }
@@ -126,6 +131,19 @@ impl Spec {
         }
     }
 
+    /// The chart of `kind`, one that [ChartKind::is_of_file], of the network in the Touchstone file at the path `file`.
+    pub fn of_file(kind: ChartKind, file: impl Into<String>) -> Self {
+        let network = NetworkSettings { file: file.into(), ..NetworkSettings::default() };
+        Self {
+            kind,
+            title: None,
+            settings: Settings { network, ..Settings::default() },
+            from: Vec::new(),
+            span: None,
+            linked: true,
+        }
+    }
+
     /// The chart the document `json` describes.
     ///
     /// # Errors
@@ -136,7 +154,11 @@ impl Spec {
         let root = parsed(json)?;
         let root = Fielded::of(&root, "")?;
         let kind = kind(&root)?;
-        let (from, span) = tracks(root.given("tracks")?)?;
+        let (from, span) = match (kind.is_of_file(), root.get("tracks")) {
+            (true, None) => (Vec::new(), None),
+            (true, Some(_)) => return Err(root.wrong("tracks", "this chart reads the file of input.touchstone, no track")),
+            (false, _) => tracks(root.given("tracks")?)?,
+        };
         Ok(Self {
             kind,
             title: root.text("title")?,
@@ -159,9 +181,11 @@ impl Spec {
         if !input.is_empty() {
             root.insert("input".to_owned(), input.into());
         }
-        let span = self.span.map(|span| json!([span.start().0, span.end().0]));
-        let from: Vec<Value> = self.from.iter().map(From::json).collect();
-        root.insert("tracks".to_owned(), json!({ "from": from, "span": span }));
+        if !self.kind.is_of_file() {
+            let span = self.span.map(|span| json!([span.start().0, span.end().0]));
+            let from: Vec<Value> = self.from.iter().map(From::json).collect();
+            root.insert("tracks".to_owned(), json!({ "from": from, "span": span }));
+        }
         root.insert("linked".to_owned(), self.linked.into());
         root.into()
     }
@@ -196,6 +220,7 @@ impl Settings {
             ChartKind::BusLoad => put("window", self.window.map(Value::from)),
             ChartKind::EdgeTiming | ChartKind::Eye | ChartKind::Bathtub => return self.timing.json(kind),
             ChartKind::Constellation | ChartKind::SpectralMask | ChartKind::Waterfall => return self.radio.json(kind),
+            ChartKind::SParameters | ChartKind::Smith => return self.network.json(kind),
         }
         input
     }
@@ -268,7 +293,13 @@ fn tracks(tracks: &Value) -> Result<(Vec<From>, Option<TickSpan>), SpecError> {
 
 /// The settings of `kind` in `input`; without it the usual ones.
 fn settings(kind: ChartKind, input: Option<&Value>) -> Result<Settings, SpecError> {
-    let Some(input) = input else { return Ok(Settings::default()) };
+    let none = Value::Object(Map::new());
+    let input = match input {
+        Some(input) => input,
+        // a file has no usual one
+        None if kind.is_of_file() => &none,
+        None => return Ok(Settings::default()),
+    };
     let input = &Fielded::of(input, "input")?;
     match kind {
         ChartKind::MessageLadder => ladder_settings(input),
@@ -284,6 +315,10 @@ fn settings(kind: ChartKind, input: Option<&Value>) -> Result<Settings, SpecErro
         ChartKind::Constellation | ChartKind::SpectralMask | ChartKind::Waterfall => {
             Ok(Settings { radio: RadioSettings::read(kind, input)?, ..Settings::default() })
         }
+        ChartKind::SParameters | ChartKind::Smith => Ok(Settings {
+            network: NetworkSettings::read(kind, input)?,
+            ..Settings::default()
+        }),
     }
 }
 
@@ -443,9 +478,14 @@ impl<'v> Fielded<'v> {
     }
 
     pub(crate) fn text(&self, name: &str) -> Result<Option<String>, SpecError> {
+        self.text_upto(name, TEXT_MAX)
+    }
+
+    /// A text of at most `length_max` bytes.
+    pub(crate) fn text_upto(&self, name: &str, length_max: usize) -> Result<Option<String>, SpecError> {
         let Some(value) = self.get(name) else { return Ok(None) };
-        let text = value.as_str().filter(|text| !text.is_empty() && text.len() <= TEXT_MAX);
-        let text = text.ok_or_else(|| self.wrong(name, &format!("a text of at most {TEXT_MAX} bytes belongs here")))?;
+        let text = value.as_str().filter(|text| !text.is_empty() && text.len() <= length_max);
+        let text = text.ok_or_else(|| self.wrong(name, &format!("a text of at most {length_max} bytes belongs here")))?;
         Ok(Some(text.to_owned()))
     }
 

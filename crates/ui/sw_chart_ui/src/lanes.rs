@@ -2,6 +2,7 @@
 
 use crate::reader::Reader;
 use crate::{span_words, tip};
+use std::path::Path;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_chart_tracks::{Spec, lanes_of};
@@ -45,6 +46,10 @@ pub(crate) fn ui(ui: &mut egui::Ui, captures: &Captures) -> Option<TrackRef> {
 
 /// The line under the toolbar: the lanes, the span, how much was read, and whether more comes.
 pub(crate) fn heading(ui: &mut egui::Ui, captures: &Captures, (spec, reader): (&Spec, &Reader)) {
+    if spec.kind.is_of_file() {
+        file_heading(ui, (spec, reader));
+        return;
+    }
     let names: Vec<String> = spec.from.iter().map(|from| name_of(captures, from.track.track)).collect();
     let lanes = match names.as_slice() {
         [name] => name.clone(),
@@ -71,6 +76,24 @@ pub(crate) fn heading(ui: &mut egui::Ui, captures: &Captures, (spec, reader): (&
     ui.horizontal(|ui| {
         ui.add_space(ve_theme::Tokens::of_ui(ui).space.s);
         tip("Reads", &about, ve_theme::props::hint(ui, text));
+    });
+}
+
+/// The line under the toolbar of a chart that is of a file: its name, and what it holds.
+fn file_heading(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader)) {
+    let path = &spec.settings.network.file;
+    let name = Path::new(path).file_name().map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
+    let told = |name: &str| reader.figure().and_then(|figure| figure.read.get(name)?.as_u64());
+    let held = told("ports").zip(told("frequencies"));
+    let held = held
+        .map(|(ports, frequencies)| format!(" · {ports} ports · {frequencies} frequencies"))
+        .unwrap_or_default();
+    let about = format!(
+        "What the chart reads: {path}. Then the ports of the network and the frequencies it was measured at. Read again takes in a changed file."
+    );
+    ui.horizontal(|ui| {
+        ui.add_space(ve_theme::Tokens::of_ui(ui).space.s);
+        tip("Reads", &about, ve_theme::props::hint(ui, format!("{name}{held}")));
     });
 }
 

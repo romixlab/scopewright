@@ -41,6 +41,7 @@ ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 sw_i2c = { workspace = true }
 ww_can_bus = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
