@@ -1,11 +1,12 @@
 //! Which kinds of charts a table has.
 
 use crate::names::field_title;
+use crate::network;
 use crate::roles::{needed, numbers};
 use eventfull_dataset::Columns;
 use ve_chart_doc::{Field, FieldUnit, Kind};
 
-/// The kinds that a table is offered are those of the sciences.
+/// The kinds that a table is offered are those of the sciences, and those of a network.
 const GROUP: &str = "science";
 
 /// The units across a spectrum: a wavelength, or a wavenumber.
@@ -22,14 +23,17 @@ pub struct Offer {
     pub off: Option<String>,
 }
 
-/// Every kind of chart of the sciences, with whether a table with `columns` has it.
+/// Every kind of chart of the sciences and of a network, with whether a table with `columns` has it.
 pub fn offers_of(columns: &Columns) -> Vec<Offer> {
-    let kinds = ve_chart_doc::kinds().iter().filter(|kind| kind.group == GROUP);
+    let kinds = ve_chart_doc::kinds().iter().filter(|kind| kind.group == GROUP || network::is_of_network(kind));
     kinds.map(|kind| Offer { kind, off: off(kind, columns) }).collect()
 }
 
 /// What a table with `columns` lacks for `kind`.
 fn off(kind: &Kind, columns: &Columns) -> Option<String> {
+    if network::is_of_network(kind) {
+        return network::off(kind, columns);
+    }
     let count = numbers(columns).count();
     let least = if kind.name == "spectrum" { 2 } else { 1 };
     if count < least {

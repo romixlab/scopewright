@@ -23,7 +23,7 @@ pub(crate) enum Chosen {
 /// The menu of the kinds a table with `columns` has, `now` the one that shows. Those it lacks are off with the reason.
 pub(crate) fn ui(ui: &mut Ui, now: Option<&Kind>, columns: &Columns) -> Option<Chosen> {
     let text = now.map_or_else(|| PLOT.to_owned(), kind_title);
-    let about = "What stands above the rows: the plot of the columns, or a chart of chemistry, physics and materials that also \
+    let about = "What stands above the rows: the plot of the columns, or a chart of chemistry, physics, materials or radio that also \
                  reads its values.";
     let height_points = ui.ctx().content_rect().height() * HEIGHT_SHARE;
     opens_to(ui, ("Chart", about), (&text, None), height_points, |ui| {

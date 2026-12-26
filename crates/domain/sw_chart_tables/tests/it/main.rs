@@ -3,7 +3,9 @@
 use eventfull_dataset::{Column, Columns, Condition, Conditions, HeldTable, MemoryTable, Role, TableSource, Values};
 use serde_json::json;
 use std::sync::Arc;
-use sw_chart_tables::{FileError, Kind, Made, NoFiles, NotAChart, Sources as _, TableChart, Tables, column_input, column_of, table_of};
+use sw_chart_tables::{
+    FileError, Kind, Made, NoFiles, NotAChart, ReadCell, Sources as _, TableChart, Tables, column_input, column_of, table_of,
+};
 
 const PATH: &str = "data/runs/iv";
 
@@ -181,4 +183,67 @@ fn a_name_without_a_table_is_refused_in_the_words_of_the_app() {
     let tables = Tables { find: none, files: NoFiles };
     let error = tables.table("data/none").err().expect("refused");
     assert_eq!(error.to_string(), "nothing at data/none");
+}
+
+/// A line of 75 Ω as a network analyser measures it: what comes back, and what goes through, which turns with frequency.
+fn line() -> Arc<dyn TableSource> {
+    table(
+        vec![
+            (Column::number("f", "GHz").role(Role::Independent), vec![1.0, 2.0, 3.0]),
+            (Column::number("S11 (dB)", "dB"), vec![-20.0, -14.0, -10.0]),
+            (Column::number("S11 (\u{b0})", "\u{b0}"), vec![90.0, 45.0, 0.0]),
+            (Column::number("Re(S21)", ""), vec![1.0, 0.0, -0.5]),
+            (Column::number("Im(S21)", ""), vec![0.0, -1.0, 0.0]),
+        ],
+        vec![Condition::number("Z0", 75.0, "\u{3a9}")],
+    )
+}
+
+#[test]
+fn s_parameters_begin_with_the_curves_that_the_columns_name() {
+    let source = line();
+    let mut chart = TableChart::first(kind("s_parameters"), PATH, &*source);
+    assert!(chart.missing().is_empty(), "{}", chart.json());
+    let input = chart.input().expect("inputs");
+    assert_eq!(input["frequency"], "f");
+    let curves = json!([
+        { "name": "S11", "reference": 75.0, "decibels": "S11 (dB)", "degrees": "S11 (\u{b0})" },
+        { "name": "S21", "real": "Re(S21)", "imaginary": "Im(S21)" },
+    ]);
+    assert_eq!(input["curves"], curves);
+
+    chart.input_mut().insert("markers".to_owned(), json!([2e9]));
+    let made = chart.make(&source, none).expect("a chart");
+    let read = made.read.text();
+    let marks = made.read.tables.iter().find(|table| table.name == "markers").expect("the markers");
+    assert_eq!(marks.rows.len(), 2, "{read}");
+    // the curve, the frequency, the level
+    match marks.rows[0].as_slice() {
+        [_, ReadCell::Number(at), ReadCell::Number(level), ..] => {
+            assert!((at - 2e9).abs() < 1.0 && (level + 14.0).abs() < 1e-9, "gigahertz are read as hertz: {read}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_smith_chart_takes_only_what_comes_back() {
+    let source = line();
+    let chart = TableChart::first(kind("smith"), PATH, &*source);
+    let input = chart.input().expect("inputs");
+    assert_eq!(input["reference"], 75.0);
+    let trace = json!({ "name": "S11", "frequency": "f", "decibels": "S11 (dB)", "degrees": "S11 (\u{b0})" });
+    assert_eq!(input["traces"], json!([trace]));
+    assert!(chart.make(&source, none).is_ok());
+}
+
+#[test]
+fn a_network_of_a_table_needs_its_curves_and_no_file() {
+    let chart = TableChart::first(kind("s_parameters"), PATH, &*resistor());
+    let missing: Vec<_> = chart.missing().iter().map(|field| field.name()).collect();
+    assert_eq!(missing, ["frequency", "curves"]);
+    for name in ["s_parameters", "smith"] {
+        let chart = TableChart::first(kind(name), PATH, &*line());
+        assert!(chart.fields().all(|field| !["touchstone", "parameters", "at"].contains(&field.name())), "{name}");
+    }
 }

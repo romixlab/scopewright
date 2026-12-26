@@ -25,6 +25,9 @@ const ALSO: [(&str, &[&str]); 19] = [
     ("x", &["wavelength", "wavenumber", "ramanshift", "shift"]),
 ];
 
+/// The kinds whose title is not their name with a capital: the same words as on a chart of a file.
+const TITLES: [(&str, &str); 2] = [("s_parameters", "S-parameters"), ("smith", "Smith chart")];
+
 /// How well a name says what a field is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Likeness {
@@ -72,6 +75,9 @@ pub(crate) fn likeness(name: &str, field: &Field) -> Likeness {
 
 /// The name of `kind` as a person reads it: `Mass spectrum`.
 pub fn kind_title(kind: &Kind) -> String {
+    if let Some((_, title)) = TITLES.iter().find(|(name, _)| *name == kind.name) {
+        return (*title).to_owned();
+    }
     first_upper(&kind.name.replace('_', " "))
 }
 
@@ -115,6 +121,7 @@ mod tests {
     #[test]
     fn a_title_has_a_capital_and_spaces() {
         assert_eq!(kind_title(Kind::named("mass_spectrum").expect("a kind")), "Mass spectrum");
+        assert_eq!(kind_title(Kind::named("s_parameters").expect("a kind")), "S-parameters");
         assert_eq!(field_title(&field("decay", "dead_time")), "Dead time");
     }
 }
