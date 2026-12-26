@@ -143,6 +143,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).
 - `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
 - `session.exports.set_project_settings` asks an agent as `data.set_setting` does (DATA-9).
+- A grid takes the place of an entry only as that was shown, also when its cells take long to write (DATA-9).
 - `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
 - Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
 - `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it does not (DATA-1).

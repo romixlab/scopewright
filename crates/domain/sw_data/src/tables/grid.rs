@@ -81,10 +81,28 @@ impl HeldGrid {
         if self.cells.len() < self.of {
             return Err(refused(TableError::NotNext { now: Index::new(self.len()) }));
         }
-        Lying::check_now(store, &self.new.path, self.seen)?;
+        self.write(store, || ())
+    }
+
+    /// Writes it, and calls `on_box` as each box of its cells is asked for. It looks at its path before the first cells, and
+    /// again before the last: writing a large one takes a while.
+    fn write(&self, store: &Store, mut on_box: impl FnMut()) -> Result<(), DataError> {
+        let look = || Lying::check_now(store, &self.new.path, self.seen);
+        look()?;
         let counts: Vec<u32> = self.new.axes.iter().map(Axis::count).collect();
-        let written = write_grid(store, self.new.clone(), |_, asked| self.of_box(&counts, asked));
-        written.map(|_entry| ()).map_err(|error| data_error(&error))
+        let (mut left, mut changed) = (self.len(), None);
+        let written = write_grid(store, self.new.clone(), |_, asked| {
+            on_box();
+            left = left.saturating_sub(asked.count().get());
+            if left == 0
+                && let Err(why) = look()
+            {
+                changed = Some(why);
+                return Err(DatasetError::Damaged("something else lies at the path".to_owned()));
+            }
+            self.of_box(&counts, asked)
+        });
+        written.map(|_entry| ()).map_err(|error| changed.unwrap_or_else(|| data_error(&error)))
     }
 
     /// The cells of box `asked`, the last axis the fastest.
@@ -109,5 +127,64 @@ impl HeldGrid {
             cells.extend_from_slice(self.cells.get(start..start + stretch).ok_or_else(outside)?);
         }
         Ok(cells)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::HeldGrid;
+    use crate::seen::Lying;
+    use crate::tables::Maker;
+    use eventfull_core::{Actor, ActorId, ProducerOwned, RunRecordOwned};
+    use eventfull_dataset::{Axis, Conditions, Quantity, Unit};
+    use eventfull_store::{Store, StoreOptions};
+    use sw_data_api::{DataError, PathError};
+    use ww_version::{FullVersionOwned, VersionOwned};
+
+    const PATH: &str = "data/map";
+    /// More cells than one box has, 2^16.
+    const SIDE: u32 = 400;
+
+    fn full(replace: bool) -> HeldGrid {
+        let axis = |name: &str| Axis::regular(name, "", 0.0, 1.0, SIDE).expect("an axis");
+        let record = RunRecordOwned {
+            producer: ProducerOwned {
+                id: "test".into(),
+                version: FullVersionOwned::new("sw_data".into(), VersionOwned::new(0, 1, 0)),
+                git_sha: String::new(),
+            },
+            settings: None,
+            inputs: Vec::new(),
+            covers: None,
+            covers_parts: Vec::new(),
+            application: None,
+            aliases: Vec::new(),
+        };
+        let maker = Maker { by: Actor { id: ActorId(0), session: 0 }, record };
+        let quantity = Quantity { name: "q".to_owned(), unit: Unit::none() };
+        let said = (Conditions::default(), String::new());
+        let mut grid = HeldGrid::new(PATH.to_owned(), vec![axis("x"), axis("y")], quantity, said, replace, maker).expect("a grid");
+        grid.append(&vec![Some(1.0); (SIDE * SIDE) as usize]).expect("all its cells");
+        grid
+    }
+
+    /// What is made at its path while its cells are written stays there.
+    #[test]
+    fn a_grid_takes_the_place_of_what_was_seen_until_its_last_cells() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let store = Store::open(&dir.path().join("p.wwt"), StoreOptions::deterministic()).expect("a project");
+        full(false).finish(&store).expect("the first");
+        let mark = || Lying::at(&store, &[PATH]).mark;
+        let (first, mut theirs) = (mark(), None);
+        let written = full(true).held_to(Some(first)).write(&store, || {
+            if theirs.is_none() {
+                full(true).finish(&store).expect("another's");
+                theirs = Some(mark());
+            }
+        });
+        assert_eq!(written, Err(DataError::Path { why: PathError::Changed }));
+        assert_eq!(theirs, Some(mark()), "the other's stays");
+        full(true).held_to(theirs).finish(&store).expect("held to what is there now");
+        assert_ne!(theirs, Some(mark()));
     }
 }
