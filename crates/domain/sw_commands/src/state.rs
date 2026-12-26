@@ -501,7 +501,7 @@ impl sw_attach::SessionHost for Session {
     }
 }
 
-impl crate::data_steps::JobSession for Session {
+impl sw_data_jobs::JobSession for Session {
     fn work(&self) -> &Work {
         &self.work
     }

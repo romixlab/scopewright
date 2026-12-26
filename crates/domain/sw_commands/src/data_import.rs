@@ -5,7 +5,6 @@
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
 
 use crate::Commands;
-use crate::data_steps::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex};
@@ -13,6 +12,7 @@ use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
+use sw_data_jobs::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use sw_imports::{ImportHost, Imports, NewText, NotBegun, SourceFile};
 use sw_session::{Doer, Editor};
 use sw_session_api::{ChangeKind, JobId};

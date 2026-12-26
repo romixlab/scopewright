@@ -3,27 +3,21 @@
 //! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](Process::modules_in_use) has those the
 //! person allowed. [sw_step_tries] lists, checks and runs; here are who may try, the job of a try and its place among the others.
 
-mod places;
-mod tries;
-
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
 use crate::sending::{SENDS_NOW, carried};
 use crate::state::Session;
-pub(crate) use places::JobSession;
-use places::{Came, Stands, Tries};
-pub(crate) use places::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use std::sync::Arc;
 use sw_actors::{FarRefusal, Refusal};
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects, SessionSpan};
 use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
+use sw_data_jobs::{Came, NewTry, NotBegun, Stands, Tries, caller_of};
 use sw_jobs::Ended;
 use sw_modules::{InUse, StartedBy, Stopping};
 use sw_session_api::JobId;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_step_tries::{Outcome, Room, Tell, Work, broke_off};
-use tries::{NewTry, NotBegun};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::{CallError, Error};

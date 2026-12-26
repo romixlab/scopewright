@@ -1,0 +1,25 @@
+[package]
+name = "sw_data_jobs"
+description = "Work on tables run as a job of a session, its answer kept for whoever began it, with a limit for each caller"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_jobs = { workspace = true }
+sw_modules = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
+sw_step_tries = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

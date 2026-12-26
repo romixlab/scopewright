@@ -1,7 +1,7 @@
 //! Work on tables run as a job of a session whose answer is kept for its caller: the call waits for the answer of a short
 //! one, that of any other waits for its caller.
 
-use super::places::{Came, JobSession, Stands, Tries, Try};
+use crate::places::{Came, JobSession, Stands, Tries, Try};
 use core::cell::Cell;
 use core::fmt;
 use core::future::Future;

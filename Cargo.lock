@@ -7216,6 +7216,7 @@ dependencies = [
  "sw_clip",
  "sw_data",
  "sw_data_api",
+ "sw_data_jobs",
  "sw_decode",
  "sw_decode_api",
  "sw_demo",
@@ -7393,6 +7394,22 @@ dependencies = [
  "sw_session_api",
  "wire_weaver",
  "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_data_jobs"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "sw_actors",
+ "sw_api_types",
+ "sw_jobs",
+ "sw_modules",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_step_tries",
  "ww_si",
 ]
 
