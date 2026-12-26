@@ -80,7 +80,6 @@ impl Dress for Plotted<'_> {
 impl PlotView {
     /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
     pub(super) fn plot(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) -> Vec<String> {
-        crate::fonts::add_raised_minus(ui.ctx());
         let room = self.room(ui);
         self.reads.update(&self.tables, spec, self.marks.x);
         let scene = match self.reads.scene(&self.tables, spec, size_of(self.marks)) {

@@ -10,7 +10,6 @@ mod cut;
 mod words;
 
 use self::cut::{CutPlot, Line};
-use crate::fonts;
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
 use egui::{Label, Pos2, Rect, Response, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType};
@@ -317,7 +316,6 @@ impl MapView {
             notice(ui, Tone::Crit, "The range of this map or of its colours is no range of numbers.");
             return;
         }
-        fonts::add_raised_minus(ui.ctx());
         let room = vec2(width, ui.available_height()).max(Vec2::ZERO);
         let lines = 2.0 * (ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y);
         let cut = if self.choices.cut.is_some() { room.y * CUT_SHARE } else { 0.0 };
