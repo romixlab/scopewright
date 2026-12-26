@@ -6,12 +6,15 @@ use eventfull_dataset::{ColumnIndex, DatasetError, HeldTable, TableSource};
 use eventfull_dataset_blocks::{SentRows, TableBuilder, columns, conditions, sent_conditions, sent_input_columns};
 use eventfull_module_api::GroupValueOwned;
 use eventfull_step_api::{
-    FindingsOwned, InputColumnOwned, InputOwned, OutputOwned, PlanOwned, Relation, RequestOwned, Rows, StepInfoOwned, StepModuleDyn,
+    FindingsOwned, InputColumnOwned, InputOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, Rows, StepInfoOwned,
+    StepModuleDyn,
 };
-use eventfull_table_api::BlockOwned;
+use eventfull_table_api::{BlockOwned, CellsOwned, KindOwned, ValuesOwned};
 use eventfull_table_host::{OwnError, Progress, RowSource, RunError, Stepper};
 use futures_lite::future::block_on;
+use std::sync::Arc;
 use wire_weaver::CallContext;
+use ww_si::Bytes;
 
 /// A table that goes into a step.
 #[derive(Clone)]
@@ -111,12 +114,32 @@ pub fn plan(
 ///
 /// # Errors
 ///
-/// [RunError::Stopped] when `pace` stopped it, [RunError::Module] with why the step cannot work on them; else what failed.
+/// Those of [run_within].
 pub fn run(
     module: &dyn StepModuleDyn,
     info: &StepInfoOwned,
     tables: &[GoesIn<'_>],
     settings: Vec<GroupValueOwned>,
+    pace: &dyn Fn(Progress) -> ControlFlow<()>,
+) -> Result<Made, StepError> {
+    run_within(module, info, tables, settings, &|_| true, pace)
+}
+
+/// [run], within the memory that `takes` gives: before the rows of each block are kept it is told how many bytes they take in
+/// memory, and `false` ends the run.
+///
+/// It takes as long as the step does: call it on a thread of its own. On the web it holds the frame.
+///
+/// # Errors
+///
+/// [RunError::Stopped] when `pace` stopped it, [RunError::Module] with why the step cannot work on them, [RunError::Sink] when
+/// `takes` gave no more; else what failed.
+pub fn run_within(
+    module: &dyn StepModuleDyn,
+    info: &StepInfoOwned,
+    tables: &[GoesIn<'_>],
+    settings: Vec<GroupValueOwned>,
+    takes: &dyn Fn(Bytes<u64>) -> bool,
     pace: &dyn Fn(Progress) -> ControlFlow<()>,
 ) -> Result<Made, StepError> {
     // one look at the length of each table: one that grows sends the rows the request names
@@ -129,6 +152,10 @@ pub fn run(
     let mut sources: Vec<Box<dyn RowSource + '_>> = sent.into_iter().map(source).collect();
     let mut sink = |block: BlockOwned| -> Result<(), OwnError> {
         let builder = builders.get_mut(usize::from(block.table)).ok_or("a block of no table")?;
+        let output = plan.tables.get(usize::from(block.table)).ok_or("a block of no table")?;
+        if !takes(held(&block, output)) {
+            return Err("it takes more memory than there is for it".into());
+        }
         Ok(builder.add(&block)?)
     };
     let findings = block_on(stepper.run(&request, &plan, &mut sources, &mut sink, pace))?;
@@ -155,6 +182,28 @@ fn sent<'a>(tables: &[GoesIn<'a>]) -> Vec<SentRows<'a>> {
 
 fn source(mut rows: SentRows<'_>) -> Box<dyn RowSource + '_> {
     Box::new(move || rows.next_rows().map_err(OwnError::from))
+}
+
+/// The bytes the rows of `block` take in memory as rows of `output`, whose choices are kept as texts.
+fn held(block: &BlockOwned, output: &OutputOwned) -> Bytes<u64> {
+    const NUMBER: usize = size_of::<f64>();
+    const DATE: usize = size_of::<Option<i64>>();
+    // a shared text has two counts before its bytes
+    const TEXT: usize = size_of::<Option<Arc<str>>>() + 2 * size_of::<usize>();
+    let bytes = |(cells, column): (&CellsOwned, &OutputColumnOwned)| {
+        let (one, texts) = match (&cells.values, &column.column.kind) {
+            (ValuesOwned::Texts { bytes, .. }, _) => (TEXT, bytes.len()),
+            (ValuesOwned::Choices(places), KindOwned::Choice { choices }) => {
+                let len = |place: &u16| choices.get(usize::from(*place)).map_or(0, |choice| choice.len());
+                (TEXT, places.iter().map(len).sum())
+            }
+            (ValuesOwned::Dates(_), _) => (DATE, 0),
+            _ => (NUMBER, 0),
+        };
+        one.saturating_mul(cells.values.len()).saturating_add(texts)
+    };
+    let all = block.columns.iter().zip(&output.columns).map(bytes).fold(0, usize::saturating_add);
+    Bytes::new(u64::try_from(all).unwrap_or(u64::MAX))
 }
 
 fn builder(output: &OutputOwned) -> Result<TableBuilder, DatasetError> {
@@ -184,4 +233,42 @@ fn request(
         tables: tables.collect::<Result<_, DatasetError>>()?,
         settings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eventfull_table_api::{ColumnOwned, Role, Stored};
+
+    fn column(kind: KindOwned) -> OutputColumnOwned {
+        let column = ColumnOwned {
+            name: "Made".into(),
+            unit: String::new(),
+            role: Role::Label,
+            kind,
+        };
+        OutputColumnOwned { column, relation: Relation::New }
+    }
+
+    /// Few bytes of a block may take many in memory, and those count.
+    #[test]
+    fn a_block_costs_what_its_cells_take_in_memory() {
+        let output = OutputOwned {
+            name: "Made".into(),
+            rows: Rows::Own { rows: None },
+            columns: vec![
+                column(KindOwned::Number { stored: Stored::U8 }),
+                column(KindOwned::Choice { choices: vec!["a".into(), "b".repeat(200)] }),
+                column(KindOwned::Text),
+            ],
+            conditions: vec![],
+        };
+        let some = |values| CellsOwned { missing: Vec::new(), values };
+        let texts = CellsOwned::texts(["x".repeat(1000).as_str(), ""].map(Some)).expect("few texts");
+        let columns = vec![some(ValuesOwned::U8(vec![1, 2])), some(ValuesOwned::Choices(vec![0, 1])), texts];
+        let block = BlockOwned { table: 0, columns };
+        assert!(block.size() < 1100, "{} bytes come", block.size());
+        let bytes = held(&block, &output).get();
+        assert!((2 * 8 + 201 + 1000..1400).contains(&bytes), "{bytes}");
+    }
 }

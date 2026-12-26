@@ -7,19 +7,26 @@ mod entries;
 mod given;
 mod made;
 mod options;
+mod places;
+mod room;
 mod text;
 mod tries;
 
-pub(crate) use tries::Tries;
+pub(crate) use places::Tries;
 
+use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
+use places::Caller;
 use std::sync::Arc;
+use sw_actors::FarRefusal;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
 use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_modules::{InUse, StartedBy};
 use sw_session_api::JobId;
 use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
+use wire_weaver::authorize::Access;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Index;
 use ww_si::units::Item;
@@ -29,6 +36,12 @@ type Reply<T> = Result<T, CallError<StepsErrorOwned>>;
 
 /// The command that runs a step, the only one here that starts a program.
 pub(crate) const TRYING: &str = "data.steps.try_step";
+
+/// Why a try ends whose program had no network when the call was judged.
+const SENDS_NOW: &str = "the program got the network since the call was judged: call again";
+
+/// What the gate leaves for a try it judged as one that sends its data away, in the place of what a device call carries.
+const SENDS: &[u8] = b"outbound";
 
 /// The area `data.steps` of a caller.
 pub struct StepsLevel<'a> {
@@ -72,14 +85,24 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         } else {
             StartedBy::Other
         };
-        let work = work(&self.process.modules_in_use(), new, by).map_err(CallError::Api)?;
-        tries::begin(self.process, &session, me.id, work).await
+        let work = work(&self.process.modules_in_use(), new, by).map_err(CallError::Api);
+        let sends = work.as_ref().is_ok_and(|work| work.module.has_network);
+        // taken for every call, so that no later one finds the leave of one that went no further
+        let is_judged_so = is_let(self.process, cx, sends);
+        let work = work?;
+        if work.module.is_program && self.process.actors.is_far(connection(cx)) {
+            return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
+        }
+        if sends && !is_judged_so {
+            return Err(Error::denied(SENDS_NOW.to_owned()).into());
+        }
+        tries::begin(self.process, &session, Caller::of(&self.process.actors, &me), work).await
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
         let me = self.me(cx)?;
         let session = self.process.session(cx)?;
-        self.process.tries.answer(&session, job, &me).map_err(CallError::Api)
+        self.process.tries.answer(&session, job, &me)
     }
 }
 
@@ -89,6 +112,7 @@ fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work,
     let (module, info) = entries::step(modules, &step)?;
     let settings = options::chosen(&entries::groups(module, &info.settings)?, &settings)?;
     let given = given::Given::new(inputs.into_inner())?;
+    given.suits(info)?;
     Ok(tries::Work {
         module: module.clone(),
         info: info.clone(),
@@ -100,14 +124,37 @@ fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work,
     })
 }
 
-/// The effects the call at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data to a
-/// program that can open connections. `args` are its arguments as text, none where they are not known whole.
-pub(crate) fn judged<'a>(process: &Process, effects: Effects, path: &str, args: impl FnOnce() -> Option<&'a str>) -> Effects {
-    if path == TRYING && sends(&process.modules_in_use(), args()) {
+/// The effects the call of `cx` at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
+/// to a program that can open connections. A caller on another PC starts none, so the person is not asked for it. `args`
+/// are its arguments as text, none where they are not known whole.
+pub(crate) fn judged<'a>(
+    process: &Process,
+    cx: &CallContext,
+    (effects, path): (Effects, &str),
+    args: impl FnOnce() -> Option<&'a str>,
+) -> Effects {
+    if path == TRYING && !process.actors.is_far(connection(cx)) && sends(&process.modules_in_use(), args()) {
         effects.union(Effects::OUTBOUND)
     } else {
         effects
     }
+}
+
+/// What tells the leave of a call at `path`, judged by `effects`, from that of one that sends nothing away.
+pub(crate) fn mark(path: &str, effects: Effects) -> &'static [u8] {
+    if path == TRYING && effects.contains(Effects::OUTBOUND) {
+        SENDS
+    } else {
+        &[]
+    }
+}
+
+/// Whether the gate let this very try of `cx` run as one that `sends` its data away, or as one that does not: the modules in
+/// use may have changed since. One past no gate has no leave.
+fn is_let(process: &Process, cx: &CallContext, sends: bool) -> bool {
+    let carried = if sends { SENDS } else { &[] };
+    let left = locked(&process.bindings).take(&BindingKey::of(cx, Access::Call, TRYING), None, carried);
+    matches!(left, Leave::Given(_))
 }
 
 /// Whether a try with `args` may run a step of a program with the network. One that does not say its module may run any.

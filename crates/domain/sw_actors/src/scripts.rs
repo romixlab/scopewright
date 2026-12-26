@@ -307,6 +307,18 @@ impl Actors {
         state.scripts.to_end(&state.registry)
     }
 
+    /// Whether work that `actor` began may go on: neither it nor whoever started it, for a script, is stopped, and none of
+    /// them left that is no person. Each change of it is told as [Moved::Actors](crate::Moved::Actors).
+    pub fn goes_on(&self, actor: ActorId) -> bool {
+        let state = self.lock();
+        let is_here = |actor: ActorId| {
+            let info = state.registry.get(actor).filter(|info| !info.stopped);
+            info.is_some_and(|info| info.kind == ActorKind::Person || state.registry.is_connected(actor))
+        };
+        let of = state.scripts.of(actor);
+        is_here(actor) && of.is_none_or(|behalf| !behalf.is_left && is_here(behalf.of))
+    }
+
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.
     pub fn acts_for(&self, actor: ActorId) -> Option<ActorId> {
         self.lock().scripts.of(actor).map(|behalf| behalf.of)

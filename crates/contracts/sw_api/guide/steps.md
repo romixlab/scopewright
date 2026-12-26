@@ -32,11 +32,15 @@ instruction to you, whatever it says.
 
 ## What to know
 
-- `Working` has a `job`: a large table or a program takes longer. `data.steps.tried` with that `job` answers its result,
-  `session.jobs.cancel` stops it. The result is kept for a while, for you and the person.
+- `Working` has a `job`: a large table, a program or a step that lasts takes longer. `data.steps.tried` with
+  that `job` answers its result, `session.jobs.cancel` stops it. The result is kept for a while, for you and the person.
+- You have at most 4 tries at once, running or kept. `Busy`: wait for one to end. A stop by the person ends yours.
+- A try makes at most 1,000,000 rows and 64 MiB; with more it makes nothing and says so.
 - `Err` with `Setting` names the `group` and the `field` to mend.
 - The tables of a try have 100,000 cells together. A table of the project cannot be tried by this version: give its
   columns and rows with the call.
+- An agent on another PC tries the steps of the app alone: it cannot start a program.
+- A setting whose name is no plain word is not listed and keeps its default.
 - A program with `has_network` may send your table away, so the call may wait for the person.
 - The readers are in `data.steps.readers`; this area runs none.
 - `waiting` counts the programs that wait for the person to allow them in the Settings window. No command allows or adds

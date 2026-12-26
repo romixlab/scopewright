@@ -370,7 +370,8 @@ pub enum StepsError<'i> {
     UnknownTry,
     /// The try was stopped.
     Stopped,
-    /// As many jobs or tries as a session holds are running: wait for one to end.
+    /// As many jobs or tries run as the session or this caller may have, or their results take all the memory there is for
+    /// them: wait for one to end.
     Busy,
 }
 ww_api::api_error!(StepsError<'i>);
@@ -385,10 +386,10 @@ impl core::fmt::Display for StepsErrorOwned {
             Self::NoSuchStep => f.write_str("no such step or reader is in use: `data.steps.list` and `data.steps.readers` name them"),
             Self::Settings { why } => write!(f, "the settings cannot be read: {}", **why),
             Self::Setting { group, field, says_reason } if field.is_empty() => {
-                write!(f, "the settings {} cannot be used: \"{}\"", **group, **says_reason)
+                write!(f, "the settings \"{}\" cannot be used: \"{}\"", **group, **says_reason)
             }
             Self::Setting { group, field, says_reason } => {
-                write!(f, "the setting {} of {} cannot be used: \"{}\"", **field, **group, **says_reason)
+                write!(f, "the setting \"{}\" of \"{}\" cannot be used: \"{}\"", **field, **group, **says_reason)
             }
             Self::KeptTable => {
                 f.write_str("a table of the project cannot be tried by this version: give its columns and rows with the call, as `Given`")
@@ -420,7 +421,8 @@ pub trait StepsApi {
     fn settings(of: StepRef<'i>, from: Option<Index<Item, u32>>) -> Result<StepSettingPage<'i>, StepsError<'i>>;
 
     /// Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at
-    /// once, anything else runs as a job. With a program that has the network it counts as outbound too.
+    /// once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound
+    /// too. A caller on another PC starts no program.
     #[effect(read)]
     fn try_step(new: NewTry<'i>) -> Result<TryAnswer<'i>, StepsError<'i>>;
 

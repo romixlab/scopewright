@@ -60,8 +60,19 @@ pub(super) fn plain_json(json: &str) -> String {
 
 /// Whether `id` can name a step, a reader or a group in a command: a short word of letters, digits, `.`, `-` and `_`.
 pub(super) fn is_id(id: &str) -> bool {
+    id.len() <= sw_data_api::STEP_ID_MAX && is_plain(id)
+}
+
+/// Whether `field` can name a setting in a command: such words joined by `.`, one for each struct it lies in.
+pub(super) fn is_field(field: &str) -> bool {
+    let is_name = |name: &str| name.len() <= sw_data_api::STEP_ID_MAX && is_plain(name);
+    field.len() <= sw_data_api::STEP_FIELD_MAX && field.split('.').all(is_name)
+}
+
+/// Whether `text` holds letters, digits, `.`, `-` and `_` alone, one at least.
+fn is_plain(text: &str) -> bool {
     let is_part = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
-    !id.is_empty() && id.len() <= sw_data_api::STEP_ID_MAX && id.bytes().all(is_part)
+    !text.is_empty() && text.bytes().all(is_part)
 }
 
 /// `text`, which is known to be within `MAX` bytes.

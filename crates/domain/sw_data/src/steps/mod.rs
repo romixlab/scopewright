@@ -5,4 +5,4 @@
 mod run;
 
 pub use eventfull_table_host::{Progress, RunError};
-pub use run::{GoesIn, Made, MadeTable, StepError, plan, run};
+pub use run::{GoesIn, Made, MadeTable, StepError, plan, run, run_within};

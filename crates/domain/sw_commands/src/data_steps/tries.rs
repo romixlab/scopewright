@@ -1,26 +1,28 @@
-//! A step run for a try: at once where it is short, else as a job of the session, whose answer waits for its caller.
+//! A step run for a try, as a job of the session: the call waits for the answer of a short one, that of any other waits for
+//! its caller.
 
 use super::given::Given;
-use super::options::unusable;
+use super::options::{has, unusable};
+use super::places::{Caller, Outcome, Try};
+use super::room::{Memory, Over, Room, TRY_BYTES_MAX};
 use super::text::said;
-use super::{Reply, TRYING, made};
+use super::{Reply, TRYING, entries, made};
 use crate::process::Process;
 use crate::state::Session;
 use core::cell::Cell;
 use core::ops::ControlFlow;
-use eventfull_module_api::GroupValueOwned;
+use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_step_api::StepInfoOwned;
 use eventfull_table_api::JobErrorOwned;
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::{ActorId, ActorInfoOwned, ActorKind};
+use futures_channel::oneshot::{self, Receiver, Sender};
+use std::sync::{Arc, Weak};
+use sw_actors::Refusal;
+use sw_api_types::SessionSpan;
 use sw_data::steps::{Progress, RunError, StepError};
-use sw_data_api::{StepRefOwned, StepsErrorOwned, TryAnswerOwned, TryResultOwned};
+use sw_data_api::{StepRefOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_jobs::{Ended, Stop};
 use sw_modules::{StartedBy, StepModule, Stopping};
 use sw_session_api::{ChangeKind, JobId};
-use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Permille;
 
@@ -28,10 +30,10 @@ use ww_si::Permille;
 const TASK: &str = "sw-try-step";
 /// Most cells that a step of the app is given for an answer at once.
 const AT_ONCE_CELLS_MAX: u64 = 4_096;
+/// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
+const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
 /// Most rows a step may make in a try.
 const ROWS_OUT_MAX: u64 = 1_000_000;
-/// Most tries running or kept in the process. The one that ended first makes room.
-const TRIES_MAX: usize = 16;
 
 /// The job's phase while the program starts.
 const STARTING: &str = "starting";
@@ -39,6 +41,12 @@ const STARTING: &str = "starting";
 const WORKING: &str = "working";
 /// Why the job failed. A job's error is read as words of the app, so those of the module are in `data.steps.tried` alone.
 const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
+
+/// Why a try made nothing whose work ended without an outcome.
+const BROKE_OFF: &str = "the step broke off by a fault of its own, not of the table";
+
+/// Hears how far a step is, and in which phase.
+type Tell<'a> = &'a dyn Fn(Permille<u16>, &'static str);
 
 /// A step to run.
 pub(super) struct Work {
@@ -53,9 +61,6 @@ pub(super) struct Work {
     pub(super) by: StartedBy,
 }
 
-/// What a try came to.
-type Outcome = Result<TryResultOwned, StepsErrorOwned>;
-
 impl Work {
     /// Whether its answer is worth waiting for.
     fn is_short(&self) -> bool {
@@ -63,7 +68,7 @@ impl Work {
     }
 
     /// Runs the step, until `stopping` says to stop; `tell` hears how far it is.
-    fn run(self, stopping: &Stopping, tell: &dyn Fn(Permille<u16>, &'static str)) -> Outcome {
+    fn run(self, memory: &Arc<Memory>, stopping: &Stopping, tell: Tell<'_>) -> Outcome {
         tell(Permille::new(0), if self.module.is_program { STARTING } else { WORKING });
         let module = self.module.start_for(self.by, Arc::clone(stopping));
         let module = module.map_err(|error| {
@@ -83,17 +88,21 @@ impl Work {
             tell(permille(progress), WORKING);
             ControlFlow::Continue(())
         };
-        let made = sw_data::steps::run(&*module, &self.info, &self.given.goes_in(), self.settings, &pace);
-        let made = made.map_err(|error| {
-            if is_too_much.get() {
-                StepsErrorOwned::Step {
-                    says_reason: said(&format!("it made more than {ROWS_OUT_MAX} rows, the most of a try")),
-                }
-            } else {
-                refused(&error)
-            }
+        // the module was asked for by these, so it has them
+        let groups = entries::groups(&self.module, &self.info.settings).unwrap_or_default();
+        let room = Room::new(memory);
+        let takes = |more| room.takes(more);
+        let made = sw_data::steps::run_within(&*module, &self.info, &self.given.goes_in(), self.settings, &takes, &pace);
+        let made = made.map_err(|error| match room.over() {
+            Some(Over::One) => too_much(&format!("{} MiB of memory", TRY_BYTES_MAX.get() >> 20)),
+            // others take it
+            Some(Over::All) => StepsErrorOwned::Busy,
+            None if is_too_much.get() => too_much(&format!("{ROWS_OUT_MAX} rows")),
+            // the call of a program that is stopped fails as one of a program that ended does
+            None if stopping() => StepsErrorOwned::Stopped,
+            None => refused(&error, &groups),
         })?;
-        made::answer(self.step, &self.given, &made, self.rows).map_err(|error| refused(&StepError::Table(error)))
+        made::answer(self.step, &self.given, &made, self.rows).map_err(|error| refused(&StepError::Table(error), &groups))
     }
 }
 
@@ -103,63 +112,135 @@ fn permille(progress: Progress) -> Permille<u16> {
     Permille::new(u16::try_from(done).unwrap_or(1_000))
 }
 
-/// Why the step made nothing.
-fn refused(error: &StepError) -> StepsErrorOwned {
+/// Why a step made nothing that made more than `most`.
+fn too_much(most: &str) -> StepsErrorOwned {
+    StepsErrorOwned::Step {
+        says_reason: said(&format!("it made more than {most}, the most of a try")),
+    }
+}
+
+/// Why the step of the settings `groups` made nothing. A setting that the step does not have is no name a caller can use: what
+/// the module calls so stays among its words.
+fn refused(error: &StepError, groups: &[&SettingsGroupOwned]) -> StepsErrorOwned {
     match error {
         StepError::Run(RunError::Stopped) => StepsErrorOwned::Stopped,
-        StepError::Run(RunError::Module(JobErrorOwned::Setting { group, field, reason })) => unusable(group, field, reason),
+        StepError::Run(RunError::Module(JobErrorOwned::Setting { group, field, reason })) if has(groups, group, field) => {
+            unusable(group, field, reason)
+        }
         _ => StepsErrorOwned::Step { says_reason: said(&error.to_string()) },
     }
 }
 
-/// Whether the call that waits for an answer is gone: a caller that hangs up stops the step.
-struct Waits(Arc<AtomicBool>);
+/// A call that waits for the answer of its try. Dropped before it has one, its caller hung up, which stops the step.
+struct Waits<'a> {
+    process: &'a Process,
+    session: &'a Session,
+    job: JobId,
+    is_waiting: bool,
+}
 
-impl Drop for Waits {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
+impl Waits<'_> {
+    /// The call is answered: the try is nobody's to wait for.
+    fn end(mut self) {
+        self.is_waiting = false;
     }
 }
 
-/// Runs `work` for `actor`: a short one is answered, any other is a job of `session`.
-pub(super) async fn begin(process: &Arc<Process>, session: &Arc<Session>, actor: ActorId, work: Work) -> Reply<TryAnswerOwned> {
-    if work.is_short() {
-        let is_gone = Arc::new(AtomicBool::new(false));
-        let waits = Waits(Arc::clone(&is_gone));
-        let stopping: Stopping = Arc::new(move || is_gone.load(Ordering::Acquire));
-        let ran = sw_session_host::host::blocking(&*session.tasks, TASK, move || work.run(&stopping, &|_, _| {})).await;
-        drop(waits);
-        return ran?.map(TryAnswerOwned::Made).map_err(CallError::Api);
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        if self.is_waiting {
+            self.process.tries.unawaited(self.session, self.job);
+            self.session.work.jobs().cancel(self.job);
+        }
     }
-    let job = start(process, session, actor, work)?;
+}
+
+/// Runs `work` for `caller` as a job of `session`. A short one is waited for and leaves no job, unless it lasts.
+pub(super) async fn begin(process: &Arc<Process>, session: &Arc<Session>, caller: Caller, work: Work) -> Reply<TryAnswerOwned> {
+    let is_short = work.is_short();
+    let (job, over) = start(process, session, Try::new(session, caller, is_short), work)?;
+    if is_short {
+        return waited_for(process, session, job, over).await;
+    }
+    session.note(ChangeKind::Jobs);
     // one that ended meanwhile is answered with its result
     process.tries.found(session, job).map_err(CallError::Api)
 }
 
-/// Starts `work` as a job.
-fn start(process: &Arc<Process>, session: &Arc<Session>, actor: ActorId, work: Work) -> Reply<JobId> {
-    let busy = || CallError::Api(StepsErrorOwned::Busy);
-    if !process.tries.makes_room() {
-        return Err(busy());
-    }
-    let Ok((job, stop)) = session.work.jobs().start(TRYING, actor, WORKING) else {
-        return Err(busy());
+/// The answer of the short try `job`, which is `over` once its job ended: what it came to, or that it lasts.
+async fn waited_for(process: &Process, session: &Session, job: JobId, mut over: Receiver<()>) -> Reply<TryAnswerOwned> {
+    let waits = Waits { process, session, job, is_waiting: true };
+    let late = process.clock.sleep_until(process.clock.now() + AT_ONCE_WAIT_MAX);
+    let ended = async {
+        (&mut over).await.ok();
+        true
     };
-    process.tries.add(Try { session: Arc::downgrade(session), job, actor, outcome: None });
-    let (kept, task) = (Arc::downgrade(process), Arc::clone(session));
-    let begun = session.tasks.blocking(TASK, Box::new(move || run_as_job(&kept, &task, (job, stop), work)));
-    if let Err(error) = begun {
-        session.work.jobs().end(job, Ended::Failed("no task started"));
-        session.note(ChangeKind::Jobs);
-        process.tries.forget(session, job);
-        return Err(Error::unavailable(format!("the step did not start: {error}")).into());
+    let lasted = async {
+        late.await;
+        false
+    };
+    if !futures_lite::future::or(ended, lasted).await {
+        if process.tries.outlasts(session, job) {
+            waits.end();
+            session.note(ChangeKind::Jobs);
+            return process.tries.found(session, job).map_err(CallError::Api);
+        }
+        // it ended this moment, and its job is about to
+        over.await.ok();
     }
+    waits.end();
+    let outcome = process.tries.take(session, job);
+    session.work.jobs().forget(job);
     session.note(ChangeKind::Jobs);
-    Ok(job)
+    outcome.map(TryAnswerOwned::Made).map_err(CallError::Api)
 }
 
-/// Runs `work` as `job` of `session` and keeps what it came to, before the job is told to have ended.
-fn run_as_job(process: &Weak<Process>, session: &Session, (job, stop): (JobId, Stop), work: Work) {
+/// Starts `work` as the job of `new`, and tells when that ended.
+fn start(process: &Arc<Process>, session: &Arc<Session>, new: Try, work: Work) -> Reply<(JobId, Receiver<()>)> {
+    let caller = new.caller();
+    let started = session.work.jobs().start(TRYING, caller.id, WORKING);
+    let Ok((job, stop)) = started else {
+        return Err(CallError::Api(StepsErrorOwned::Busy));
+    };
+    // it takes its place under one lock and as a job that is there, so nobody's answer goes for one that does not run
+    if !process.tries.enter(new.as_job(job)) {
+        drop_job(session, job);
+        return Err(CallError::Api(StepsErrorOwned::Busy));
+    }
+    // it has its place, so a stop from here on finds it: `Tries::end_those`
+    if !process.actors.goes_on(caller.id) {
+        process.tries.forget(session, job);
+        drop_job(session, job);
+        return Err(Error::denied(Refusal::Stopped.to_string()).into());
+    }
+    let (tells, over) = oneshot::channel();
+    let (kept, task, memory) = (Arc::downgrade(process), Arc::clone(session), process.tries.memory());
+    let begun = session.tasks.blocking(
+        TASK,
+        Box::new(move || run_as_job(&kept, &task, (job, stop, tells), |stopping, tell| work.run(&memory, stopping, tell))),
+    );
+    if let Err(error) = begun {
+        process.tries.forget(session, job);
+        drop_job(session, job);
+        return Err(Error::unavailable(format!("the step did not start: {error}")).into());
+    }
+    Ok((job, over))
+}
+
+/// Takes `job` off the list of `session`: it never began, and nobody was told of it.
+fn drop_job(session: &Session, job: JobId) {
+    let mut jobs = session.work.jobs();
+    jobs.end(job, Ended::Cancelled);
+    jobs.forget(job);
+}
+
+/// Runs `work` as `job` of `session` and keeps what it came to, before the job is told to have ended. `tells` goes last.
+fn run_as_job(
+    process: &Weak<Process>,
+    session: &Session,
+    (job, stop, tells): (JobId, Stop, Sender<()>),
+    work: impl FnOnce(&Stopping, Tell<'_>) -> Outcome,
+) {
     let told = Cell::new(None);
     let tell = |done: Permille<u16>, phase: &'static str| {
         if told.replace(Some((done, phase))) != Some((done, phase)) {
@@ -168,88 +249,34 @@ fn run_as_job(process: &Weak<Process>, session: &Session, (job, stop): (JobId, S
         }
     };
     let stopping: Stopping = Arc::new(move || stop.asked());
-    let outcome = work.run(&stopping, &tell);
-    let ended = match &outcome {
-        Ok(_) => Ended::Done,
-        Err(StepsErrorOwned::Stopped) => Ended::Cancelled,
-        Err(_) => Ended::Failed(FAILED),
-    };
-    if let Some(process) = process.upgrade() {
-        process.tries.ended(session, job, outcome);
-    }
-    session.work.jobs().end(job, ended);
-    session.note(ChangeKind::Jobs);
+    let mut ending = Ending { process, session, job, outcome: None, _tells: tells };
+    ending.outcome = Some(work(&stopping, &tell));
 }
 
-/// A try that runs or ran as a job.
-struct Try {
-    session: Weak<Session>,
+/// The end of a try's job. Dropped, it keeps what the try came to and ends the job, also where the step panicked: else the
+/// try would run for ever and hold its place.
+struct Ending<'a> {
+    process: &'a Weak<Process>,
+    session: &'a Session,
     job: JobId,
-    actor: ActorId,
-    /// What it came to, once it ended.
+    /// What the try came to; `None` until its work ended.
     outcome: Option<Outcome>,
+    /// Dropped after all of this: the call that waits then finds the job ended.
+    _tells: Sender<()>,
 }
 
-impl Try {
-    fn is(&self, session: &Session, job: JobId) -> bool {
-        self.job == job && core::ptr::eq(self.session.as_ptr(), session)
-    }
-}
-
-/// The tries of the process that ran as jobs, the oldest first. Their answers are here alone: none is in the project.
-#[derive(Default)]
-pub(crate) struct Tries {
-    all: Mutex<VecDeque<Try>>,
-}
-
-impl Tries {
-    /// Makes room for one more; `false` while as many run as there may be.
-    fn makes_room(&self) -> bool {
-        let mut all = locked(&self.all);
-        all.retain(|one| one.session.strong_count() > 0);
-        while all.len() >= TRIES_MAX {
-            let Some(ended) = all.iter().position(|one| one.outcome.is_some()) else {
-                return false;
-            };
-            all.remove(ended);
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        let outcome = self.outcome.take().unwrap_or_else(|| Err(StepsErrorOwned::Step { says_reason: said(BROKE_OFF) }));
+        let ended = match &outcome {
+            Ok(_) => Ended::Done,
+            Err(StepsErrorOwned::Stopped) => Ended::Cancelled,
+            Err(_) => Ended::Failed(FAILED),
+        };
+        if let Some(process) = self.process.upgrade() {
+            process.tries.ended(self.session, self.job, outcome);
         }
-        true
-    }
-
-    fn add(&self, new: Try) {
-        locked(&self.all).push_back(new);
-    }
-
-    fn forget(&self, session: &Session, job: JobId) {
-        locked(&self.all).retain(|one| !one.is(session, job));
-    }
-
-    fn ended(&self, session: &Session, job: JobId, outcome: Outcome) {
-        if let Some(one) = locked(&self.all).iter_mut().find(|one| one.is(session, job)) {
-            one.outcome = Some(outcome);
-        }
-    }
-
-    /// Where the try `job` of `session` stands.
-    fn found(&self, session: &Session, job: JobId) -> Result<TryAnswerOwned, StepsErrorOwned> {
-        let outcome = locked(&self.all).iter().find(|one| one.is(session, job)).map(|one| one.outcome.clone());
-        match outcome {
-            None => Err(StepsErrorOwned::UnknownTry),
-            Some(Some(outcome)) => outcome.map(TryAnswerOwned::Made),
-            Some(None) => {
-                let done = session.work.jobs().get(job).map_or(Permille::new(0), |job| job.done);
-                Ok(TryAnswerOwned::Working { job, done })
-            }
-        }
-    }
-
-    /// Where the try `job` of `session` stands, for `me`: a person, or who started it. To anyone else there is none.
-    pub(super) fn answer(&self, session: &Session, job: JobId, me: &ActorInfoOwned) -> Result<TryAnswerOwned, StepsErrorOwned> {
-        let is_theirs = locked(&self.all).iter().any(|one| one.is(session, job) && one.actor == me.id);
-        if is_theirs || me.kind == ActorKind::Person {
-            self.found(session, job)
-        } else {
-            Err(StepsErrorOwned::UnknownTry)
-        }
+        self.session.work.jobs().end(self.job, ended);
+        self.session.note(ChangeKind::Jobs);
     }
 }

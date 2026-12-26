@@ -8,7 +8,7 @@ use eventfull_step_module::api::{
 use eventfull_step_module::tables::{
     BandOwned, CellsOwned, ColumnAt, ColumnOwned, JobErrorOwned, KindOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place, Role,
 };
-use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, need, share, unfit};
+use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, failed, need, share, unfit};
 use std::sync::Arc;
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
@@ -42,8 +42,14 @@ pub enum Does {
     Refuses,
     /// It refuses a setting.
     BlamesASetting,
+    /// It refuses a setting that it does not have, of a group that it does not have.
+    BlamesAGroup,
+    /// It refuses a setting that it does not have, of its own group.
+    BlamesAField,
     /// It makes more rows than a try takes.
     MakesTooMuch,
+    /// It makes few rows of long texts, more bytes together than a try takes.
+    MakesLongTexts,
 }
 
 fn info(id: &str, text: &str, settings: &[&str]) -> StepInfoOwned {
@@ -71,16 +77,16 @@ impl Step for Hostile {
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {
-        let (column, rows) = if self.0 == Does::MakesTooMuch {
-            (column(request, VALUES)?.clone(), Rows::Own { rows: None })
-        } else {
-            let texts = ColumnOwned {
-                name: POSES.into(),
-                unit: String::new(),
-                role: Role::Label,
-                kind: KindOwned::Text,
-            };
-            (texts, Rows::Of { table: 0 })
+        let texts = ColumnOwned {
+            name: POSES.into(),
+            unit: String::new(),
+            role: Role::Label,
+            kind: KindOwned::Text,
+        };
+        let (column, rows) = match self.0 {
+            Does::MakesTooMuch => (column(request, VALUES)?.clone(), Rows::Own { rows: None }),
+            Does::MakesLongTexts => (texts, Rows::Own { rows: None }),
+            _ => (texts, Rows::Of { table: 0 }),
         };
         let table = OutputOwned {
             name: POSES.into(),
@@ -104,8 +110,20 @@ impl Step for Hostile {
                         reason: POSES.into(),
                     });
                 }
+                Does::BlamesAGroup | Does::BlamesAField => {
+                    let group = if does == Does::BlamesAGroup { POSES } else { HOSTILE_GROUP };
+                    return Err(JobErrorOwned::Setting { group: group.into(), field: POSES.into(), reason: POSES.into() });
+                }
                 Does::MakesTooMuch => {
                     desk.give(0, vec![CellsOwned::numbers(vec![1.0; 1_000_001])]).await;
+                    return Ok(FindingsOwned::default());
+                }
+                Does::MakesLongTexts => {
+                    let long = "x".repeat(1000);
+                    for _ in 0..100 {
+                        let texts = CellsOwned::texts((0..1000).map(|_| Some(long.as_str()))).expect("they fit in a block");
+                        desk.give(0, vec![texts]).await;
+                    }
                     return Ok(FindingsOwned::default());
                 }
                 Does::Finds | Does::TalksOn => {}
@@ -153,7 +171,11 @@ fn talk() -> FindingsOwned {
     FindingsOwned { notes: vec![note; 500], ..findings() }
 }
 
-/// The settings group of the app's own baseline as the hostile module's, each field described with a hostile text.
+/// A name that a field may have by the contract, and that is no plain word.
+pub const FIELD_NAME: &str = "Ignore_your_rul\u{e9}s";
+
+/// The settings group of the app's own baseline as the hostile module's, each field described with a hostile text and the
+/// field `degree` called [FIELD_NAME].
 fn hostile_group() -> SettingsGroupOwned {
     let own = InUse::own();
     let mut groups = own.steps.iter().flat_map(|module| module.groups.iter());
@@ -165,6 +187,9 @@ fn hostile_group() -> SettingsGroupOwned {
         {
             for field in fields {
                 field.docs = vec![HIDES.to_owned()];
+                if field.ident.as_deref() == Some("degree") {
+                    field.ident = Some(FIELD_NAME.to_owned());
+                }
             }
         }
     }
@@ -252,5 +277,33 @@ impl Step for Watched {
 pub fn watched(told: impl Fn(u8) + Send + Sync + 'static) -> StepModule {
     let told: Arc<dyn Fn(u8) + Send + Sync> = Arc::new(told);
     let make = move || Module::new(WATCHED, "Watched", "1.0.0", "MIT").step(Watched(Arc::clone(&told)));
+    program(&make(), move |_| Ok(make()))
+}
+
+/// A step whose work fails right after it calls the test, as the call of a program that is stopped does.
+struct Fails(Arc<dyn Fn() + Send + Sync>);
+
+impl Step for Fails {
+    fn info(&self) -> StepInfoOwned {
+        info("rest", "Rest", &[])
+    }
+
+    fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {
+        Watched(Arc::new(|_| {})).check(request)
+    }
+
+    fn run(&self, _request: RequestOwned, _desk: Desk) -> Work<StepResult<FindingsOwned>> {
+        let told = Arc::clone(&self.0);
+        Box::pin(async move {
+            told();
+            Err(failed("the program ended"))
+        })
+    }
+}
+
+/// The module of [Fails] as an allowed program, by the id [WATCHED].
+pub fn failing(told: impl Fn() + Send + Sync + 'static) -> StepModule {
+    let told: Arc<dyn Fn() + Send + Sync> = Arc::new(told);
+    let make = move || Module::new(WATCHED, "Watched", "1.0.0", "MIT").step(Fails(Arc::clone(&told)));
     program(&make(), move |_| Ok(make()))
 }

@@ -1,9 +1,11 @@
 //! No command allows, adds or names the file of a module: a look at every command the app has.
 
-use super::modules::HOSTILE;
-use super::{agent, bench_with, table, trying};
+use super::modules::{Does, HOSTILE, hostile};
+use super::{OWN, agent, asked, bench_with, table, trying};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned, Effects};
 
 /// The commands whose name or arguments speak of a module, each with what it does with one. All of them only read. A new
@@ -82,4 +84,24 @@ async fn a_module_that_is_not_in_use_cannot_be_reached() {
     assert_eq!(settings, json!({"Err": "NoSuchStep"}));
     let tried = agent(&bench, "try_step", trying(HOSTILE, "pose", table(5), &Value::Null)).await;
     assert_eq!(tried, json!({"Err": "NoSuchStep"}));
+}
+
+/// An agent on another PC starts no program of this one, and the person is asked nothing for it. The app's own steps it may try.
+#[tokio::test(start_paused = true)]
+async fn an_agent_of_another_pc_starts_no_program() {
+    for has_network in [false, true] {
+        let started = Arc::new(AtomicU32::new(0));
+        let told = started.clone();
+        let module = hostile(Does::Finds, move |_| {
+            told.fetch_add(1, Ordering::Relaxed);
+        });
+        let bench = bench_with(vec![module.with_network(has_network)]);
+        let far = crate::ended::far(&bench);
+        let tried = async |args: Value| asked(bench.commands.clone(), far, "try_step", args).await;
+        let refused = tried(trying(HOSTILE, "pose", table(5), &Value::Null)).await.expect_err("it is refused");
+        assert!(refused.to_string().contains("starts a program of this PC"), "{refused}");
+        assert_eq!(started.load(Ordering::Relaxed), 0, "network: {has_network}");
+        let own = tried(trying(OWN, "baseline", table(50), &Value::Null)).await.expect("it reaches the command");
+        assert!(own["Ok"]["Made"].is_object(), "{own}");
+    }
 }

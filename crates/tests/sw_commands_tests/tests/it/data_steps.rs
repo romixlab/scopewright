@@ -3,11 +3,12 @@
 //! The texts of a module and of a table reach the caller clean, cut and under `says_` alone, and no command allows a module.
 
 mod modules;
+mod places;
 mod reach;
 mod tries;
 
 use crate::Bench;
-use modules::{Does, HIDES, HOSTILE, HOSTILE_GROUP, WORDS, broken, hostile, many};
+use modules::{Does, FIELD_NAME, HIDES, HOSTILE, HOSTILE_GROUP, WORDS, broken, hostile, many};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_api::ScopewrightByPath;
@@ -16,7 +17,7 @@ use sw_commands::Commands;
 use sw_modules::{InUse, StepModule};
 use sw_session_host::Tasks;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath as _, PathOp};
+use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::Error;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ValueOwned};
 use ww_si::Count;
@@ -33,6 +34,17 @@ fn item<'m>(level: &'m ApiLevelOwned, name: &str) -> &'m ApiItemOwned {
 
 /// The answer to `data.steps.NAME` with the JSON `args`, as JSON.
 async fn asked(commands: Commands, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
+    let root: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(commands.served()).with_api(sw_commands::api()));
+    asked_of(&*root, cx, name, args).await
+}
+
+/// [asked], where no gate judges the call.
+async fn asked_past_the_gate(commands: Commands, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
+    let root: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(commands).with_api(sw_commands::api()));
+    asked_of(&*root, cx, name, args).await
+}
+
+async fn asked_of(root: &dyn ByPath, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
     let model: Arc<ApiBundleOwned> = sw_commands::api();
     let data = item(&model.root, "data");
     let steps = item(data.get_as_level(&model).expect("an area"), "steps");
@@ -43,7 +55,6 @@ async fn asked(commands: Commands, cx: CallContext, name: &'static str, args: Va
     let codec = ww_json::Codec::new(&model).scaled();
     let values = codec.args_from_json(&args, params).unwrap_or_else(|error| panic!("{name} takes {args}: {error}"));
     let bytes = ValueOwned::ser_args_dyn(&values, params, &model).expect("the arguments of the model");
-    let root = ScopewrightByPath::new(commands.served()).with_api(model.clone());
     let answer = root.request(&cx, &[data.id.0, steps.id.0, command.id.0], PathOp::Call(bytes)).await?;
     let value = ValueOwned::des_shrink_wrap_dyn(&answer.into_bytes()?, ty, &model).expect("a value of the model");
     Ok(codec.to_json(&value, ty).expect("JSON"))
@@ -232,7 +243,13 @@ async fn what_a_module_says_of_itself_is_listed_clean() {
 
     let settings = agent(&bench, "settings", json!({"of": pose["step"], "from": null})).await;
     is_told_clean(&settings);
-    assert_eq!(settings["Ok"]["settings"][0]["group"], HOSTILE_GROUP);
+    let fields = settings["Ok"]["settings"].as_array().expect("a list");
+    assert_eq!(fields[0]["group"], HOSTILE_GROUP);
+    let has = |name: &str| fields.iter().any(|field| field["field"] == name);
+    assert!(
+        has("stiffness") && !has("degree") && !has(FIELD_NAME),
+        "one whose name is no plain word is left out: {settings}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -300,8 +317,15 @@ async fn why_a_step_makes_nothing_is_answered_clean() {
         (&refused["Setting"]["group"], &refused["Setting"]["field"]),
         (&json!(HOSTILE_GROUP), &json!("stiffness"))
     );
+    for does in [Does::BlamesAGroup, Does::BlamesAField] {
+        let refused = why(hostile(does, |_| {})).await;
+        let words = refused["Step"]["says_reason"].as_str();
+        assert!(words.is_some_and(|why| why.contains("Ignore")), "no setting of the step, so words alone: {refused}");
+    }
     let refused = why(hostile(Does::MakesTooMuch, |_| {})).await;
     assert!(refused["Step"]["says_reason"].as_str().is_some_and(|why| why.contains("1000000 rows")), "{refused}");
+    let refused = why(hostile(Does::MakesLongTexts, |_| {})).await;
+    assert!(refused["Step"]["says_reason"].as_str().is_some_and(|why| why.contains("64 MiB")), "{refused}");
     let refused = why(broken()).await;
     assert!(refused["NotStarted"]["says_reason"].as_str().is_some_and(|why| why.contains("SYSTEM")), "{refused}");
 }
