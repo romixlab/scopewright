@@ -59,7 +59,7 @@ fn cells(values: &[f64]) -> NewCellsOwned {
 }
 
 /// Makes the table whole with `values`, as the caller of `cx`.
-async fn fill(bench: &Bench, cx: &CallContext, replace: bool, values: &[f64]) -> Result<(), CallError<DataError>> {
+pub(crate) async fn fill(bench: &Bench, cx: &CallContext, replace: bool, values: &[f64]) -> Result<(), CallError<DataError>> {
     let data = bench.served.data();
     data.create(cx, gain(replace)).await?;
     data.append(cx, path(), Some(Index::new(0)), cells(values)).await?;
