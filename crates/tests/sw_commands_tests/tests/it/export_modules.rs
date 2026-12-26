@@ -534,7 +534,7 @@ async fn no_agent_or_script_reaches_the_programs_or_what_is_allowed() {
         face: Face::Remote,
         client: None,
     };
-    actors.join_named(FAR, (&far, Tile::far(5)), now).expect("an agent of another PC");
+    actors.join_named(FAR, (&far, Tile::far(5, "build")), now).expect("an agent of another PC");
 
     // files that read: what is refused is the place, not what lies there
     let root = bench.root.path();

@@ -21,8 +21,9 @@ pub fn make_private(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Waits up to `wait_max` for the turn that the lock file `lock` gives, which ends when the answer is dropped: other
-/// processes of this person take turns too, so none writes over what another just changed. Its folder is made private.
+/// Waits up to `wait_max` for the turn that the lock file `lock` gives, which ends when the answer is dropped.
+///
+/// Other processes of this person take turns too, so none writes over what another just changed. Its folder is made private.
 ///
 /// # Errors
 ///

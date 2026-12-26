@@ -57,11 +57,13 @@ impl Places {
     }
 }
 
-/// Whether `path` lies in a folder of module programs or of what the person allowed, which no agent, tool or script
-/// reads or writes over the API, whatever its reach. A path that does not resolve counts as inside.
+/// Whether `path` lies in a folder of module programs or of what the person allowed them or agents.
+///
+/// No agent, tool or script reads or writes there over the API, whatever its reach. A path that does not resolve counts as inside.
 pub fn closed(folders: &Folders, path: &Path) -> bool {
     let places = Places::of(folders);
-    let mut all = places.app.iter().chain([&places.person, &places.own]);
+    let agents = folders.allowed_agents();
+    let mut all = places.app.iter().chain([&places.person, &places.own, &agents]);
     all.any(|folder| sw_actors::lies_in(folder, path).unwrap_or(true) || is_same_by_case(folder, path))
 }
 
@@ -135,6 +137,8 @@ mod tests {
             "MODULES/a",
             "export_modules/allowed.txt",
             "Export_Modules/new",
+            "allowed_agents/grants.json",
+            "Allowed_Agents/grants.json",
         ] {
             assert!(closed(&folders, &root.path().join(inside)), "{inside}");
         }

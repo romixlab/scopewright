@@ -15,7 +15,7 @@ use sw_session_api::FilePath;
 use sw_session_api::FilePathOwned;
 use ww_api::prelude::*;
 use ww_si::units::{Entry, Item, Row};
-use ww_si::{Bytes, Count, Index, Nanos, Point, origins::UnixEpoch};
+use ww_si::{Bytes, Count, Index};
 
 /// Most entries one page lists.
 pub const ENTRIES_PAGE_MAX: usize = 100;
@@ -38,8 +38,7 @@ pub const PLACES_MAX: usize = 64;
 /// Longest excerpt of a line a search inside files shows, in bytes.
 pub const EXCERPT_MAX: usize = 256;
 
-/// A moment of the calendar in UTC, as the clock of the PC that wrote it had it.
-pub type WallTime = Point<UnixEpoch, Nanos<i64>>;
+pub use sw_api_types::WallTime;
 
 /// What an entry is.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]

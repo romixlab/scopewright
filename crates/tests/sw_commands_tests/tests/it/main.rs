@@ -33,6 +33,7 @@ mod hub;
 mod i2c;
 mod import;
 mod joining;
+mod kept_grants;
 mod lane_list;
 mod lanes;
 mod layouts;

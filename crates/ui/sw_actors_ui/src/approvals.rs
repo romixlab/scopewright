@@ -3,7 +3,7 @@
 
 use crate::model::{Command, Shown};
 use crate::{Ask, Waiting, actors, is_pending, text};
-use egui::{Align, Button, Rect, RichText, TextEdit, TextWrapMode, Ui};
+use egui::{Align, Button, Rect, RichText, Sense, TextEdit, TextWrapMode, Ui};
 use sw_api::sw_api_types::{
     ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
 };
@@ -128,6 +128,10 @@ pub(crate) fn place(ui: &mut Ui, approval: &ApprovalOwned) {
     Tip::new("Device").text(about).show(device);
     let project = ui.muted_label(sw_panels::project_of(approval));
     Tip::new("Project").text("The project the call is for. It runs there, or not at all").show(project);
+    if let Some(pc) = &approval.runs_on {
+        let about = "The program that asks, or that started the script, runs on this other PC. What it asks for happens here";
+        ui.badge(format!("runs on {}", sw_panels::shown_name(pc)), Tone::Accent, about);
+    }
 }
 
 /// The path of the command `approval` is about.
@@ -173,6 +177,7 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
                 what: format!("Grant {device} to {who}"),
             });
         }
+        always(ui, approval, &who, asks);
         let field = TextEdit::singleline(reason).hint_text("Why refused (optional)").char_limit(REASON_MAX);
         let field = ui.add(field.desired_width(REASON_WIDTH_POINTS));
         Tip::new("Why refused").text("The reason the agent gets with the refusal").show(field);
@@ -192,6 +197,19 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
         }
         silence(ui, actors, approval, asks);
     });
+}
+
+/// "Always on this PC". It never has the keyboard: Tab passes it, and neither Enter nor Space clicks it.
+fn always(ui: &mut Ui, approval: &ApprovalOwned, who: &str, asks: &mut Vec<Ask>) {
+    let why_not = sw_panels::no_always(approval);
+    let button = ui.add_enabled(why_not.is_none(), Button::new(Waiting::always(approval)).sense(Sense::CLICK));
+    let tip = Tip::new("Always on this PC").text(Waiting::always_help(approval)).off_because(why_not.as_deref());
+    if tip.show(button).clicked() {
+        asks.push(Ask {
+            command: Command::Answer(approval.id, AnswerOwned::Always),
+            what: format!("Always allow {} for {who}", Waiting::device(approval)),
+        });
+    }
 }
 
 /// "Silence", for an agent or a tool whose questions are too many: a person is never silenced.
@@ -238,7 +256,7 @@ fn outcome(actors: &[ActorInfoOwned], state: &ApprovalStateOwned) -> (Tone, Stri
         ApprovalStateOwned::Approved { by, grant } => {
             let by = text::actor_name(actors, *by);
             let help = match grant {
-                Some(_) => format!("{by} approved it and allowed the same for the session"),
+                Some(_) => format!("{by} approved it and allowed more calls like it"),
                 None => format!("{by} approved this call once"),
             };
             (Tone::Good, "approved".to_owned(), help)

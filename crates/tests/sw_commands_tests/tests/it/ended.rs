@@ -49,7 +49,7 @@ pub(crate) fn far(bench: &Bench) -> CallContext {
     bench
         .commands
         .actors()
-        .join_named(FAR, (&joining, Tile::far(5)), now)
+        .join_named(FAR, (&joining, Tile::far(5, "build")), now)
         .expect("an agent of another PC");
     CallContext::local().with_connection(ConnectionId(FAR.0))
 }

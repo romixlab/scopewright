@@ -8170,7 +8170,7 @@
       }
     },
     "actors.revoke": {
-      "description": "Ends a grant.",
+      "description": "Ends a grant. One kept on this PC only a person takes back.",
       "effects": [
         "edit"
       ],
@@ -8482,6 +8482,46 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ActorsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "actors.kept_grants": {
+      "description": "The grants kept on this PC, which hold in every project until taken back with `revoke`; a person only.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/KeptGrants"
               }
             },
             "required": [
@@ -12563,6 +12603,29 @@
           "description": "The actor has no project of its own now, and a grant counts in one: answer one of its calls with a grant."
         },
         {
+          "type": "object",
+          "properties": {
+            "NotKept": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NotKept",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotKept"
+          ],
+          "additionalProperties": false,
+          "description": "The yes cannot be kept on this PC: {why}"
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -13043,6 +13106,10 @@
           "description": "Refuse the call."
         },
         {
+          "const": "Always",
+          "description": "Allow this call, and from now on every call with the same effects on the same device or the app that an agent of the same program on the same PC makes, in every project and after a restart, until a person takes it back."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -13184,6 +13251,23 @@
         "once": {
           "type": "boolean",
           "description": "A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again."
+        },
+        "runs_on": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 253,
+              "description": "At most 253 bytes of UTF-8."
+            }
+          ],
+          "description": "The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to start it there; `None` for this PC."
+        },
+        "keeps": {
+          "$ref": "#/$defs/Keeps",
+          "description": "Whether `Answer::Always` can be given to it."
         }
       },
       "required": [
@@ -13198,7 +13282,8 @@
         "expires",
         "state",
         "instructions",
-        "once"
+        "once",
+        "keeps"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -21472,6 +21557,64 @@
       "description": "A JSON document as text. The MCP face shows and takes the document itself.",
       "title": "JsonText"
     },
+    "Keeps": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "For": {
+              "type": "object",
+              "properties": {
+                "program": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "The program's name. At most 32 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "program"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "For"
+          ],
+          "additionalProperties": false,
+          "description": "It can, for this program: every agent of it on the PC the caller runs on."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Not": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NotKept",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Not"
+          ],
+          "additionalProperties": false,
+          "description": "It cannot."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether a person's yes to a call can be kept on this PC.",
+      "title": "Keeps"
+    },
     "Kept": {
       "oneOf": [
         {
@@ -21524,6 +21667,122 @@
       ],
       "description": "Where a session's data lies (PLAT-8).",
       "title": "Kept"
+    },
+    "KeptGrant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/GrantId",
+          "description": "Its id until the app ends; `actors.revoke` takes it back by this."
+        },
+        "program": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The program's name: \"Claude\". At most 32 bytes of UTF-8."
+        },
+        "pc": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 253,
+              "description": "At most 253 bytes of UTF-8."
+            }
+          ],
+          "description": "The other PC the program runs on, as the person started it there; `None` for this one. A grant for one PC does not hold for the program on another."
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceKey"
+            }
+          ],
+          "description": "The hub's key of the only device it covers, under any role; `None` for commands of the app."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Role"
+            }
+          ],
+          "description": "The role that device had when it was granted."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "The effects it covers."
+        },
+        "given": {
+          "type": "string",
+          "description": "When a person gave it. A position in UnixEpoch, written as text with its symbol (`25 s UTC`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "UnixEpoch",
+          "x-unit": "s UTC"
+        },
+        "used": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in UnixEpoch, written as text with its symbol (`25 s UTC`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "UnixEpoch",
+              "x-unit": "s UTC"
+            }
+          ],
+          "description": "When a call last ran on it, to about an hour; `None` for one never used."
+        }
+      },
+      "required": [
+        "id",
+        "program",
+        "effects",
+        "given"
+      ],
+      "additionalProperties": false,
+      "description": "A grant kept on this PC: the program runs calls with these effects unasked, in every project, until a person takes it back.",
+      "title": "KeptGrant"
+    },
+    "KeptGrants": {
+      "type": "object",
+      "properties": {
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptGrant"
+          },
+          "maxItems": 64,
+          "description": "The grants, the oldest first."
+        },
+        "trouble": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "At most 1024 bytes of UTF-8."
+            }
+          ],
+          "description": "Why none counts although there may be some, with the file; `None` while the list reads."
+        }
+      },
+      "required": [
+        "grants"
+      ],
+      "additionalProperties": false,
+      "description": "What this PC keeps.",
+      "title": "KeptGrants"
     },
     "KeptRelease": {
       "type": "object",
@@ -23270,6 +23529,53 @@
       "additionalProperties": false,
       "description": "The newest release, not installed yet.",
       "title": "NewestRelease"
+    },
+    "NotKept": {
+      "oneOf": [
+        {
+          "const": "EachTime",
+          "description": "It asks each time."
+        },
+        {
+          "const": "OwnRule",
+          "description": "A rule of the policy that a person wrote asks about it."
+        },
+        {
+          "const": "Undeclared",
+          "description": "It does not say all that it does."
+        },
+        {
+          "const": "Permanent",
+          "description": "It makes a permanent change."
+        },
+        {
+          "const": "NoAgent",
+          "description": "Only Claude, Codex and Gemini in a tile of the app get a grant for always: another program could take any name."
+        },
+        {
+          "const": "Device",
+          "description": "The device has no serial number, so another one could take its place."
+        },
+        {
+          "const": "NoFiles",
+          "description": "The app keeps no files here."
+        },
+        {
+          "const": "Busy",
+          "description": "Another Scopewright is writing the list; try again."
+        },
+        {
+          "const": "Disk",
+          "description": "The list could not be written."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a yes is not kept on this PC.",
+      "title": "NotKept"
     },
     "OldItems": {
       "type": "object",

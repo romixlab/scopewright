@@ -141,7 +141,7 @@ fn an_agent_of_another_pc_stops_itself_and_its_scripts_alone() {
         client: None,
     };
     let far = Connection(20);
-    let own = actors.join_named(far, (&joining, Tile::far(3)), at(1)).expect("it joins");
+    let own = actors.join_named(far, (&joining, Tile::far(3, "build")), at(1)).expect("it joins");
     let own_script = actors.join_script(SCRIPT, far, ("power", Trust::Every), at(1)).expect("the script joins");
     let spec = |actor| GrantSpecOwned {
         actor,

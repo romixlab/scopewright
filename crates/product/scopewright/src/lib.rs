@@ -8,6 +8,7 @@
 
 mod agent_panel;
 mod agent_tiles;
+mod always;
 pub mod app;
 mod areas;
 mod arrange;

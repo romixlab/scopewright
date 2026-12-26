@@ -8,6 +8,7 @@ mod agent_tiles;
 mod agents;
 #[cfg(unix)]
 mod agents_socket;
+mod always;
 mod analysis;
 #[cfg(target_os = "linux")]
 mod apart;

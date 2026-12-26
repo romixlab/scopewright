@@ -10,6 +10,7 @@
 //! out (AI-13).
 
 mod actors;
+mod always;
 mod approvals;
 mod grants;
 mod model;
@@ -28,6 +29,7 @@ use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
+pub use always::AlwaysPanel;
 pub use model::Now;
 pub use sw_panels::Api;
 pub use waiting::Waiting;

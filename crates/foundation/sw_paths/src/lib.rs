@@ -128,6 +128,11 @@ impl Folders {
         self.root.join("library").join("agents.json")
     }
 
+    /// What the person always allows agents on this PC (AI-42): a folder only they open.
+    pub fn allowed_agents(&self) -> PathBuf {
+        self.root.join("allowed_agents")
+    }
+
     /// The output of running scripts that is too long to keep in memory (SCR-1); a file goes with its run.
     pub fn script_output(&self) -> PathBuf {
         self.root.join("script_output")
