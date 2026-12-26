@@ -10,6 +10,7 @@ use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalOwned, KeepsOwned};
 use sw_api::sw_script_api::{ScriptId, ScriptRunId, ScriptRunOn, ScriptRunSpec, Scripts as _};
 use sw_api::sw_session_api::{AlignmentOwned, Project as _, ProjectPathOwned, Session as _};
+use sw_chart_tracks::{CHART_VIEW, ChartKind, Spec};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -320,6 +321,32 @@ async fn a_chart_of_a_file_elsewhere_asks_for_that_file() {
     assert!(is_error, "{told}");
 }
 
+/// The description of the Smith chart of the network in `file`.
+fn network(file: &str) -> Value {
+    Spec::of_file(ChartKind::Smith, file).json()
+}
+
+/// An open chart of a file elsewhere is changed after a yes for that file, as it was opened.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_chart_of_a_file_elsewhere_is_changed_after_a_yes() {
+    let (bench, file) = bench();
+    bench.commands.set_widget_kinds([CHART_VIEW.to_owned()]);
+    let load = file.with_file_name("load.s1p");
+    std::fs::write(&load, "# GHz S RI R 50\n1 0 0.5\n").expect("written");
+    let chart = network(load.to_str().expect("UTF-8"));
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let open = ask(&client, "execute", "charts.open", json!({ "chart": chart, "place": null }));
+    let ((is_error, told), question) = tokio::join!(open, answers(&bench, AnswerOwned::Once));
+    assert!(!is_error, "{told}");
+    assert_eq!(question.reads.as_ref().map(|file| file.as_str()), load.to_str());
+    // what the window does as it draws the tile
+    let (tile, left) = bench.commands.chart_board().open_bare();
+    tile.show(sw_chart_board::Shown { chart: left, read: None, problem: None });
+    let set = ask(&client, "execute", "charts.set", json!({ "number": tile.number().0, "chart": chart }));
+    let ((is_error, told), _question) = tokio::join!(set, answers(&bench, AnswerOwned::Once));
+    assert!(!is_error, "{told}");
+}
+
 /// The person is told how large the file is before it is taken in; the agent learns that from no approval.
 #[tokio::test(flavor = "multi_thread")]
 async fn how_large_a_file_elsewhere_is_only_the_person_is_told() {
@@ -381,6 +408,8 @@ async fn every_command_that_reads_asks_alike_whatever_lies_there() {
             ("data.import", json!({ "new": import })),
             ("charts.read", json!({ "chart": chart(&path) })),
             ("charts.draw", json!({ "chart": chart(&path), "path": "line.svg" })),
+            ("charts.open", json!({ "chart": network(&path), "place": null })),
+            ("charts.set", json!({ "number": 1, "chart": network(&path) })),
         ]
     };
     assert_eq!(calls(&file).map(|(path, _)| path).len(), sw_script::effects::READING_FILES.len());

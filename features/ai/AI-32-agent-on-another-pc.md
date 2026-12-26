@@ -80,6 +80,7 @@ What bounds the agent there:
   such agents no yes is kept. Which texts these are is kept on this PC, in `library/far-scripts.txt`, also after a restart; a
   list that does not read makes every script ask. A text changed outside the app is not known as theirs.
 - A chart by command that names files (AI-43) asks for one outside the folders; one call reads no second one.
+  `charts.tiles` leaves out an open chart of such a file.
 - A project that refers to one outside those folders opens for it only once a person has that one open, or keeps a yes to
   reading files. All of this has one place, `sw_commands/src/far_reads.rs`: a command it does not know reads nothing outside.
 - A question names its PC. A grant for the agent of this PC does not hold for it, nor the other way round.

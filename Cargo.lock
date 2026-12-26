@@ -9119,6 +9119,8 @@ dependencies = [
  "sw_actors",
  "sw_agent",
  "sw_api",
+ "sw_chart_board",
+ "sw_chart_tracks",
  "sw_commands",
  "sw_data",
  "sw_devices",

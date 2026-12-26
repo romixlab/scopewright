@@ -31,6 +31,8 @@ rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
+sw_chart_board = { workspace = true }
+sw_chart_tracks = { workspace = true }
 # an updater that counts its restarts
 sw_commands = { workspace = true, features = ["test-support"] }
 # an importer that starts no process

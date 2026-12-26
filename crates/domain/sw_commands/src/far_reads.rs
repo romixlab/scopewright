@@ -17,7 +17,7 @@ const LEAVES_MAX: usize = 256;
 
 /// The commands that read a file of this PC by its path, and where its arguments hold the path: the keys that lead to it.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a page reads no file by its path"))]
-const READING: [(&str, &[&str]); 11] = [
+const READING: [(&str, &[&str]); 13] = [
     (OPENING, &["path"]),
     ("session.tapes.open_sound", &["path"]),
     ("session.tapes.open_file", &["path"]),
@@ -29,6 +29,8 @@ const READING: [(&str, &[&str]); 11] = [
     ("data.import", &["new", "from", "Disk"]),
     ("charts.read", CHART),
     ("charts.draw", CHART),
+    ("charts.open", CHART),
+    ("charts.set", CHART),
 ];
 
 /// Where a command holds the description of a chart, a text that names the files its numbers come from.
@@ -155,6 +157,7 @@ mod on_disk {
         // is there
         let extension = match path {
             OPENING => Some(project::EXTENSION),
+            "charts.open" | "charts.set" => Some(sw_charts::NETWORK_EXTENSION),
             _ if path.starts_with("charts.") => Some(sw_charts::TABLE_EXTENSION),
             _ => None,
         };
@@ -271,10 +274,8 @@ mod tests {
     }
 
     /// The commands that take the path of a file and read none of this PC for their caller, each with the reason.
-    const OTHERS: [(&str, &str); 14] = [
+    const OTHERS: [(&str, &str); 12] = [
         ("capture.ask", "its question names tracks of the open project"),
-        ("charts.open", "its chart names recorded tracks"),
-        ("charts.set", "its chart names recorded tracks"),
         ("data.attach", "not built: once it reads a folder it has to ask"),
         ("data.take_out", "writes, in the projects folder alone"),
         ("layouts.export", "writes, in the layouts folder alone"),

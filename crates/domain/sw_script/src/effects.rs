@@ -22,7 +22,7 @@ pub struct Shown<'c> {
 
 /// The commands that read a file of this PC by its path. What they read a script can write where others see it, so a list
 /// names them although they change nothing.
-pub const READING_FILES: [&str; 11] = [
+pub const READING_FILES: [&str; 13] = [
     "session.open",
     "session.tapes.open_sound",
     "session.tapes.open_file",
@@ -34,6 +34,8 @@ pub const READING_FILES: [&str; 11] = [
     "data.import",
     "charts.read",
     "charts.draw",
+    "charts.open",
+    "charts.set",
 ];
 
 /// Whether the command at `path` with `effects` only reads, and no file of this PC, so no list has to name it.
