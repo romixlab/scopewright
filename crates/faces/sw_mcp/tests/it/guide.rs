@@ -86,6 +86,10 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("TILE", tiles[0].clone());
             known.insert("OTHER", tiles[1].clone());
         }
+        "session.analyses.presets" => {
+            assert_eq!(ok[0]["name"], "Ice crackle", "{answer}");
+            known.insert("SETTINGS", ok[0]["settings"].clone());
+        }
         "session.analyses.start" => {
             known.insert("JOB", ok.clone());
         }
@@ -120,11 +124,14 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
 }
 
 /// The bench of an example: the device sends text and a current, and the person allows each call that asks.
-async fn example_bench() -> Bench {
-    let bench = Bench::new().await;
+/// Its projects and files are in `folder`.
+async fn example_bench(folder: &SoundFolder) -> Bench {
+    let bench = Bench::on_files(&folder.0.join("app")).await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
     bench.commands.use_report_desk(FakeReportDesk::new());
+    let left_out = bench.commands.use_bursts_presets(&sw_settings::BurstsSettings::default());
+    assert!(left_out.is_empty(), "the app's own presets are taken");
     crate::pictures::tiled(&bench);
     bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
     let device = bench.device.clone();
@@ -202,7 +209,7 @@ async fn done(bench: &Bench, run: &Value) {
     panic!("the example's script does not end");
 }
 
-/// Waits until `job` has read its file.
+/// Waits until `job` is done.
 async fn read_whole(bench: &Bench, job: &Value) {
     for _try in 0..ARRIVE_TRIES_MAX {
         let one = bench.ok("query", json!({ "path": "session.jobs.one", "args": { "job": job } })).await;
@@ -212,7 +219,7 @@ async fn read_whole(bench: &Bench, job: &Value) {
         tokio::time::sleep(SENT_EVERY).await;
         std::thread::sleep(Duration::from_millis(1));
     }
-    panic!("the sound file is not read");
+    panic!("the job does not end");
 }
 
 /// A folder of its own with a sound file, gone with the test.
@@ -225,9 +232,15 @@ impl SoundFolder {
         Self(folder)
     }
 
-    /// Writes a second of a square wave, mono at 8 kHz, and gives the file's path.
+    /// Writes a second of sound, mono at 8 kHz, and gives the file's path: a quiet square wave with a click of 10 ms
+    /// each 0.1 s.
     fn sound(&self) -> PathBuf {
-        let samples: Vec<u8> = (0..8_000_i16).flat_map(|at| if at % 16 < 8 { [0, 0x20] } else { [0, 0xE0] }).collect();
+        let samples: Vec<u8> = (0..8_000_i16)
+            .flat_map(|at| {
+                let high = if at % 800 < 80 { 0x4000_i16 } else { 0x20 };
+                (if at % 16 < 8 { high } else { -high }).to_le_bytes()
+            })
+            .collect();
         let mut wav = b"RIFF\xA4\x3E\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1F\0\0\x80\x3E\0\0\x02\0\x10\0data\x80\x3E\0\0".to_vec();
         wav.extend(samples);
         let file = self.0.join("sound.wav");
@@ -250,11 +263,11 @@ fn tool_named(name: &str) -> &'static str {
 
 /// Runs each worked call of `guide` in order; none may fail.
 async fn run_all(name: &str, guide: &str) {
-    let bench = example_bench().await;
+    let folder = SoundFolder::new(name);
+    let bench = example_bench(&folder).await;
     if !guide.contains("capture.record\"") {
         recorded(&bench).await;
     }
-    let folder = SoundFolder::new(name);
     let mut known = BTreeMap::from([("FILE", json!(folder.sound()))]);
     let calls = worked_calls(guide);
     assert!(!calls.is_empty(), "{name} has worked calls");
@@ -270,6 +283,9 @@ async fn run_all(name: &str, guide: &str) {
             "capture.record" => arrived(&bench).await,
             "scripts.follow" => done(&bench, &known["RUN"]).await,
             "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,
+            // the topic goes on with the result
+            "session.analyses.start" if name == "sound" => read_whole(&bench, &known["JOB"]).await,
+            "session.exports.start" => read_whole(&bench, &answer["Ok"]).await,
             _ => {}
         }
     }

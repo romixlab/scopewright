@@ -80,6 +80,25 @@ async fn list_pages_with_after() {
     assert_eq!(paths(&second), paths(&whole)[3..6]);
 }
 
+/// The tool `describe` names is the one that takes the command: a stream is followed, a sink is sent to.
+#[tokio::test(start_paused = true)]
+async fn describe_names_the_tool_that_takes_the_command() {
+    let bench = Bench::new().await;
+    let tools = [
+        ("capture.tracks", "query"),
+        ("capture.stop", "execute"),
+        ("capture.samples", "follow"),
+        ("session.history.changes", "follow"),
+        ("devices.nb0.numbered", "follow"),
+        ("devices.pw0.ticks", "follow"),
+        ("devices.nb0.written", "send"),
+        ("devices.pw0.uart[0].tx", "send"),
+    ];
+    for (path, tool) in tools {
+        assert_eq!(bench.ok("describe", json!({ "path": path })).await["tool"], tool, "{path}");
+    }
+}
+
 /// command-api.md section 7, step 1.
 #[tokio::test(start_paused = true)]
 async fn describe_gives_the_effects_and_the_shape_in_short() {

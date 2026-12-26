@@ -242,7 +242,7 @@ async fn the_samples_a_script_made_are_exported_exactly() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_on_another_pc_is_told_targets_within_the_projects_folder() {
+async fn an_agent_on_another_pc_is_told_targets_by_their_whole_path() {
     let bench = Bench::on_files();
     let what = spectrum(&bench).await;
     let far = crate::ended::far(&bench);
@@ -251,7 +251,8 @@ async fn an_agent_on_another_pc_is_told_targets_within_the_projects_folder() {
     let targets = session.exports().targets(&far, what.clone(), id("csv"), settings(""), path("sub/out")).await;
     let targets = targets.expect("told");
     let named: Vec<_> = targets.iter().map(|file| PathBuf::from(&*file.path.0)).collect();
-    assert_eq!(named, [PathBuf::from("sub").join("out.csv")]);
+    let projects = bench.root.path().canonicalize().expect("it is there").join("projects");
+    assert_eq!(named, [projects.join("sub").join("out.csv")]);
 
     // what it was told is what it agrees to
     let served = Arc::clone(&bench.served);

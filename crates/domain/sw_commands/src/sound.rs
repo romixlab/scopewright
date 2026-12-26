@@ -199,7 +199,7 @@ pub(crate) fn named_file(process: &Process, cx: &CallContext, folder: fn(&Folder
         .map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
     let folder = files.as_ref().map_or_else(PathBuf::new, |files| folder(files.folders()));
-    let reach = process.actors.reach_of(sw_session_host::calls::connection(cx));
+    let reach = process.actors.reach();
     if me.kind != sw_api_types::ActorKind::Person && !reach.read_anywhere {
         std::fs::create_dir_all(&folder).map_err(|e| {
             marks::sound_failed(NOT_OPENED, &e);

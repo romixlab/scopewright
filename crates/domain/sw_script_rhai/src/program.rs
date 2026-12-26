@@ -1,8 +1,7 @@
 //! A program: it runs once, calls commands, and ends with its `on_end`.
 
 use crate::bytes;
-use crate::engine::{Failed, compile, engine, fail, fault};
-use crate::meter::Meter;
+use crate::engine::{Failed, compile, engine, fail, fault, meter};
 use crate::node::{self, Reach};
 use crate::value::span;
 use crate::waits;
@@ -22,7 +21,7 @@ type AtEnd = Arc<Mutex<Option<FnPtr>>>;
 pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
     let mut engine = engine(limits);
     let looking = host.clone();
-    let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |steps| looking.step(steps)));
+    let meter = meter(&mut engine, limits.steps_max, move |steps| looking.step(steps));
     bytes::register(&mut engine, &meter);
     let (_, program) = compile(&engine, text)?;
     let reach = Reach::new(host.clone(), meter.clone());

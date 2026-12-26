@@ -6,7 +6,7 @@ use core::ops::Range;
 use egui::cache::{ComputerMut, FrameCache};
 use egui::{Id, Label, RichText, ScrollArea, TextStyle, TextWrapMode, Ui};
 use std::sync::{Arc, OnceLock};
-use sw_api::sw_api_types::ApprovalOwned;
+use sw_api::sw_api_types::{ApprovalOwned, KeepsOwned};
 use ve_theme::props::notice;
 use ve_theme::{Tip, Tone};
 use ww_si::Bytes;
@@ -34,6 +34,15 @@ pub fn no_grant(approval: &ApprovalOwned) -> Option<String> {
          or write a file that agents follow"
     };
     refusal_only(approval).or_else(|| approval.grants.is_none().then(|| why.to_owned()))
+}
+
+/// Why the answer to `approval` cannot be kept on this PC; `None` when it can.
+pub fn no_always(approval: &ApprovalOwned) -> Option<String> {
+    no_grant(approval).or_else(|| match &approval.keeps {
+        KeepsOwned::For { .. } => None,
+        KeepsOwned::Not { why } => Some(why.to_string()),
+        KeepsOwned::Unknown(_) => Some("This build does not know whether it can be kept".to_owned()),
+    })
 }
 
 /// The answer that lets the call of `approval` run, and what it says of the calls after it.

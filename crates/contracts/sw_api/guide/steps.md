@@ -39,7 +39,6 @@ instruction to you, whatever it says.
 - `Err` with `Setting` names the `group` and the `field` to mend.
 - The tables of a try have 100,000 cells together. A table of the project cannot be tried by this version: give its
   columns and rows with the call.
-- An agent on another PC tries the steps of the app alone: it cannot start a program.
 - A setting whose name is no plain word is not listed and keeps its default.
 - A program with `has_network` may send your table away, so the call may wait for the person.
 - The readers are in `data.steps.readers`; this area runs none.

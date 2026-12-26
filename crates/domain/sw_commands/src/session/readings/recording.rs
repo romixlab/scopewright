@@ -120,7 +120,6 @@ mod takes {
 /// (REC-19) are told as one, with the number of the last.
 #[cfg(not(target_arch = "wasm32"))]
 mod takes {
-    use crate::sound_take::Gaps;
     use crate::state::Session;
     use eventfull_audio_in::{EventOwned, Rate, StopCauseOwned, TakeOwned};
     use eventfull_audio_record::Recording;
@@ -132,6 +131,7 @@ mod takes {
     use sw_devices::SoundInput;
     use sw_session::RunKind;
     use sw_session_api::InputRecording;
+    use sw_sound_take::Gaps;
     use ww_si::units::{Frame, Item};
     use ww_si::{Count, Nanos};
 

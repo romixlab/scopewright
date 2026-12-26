@@ -108,6 +108,8 @@ pub(crate) struct Session {
     pub(crate) questions: crate::asked::Questions,
     /// The tables of its project that callers fill (DATA-4).
     pub(crate) filled: crate::data_tables::Filled,
+    /// What is known of the entries of its project (DATA-1).
+    pub(crate) entries: sw_entries::Entries,
     /// The files put into the project and read from it, part by part.
     pub(crate) moving: sw_data::files::Moving,
     /// The copies of its project's files that other programs read, until it closes.
@@ -224,6 +226,7 @@ impl Session {
             decoders: crate::decoders::Details::default(),
             questions: crate::asked::Questions::default(),
             filled: crate::data_tables::Filled::default(),
+            entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
             outside: sw_data::outside::Copies::default(),

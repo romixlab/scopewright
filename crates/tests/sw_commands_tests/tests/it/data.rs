@@ -176,8 +176,13 @@ impl Does {
 
     /// Whether the agent's call waits for the person, who then lets it run; the call and the files the question names.
     async fn asks(self, bench: &Bench) -> (String, Vec<String>) {
+        self.asks_for(bench, Bench::agent()).await
+    }
+
+    /// [Self::asks] for the caller of `cx`.
+    async fn asks_for(self, bench: &Bench, cx: CallContext) -> (String, Vec<String>) {
         let served = Arc::clone(&bench.served);
-        let call = tokio::spawn(async move { self.by(&served, &Bench::agent()).await });
+        let call = tokio::spawn(async move { self.by(&served, &cx).await });
         let asked = answer_next(bench, AnswerOwned::Once).await;
         assert_eq!(call.await.expect("the task ends"), Went::ToTheCommand, "{self:?} runs once let");
         asked
@@ -185,7 +190,12 @@ impl Does {
 
     /// The agent's call goes to the command, and nobody was asked.
     async fn runs(self, bench: &Bench) {
-        assert_eq!(self.by(&bench.served, &Bench::agent()).await, Went::ToTheCommand, "{self:?}");
+        self.runs_for(bench, &Bench::agent()).await;
+    }
+
+    /// [Self::runs] for the caller of `cx`.
+    async fn runs_for(self, bench: &Bench, cx: &CallContext) {
+        assert_eq!(self.by(&bench.served, cx).await, Went::ToTheCommand, "{self:?}");
         let all = ApprovalFilter { actor: None, pending: false };
         let asked = bench.served.actors().approvals(&Bench::person(), all).await.expect("readable");
         assert!(asked.is_empty(), "{self:?} asks nobody: {asked:?}");
@@ -315,21 +325,26 @@ async fn a_file_that_agents_follow_is_taken_out_only_after_a_yes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_on_another_pc_names_no_path_and_writes_no_file_here() {
+async fn an_agent_on_another_pc_is_ruled_as_one_on_this_pc() {
     let bench = Bench::on_files();
-    use_asks(&bench, &[], true);
     let far = crate::ended::far(&bench);
-    for call in [
-        Does::TakesOut("gain.csv"),
+    for to in ["/lab/gain.csv", "../gain.csv"] {
+        Does::TakesOut(to).denied(&bench, &far).await;
+    }
+    use_asks(&bench, &[], true);
+    let calls = [
+        Does::TakesOut("/lab/gain.csv"),
         Does::KeepsOnPc,
-        Does::ImportsFromDisk("run.csv"),
-        Does::Attaches("lab"),
-    ] {
-        assert!(call.denied(&bench, &far).await.contains("an agent on another PC"), "{call:?}");
+        Does::ImportsFromDisk("/lab/run.csv"),
+    ];
+    for call in calls.into_iter().chain([Does::ImportsKept, Does::Removes, Does::ReadsAFile]) {
+        call.runs_for(&bench, &far).await;
     }
-    for call in [Does::ImportsKept, Does::Removes, Does::ReadsAFile] {
-        assert_eq!(call.by(&bench.served, &far).await, Went::ToTheCommand, "{call:?} stays in the project");
-    }
+    assert_eq!(Does::Attaches("/lab").asks_for(&bench, far).await.0, "data.attach");
+    use_asks(&bench, &[DataAsk::TakeOut], true);
+    assert_eq!(Does::KeepsOnPc.asks_for(&bench, far).await.0, "data.keep_on_pc");
+    let (_, files) = Does::TakesOut("CLAUDE.md").asks_for(&bench, far).await;
+    assert_eq!(files, ["CLAUDE.md"], "a file agents follow");
 }
 
 #[tokio::test(start_paused = true)]

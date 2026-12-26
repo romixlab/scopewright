@@ -7,7 +7,7 @@ use eventfull_core::{ItemRef, RunId, TrackId};
 use eventfull_store::{ChunkCache, EventItem, EventReads, HeldRelations, RunReader, RunSnapshot, StoreError};
 use std::sync::Arc;
 use ww_si::Magnitude;
-use ww_tape::TrackKindOwned;
+use ww_tape::{Ratio64, TrackKindOwned};
 
 /// What a run holds, as its tracks are read from it.
 #[derive(Debug)]
@@ -128,6 +128,14 @@ impl TrackItems<'_> {
         match self {
             Self::Events { reads, .. } => reads.len(),
             Self::Series(series) => series.steps().len(),
+        }
+    }
+
+    /// The ticks from one sample to the next; `None` for events, which lie at times of their own.
+    pub(crate) fn period(&self) -> Option<Ratio64> {
+        match self {
+            Self::Events { .. } => None,
+            Self::Series(series) => Some(series.steps().period()),
         }
     }
 

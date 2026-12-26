@@ -451,7 +451,7 @@ pub trait StepsApi {
 
     /// Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at
     /// once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound
-    /// too. A caller on another PC starts no program.
+    /// too.
     #[effect(read)]
     fn try_step(new: NewTry<'i>) -> Result<TryAnswer<'i>, StepsError<'i>>;
 

@@ -18,9 +18,6 @@ use wire_weaver::call::Error;
 /// project may be anyone's.
 const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
 
-/// The commands that open a project or show those of others: an agent on another PC asks first (AI-32).
-const OPENING: [&str; 2] = ["session.open", "session.compare"];
-
 /// The command that closes a project with nothing unsaved: it ends a recording that runs there.
 pub(crate) const CLOSING: &str = "session.project.close";
 
@@ -55,6 +52,13 @@ const SHARED: [&str; 5] = [
     "hub.pin",
 ];
 
+/// The commands that write a new file of the app on this PC and nothing else: they replace none, send nothing out and reach
+/// no device, so the built-in policy's question about what stays on this PC is left out for them.
+const HARMLESS: [&str; 3] = ["layouts.save", "picture.save", "session.project.spill"];
+
+/// The commands that save the caller's project, as harmless as [HARMLESS] where that project is the caller's own.
+const SAVING: [&str; 2] = ["session.project.save", "session.project.save_as"];
+
 /// The command that puts a file into the project, part by part.
 const PUTTING: &str = "data.put_file";
 /// Takes a file on disk in, which may be as large.
@@ -88,11 +92,17 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
     }
 }
 
-/// Whether the call at `path` with `args` loses, ends or shows work of others, so it asks each time.
+/// Whether the call at `path` of the caller of `cx` runs without the built-in policy's question about what stays on this PC.
+/// A rule that a person wrote still asks or refuses.
+pub(crate) fn is_harmless(process: &Process, cx: &CallContext, path: &str) -> bool {
+    let is_own = || process.session(cx).is_ok_and(|session| session.is_own_of(process.actors.arrival(connection(cx))));
+    HARMLESS.contains(&path) || SAVING.contains(&path) && is_own()
+}
+
+/// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
 fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
         _ if LOSING.contains(&path) => true,
-        _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
         _ if ERASING.contains(&path) => {
             let is_quiet = |session: Arc<Session>| {
@@ -190,11 +200,6 @@ fn cuts(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
     };
     let leaves = named("device").and_then(|key| crate::hub::role_of(process, key));
     recorded.iter().any(|recorded| recorded == role || Some(recorded) == leaves.as_ref())
-}
-
-/// Whether the caller of `cx` runs on another PC, where the path of a project says nothing: it is told none (AI-32).
-pub(crate) fn hides_paths(process: &Process, cx: &CallContext) -> bool {
-    process.actors.is_far(connection(cx))
 }
 
 #[cfg(test)]

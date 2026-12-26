@@ -9,7 +9,7 @@ use ww_si::Bytes;
 
 /// The last part of the path of `at`: `efficiency` for `data/regulator/efficiency`. A name comes from whoever made the
 /// entry, so it is shown through [sw_panels::shown].
-fn name_of(at: &DataRefOwned) -> String {
+pub(crate) fn name_of(at: &DataRefOwned) -> String {
     let path: &str = &at.path.0;
     sw_panels::shown(path.rsplit('/').next().unwrap_or(path))
 }

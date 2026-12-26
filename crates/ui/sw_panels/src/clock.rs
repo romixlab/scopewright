@@ -38,6 +38,15 @@ pub fn time_of_day(at: Nanos<i64>) -> String {
     )
 }
 
+/// `at`, a time after the Unix epoch, as a day and a time to the minute in UTC: `26 Dec 2026, 14:03 UTC`; its seconds past
+/// the years a date reaches.
+pub fn day_and_time(at: Nanos<i64>) -> String {
+    jiff::Timestamp::from_nanosecond(i128::from(at.get())).map_or_else(
+        |_| text(SessionTime::new(at)),
+        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%-d %b %Y, %H:%M UTC").to_string(),
+    )
+}
+
 /// The session time `typed` names in a session whose time 0 is `zero` after the Unix epoch: a date and time in UTC as
 /// [date_text] writes it, its seconds or time optional, else a session time as [parse] reads it; `None` for anything
 /// else.
@@ -101,7 +110,7 @@ fn digits(field: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{date_text, parse, parse_at, text};
+    use super::{date_text, day_and_time, parse, parse_at, text};
     use sw_api::sw_api_types::SessionTime;
     use ww_si::Nanos;
 
@@ -122,6 +131,11 @@ mod tests {
         for bad in ["", "a", "1:2:3:4", "1.2.3", "::", "1.1234567890", "-"] {
             assert_eq!(parse(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_day_reads_with_its_minute_in_utc() {
+        assert_eq!(day_and_time(Nanos::new(1_798_264_830_000_000_000)), "26 Dec 2026, 06:00 UTC");
     }
 
     #[test]

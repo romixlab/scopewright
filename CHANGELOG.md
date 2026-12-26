@@ -10,6 +10,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - An import can keep any file as it is, byte for byte, in the window and by `data.import` (DATA-2).
 - `data.open_outside` opens a read-only copy of a file in another program, for the person alone; never a script (DATA-2).
+- An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
+- Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
+- `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
+- Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
+- Commands that take a bare track id take the whole track reference from an agent too (AI-40).
+- A double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
+- The Data page lists the project's tables and grids as they are written, and picks an imported one (DATA-1).
+- `data.list` finds tables, grids and scripts by path, column, unit, condition and note, sorted and paged (DATA-1).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
@@ -60,11 +68,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
-- An agent on another PC exports with the formats of the app alone, starting no program of this PC (FILE-15).
+- An agent on another PC may do the same as one on this PC, with the same questions (AI-32, AI-9).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
 - An agent does not join under the name of a script that ended (AI-27).
 - The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
@@ -79,6 +88,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
 - Saving a project under another name ends a table being filled, with the rows it has (DATA-4).
 - Tables of long texts are read in smaller replies; a grid refuses infinite cells (DATA-4).
+- `capture.samples` over MCP gives any range whole; an item too large for a reply is told, not dropped (AI-11).
+- `scopewright mcp` ends with an error when stdin closes before the agent spoke or the connection is lost (AI-12).
+- `describe` names `follow` for a stream and `send` for a sink (AI-40).
 - A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).

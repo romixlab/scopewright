@@ -1,5 +1,6 @@
 //! Approvals: calls held until a person answers, the wait runs out or the caller gives up.
 
+use crate::kept::Scope;
 use crate::project::ProjectKey;
 use crate::refusals::Question;
 use crate::registry::Connection;
@@ -7,7 +8,7 @@ use crate::ruling::clipped;
 use futures_channel::oneshot;
 use sw_actors_api::{APPROVALS_MAX, ActorsError};
 use sw_api_types::{
-    APPROVALS_OPEN_MAX, ARGS_TEXT_MAX, ActorId, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, GrantId,
+    APPROVALS_OPEN_MAX, ARGS_TEXT_MAX, ActorId, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, GrantId, NotKept,
     SESSION_NAME_MAX, SessionTime,
 };
 use ww_api::prelude::MaxLen;
@@ -56,6 +57,8 @@ struct Held {
     /// The hub's key of that device.
     key: Option<String>,
     asked: Effects,
+    /// For whom and what a yes for always is kept, or why it is not.
+    scope: Result<Scope, NotKept>,
     question: Question,
     reply: Option<oneshot::Sender<Settled>>,
 }
@@ -69,6 +72,7 @@ impl Held {
             device: self.device.clone(),
             key: self.key.clone(),
             asked: self.asked,
+            scope: self.scope.clone(),
             each_time: self.approval.grants.is_none(),
             question: self.question.clone(),
             put: self.approval.asked,
@@ -84,6 +88,7 @@ pub(crate) struct Opening {
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
+    pub(crate) scope: Result<Scope, NotKept>,
     pub(crate) question: Question,
 }
 
@@ -96,6 +101,8 @@ pub(crate) struct Taken {
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
+    /// For whom and what a yes for always is kept, or why it is not.
+    pub(crate) scope: Result<Scope, NotKept>,
     /// No grant can be made from it: such a call asks each time.
     pub(crate) each_time: bool,
     pub(crate) question: Question,
@@ -133,6 +140,7 @@ impl Approvals {
             device: opening.device,
             key: opening.key,
             asked: opening.asked,
+            scope: opening.scope,
             question: opening.question,
             reply: Some(reply),
         });
@@ -279,7 +287,9 @@ mod tests {
     use crate::refusals::Asker;
     use crate::tests::{agent, at, person, role};
     use sw_actors_api::ActorsError;
-    use sw_api_types::{APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, SessionId};
+    use sw_api_types::{
+        APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, KeepsOwned, NotKept, SessionId,
+    };
     use ww_api::prelude::MaxLen;
     use ww_si::Bytes;
 
@@ -301,6 +311,8 @@ mod tests {
             grants: Some(Effects::ACTUATE),
             instructions: MaxLen::new(Vec::new()).expect("none"),
             once: false,
+            runs_on: None,
+            keeps: KeepsOwned::Not { why: NotKept::NoAgent },
         };
         Opening {
             approval,
@@ -309,6 +321,7 @@ mod tests {
             device: DeviceMatchOwned::Role(role("pw0")),
             key: None,
             asked: Effects::ACTUATE,
+            scope: Err(NotKept::NoAgent),
             question: Question {
                 asker: Asker::NoTile,
                 path: "devices.pw0.plug.vbus_cycle".to_owned(),

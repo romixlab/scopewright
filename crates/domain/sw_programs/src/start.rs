@@ -1,7 +1,7 @@
 //! The start of a program for one piece of work, and how many may run at once.
 
 use crate::agreed::Agreed;
-use crate::places::{Places, make_private, read_list};
+use crate::places::{Places, read_list};
 use crate::{Work, told};
 use core::time::Duration;
 use eventfull_module_host::{AllowList, Grants, ModuleFile, Relay, Standing, StartError, Starter};
@@ -212,7 +212,7 @@ impl Host {
         }
         let room = self.room(by)?;
         let list = self.allowing(wanted)?;
-        make_private(&self.places.work()).map_err(StartFailed::of)?;
+        sw_paths::make_private(&self.places.work()).map_err(StartFailed::of)?;
         let handle = self.handle().map_err(StartFailed::of)?;
         let (tell, stopped) = watch::channel(false);
         handle.spawn(watch_for_stop(stopping, tell));

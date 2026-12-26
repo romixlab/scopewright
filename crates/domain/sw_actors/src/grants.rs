@@ -27,6 +27,17 @@ pub(crate) struct Grants {
 }
 
 impl Grants {
+    /// The next number of a grant, of a kept one too: an act names its grant by it.
+    pub(crate) fn next_id(&mut self) -> GrantId {
+        self.last_id += 1;
+        GrantId(self.last_id)
+    }
+
+    /// Notes that the kept grants moved, which are told with these.
+    pub(crate) fn touch(&mut self) {
+        self.moved = true;
+    }
+
     /// Adds a grant by person `by`, for the device of `key` when it names a role, that counts in `project` alone; refused past [GRANTS_MAX].
     pub(crate) fn add(
         &mut self,
@@ -39,8 +50,7 @@ impl Grants {
         if self.live.len() >= GRANTS_MAX {
             return Err(ActorsError::Limit { limit: LimitError::TooMany { max: GRANTS_MAX as u32 } });
         }
-        self.last_id += 1;
-        let id = GrantId(self.last_id);
+        let id = self.next_id();
         let calls_left = match spec.ends {
             GrantEnd::Calls(n) => Some(n),
             GrantEnd::SessionEnd | GrantEnd::At(_) | GrantEnd::Unknown(_) => None,

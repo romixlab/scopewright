@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Wake, Waker};
 use std::time::Duration;
-use sw_agent::{AGENTS_MAX, Agents, Calls, HoldError, Link, Phase, Preset, Seat, SitError, TILE_SESSIONS_MAX, TellError, TileId};
+use sw_agent::{AGENTS_MAX, Agents, Calls, HoldError, Link, OtherPc, Phase, Preset, Seat, SitError, TILE_SESSIONS_MAX, TellError, TileId};
 use sw_api_types::{SessionId, SessionTime};
 use ww_si::Nanos;
 
@@ -48,7 +48,7 @@ fn the_names_a_project_keeps_differ_too() {
     let agents = Agents::default();
     let there = |tile: u64, host: &str| Seat {
         name: format!("Claude@{host}"),
-        host: Some(host.to_owned()),
+        host: Some(pc(host)),
         ..seat(tile)
     };
     let seats = [seat(1), there(2, "build"), there(3, "bench")];
@@ -77,6 +77,11 @@ fn a_bounded_number_runs() {
 }
 
 /// A seat for a Claude in tile `tile` of session 1.
+/// The other PC `name`.
+fn pc(name: &str) -> OtherPc {
+    OtherPc { short: name.to_owned(), address: name.to_owned() }
+}
+
 fn seat(tile: u64) -> Seat {
     Seat {
         tile: TileId(tile),
@@ -408,7 +413,7 @@ fn one_tile_has_so_many_connections_and_no_more() {
 #[test]
 fn a_token_holds_for_the_address_that_used_it_first() {
     let agents = Agents::default();
-    let there = Seat { host: Some("build".to_owned()), ..seat(1) };
+    let there = Seat { host: Some(pc("build")), ..seat(1) };
     let _shown = agents.sit(there, token(1)).expect("room");
     let (first, other) = (IpAddr::from([100, 64, 0, 1]), IpAddr::from([100, 64, 0, 2]));
     drop(agents.hold_outside(&token(1), first).expect("it runs"));

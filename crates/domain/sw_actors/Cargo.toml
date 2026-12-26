@@ -1,6 +1,6 @@
 [package]
 name = "sw_actors"
-description = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch"
+description = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -15,6 +15,12 @@ sw_actors_api = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the file of the grants kept on this PC
+serde = { workspace = true }
+serde_json = { workspace = true }
+sw_paths = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
