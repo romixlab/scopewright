@@ -12,6 +12,7 @@ mod gate;
 mod limits;
 mod programs;
 mod safe;
+mod shapes;
 mod table;
 mod tracks;
 mod values;
