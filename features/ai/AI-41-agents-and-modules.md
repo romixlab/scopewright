@@ -20,4 +20,6 @@ related: [AI-3, DATA-14, DATA-16]
   part is kept for the person.
 - Done: a short try that lasts becomes a job; a try ends when its agent is stopped or leaves.
 - Done: an agent on another PC starts no program; a program with the network runs only on a call judged so.
+- Done: `session.jobs.cancel` stops the own jobs of an agent or a script and those of its scripts, also after a script ended;
+  a person stops any (`sw_commands/src/session/jobs.rs`, `sw_actors/src/scripts.rs`).
 - Left: a step tried on a table of the project, and its result kept (DATA-1).
