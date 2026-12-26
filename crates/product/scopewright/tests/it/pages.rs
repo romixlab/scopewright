@@ -145,9 +145,9 @@ fn a_script_is_made_and_opened_from_the_data_page() {
     until(&mut h, "the script in the list", |h| h.query_by_label("Scripts, 1").is_some());
     let line = h.get_by_label_contains(", program");
     line.click();
-    until(&mut h, "the entry picked", |h| h.query_by_label("Take out").is_some());
-    let open = h.get_by_label("Open");
-    assert!(!open.accesskit_node().is_disabled(), "a script opens in its tile");
+    until(&mut h, "Open to turn on for the script picked", |h| {
+        h.query_by_label("Open").is_some_and(|open| !open.accesskit_node().is_disabled())
+    });
 }
 
 /// A file dropped on the Data page goes to the project's data, which says why it is not kept; the timeline stays empty.
