@@ -36,7 +36,7 @@ use listing::{is_new, listed, trust, writer_of};
 use running::{ScriptConnection, ScriptTime, TakesBack};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use sw_actors::{Connection, ProjectKey, Trust};
+use sw_actors::{Connection, FarText, ProjectKey, Trust};
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
 use sw_script::{Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, Safe, StartError, Started, Store, Table, check, store};
 use sw_script_api::{
@@ -145,6 +145,8 @@ struct Read {
     lines: Vec<Option<ActorId>>,
     /// What agents did to it, in words.
     by_agents: Vec<String>,
+    /// The agent on another PC that wrote any of it.
+    far: FarText,
 }
 
 /// A script about to run, read and checked.
@@ -154,6 +156,8 @@ struct Ready<H: ScriptHost> {
     /// The project it held then.
     project: ProjectKey,
     text: ScriptTextOwned,
+    /// The agent on another PC that wrote any of it.
+    far: FarText,
     table: Table,
     trust: Trust,
     safe: Vec<Safe>,
@@ -194,6 +198,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         texts::read_lists(&**self.host).await?;
         let session = self.host.session_of(cx)?;
         texts::follow(&**self.host, &session);
+        texts::remember_far(&**self.host).await;
         Ok(session)
     }
 
@@ -218,7 +223,8 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         let text = store.get(script, known).map_err(CallError::Api)?;
         let lines = store.lines(script).map_err(CallError::Api)?.to_vec();
         let by_agents = store.by_agents(script).map_err(CallError::Api)?;
-        Ok(Read { text, lines, by_agents })
+        let far = store.far(script).map_err(CallError::Api)?;
+        Ok(Read { text, lines, by_agents, far })
     }
 
     /// Writes the text `plan` gives, and keeps it on this PC when it is known from now on. Returns its number and its
@@ -233,6 +239,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         let (Write::Text(put) | Write::Name(put)) = write else {
             return Err(Error::internal("a text was planned and something else written").into());
         };
+        texts::remember_far(&**self.host).await;
         let made = (ScriptId(put.script.id), ScriptRevision(put.script.revision));
         if is_learned {
             texts::remember(&**self.host, List::Known, &[put.script.text.into_inner()]).await;
@@ -285,7 +292,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         let (language, settings) = self.language()?;
         let session = self.here(cx).await?;
         let project = session.key();
-        let Read { text, .. } = self.text(&session, spec.script)?;
+        let Read { text, far, .. } = self.text(&session, spec.script)?;
         if text.info.revision != spec.revision {
             return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
         }
@@ -303,6 +310,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
             session,
             project,
             text,
+            far,
             table,
             trust,
             safe: checked.safe,
@@ -364,8 +372,13 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         Ok(())
     }
 
-    /// Joins the script `name` as an actor of its own that works in `project`, for the caller of `cx`.
-    fn join(&self, cx: &CallContext, project: ProjectKey, (name, trust): (&str, Trust)) -> Result<(ScriptConnection<H>, ActorId), Error> {
+    /// Joins the script `name` as an actor of its own that works in `project`, for the caller of `cx`; its text holds `far`.
+    fn join(
+        &self,
+        cx: &CallContext,
+        project: ProjectKey,
+        (name, trust, far): (&str, Trust, FarText),
+    ) -> Result<(ScriptConnection<H>, ActorId), Error> {
         let of = connection(cx);
         let taken = self.host.actors().connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
@@ -373,6 +386,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         self.host.seat_script((connection, of), project, || {
             let joined = self.host.actors().join_script(connection, of, (name, trust), self.host.clock().now());
             let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
+            self.host.actors().holds_far_text(connection, far);
             Ok((ScriptConnection { host: Arc::clone(self.host), caller: connection }, actor))
         })
     }
@@ -425,7 +439,7 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
     async fn check(&self, cx: &CallContext, script: ScriptId) -> Reply<CheckReportOwned> {
         let (language, _) = self.language()?;
         let session = self.here(cx).await?;
-        let Read { text, lines, by_agents } = self.text(&session, script)?;
+        let Read { text, lines, by_agents, .. } = self.text(&session, script)?;
         let (_, mut checked) = self.checked(cx, &language, &text).await?;
         check::by_agents(&mut checked, by_agents);
         let (listed, place) = (listed(&checked.calls), Place::of(&*session));
@@ -451,7 +465,7 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
         let session = ready.session;
-        let (held, actor) = self.join(cx, ready.project, (actor_name(&ready.text.info.name), ready.trust))?;
+        let (held, actor) = self.join(cx, ready.project, (actor_name(&ready.text.info.name), ready.trust, ready.far))?;
         let new = NewRun {
             of: RunOf {
                 session: session.id(),

@@ -1,7 +1,7 @@
 //! Grants kept on this PC: for which agent, call and device a yes for always counts, and what the file of them does.
 
 use super::{BENCH, at, cycle, device};
-use crate::{Actors, Call, Connection, Device, Joining, Named, Nth, ProjectKey, Rights, Ruling, Settings, Settled, Tile};
+use crate::{Actors, Call, Connection, Device, FarText, Joining, Named, Nth, ProjectKey, Rights, Ruling, Settings, Settled, Tile, Trust};
 use std::path::{Path, PathBuf};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
@@ -480,6 +480,39 @@ fn a_yes_to_reading_files_is_a_kind_of_its_own() {
     let files = kept(&again).grants.iter().find(|grant| grant.files).expect("still there").id;
     again.revoke(Connection::LOCAL, files).expect("taken back");
     held(&again, &looks(same, one), 4);
+}
+
+#[test]
+fn a_kept_yes_to_files_covers_the_scripts_that_agent_wrote_whoever_runs_them() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let agent = joins(&actors, (20, "Claude"), Tile::far(1, "ann@build").running("Claude"));
+    let theirs = actors.far_text_by(actors.me(agent).expect("it is here").id);
+    let file = Path::new("/lab/a.csv");
+    let runs = |id: u32, far: FarText| {
+        let script = Connection(id);
+        let name = format!("sweep {id}");
+        actors.join_script(script, Connection::LOCAL, (&name, Trust::Every), at(1)).expect("it joins");
+        actors.holds_far_text(script, far);
+        script
+    };
+    let (one, both) = (runs(40, theirs.clone()), runs(41, theirs.with(FarText::Unknown)));
+    let asked = question(&actors, held(&actors, &looks(one, file), 1));
+    assert_eq!(asked.runs_on.as_ref().map(|pc| pc.as_str()), Some("ann@build"));
+    let of_both = question(&actors, held(&actors, &looks(both, file), 1));
+    assert!(matches!(of_both.keeps, KeepsOwned::Not { .. }), "{of_both:?}");
+    assert!(actors.is_far(one) && actors.asks_to_read(one));
+
+    always(&actors, &looks(agent, file));
+    granted(&actors, &looks(one, file), 2);
+    assert!(!actors.asks_to_read(one));
+    held(&actors, &looks(both, file), 2);
+    assert!(!actors.is_far(runs(42, FarText::Absent)), "a script of the person alone");
+
+    // what such a script writes is that agent's too, also once it ended
+    let script = actors.me(one).expect("it runs").id;
+    actors.leave(one);
+    assert!(actors.far_text_by(script).is_far());
 }
 
 #[test]

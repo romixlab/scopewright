@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - An agent on another PC asks before it reads a file outside the app's folders; the question names the file (AI-32).
+- A script that an agent on another PC wrote any of asks before it reads a file elsewhere, whoever runs it (AI-32).
 - The list before a script's first run names the commands that read a file of this PC (SCR-1).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).

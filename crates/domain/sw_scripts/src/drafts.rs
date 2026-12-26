@@ -11,6 +11,7 @@ use sw_script::{ScriptDraft, Store, store};
 use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, SCRIPTS_MAX, ScriptId, ScriptTextOwned, ScriptsError, TextChangeOwned};
 use sw_session_api::{ChangeKind, SessionError};
 use sw_session_host::calls::{connection, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -73,6 +74,7 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
 
     /// Makes a script of its own of `text`, the one of `draft`, under the first name that is free.
     async fn save_copy(&self, cx: &CallContext, draft: &ScriptDraft, text: &MaxLen<String, SCRIPT_TEXT_MAX>) -> Reply<()> {
+        locked(&self.host.scripting().texts).is_made_from(text, &draft.base.text);
         let purpose = store::purpose(draft.base.info.used_as).unwrap_or(ScriptPurpose::Program);
         for number in 1..=SCRIPTS_MAX {
             let name = copy_name(&draft.base.info.name, number);

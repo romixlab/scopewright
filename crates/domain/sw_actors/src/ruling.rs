@@ -1,6 +1,7 @@
 //! The gate's question to the actors: may this call run, and on whose authority.
 
 use crate::approvals::{Opening, Waiter};
+use crate::far::{self, FarText};
 use crate::kept::{self, Entry, Scope, Store};
 use crate::policy::{self, Device};
 use crate::project::Named;
@@ -318,7 +319,7 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
         Decision::Allow | Decision::Ask => {
             let asks = decided.decision == Decision::Ask;
             let scope = kept::scope_of(state, call, of, (decided.asked, decided.written));
-            let files = call.reads.map(|_file| for_files(state, of, asks && call.asks_each_time()));
+            let files = call.reads.map(|_file| for_files(state, actor.id, asks && call.asks_each_time()));
             let asking = Asking {
                 actor: &actor,
                 of,
@@ -334,12 +335,12 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     }
 }
 
-/// The scope of a yes to reading files, made for `of`; none is kept for a call that asks `each_time`.
-fn for_files(state: &State, of: ActorId, each_time: bool) -> Result<Scope, NotKept> {
+/// The scope of a yes to reading files, made for `actor`; none is kept for a call that asks `each_time`.
+fn for_files(state: &State, actor: ActorId, each_time: bool) -> Result<Scope, NotKept> {
     if each_time {
         return Err(NotKept::EachTime);
     }
-    kept::files_scope(state, of)
+    kept::files_scope(state, actor)
 }
 
 /// A call that asks, and whose it is.
@@ -460,7 +461,7 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
     let (reads, unread) = if asks_for_file { call.shown_file() } else { (None, 0) };
     let cut = u32::try_from(whole.len() - args.len() + unnamed + unread).unwrap_or(u32::MAX);
     let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
-    let pc = state.registry.tile_of(asking.of).and_then(Tile::pc);
+    let pc = runs_on(state, (actor, asking.of), asks_for_file);
     let approval = ApprovalOwned {
         id: ApprovalId(0),
         actor,
@@ -479,7 +480,7 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
         instructions,
         reads,
         once: call.once,
-        runs_on: pc.map(|pc| MaxLen::new(clipped(pc, PC_MAX)).expect("clipped to PC_MAX")),
+        runs_on: pc.map(|pc| MaxLen::new(clipped(&pc, PC_MAX)).expect("clipped to PC_MAX")),
         keeps: kept::shown(&scope),
     };
     let opening = Opening {
@@ -495,6 +496,16 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
     match state.approvals.open(opening, now) {
         Some((approval, waiter)) => Ruling::Held { actor, approval, expires, waiter },
         None => refuse(Refusal::Overloaded),
+    }
+}
+
+/// The other PC that a call of `actor`, made for `of`, comes from; where it asks for a file, that of the agent that wrote the
+/// script.
+fn runs_on(state: &State, (actor, of): (ActorId, ActorId), asks_for_file: bool) -> Option<String> {
+    let started = || state.registry.tile_of(of).and_then(Tile::pc).map(str::to_owned);
+    match far::text_by(state, actor) {
+        FarText::Of { pc, .. } if asks_for_file => Some(pc),
+        _ => started(),
     }
 }
 

@@ -129,7 +129,7 @@ pub(crate) fn place(ui: &mut Ui, approval: &ApprovalOwned) {
     let project = ui.muted_label(sw_panels::project_of(approval));
     Tip::new("Project").text("The project the call is for. It runs there, or not at all").show(project);
     if let Some(pc) = &approval.runs_on {
-        let about = "The program that asks, or that started the script, runs on this other PC. What it asks for happens here";
+        let about = "The program that asks, or that started or wrote the script, runs on this other PC. What it asks for happens here";
         ui.badge(format!("runs on {}", sw_panels::shown_name(pc)), Tone::Accent, about);
     }
 }

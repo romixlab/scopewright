@@ -297,7 +297,8 @@ pub struct Approval<'i> {
     /// A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again.
     pub once: bool,
     /// The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to
-    /// start it there; `None` for this PC.
+    /// start it there; where a script `reads` a file, that of the agent that wrote any of it. `None` for this PC, and for a
+    /// script that agents of several PCs wrote.
     pub runs_on: Option<MaxLen<&'i str, PC_MAX>>,
     /// Whether `Answer::Always` can be given to it.
     pub keeps: Keeps<'i>,

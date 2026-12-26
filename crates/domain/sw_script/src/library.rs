@@ -7,14 +7,17 @@
 //! | `known-scripts.txt` | the scripts this person, or an agent of theirs, wrote, and those the person ran |
 //! | `seen-scripts.txt` | the programs the person ran after they saw what they do |
 //! | `ran-scripts.txt` | what the scripts of each project did when the person ran them |
+//! | `far-scripts.txt` | the scripts that an agent on another PC wrote any of ([FarTexts]) |
 //!
 //! No project holds any of it and no agent writes the lists: `sw_commands` decides what is added.
 
-use crate::known::Known;
+use crate::far::FarTexts;
+use crate::known::{Known, TextHash};
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use sw_actors::FarText;
 use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX};
 
 /// The file extension of a script.
@@ -23,6 +26,10 @@ const EXTENSION: &str = "rhai";
 const LIBRARY_MAX: usize = 1024;
 /// Longest list of texts read: far more than [crate::known::KNOWN_MAX] lines.
 const LIST_BYTES_MAX: u64 = 1 << 20;
+/// The list of [FarTexts], and the file that is locked while it changes.
+const FAR: (&str, &str) = ("far-scripts.txt", "far-scripts.lock");
+/// Longest such list read: more than [crate::far::FAR_MAX] lines with the longest names.
+const FAR_BYTES_MAX: u64 = 4 << 20;
 
 /// Held while a list is read and written again, so two runs that end together both stay in it.
 // spirit-level: allow(static-interior-mutability) a lock of files of this PC that any [Library] may write; it holds no state
@@ -195,6 +202,40 @@ impl Library {
         write(&self.folder, &self.folder.join(list.file()), &known.to_text())
     }
 
+    /// The texts that agents on other PCs wrote any of; none before the first was added.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be read.
+    pub fn far(&self) -> io::Result<FarTexts> {
+        let file = match fs::File::open(self.folder.join(FAR.0)) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(FarTexts::default()),
+            Err(error) => return Err(error),
+        };
+        let mut text = String::new();
+        file.take(FAR_BYTES_MAX).read_to_string(&mut text)?;
+        Ok(FarTexts::parse(&text))
+    }
+
+    /// Adds `texts` to those of [Self::far]. What another process of the app added meanwhile stays.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be read whole or written; it is then as it was.
+    pub fn remember_far(&self, texts: &[(TextHash, FarText)]) -> io::Result<()> {
+        fs::create_dir_all(&self.folder)?;
+        let turn = fs::File::create(self.folder.join(FAR.1))?;
+        // held until the file closes
+        turn.lock()?;
+        let mut all = self.far()?;
+        if all.is_unread() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "the list of the scripts of other PCs is damaged"));
+        }
+        texts.iter().for_each(|(hash, far)| all.add(*hash, far.clone()));
+        write(&self.folder, &self.folder.join(FAR.0), &all.to_text())
+    }
+
     fn scripts(&self) -> PathBuf {
         self.folder.join("scripts")
     }
@@ -304,5 +345,19 @@ mod tests {
         assert!(["one", "two", "three"].iter().all(|text| known.holds(text)), "all stay");
         let seen = library.listed(List::Seen).expect("read");
         assert_eq!(seen, Known::default(), "the other list has neither");
+    }
+
+    #[test]
+    fn who_wrote_on_another_pc_stays_on_the_disk() {
+        let (_root, library) = library();
+        let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
+        let [one, two] = ["one", "two"].map(TextHash::of);
+        library.remember_far(&[(one, far.clone())]).expect("written");
+        library.remember_far(&[(two, FarText::Unknown)]).expect("written");
+        let read = library.far().expect("read");
+        assert_eq!([read.of(one), read.of(two)], [far, FarText::Unknown]);
+        fs::write(library.folder.join(FAR.0), "damaged").expect("written");
+        assert!(library.far().expect("read").is_unread());
+        library.remember_far(&[(two, FarText::Unknown)]).expect_err("a damaged list is not written over");
     }
 }

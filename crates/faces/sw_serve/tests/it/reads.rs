@@ -1,6 +1,6 @@
 //! The files of this PC that an agent of another PC reads: outside the app's folders the person is asked first (AI-32).
 
-use crate::reach::{ask, ended, far, named_script, on_files, saved};
+use crate::reach::{ask, ended, far, named_script, on_files, on_folder, saved};
 use crate::{Bench, Client, until};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -8,6 +8,7 @@ use sw_actors::Connection;
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalOwned, KeepsOwned};
+use sw_api::sw_script_api::{ScriptId, ScriptRunId, ScriptRunOn, ScriptRunSpec, Scripts as _};
 use sw_api::sw_session_api::{AlignmentOwned, Project as _, ProjectPathOwned, Session as _};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -179,6 +180,121 @@ async fn a_project_that_refers_to_one_elsewhere_opens_once_the_person_has_that_o
         served.session().open(&person, ProjectPathOwned(path)).await.expect("opened");
     }
     crate::asks::runs(&bench, &client, opens()).await;
+}
+
+/// The person looks at what the script `script` does and runs it, as from the window.
+async fn person_runs(bench: &Bench, script: ScriptId) -> ScriptRunId {
+    let person = CallContext::local();
+    let served = bench.commands.clone().served();
+    let report = served.scripts().check(&person, script).await.expect("checked");
+    assert!(
+        report
+            .calls
+            .iter()
+            .any(|call| call.path.as_ref().is_some_and(|path| path.as_str() == "session.tapes.file_time"))
+    );
+    let spec = ScriptRunSpec {
+        script,
+        revision: report.revision,
+        on: ScriptRunOn::Session,
+        seen: Some(report.list),
+    };
+    served.scripts().run(&person, spec).await.expect("it runs")
+}
+
+/// Waits for the end of the person's `run`; what it printed.
+async fn printed(bench: &Bench, run: ScriptRunId) -> String {
+    let person = CallContext::local();
+    let served = bench.commands.clone().served();
+    for _ in 0..500 {
+        if served.scripts().status(&person, run).await.expect("known").ended.is_some() {
+            break;
+        }
+        tokio::time::sleep(core::time::Duration::from_millis(10)).await;
+    }
+    format!("{:?}", served.scripts().output(&person, run, ww_si::Index::new(0), 100).await.expect("read"))
+}
+
+/// The scripts of the project in the person's window, by name.
+async fn scripts(bench: &Bench) -> Vec<(String, ScriptId)> {
+    let served = bench.commands.clone().served();
+    let all = served.scripts().list(&CallContext::local()).await.expect("listed").into_inner();
+    all.into_iter().map(|info| (info.name.to_string(), info.script)).collect()
+}
+
+/// A bench with a clip outside the app's folders, and a script that reads it.
+fn with_clip(bench: &Bench) -> (std::path::PathBuf, String) {
+    let clip = bench.folder.path().canonicalize().expect("exists").join("voice.wav");
+    sw_sound_testkit::Clip { rate: 48_000, bytes: 2 }.wav(&clip, &[1, 2, 3, 4]).expect("written");
+    let text = format!("session.tapes.file_time({:?}); print(\"past it\");", clip.to_str().expect("UTF-8"));
+    (clip, text)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_an_agent_of_another_pc_wrote_asks_also_when_the_person_runs_it() {
+    let bench = on_files();
+    let (clip, text) = with_clip(&bench);
+    let project = bench.folder.path().join("app").join("projects").join("mine.wwt");
+    std::fs::create_dir_all(project.parent().expect("a folder")).expect("made");
+    saved(&bench, &project).await;
+    let person = CallContext::local();
+    let served = bench.commands.clone().served();
+    {
+        let (client, _host, _shown, _door) = far(&bench).await;
+        let new = json!({ "script": { "name": "theirs", "used_as": "Program", "text": text } });
+        let (is_error, made) = ask(&client, "execute", "scripts.create", new).await;
+        assert!(!is_error, "{made}");
+    }
+    let theirs = scripts(&bench).await.remove(0).1;
+    let run = person_runs(&bench, theirs).await;
+    let question = answers(&bench, no()).await;
+    assert_eq!(question.reads.as_ref().map(|file| file.as_str()), clip.to_str());
+    assert!(question.runs_on.as_ref().is_some_and(|pc| pc.contains("build")), "{question:?}");
+    assert!(
+        matches!(&question.keeps, KeepsOwned::For { program } if program.as_str() == "Claude"),
+        "{question:?}"
+    );
+    assert!(!printed(&bench, run).await.contains("past it"));
+    resumed(&bench);
+
+    // the person's own script is asked nothing, whatever it reads
+    let own = sw_api::sw_script_api::NewScriptOwned {
+        name: MaxLen::new("mine".to_owned()).expect("short"),
+        used_as: sw_api::sw_script_api::ScriptUse::Program,
+        text: MaxLen::new(format!("// mine\n{text}")).expect("short"),
+    };
+    let own = served.scripts().create(&person, own).await.expect("made");
+    let run = person_runs(&bench, own).await;
+    assert!(printed(&bench, run).await.contains("past it"));
+    served.session().project().save(&person).await.expect("saved");
+    served.session().project().close(&person).await.expect("closed");
+    let folder = bench.folder;
+    drop((served, bench.commands));
+
+    // after a restart nobody of then is here, and the text is still theirs
+    let again = on_folder(folder);
+    again
+        .commands
+        .use_scripts(std::sync::Arc::new(sw_script_rhai::Rhai), sw_settings::ScriptsSettings::default());
+    let path = MaxLen::new(project.to_str().expect("UTF-8").to_owned()).expect("short");
+    again
+        .commands
+        .clone()
+        .served()
+        .session()
+        .open(&person, ProjectPathOwned(path))
+        .await
+        .expect("opened");
+    for (name, asks) in [("theirs", true), ("mine", false)] {
+        let script = scripts(&again).await.into_iter().find(|(called, _)| called == name).expect("kept").1;
+        let run = person_runs(&again, script).await;
+        if asks {
+            let asked = answers(&again, AnswerOwned::Once).await;
+            assert!(matches!(&asked.keeps, KeepsOwned::For { program } if program.as_str() == "Claude"), "{asked:?}");
+        }
+        assert!(printed(&again, run).await.contains("past it"), "{name}");
+        assert_eq!(again.waiting(), 0);
+    }
 }
 
 /// The description of a line through the points in the table `file`.

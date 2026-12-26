@@ -75,6 +75,10 @@ What bounds the agent there:
   are open. The question names the PC, the agent and the whole path, links resolved, and the command reads the file that was
   judged. A yes is for one call; "Always on this PC" keeps the reading of files for that program on that PC (AI-42).
 - A missing file asks as one that is there. A list of questions shows the path to a person alone.
+- A script holds text of an agent on another PC once one wrote any of it, until its text is empty. A run of it asks in the
+  same way for each file outside the folders, whoever starts it, and that agent's kept yes covers it. With text of several
+  such agents no yes is kept. Which texts these are is kept on this PC, in `library/far-scripts.txt`, also after a restart; a
+  list that does not read makes every script ask. A text changed outside the app is not known as theirs.
 - A chart by command that names files (AI-43) asks for one outside the folders; one call reads no second one.
 - A project that refers to one outside those folders opens for it only once a person has that one open, or keeps a yes to
   reading files. All of this has one place, `sw_commands/src/far_reads.rs`: a command it does not know reads nothing outside.

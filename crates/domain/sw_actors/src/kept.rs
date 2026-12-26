@@ -13,6 +13,7 @@ mod file;
 
 pub(crate) use file::Store;
 
+use crate::far::{self, FarText};
 use crate::policy::Device;
 use crate::registry::Connection;
 use crate::ruling::{Call, clipped};
@@ -186,20 +187,16 @@ pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, asks: (Effec
     })
 }
 
-/// The scope in which a yes to reading files of this PC can be kept for the actor `of`, an agent on another PC.
-pub(crate) fn files_scope(state: &State, of: ActorId) -> Result<Scope, NotKept> {
-    let tile = state.registry.tile_of(of).ok_or(NotKept::NoAgent)?;
-    let program = tile.program().ok_or(NotKept::NoAgent)?;
-    let pc = tile.pc().ok_or(NotKept::NoAgent)?;
+/// The scope in which a yes to reading files of this PC can be kept for `actor`: that of the agent on another PC it is, runs
+/// for, or holds the text of. None is kept for a script of several.
+pub(crate) fn files_scope(state: &State, actor: ActorId) -> Result<Scope, NotKept> {
+    let FarText::Of { program, pc } = far::text_by(state, actor) else {
+        return Err(NotKept::NoAgent);
+    };
     if state.kept.store.is_none() {
         return Err(NotKept::NoFiles);
     }
-    Ok(Scope {
-        program: program.to_owned(),
-        pc: Some(pc.to_owned()),
-        device: None,
-        files: true,
-    })
+    Ok(Scope { program, pc: Some(pc), device: None, files: true })
 }
 
 /// What an approval says of `scope`.
@@ -271,8 +268,8 @@ impl Actors {
         self.lock().kept.store = Some(store);
     }
 
-    /// Whether the caller on `connection` asks before it reads a file outside the app's folders: an agent on another PC or
-    /// its script, unless a person said always. It reads a file.
+    /// Whether the caller on `connection` asks before it reads a file outside the app's folders: an agent on another PC,
+    /// its script or one that holds its text, unless a person said always. It reads a file.
     pub fn asks_to_read(&self, connection: Connection) -> bool {
         let (scope, store) = {
             let state = self.lock();
@@ -280,8 +277,7 @@ impl Actors {
                 return false;
             }
             let Some(caller) = state.registry.on(connection) else { return true };
-            let of = state.scripts.starter_of(caller.id).unwrap_or(caller.id);
-            (files_scope(&state, of), state.kept.store())
+            (files_scope(&state, caller.id), state.kept.store())
         };
         let (Ok(scope), Some(store)) = (scope, store) else { return true };
         let list = store.read().unwrap_or_default();

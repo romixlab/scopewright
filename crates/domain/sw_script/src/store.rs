@@ -6,9 +6,11 @@
 //! the person saw, and the lines an agent changed since.
 
 use crate::edit;
+use crate::far::FarTexts;
 use crate::known::{Known, TextHash};
 use crate::since::Since;
 use std::collections::{BTreeMap, BTreeSet};
+use sw_actors::FarText;
 use sw_api_types::{ActorId, EntryRef, LimitError};
 use sw_items::project_script::{ProjectScriptOwned, ScriptPurpose};
 use sw_script_api::{
@@ -44,6 +46,8 @@ pub struct Stored {
     pub changed_by: Option<ActorId>,
     /// The same when it is no person: an agent, or a script.
     pub agent: Option<ActorId>,
+    /// The same where it is an agent on another PC, or a script with its text.
+    pub far: FarText,
 }
 
 /// What to put into the project.
@@ -67,6 +71,8 @@ struct Kept {
     revision: ScriptRevision,
     changed_by: Option<ActorId>,
     since: Since,
+    /// The agents on other PCs that wrote any of it since it was made, or was last empty.
+    far: FarText,
 }
 
 /// The scripts of one project.
@@ -77,8 +83,8 @@ pub struct Store {
     scripts: BTreeMap<ScriptId, Kept>,
     /// The greatest number given.
     last: u32,
-    /// The last revision of each script that is gone.
-    gone: BTreeMap<ScriptId, ScriptRevision>,
+    /// The last revision of each script that is gone, and who on another PC wrote any of it.
+    gone: BTreeMap<ScriptId, (ScriptRevision, FarText)>,
     /// The analyses and decoders whose text changed or went, until [Self::take_changed].
     changed: BTreeSet<ScriptId>,
     /// Whether a script came, went or changed, until [Self::take_is_changed].
@@ -122,7 +128,7 @@ impl Store {
             if kept.used_as != ScriptUse::Program {
                 self.changed.insert(script);
             }
-            self.gone.insert(script, kept.revision);
+            self.gone.insert(script, (kept.revision, kept.far));
         }
         while self.gone.len() > GONE_MAX {
             self.gone.pop_first();
@@ -141,19 +147,23 @@ impl Store {
         let text = stored.script.text;
         let same = was.as_ref().filter(|was| was.text == text).map(|was| was.hash);
         let hash = same.unwrap_or_else(|| TextHash::of(&text));
-        let (revision, since) = match was {
-            Some(was) if was.text == text => (read.max(was.revision), was.since),
+        let (revision, since, far) = match was {
+            Some(was) if was.text == text => (read.max(was.revision), was.since, was.far),
             // another project may have another script of this number
-            Some(was) if has_moved => (read.max(next(was.revision)), Since::new(&text, None)),
+            Some(was) if has_moved => (read.max(next(was.revision)), Since::new(&text, None), FarText::Absent),
             Some(was) => {
                 let since = was.since.changed((was.text.as_str(), text.as_str()), stored.agent);
-                (read.max(next(was.revision)), since)
+                (read.max(next(was.revision)), since, was.far.with(stored.far))
             }
             None => {
-                let revision = self.gone.remove(&script).map_or(read, |gone| read.max(next(gone)));
-                // who wrote a line before this session is not known
-                let agent = stored.agent.filter(|_| !has_moved);
-                (revision, Since::new(&text, agent))
+                let gone = self.gone.remove(&script);
+                let (revision, far) = gone.map_or((read, FarText::Absent), |(gone, far)| (read.max(next(gone)), far));
+                if has_moved {
+                    // who wrote a line before this session is not known, but for what [Self::note_far] finds
+                    (revision, Since::new(&text, None), FarText::Absent)
+                } else {
+                    (revision, Since::new(&text, stored.agent), far.with(stored.far))
+                }
             }
         };
         Kept {
@@ -165,7 +175,35 @@ impl Store {
             revision,
             changed_by: stored.changed_by,
             since,
+            far,
         }
+    }
+
+    /// Marks the scripts whose text `known` names, and those written from one, as of the agent on another PC that wrote it.
+    /// Returns the texts that are to be added to `known`. An empty text is nobody's.
+    pub fn note_far(&mut self, known: &FarTexts) -> Vec<(TextHash, FarText)> {
+        let mut new = Vec::new();
+        for kept in self.scripts.values_mut() {
+            if kept.text.trim().is_empty() {
+                kept.far = FarText::Absent;
+                continue;
+            }
+            let named = known.of(kept.hash);
+            kept.far = core::mem::take(&mut kept.far).with(named.clone());
+            if kept.far != named {
+                new.push((kept.hash, kept.far.clone()));
+            }
+        }
+        new
+    }
+
+    /// The agent on another PC that wrote any of `script`.
+    ///
+    /// # Errors
+    ///
+    /// [ScriptsError::UnknownScript].
+    pub fn far(&self, script: ScriptId) -> Result<FarText, ScriptsError> {
+        Ok(self.kept(script)?.far.clone())
     }
 
     /// The analyses and decoders whose text changed, came back or went since the last call.
@@ -398,6 +436,8 @@ mod tests {
         items: Vec<Stored>,
         version: u64,
         project: u64,
+        /// As whom on another PC the next write is made.
+        writes: FarText,
     }
 
     fn name(name: &str) -> MaxLen<String, SCRIPT_NAME_MAX> {
@@ -412,6 +452,39 @@ mod tests {
         TextChangeOwned::Whole(text(whole))
     }
 
+    #[test]
+    fn who_wrote_on_another_pc_stays_with_a_script() {
+        let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
+        let mut bench = Bench::default();
+        let mut known = FarTexts::default();
+        let script = bench.create("sweep", "one\n", ScriptPurpose::Program);
+        assert!(bench.store.note_far(&known).is_empty());
+        let edits = |bench: &mut Bench, to: &str, by: ActorId, far: FarText| {
+            let put = bench
+                .store
+                .edited(script, bench.store.kept(script).expect("there").revision, &whole(to))
+                .expect("edited");
+            bench.writes = far;
+            bench.write(put, by);
+            bench.writes = FarText::Absent;
+        };
+        edits(&mut bench, "one\ntwo\n", ActorId(2), far.clone());
+        let new = bench.store.note_far(&known);
+        assert_eq!(new, [(TextHash::of("one\ntwo\n"), far.clone())]);
+        new.into_iter().for_each(|(hash, far)| known.add(hash, far));
+        bench.store.runs(script);
+        edits(&mut bench, "three\n", ROMAN, FarText::Absent);
+        assert_eq!(bench.store.note_far(&known).len(), 1, "a text made from it is noted too");
+        assert_eq!(bench.store.far(script), Ok(far.clone()), "a run and an edit of the person take nothing off");
+        edits(&mut bench, "\n", ROMAN, FarText::Absent);
+        bench.store.note_far(&known);
+        assert_eq!(bench.store.far(script), Ok(FarText::Absent), "an empty text is nobody's");
+
+        let copy = bench.create("copy", "one\ntwo\n", ScriptPurpose::Program);
+        bench.store.note_far(&known);
+        assert_eq!(bench.store.far(copy), Ok(far), "the text is known wherever it is");
+    }
+
     fn paths(paths: &[&str]) -> BTreeSet<String> {
         paths.iter().map(|path| (*path).to_owned()).collect()
     }
@@ -424,7 +497,13 @@ mod tests {
             let item = put.item.unwrap_or(EntryRef::Project(ProjectRef { project, ordinal: u64::from(id.0) }));
             self.items.retain(|stored| stored.item != item);
             let agent = (by != ROMAN).then_some(by);
-            self.items.push(Stored { item, script: put.script, changed_by: Some(by), agent });
+            self.items.push(Stored {
+                item,
+                script: put.script,
+                changed_by: Some(by),
+                agent,
+                far: self.writes.clone(),
+            });
             self.follow();
             id
         }

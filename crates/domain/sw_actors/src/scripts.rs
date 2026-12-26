@@ -6,6 +6,7 @@
 //! person's script does what the person may do from a panel, without a question for the commands the person saw listed
 //! ([Trust]). No script ever makes a permanent change.
 
+use crate::far::{self, FarText};
 use crate::policy::{self, Decided, Device};
 use crate::registry::{Connection, JoinError, Joining, Registry};
 use crate::{Actors, State};
@@ -44,8 +45,8 @@ struct Behalf {
     moved: Vec<String>,
     /// The path of the call the app makes at the end of the run, while it makes it, and what the call does.
     cleans_up: Option<(String, AtEnd)>,
-    /// Whoever started it is an agent on another PC.
-    is_far: bool,
+    /// The agent on another PC that started it or wrote any of its text.
+    far: FarText,
     /// The agent or tool that started it left, for good: one that joins under its name later is another.
     is_left: bool,
 }
@@ -76,6 +77,7 @@ struct Ended {
     name: String,
     /// Whoever started it.
     of: ActorId,
+    far: FarText,
 }
 
 /// How the policy rules a script's call.
@@ -101,7 +103,7 @@ impl Scripts {
         while self.ended.len() >= ENDED_MAX {
             self.ended.pop_front();
         }
-        self.ended.push_back(Ended { script, name: ended.name, of: ended.of });
+        self.ended.push_back(Ended { script, name: ended.name, of: ended.of, far: ended.far });
     }
 
     /// Whether `actor` is a script whose run ended.
@@ -142,9 +144,22 @@ impl Scripts {
         self.running.iter().filter(is_over).map(|behalf| behalf.script).collect()
     }
 
-    /// Whether `script` runs for an agent on another PC.
+    /// Whether `script` runs for an agent on another PC, or a text that one wrote.
     pub(crate) fn is_far(&self, script: ActorId) -> bool {
-        self.of(script).is_some_and(|behalf| behalf.is_far)
+        self.of(script).is_some_and(|behalf| behalf.far.is_far())
+    }
+
+    /// Whose text `script` writes, also once its run ended; `None` for no script.
+    pub(crate) fn far_text_of(&self, script: ActorId) -> Option<&FarText> {
+        let ended = || self.ended.iter().find(|kept| kept.script == script).map(|kept| &kept.far);
+        self.of(script).map(|behalf| &behalf.far).or_else(ended)
+    }
+
+    /// Notes that `script` runs a text that holds `far`.
+    pub(crate) fn holds(&mut self, script: ActorId, far: FarText) {
+        if let Some(behalf) = self.running.iter_mut().find(|behalf| behalf.script == script) {
+            behalf.far = core::mem::take(&mut behalf.far).with(far);
+        }
     }
 
     /// Whose work `actor` does or did: that of whoever started it for a script, also once its run ended, else its own.
@@ -264,8 +279,8 @@ impl Actors {
         let joining = Joining { name, kind: ActorKind::Tool, face: Face::Script, client: None };
         let max = self.settings.connected_max.min(ACTORS_MAX);
         self.change(|state| {
-            let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
+            let far = far::text_by(state, of);
             let script = state.registry.join(connection, &joining, max, now)?;
             let name = state.registry.get(script).map(|info| info.name.as_str().to_owned()).unwrap_or_default();
             state.scripts.running.push(Behalf {
@@ -275,7 +290,7 @@ impl Actors {
                 trust: trust.bounded(),
                 moved: Vec::new(),
                 cleans_up: None,
-                is_far,
+                far,
                 is_left: false,
             });
             Ok(script)
@@ -387,7 +402,7 @@ fn starter(registry: &Registry, scripts: &Scripts, of: Connection) -> Result<Act
 
 #[cfg(test)]
 mod tests {
-    use super::{Behalf, ENDED_MAX, Scripts, Trust, same_path};
+    use super::{Behalf, ENDED_MAX, FarText, Scripts, Trust, same_path};
     use sw_api_types::ActorId;
 
     #[test]
@@ -403,7 +418,7 @@ mod tests {
                 trust: Trust::Asks,
                 moved: Vec::new(),
                 cleans_up: None,
-                is_far: false,
+                far: FarText::Absent,
                 is_left: false,
             });
             scripts.ended(id);

@@ -135,10 +135,14 @@ pub(crate) async fn says_yes(bench: &Bench) {
 
 /// A bench whose projects are files, as in the installed app.
 pub(crate) fn on_files() -> Bench {
+    on_folder(tempfile::tempdir().expect("a scratch folder"))
+}
+
+/// The same with the folders `folder` holds, as after a restart.
+pub(crate) fn on_folder(folder: tempfile::TempDir) -> Bench {
     let clock = Arc::new(sw_session_host::SystemClock::new());
     let now = sw_session_host::Clock::now(&*clock);
     let actors = sw_actors::Actors::new("person", sw_actors::Settings::default(), now).expect("the person joins");
-    let folder = tempfile::tempdir().expect("a scratch folder");
     let folders = sw_paths::Folders::under(folder.path().join("app"));
     let limits = sw_commands::Limits::default();
     let commands = sw_commands::Commands::on_files(Arc::new(actors), clock, Arc::new(sw_session_host::Threads), folders, [7; 16], limits);

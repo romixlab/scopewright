@@ -415,7 +415,7 @@
               "description": "At most 253 bytes of UTF-8."
             }
           ],
-          "description": "The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to start it there; `None` for this PC."
+          "description": "The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to start it there; where a script `reads` a file, that of the agent that wrote any of it. `None` for this PC, and for a script that agents of several PCs wrote."
         },
         "keeps": {
           "$ref": "#/$defs/Keeps",
