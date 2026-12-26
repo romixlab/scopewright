@@ -113,6 +113,8 @@ pub struct EntryPanel {
     held: Option<Held>,
     shown: Shown,
     failed: Option<String>,
+    /// The chart in the place of the plot of a table, as [TableTile::chart] has it.
+    chart: String,
 }
 
 impl EntryPanel {
@@ -127,7 +129,19 @@ impl EntryPanel {
             held: None,
             shown: Shown::Opening,
             failed: None,
+            chart: String::new(),
         }
+    }
+
+    /// The same entry with the chart `json` in the place of its plot ([TableTile::set_chart]).
+    #[must_use]
+    pub fn with_chart(self, json: String) -> Self {
+        Self { chart: json, ..self }
+    }
+
+    /// The chart in the place of the plot, to be saved; empty while the plot shows.
+    pub fn chart(&self) -> &str {
+        &self.chart
     }
 
     /// A frame of the entry in the room `ui` has; never waits.
@@ -147,7 +161,12 @@ impl EntryPanel {
                     format!("The project in front has nothing at {path}. The tile shows it as soon as something lies there."),
                 ));
             }
-            Shown::Table(table) => table.ui(ui),
+            Shown::Table(table) => {
+                table.ui(ui);
+                if table.chart() != self.chart {
+                    table.chart().clone_into(&mut self.chart);
+                }
+            }
             Shown::Grid(maps, at) => {
                 if maps.len() > 1 {
                     ui.horizontal_wrapped(|ui| {
@@ -210,7 +229,11 @@ impl EntryPanel {
                         tile.set_table(self.reader.clone(), table);
                         tile
                     }
-                    _ => Box::new(TableTile::new(self.reader.clone(), table)),
+                    _ => {
+                        let mut tile = Box::new(TableTile::new(self.reader.clone(), table));
+                        tile.set_chart(&self.chart);
+                        tile
+                    }
                 })
             }
             (Opened::Grid(quantities), _) => {
@@ -225,11 +248,13 @@ impl EntryPanel {
     }
 }
 
-/// An entry in a tile. The layout keeps its path, never what lies there.
+/// An entry in a tile. The layout keeps its path and how a table is charted, never what lies there.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntryWidget {
     path: Option<String>,
+    /// The chart in the place of the plot of a table: a document, empty for the plot (DATA-21).
+    chart: String,
     #[serde(skip)]
     panel: Option<EntryPanel>,
     #[serde(skip)]
@@ -260,7 +285,7 @@ impl Widget for EntryWidget {
                 store: Box::new(move || commands.captures().store().clone()),
                 moves: Box::new(move || counts.stores()),
             };
-            EntryPanel::new(api, reader, in_front, path)
+            EntryPanel::new(api, reader, in_front, path).with_chart(self.chart.clone())
         });
     }
 
@@ -283,6 +308,9 @@ impl Widget for EntryWidget {
             return;
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), EntryPanel::ui);
+        if let Some(panel) = self.panel.as_ref().filter(|panel| panel.chart() != self.chart) {
+            panel.chart().clone_into(&mut self.chart);
+        }
     }
 
     fn frame_spec(&self) -> FrameSpec {

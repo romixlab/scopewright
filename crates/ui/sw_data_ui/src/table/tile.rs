@@ -1,12 +1,14 @@
-//! A table as it opens: its plot above its rows.
+//! A table as it opens: its plot, or a chart of the sciences, above its rows.
 
 use super::RowsView;
+use crate::kind::{self, Chosen, KindView};
 use crate::open::OpenTable;
 use crate::plot::PlotView;
 use crate::reading::Reader;
 use egui::Ui;
+use sw_chart_tables::TableChart;
 use ve_theme::split::{Split, SplitState};
-use ve_theme::{ActionButton, Tokens};
+use ve_theme::{ActionButton, Tokens, Tone};
 
 /// The share of the plot before the person moves the split.
 const PLOT_SHARE: f32 = 0.55;
@@ -19,9 +21,23 @@ enum Folded {
     Rows,
 }
 
-/// A table as it opens: its plot above its rows. The line between them is dragged, and either can be folded away.
+/// A saved chart that this app does not read.
+struct Unread {
+    json: String,
+    why: String,
+}
+
+/// A table as it opens: its plot above its rows. The line between them is dragged, and either can be folded away. In the
+/// place of the plot a chart of the sciences can stand (DATA-21).
 pub struct TableTile {
+    reader: Reader,
+    table: OpenTable,
     plot: PlotView,
+    /// The chart in the place of the plot.
+    kind: Option<KindView>,
+    /// The charts that were shown before, each as it was left.
+    left: Vec<TableChart>,
+    unread: Option<Unread>,
     rows: RowsView,
     split: SplitState,
     folded: Folded,
@@ -32,7 +48,12 @@ impl TableTile {
     pub fn new(reader: Reader, table: OpenTable) -> Self {
         Self {
             plot: PlotView::new(reader.clone(), table.clone()),
-            rows: RowsView::new(reader, table),
+            rows: RowsView::new(reader.clone(), table.clone()),
+            reader,
+            table,
+            kind: None,
+            left: Vec::new(),
+            unread: None,
             split: SplitState::default(),
             folded: Folded::Nothing,
         }
@@ -42,7 +63,11 @@ impl TableTile {
     /// at the first.
     pub fn set_table(&mut self, reader: Reader, table: OpenTable) {
         self.plot.set_table(table.clone());
-        self.rows = RowsView::new(reader, table);
+        if let Some(kind) = &mut self.kind {
+            kind.set_table(table.clone());
+        }
+        self.rows = RowsView::new(reader.clone(), table.clone());
+        (self.reader, self.table) = (reader, table);
     }
 
     /// The plot.
@@ -50,34 +75,90 @@ impl TableTile {
         &mut self.plot
     }
 
+    /// Shows the chart of the document `json` in the place of the plot; the plot where it is empty. One that cannot be read
+    /// is kept as it is, and the tile says why it shows the plot.
+    pub fn set_chart(&mut self, json: &str) {
+        (self.kind, self.unread) = (None, None);
+        if json.is_empty() {
+            return;
+        }
+        match TableChart::read(json) {
+            Ok(chart) => self.kind = Some(KindView::new(self.reader.clone(), self.table.clone(), chart)),
+            Err(error) => self.unread = Some(Unread { json: json.to_owned(), why: error.to_string() }),
+        }
+    }
+
+    /// The document of the chart in the place of the plot, to be saved with the tile; empty while the plot shows.
+    pub fn chart(&self) -> &str {
+        let unread = self.unread.as_ref().map(|unread| unread.json.as_str());
+        self.kind.as_ref().map(KindView::json).or(unread).unwrap_or_default()
+    }
+
+    /// Shows what was chosen in the menu. A kind that was shown before comes back as it was left.
+    fn choose(&mut self, chosen: Chosen) {
+        self.unread = None;
+        if let Some(kind) = self.kind.take() {
+            self.left.retain(|left| left.kind().name != kind.chart().kind().name);
+            self.left.push(kind.chart().clone());
+        }
+        if let Chosen::Kind(kind) = chosen {
+            let left = self.left.iter().find(|left| left.kind().name == kind.name).cloned();
+            let chart = left.unwrap_or_else(|| TableChart::first(kind, &self.table.at.path.0, &*self.table.source));
+            self.kind = Some(KindView::new(self.reader.clone(), self.table.clone(), chart));
+        }
+        if self.folded == Folded::Plot {
+            self.folded = Folded::Nothing;
+        }
+    }
+
     /// A frame of the tile in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.folds(ui);
+        if let Some(unread) = &self.unread {
+            let why = sw_panels::shown(&unread.why);
+            let text = format!("The chart saved with this tile cannot be read: {why}. It is kept until another one is chosen.");
+            ve_theme::props::notice(ui, Tone::Warn, text);
+        }
         match self.folded {
             Folded::Plot => self.rows.ui(ui),
-            Folded::Rows => self.plot.ui(ui),
+            Folded::Rows => above(ui, self.kind.as_mut(), &mut self.plot),
             Folded::Nothing => {
                 let tokens = Tokens::of_ui(ui);
                 // Each keeps room for its heads and a few rows, or for its axes.
                 let least_points = tokens.chrome.panel_header * 3.0;
                 let id = ui.id().with("table split");
-                let (plot, rows) = (&mut self.plot, &mut self.rows);
+                let (kind, plot, rows) = (self.kind.as_mut(), &mut self.plot, &mut self.rows);
                 Split::vertical(id)
                     .names("the plot", "the rows")
                     .default_ratio(PLOT_SHARE)
                     .min_sizes(least_points, least_points)
-                    .show(ui, &mut self.split, |ui| plot.ui(ui), |ui| rows.ui(ui));
+                    .show(ui, &mut self.split, |ui| above(ui, kind, plot), |ui| rows.ui(ui));
             }
         }
     }
 
-    /// The two buttons that fold the plot and the rows. One of the two always shows.
+    /// The menu of the charts, and the buttons that fold the plot, the rows and the inputs of a chart. The plot or the rows
+    /// always show.
     fn folds(&mut self, ui: &mut Ui) {
         let sides = [
             (Folded::Plot, "the plot", "The rows are folded. Show them first: one of the two stays."),
             (Folded::Rows, "the rows", "The plot is folded. Show it first: one of the two stays."),
         ];
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            let now = self.kind.as_ref().map(|kind| kind.chart().kind());
+            if let Some(chosen) = kind::menu(ui, now, self.table.source.columns()) {
+                self.choose(chosen);
+            }
+            if let Some(kind) = &mut self.kind {
+                let button = if kind.is_folded() {
+                    ActionButton::new("Show the inputs", "Puts the columns, the settings and the values beside the chart again.")
+                } else {
+                    ActionButton::new("Fold the inputs", "Gives their room to the chart.")
+                };
+                if ui.add(button).clicked() {
+                    kind.fold();
+                }
+            }
             for (side, name, why_not) in sides {
                 let is_folded = self.folded == side;
                 let button = if is_folded {
@@ -91,5 +172,13 @@ impl TableTile {
                 }
             }
         });
+    }
+}
+
+/// What stands above the rows: `kind` where one is chosen, else the plot.
+fn above(ui: &mut Ui, kind: Option<&mut KindView>, plot: &mut PlotView) {
+    match kind {
+        Some(kind) => kind.ui(ui),
+        None => plot.ui(ui),
     }
 }

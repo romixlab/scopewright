@@ -132,6 +132,30 @@ fn a_table_is_shown_as_it_grows_is_replaced_and_goes() {
     assert!(counts(&h, "1 row"));
 }
 
+/// The chart that the layout keeps with the tile (DATA-21).
+#[test]
+fn the_chart_of_a_table_stays_as_its_table_is_replaced_and_goes() {
+    let project = Project::new();
+    project.begin("gain", 5).finish().expect("whole");
+    let mut h = project.tile(GAIN);
+    assert_eq!(h.state().chart(), "");
+    h.get_by_label("Chart").click();
+    h.run_steps(4);
+    h.get_by_label("Fit").click();
+    h.run_steps(8);
+    let saved = h.state().chart().to_owned();
+    assert!(saved.contains(r#""kind":"fit""#), "{saved}");
+    h.get_by_label("Fit of gain");
+
+    project.remove();
+    project.changed(&mut h);
+    assert_eq!(h.state().chart(), saved);
+    project.begin("gain", 7).finish().expect("whole");
+    project.changed(&mut h);
+    h.get_by_label("Fit of gain");
+    assert_eq!(h.state().chart(), saved);
+}
+
 #[test]
 fn a_grid_is_shown_as_the_map_of_one_quantity_at_a_time() {
     let project = Project::new();
