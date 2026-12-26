@@ -4,7 +4,8 @@
 //! disk.
 
 use crate::actors::caller;
-use crate::data_tables::{TABLE_TASK, changed, check_place, writes_as};
+use crate::data_places;
+use crate::data_tables::{TABLE_TASK, changed, writes_as};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -31,11 +32,8 @@ pub(crate) async fn list(
     if query.under.as_ref().is_some_and(|under| !sw_entries::is_folder(under)) {
         return Err(path_error(PathError::Malformed));
     }
-    match query.place {
-        DataPlaceOwned::Project => {}
-        // TODO(DATA-8): list what this PC and the projects attached keep.
-        DataPlaceOwned::Pc => return Ok(sw_entries::nothing()),
-        DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => return Err(path_error(PathError::NoPlace)),
+    if query.place != DataPlaceOwned::Project {
+        return data_places::list(process, cx, query, after).await;
     }
     let session = process.session(cx)?;
     let scripts = if query.kind.is_none_or(|kind| kind == KindFilter::Scripts) {
@@ -66,7 +64,9 @@ pub(crate) async fn describe(
     at: DataRefOwned,
     from_column: Option<Index<Item, u32>>,
 ) -> Reply<EntryDetailOwned> {
-    check_place(&at)?;
+    if at.place != DataPlaceOwned::Project {
+        return data_places::describe(process, cx, at, from_column).await;
+    }
     let session = process.session(cx)?;
     if at.path.0.starts_with(DataRoot::Scripts.prefix()) {
         let script = scripts(process, &session, cx).await?.into_iter().find(|script| script.path == at.path);

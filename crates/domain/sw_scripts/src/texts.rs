@@ -83,6 +83,9 @@ pub(super) enum Write {
     Text(Put),
     /// A new name of one.
     Name(Put),
+    /// A script from outside the project, as a new one or in the place of one: nobody here wrote its text, so it is not known
+    /// by that.
+    Taken(Put),
     /// A script removed.
     Remove(Name),
     /// Scripts of an older version brought in, and what is put beside them.
@@ -375,11 +378,13 @@ pub(super) fn change<H: ScriptHost>(
 /// the script.
 fn written(tapes: &mut Tapes, by: Editor<'_>, write: &Write) -> Result<EntryRef, ItemError> {
     match write {
-        Write::Text(Put { had: None, name, value }) => {
+        Write::Text(Put { had: None, name, value }) | Write::Taken(Put { had: None, name, value }) => {
             tapes.keep_script_number(value.id).map_err(ItemError::Tape)?;
             tapes.put_script(by, None, name, value)
         }
-        Write::Text(put) | Write::Name(put) => tapes.put_script(by, put.had.as_ref().map(|had| had.as_str()), &put.name, &put.value),
+        Write::Text(put) | Write::Name(put) | Write::Taken(put) => {
+            tapes.put_script(by, put.had.as_ref().map(|had| had.as_str()), &put.name, &put.value)
+        }
         Write::Remove(name) => tapes.delete_script(by, name),
         Write::BringIn(scripts, beside) => tapes.bring_in(by, scripts, beside.clone()),
     }

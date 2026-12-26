@@ -53,13 +53,18 @@ pub(crate) fn list(library: &Path) -> Result<Vec<Attached>, DataError> {
 /// # Errors
 ///
 /// Nothing is added then: [PathError::Malformed] for a name no place may have, [PathError::Taken] for one in use,
-/// [PathError::TooMany], and [DiskError::NotFound] where `at` is no folder and no project file.
+/// [PathError::TooMany], [DiskError::NotFound] where `at` is no folder and no project file, and [DiskError::Refused] for a
+/// folder with the library in it: what the app keeps for itself is no data.
 pub(crate) fn add(library: &Path, name: &str, at: &Path) -> Result<(), DataError> {
     check_name(name)?;
+    std::fs::create_dir_all(library).map_err(|error| io(&error))?;
     let at = at.canonicalize().map_err(|_error| disk(DiskError::NotFound))?;
     let is_project = at.is_file() && at.extension().is_some_and(|ending| ending.eq_ignore_ascii_case(PROJECT));
     if !at.is_dir() && !is_project {
         return Err(disk(DiskError::NotFound));
+    }
+    if library.canonicalize().is_ok_and(|library| library.starts_with(&at)) {
+        return Err(disk(DiskError::Refused));
     }
     if at.to_str().is_none_or(|at| at.len() > PROJECT_PATH_MAX) {
         return Err(path(PathError::Malformed));

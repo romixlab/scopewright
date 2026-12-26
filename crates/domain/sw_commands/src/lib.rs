@@ -27,6 +27,7 @@ mod data_asks;
 mod data_entries;
 mod data_files;
 mod data_import;
+mod data_places;
 mod data_settings;
 mod data_shown;
 mod data_steps;

@@ -1,0 +1,203 @@
+//! What this PC keeps for every project, and what is attached (DATA-8).
+
+use crate::Bench;
+use crate::data::{answer_next, in_project, path, use_asks};
+use crate::data_files::{NOTES, api_error, part, put, read};
+use std::path::PathBuf;
+use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_api::sw_api_types::{AnswerOwned, DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_api::sw_data_api::{
+    Data as _, DataCellOwned, DataError, DiskError, EntryQueryOwned, EntrySort, NewPlaceOwned, PATHS_MAX, PartWanted, PathError, RowPick,
+    RowQueryOwned,
+};
+use sw_script_api::{NewScriptOwned, ScriptInfoOwned, ScriptUse, Scripts as _};
+use sw_session_api::{FilePathOwned, History as _, JobId, JobStateOwned, Session as _};
+use sw_settings::DataAsk;
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+use ww_si::{Count, Index};
+
+fn paths(all: &[&str]) -> MaxLen<Vec<DataPathOwned>, PATHS_MAX> {
+    MaxLen::new(all.iter().map(|at| path(at)).collect()).expect("few")
+}
+
+fn on_pc(at: &str) -> DataRefOwned {
+    DataRefOwned { place: DataPlaceOwned::Pc, path: path(at) }
+}
+
+fn library(bench: &Bench, at: &str) -> PathBuf {
+    bench.root.path().join("library").join(at)
+}
+
+async fn done(bench: &Bench, job: Result<JobId, CallError<DataError>>) {
+    assert_eq!(bench.ended(job.expect("a job")).await, JobStateOwned::Done);
+}
+
+async fn keep(bench: &Bench, cx: &CallContext, at: &str, replace: bool) -> Result<JobId, CallError<DataError>> {
+    bench.served.data().keep_on_pc(cx, paths(&[at]), replace).await
+}
+
+async fn take(bench: &Bench, cx: &CallContext, at: DataRefOwned, replace: bool) -> Result<JobId, CallError<DataError>> {
+    bench.served.data().take_from_pc(cx, MaxLen::new(vec![at]).expect("one"), replace).await
+}
+
+async fn listed(bench: &Bench, place: DataPlaceOwned) -> Vec<String> {
+    let all = EntryQueryOwned {
+        place,
+        under: None,
+        kind: None,
+        text: None,
+        sort: EntrySort::Path,
+    };
+    let page = bench.served.data().list(&Bench::agent(), all, None).await.expect("readable");
+    page.entries.iter().map(|entry| entry.path.0.to_string()).collect()
+}
+
+async fn text_at(bench: &Bench, at: DataRefOwned) -> String {
+    let lines = PartWanted::LinesFrom { line: Index::new(0), lines: Count::new(9) };
+    let part = bench.served.data().read_file(&Bench::agent(), at, lines).await.expect("readable");
+    match part.content {
+        sw_api::sw_data_api::PartContentOwned::Text(text) => text.into_inner(),
+        other => panic!("a text: {other:?}"),
+    }
+}
+
+async fn attach(bench: &Bench, cx: &CallContext, name: &str, at: &str) -> Result<(), CallError<DataError>> {
+    let place = NewPlaceOwned {
+        name: MaxLen::new(name.to_owned()).expect("short"),
+        path: FilePathOwned(MaxLen::new(at.to_owned()).expect("short")),
+    };
+    bench.served.data().attach(cx, place).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_kept_on_this_pc_is_read_there_and_taken_back() {
+    let bench = Bench::on_files();
+    let (agent, person) = (Bench::agent(), Bench::person());
+    put(&bench, &person, NOTES, "# Notes").await;
+    crate::data_tables::fill(&bench, &person, false, &[1.0, 2.0]).await.expect("a table");
+    let table = listed(&bench, DataPlaceOwned::Project)
+        .await
+        .into_iter()
+        .find(|at| at.starts_with("data/"))
+        .expect("a table");
+    done(&bench, keep(&bench, &agent, NOTES, false).await).await;
+    done(&bench, keep(&bench, &person, &table, false).await).await;
+    assert_eq!(listed(&bench, DataPlaceOwned::Pc).await, [table.as_str(), NOTES]);
+    assert_eq!(text_at(&bench, on_pc(NOTES)).await, "# Notes");
+    let query = RowQueryOwned {
+        at: on_pc(&table),
+        columns: MaxLen::default(),
+        from: Index::new(0),
+        to: None,
+        pick: RowPick::Every,
+    };
+    let rows = bench.served.data().rows(&agent, query).await.expect("readable");
+    let cells: Vec<_> = rows.rows.iter().map(|row| row.cells[0].clone()).collect();
+    assert_eq!(cells, [DataCellOwned::Number(1.0), DataCellOwned::Number(2.0)]);
+    let detail = bench.served.data().describe(&agent, on_pc(&table), None).await.expect("described");
+    assert_eq!(detail.info.path.0.as_str(), table);
+
+    let again = keep(&bench, &agent, NOTES, false).await;
+    assert_eq!(api_error(again), DataError::Disk { why: DiskError::Exists });
+    let there = take(&bench, &agent, on_pc(NOTES), false).await;
+    assert_eq!(api_error(there), DataError::Path { why: PathError::Taken });
+    bench.served.data().remove(&person, paths(&[NOTES])).await.expect("removed");
+    done(&bench, take(&bench, &person, on_pc(NOTES), false).await).await;
+    assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "# Notes");
+    bench.served.session().history().undo(&person).await.expect("one step");
+    assert_eq!(api_error(read(&bench, &person, NOTES).await), DataError::Path { why: PathError::NothingThere });
+}
+
+/// The scripts of the project, as the person sees them.
+async fn scripts(bench: &Bench) -> Vec<ScriptInfoOwned> {
+    bench.served.scripts().list(&Bench::person()).await.expect("readable").into_inner()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_from_this_pc_gets_no_rights() {
+    let bench = crate::scripts::with_scripts(Bench::on_files());
+    let person = Bench::person();
+    let text = |text: &str| MaxLen::new(text.to_owned()).expect("short");
+    let own = NewScriptOwned {
+        name: MaxLen::new("mean".to_owned()).expect("short"),
+        used_as: ScriptUse::Analysis,
+        text: text("// the person's"),
+    };
+    bench.served.scripts().create(&person, own).await.expect("made");
+    assert!(!scripts(&bench).await[0].waits, "the person wrote it here");
+
+    std::fs::create_dir_all(library(&bench, "scripts")).expect("a folder");
+    std::fs::write(library(&bench, "scripts/mean.rhai"), "// from elsewhere").expect("written");
+    let there = take(&bench, &person, on_pc("scripts/mean"), false).await;
+    assert_eq!(api_error(there), DataError::Path { why: PathError::Taken });
+    done(&bench, take(&bench, &person, on_pc("scripts/mean"), true).await).await;
+    let all = scripts(&bench).await;
+    assert_eq!((all.len(), all[0].used_as), (1, ScriptUse::Analysis), "it is the same script");
+    assert!(all[0].waits, "nobody here wrote this text");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_folder_is_attached_by_the_person_and_an_agent_sees_no_path() {
+    let bench = Bench::on_files();
+    let (data, agent, person) = (bench.served.data(), Bench::agent(), Bench::person());
+    let folder = bench.root.path().join("measured");
+    std::fs::create_dir(&folder).expect("made");
+    std::fs::write(folder.join("run.txt"), "one").expect("written");
+    let at = folder.to_str().expect("a plain path").to_owned();
+    attach(&bench, &person, "lab", &at).await.expect("attached");
+    let of = |place: DataPlaceOwned, places: &[sw_api::sw_data_api::PlaceInfoOwned]| places.iter().find(|one| one.place == place).cloned();
+    let lab = DataPlaceOwned::Attached(MaxLen::new("lab".to_owned()).expect("short"));
+    let seen = of(lab.clone(), &data.places(&person).await.expect("listed")).expect("it is attached");
+    assert!(seen.path.is_some() && seen.is_here);
+    assert!(data.places(&agent).await.expect("listed").iter().all(|place| place.path.is_none()));
+    assert_eq!(listed(&bench, lab.clone()).await, ["files/run.txt"]);
+    let run = DataRefOwned { place: lab.clone(), path: path("files/run.txt") };
+    assert_eq!(text_at(&bench, run.clone()).await, "one");
+    done(&bench, take(&bench, &agent, run, false).await).await;
+    assert_eq!(text_at(&bench, in_project("files/run.txt")).await, "one");
+    data.detach(&person, MaxLen::new("lab".to_owned()).expect("short")).await.expect("let go");
+    assert!(folder.join("run.txt").exists());
+
+    // what the app keeps for itself holds rights and logins
+    let own = bench.root.path().join("allowed_agents");
+    std::fs::create_dir_all(&own).expect("made");
+    for closed in [own.as_path(), bench.root.path()] {
+        let refused = attach(&bench, &person, "own", closed.to_str().expect("a plain path")).await;
+        assert_eq!(api_error(refused), DataError::Disk { why: DiskError::Refused }, "{closed:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_attaches_only_after_a_yes_and_within_its_reach() {
+    let bench = Bench::on_files();
+    let served = Arc::clone(&bench.served);
+    let call = tokio::spawn(async move {
+        let place = NewPlaceOwned {
+            name: MaxLen::new("etc".to_owned()).expect("short"),
+            path: FilePathOwned(MaxLen::new("/etc".to_owned()).expect("short")),
+        };
+        served.data().attach(&Bench::agent(), place).await
+    });
+    assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.attach");
+    let refused = call.await.expect("the task ends");
+    assert_eq!(api_error(refused), DataError::Disk { why: DiskError::Refused });
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_asks_before_it_replaces_what_this_pc_keeps() {
+    let bench = Bench::on_files();
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let agent = Bench::agent();
+    put(&bench, &agent, NOTES, "one").await;
+    done(&bench, keep(&bench, &agent, NOTES, false).await).await;
+    let next = sw_api::sw_data_api::NewPartOwned { replace: true, ..part(NOTES, 0, "two", true) };
+    bench.served.data().put_file(&agent, next).await.expect("its own file");
+    let served = Arc::clone(&bench.served);
+    let call = tokio::spawn(async move { served.data().keep_on_pc(&Bench::agent(), paths(&[NOTES]), true).await });
+    assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.keep_on_pc");
+    done(&bench, call.await.expect("the task ends")).await;
+    assert_eq!(std::fs::read_to_string(library(&bench, NOTES)).expect("kept"), "two");
+}

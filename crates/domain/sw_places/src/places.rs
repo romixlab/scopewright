@@ -66,7 +66,9 @@ impl Places {
         Self { library, held: Held::default() }
     }
 
-    pub(crate) fn library(&self) -> &Path {
+    /// The folder with what this PC keeps, whose drive takes what is copied.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
         &self.library
     }
 
@@ -107,7 +109,8 @@ impl Places {
     ///
     /// Nothing is attached then: [PathError::Malformed] for a name no place may have, [PathError::Taken] for one in use,
     /// [PathError::TooMany] past [ATTACHED_MAX](crate::ATTACHED_MAX), and
-    /// [DiskError::NotFound](sw_data_api::DiskError::NotFound) where `at` is no folder and no project file.
+    /// [DiskError::NotFound](sw_data_api::DiskError::NotFound) where `at` is no folder and no project file, and
+    /// [DiskError::Refused](sw_data_api::DiskError::Refused) for a folder with what the app keeps for itself.
     pub fn attach(&self, name: &str, at: &Path) -> Result<(), DataError> {
         attached::add(&self.library, name, at)
     }

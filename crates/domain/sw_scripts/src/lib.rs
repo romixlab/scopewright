@@ -20,6 +20,7 @@ mod marks;
 mod names;
 mod running;
 mod safe;
+mod taken;
 mod texts;
 
 pub use drafts::keep_draft;
@@ -29,6 +30,7 @@ pub use ending::{ScriptsEnd, StaysOn, acted, closed, end_all, end_of, left_by, l
 pub use host::{ScriptHost, ScriptedSession};
 pub use running::Told;
 pub use sw_script::ScriptDraft;
+pub use taken::Taken;
 #[cfg(not(target_arch = "wasm32"))]
 pub use texts::opened;
 pub use texts::project_changed;

@@ -68,7 +68,8 @@ fn a_place_that_is_not_here_stays_listed() {
 #[test]
 fn a_name_is_given_once_and_names_a_folder_or_a_project() {
     let bench = Bench::new();
-    let (root, places) = (bench.root.path(), &bench.places);
+    let (root, places) = (&bench.root.path().join("data"), &bench.places);
+    std::fs::create_dir(root).expect("made");
     places.attach("a", root).expect("attached");
     assert_eq!(places.attach("a", root), Err(refused(PathError::Taken)));
     for name in ["", "..", "a/b", "two\nlines", &"n".repeat(65)] {
@@ -90,6 +91,17 @@ fn a_damaged_list_is_told_and_not_written_over() {
     let bench = Bench::new();
     std::fs::create_dir_all(bench.library("")).expect("made");
     std::fs::write(bench.library("attached.json"), "no list").expect("written");
-    assert_eq!(bench.places.attach("a", bench.root.path()), Err(DataError::Damaged));
+    let folder = bench.root.path().join("data");
+    std::fs::create_dir(&folder).expect("made");
+    assert_eq!(bench.places.attach("a", &folder), Err(DataError::Damaged));
     assert_eq!(std::fs::read_to_string(bench.library("attached.json")).expect("read"), "no list");
+}
+
+#[test]
+fn a_folder_with_what_the_app_keeps_is_not_attached() {
+    let bench = Bench::new();
+    for folder in [bench.root.path().to_owned(), bench.library("")] {
+        assert_eq!(bench.places.attach("all", &folder), Err(DataError::Disk { why: DiskError::Refused }));
+    }
+    assert_eq!(bench.places.list().expect("listed").len(), 2);
 }

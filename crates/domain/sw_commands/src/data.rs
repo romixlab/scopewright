@@ -5,7 +5,7 @@
 
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
-use crate::{data_entries, data_files, data_import, data_settings, data_tables};
+use crate::{data_entries, data_files, data_import, data_places, data_settings, data_tables};
 use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
@@ -151,28 +151,28 @@ impl sw_data_api::Data for DataArea<'_> {
         data_files::take_out(self.process, cx, what).await
     }
 
-    async fn keep_on_pc(&self, _cx: &CallContext, _paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>, _replace: bool) -> Reply<JobId> {
-        refused_unbuilt!("data.keep_on_pc", None)
+    async fn keep_on_pc(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>, replace: bool) -> Reply<JobId> {
+        data_places::keep_on_pc(self.process, cx, paths.into_inner(), replace).await
     }
 
-    async fn take_from_pc(&self, _cx: &CallContext, _entries: MaxLen<Vec<DataRefOwned>, PATHS_MAX>, _replace: bool) -> Reply<JobId> {
-        refused_unbuilt!("data.take_from_pc", None)
+    async fn take_from_pc(&self, cx: &CallContext, entries: MaxLen<Vec<DataRefOwned>, PATHS_MAX>, replace: bool) -> Reply<JobId> {
+        data_places::take_from_pc(self.process, cx, entries.into_inner(), replace).await
     }
 
     async fn bring_in_old(&self, cx: &CallContext) -> Reply<OldItems> {
         data_settings::bring_in_old(self.process, cx).await
     }
 
-    async fn places(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<PlaceInfoOwned>, PLACES_MAX>> {
-        refused_unbuilt!("data.places", None)
+    async fn places(&self, cx: &CallContext) -> Reply<MaxLen<Vec<PlaceInfoOwned>, PLACES_MAX>> {
+        data_places::places(self.process, cx).await
     }
 
-    async fn attach(&self, _cx: &CallContext, _place: NewPlaceOwned) -> Reply<()> {
-        refused_unbuilt!("data.attach", None)
+    async fn attach(&self, cx: &CallContext, place: NewPlaceOwned) -> Reply<()> {
+        data_places::attach(self.process, cx, place).await
     }
 
-    async fn detach(&self, _cx: &CallContext, _name: MaxLen<String, DATA_PLACE_NAME_MAX>) -> Reply<()> {
-        refused_unbuilt!("data.detach", None)
+    async fn detach(&self, cx: &CallContext, name: MaxLen<String, DATA_PLACE_NAME_MAX>) -> Reply<()> {
+        data_places::detach(self.process, cx, name.into_inner()).await
     }
 
     async fn settings(&self, cx: &CallContext, after: Option<MaxLen<String, SETTING_KEY_MAX>>) -> Reply<SettingPageOwned> {

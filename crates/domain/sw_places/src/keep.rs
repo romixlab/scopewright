@@ -49,7 +49,7 @@ impl Keeping {
     /// [PathError::WrongRoot] for a setting, [PathError::ReadOnly] for a list of I2C transactions, [DiskError::Exists] for one
     /// this PC has, without `replace`, and for two that would lie in one file.
     pub fn new(places: &Arc<Places>, store: &Arc<Store>, paths: &[&str], replace: bool) -> Result<Self, DataError> {
-        let library = made(places.library())?;
+        let library = made(places.folder())?;
         let mut taken = BTreeSet::new();
         let (mut scripts, mut files, mut sets) = (Vec::new(), (Vec::new(), Vec::new()), Vec::new());
         for at in paths {
@@ -125,7 +125,7 @@ impl Keeping {
                 not => refused("files", not.data_error(), 0),
             })?;
         }
-        let shelf = pc::scripts(self.places.library());
+        let shelf = pc::scripts(self.places.folder());
         for (at, (name, text)) in self.scripts.iter().enumerate() {
             let kept = if self.replace {
                 shelf.replace(name, text)

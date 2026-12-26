@@ -6,12 +6,15 @@
 
 use crate::actors::caller;
 use crate::data_asks::REMOVING;
+use crate::data_places;
 use crate::data_shown::{self, PUTTING};
-use crate::data_tables::{Reply, TABLE_TASK, changed, check_place, connected, free, writes_as};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::data_tables::check_place;
+use crate::data_tables::{Reply, TABLE_TASK, changed, connected, free, writes_as};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataRefOwned, EntryRef};
+use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_capture::eventfull_store::Store;
 use sw_data::files::{Giver, Room};
 use sw_data::seen::Removing;
@@ -34,7 +37,9 @@ fn store(session: &Session) -> Arc<Store> {
 }
 
 pub(crate) async fn read(process: &Process, cx: &CallContext, at: DataRefOwned, wanted: PartWanted) -> Reply<FilePartOwned> {
-    check_place(&at)?;
+    if at.place != DataPlaceOwned::Project {
+        return data_places::read(process, cx, at, wanted).await;
+    }
     let session = process.session(cx)?;
     let (store, reads) = (store(&session), session.moving.reads());
     let part = move || reads.part(&store, &at, wanted);
@@ -142,7 +147,7 @@ pub(crate) async fn open_outside(_process: &Process, _cx: &CallContext, _at: Dat
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::{Drives, Opener, open_outside, take_out};
+pub(crate) use out::{Drives, Opener, Unfinished, open_outside, start, take_out};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod out {
@@ -190,16 +195,21 @@ mod out {
         let (taking, mark) = checked(process, &session, me.kind, (out, &what)).await?;
         let left = let_run(process, cx, (mark.as_ref(), &instructions), &what)?;
         let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
-            taking.write(&mut |done| {
-                tell(done);
-                if stop.asked() {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            })
+            taking
+                .write(&mut |done| {
+                    tell(done);
+                    if stop.asked() {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                })
+                .map_err(|not| match not {
+                    NotOut::Stopped => Unfinished::Stopped,
+                    not => Unfinished::Failed(not.to_string()),
+                })
         };
-        start(&session, (me.id, left), work)
+        start(&session, (TAKING_OUT, WRITING), (me.id, left), work)
     }
 
     /// The files of `what` with the places `out` gives them, on a drive with room; for a caller who is no person with the mark of
@@ -274,14 +284,24 @@ mod out {
         blocking(&*session.tasks, super::TABLE_TASK, open).await?.map_err(CallError::Api)
     }
 
-    /// Runs `work` as a job of `actor`; it hears whether to stop, and tells how far it is. As it ends, an act says so: no undo
-    /// takes back what was written.
-    fn start(
+    /// Why a job did not do all it was to do.
+    #[derive(Debug)]
+    pub(crate) enum Unfinished {
+        /// It was stopped.
+        Stopped,
+        /// It failed, for this reason.
+        Failed(String),
+    }
+
+    /// Runs `work` as a job of `actor` for the call of `command`, which says it does `phase`; it hears whether to stop, and tells
+    /// how far it is. As it ends, an act says so where it was `left` to run: no undo takes back what was written.
+    pub(crate) fn start(
         session: &Arc<Session>,
+        (command, phase): (&'static str, &'static str),
         (actor, left): (sw_api_types::ActorId, Option<Binding>),
-        work: impl FnOnce(&Stop, &dyn Fn(Permille<u16>)) -> Result<(), NotOut> + Send + 'static,
+        work: impl FnOnce(&Stop, &dyn Fn(Permille<u16>)) -> Result<(), Unfinished> + Send + 'static,
     ) -> Reply<JobId> {
-        let Ok((job, stop)) = session.work.jobs().start(TAKING_OUT, actor, WRITING) else {
+        let Ok((job, stop)) = session.work.jobs().start(command, actor, phase) else {
             let max = u32::try_from(JOBS_MAX).expect("JOBS_MAX fits a u32");
             return Err(CallError::Api(DataError::Limit { limit: LimitError::TooMany { max } }));
         };
@@ -290,28 +310,27 @@ mod out {
             let told = core::cell::Cell::new(Permille::new(0));
             let tell = |done: Permille<u16>| {
                 if told.replace(done) != done {
-                    task.work.jobs().progress(job, done, WRITING);
+                    task.work.jobs().progress(job, done, phase);
                     task.note(ChangeKind::Jobs);
                 }
             };
             let written = work(&stop, &tell);
-            let why = written.as_ref().err().map(ToString::to_string);
             if let Some(left) = left {
-                let outcome = match (&written, &why) {
-                    (Err(NotOut::Stopped), _) => OutcomeOwned::Cancelled,
-                    (_, Some(why)) => OutcomeOwned::Failed {
+                let outcome = match &written {
+                    Err(Unfinished::Stopped) => OutcomeOwned::Cancelled,
+                    Err(Unfinished::Failed(why)) => OutcomeOwned::Failed {
                         error: MaxLen::new(sw_actors::clipped(why, REASON_MAX)).expect("clipped to REASON_MAX"),
                     },
-                    _ => OutcomeOwned::Ok,
+                    Ok(()) => OutcomeOwned::Ok,
                 };
-                task.record(left.act(None, TAKING_OUT, task.clock.now(), outcome));
+                task.record(left.act(None, command, task.clock.now(), outcome));
             }
             task.work.jobs().end(
                 job,
-                match (&written, &why) {
-                    (Err(NotOut::Stopped), _) => Ended::Cancelled,
-                    (_, Some(why)) => Ended::Failed(why),
-                    _ => Ended::Done,
+                match &written {
+                    Err(Unfinished::Stopped) => Ended::Cancelled,
+                    Err(Unfinished::Failed(why)) => Ended::Failed(why),
+                    Ok(()) => Ended::Done,
                 },
             );
             task.note(ChangeKind::Jobs);

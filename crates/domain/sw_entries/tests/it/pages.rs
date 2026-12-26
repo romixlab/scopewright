@@ -6,8 +6,8 @@ use sw_data_api::{
     DataError, ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, EntryQueryOwned, EntrySort, EntryStateOwned, KindFilter, PathError,
     WallTime,
 };
-use sw_script_api::{ScriptId, ScriptRevision, ScriptUse};
 use sw_entries::page_of;
+use sw_script_api::{ScriptId, ScriptRevision, ScriptUse};
 use ww_si::{Bytes, Nanos};
 
 fn with_text(text: &str) -> EntryQueryOwned {

@@ -225,6 +225,12 @@ impl Store {
         at_paths.find(|(_, kept)| kept.name.as_str() == name).map(|(script, _)| *script)
     }
 
+    /// The revision of `script`; `None` when there is none.
+    #[must_use]
+    pub fn revision_of(&self, script: ScriptId) -> Option<ScriptRevision> {
+        self.scripts.get(&script).map(|kept| kept.revision)
+    }
+
     /// `script` with its text.
     ///
     /// # Errors
