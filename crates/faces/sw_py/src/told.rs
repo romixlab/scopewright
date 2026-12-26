@@ -132,27 +132,37 @@ pub(crate) fn span(start: Option<&Bound<'_, PyAny>>, stop: Option<&Bound<'_, PyA
 /// `TypeError` for anything else, `RefusedError` for what is no time.
 fn time(value: &Bound<'_, PyAny>) -> PyResult<Nanos<i64>> {
     let py = value.py();
-    let told = |time: Result<Nanos<i64>, ProjectError>| time.map_err(|error| to_py(py, &error));
-    if let Ok(text) = value.extract::<String>() {
-        return told(nanos_of_text(&text));
+    let nanos = if let Ok(text) = value.extract::<String>() {
+        nanos_of_text(&text)
+    } else if let Ok(delta) = value.cast::<PyDelta>() {
+        of_delta(delta)?
+    } else if value.hasattr("to_si")? {
+        of_quantity(value)?
+    } else {
+        let wrong = |_not_a_number| PyTypeError::new_err("a time is seconds, a text such as '2.5 ms', a timedelta or a quantity");
+        nanos_of_seconds(value.extract::<f64>().map_err(wrong)?)
+    };
+    nanos.map_err(|error| to_py(py, &error))
+}
+
+/// The time `delta` lasts: Python's error where it has no such fields, the project's where no run is that long.
+fn of_delta(delta: &Bound<'_, PyDelta>) -> PyResult<Result<Nanos<i64>, ProjectError>> {
+    // read by name: the stable ABI has no fields of a timedelta
+    let part = |name: &str| delta.getattr(name)?.extract::<i32>().map(i128::from);
+    let seconds = part("days")? * SECONDS_A_DAY + part("seconds")?;
+    let micros = seconds * MICROS_A_SECOND + part("microseconds")?;
+    let nanos = i64::try_from(micros * NANOS_A_MICRO).map(Nanos::new);
+    Ok(nanos.map_err(|error| ProjectError::Refused(format!("{delta} is no time a run has: {error}"))))
+}
+
+/// The time the quantity `value` of `wire_weaver` is: Python's error where it is no quantity, the project's where it is
+/// one of something else.
+fn of_quantity(value: &Bound<'_, PyAny>) -> PyResult<Result<Nanos<i64>, ProjectError>> {
+    let second = PyDict::new(value.py());
+    second.set_item("s", 1)?;
+    let is_time = value.getattr("dim")?.eq(second)? && value.getattr("origin")?.is_none();
+    if !is_time {
+        return Ok(Err(ProjectError::Refused(format!("{value} is no time"))));
     }
-    if let Ok(delta) = value.cast::<PyDelta>() {
-        // read by name: the stable ABI has no fields of a timedelta
-        let part = |name: &str| delta.getattr(name)?.extract::<i32>().map(i128::from);
-        let seconds = part("days")? * SECONDS_A_DAY + part("seconds")?;
-        let micros = seconds * MICROS_A_SECOND + part("microseconds")?;
-        let nanos = i64::try_from(micros * NANOS_A_MICRO).map(Nanos::new);
-        return told(nanos.map_err(|error| ProjectError::Refused(format!("{delta} is no time a run has: {error}"))));
-    }
-    if value.hasattr("to_si")? {
-        let second = PyDict::new(py);
-        second.set_item("s", 1)?;
-        let is_time = value.getattr("dim")?.eq(second)? && value.getattr("origin")?.is_none();
-        if !is_time {
-            return told(Err(ProjectError::Refused(format!("{value} is no time"))));
-        }
-        return told(nanos_of_seconds(value.call_method0("to_si")?.extract()?));
-    }
-    let wrong = |_not_a_number| PyTypeError::new_err("a time is seconds, a text such as '2.5 ms', a timedelta or a quantity");
-    told(nanos_of_seconds(value.extract::<f64>().map_err(wrong)?))
+    Ok(nanos_of_seconds(value.call_method0("to_si")?.extract()?))
 }

@@ -178,6 +178,15 @@ impl Track {
         Ok(self.clock.and_then(|clock| self.shared().placement.shift(clock)).unwrap_or(Ticks(0)))
     }
 
+    /// Where it lies in time: its [Self::shift] and where its run starts.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::shift], and when the first items of the run do not read.
+    pub(crate) fn place(&self) -> Result<(Ticks, Tick), ProjectError> {
+        Ok((self.shift()?, self.run.origin()?))
+    }
+
     /// Whether the run may still get more of it, or its writer went away.
     pub(crate) fn is_open(&self) -> bool {
         self.run.is_open()

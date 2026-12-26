@@ -51,6 +51,12 @@ pub fn frame_start(nth: u8) -> i64 {
 
 /// Adds the runs `first.csv`, on a tape of its own, and two named `again.csv`.
 pub(crate) fn file_runs(tapes: &mut Tapes) -> Result<(), Failed> {
+    first(tapes)?;
+    (0..2).try_for_each(|nth| again(tapes, nth))
+}
+
+/// Adds the run `first.csv`: every kind of track.
+fn first(tapes: &mut Tapes) -> Result<(), Failed> {
     let mut first = tapes.begin_file(&Joins::Own(Some(name("morning")?)), None, at(SECOND))?;
     first.name(name("first.csv")?);
     series(first.capture())?;
@@ -58,15 +64,18 @@ pub(crate) fn file_runs(tapes: &mut Tapes) -> Result<(), Failed> {
     frames(first.capture())?;
     let span = TickSpan::new(Tick(0), Tick(31 * SECOND)).ok_or("a span in order")?;
     tapes.add_file(first, Joins::Own(Some(name("morning")?)), span)?;
-    for nth in 0..2_i64 {
-        let mut again = tapes.begin_file(&Joins::Own(None), None, at((40 + 10 * nth) * SECOND))?;
-        again.name(name("again.csv")?);
-        let (_, mut writer) = again.capture().add_series(&shape("ADC", 1, Element::I16), Tick(0), TrackHints::default())?;
-        writer.push_samples(&[nth as i16; 100])?;
-        drop(writer);
-        let span = TickSpan::new(Tick(0), Tick(100 * PERIOD)).ok_or("a span in order")?;
-        tapes.add_file(again, Joins::Own(None), span)?;
-    }
+    Ok(())
+}
+
+/// Adds a run `again.csv`, the one `nth`, of a few samples.
+fn again(tapes: &mut Tapes, nth: i16) -> Result<(), Failed> {
+    let mut again = tapes.begin_file(&Joins::Own(None), None, at((40 + 10 * i64::from(nth)) * SECOND))?;
+    again.name(name("again.csv")?);
+    let (_, mut writer) = again.capture().add_series(&shape("ADC", 1, Element::I16), Tick(0), TrackHints::default())?;
+    writer.push_samples(&[nth; 100])?;
+    drop(writer);
+    let span = TickSpan::new(Tick(0), Tick(100 * PERIOD)).ok_or("a span in order")?;
+    tapes.add_file(again, Joins::Own(None), span)?;
     Ok(())
 }
 

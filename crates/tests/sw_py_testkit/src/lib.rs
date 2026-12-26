@@ -20,6 +20,8 @@ pub const PROJECT: &str = "made.wwt";
 /// The cases [write_all] makes, a folder each.
 pub const CASES: [&str; 5] = ["whole", "alone", "flipped", "cut", "written"];
 
+/// How many samples in a row tell where they lie in a file.
+const FLIPPED_BY: usize = 8;
 /// The record of the session that writes.
 const SESSION: [u8; 16] = [7; 16];
 
@@ -93,24 +95,26 @@ fn copy(from: &Path, to: &Path, with_files: bool) -> Result<(), Failed> {
     Ok(())
 }
 
-/// Changes a byte in the middle of the largest file beside the project of `folder`: samples lie there.
+/// Changes a byte of a sample of the track `ADC` in the files beside the project of `folder`. The rest of such a file,
+/// more than half of it, is definitions: a wrong byte there loses no sample.
 fn flip(folder: &Path) -> Result<(), Failed> {
-    let mut largest: Option<(u64, std::path::PathBuf)> = None;
+    let samples: Vec<u8> = (FIRST_SAMPLES / 2..).take(FLIPPED_BY).flat_map(|at| number(at).to_le_bytes()).collect();
     let mut folders = vec![folder.to_owned()];
     while let Some(next) = folders.pop() {
         for entry in std::fs::read_dir(next)? {
             let entry = entry?;
             if entry.file_type()?.is_dir() {
                 folders.push(entry.path());
-            } else if entry.file_name() != PROJECT {
-                largest = largest.max(Some((entry.metadata()?.len(), entry.path())));
+                continue;
+            }
+            let mut bytes = std::fs::read(entry.path())?;
+            let at = bytes.windows(samples.len()).position(|window| window == samples);
+            if let Some(byte) = at.and_then(|at| bytes.get_mut(at)) {
+                *byte ^= 0x55;
+                std::fs::write(entry.path(), bytes)?;
+                return Ok(());
             }
         }
     }
-    let (_, file) = largest.ok_or("the project has no file of samples")?;
-    let mut bytes = std::fs::read(&file)?;
-    let middle = bytes.len() / 2;
-    *bytes.get_mut(middle).ok_or("the file of samples is empty")? ^= 0x55;
-    std::fs::write(file, bytes)?;
-    Ok(())
+    Err("no file holds the samples as they were written".into())
 }

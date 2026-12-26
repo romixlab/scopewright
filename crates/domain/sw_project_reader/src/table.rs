@@ -72,13 +72,7 @@ impl Table {
     /// [TABLE_CELLS_MAX].
     pub fn read(&self, names: Option<&[String]>) -> Result<Columns, ProjectError> {
         let all = self.source.columns();
-        let picked: Vec<ColumnIndex> = match names {
-            Some(names) => names.iter().map(|name| all.find(name)).collect::<Result<_, _>>()?,
-            None => (0..).zip(all).map(|(at, _)| ColumnIndex::new(at)).collect(),
-        };
-        if self.rows().saturating_mul(picked.len() as u64) > TABLE_CELLS_MAX {
-            return Err(ProjectError::TooMuch { what: "cells of a table", max: TABLE_CELLS_MAX });
-        }
+        let picked = self.picked(names)?;
         let shifts = picked.iter().map(|at| Ok(self.shift(&all.get(*at)?.kind)));
         let shifts: Vec<Option<Ticks>> = shifts.collect::<Result<_, ProjectError>>()?;
         let columns = picked.iter().zip(&shifts).map(|(at, shift)| Ok(empty(all.get(*at)?, shift.is_some())));
@@ -95,6 +89,19 @@ impl Table {
             ControlFlow::Continue(())
         })?;
         failed.map_or_else(|| Columns::new(rows, read), Err)
+    }
+
+    /// The columns `names`, or every one without any, unless they have too many cells for one read.
+    fn picked(&self, names: Option<&[String]>) -> Result<Vec<ColumnIndex>, ProjectError> {
+        let all = self.source.columns();
+        let picked: Vec<ColumnIndex> = match names {
+            Some(names) => names.iter().map(|name| all.find(name)).collect::<Result<_, _>>()?,
+            None => (0..).zip(all).map(|(at, _)| ColumnIndex::new(at)).collect(),
+        };
+        if self.rows().saturating_mul(picked.len() as u64) > TABLE_CELLS_MAX {
+            return Err(ProjectError::TooMuch { what: "cells of a table", max: TABLE_CELLS_MAX });
+        }
+        Ok(picked)
     }
 
     /// What leads the times of a column of `kind` to the calendar; none for other cells and for a clock the project does

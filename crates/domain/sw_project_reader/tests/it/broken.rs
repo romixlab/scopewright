@@ -20,9 +20,17 @@ fn what_is_no_project_is_an_error() {
 fn a_project_without_its_folder_of_files_opens_and_its_samples_say_so() {
     let made = Made::new();
     let project = made.open("alone").expect("the project itself is whole");
-    let track = project.run("first.csv").and_then(|run| run.track("ADC")).expect("listed");
-    let error = track.samples(Span::default(), None).expect_err("the samples are not there");
+    let run = project.run("first.csv").expect("listed");
+    // its definition lies with its samples
+    let error = run.track("ADC").expect_err("the file is not there");
     assert_eq!(error.kind(), ErrorKind::Io(io::ErrorKind::NotFound), "{}", error.text());
+    assert_eq!(run.notes().expect("read").iter().map(|note| note.kind).collect::<Vec<_>>(), [NoteKind::Damage]);
+    assert!(run.track("CAN").is_ok(), "the events lie in the project's own file");
+    let whole = made.open("whole").expect("open");
+    assert!(whole.notes().is_empty(), "{whole:?}");
+    let run = whole.run("first.csv").expect("listed");
+    assert!(run.notes().expect("read").is_empty());
+    assert_eq!(run.track("nothing").expect_err("no such track").kind(), ErrorKind::Unknown);
 }
 
 #[test]
@@ -52,7 +60,8 @@ fn a_wrong_byte_among_the_samples_is_told() {
 fn a_project_cut_short_is_an_error_or_says_what_it_lost() {
     let made = Made::new();
     if let Ok(project) = made.open("cut") {
-        assert!(project.notes().iter().any(|note| note.kind == NoteKind::Damage), "{project:?}");
+        let kinds = [NoteKind::Damage, NoteKind::Unfinished];
+        assert!(project.notes().iter().any(|note| kinds.contains(&note.kind)), "{project:?}");
     }
 }
 

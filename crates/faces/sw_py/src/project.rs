@@ -102,7 +102,8 @@ impl Run {
 
     #[getter]
     fn tracks(&self, py: Python<'_>) -> PyResult<Vec<Track>> {
-        let tracks = released(py, || self.of.tracks())?;
+        let (tracks, notes) = released(py, || Ok((self.of.tracks()?, self.of.notes()?)))?;
+        told::warn(py, &notes)?;
         Ok(tracks.into_iter().map(|of| Track { of }).collect())
     }
 

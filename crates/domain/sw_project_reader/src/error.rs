@@ -1,6 +1,6 @@
 //! Why a part of a project did not read, and what kind of failure that is for a program to act on.
 
-use crate::Named;
+use crate::{Lost, Named};
 use eventfull_dataset::{DatasetError, StoreFailure};
 use eventfull_store::StoreError;
 use std::io;
@@ -64,18 +64,29 @@ pub enum ErrorKind {
 impl ProjectError {
     /// What kind of failure it is.
     pub fn kind(&self) -> ErrorKind {
+        if let Some(error) = self.of_the_store() {
+            return of_store(error);
+        }
         match self {
-            Self::Open(CaptureError::Store(error)) | Self::Store(error) => of_store(error),
-            Self::Tapes(TapeError::Capture(CaptureError::Store(error))) => of_store(error),
             Self::Samples(error) => of_samples(error),
-            Self::Events(ReadError::Store(error)) => of_store(error),
-            Self::Dataset(DatasetError::Store(StoreFailure(error))) => of_store(error),
-            Self::Open(_) | Self::Tapes(_) | Self::Type(_) | Self::Dataset(_) | Self::Damaged(_) => ErrorKind::Damaged,
-            Self::Unfinished(_) => ErrorKind::Unfinished,
             Self::Events(ReadError::TooManyLate { .. }) | Self::TooMuch { .. } => ErrorKind::TooMuch,
+            Self::Unfinished(_) => ErrorKind::Unfinished,
             Self::Refused(_) => ErrorKind::Refused,
-            Self::Name(named) if named.count == 0 => ErrorKind::Unknown,
-            Self::Name(_) => ErrorKind::Ambiguous,
+            Self::Name(named) => of_name(named),
+            Self::Open(_) | Self::Tapes(_) | Self::Store(_) | Self::Events(_) | Self::Type(_) | Self::Dataset(_) | Self::Damaged(_) => {
+                ErrorKind::Damaged
+            }
+        }
+    }
+
+    /// The error of the store, where the project, its recordings, events or tables failed by one.
+    fn of_the_store(&self) -> Option<&StoreError> {
+        match self {
+            Self::Open(CaptureError::Store(error)) | Self::Store(error) => Some(error),
+            Self::Tapes(TapeError::Capture(CaptureError::Store(error))) => Some(error),
+            Self::Events(ReadError::Store(error)) => Some(error),
+            Self::Dataset(DatasetError::Store(StoreFailure(error))) => Some(error),
+            _ => None,
         }
     }
 
@@ -92,6 +103,16 @@ impl ProjectError {
             cause = error.source();
         }
         text
+    }
+}
+
+fn of_name(named: &Named) -> ErrorKind {
+    match (named.count, named.lost) {
+        // the name may be that of a track in a file that does not read
+        (0, Lost { missing: 1.., .. }) => ErrorKind::Io(io::ErrorKind::NotFound),
+        (0, Lost { damaged: 1.., .. }) => ErrorKind::Damaged,
+        (0, _) => ErrorKind::Unknown,
+        _ => ErrorKind::Ambiguous,
     }
 }
 

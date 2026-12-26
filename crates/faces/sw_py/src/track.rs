@@ -5,6 +5,7 @@ use crate::overview::Overview;
 use crate::project::Run;
 use crate::samples::{Samples, dtype_of};
 use crate::told::{self, released};
+use numpy::PyArrayDescr;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sw_project_reader::{ProjectError, TrackKind};
@@ -84,9 +85,8 @@ impl Track {
     }
 
     #[getter]
-    fn dtype<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let scalar = released(py, || self.of.scalar())?;
-        py.import("numpy")?.call_method1("dtype", (dtype_of(scalar),))
+    fn dtype<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArrayDescr>> {
+        Ok(dtype_of(py, released(py, || self.of.scalar())?))
     }
 
     #[pyo3(signature = (start=None, stop=None, *, channels=None))]

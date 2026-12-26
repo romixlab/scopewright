@@ -177,15 +177,9 @@ impl SampleReader {
     /// [SamplesError::NotNumbers] for a track of anything else, [SamplesError::NoFile] when its samples lie in a file that
     /// is not there, [SamplesError::Store] when the run or that file does not read.
     pub fn open(store: &Store, run: RunId, track: TrackId) -> Result<Self, SamplesError> {
-        let described = store.described(run)?;
-        let def = described.track_by_id(track).filter(|def| is_numbers(def)).ok_or(SamplesError::NotNumbers)?.clone();
-        let (TrackKindOwned::Series(grid), ItemsOwned::Numbers { element, .. }) = (&def.kind, &def.items) else {
-            return Err(SamplesError::NotNumbers);
-        };
-        let channels = usize::try_from(grid.channels.0).ok().ok_or(SamplesError::NotNumbers)?;
-        let element = *element;
         let mut held = store.read_run(run)?;
-        // without its own chain the track would read from the run's, as if it held nothing
+        // before its definition, which lies in the same file; and without its own chain the track would read from the
+        // run's, as if it held nothing
         if held.missing.contains(&ChainRef::Stream(track)) {
             return Err(SamplesError::NoFile);
         }
@@ -196,6 +190,13 @@ impl SampleReader {
         if let Some(at) = failed {
             return Err(SamplesError::Store(held.failed.swap_remove(at).1));
         }
+        let described = store.described(run)?;
+        let def = described.track_by_id(track).filter(|def| is_numbers(def)).ok_or(SamplesError::NotNumbers)?.clone();
+        let (TrackKindOwned::Series(grid), ItemsOwned::Numbers { element, .. }) = (&def.kind, &def.items) else {
+            return Err(SamplesError::NotNumbers);
+        };
+        let channels = usize::try_from(grid.channels.0).ok().ok_or(SamplesError::NotNumbers)?;
+        let element = *element;
         let (timeline, damage) = chain(&held, track).series_timeline(track)?;
         Ok(Self { held, track, def, element, channels, timeline, damage })
     }
@@ -246,6 +247,11 @@ impl SampleReader {
     /// The chunks whose place in time does not read: their samples are in no piece.
     pub fn damage(&self) -> &[Damage] {
         &self.damage
+    }
+
+    /// The parts of the track's file that did not read so far, whatever they held.
+    pub fn file_damage(&self) -> Vec<Damage> {
+        self.chain().damage()
     }
 
     /// The unbroken stretches of samples taken in `span`, in order of time, on a clock that `shift` leads to from the

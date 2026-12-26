@@ -21,7 +21,7 @@ impl Overview {
     /// `lines` as an array: a row for each channel, none for a single one.
     fn array<'py>(&self, py: Python<'py>, lines: &[Vec<f64>]) -> PyResult<Bound<'py, PyAny>> {
         let rows = Some(lines.len()).filter(|rows| *rows != 1);
-        filled::<f64>(py, (rows, self.points(), "float64"), |rows| {
+        filled::<f64>(py, (rows, self.points()), |rows| {
             rows.iter_mut().zip(lines).for_each(|(row, line)| row.copy_from_slice(line));
             Ok(())
         })
@@ -43,7 +43,7 @@ impl Overview {
     #[getter]
     fn times<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let (start, step) = (self.of.start.get() as f64, self.of.step);
-        filled::<f64>(py, (None, self.points(), "float64"), |rows| {
+        filled::<f64>(py, (None, self.points()), |rows| {
             let times = rows.iter_mut().flat_map(|row| row.iter_mut()).enumerate();
             times.for_each(|(at, time)| *time = (start + at as f64 * step) / NANOS);
             Ok(())

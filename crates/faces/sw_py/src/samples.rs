@@ -1,7 +1,7 @@
 //! `Samples`: decoded into numpy arrays when they are asked for.
 
 use crate::told::{self, Gap, Note, to_py};
-use numpy::{Element, PyArrayDyn, PyArrayMethods as _};
+use numpy::{Element, PyArrayDescr, PyArrayDyn, PyArrayMethods as _};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use sw_project_reader::{Number, ProjectError, Scalar};
@@ -14,21 +14,26 @@ pub(crate) struct Samples {
     raw: PyOnceLock<Py<PyAny>>,
 }
 
-/// The name of the numpy dtype of `scalar`.
-pub(crate) fn dtype_of(scalar: Scalar) -> &'static str {
-    match scalar {
-        Scalar::I8 => "int8",
-        Scalar::I16 => "int16",
-        Scalar::I32 => "int32",
-        Scalar::I64 => "int64",
-        Scalar::U8 => "uint8",
-        Scalar::U16 => "uint16",
-        Scalar::U32 => "uint32",
-        Scalar::U64 => "uint64",
-        Scalar::F32 => "float32",
-        Scalar::F64 => "float64",
-        Scalar::Bool => "bool",
-    }
+/// `$each` with `$t` the type of the numbers of `$scalar`.
+macro_rules! by_type {
+    (@each $scalar:expr, $each:tt, $($name:ident $number:ty),+) => {
+        match $scalar {
+            $(Scalar::$name => by_type!(@one $number, $each),)+
+        }
+    };
+    (@one $number:ty, [$t:ident => $each:expr]) => {{
+        type $t = $number;
+        $each
+    }};
+    ($scalar:expr, $t:ident => $each:expr) => {
+        by_type!(@each $scalar, [$t => $each],
+            I8 i8, I16 i16, I32 i32, I64 i64, U8 u8, U16 u16, U32 u32, U64 u64, F32 f32, F64 f64, Bool bool)
+    };
+}
+
+/// The numpy dtype of `scalar`.
+pub(crate) fn dtype_of(py: Python<'_>, scalar: Scalar) -> Bound<'_, PyArrayDescr> {
+    by_type!(scalar, T => numpy::dtype::<T>(py))
 }
 
 /// A numpy array of `rows` rows of `len` numbers, or of one row alone, that `fill` fills with the interpreter released.
@@ -38,10 +43,10 @@ pub(crate) fn dtype_of(scalar: Scalar) -> &'static str {
 /// `MemoryError` when there is no room for it, the exception of the error of `fill`.
 pub(crate) fn filled<'py, T: Element + Send>(
     py: Python<'py>,
-    (rows, len, dtype): (Option<usize>, usize, &str),
+    (rows, len): (Option<usize>, usize),
     fill: impl FnOnce(&mut [&mut [T]]) -> Result<(), ProjectError> + Send,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let numpy = py.import("numpy")?;
+    let (numpy, dtype) = (py.import("numpy")?, numpy::dtype::<T>(py));
     let array = match rows {
         Some(rows) => numpy.call_method1("zeros", ((rows, len), dtype))?,
         None => numpy.call_method1("zeros", (len, dtype))?,
@@ -73,24 +78,11 @@ impl Samples {
     }
 
     fn read<'py, T: Element + Number>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let shape = (self.rows(), self.of.len(), dtype_of(self.of.scalar()));
-        filled::<T>(py, shape, |rows| self.of.read_into(rows))
+        filled::<T>(py, (self.rows(), self.of.len()), |rows| self.of.read_into(rows))
     }
 
     fn read_raw<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        match self.of.scalar() {
-            Scalar::I8 => self.read::<i8>(py),
-            Scalar::I16 => self.read::<i16>(py),
-            Scalar::I32 => self.read::<i32>(py),
-            Scalar::I64 => self.read::<i64>(py),
-            Scalar::U8 => self.read::<u8>(py),
-            Scalar::U16 => self.read::<u16>(py),
-            Scalar::U32 => self.read::<u32>(py),
-            Scalar::U64 => self.read::<u64>(py),
-            Scalar::F32 => self.read::<f32>(py),
-            Scalar::F64 => self.read::<f64>(py),
-            Scalar::Bool => self.read::<bool>(py),
-        }
+        by_type!(self.of.scalar(), T => self.read::<T>(py))
     }
 }
 
@@ -107,11 +99,11 @@ impl Samples {
     }
 
     fn scaled<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        filled::<f32>(py, (self.rows(), self.of.len(), "float32"), |rows| self.of.scaled_into(rows))
+        filled::<f32>(py, (self.rows(), self.of.len()), |rows| self.of.scaled_into(rows))
     }
 
     fn times<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        filled::<f64>(py, (None, self.of.len(), "float64"), |rows| match rows {
+        filled::<f64>(py, (None, self.of.len()), |rows| match rows {
             [row] => self.of.times_into(row),
             _ => Ok(()),
         })
@@ -152,8 +144,8 @@ impl Samples {
         self.of.len()
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> String {
         let (len, channels, gaps) = (self.of.len(), self.of.lanes().len(), self.of.gaps().len());
-        format!("Samples({len}, channels={channels}, dtype={}, gaps={gaps})", dtype_of(self.of.scalar()))
+        format!("Samples({len}, channels={channels}, dtype={}, gaps={gaps})", dtype_of(py, self.of.scalar()))
     }
 }

@@ -1,7 +1,7 @@
 ---
 id: SCR-11
 title: Python reads projects without the app
-status: testing
+status: done
 summary: The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
 code: [crates/faces/sw_py/src/lib.rs, crates/domain/sw_project_reader/src/lib.rs, crates/domain/sw_reader/src/samples.rs]
 tests: [crates/domain/sw_project_reader/tests/it/main.rs, crates/faces/sw_py/tests/test_samples.py, crates/faces/sw_py/tests/test_events.py]

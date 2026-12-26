@@ -47,13 +47,23 @@ impl Events {
 /// Reads the events of `track` that start in `span`.
 pub(crate) fn read(track: &Track, span: Span) -> Result<Events, ProjectError> {
     let source = source(track)?;
-    let (shift, origin) = (track.shift()?, track.run.origin()?);
+    let (shift, origin) = track.place()?;
     let ticks = span.ticks(origin)?;
     let reader = reader(track, &source, shift)?;
     let unfinished = track.unfinished(span, reader.last_final()?, origin)?;
+    let table = decoded(track, &reader, (ticks, origin))?;
+    let gaps = gaps(track, (ticks, shift, origin), &table.start);
+    let mut notes: Vec<Note> = damage(&source, track).into_iter().collect();
+    notes.extend(unfinished);
+    notes.extend(table.undecoded());
+    notes.extend(Note::of_gaps(&gaps, track.name()));
+    Ok(Events { columns: table.finish()?, gaps, notes })
+}
+
+/// The events `reader` has of `track` in `ticks`, decoded, their times from `origin`.
+fn decoded(track: &Track, reader: &TrackReader<'_>, (ticks, origin): (TickSpan, Tick)) -> Result<Table, ProjectError> {
     let range = ticks.start()..ticks.end();
-    let asked = reader.count(&range)?.get();
-    if asked > EVENTS_MAX as u64 {
+    if reader.count(&range)?.get() > EVENTS_MAX as u64 {
         return Err(ProjectError::TooMuch { what: "events", max: EVENTS_MAX as u64 });
     }
     let described = track.shared().store().described(track.run.id())?;
@@ -62,12 +72,7 @@ pub(crate) fn read(track: &Track, span: Span) -> Result<Events, ProjectError> {
     for item in reader.items(&range)? {
         table.push(&decoder, item?)?;
     }
-    let gaps = gaps(track, (ticks, shift, origin), &table.start);
-    let mut notes: Vec<Note> = damage(&source, track).into_iter().collect();
-    notes.extend(unfinished);
-    notes.extend(table.undecoded());
-    notes.extend(Note::of_gaps(&gaps, track.name()));
-    Ok(Events { columns: table.finish()?, gaps, notes })
+    Ok(table)
 }
 
 /// When the first event of `track` starts; none without any.

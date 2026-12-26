@@ -14,17 +14,41 @@ pub struct Named {
     pub count: usize,
     /// Those that have it, each told apart; where none has, the names there are. At most a few.
     pub others: Vec<String>,
+    /// What there is besides and does not read, so its name is not known.
+    pub lost: Lost,
+}
+
+/// How many files of a run do not read: the names of the tracks in them are not known.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lost {
+    /// Files that are not beside the project.
+    pub missing: usize,
+    /// Files that are there and damaged.
+    pub damaged: usize,
+}
+
+impl Lost {
+    /// What is lost, in words; none when nothing is.
+    pub(crate) fn text(self) -> Option<String> {
+        let files = |count: usize, what: &str| {
+            let (file, is) = if count == 1 { ("file", "is") } else { ("files", "are") };
+            (count > 0).then(|| format!("{count} {file} with tracks of the run {is} {what}"))
+        };
+        let both = [files(self.missing, "not beside the project"), files(self.damaged, "damaged")];
+        both.into_iter().flatten().reduce(|one, other| format!("{one}, {other}"))
+    }
 }
 
 impl core::fmt::Display for Named {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { what, name, count, others } = self;
+        let Self { what, name, count, others, lost } = self;
         let others = others.join(", ");
         match count {
             0 if others.is_empty() => write!(f, "no {what} is named {name:?}: there is none"),
             0 => write!(f, "no {what} is named {name:?}: there are {others}"),
             _ => write!(f, "{count} {what}s are named {name:?}: {others}"),
-        }
+        }?;
+        lost.text().map_or(Ok(()), |lost| write!(f, "; {lost}"))
     }
 }
 
@@ -47,7 +71,13 @@ pub(crate) fn only<T>(
         0 => rest.iter().take(LISTED_MAX).map(|one| format!("{:?}", name_of(one))).collect(),
         _ => found.iter().take(LISTED_MAX).map(told).collect(),
     };
-    Err(Named { what, name: name.to_owned(), count: found.len(), others })
+    Err(Named {
+        what,
+        name: name.to_owned(),
+        count: found.len(),
+        others,
+        lost: Lost::default(),
+    })
 }
 
 #[cfg(test)]
