@@ -116,9 +116,9 @@ impl Importer {
         if let Err(breach) = head.check() {
             return Err(ImportError::Source(io::Error::new(io::ErrorKind::InvalidInput, breach.to_string())));
         }
-        let ask = |at: usize, go: Go<'_>| in_use.get(at).map_or_else(|| Ok(Vec::new()), |module| self.guesses(module, head, go));
+        let ask = |module: &ReaderModule, go: Go<'_>| self.guesses(module, head, go);
         let whole = Whole::new(self.offers_max, &self.clock);
-        let answers = together(in_use.len(), &ask, go, &whole).ok_or(ImportError::Cancelled)?;
+        let answers = together(in_use, &ask, go, &whole).ok_or(ImportError::Cancelled)?;
         let offers = in_use.iter().zip(answers).flat_map(|(module, came)| offers_of(module, head, &came));
         let mut ranked: Vec<_> = offers.collect();
         // those of one rank stay in the order of the modules, the app's own first

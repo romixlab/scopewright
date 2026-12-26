@@ -220,51 +220,67 @@ impl Importer {
             go: &told,
             done: &Cell::new(None),
         };
-        let mut asked = Asked { file, given: &given };
-        let (opening, found) = work.begin(&mut asked, &seen.read_as)?;
-        if found.parts != seen.parts {
-            return Err(module_error(listed, ModuleFault::OtherParts));
-        }
-        let mut taken = Taken::begin(&work, &chosen, sink)?;
-        let mut reading = work.wait(opening.read(&taken.rising()))?;
-        let rest = loop {
-            match work.wait(reading.step(&mut asked))? {
-                Event::Rows(block) => taken_rows.set(taken_rows.get().saturating_add(taken.put(&work, &block)?)),
-                Event::Working => {}
-                Event::Done(rest) => break rest,
-            }
-        };
-        asked.file.unchanged().map_err(ImportError::Source)?;
-        if told().is_break() {
-            return Err(ImportError::Cancelled);
-        }
-        taken.whole(&rest)
+        take_in(&work, &mut Asked { file, given: &given }, (seen, &chosen), sink, &taken_rows)
     }
+}
+
+/// Takes in the parts `chosen` of those `seen`, and counts their rows in `taken_rows` as they come.
+fn take_in<S: TableSink>(
+    work: &Work<'_>,
+    asked: &mut Asked<'_>,
+    (seen, chosen): (&Seen, &[(u16, &PartOwned)]),
+    sink: impl FnMut(&PartOwned) -> Result<S, SinkError>,
+    taken_rows: &Cell<RowCount>,
+) -> Result<Vec<Imported<S::Kept>>, ImportError> {
+    let (opening, found) = work.begin(asked, &seen.read_as)?;
+    if found.parts != seen.parts {
+        return Err(module_error(work.listed, ModuleFault::OtherParts));
+    }
+    let mut taken = Taken::begin(work, chosen, sink)?;
+    let reading = work.wait(opening.read(&taken.rising()))?;
+    let rest = taken.fill(work, reading, asked, taken_rows)?;
+    asked.file.unchanged().map_err(ImportError::Source)?;
+    if (work.go)().is_break() {
+        return Err(ImportError::Cancelled);
+    }
+    taken.whole(&rest)
 }
 
 /// What the file holds, and the first rows of each table.
 fn look_at(work: &Work<'_>, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<Looked, ImportError> {
-    let (mut opening, found) = work.begin(asked, read_as)?;
+    let (opening, found) = work.begin(asked, read_as)?;
     let mut firsts = Firsts::of(&found).map_err(|error| work.broke(error))?;
+    all_first_rows(work, (opening, &found), asked, read_as, &mut firsts)?;
+    asked.file.unchanged().map_err(ImportError::Source)?;
+    let first = firsts.tables().map_err(|error| work.broke(error))?;
+    Ok(Looked { found, first, version: version(&*asked.file) })
+}
+
+/// Takes the first rows of every table of what was `found`, in as many jobs as that needs; the first is `opening`.
+fn all_first_rows<'a>(
+    work: &Work<'a>,
+    (mut opening, found): (Opening<'a>, &FoundOwned),
+    asked: &mut Asked<'_>,
+    read_as: &ReadAs,
+    firsts: &mut Firsts,
+) -> Result<(), ImportError> {
     for _ in 0..LOOKS_MAX {
         let parts = firsts.missing();
         if parts.is_empty() {
             break;
         }
         let reading = work.wait(opening.read(&parts))?;
-        first_rows(work, reading, asked, &mut firsts)?;
+        first_rows(work, reading, asked, firsts)?;
         if firsts.missing().is_empty() {
             break;
         }
         let (next, again) = work.begin(asked, read_as)?;
-        if again != found {
+        if again != *found {
             return Err(work.broke("it finds something else in the same file"));
         }
         opening = next;
     }
-    asked.file.unchanged().map_err(ImportError::Source)?;
-    let first = firsts.tables().map_err(|error| work.broke(error))?;
-    Ok(Looked { found, first, version: version(&*asked.file) })
+    Ok(())
 }
 
 /// Takes the first rows of parts until all have them, or one has far more.
@@ -367,6 +383,24 @@ impl<S: TableSink> Taken<S> {
         table.rows = table.rows.saturating_add(more);
         table.missing = table.missing.saturating_add(missing);
         Ok(more)
+    }
+
+    /// Takes every row that `reading` gives, and counts them in `taken_rows` as they come. What only the rows could show comes
+    /// back.
+    fn fill(
+        &mut self,
+        work: &Work<'_>,
+        mut reading: Reading<'_>,
+        asked: &mut Asked<'_>,
+        taken_rows: &Cell<RowCount>,
+    ) -> Result<RestOwned, ImportError> {
+        loop {
+            match work.wait(reading.step(asked))? {
+                Event::Rows(block) => taken_rows.set(taken_rows.get().saturating_add(self.put(work, &block)?)),
+                Event::Working => {}
+                Event::Done(rest) => return Ok(rest),
+            }
+        }
     }
 
     /// Completes every table, then lists them all at once.
