@@ -17,7 +17,7 @@ wire = "w0.0"
 [features]
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the types need only core and alloc
-std = ["ww_api/std", "sw_capture_api/std"]
+std = ["ww_api/std", "sw_capture_api/std", "sw_layouts_api/std"]
 # The area as a local trait, `Charts`, that sw_commands implements (AI-1)
 local = ["std", "dep:wire_weaver"]
 
@@ -25,6 +25,8 @@ local = ["std", "dep:wire_weaver"]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
 # a JSON document as text, which the MCP face shows as itself
 sw_capture_api = { workspace = true }
+# where a chart opens (TL-375)
+sw_layouts_api = { workspace = true }
 ww_api = { workspace = true }
 
 [lints]

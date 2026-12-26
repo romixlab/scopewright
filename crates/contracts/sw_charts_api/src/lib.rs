@@ -3,9 +3,17 @@
 //! [ChartsApi] is the `charts` area of the command API root (`sw_api`). A description is a JSON object: the kind of the
 //! chart, its inputs with their units, its looks, where the numbers come from. `kinds` and `describe` tell what one may
 //! say. A chart needs no window and changes no project.
+//!
+//! `open`, `set` and `tiles` are for charts of recorded tracks, which the app shows beside the timeline (TL-375).
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod tiles;
+
 use sw_capture_api::JsonText;
+use sw_layouts_api::WidgetPlace;
+pub use tiles::OpenedChart;
+#[cfg(feature = "std")]
+pub use tiles::OpenedChartOwned;
 use ww_api::prelude::*;
 
 /// Most kinds of charts listed.
@@ -41,6 +49,21 @@ pub trait ChartsApi {
     /// projects folder. A file already there is not replaced. Answers as `read`, with the whole `path`.
     #[effect(persist)]
     fn draw(chart: JsonText<'i>, path: MaxLen<&'i str, CHART_PATH_MAX>) -> Result<JsonText<'i>, ChartError<'i>>;
+
+    /// Opens a chart of recorded tracks in the app. `chart` names a kind, `message_ladder`, `answer_times` or `bus_load`,
+    /// its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the
+    /// session. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.
+    #[effect(edit)]
+    fn open(chart: JsonText<'i>, place: Option<WidgetPlace>) -> Result<OpenedChart<'i>, ChartError<'i>>;
+
+    /// Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now.
+    #[effect(edit)]
+    fn set(number: u32, chart: JsonText<'i>) -> Result<(), ChartError<'i>>;
+
+    /// The open charts of the project: `tiles`, each with its `number`, its `chart` and the `problem` that leaves it
+    /// without one. For one `number` also `read`, the values read from it; `null` while it is being computed.
+    #[effect(read)]
+    fn tiles(number: Option<u32>) -> Result<JsonText<'i>, ChartError<'i>>;
 }
 
 /// A kind of chart.
@@ -81,6 +104,13 @@ pub enum ChartError<'i> {
     TooLong,
     /// As many charts as the app makes at once are being made: ask again.
     Busy,
+    /// No chart of that number is open for the project: `charts.tiles` lists them.
+    NotOpen,
+    /// The chart did not open.
+    NotOpened {
+        /// Why, in a sentence.
+        why: MaxLen<&'i str, CHART_WHY_MAX>,
+    },
 }
 ww_api::api_error!(ChartError<'i>);
 #[cfg(feature = "std")]
@@ -90,17 +120,30 @@ ww_api::api_error!(ChartErrorOwned);
 #[cfg(feature = "std")]
 impl core::fmt::Display for ChartErrorOwned {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let told = match self {
+            Self::NotAChart { field, why } if field.is_empty() => return write!(f, "no chart: {}", **why),
+            Self::NotAChart { field, why } => return write!(f, "no chart: {}: {}", **field, **why),
+            Self::NotDrawn { why } => return write!(f, "not drawn: {}", **why),
+            Self::NotOpened { why } => return write!(f, "the chart did not open: {}", **why),
+            other => other.words(),
+        };
+        f.write_str(told)
+    }
+}
+
+#[cfg(feature = "std")]
+impl ChartErrorOwned {
+    /// What a reason that holds nothing else says.
+    const fn words(&self) -> &'static str {
         match self {
-            Self::UnknownKind => f.write_str("no kind of chart has that name: charts.kinds lists them"),
-            Self::NotAChart { field, why } if field.is_empty() => write!(f, "no chart: {}", **why),
-            Self::NotAChart { field, why } => write!(f, "no chart: {}: {}", **field, **why),
-            Self::NotDrawn { why } => write!(f, "not drawn: {}", **why),
-            Self::UnknownFormat => f.write_str("a chart is written as .svg, .pdf or .png"),
-            Self::PathRefused => f.write_str("the path is not one the caller may write"),
-            Self::NotWritten => f.write_str("the file was not written: it is there already, or the disk refused it"),
-            Self::TooLong => f.write_str("what was read does not fit an answer: give fewer curves or groups"),
-            Self::Busy => f.write_str("the app makes other charts now: ask again"),
-            Self::Unknown(_) => f.write_str("no chart, for a reason this program does not know"),
+            Self::UnknownKind => "no kind of chart has that name: charts.kinds lists them",
+            Self::UnknownFormat => "a chart is written as .svg, .pdf or .png",
+            Self::PathRefused => "the path is not one the caller may write",
+            Self::NotWritten => "the file was not written: it is there already, or the disk refused it",
+            Self::TooLong => "what was read does not fit an answer: give fewer curves or groups",
+            Self::Busy => "the app makes other charts now: ask again",
+            Self::NotOpen => "no chart of that number is open: charts.tiles lists them",
+            _ => "no chart, for a reason this program does not know",
         }
     }
 }

@@ -114,6 +114,8 @@ pub(crate) struct Process {
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
+    /// The open chart tiles, and what commands want of them (TL-375).
+    pub(crate) chart_board: sw_chart_board::Board,
     /// The programs that run in tiles (AI-25).
     pub(crate) agents: sw_agent::Agents,
     /// The tile each connection of such a program comes from (AI-27).
@@ -180,6 +182,7 @@ impl Process {
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
+            chart_board: sw_chart_board::Board::default(),
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             works: Mutex::default(),

@@ -10,6 +10,7 @@ mod asking;
 mod big;
 mod bursts;
 mod changes;
+mod chart_tiles;
 mod charts;
 mod clocks;
 mod closed;

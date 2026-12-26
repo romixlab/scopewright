@@ -55,13 +55,13 @@ impl Linked {
 /// A view on `clock` that the window of `ctx` starts to draw, from what the views share now. Call it before the view
 /// takes anything from the context, and [Drawing::end] after it has drawn.
 #[must_use = "the windows are woken at its end"]
-pub(crate) fn draws(ctx: &egui::Context, clock: ClockKey) -> Drawing {
+pub fn draws(ctx: &egui::Context, clock: ClockKey) -> Drawing {
     let from = Across::of(ctx).with(|linked: &mut Linked| linked.on(clock).context.version());
     Drawing { clock, from }
 }
 
 /// A view being drawn ([draws]).
-pub(crate) struct Drawing {
+pub struct Drawing {
     clock: ClockKey,
     /// The version of the context as it started.
     from: u64,
@@ -70,7 +70,7 @@ pub(crate) struct Drawing {
 impl Drawing {
     /// The window of `ctx` drew the view. Every window whose views show less than what is shared now is woken, whoever
     /// changed it, each at its own rate.
-    pub(crate) fn end(self, ctx: &egui::Context) {
+    pub fn end(self, ctx: &egui::Context) {
         let across = Across::of(ctx);
         let behind = across.with(|linked: &mut Linked| {
             let on = linked.on(self.clock);
@@ -95,7 +95,7 @@ pub(crate) fn wake_behind(ctx: &egui::Context, clock: ClockKey) {
 /// whichever project is in front. Its tile's owner is that project, so the tile head carries its band while tiles of
 /// more than one project are open (CHR-64 of vhrd_egui). Transient: found again at start.
 #[derive(Default)]
-pub(crate) struct Follow {
+pub struct Follow {
     /// The count of the stores ([Commands::stores]) when it last looked.
     stores: Option<u64>,
     /// The project found then; `None` when no open session held the run.
@@ -111,7 +111,7 @@ pub(crate) struct Follow {
 impl Follow {
     /// Follows the project of `run`, once the view has both it and `commands`: what it has `shown` goes when the project
     /// or its store is another one, as a save under a new name or a close makes it. Call it in the widget's logic.
-    pub(crate) fn look<T>(&mut self, commands: Option<&Commands>, run: Option<RunId>, shown: &mut Option<T>) {
+    pub fn look<T>(&mut self, commands: Option<&Commands>, run: Option<RunId>, shown: &mut Option<T>) {
         if let (Some(commands), Some(run)) = (commands, run)
             && self.moved(commands, run)
         {
@@ -142,7 +142,7 @@ impl Follow {
 
     /// The store the view reads: its project's; the front session's when no open session holds the run, which
     /// [Self::missing] says.
-    pub(crate) fn captures(&self, commands: &Commands) -> Captures {
+    pub fn captures(&self, commands: &Commands) -> Captures {
         self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
     }
 
@@ -153,13 +153,13 @@ impl Follow {
 
     /// Looks whether `tracks`, which the view shows, are still in the store of `captures`; [Self::missing] says it when
     /// they are not. Call it in each frame before the view draws: the store wakes the window of `ctx` for the next look.
-    pub(crate) fn look_for(&mut self, ctx: &egui::Context, captures: &Captures, tracks: &[TrackRef]) {
+    pub fn look_for(&mut self, ctx: &egui::Context, captures: &Captures, tracks: &[TrackRef]) {
         self.kept.look(ctx, captures, tracks);
     }
 
     /// What the view says in place of its content when it looked and no open project holds its run, or its tracks were
     /// removed from the project.
-    pub(crate) fn missing(&self) -> Option<&'static str> {
+    pub fn missing(&self) -> Option<&'static str> {
         if self.stores.is_some() && self.held.is_none() {
             Some(MISSING)
         } else {
@@ -168,19 +168,19 @@ impl Follow {
     }
 
     /// Why the view shows nothing: [Self::missing], else its `failed` read.
-    pub(crate) fn error_or(&self, failed: Option<String>) -> Option<String> {
+    pub fn error_or(&self, failed: Option<String>) -> Option<String> {
         self.missing().map(str::to_owned).or(failed)
     }
 
     /// Takes what it needs from `cx`, the widget's context, and `home`, the window of the widget.
-    pub(crate) fn init(&mut self, cx: &Context, home: &Home) {
+    pub fn init(&mut self, cx: &Context, home: &Home) {
         self.kept = Kept::of(cx, home);
         self.owned.init(home);
     }
 
     /// The tile's owner: the view's project, read through `commands`; `None` before it looked, or while no open project
     /// holds its run. Once its project closed, an owner [sw_panels::outlived_project] tells.
-    pub(crate) fn owner(&self, commands: &Commands) -> Option<Owner> {
+    pub fn owner(&self, commands: &Commands) -> Option<Owner> {
         if self.closed {
             return Some(sw_panels::closed_project());
         }
@@ -219,7 +219,7 @@ impl Owned {
 
 /// The track a view of events is bound to, as a layout saves it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Bound {
+pub struct Bound {
     record: [u8; 16],
     nonce: u64,
     track: u64,
@@ -227,7 +227,7 @@ pub(crate) struct Bound {
 
 impl Bound {
     /// The track `source` names; `None` for a device or no source.
-    pub(crate) fn of(source: Option<&WidgetSourceOwned>) -> Option<Self> {
+    pub fn of(source: Option<&WidgetSourceOwned>) -> Option<Self> {
         match source? {
             WidgetSourceOwned::Track(track) => Some(Self::from(*track)),
             WidgetSourceOwned::Device(_) | WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Data(_) | WidgetSourceOwned::Unknown(_) => None,
@@ -235,7 +235,7 @@ impl Bound {
     }
 
     /// The track.
-    pub(crate) const fn track(self) -> TrackRef {
+    pub const fn track(self) -> TrackRef {
         TrackRef {
             run: RunId { record: self.record, nonce: self.nonce },
             track: TrackId(self.track),

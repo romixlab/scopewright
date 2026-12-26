@@ -23,6 +23,8 @@ serde = { workspace = true }
 sw_api = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# the charts a lane's menu opens (TL-375)
+sw_chart_tracks = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
