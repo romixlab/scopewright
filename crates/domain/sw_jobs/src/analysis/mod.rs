@@ -45,7 +45,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::eventfull_store::{RunOptions, RunSnapshot, Store};
+use sw_capture::eventfull_store::{RunOptions, RunSnapshot, Store, StoreSnapshot};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session_api::{ChangeKind, JobId, ResultLane, SessionError};
@@ -475,16 +475,19 @@ pub(crate) fn failed<S>(kind: &Kind<S>, error: &dyn core::error::Error) {
     );
 }
 
-/// The tracks that `written`, a run this process writes in `store`, draws. Its series are read from what it defines: one
-/// whose samples are all sealed has no open frames, and its writer goes on.
-pub(crate) fn writes(store: &Store, written: &RunSnapshot) -> BTreeSet<TrackId> {
+/// The tracks that `written`, a run this process writes in `store`, draws by itself; `shown` is what the store shows.
+/// Its series are read from what it defines: one whose samples are all sealed has no open frames, and its writer goes
+/// on. A series that a put shows is drawn by the put's run alone: a new result keeps off that lane until it holds
+/// something, and a recording has a put of its own from its start.
+pub(crate) fn writes(store: &Store, (shown, written): (&StoreSnapshot, &RunSnapshot)) -> BTreeSet<TrackId> {
     let mut tracks: BTreeSet<TrackId> = written.tracks.keys().copied().collect();
     if !written.kept_back
         && let Ok(described) = store.described(written.run)
     {
         let own: BTreeSet<TrackId> = described.own_tracks().collect();
         let series = described.tracks.values().filter(|track| matches!(track.kind, TrackKindOwned::Series(_)));
-        tracks.extend(series.map(track_def_id).filter(|track| !own.contains(track)));
+        let alone = |track: &TrackId| !own.contains(track) && shown.layers(*track).is_empty();
+        tracks.extend(series.map(track_def_id).filter(alone));
     }
     tracks
 }
@@ -499,7 +502,7 @@ pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
     let written = shown
         .runs
         .iter()
-        .filter(|(run, written)| !seen.contains(run) && writes(store, written).contains(&track));
+        .filter(|(run, written)| !seen.contains(run) && writes(store, (&shown, written)).contains(&track));
     runs.extend(written.map(|(run, _)| *run));
     runs
 }
