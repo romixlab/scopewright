@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Firmware panel and the farm write Portwright's latest release over USB; the app needs no other program (DEV-4).
+- `firmware.status`, `check`, `uses` and `update` do the same for agents; an update asks the person each time (DEV-4).
+- An update says first what the dongle records and drives, and after a failure what gets it back (DEV-4).
 - The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
 - The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
 - The Data page attaches a folder or another project's data, to read and copy from (DATA-8).

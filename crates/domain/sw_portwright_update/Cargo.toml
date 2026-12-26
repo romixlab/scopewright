@@ -1,0 +1,33 @@
+[package]
+name = "sw_portwright_update"
+description = "Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The update needs USB, threads and the network, which a browser page has not
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sw_dfu = { workspace = true }
+futures-channel = { workspace = true }
+# the update itself: the release, its signature, the checks of the board, the bootloader
+portwright-core = { workspace = true }
+semver = { workspace = true }
+# Portwright's code runs on a runtime of its own, on a thread of its own
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+# the futures and errors of the interface
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "information", "time"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+futures-lite = { workspace = true }
+# simulated boards with their bootloader, and a release signed for tests
+portwright-core = { workspace = true, features = ["mock"] }
+# the lock files of the tests
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
