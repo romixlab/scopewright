@@ -51,6 +51,8 @@ sw_step_tries = { workspace = true }
 sw_imports = { workspace = true }
 sw_data_jobs = { workspace = true }
 sw_recipes = { workspace = true }
+# tables made from a span of a track (DATA-7)
+sw_derived = { workspace = true }
 # the entries of a project, listed (DATA-1)
 sw_entries = { workspace = true }
 # the decoders attached to the sources of a session (DEC-1)

@@ -7963,6 +7963,7 @@ dependencies = [
  "sw_decode_api",
  "sw_demo",
  "sw_demo_dongle",
+ "sw_derived",
  "sw_describe",
  "sw_describers",
  "sw_devices",
@@ -8098,6 +8099,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_gpio",
+ "ww_i2c",
  "ww_json",
  "ww_quantity",
  "ww_self",
@@ -8346,6 +8348,27 @@ dependencies = [
  "ww_log",
  "ww_self",
  "ww_si",
+]
+
+[[package]]
+name = "sw_derived"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_time",
+ "sw_api_types",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_describe",
+ "sw_export",
+ "sw_imports",
+ "sw_items",
+ "sw_session_api",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

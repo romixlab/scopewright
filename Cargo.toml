@@ -452,6 +452,7 @@ sw_step_tries = { path = "crates/domain/sw_step_tries" }
 sw_recipes = { path = "crates/domain/sw_recipes" }
 sw_data_jobs = { path = "crates/domain/sw_data_jobs" }
 sw_imports = { path = "crates/domain/sw_imports" }
+sw_derived = { path = "crates/domain/sw_derived" }
 sw_entries = { path = "crates/domain/sw_entries" }
 sw_places = { path = "crates/domain/sw_places" }
 sw_attach = { path = "crates/domain/sw_attach" }

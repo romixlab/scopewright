@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `data.derive` makes a table of a track's events or samples, a histogram or a spectrum, over any span (DATA-7).
+- A table made from a track names its span, and says when the track shows another recording (DATA-7).
 - A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
 - "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
@@ -20,7 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.looks.choose`, `clear` and `list` do the same for agents and tell a look's error (SCR-12).
 - A file dropped on the Data page opens its import window; several wait on one card (DATA-1).
 - Ctrl+V on the Data page takes in a table, a text, a picture or copied files (DATA-1).
-- A large file, or one that nearly fills the drive, is asked for with its size and what is left (DATA-2).
+- A large file, or one that nearly fills the drive, asks first with its size and what is left (DATA-2).
 - The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
 - The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
 - The Data page attaches a folder or another project's data, to read and copy from (DATA-8).

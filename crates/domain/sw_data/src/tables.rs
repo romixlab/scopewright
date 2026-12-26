@@ -18,7 +18,7 @@ pub use new::size;
 pub use sink::{Place, StoreSink, StoredAt, fill_table, write_table};
 pub use writing::{Gone, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId};
 
-use eventfull_core::{Actor, RunRecordOwned};
+use eventfull_core::{Actor, RunId, RunRecordOwned};
 use eventfull_dataset::{Conditions, OpenDataset};
 use eventfull_store::Store;
 use sw_api_types::DataRoot;
@@ -45,6 +45,12 @@ pub fn open(store: &Store, path: &str) -> Result<OpenDataset, DataError> {
         return Err(DataError::Path { why: PathError::NothingThere });
     }
     eventfull_dataset::open(store, path).map_err(|error| data_error(&error))
+}
+
+/// The run with the cells of the entry at `path`; `None` where nothing lies there, or it has none.
+#[must_use]
+pub fn run_at(store: &Store, path: &str) -> Option<RunId> {
+    store.path_value(path)?.runs.first().copied()
 }
 
 /// Refuses a project in memory that drops its oldest data: what a path names stays, with all that came after it, so one

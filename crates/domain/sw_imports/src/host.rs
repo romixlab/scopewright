@@ -63,8 +63,8 @@ impl fmt::Display for NotBegun {
         match self {
             Self::Busy => f.write_str("too many jobs run in this project: wait until one ends, or stop one"),
             Self::Stopped => f.write_str("its caller was stopped"),
-            Self::OtherProject => f.write_str("another project is open now: import the file again"),
-            Self::Thread(error) => write!(f, "the import did not start: {error}"),
+            Self::OtherProject => f.write_str("another project is open now: begin again in it"),
+            Self::Thread(error) => write!(f, "the job did not start: {error}"),
         }
     }
 }

@@ -34,12 +34,14 @@ pub(crate) const IMPORTING: &str = "data.import";
 pub(crate) const SETTING: &str = "data.set";
 /// Makes a table or a grid.
 pub(crate) const CREATING: &str = "data.create";
+/// Makes a table from a span of a track.
+pub(crate) const DERIVING: &str = "data.derive";
 /// Puts an older version in the place of the one there.
 pub(crate) const GOING_BACK: &str = "data.go_back";
 /// Sets a setting of the project, or takes it out.
 pub(crate) const CHANGING_A_SETTING: &str = "data.set_setting";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 9] = [
+const LOOKED_AT: [&str; 10] = [
     KEEPING_EXPORTS,
     CHANGING_A_SETTING,
     TAKING_OUT,
@@ -48,6 +50,7 @@ const LOOKED_AT: [&str; 9] = [
     IMPORTING,
     SETTING,
     CREATING,
+    DERIVING,
     GOING_BACK,
 ];
 

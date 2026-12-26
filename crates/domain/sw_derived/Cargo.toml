@@ -1,0 +1,33 @@
+[package]
+name = "sw_derived"
+description = "Tables made from a span of a recorded track: its events, its samples, a histogram or a spectrum, as a job that names its source"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_dataset = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+sw_describe = { workspace = true }
+# the rows of a track, as its export writes them
+sw_export = { workspace = true }
+# the job, and the session it runs in
+sw_imports = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_session_api = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+# the type a column of numbers is stored in
+ww_tape = { workspace = true }
+
+[lints]
+workspace = true

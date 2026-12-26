@@ -203,8 +203,9 @@ pub(crate) fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut
         let runs = runs.get_or_insert_with(|| Runs::of(entries, store));
         sources.iter().any(|source| runs.is_replaced(*source))
     };
-    // a recipe that was changed, or a table that grew, makes its result stale too
-    let is_stale = is_replaced || (known.run.is_some() && sw_recipes::stale(store, &path).is_some());
+    // a recipe that was changed, a table that grew or a track that shows other recordings makes its result stale too
+    let has_changed = |run| sw_recipes::stale(store, &path).is_some() || sw_data::stale::stale(store, run).is_some();
+    let is_stale = is_replaced || known.run.is_some_and(has_changed);
     EntryInfoOwned {
         path: DataPathOwned(short(&path)),
         kind,

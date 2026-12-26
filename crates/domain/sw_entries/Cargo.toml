@@ -16,6 +16,8 @@ eventfull_dataset = { workspace = true }
 # the project's store, where all of it is kept
 eventfull_store = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# whether the track a table was made from shows something else now (DATA-7)
+sw_data = { workspace = true }
 sw_data_api = { workspace = true, features = ["std"] }
 # the name of the file a table was read from
 sw_items = { workspace = true, features = ["std"] }
@@ -28,7 +30,6 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
-sw_data = { workspace = true }
 tempfile = { workspace = true }
 ww_version = { workspace = true }
 

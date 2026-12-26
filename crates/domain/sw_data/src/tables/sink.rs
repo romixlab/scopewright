@@ -100,6 +100,11 @@ impl StoreSink {
         self
     }
 
+    /// Adds `line` to the note, as [rest](TableSink::rest) does what a module says: before the table is whole.
+    pub fn say(&mut self, line: String) {
+        self.said.push(line);
+    }
+
     /// The note with what was said of the table since, a line each, cut to the most a note holds.
     fn note(&mut self) -> String {
         let mut note = core::mem::take(&mut self.place.note);
