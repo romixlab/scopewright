@@ -10,8 +10,10 @@ mod wave;
 pub(crate) use wave::waves;
 
 use crate::about::{self, text};
+use crate::opened::Sources;
 use crate::{OpenError, Opened, Origin};
 use core::ops::{Range, RangeInclusive};
+use eventfull_export_arrow::RUN_FACT;
 use eventfull_export_host::api::{
     ChannelOwned, DataOwned, FactOwned, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
 };
@@ -45,7 +47,7 @@ const TICK_HZ: u64 = 1_000_000_000;
 ///
 /// The sentence that says why the track is not exported as samples.
 pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'static str> {
-    let nobody = Origin { project: String::new(), file: None, app: String::new() };
+    let nobody = Origin::default();
     let every: &[Index<Channel, u16>] = &[];
     match lay(captures, track, (None, every)) {
         Ok(layout) => Ok(layout.track_of(captures, &nobody)),
@@ -55,6 +57,12 @@ pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'
         Err(OpenError::NotSeries) => Err("Samples are written of a series of numbers, such as a sound or an ADC channel."),
         Err(_) => Err("The series did not read."),
     }
+}
+
+/// The runs of all of `track` as [head] names it, each on its own.
+pub(crate) fn run_heads(captures: &Captures, track: TrackId) -> Result<Vec<TrackOwned>, OpenError> {
+    let layouts = lay_runs(captures, track, (None, &[]))?;
+    layouts.iter().map(|layout| layout.run_of(captures, &Origin::default())).collect()
 }
 
 /// Whether `asked` can be read, as far as that is known without reading the samples.
@@ -67,7 +75,19 @@ pub(crate) fn open(captures: &Captures, asked: &SeriesExportOwned, origin: &Orig
     let layout = layout_of(captures, asked)?;
     let track = layout.track_of(captures, origin);
     let title = track.name.clone();
-    Ok(Opened::of(title, Box::new(SeriesSource { track, layout, piece: 0, done: 0, frame: 0 })))
+    let (captures, asked, origin) = (captures.clone(), asked.clone(), origin.clone());
+    let opened = Opened::of(title, Box::new(SeriesSource::new(track, layout)));
+    Ok(opened.with_runs(move || runs(&captures, &asked, &origin)))
+}
+
+/// A source for each run that holds samples of what `asked` names, in time's order.
+fn runs(captures: &Captures, asked: &SeriesExportOwned, origin: &Origin) -> Result<Sources, OpenError> {
+    let layouts = lay_runs(captures, asked.track.track, (about::span(asked.span)?, &asked.channels))?;
+    let source = |layout: Layout| {
+        let track = layout.run_of(captures, origin)?;
+        Ok(Box::new(SeriesSource::new(track, layout)) as Box<dyn Source>)
+    };
+    layouts.into_iter().map(source).collect()
 }
 
 /// The layout of what `asked` names.
@@ -187,18 +207,64 @@ fn common(runs: &[Run], first: &Run, asked: &[Index<Channel, u16>]) -> Result<Ve
     about::channels(asked, held)
 }
 
-/// The layout of `track` over `span` with the channels `asked`.
-fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[Index<Channel, u16>])) -> Result<Layout, OpenError> {
+/// The channels asked for; none for all.
+type AskedChannels<'a> = &'a [Index<Channel, u16>];
+
+/// The runs of `track` that hold samples of `span`, their pieces in time's order, and the channels `asked` of them.
+fn read_heads(
+    captures: &Captures,
+    track: TrackId,
+    (span, asked): (Option<TickSpan>, AskedChannels<'_>),
+) -> Result<(Vec<Run>, Vec<Piece>, Vec<usize>), OpenError> {
     if !about::is(captures, track, is_numbers) {
         return Err(OpenError::NotSeries);
     }
     let everything = TickSpan::new(EVERYTHING.0, EVERYTHING.1).ok_or(OpenError::NotSeries)?;
-    let (runs, mut pieces) = gather(captures, track, span.unwrap_or(everything))?;
-    let short = || OpenError::Refused(ExportRefused::TooShort { min: Count::new(1) });
-    let head = *pieces.first().ok_or_else(short)?;
-    let first_run = runs.get(head.run).ok_or_else(short)?;
+    let (runs, pieces) = gather(captures, track, span.unwrap_or(everything))?;
+    let first = pieces.first().and_then(|piece| runs.get(piece.run));
+    let first = first.ok_or(OpenError::Refused(ExportRefused::TooShort { min: Count::new(1) }))?;
+    let channels = common(&runs, first, asked)?;
+    Ok((runs, pieces, channels))
+}
+
+/// The layout of `track` over `span` with the channels `asked`.
+fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, AskedChannels<'_>)) -> Result<Layout, OpenError> {
+    let (runs, pieces, channels) = read_heads(captures, track, (span, asked))?;
+    let first = pieces.first().and_then(|piece| runs.get(piece.run)).ok_or(OpenError::NotSeries)?;
+    let label = about::name(captures, track, first.samples.def());
+    laid(label, (runs, pieces, channels), span)
+}
+
+/// The same with a layout for each run, whose frame 0 is its first sample. Its numbers go out as stored, else not at all.
+fn lay_runs(captures: &Captures, track: TrackId, asked: (Option<TickSpan>, AskedChannels<'_>)) -> Result<Vec<Layout>, OpenError> {
+    let (runs, pieces, channels) = read_heads(captures, track, asked)?;
+    let mut layouts = Vec::with_capacity(runs.len());
+    for (at, run) in runs.into_iter().enumerate() {
+        let own: Vec<Piece> = pieces.iter().filter(|piece| piece.run == at).map(|piece| Piece { run: 0, ..*piece }).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let label = about::name(captures, track, run.samples.def());
+        let layout = laid(label, (vec![run], own, channels.clone()), None)?;
+        if layout.scaling.rounded {
+            return Err(OpenError::Scales);
+        }
+        layouts.push(Layout { span: asked.0, ..layout });
+    }
+    layouts.sort_by_key(|layout| layout.first);
+    Ok(layouts)
+}
+
+/// The layout of `pieces` of `runs`, which `span` asks for whole: with the frames missing at its ends. Without one it goes
+/// from the first sample to the last.
+fn laid(
+    label: String,
+    (runs, mut pieces, channels): (Vec<Run>, Vec<Piece>, Vec<usize>),
+    span: Option<TickSpan>,
+) -> Result<Layout, OpenError> {
+    let head = *pieces.first().ok_or(OpenError::NotSeries)?;
+    let first_run = runs.get(head.run).ok_or(OpenError::NotSeries)?;
     let period = first_run.samples.period();
-    let channels = common(&runs, first_run, asked)?;
     let grid = Grid::of(period, span.map(|span| span.start().0), head.samples.start.0).ok_or(OpenError::NotSeries)?;
     let end = grid.place(&mut pieces);
     let frames = span.map_or(end, |span| end.max(grid.frames_before(span.end().0)));
@@ -206,7 +272,7 @@ fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[
     let rate = Ratio64::new(TICK_HZ, 1).and_then(|second| second.checked_div(period)).ok_or(OpenError::NotSeries)?;
     let (num, den) = rate.parts();
     Ok(Layout {
-        label: about::name(captures, track, first_run.samples.def()),
+        label,
         start: span.map_or(grid.first, |span| span.start().0),
         first: grid.first,
         rate: Ratio { num, den },
@@ -353,6 +419,18 @@ impl Layout {
         }
     }
 
+    /// The track of a layout of one run, which `origin` knows: its times count from the start of the run.
+    fn run_of(&self, captures: &Captures, origin: &Origin) -> Result<TrackOwned, OpenError> {
+        let run = self.runs.first().ok_or(OpenError::NotSeries)?;
+        let own = origin.of_run(run.id);
+        let known = own.run(run.id);
+        let mut track = self.track_of(captures, &own);
+        track.clock = about::run_clock(captures, known, self.first)?;
+        track.source = own.source(run.samples.def());
+        track.facts.extend(known.map(|run| text(RUN_FACT, run.name())));
+        Ok(track)
+    }
+
     /// The samples `range` of `piece` in the type that goes out.
     fn read(&self, piece: &Piece, range: Range<u64>) -> Result<ValuesOwned, SourceError> {
         let run = self.runs.get(piece.run).ok_or("a piece of a run that is not held")?;
@@ -451,6 +529,13 @@ struct SeriesSource {
     done: u64,
     /// The frame given next.
     frame: u64,
+}
+
+impl SeriesSource {
+    /// The samples of `layout`, from its first frame on.
+    fn new(track: TrackOwned, layout: Layout) -> Self {
+        Self { track, layout, piece: 0, done: 0, frame: 0 }
+    }
 }
 
 impl Source for SeriesSource {

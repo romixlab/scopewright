@@ -180,6 +180,7 @@ eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_arrow = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_can = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_json = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -304,6 +305,8 @@ calamine = { version = "0.40", default-features = false }
 tempfile = { version = "3", default-features = false }
 # The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
 arrow-array = { version = "60.3", default-features = false }
+# Reads an Arrow file back in the tests of the exports (FILE-20)
+arrow-ipc = { version = "60.3", default-features = false }
 arrow-schema = { version = "60.3", default-features = false }
 numpy = { version = "0.29", default-features = false }
 pyo3 = { version = "0.29", default-features = false }

@@ -19,6 +19,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.places`, `attach`, `detach`, `keep_on_pc` and `take_from_pc` do the same for agents and scripts (DATA-8).
 - The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
 - "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
+- Export as Arrow: samples as stored with scale and unit, events with typed columns, runs and gaps told (FILE-20).
+- `scopewright export` writes a track of a project's file or of an open project to a file or a pipe (FILE-21).
 - A Python package reads projects without the app: samples as numpy arrays, events and tables as Arrow, files (SCR-11).
 - The timeline's menus or the key M place a marker: pick its kind, type its name in place (TL-377).
 - A marker's own menu renames it, changes its kind or removes it; one undo takes each back (TL-377).

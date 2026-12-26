@@ -139,7 +139,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         self.let_run(cx, ("session.exports.preview", &format), &chosen, &[])?;
         let mut format = chosen?;
         let captures = session.tapes().captures().clone();
-        let origin = origin(&session, &what, self.app_version());
+        let origin = origin(&session, &what, self.app_version())?;
         let describers = Arc::clone(&session.describers);
         let (waits, by) = (Waits::new(), self.started_by(cx));
         let stopping = waits.stopping();
@@ -163,7 +163,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let session = self.area.session(cx)?;
         let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
         let captures = session.tapes().captures().clone();
-        let origin = origin(&session, &what, self.app_version());
+        let origin = origin(&session, &what, self.app_version())?;
         let describers = Arc::clone(&session.describers);
         let work = move || {
             let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
@@ -189,7 +189,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let mut format = chosen?;
             let path = job::file(self.area.process, cx, job::PATH, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
-            let origin = origin(&session, &what, self.app_version());
+            let origin = origin(&session, &what, self.app_version())?;
             let describers = Arc::clone(&session.describers);
             let (waits, by) = (Waits::new(), self.started_by(cx));
             let stopping = waits.stopping();
@@ -235,7 +235,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let path = to.path;
             let agreed = job::Agreed::new(to.others.into_iter().zip(files.iter().map(|target| target.exists)).collect());
             agreed.free(&path)?;
-            let origin = origin(&session, &what, self.app_version());
+            let origin = origin(&session, &what, self.app_version())?;
             let by = self.started_by(cx);
             job::start(&session, self.area.me(cx)?, job::Plan { what, format, by, path, agreed, origin })
         }
@@ -274,17 +274,9 @@ pub(crate) fn instructions(_process: &Arc<Process>, _cx: &CallContext, _args: &s
 }
 
 /// Where `what` of `session` comes from, as its file by version `app` of the app says.
-fn origin(session: &Session, what: &ExportWhatOwned, app: String) -> Origin {
+fn origin(session: &Session, what: &ExportWhatOwned, app: String) -> Result<Origin, CallError<SessionError>> {
     let project = session.info().name.to_string();
-    let tapes = session.tapes();
-    // Each file once: several tracks are often of one.
-    let mut files: Vec<String> = Vec::new();
-    for track in what.tracks() {
-        let file = tapes.run(track.run).and_then(|(_, run)| run.file().map(str::to_owned));
-        files.extend(file.filter(|file| !files.contains(file)));
-    }
-    let file = (!files.is_empty()).then(|| files.join(", "));
-    Origin { project, file, app }
+    Origin::of(what, &session.tapes(), (project, app)).map_err(|error| Error::internal(error.to_string()).into())
 }
 
 /// The answer to settings that the project did not keep.
@@ -306,6 +298,7 @@ fn not_opened(error: OpenError) -> CallError<SessionError> {
     match error {
         OpenError::Refused(why) => refused(why),
         OpenError::NotSeries => CallError::Api(SessionError::NotSeries),
+        OpenError::Scales => refused(ExportRefused::Unfit),
         other => Error::internal(other.to_string()).into(),
     }
 }
