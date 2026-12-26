@@ -99,7 +99,7 @@ impl Authorize for Gate {
 impl Gate {
     /// The verdict on the call of `cx` to `resource` with `args`.
     fn ruled(&self, cx: &CallContext, (resource, args): (&Resource<'_>, &Args<'_>)) -> Verdict {
-        let (asked, session) = match Asked::of(&self.process, cx, (resource, args)) {
+        let (mut asked, session) = match Asked::of(&self.process, cx, (resource, args)) {
             Ok(asked) => asked,
             Err(refused) => return Verdict::Deny(Denied::because(refused.to_string())),
         };
@@ -107,6 +107,9 @@ impl Gate {
         if asked.changes_read_only(session.as_deref()) {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
         }
+        let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
+        let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
+        asked.payload.extend_from_slice(crate::data_steps::mark(&asked.path, effects));
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked
@@ -117,12 +120,7 @@ impl Gate {
             args,
             project: asked.project.map(|key| Named { key, name: &asked.name }),
             once: asked.once,
-            effects: crate::data_steps::judged(
-                &self.process,
-                cx,
-                (self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()), &asked.path),
-                || args.whole(),
-            ),
+            effects,
             rights: asked.rights,
             instructions: &asked.instructions,
         };
@@ -167,10 +165,10 @@ pub(crate) struct Asked {
     /// A device call that acts on hardware: it gets an act.
     acting: bool,
     key: BindingKey,
-    /// The bytes a device call carries, which its device must get.
+    /// The bytes a device call carries, which its device must get; for a try of a step its [mark](crate::data_steps::mark).
     payload: Vec<u8>,
     /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
-    /// [reaching::checked], one that writes `instructions` for [reaching::allowed].
+    /// [reaching::checked], one that writes `instructions` for [reaching::allowed], a try of a step for `data.steps` itself.
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
@@ -218,7 +216,7 @@ impl Asked {
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
-            bound,
+            bound: bound || path == crate::data_steps::TRYING,
             instructions,
             role,
             path,

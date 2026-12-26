@@ -1,7 +1,7 @@
 //! A step tried: at once or as a job, on tables that fit, with settings that count.
 
 use super::modules::{HOSTILE, WATCHED, failing, hostile, watched};
-use super::{BASELINE, Does, OWN, agent, asked, bench_on, bench_with, number, table, trying};
+use super::{BASELINE, Does, OWN, agent, asked, asked_past_the_gate, bench_on, bench_with, number, table, trying};
 use crate::{Bench, TokioTasks};
 use futures_lite::future::block_on;
 use serde_json::{Value, json};
@@ -385,6 +385,24 @@ async fn a_program_with_the_network_asks_the_person_first() {
     assert!(own["Ok"]["Made"].is_object(), "a step of the app sends nothing, so nobody is asked");
     let persons = asked(bench.commands.clone(), Bench::person(), "try_step", args()).await.expect("not held");
     assert!(persons["Ok"]["Made"].is_object(), "{persons}");
+}
+
+/// The program that was allowed with the network after the call was judged gets nothing of it.
+#[tokio::test(start_paused = true)]
+async fn a_program_gets_no_table_that_was_judged_to_stay_here() {
+    let started = Arc::new(Mutex::new(0));
+    let told = started.clone();
+    let module = hostile(Does::Finds, move |_| *told.lock().expect("one at a time") += 1);
+    let args = || trying(HOSTILE, "pose", table(5), &Value::Null);
+    let bench = bench_with(vec![module.clone().with_network(true)]);
+    let refused = asked_past_the_gate(bench.commands.clone(), Bench::agent(), "try_step", args()).await;
+    let refused = refused.expect_err("nobody judged it as one that sends the table away");
+    assert!(refused.to_string().contains("got the network"), "{refused}");
+    assert_eq!(*started.lock().expect("all ended"), 0);
+
+    let bench = bench_with(vec![module]);
+    let answer = asked_past_the_gate(bench.commands.clone(), Bench::agent(), "try_step", args()).await;
+    assert!(answer.expect("it sends nothing")["Ok"]["Made"].is_object());
 }
 
 /// A part of the programs that run at once is kept for the person, so each start says for whom it is.

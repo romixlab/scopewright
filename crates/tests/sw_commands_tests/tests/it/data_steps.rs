@@ -16,7 +16,7 @@ use sw_commands::Commands;
 use sw_modules::{InUse, StepModule};
 use sw_session_host::Tasks;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath as _, PathOp};
+use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::Error;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ValueOwned};
 use ww_si::Count;
@@ -33,6 +33,17 @@ fn item<'m>(level: &'m ApiLevelOwned, name: &str) -> &'m ApiItemOwned {
 
 /// The answer to `data.steps.NAME` with the JSON `args`, as JSON.
 async fn asked(commands: Commands, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
+    let root: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(commands.served()).with_api(sw_commands::api()));
+    asked_of(&*root, cx, name, args).await
+}
+
+/// [asked], where no gate judges the call.
+async fn asked_past_the_gate(commands: Commands, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
+    let root: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(commands).with_api(sw_commands::api()));
+    asked_of(&*root, cx, name, args).await
+}
+
+async fn asked_of(root: &dyn ByPath, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
     let model: Arc<ApiBundleOwned> = sw_commands::api();
     let data = item(&model.root, "data");
     let steps = item(data.get_as_level(&model).expect("an area"), "steps");
@@ -43,7 +54,6 @@ async fn asked(commands: Commands, cx: CallContext, name: &'static str, args: Va
     let codec = ww_json::Codec::new(&model).scaled();
     let values = codec.args_from_json(&args, params).unwrap_or_else(|error| panic!("{name} takes {args}: {error}"));
     let bytes = ValueOwned::ser_args_dyn(&values, params, &model).expect("the arguments of the model");
-    let root = ScopewrightByPath::new(commands.served()).with_api(model.clone());
     let answer = root.request(&cx, &[data.id.0, steps.id.0, command.id.0], PathOp::Call(bytes)).await?;
     let value = ValueOwned::des_shrink_wrap_dyn(&answer.into_bytes()?, ty, &model).expect("a value of the model");
     Ok(codec.to_json(&value, ty).expect("JSON"))
