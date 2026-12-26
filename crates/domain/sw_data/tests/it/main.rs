@@ -6,6 +6,7 @@ mod files;
 mod import;
 mod names;
 mod on_pc;
+mod outside;
 mod readers;
 mod settings;
 mod tables;

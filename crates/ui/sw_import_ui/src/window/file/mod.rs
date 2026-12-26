@@ -262,7 +262,7 @@ impl FileImportWindow {
             return Some("It is being taken in".to_owned());
         }
         match self.becomes {
-            Becomes::Tables => self.no_tables().or_else(|| self.target.note().err()),
+            Becomes::Tables => self.no_tables().or_else(|| self.target.note(DataRoot::Data).err()),
             Becomes::File => {
                 let no_file = self.source.no_file().map(str::to_owned);
                 no_file.or_else(|| self.target.problem(DataRoot::Files))
@@ -290,7 +290,6 @@ impl FileImportWindow {
         if let Some(why) = self.off() {
             return Err(why);
         }
-        let note = self.target.note()?;
         let is_replacing = self.target.is_replacing();
         if self.becomes == Becomes::File {
             return Ok(FileImportWish::KeepAsIs(Box::new(NewImportOwned {
@@ -298,7 +297,7 @@ impl FileImportWindow {
                 becomes: ImportAsOwned::File,
                 path: self.target.path(DataRoot::Files)?,
                 conditions: MaxLen::default(),
-                note,
+                note: MaxLen::default(),
                 replace: is_replacing,
             })));
         }
@@ -307,7 +306,7 @@ impl FileImportWindow {
         Ok(FileImportWish::TakeIn(Box::new(FileTakeIn {
             seen: holds.looked.seen(read_as),
             parts: holds.taken(&self.added()?)?,
-            note: note.as_str().to_owned(),
+            note: self.target.note(DataRoot::Data)?.as_str().to_owned(),
             is_replacing,
         })))
     }

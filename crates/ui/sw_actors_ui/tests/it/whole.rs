@@ -19,7 +19,12 @@ fn asked(bench: &Bench, shown: (&str, u32), rights: Rights) -> Waiter {
 }
 
 /// [asked], for a call that writes the files `instructions` that agents follow.
-fn asked_with(bench: &Bench, (args, hidden): (&str, u32), (rights, instructions): (Rights, &[String])) -> Waiter {
+fn asked_with(bench: &Bench, shown: (&str, u32), rights: (Rights, &[String])) -> Waiter {
+    asked_as(bench, shown, rights, "")
+}
+
+/// [asked_with], for a call that `says` what it asks.
+fn asked_as(bench: &Bench, (args, hidden): (&str, u32), (rights, instructions): (Rights, &[String]), says: &str) -> Waiter {
     let call = Call {
         connection: AGENT,
         device: Device::Role { name: "pw0", key: None },
@@ -33,6 +38,7 @@ fn asked_with(bench: &Bench, (args, hidden): (&str, u32), (rights, instructions)
         effects: Effects::ACTUATE,
         rights,
         instructions,
+        says,
     };
     match bench.commands.actors().rule(&call, bench.commands.now()) {
         Ruling::Held { waiter, .. } => waiter,
@@ -53,6 +59,16 @@ fn a_file_agents_follow_is_shown_with_its_whole_path_and_why() {
     let h = bench.harness();
     h.get_by_label_contains(&format!("/{folder}CLAUDE.md: an agent started in this folder will follow this file"));
     assert!(disabled(&h, "Grant for this session"), "it asks each time");
+}
+
+#[test]
+fn what_a_call_asks_is_said_above_what_it_sends() {
+    let bench = Bench::new();
+    let _call = asked_as(&bench, ("{\"paths\":[]}", 0), (Rights::Asks, &[]), "wants to remove bench\u{202e}: 3 entries");
+    let h = bench.harness();
+    let says = h.get_by_label(r"It wants to remove bench\u{202e}: 3 entries").rect();
+    let sends = h.get_by_label("{\"paths\":[]}").rect();
+    assert!(says.bottom() <= sends.top(), "{says:?} is above {sends:?}");
 }
 
 #[test]

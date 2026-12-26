@@ -73,7 +73,9 @@ pub fn conditions(named: &[ConditionOwned]) -> Result<Conditions, DataError> {
 /// [PathError::WrongRoot], [PathError::Malformed], [PathError::Taken], and [PathError::Dropping] in a session that drops its
 /// oldest.
 pub fn check_new(store: &Store, path: &str, replace: bool) -> Result<(), DataError> {
-    check_path(path)?;
+    if crate::files::check_new(path)? != DataRoot::Data {
+        return Err(DataError::Path { why: PathError::WrongRoot });
+    }
     check_kept(store)?;
     if !replace && store.path_value(path).is_some() {
         return Err(DataError::Path { why: PathError::Taken });

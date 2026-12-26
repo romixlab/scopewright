@@ -104,6 +104,12 @@ pub struct Process {
     pub(crate) known_types: Mutex<Option<&'static ww_snapshots::Set>>,
     /// Reads the files that are taken in, each in a process of its own (DATA-6).
     pub(crate) importer: Mutex<sw_data::import::Importer>,
+    /// Opens a file in the program the system has for it (DATA-2).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) opener: Mutex<crate::data_files::Opener>,
+    /// Tells the bytes free on the drive of a folder that data is taken out to (DATA-2).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) drives: Mutex<crate::data_files::Drives>,
     /// The imports and previews that commands began and that still run.
     pub(crate) imports_running: Arc<crate::data_import::Places>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
@@ -177,6 +183,10 @@ impl Process {
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
             importer: Mutex::new(sw_data::import::Importer::beside_the_app()),
+            #[cfg(not(target_arch = "wasm32"))]
+            opener: Mutex::new(Arc::new(crate::recent::open)),
+            #[cfg(not(target_arch = "wasm32"))]
+            drives: Mutex::new(Arc::new(crate::disk::available)),
             imports_running: Arc::default(),
             tape_settings: Mutex::default(),
             decoders: Arc::default(),

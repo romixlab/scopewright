@@ -217,6 +217,18 @@ pub fn question(reason: DataReason, command: &str, entries: &[&str]) -> String {
     }
 }
 
+/// What a call that removes `entries` asks, whoever put them in, to stand after the name of who asks.
+#[must_use]
+pub fn removes(entries: &[&str]) -> String {
+    format!("wants to remove {}", named(entries))
+}
+
+/// What a call that puts a file at `entry` asks, to stand after the name of who asks.
+#[must_use]
+pub fn takes_in(entry: &str) -> String {
+    format!("wants to put in {}", legible(entry))
+}
+
 /// The first of `entries` by its name, and how many more there are.
 fn named(entries: &[&str]) -> String {
     match entries {

@@ -92,6 +92,9 @@ pub(crate) fn ruled(process: &Process, cx: &CallContext, (path, args): (&str, &A
     })
 }
 
+/// The command that removes entries.
+pub(crate) const REMOVING: &str = "data.remove";
+
 /// What a call says of itself.
 #[derive(Debug, Default)]
 struct Read {
@@ -185,7 +188,7 @@ fn opened(args: &Value) -> DataFrom {
 
 /// The paths of the entries whose place the call `command` with `args` takes, or that it removes; `None` when they do not
 /// say.
-fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
+pub(crate) fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
         "set" | "go_back" => one(args),
         "remove" => paths(args),
@@ -235,11 +238,19 @@ fn paths(args: &Value) -> Option<Vec<String>> {
 
 /// Where a call takes data out to.
 #[derive(Debug, PartialEq, Eq)]
-struct Out {
+pub(crate) struct Out {
     /// The file, or the folder the entries go into, each under its own name.
     to: String,
     /// The paths of those files in it.
     within: Vec<String>,
+}
+
+/// The file at `path` for a caller of `cx` who is no person, as a question names it: whole where it may be written.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn whole(process: &Process, path: &str) -> PathBuf {
+    let folders = locked(&process.folders).clone();
+    let file = folders.and_then(|folders| writable(&folders, process.actors.reach(), path).ok());
+    file.unwrap_or_else(|| PathBuf::from(path))
 }
 
 impl Out {
@@ -291,12 +302,14 @@ fn told(why: &sw_actors::PathRefused) -> String {
 }
 
 /// The file `path` names for a caller of this `reach` who is no person, once they may write it: not outside their folder, not
-/// hidden, not among what is only the person's, and no project that is there.
+/// hidden, not among what is only the person's or the app's, no project that is there, and every part of it that is new by a name
+/// that reads as it is. No link is on the way to it.
 #[cfg(not(target_arch = "wasm32"))]
 fn writable(folders: &sw_paths::Folders, reach: sw_actors::Reach, path: &str) -> Result<PathBuf, String> {
     let (by, folder) = ((reach, sw_actors::Access::Write), folders.projects());
     let file = sw_actors::confine(ActorKind::Agent, by, &folder, path).map_err(|why| told(&why))?;
-    if project::is_the_persons(folders, &file).map_err(|why| told(&why))? {
+    let is_theirs = project::is_the_persons(folders, &file).and_then(|is_theirs| Ok(is_theirs || is_the_apps(folders, &file)?));
+    if is_theirs.map_err(|why| told(&why))? {
         return Err("only a person writes there".to_owned());
     }
     sw_actors::confine_unhidden(ActorKind::Agent, by, &folder, path).map_err(|why| told(&why))?;
@@ -304,7 +317,31 @@ fn writable(folders: &sw_paths::Folders, reach: sw_actors::Reach, path: &str) ->
     if is_project && file.exists() {
         return Err("a project's file is not written over".to_owned());
     }
-    Ok(file)
+    in_place(&file)
+}
+
+/// `file` with its folder as it lies on the drive, once every part of it that is new has a name that reads as it is.
+#[cfg(not(target_arch = "wasm32"))]
+fn in_place(file: &Path) -> Result<PathBuf, String> {
+    for part in file.ancestors().take_while(|part| part.symlink_metadata().is_err()) {
+        let name = part.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+        sw_data::names::check(&name).map_err(|why| why.to_string())?;
+    }
+    // its folder alone: a link at the place of the file is itself written over
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return Err("a folder is no file".to_owned());
+    };
+    Ok(sw_actors::resolved(folder).map_err(|why| told(&why))?.join(name))
+}
+
+/// Whether `file` is one of the app's own, outside the projects: its folders with what it keeps there, and a file of its
+/// settings, which it reads wherever that lies.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_the_apps(folders: &sw_paths::Folders, file: &Path) -> Result<bool, sw_actors::PathRefused> {
+    let is_settings = file.extension().is_some_and(|found| found.eq_ignore_ascii_case("toml"))
+        && file.file_stem().is_some_and(|found| found.eq_ignore_ascii_case(sw_settings::TOOL));
+    let is_in = |folder: &Path| sw_actors::lies_in(folder, file);
+    Ok(is_settings || (is_in(folders.root())? || is_in(folders.home())?) && !is_in(&folders.projects())?)
 }
 
 /// The browser writes no files by path.

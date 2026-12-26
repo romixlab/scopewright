@@ -8,13 +8,16 @@ use eventfull_core::{
 };
 use eventfull_store::{BlobWriter, CallMadeError, Store};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{DataRoot, LimitError};
 use sw_data_api::{DataError, DiskError, NewPartOwned, PartContentOwned, PathError};
 use ww_si::Bytes;
 
-/// Most files of one project that callers give at once.
-pub const PUTS_MAX: usize = 8;
+/// Most files of one project that agents, tools and scripts give at once.
+pub const PUTS_MAX: usize = 32;
+/// Most files one connection gives at once, so that none keeps the others out.
+pub const PUTS_OF_ONE_MAX: usize = 8;
 
 /// A file on its way into a project, a part at a time. Nothing is at its path until [finish](Self::finish); dropped before,
 /// it leaves nothing that is listed.
@@ -98,12 +101,84 @@ fn taken() -> DataError {
     DataError::Path { why: PathError::Taken }
 }
 
-type Put = Arc<Mutex<Option<FileWriter>>>;
+/// A file begun: `None` once it is over.
+type Put = Arc<Mutex<Option<Begun>>>;
+
+/// A file on its way in. Its bytes count as given up when it goes before it is listed.
+struct Begun {
+    /// Taken out as the file is finished.
+    writer: Option<FileWriter>,
+    /// The person let it go below the room to keep.
+    may_fill: bool,
+    given_up: Arc<AtomicU64>,
+}
+
+impl Begun {
+    fn writer(&mut self) -> &mut FileWriter {
+        self.writer.as_mut().expect("the writer goes with the file")
+    }
+
+    /// Puts the file at its path.
+    fn finish(mut self, by: Actor) -> Result<EntryRef, DataError> {
+        let writer = self.writer.take().expect("the writer goes with the file");
+        let bytes = writer.written().get();
+        let made = writer.finish(by);
+        if made.is_err() {
+            self.given_up.fetch_add(bytes, Ordering::Relaxed);
+        }
+        made
+    }
+}
+
+impl Drop for Begun {
+    fn drop(&mut self) {
+        if let Some(writer) = &self.writer {
+            self.given_up.fetch_add(writer.written().get(), Ordering::Relaxed);
+        }
+    }
+}
+
+/// A file begun, and by whom.
+struct Slot {
+    put: Put,
+    is_a_persons: bool,
+}
+
+/// Who gives a part.
+#[derive(Debug, Clone, Copy)]
+pub struct Giver {
+    /// Their connection.
+    pub connection: u64,
+    /// Whether it is a person's: what others give at once never keeps theirs out.
+    pub is_person: bool,
+}
+
+/// The room on the drive as a part comes.
+#[derive(Debug, Clone, Copy)]
+pub struct Room {
+    /// The bytes free; `None` where the system does not tell.
+    pub free: Option<Bytes<u64>>,
+    /// Those that stay free.
+    pub keep: Bytes<u64>,
+    /// Whether the person let this file have them too.
+    pub is_let: bool,
+}
+
+impl Room {
+    /// Refuses `part` where it takes of what stays free.
+    fn takes(self, part: &NewPartOwned) -> Result<(), DataError> {
+        if self.is_let {
+            return Ok(());
+        }
+        crate::disk::room(self.free, self.keep, super::adds(part))
+    }
+}
 
 /// The files of one project that callers give in parts, each by the connection that began it.
 pub struct Puts {
     store: Arc<Store>,
-    open: Mutex<BTreeMap<(u64, String), Put>>,
+    open: Mutex<BTreeMap<(u64, String), Slot>>,
+    given_up: Arc<AtomicU64>,
 }
 
 /// What a part made of a file.
@@ -119,7 +194,11 @@ impl Puts {
     /// The files that go into the project `store`.
     #[must_use]
     pub fn new(store: &Arc<Store>) -> Self {
-        Self { store: Arc::clone(store), open: Mutex::default() }
+        Self {
+            store: Arc::clone(store),
+            open: Mutex::default(),
+            given_up: Arc::default(),
+        }
     }
 
     /// Whether these go into the project `store`.
@@ -128,24 +207,48 @@ impl Puts {
         Arc::ptr_eq(&self.store, store)
     }
 
-    /// Takes the next `part` of a file from `connection`, which acts as `by`. A part that begins at 0 begins the file, also
-    /// one that this connection gave a part of before.
+    /// The bytes of files begun and not finished, which the project holds and lists nowhere.
+    #[must_use]
+    pub fn given_up(&self) -> Bytes<u64> {
+        Bytes::new(self.given_up.load(Ordering::Relaxed))
+    }
+
+    /// Whether the person let the file at `path` that `connection` began have the room to keep.
+    #[must_use]
+    pub fn may_fill(&self, connection: u64, path: &str) -> bool {
+        let put = locked(&self.open).get(&(connection, path.to_owned())).map(|slot| Arc::clone(&slot.put));
+        put.is_some_and(|put| locked(&put).as_ref().is_some_and(|begun| begun.may_fill))
+    }
+
+    /// Takes the next `part` of a file from `giver`, who acts as `by`, into `room`. A part that begins at 0 begins the file,
+    /// also one that this connection gave a part of before.
     ///
     /// # Errors
     ///
-    /// As [FileWriter]'s, after which the file is begun anew; [DiskError::NotNext] with where the next part begins, and
-    /// [LimitError::TooMany] for more than [PUTS_MAX] files at once, both of which change nothing.
-    pub fn take(&self, connection: u64, by: Actor, part: &NewPartOwned) -> Result<Taken, DataError> {
-        let key = (connection, part.path.0.to_string());
-        let put = self.put(&key, part)?;
+    /// As [FileWriter]'s, after which the file is begun anew. These change nothing: [DiskError::NotNext] with where the next
+    /// part begins, [DiskError::OtherReplace] for a part that says otherwise than the first, [DiskError::NoRoom], and
+    /// [LimitError::TooMany] for more than [PUTS_OF_ONE_MAX] files at once of one connection, or [PUTS_MAX] of all who are
+    /// no person.
+    pub fn take(&self, giver: Giver, by: Actor, part: &NewPartOwned, room: Room) -> Result<Taken, DataError> {
+        let key = (giver.connection, part.path.0.to_string());
+        if part.at == Bytes::new(0) {
+            // before it is begun, which would give up the one there
+            room.takes(part)?;
+        }
+        let put = self.put(&key, giver, part)?;
         let mut held = locked(&put);
-        let Some(writer) = held.as_mut() else {
+        let Some(begun) = held.as_mut() else {
             return Err(not_next(Bytes::new(0)));
         };
-        let has = writer.written();
+        let has = begun.writer().written();
         if part.at != has {
             return Err(not_next(has));
         }
+        if part.replace != begun.writer().replace {
+            return Err(DataError::Disk { why: DiskError::OtherReplace });
+        }
+        begun.may_fill |= room.is_let;
+        Room { is_let: begun.may_fill, ..room }.takes(part)?;
         let taken = Self::add(&mut held, by, part);
         if held.is_none() {
             self.forget(&key, &put);
@@ -154,34 +257,48 @@ impl Puts {
     }
 
     /// Adds `part` to what is `held`, which is given up by an error and over with the last part.
-    fn add(held: &mut Option<FileWriter>, by: Actor, part: &NewPartOwned) -> Result<Taken, DataError> {
+    fn add(held: &mut Option<Begun>, by: Actor, part: &NewPartOwned) -> Result<Taken, DataError> {
         // out of its place while it writes: a panic in here gives the file up too
-        let mut writer = held.take().expect("the file was found");
-        writer.write(match &part.content {
+        let mut begun = held.take().expect("the file was found");
+        begun.writer().write(match &part.content {
             PartContentOwned::Bytes(bytes) => bytes,
             PartContentOwned::Text(text) => text.as_bytes(),
             PartContentOwned::Unknown(_) => return Err(DataError::Disk { why: DiskError::NoText }),
         })?;
-        let next = writer.written();
+        let next = begun.writer().written();
         if part.is_last {
-            return Ok(Taken { next, entry: Some(writer.finish(by)?) });
+            return Ok(Taken { next, entry: Some(begun.finish(by)?) });
         }
-        *held = Some(writer);
+        *held = Some(begun);
         Ok(Taken { next, entry: None })
     }
 
     /// The file `key` names, begun anew by a part at 0.
-    fn put(&self, key: &(u64, String), part: &NewPartOwned) -> Result<Put, DataError> {
+    fn put(&self, key: &(u64, String), giver: Giver, part: &NewPartOwned) -> Result<Put, DataError> {
         let mut open = locked(&self.open);
         if part.at != Bytes::new(0) {
-            return open.get(key).cloned().ok_or_else(|| not_next(Bytes::new(0)));
+            return open.get(key).map(|slot| Arc::clone(&slot.put)).ok_or_else(|| not_next(Bytes::new(0)));
         }
-        if open.len() >= PUTS_MAX && !open.contains_key(key) {
-            return Err(DataError::Limit { limit: LimitError::TooMany { max: PUTS_MAX as u32 } });
+        if !open.contains_key(key) {
+            let own = open.keys().filter(|(connection, _)| *connection == key.0).count();
+            let others = if giver.is_person {
+                0
+            } else {
+                open.values().filter(|slot| !slot.is_a_persons).count()
+            };
+            let full = [(others, PUTS_MAX), (own, PUTS_OF_ONE_MAX)].into_iter().find(|(there, max)| there >= max);
+            if let Some((_, max)) = full {
+                return Err(DataError::Limit { limit: LimitError::TooMany { max: max as u32 } });
+            }
         }
-        let begun = FileWriter::begin(&self.store, &key.1, part.replace)?;
+        let begun = Begun {
+            writer: Some(FileWriter::begin(&self.store, &key.1, part.replace)?),
+            may_fill: false,
+            given_up: Arc::clone(&self.given_up),
+        };
         let put = Arc::new(Mutex::new(Some(begun)));
-        open.insert(key.clone(), Arc::clone(&put));
+        let slot = Slot { put: Arc::clone(&put), is_a_persons: giver.is_person };
+        open.insert(key.clone(), slot);
         Ok(put)
     }
 
@@ -193,7 +310,7 @@ impl Puts {
     /// Lets the file go, unless it was begun anew.
     fn forget(&self, key: &(u64, String), put: &Put) {
         let mut open = locked(&self.open);
-        if open.get(key).is_some_and(|there| Arc::ptr_eq(there, put)) {
+        if open.get(key).is_some_and(|there| Arc::ptr_eq(&there.put, put)) {
             open.remove(key);
         }
     }
