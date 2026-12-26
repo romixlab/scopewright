@@ -7,6 +7,7 @@ related: [AI-43, TL-10, TL-18, TL-291]
 code:
   - crates/domain/sw_chart_tracks
   - crates/domain/sw_chart_board
+  - crates/domain/sw_chart_tables/src/network.rs
   - crates/ui/sw_chart_ui
   - crates/domain/sw_charts/src/tiles.rs
   - crates/domain/sw_jobs/src/charts.rs
@@ -37,4 +38,6 @@ One tile for every kind of chart. It says what it reads, over which span and wha
 - Done: S-parameters and Smith chart of a Touchstone file, which an empty tile asks for or `charts.open` names. The frequency
   under the pointer is marked in every pane, with the circles through it on the Smith chart. An agent is told of such a
   chart only where it may read the file.
-- Left: S-parameters from a table of the project; marks of modules.
+- Done: S-parameters and Smith chart of a table of the project, in the tile of the table (DATA-21). The curves are found by the
+  names and units of the columns; a curve needs both its parts, and the reference is the condition `Z0`, else 50 Ω.
+- Left: marks of modules.

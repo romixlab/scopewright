@@ -2,6 +2,7 @@
 
 use super::convert::{choices_in, choices_out, columns_out, dialect_in, layout_in, line_out};
 use super::message::cut;
+use crate::names::is_unseen;
 use std::collections::{HashMap, HashSet};
 use sw_data_api::{
     CsvChoicesOwned, GUESS_WHY_MAX, GuessOf, GuessSure, GuessWhyOwned, ImportPreviewOwned, PREVIEW_COLUMNS_MAX, PreviewCellOwned,
@@ -23,7 +24,7 @@ const LINE_ENDS_MAX: usize = 1 << 16;
 /// Reads `sample` as `given` says, or as it looks.
 ///
 /// Choices without columns have these guessed under the rest of them, with the reasons of the columns alone. Names and
-/// units that are guessed hold no control character, and stay unlike each other.
+/// units that are guessed hold no character that is not seen, and stay unlike each other.
 ///
 /// # Errors
 ///
@@ -134,18 +135,18 @@ fn whys_of_columns(columns: &[ColumnWhy]) -> impl Iterator<Item = GuessWhyOwned>
     })
 }
 
-/// Takes the control characters out of names and units: no table has them. A name that is another's then gets a number.
+/// Takes what is not seen out of names and units: no table has it. A name that is another's then gets a number.
 fn clean(columns: &mut [ColumnChoice]) {
-    let is_clean = |text: &str| !text.contains(char::is_control);
+    let is_clean = |text: &str| !text.contains(is_unseen);
     let mut taken: HashSet<String> = columns.iter().map(|c| c.name.clone()).filter(|name| is_clean(name)).collect();
     let mut numbers = HashMap::<String, u32>::new();
     let mut renamed = HashMap::new();
     for column in columns.iter_mut() {
         if !is_clean(&column.unit) {
-            column.unit = without_controls(&column.unit);
+            column.unit = without_unseen(&column.unit);
         }
         if !is_clean(&column.name) {
-            let name = unlike(&without_controls(&column.name), &taken, &mut numbers);
+            let name = unlike(&without_unseen(&column.name), &taken, &mut numbers);
             taken.insert(name.clone());
             renamed.insert(std::mem::replace(&mut column.name, name.clone()), name);
         }
@@ -159,8 +160,8 @@ fn clean(columns: &mut [ColumnChoice]) {
     }
 }
 
-fn without_controls(text: &str) -> String {
-    text.replace(char::is_control, " ").trim().to_owned()
+fn without_unseen(text: &str) -> String {
+    text.replace(char::is_control, " ").replace(is_unseen, "").trim().to_owned()
 }
 
 /// `name`, or with the next number behind it where it is taken; `numbers` holds the last one of each name.

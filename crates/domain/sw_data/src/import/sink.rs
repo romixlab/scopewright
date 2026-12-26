@@ -124,10 +124,10 @@ impl fmt::Display for SinkError {
         match self {
             Self::Full { needs, room } => {
                 let (needs, room) = (needs.get(), room.get());
-                write!(f, "there is no room for the table: its next rows take {needs} bytes, and {room} are left")
+                write!(f, "there is no room: what comes next takes {needs} bytes, and {room} are left")
             }
             Self::Refused(error) => write!(f, "the table is refused: {error}"),
-            Self::Failed(error) => write!(f, "the table could not be written: {error}"),
+            Self::Failed(error) => write!(f, "it could not be written: {error}"),
         }
     }
 }

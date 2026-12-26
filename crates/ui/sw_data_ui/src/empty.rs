@@ -9,8 +9,8 @@ pub const EMPTY_TITLE: &str = "No data in this project";
 
 /// The width of the card with the starts.
 const CARD_WIDTH_POINTS: f32 = 400.0;
-/// The height the card needs, for its place in the middle.
-const CARD_HEIGHT_POINTS: f32 = 372.0;
+/// The height the card needs, for its place in the middle; where it has less, what it says scrolls in its frame.
+const CARD_HEIGHT_POINTS: f32 = 368.0;
 /// How strong the outline is drawn, of one.
 const FAINT: f32 = 0.55;
 /// The rows of the table in outline.
@@ -41,13 +41,11 @@ pub(crate) fn ui(ui: &mut Ui) -> Option<Act> {
     }
     let size = vec2(CARD_WIDTH_POINTS, CARD_HEIGHT_POINTS).min(area.size() - vec2(tokens.space.l, tokens.space.l));
     let card = Rect::from_center_size(area.center(), size);
-    ui.scope_builder(UiBuilder::new().max_rect(card).layout(Layout::top_down(Align::Min)), |ui| {
-        egui::ScrollArea::vertical().id_salt("data.starts").show(ui, card_ui).inner
-    })
-    .inner
+    ui.scope_builder(UiBuilder::new().max_rect(card).layout(Layout::top_down(Align::Min)), card_ui)
+        .inner
 }
 
-/// The card: what the page is for, then the starts, a line each.
+/// The card, its frame whole in the room it has: what the page is for, then the starts, a line each.
 fn card_ui(ui: &mut Ui) -> Option<Act> {
     let tokens = Tokens::of_ui(ui);
     Frame::new()
@@ -57,25 +55,31 @@ fn card_ui(ui: &mut Ui) -> Option<Act> {
         .inner_margin(Margin::from(tokens.space.l))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(egui::RichText::new(EMPTY_TITLE).font(tokens.type_scale.title.font_id()).color(tokens.colors.title));
-            ui.muted_label(
-                "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped on this page opens; other files are not taken in here yet.",
-            );
-            let mut clicked = None;
-            for act in Act::STARTS {
-                ui.add_space(tokens.space.s);
-                if ui.add(act.button(act.start())).clicked() {
-                    clicked = Some(act);
-                }
-                ui.muted_label(act.help());
-            }
-            if Act::STARTS.iter().any(|act| act.off().is_some()) {
-                ui.add_space(tokens.space.s);
-                ui.label("The hatched ones are not built yet; each says why under the pointer. A table, a note or a script is written here: New.");
-            }
-            clicked
+            egui::ScrollArea::vertical().id_salt("data.starts").show(ui, |ui| starts(ui, &tokens)).inner
         })
         .inner
+}
+
+/// What the card says; the start clicked.
+fn starts(ui: &mut Ui, tokens: &Tokens) -> Option<Act> {
+    ui.set_width(ui.available_width());
+    ui.label(egui::RichText::new(EMPTY_TITLE).font(tokens.type_scale.title.font_id()).color(tokens.colors.title));
+    ui.muted_label(
+        "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped here opens.",
+    );
+    let mut clicked = None;
+    for act in Act::STARTS {
+        ui.add_space(tokens.space.s);
+        if ui.add(act.button(act.start())).clicked() {
+            clicked = Some(act);
+        }
+        ui.muted_label(act.help());
+    }
+    if Act::STARTS.iter().any(|act| act.off().is_some()) {
+        ui.add_space(tokens.space.s);
+        ui.label("The hatched ones are not built yet. A table, a note or a script is written here: New.");
+    }
+    clicked
 }
 
 /// A table's tile as it will stand here, faint: a plot above, its rows below.

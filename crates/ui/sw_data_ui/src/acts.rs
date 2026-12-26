@@ -49,6 +49,8 @@ pub(crate) enum Act {
     Rename,
     /// The note of the entry.
     Note,
+    /// What an older version kept, to where it holds.
+    BringInOld,
 }
 
 /// All the page says about one action.
@@ -67,7 +69,7 @@ struct Words {
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 20] = [
+const WORDS: [Words; 21] = [
     Words {
         act: Act::NewTable,
         label: "Table",
@@ -135,8 +137,8 @@ const WORDS: [Words; 20] = [
         act: Act::SetSetting,
         label: "Set for this project",
         icon: ph::PLUS,
-        help: "Sets a setting for everyone who opens this project",
-        off: Some("Not built yet: a project cannot hold settings in this version"),
+        help: "Opens the settings of this project, which hold for everyone who opens it",
+        off: None,
     },
     Words {
         act: Act::Attach,
@@ -208,6 +210,13 @@ const WORDS: [Words; 20] = [
         help: "Says what the next person should know of the entry",
         off: None,
     },
+    Words {
+        act: Act::BringInOld,
+        label: "Bring them in",
+        icon: ph::DOWNLOAD_SIMPLE,
+        help: "Puts them where this version keeps them, so that they hold; one undo takes that back",
+        off: None,
+    },
 ];
 
 const _: () = {
@@ -273,7 +282,7 @@ impl Act {
         };
         if self == Self::Open {
             return match (&entry.kind, &entry.state) {
-                (EntryKindOwned::Script { .. }, _) => None,
+                (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
                 (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
                 (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
                 _ => Some("Not built yet: this version only lists such an entry"),
@@ -283,7 +292,9 @@ impl Act {
             (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Script { .. }) => {
                 Some("A script is changed in its own tile: open it")
             }
-            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Setting | EntryKindOwned::Unknown(_)) => {
+            (Self::Rename, EntryKindOwned::Setting) => Some("Its name is the setting: open it to change its value"),
+            (Self::Note, EntryKindOwned::Setting) => Some("A setting has no note. New, then Note, writes a note of its own"),
+            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Unknown(_)) => {
                 Some("Not built yet: this version only lists such an entry")
             }
             (Self::Note, EntryKindOwned::File { .. }) => Some("Only a table or a grid has one: New, then Note, writes a note of its own"),
@@ -315,7 +326,7 @@ mod tests {
             &Act::BAR,
             &Act::STARTS,
             &Act::ENTRY,
-            &[Act::SetSetting, Act::Attach, Act::SearchFiles],
+            &[Act::SetSetting, Act::Attach, Act::SearchFiles, Act::BringInOld],
         ];
         for act in all.into_iter().flatten() {
             assert!(!act.help().is_empty(), "{act:?}");

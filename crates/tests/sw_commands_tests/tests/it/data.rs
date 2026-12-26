@@ -59,7 +59,7 @@ async fn a_place_not_attached_and_a_path_of_no_root_are_refused() {
     assert!(matches!(listed, Err(CallError::Api(DataError::Path { why: PathError::Malformed }))), "{listed:?}");
 }
 
-/// The gate refuses an agent before the command runs; the person's call reaches it, and is told it is not built.
+/// The gate refuses an agent before the command runs; the person's call reaches it, and finds nothing at the path.
 #[tokio::test(start_paused = true)]
 async fn no_agent_opens_a_file_outside_the_app() {
     let bench = Bench::new();
@@ -67,7 +67,7 @@ async fn no_agent_opens_a_file_outside_the_app() {
     let agents = bench.served.data().open_outside(&Bench::agent(), at.clone()).await;
     let persons = bench.served.data().open_outside(&Bench::person(), at).await;
     assert_eq!(agents.expect_err("refused").kind(), Some(ErrorKind::Denied));
-    assert_ne!(persons.expect_err("no store of entries is built").kind(), Some(ErrorKind::Denied));
+    assert_ne!(persons.expect_err("nothing is there").kind(), Some(ErrorKind::Denied));
 }
 
 /// Has agents ask before `acts`, and write anywhere while `write_anywhere`.

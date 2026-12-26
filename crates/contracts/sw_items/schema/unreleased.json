@@ -109,6 +109,12 @@
       "value": {
         "$ref": "#/$defs/TableSource"
       }
+    },
+    "sw_items::project_setting::ProjectSetting": {
+      "description": "A setting a project brings with it. The value at the path `settings/<key>` of the project.",
+      "value": {
+        "$ref": "#/$defs/ProjectSetting"
+      }
     }
   },
   "$defs": {
@@ -3754,6 +3760,22 @@
       "additionalProperties": false,
       "description": "What a table was read from. Since w1.18.",
       "title": "TableSource"
+    },
+    "ProjectSetting": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "maxLength": 131072,
+          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. At most 131072 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A setting of a project. Since w1.18.",
+      "title": "ProjectSetting"
     }
   }
 }

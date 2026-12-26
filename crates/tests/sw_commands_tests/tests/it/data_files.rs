@@ -2,7 +2,7 @@
 
 use crate::data::{answer_next, in_project, path, use_asks};
 use crate::{AGENT, Bench};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::AnswerOwned;
 use sw_api::sw_data_api::{
@@ -16,9 +16,9 @@ use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Index};
 
-const NOTES: &str = "files/notes.md";
+pub(crate) const NOTES: &str = "files/notes.md";
 
-fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOwned {
+pub(crate) fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOwned {
     NewPartOwned {
         path: path(to),
         at: Bytes::new(at),
@@ -28,11 +28,11 @@ fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOwned {
     }
 }
 
-async fn put(bench: &Bench, cx: &CallContext, to: &str, content: &str) {
+pub(crate) async fn put(bench: &Bench, cx: &CallContext, to: &str, content: &str) {
     bench.served.data().put_file(cx, part(to, 0, content, true)).await.expect("put in");
 }
 
-async fn read(bench: &Bench, cx: &CallContext, from: &str) -> Result<String, CallError<DataError>> {
+pub(crate) async fn read(bench: &Bench, cx: &CallContext, from: &str) -> Result<String, CallError<DataError>> {
     let lines = PartWanted::LinesFrom { line: Index::new(0), lines: Count::new(100) };
     let part = bench.served.data().read_file(cx, in_project(from), lines).await?;
     match part.content {
@@ -41,14 +41,14 @@ async fn read(bench: &Bench, cx: &CallContext, from: &str) -> Result<String, Cal
     }
 }
 
-fn api_error<T: core::fmt::Debug>(answer: Result<T, CallError<DataError>>) -> DataError {
+pub(crate) fn api_error<T: core::fmt::Debug>(answer: Result<T, CallError<DataError>>) -> DataError {
     match answer.expect_err("refused") {
         CallError::Api(error) => error,
         other => panic!("an error of the area: {other:?}"),
     }
 }
 
-fn take(entries: &[&str], to: &str, replace: bool) -> TakeOutOwned {
+pub(crate) fn take(entries: &[&str], to: &str, replace: bool) -> TakeOutOwned {
     TakeOutOwned {
         entries: MaxLen::new(entries.iter().map(|entry| in_project(entry)).collect()).expect("few"),
         to: FilePathOwned(MaxLen::new(to.to_owned()).expect("a short path")),
@@ -58,7 +58,7 @@ fn take(entries: &[&str], to: &str, replace: bool) -> TakeOutOwned {
 }
 
 /// The projects folder, in which an agent may write.
-fn projects(bench: &Bench) -> std::path::PathBuf {
+pub(crate) fn projects(bench: &Bench) -> std::path::PathBuf {
     sw_paths::Folders::under(bench.root.path().to_owned()).projects()
 }
 
@@ -194,4 +194,30 @@ async fn an_agent_removes_its_own_file_unasked_and_asks_for_the_persons() {
     let call = tokio::spawn(remove("files/theirs"));
     assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.remove");
     call.await.expect("the task ends").expect("let");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_opens_a_copy_outside_that_goes_as_the_project_closes() {
+    let bench = Bench::on_files();
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&opened);
+    bench.commands.use_opener(move |file| {
+        seen.lock().expect("no panic").push(file.to_owned());
+        Ok(())
+    });
+    let (data, person) = (bench.served.data(), Bench::person());
+    put(&bench, &person, "files/a.txt", "text").await;
+    put(&bench, &person, "files/a.sh", "echo").await;
+    let script = data.open_outside(&person, in_project("files/a.sh")).await;
+    assert_eq!(api_error(script), DataError::Disk { why: DiskError::NotOpened });
+    let agents = data.open_outside(&Bench::agent(), in_project("files/a.txt")).await;
+    assert_eq!(agents.expect_err("refused").kind(), Some(ErrorKind::Denied));
+    data.open_outside(&person, in_project("files/a.txt")).await.expect("opened");
+    let files = opened.lock().expect("no panic").clone();
+    let [copy] = files.as_slice() else {
+        panic!("one file is opened: {files:?}")
+    };
+    assert_eq!(std::fs::read_to_string(copy).expect("readable"), "text");
+    bench.served.session().project().discard_and_close(&person).await.expect("closed");
+    assert!(!copy.exists());
 }

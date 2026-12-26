@@ -261,7 +261,7 @@ fn changed(version: &VersionInfoOwned) -> String {
 }
 
 /// `at` as a date and a time to the second, in UTC.
-fn when(at: WallTime) -> String {
+pub(crate) fn when(at: WallTime) -> String {
     let text = sw_panels::clock::date_text(SessionTime::new(Nanos::new(0)), Nanos::new(at.get().get()));
     let whole = text.split_once('.').map_or(text.as_str(), |(whole, _)| whole);
     format!("{whole} UTC")

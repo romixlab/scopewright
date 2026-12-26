@@ -51,6 +51,8 @@ pub(crate) struct Common {
     pub(crate) describers: Arc<Describers>,
     /// What a save keeps of the analyses' results (TL-230); the settings may change it while it runs.
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
+    /// The app's settings, with a project's on top in its own session (DATA-11).
+    pub(crate) settings: Arc<Mutex<sw_session_host::ProjectSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the sessions, what runs them, and their runs (SCR-1).
@@ -68,6 +70,7 @@ impl Common {
             limits: Arc::new(Mutex::new(limits)),
             describers: Arc::new(crate::describe::describers()),
             analysis: Arc::default(),
+            settings: Arc::default(),
             snapshots: Arc::default(),
             scripts: Arc::default(),
         }
@@ -98,6 +101,7 @@ pub struct Session {
     pub(crate) describers: Arc<Describers>,
     /// What a save keeps of the analyses' results (TL-230).
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
+    pub(crate) settings: Arc<Mutex<sw_session_host::ProjectSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
@@ -112,6 +116,9 @@ pub struct Session {
     pub(crate) entries: sw_entries::Entries,
     /// The files put into the project and read from it, part by part.
     pub(crate) moving: sw_data::files::Moving,
+    /// The copies of its project's files that other programs read, until it closes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) outside: sw_data::outside::Copies,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -201,6 +208,7 @@ impl Session {
             limits,
             describers,
             analysis,
+            settings,
             snapshots,
             scripts,
         } = common;
@@ -218,6 +226,7 @@ impl Session {
             limits,
             describers,
             analysis,
+            settings,
             snapshots,
             scripts,
             decoders: crate::decoders::Details::default(),
@@ -225,6 +234,8 @@ impl Session {
             filled: crate::data_tables::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            outside: sw_data::outside::Copies::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),
@@ -543,7 +554,8 @@ impl Host for Session {
     }
 
     fn analysis(&self) -> AnalysisSettings {
-        *locked(&self.analysis)
+        let own = locked(&self.settings).own(self.id, "analysis");
+        own.map_or_else(|| *locked(&self.analysis), |settings| settings.analysis)
     }
 
     fn memory_max(&self) -> Bytes {

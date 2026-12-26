@@ -5,7 +5,7 @@
 
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
-use crate::{data_entries, data_files, data_import, data_tables};
+use crate::{data_entries, data_files, data_import, data_settings, data_tables};
 use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
@@ -168,8 +168,8 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.take_from_pc", None)
     }
 
-    async fn bring_in_old(&self, _cx: &CallContext) -> Reply<OldItems> {
-        refused_unbuilt!("data.bring_in_old", None)
+    async fn bring_in_old(&self, cx: &CallContext) -> Reply<OldItems> {
+        data_settings::bring_in_old(self.process, cx).await
     }
 
     async fn places(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<PlaceInfoOwned>, PLACES_MAX>> {
@@ -184,20 +184,20 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.detach", None)
     }
 
-    async fn settings(&self, _cx: &CallContext, _after: Option<MaxLen<String, SETTING_KEY_MAX>>) -> Reply<SettingPageOwned> {
-        Ok(SettingPageOwned { settings: MaxLen::default(), next: None })
+    async fn settings(&self, cx: &CallContext, after: Option<MaxLen<String, SETTING_KEY_MAX>>) -> Reply<SettingPageOwned> {
+        data_settings::list(self.process, cx, after.as_deref().map(String::as_str))
     }
 
     async fn set_setting(
         &self,
-        _cx: &CallContext,
-        _key: MaxLen<String, SETTING_KEY_MAX>,
-        _value: Option<MaxLen<String, SETTING_VALUE_MAX>>,
+        cx: &CallContext,
+        key: MaxLen<String, SETTING_KEY_MAX>,
+        value: Option<MaxLen<String, SETTING_VALUE_MAX>>,
     ) -> Reply<()> {
-        refused_unbuilt!("data.set_setting", None)
+        data_settings::set(self.process, cx, key.into_inner(), value.map(MaxLen::into_inner)).await
     }
 
-    async fn open_outside(&self, _cx: &CallContext, _at: DataRefOwned) -> Reply<()> {
-        refused_unbuilt!("data.open_outside", None)
+    async fn open_outside(&self, cx: &CallContext, at: DataRefOwned) -> Reply<()> {
+        data_files::open_outside(&self.process, cx, at).await
     }
 }

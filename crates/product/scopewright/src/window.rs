@@ -29,11 +29,13 @@ use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks, Spot};
 use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
+use crate::project_settings::{self, ProjectSettingsPage};
 use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings;
 use crate::starts::Starts;
 use crate::tiler::{self, Tiler};
+use crate::undo::UndoMenu;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
@@ -104,6 +106,10 @@ pub(crate) struct Window {
     pub(crate) keeper: Keeper,
     /// The scene of the demo loop its XY view last opened for.
     demo_xy: Option<u64>,
+    /// What the project in front sets for all who open it (DATA-11).
+    project_settings: ProjectSettingsPage,
+    /// Undo and Redo of the project in front.
+    undo: UndoMenu,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
     /// Save as…, Open projects folder and the recent projects.
@@ -167,6 +173,8 @@ impl Window {
             demo_xy: None,
             keeper: Keeper::new(caller.clone(), dialogs.picker.clone()).naming_scripts(running_scripts(commands)),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
+            project_settings: ProjectSettingsPage::new(commands, caller.clone()),
+            undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
@@ -202,6 +210,10 @@ impl Window {
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
         self.poll_record(ctx);
+        self.project_settings.poll(ctx);
+        if let Some(why) = self.undo.poll(ctx) {
+            self.warn(why);
+        }
         for why in self.starts.poll(ctx) {
             self.warn(why);
         }
@@ -393,6 +405,8 @@ impl Window {
     /// `settings` the values it reads and its Settings window changes.
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui, settings: &settings::Copy, waits: Waits) -> (ShellOutput, Vec<Asked>) {
         self.show_desk();
+        // before anything draws: another project in front brings its own
+        sw_timeline_ui::give_project_timeline(ui.ctx(), self.commands.own_timeline(self.commands.focused()));
         let shown = self.page();
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
@@ -400,6 +414,7 @@ impl Window {
         self.keep_anchor(ui.ctx());
         self.follow_demo(ui.ctx());
         self.enable_actions();
+        self.undo.check(ui.ctx(), &mut self.shell);
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
@@ -507,6 +522,9 @@ impl Window {
                 crate::report::open(ctx, None);
                 continue;
             }
+            if self.undo.fire(ctx, fired) {
+                continue;
+            }
             if let Some(key) = &fired.key {
                 self.projects.pick(fired.id, key);
                 continue;
@@ -558,6 +576,7 @@ impl Window {
         match wish {
             DataWish::Import => self.files.ask_data(),
             DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
+            DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
             DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
             // TODO(DATA-1): open the view of a step.
             DataWish::Step(_) => self.warn("Running a step on an entry is not built yet".to_owned()),
@@ -613,6 +632,7 @@ impl Window {
         let (panel, commands) = (&mut self.record, &self.commands);
         let recording = settings.values().record;
         let starter = &mut self.starter;
+        let project_settings = &mut self.project_settings;
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
@@ -630,7 +650,10 @@ impl Window {
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| settings.shared().declare(&ctx, s))
+            .settings(|s| {
+                settings.shared().declare(&ctx, s);
+                project_settings.declare(s, settings.values());
+            })
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page
         let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, record_open));

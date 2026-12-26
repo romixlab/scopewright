@@ -14,6 +14,8 @@ pub const HOSTILE_NAMES: &[(&str, &str)] = &[
     ("\u{1b}[31mred", "it steers a terminal"),
     ("gpj.\u{202e}exe", "it turns the direction of the text, which hides its end"),
     ("a\u{2066}b", "it turns the direction of the text"),
+    ("a\u{3164}b", "it holds a letter that shows nothing"),
+    ("a\u{ad}b", "it holds a hyphen that shows nothing"),
     ("CON", "it is a device of Windows"),
     ("nul.txt", "it is a device of Windows"),
     ("Com1.log", "it is a device of Windows"),
