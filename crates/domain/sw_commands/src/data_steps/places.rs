@@ -2,12 +2,13 @@
 
 use super::Reply;
 use super::room::Memory;
+use super::work::{Caller, Outcome};
 use crate::state::Session;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::Actors;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind};
-use sw_data_api::{StepsErrorOwned, TryAnswerOwned, TryResultOwned};
+use sw_data_api::{StepsErrorOwned, TryAnswerOwned};
 use sw_session_api::JobId;
 use sw_session_host::lock::locked;
 use wire_weaver::call::CallError;
@@ -22,31 +23,12 @@ const TRIES_OF_OTHERS_MAX: usize = 12;
 const _: () = assert!(TRIES_OF_ONE_MAX < TRIES_OF_OTHERS_MAX, "one agent leaves room for another");
 const _: () = assert!(TRIES_OF_OTHERS_MAX < TRIES_MAX, "a part is the person's");
 
-/// What a try came to.
-pub(super) type Outcome = Result<TryResultOwned, StepsErrorOwned>;
-
-/// Who began a try.
-#[derive(Clone, Copy)]
-pub(super) struct Caller {
-    pub(super) id: ActorId,
-    /// Whose share the try counts to: whoever started it for a script, else itself.
-    pub(super) counts_to: ActorId,
-    /// A person called by hand: no script.
-    pub(super) is_person: bool,
-}
-
-impl Caller {
-    pub(super) fn of(actors: &Actors, me: &ActorInfoOwned) -> Self {
-        Self {
-            id: me.id,
-            counts_to: actors.acts_for(me.id).unwrap_or(me.id),
-            is_person: me.kind == ActorKind::Person,
-        }
-    }
-
-    /// Whether the tries of both are of one share.
-    pub(super) fn shares_with(self, other: Self) -> bool {
-        self.counts_to == other.counts_to && self.is_person == other.is_person
+/// The caller that is `me`.
+pub(super) fn caller_of(actors: &Actors, me: &ActorInfoOwned) -> Caller {
+    Caller {
+        id: me.id,
+        counts_to: actors.acts_for(me.id).unwrap_or(me.id),
+        is_person: me.kind == ActorKind::Person,
     }
 }
 

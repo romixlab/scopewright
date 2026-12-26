@@ -16,7 +16,7 @@ use sw_step_run::GoesIn;
 use ww_si::Index;
 
 /// The tables of a try, in the order the step takes them.
-pub(super) struct Given {
+pub(crate) struct Given {
     tables: Vec<GivenTable>,
     /// The cells of all of them.
     cells: u64,
@@ -52,7 +52,7 @@ impl Given {
     /// # Errors
     ///
     /// A table of the project, too many cells, or a table that is none, with its place.
-    pub(super) fn new(inputs: Vec<TryInputOwned>) -> Result<Self, StepsErrorOwned> {
+    pub(crate) fn new(inputs: Vec<TryInputOwned>) -> Result<Self, StepsErrorOwned> {
         let mut cells = 0_u64;
         let mut tables = Vec::new();
         for (place, input) in (0_u16..).zip(inputs) {
@@ -92,7 +92,7 @@ impl Given {
     /// # Errors
     ///
     /// The first table that cannot go in. One that is missing has the place after those given.
-    pub(super) fn suits(&self, info: &StepInfoOwned) -> Result<(), StepsErrorOwned> {
+    pub(crate) fn suits(&self, info: &StepInfoOwned) -> Result<(), StepsErrorOwned> {
         let refused = |table: u16, why: String| StepsErrorOwned::Table { table: Index::new(table), why: said(&why) };
         for given in &self.tables {
             given.suits(info).map_err(|Unfit(why)| refused(given.place, why))?;
@@ -114,17 +114,17 @@ impl Given {
     }
 
     /// How many cells they have.
-    pub(super) const fn cells(&self) -> u64 {
+    pub(crate) const fn cells(&self) -> u64 {
         self.cells
     }
 
     /// The tables as a step takes them.
-    pub(super) fn goes_in(&self) -> Vec<GoesIn<'_>> {
+    pub(crate) fn goes_in(&self) -> Vec<GoesIn<'_>> {
         self.tables.iter().map(GivenTable::goes_in).collect()
     }
 
     /// The column at `at` of what the step took, as the call counts them.
-    pub(super) fn place(&self, at: eventfull_table_api::ColumnAt) -> ColumnPlace {
+    pub(crate) fn place(&self, at: eventfull_table_api::ColumnAt) -> ColumnPlace {
         let given = self.tables.get(usize::from(at.table));
         let column = given.and_then(|given| given.columns.get(usize::from(at.column)));
         ColumnPlace {
@@ -134,7 +134,7 @@ impl Given {
     }
 
     /// The table at `at` of what the step took, as the call counts them.
-    pub(super) fn table(&self, at: u16) -> u16 {
+    pub(crate) fn table(&self, at: u16) -> u16 {
         self.tables.get(usize::from(at)).map_or(at, |given| given.place)
     }
 }

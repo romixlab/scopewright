@@ -1,7 +1,7 @@
 //! `data.steps`: the steps and readers in use, and a step tried on a table given with the call (AI-41).
 //!
 //! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](Process::modules_in_use) has those the
-//! person allowed, and of the others their number alone. What a module says goes through [text] before anyone reads it.
+//! person allowed. What a module says goes through [text] before anyone reads it.
 
 mod entries;
 mod given;
@@ -11,12 +11,13 @@ mod places;
 mod room;
 mod text;
 mod tries;
+mod work;
 
 pub(crate) use places::Tries;
 
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
-use places::Caller;
+use places::caller_of;
 use std::borrow::Cow;
 use std::sync::Arc;
 use sw_actors::FarRefusal;
@@ -29,6 +30,7 @@ use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::{CallError, Error};
+use work::Work;
 use ww_si::Index;
 use ww_si::units::Item;
 
@@ -71,11 +73,7 @@ impl sw_data_api::Steps for StepsLevel<'_> {
     }
 
     async fn settings(&self, _cx: &CallContext, of: StepRefOwned, from: Option<Index<Item, u32>>) -> Reply<StepSettingPageOwned> {
-        let modules = self.process.modules_in_use();
-        let groups = entries::groups_of(&modules, &of).map_err(CallError::Api)?;
-        let rows = options::rows(&groups).map_err(CallError::Api)?;
-        let page = text::page(rows, from);
-        Ok(StepSettingPageOwned { settings: page.items, left_out: page.left_out, next: page.next })
+        entries::settings(&self.process.modules_in_use(), &of, from).map_err(CallError::Api)
     }
 
     async fn try_step(&self, cx: &CallContext, new: NewTryOwned) -> Reply<TryAnswerOwned> {
@@ -87,18 +85,18 @@ impl sw_data_api::Steps for StepsLevel<'_> {
             StartedBy::Other
         };
         let key = BindingKey::of(cx, Access::Call, TRYING).with_module(new.step.module.as_str());
-        let work = work(&self.process.modules_in_use(), new, by).map_err(CallError::Api);
-        let sends = work.as_ref().is_ok_and(|work| work.module.has_network);
+        let work = Work::new(&self.process.modules_in_use(), new, by).map_err(CallError::Api);
+        let sends = work.as_ref().is_ok_and(|work| work.module().has_network);
         // taken for every call, so that no later one finds the leave of one that went no further
         let is_judged_so = is_let(self.process, &key, sends);
         let work = work?;
-        if work.module.is_program && self.process.actors.is_far(connection(cx)) {
+        if work.module().is_program && self.process.actors.is_far(connection(cx)) {
             return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
         }
         if sends && !is_judged_so {
             return Err(Error::denied(SENDS_NOW.to_owned()).into());
         }
-        tries::begin(self.process, &session, Caller::of(&self.process.actors, &me), work).await
+        tries::begin(self.process, &session, caller_of(&self.process.actors, &me), work).await
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
@@ -106,24 +104,6 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         let session = self.process.session(cx)?;
         self.process.tries.answer(&session, job, &me)
     }
-}
-
-/// What `new` asks for, checked as far as it goes without the module.
-fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work, StepsErrorOwned> {
-    let NewTryOwned { step, inputs, settings, rows } = new;
-    let (module, info) = entries::step(modules, &step)?;
-    let settings = options::chosen(&entries::groups(module, &info.settings)?, &settings)?;
-    let given = given::Given::new(inputs.into_inner())?;
-    given.suits(info)?;
-    Ok(tries::Work {
-        module: module.clone(),
-        info: info.clone(),
-        step,
-        given,
-        settings,
-        rows: usize::from(rows.get()).min(sw_data_api::TRY_ROWS_SHOWN_MAX),
-        by,
-    })
 }
 
 /// The effects the call of `cx` at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data

@@ -9,14 +9,14 @@ use ww_si::{Bytes, Count, Index};
 
 /// Most bytes of the items of one answer as Rust prints them. JSON writes the same items a little longer at worst, so a
 /// third of the reply stays free for that and for what stands around them.
-pub(super) const ITEMS_BYTES_MAX: Bytes<u64> = Bytes::new((DATA_REPLY_MAX / 3 * 2) as u64);
+pub(crate) const ITEMS_BYTES_MAX: Bytes<u64> = Bytes::new((DATA_REPLY_MAX / 3 * 2) as u64);
 
 /// What stands for the part of a text that was cut.
 const CUT: char = '…';
 
 /// `text` of a module or a table as one line of at most `MAX` bytes: a character that misleads, a line break among them,
 /// is a space, spaces in a row are one, and a double quote is a single one, so that no text ends the quotes around it.
-pub(super) fn said<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+pub(crate) fn said<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     const { assert!(MAX >= CUT.len_utf8(), "a text has room for the mark of a cut") };
     let mut line = String::new();
     let mut is_cut = false;
@@ -44,7 +44,7 @@ pub(super) fn said<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
 }
 
 /// The JSON text `json` without a character that misleads: each is written as its escape, which means the same.
-pub(super) fn plain_json(json: &str) -> String {
+pub(crate) fn plain_json(json: &str) -> String {
     let mut plain = String::with_capacity(json.len());
     for c in json.chars() {
         if misleads(c) {
@@ -59,12 +59,12 @@ pub(super) fn plain_json(json: &str) -> String {
 }
 
 /// Whether `id` can name a step, a reader or a group in a command: a short word of letters, digits, `.`, `-` and `_`.
-pub(super) fn is_id(id: &str) -> bool {
+pub(crate) fn is_id(id: &str) -> bool {
     id.len() <= sw_data_api::STEP_ID_MAX && is_plain(id)
 }
 
 /// Whether `field` can name a setting in a command: such words joined by `.`, one for each struct it lies in.
-pub(super) fn is_field(field: &str) -> bool {
+pub(crate) fn is_field(field: &str) -> bool {
     let is_name = |name: &str| name.len() <= sw_data_api::STEP_ID_MAX && is_plain(name);
     field.len() <= sw_data_api::STEP_FIELD_MAX && field.split('.').all(is_name)
 }
@@ -76,51 +76,51 @@ fn is_plain(text: &str) -> bool {
 }
 
 /// `text`, which is known to be within `MAX` bytes.
-pub(super) fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+pub(crate) fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(text.to_owned()).expect("the length was checked before")
 }
 
 /// How many items a list of the length `len` has.
-pub(super) fn count(len: usize) -> Count<Item, u32> {
+pub(crate) fn count(len: usize) -> Count<Item, u32> {
     Count::new(u32::try_from(len).unwrap_or(u32::MAX))
 }
 
 /// What an answer still has room for, as Rust prints its items.
-pub(super) struct Room {
+pub(crate) struct Room {
     left: Bytes<u64>,
 }
 
 impl Room {
-    pub(super) const fn new(left: Bytes<u64>) -> Self {
+    pub(crate) const fn new(left: Bytes<u64>) -> Self {
         Self { left }
     }
 
     /// `more` beside what is left.
-    pub(super) fn add(&mut self, more: Bytes<u64>) {
+    pub(crate) fn add(&mut self, more: Bytes<u64>) {
         self.left += more;
     }
 
     /// A part of what is left, one of `parts`.
-    pub(super) fn part(&mut self, parts: usize) -> Self {
+    pub(crate) fn part(&mut self, parts: usize) -> Self {
         let part = self.left / parts.max(1) as u64;
         self.left -= part;
         Self::new(part)
     }
 
     /// What is left goes to `other`.
-    pub(super) fn give_back(self, other: &mut Self) {
+    pub(crate) fn give_back(self, other: &mut Self) {
         other.left += self.left;
     }
 
     /// Takes the room of `item`; `false` where there is too little.
-    pub(super) fn takes(&mut self, item: &impl Debug) -> bool {
+    pub(crate) fn takes(&mut self, item: &impl Debug) -> bool {
         let left = self.left.checked_sub(Bytes::new(format!("{item:?}, ").len() as u64));
         self.left = left.unwrap_or(self.left);
         left.is_some()
     }
 
     /// The first of `items`, `MAX` at most and as many as there is room for, and how many are left out.
-    pub(super) fn first<T: Debug, const MAX: usize>(
+    pub(crate) fn first<T: Debug, const MAX: usize>(
         &mut self,
         items: impl ExactSizeIterator<Item = T>,
     ) -> (MaxLen<Vec<T>, MAX>, Count<Item, u32>) {
@@ -132,19 +132,19 @@ impl Room {
 }
 
 /// Whether `item` has room in a page.
-pub(super) fn fits(item: &impl Debug) -> bool {
+pub(crate) fn fits(item: &impl Debug) -> bool {
     Room::new(ITEMS_BYTES_MAX).takes(item)
 }
 
 /// A part of a list.
-pub(super) struct Page<T, const MAX: usize> {
-    pub(super) items: MaxLen<Vec<T>, MAX>,
-    pub(super) left_out: Count<Item, u32>,
-    pub(super) next: Option<Index<Item, u32>>,
+pub(crate) struct Page<T, const MAX: usize> {
+    pub(crate) items: MaxLen<Vec<T>, MAX>,
+    pub(crate) left_out: Count<Item, u32>,
+    pub(crate) next: Option<Index<Item, u32>>,
 }
 
 /// The items of `all` from `from` on that one answer holds. Each of them alone [fits].
-pub(super) fn page<T: Debug, const MAX: usize>(all: Vec<T>, from: Option<Index<Item, u32>>) -> Page<T, MAX> {
+pub(crate) fn page<T: Debug, const MAX: usize>(all: Vec<T>, from: Option<Index<Item, u32>>) -> Page<T, MAX> {
     let len = all.len();
     let from = from.map_or(0, |from| usize::try_from(from.get()).unwrap_or(usize::MAX)).min(len);
     let (items, left_out) = Room::new(ITEMS_BYTES_MAX).first(all.into_iter().skip(from));
