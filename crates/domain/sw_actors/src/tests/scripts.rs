@@ -432,6 +432,27 @@ fn an_agent_stops_its_own_work_and_its_scripts_alone() {
     assert!(!actors.may_stop_work(SCRIPT, agent().id));
 }
 
+/// What a run began is its starter's, so nobody else gets its name: no later run, and no agent, which a tile names as given.
+#[test]
+fn the_name_of_an_ended_run_is_nobodys() {
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    let ended = actors.me(SCRIPT).expect("it is here");
+    actors.leave(SCRIPT);
+    let joining = Joining {
+        name: ended.name.as_str(),
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let of_tile = actors.join_named(Connection(50), (&joining, Tile::here(5)), at(2));
+    assert_eq!(of_tile, Err(JoinError::NameInUse));
+
+    script(&actors, AGENT, Trust::Every);
+    assert_ne!(actors.me(SCRIPT).expect("it is here").id, ended.id, "a later run of the script has its own");
+    assert!(!actors.may_stop_work(SCRIPT, ended.id));
+}
+
 #[test]
 fn an_ended_run_has_no_rights_left() {
     let actors = bench();

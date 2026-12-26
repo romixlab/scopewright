@@ -65,8 +65,8 @@ enum AtEnd {
 #[derive(Default)]
 pub(crate) struct Scripts {
     running: Vec<Behalf>,
-    /// The runs that ended, the oldest first. An actor's id is made of its name, so a run that gets the name of an ended
-    /// one has its id too.
+    /// The runs that ended, the oldest first. No later run gets the name of one, and with it its id, as every run has a
+    /// number of its own; an agent of a tile, which is named as given, is refused it by [Self::has_ended].
     ended: VecDeque<Ended>,
 }
 
@@ -102,6 +102,11 @@ impl Scripts {
             self.ended.pop_front();
         }
         self.ended.push_back(Ended { script, name: ended.name, of: ended.of });
+    }
+
+    /// Whether `actor` is a script whose run ended.
+    pub(crate) fn has_ended(&self, actor: ActorId) -> bool {
+        self.ended.iter().any(|kept| kept.script == actor)
     }
 
     /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
@@ -342,10 +347,12 @@ impl Actors {
     /// their scripts and, for a script, that of whoever started it. A caller that is not known may stop none.
     pub fn may_stop_work(&self, connection: Connection, actor: ActorId) -> bool {
         let state = self.lock();
+        // who calls is here, so it is no script that ended, whatever its id
+        let works_for = |caller: ActorId| state.scripts.starter_of(caller).unwrap_or(caller);
         state
             .registry
             .on(connection)
-            .is_some_and(|caller| caller.kind == ActorKind::Person || state.scripts.works_for(caller.id) == state.scripts.works_for(actor))
+            .is_some_and(|caller| caller.kind == ActorKind::Person || works_for(caller.id) == state.scripts.works_for(actor))
     }
 
     /// The name of `actor`: one that is here, one that left, or a script whose run ended. Its acts are named by it
