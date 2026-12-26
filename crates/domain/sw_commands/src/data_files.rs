@@ -8,8 +8,6 @@ use crate::actors::caller;
 use crate::data_asks::REMOVING;
 use crate::data_places;
 use crate::data_shown::{self, SETTING};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::data_tables::check_place;
 use crate::data_tables::{Reply, TABLE_TASK, changed, connected, free, writes_as};
 use crate::process::Process;
 use crate::state::Session;
@@ -149,7 +147,7 @@ pub(crate) use out::{Drives, Opener, Unfinished, open_outside, start, take_out};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod out {
-    use super::{Reply, caller, check_place, store};
+    use super::{Reply, caller, store};
     use crate::data_asks::{self, TAKING_OUT};
     use crate::data_shown;
     use crate::gate::Binding;
@@ -158,7 +156,7 @@ mod out {
     use core::ops::ControlFlow;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use sw_api_types::{ActorKind, LimitError, OutcomeOwned, REASON_MAX};
+    use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned, LimitError, OutcomeOwned, REASON_MAX};
     use sw_capture::eventfull_store::Store;
     use sw_data::disk::{NotOut, Taking};
     use sw_data::seen::Mark;
@@ -183,6 +181,15 @@ mod out {
 
     fn disk(why: DiskError) -> DataError {
         DataError::Disk { why }
+    }
+
+    /// Refuses another place than the project, for a command that works in the project alone.
+    fn check_place(at: &DataRefOwned) -> Reply<()> {
+        if at.place == DataPlaceOwned::Project {
+            Ok(())
+        } else {
+            Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
+        }
     }
 
     pub(crate) async fn take_out(process: &Process, cx: &CallContext, what: TakeOutOwned) -> Reply<JobId> {

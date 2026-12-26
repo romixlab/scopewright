@@ -12055,9 +12055,7 @@
             "maxItems": 1024
           }
         },
-        "required": [
-          "paths"
-        ]
+        "required": []
       },
       "result": {
         "oneOf": [
@@ -24193,7 +24191,7 @@
         },
         {
           "const": "Permanent",
-          "description": "It makes a permanent change."
+          "description": "It makes a permanent change, or weakens a protection."
         },
         {
           "const": "NoAgent",

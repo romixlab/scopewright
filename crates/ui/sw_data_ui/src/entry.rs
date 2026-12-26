@@ -74,7 +74,7 @@ struct Held {
     /// Of a file of a folder: none.
     store: std::sync::Weak<Store>,
     /// The project of another place, which only this holds open.
-    keeps: Option<Arc<Store>>,
+    _keeps: Option<Arc<Store>>,
     /// What a file of a folder is known by.
     key: Option<FileKey>,
     runs: Vec<RunId>,
@@ -99,7 +99,7 @@ fn look_elsewhere(find: &FindElsewhere, reads: &Arc<Reads>, at: &DataRefOwned, h
     let source = match find(at) {
         Ok(Elsewhere::Stored { store, path }) => {
             return Ok(match look(&store, reads, (&at.place, &path), held)? {
-                Look::Other(held) => Look::Other(Held { keeps: Some(store), ..held }),
+                Look::Other(held) => Look::Other(Held { _keeps: Some(store), ..held }),
                 look => look,
             });
         }
@@ -114,7 +114,7 @@ fn look_elsewhere(find: &FindElsewhere, reads: &Arc<Reads>, at: &DataRefOwned, h
     let file = kept::of_place(source, reads, at).map_err(failed)?;
     Ok(Look::Other(Held {
         store: std::sync::Weak::new(),
-        keeps: None,
+        _keeps: None,
         key,
         runs: Vec::new(),
         blob: None,
@@ -141,7 +141,7 @@ fn look(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&DataPlaceOwned,
     let held = |opened| {
         Look::Other(Held {
             store: Arc::downgrade(store),
-            keeps: None,
+            _keeps: None,
             key: None,
             runs: value.runs,
             blob,

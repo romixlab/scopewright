@@ -205,7 +205,7 @@ async fn a_grid_answers_boxes_once_it_is_whole() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_table_answers_no_box_and_this_pc_has_no_tables_yet() {
+async fn a_table_answers_no_box_and_this_pc_keeps_none_at_its_path() {
     let bench = Bench::on_files();
     let (data, cx) = (bench.served.data(), Bench::person());
     let ask = || BoxQueryOwned { at: at(), spans: MaxLen::default() };
@@ -213,7 +213,7 @@ async fn a_table_answers_no_box_and_this_pc_has_no_tables_yet() {
     assert_eq!(api_error(data.cells(&cx, ask()).await), DataError::Table { why: TableError::OtherKind });
     let pc = DataRefOwned { place: DataPlaceOwned::Pc, path: path() };
     let elsewhere = data.cells(&cx, BoxQueryOwned { at: pc, spans: MaxLen::default() }).await;
-    assert_eq!(api_error(elsewhere), DataError::Path { why: PathError::NoPlace });
+    assert_eq!(api_error(elsewhere), DataError::Path { why: PathError::NothingThere });
 }
 
 #[tokio::test(start_paused = true)]
@@ -226,6 +226,8 @@ async fn a_project_in_a_file_is_saved_as_another_while_a_table_is_filled() {
     project.save_as(&person, file("one.wwt")).await.expect("saved");
     project.close(&person).await.expect("nothing to save");
     session.open(&person, file("one.wwt")).await.expect("opened");
+    // whatever the disk of this PC has left
+    bench.commands.answer_disk_left(Count::new(u64::MAX));
     data.create(&person, gain(false)).await.expect("made");
     data.append(&person, path(), None, cells(&[1.0, 2.0])).await.expect("added");
     project.save_as(&person, file("two.wwt")).await.expect("saved under another name");
