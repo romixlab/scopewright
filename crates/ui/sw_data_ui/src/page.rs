@@ -372,50 +372,43 @@ impl DataPanel {
 
     /// Does `act`, or keeps it as a wish for the app.
     fn follow(&mut self, ctx: &egui::Context, act: Act) {
-        self.wish = match act {
-            Act::NewNote => {
-                self.editor.new_note();
-                None
-            }
-            Act::NewTable => {
-                self.editor.new_table();
-                None
-            }
-            Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn | Act::TakeOut | Act::OpenOutside => {
-                self.change(ctx, act);
-                None
-            }
-            Act::BringInOld => {
-                self.editor.bring_in_old();
-                None
-            }
-            Act::Attach => {
-                self.editor.attach();
-                None
-            }
+        if !self.edit(ctx, act) {
+            self.wish = self.wish_of(act).or(self.wish.take());
+        }
+    }
+
+    /// Does `act` where the page does it itself; whether it does.
+    fn edit(&mut self, ctx: &egui::Context, act: Act) -> bool {
+        match act {
+            Act::NewNote => self.editor.new_note(),
+            Act::NewTable => self.editor.new_table(),
+            Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn | Act::TakeOut | Act::OpenOutside => self.change(ctx, act),
+            Act::BringInOld => self.editor.bring_in_old(),
+            Act::Attach => self.editor.attach(),
             Act::Detach => {
                 if let Place::Attached(name) = &self.look.place {
                     self.editor.detach(name.clone());
                 }
-                None
             }
+            _ => return false,
+        }
+        true
+    }
+
+    /// What `act` asks of the window.
+    fn wish_of(&self, act: Act) -> Option<DataWish> {
+        match act {
             Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
-            Act::Open => self.picked_for(act).map(|(entry, place)| match entry.kind {
-                _ if place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
-                EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
-                EntryKindOwned::Setting => DataWish::Settings,
-                _ => DataWish::Entry(entry.path.clone()),
-            }),
+            Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
             _ => {
                 debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");
                 None
             }
         }
-        .or(self.wish.take());
     }
 
     fn ask_again(&mut self) {
@@ -455,6 +448,16 @@ impl DataPanel {
             self.shown = None;
             self.arrange();
         }
+    }
+}
+
+/// Where `entry` of `place` opens.
+fn opens(entry: EntryInfoOwned, place: &Place) -> DataWish {
+    match entry.kind {
+        _ if *place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
+        EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
+        EntryKindOwned::Setting => DataWish::Settings,
+        _ => DataWish::Entry(entry.path),
     }
 }
 

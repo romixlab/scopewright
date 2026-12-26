@@ -40,6 +40,38 @@ impl fmt::Debug for Keeping {
     }
 }
 
+/// The entries to copy, each kind apart.
+#[derive(Default)]
+struct Kinds<'a> {
+    /// The name and the text of each script.
+    scripts: Vec<(String, String)>,
+    files: Vec<&'a str>,
+    /// Where each of the files goes.
+    file_places: Vec<PathBuf>,
+    /// The tables and grids, each with the project file it gets.
+    sets: Vec<(String, PathBuf)>,
+}
+
+impl<'a> Kinds<'a> {
+    /// Takes the entry `at` of `store` to its kind; where it goes in `library`.
+    fn take(&mut self, store: &Store, library: &Path, at: &'a str) -> Result<PathBuf, DataError> {
+        if let Some(name) = at.strip_prefix(DataRoot::Scripts.prefix()) {
+            let script = script_at(store, at).ok_or(path(PathError::NothingThere))?;
+            self.scripts.push((name.to_owned(), script.text.into_inner()));
+            return Ok(library.join("scripts").join(format!("{}.rhai", file_name(name))));
+        }
+        let place = pc::place_for(library, at)?;
+        if at.starts_with(DataRoot::Files.prefix()) {
+            self.files.push(at);
+            self.file_places.push(place.clone());
+        } else {
+            sw_data::tables::open(store, at)?;
+            self.sets.push((at.to_owned(), place.clone()));
+        }
+        Ok(place)
+    }
+}
+
 impl Keeping {
     /// The entries at `paths` of `store`, for `places`. With `replace` they take the place of what this PC keeps there.
     ///
@@ -50,43 +82,28 @@ impl Keeping {
     /// this PC has, without `replace`, and for two that would lie in one file.
     pub fn new(places: &Arc<Places>, store: &Arc<Store>, paths: &[&str], replace: bool) -> Result<Self, DataError> {
         let library = made(places.folder())?;
-        let mut taken = BTreeSet::new();
-        let (mut scripts, mut files, mut sets) = (Vec::new(), (Vec::new(), Vec::new()), Vec::new());
+        let (mut taken, mut kinds) = (BTreeSet::new(), Kinds::default());
         for at in paths {
-            let place = if let Some(name) = at.strip_prefix(DataRoot::Scripts.prefix()) {
-                let script = script_at(store, at).ok_or(path(PathError::NothingThere))?;
-                scripts.push((name.to_owned(), script.text.into_inner()));
-                library.join("scripts").join(format!("{}.rhai", file_name(name)))
-            } else {
-                let place = pc::place_for(&library, at)?;
-                if at.starts_with(DataRoot::Files.prefix()) {
-                    files.0.push(*at);
-                    files.1.push(place.clone());
-                } else {
-                    sw_data::tables::open(store, at)?;
-                    sets.push(((*at).to_owned(), place.clone()));
-                }
-                place
-            };
+            let place = kinds.take(store, &library, at)?;
             // drives of other systems take two names for one in another case
             let is_new = taken.insert(place.to_string_lossy().to_lowercase());
             if !is_new || (!replace && place.symlink_metadata().is_ok()) {
                 return Err(disk(DiskError::Exists));
             }
         }
-        let files_len = files.0.len();
-        let files = if files.0.is_empty() {
+        let files_len = kinds.files.len();
+        let files = if kinds.files.is_empty() {
             None
         } else {
-            Some(Taking::new(store, &files.0, files.1, replace)?.fixed())
+            Some(Taking::new(store, &kinds.files, kinds.file_places, replace)?.fixed())
         };
         Ok(Self {
             places: Arc::clone(places),
             store: Arc::clone(store),
-            scripts,
+            scripts: kinds.scripts,
             files,
             files_len,
-            sets,
+            sets: kinds.sets,
             replace,
         })
     }
@@ -103,21 +120,8 @@ impl Keeping {
         shift: Shift<'_>,
         tell: &mut dyn FnMut(Permille<u16>) -> ControlFlow<()>,
     ) -> Result<(), NotCopied> {
-        let refused = |path: &str, why: DataError, before| NotCopied::Refused { path: path.to_owned(), why, before };
         let all = self.sets.len() + 1;
-        let mut whole = Vec::with_capacity(self.sets.len());
-        for (at, (from, place)) in self.sets.iter().enumerate() {
-            let mut go = || tell(share(at, all));
-            let written = self.beside((from, place), (maker, room), shift, &mut go);
-            whole.push((
-                written.map_err(|not| match not {
-                    Not::Stopped => NotCopied::Stopped,
-                    Not::Why(why) => refused(from, why, 0),
-                })?,
-                from,
-                place,
-            ));
-        }
+        let whole = self.sets_beside((maker, room), shift, &mut |done| tell(share(done, all)))?;
         if let Some(files) = &self.files {
             room.check(files.size()).map_err(|why| refused("files", why, 0))?;
             files.write(&mut |_part| tell(share(self.sets.len(), all))).map_err(|not| match not {
@@ -125,6 +129,29 @@ impl Keeping {
                 not => refused("files", not.data_error(), 0),
             })?;
         }
+        self.write_scripts()?;
+        self.put_sets(whole)
+    }
+
+    /// Each table and grid whole in a file beside its place, in their order. `tell` hears how many are done.
+    fn sets_beside(
+        &self,
+        of: (&Maker, &Room),
+        shift: Shift<'_>,
+        tell: &mut dyn FnMut(usize) -> ControlFlow<()>,
+    ) -> Result<Vec<TempPath>, NotCopied> {
+        let mut whole = Vec::with_capacity(self.sets.len());
+        for (at, (from, place)) in self.sets.iter().enumerate() {
+            let written = self.beside((from, place), of, shift, &mut || tell(at));
+            whole.push(written.map_err(|not| match not {
+                Not::Stopped => NotCopied::Stopped,
+                Not::Why(why) => refused(from, why, 0),
+            })?);
+        }
+        Ok(whole)
+    }
+
+    fn write_scripts(&self) -> Result<(), NotCopied> {
         let shelf = pc::scripts(self.places.folder());
         for (at, (name, text)) in self.scripts.iter().enumerate() {
             let kept = if self.replace {
@@ -134,8 +161,13 @@ impl Keeping {
             };
             kept.map_err(|error| refused(name, pc::script_error(&error), self.files_len + at))?;
         }
+        Ok(())
+    }
+
+    /// Moves `whole`, the files of the tables and grids in their order, to their places.
+    fn put_sets(&self, whole: Vec<TempPath>) -> Result<(), NotCopied> {
         let before = self.files_len + self.scripts.len();
-        for (at, (file, from, place)) in whole.into_iter().enumerate() {
+        for (at, (file, (from, place))) in whole.into_iter().zip(&self.sets).enumerate() {
             self.places.held().let_go(place);
             let moved = if self.replace {
                 file.persist(place)
@@ -181,6 +213,11 @@ impl Keeping {
         std::fs::rename(&file, &whole).map_err(|error| io(&error))?;
         Ok(whole)
     }
+}
+
+/// The entry at `path` is refused, `before` are copied.
+fn refused(path: &str, why: DataError, before: usize) -> NotCopied {
+    NotCopied::Refused { path: path.to_owned(), why, before }
 }
 
 /// The folder `library`, made if it is not there, by its path without a link.

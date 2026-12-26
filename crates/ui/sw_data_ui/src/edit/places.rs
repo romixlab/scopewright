@@ -56,6 +56,21 @@ impl Copy {
         }
     }
 
+    /// What it came to where its job is in `state`; `None` while that runs.
+    fn ended(&self, state: JobStateOwned) -> Option<Ended> {
+        Some(match state {
+            JobStateOwned::Running => return None,
+            JobStateOwned::Done => match self {
+                Self::ToPc(_) => Ended::Made("This PC keeps it now, for every project"),
+                Self::IntoProject(of) => Ended::Taken(of.path.clone()),
+                Self::ToFile { .. } => Ended::Made("The file is written"),
+            },
+            JobStateOwned::Cancelled => Ended::Stopped,
+            JobStateOwned::Failed { error } => Ended::Failed(error.to_string()),
+            JobStateOwned::Unknown(_) => Ended::Failed("What the copy came to is not known to this version".to_owned()),
+        })
+    }
+
     const fn goes(&self) -> &'static str {
         match self {
             Self::ToPc(_) => "Copying to this PC",
@@ -141,16 +156,8 @@ impl Copying {
         }
         let answer = look.take();
         (self.look, self.next) = (None, now.saturating_add(LOOK_EVERY));
-        match answer?.map(|info| info.state) {
-            Ok(JobStateOwned::Running) => None,
-            Ok(JobStateOwned::Done) => Some(match &self.copy {
-                Copy::ToPc(_) => Ended::Made("This PC keeps it now, for every project"),
-                Copy::IntoProject(of) => Ended::Taken(of.path.clone()),
-                Copy::ToFile { .. } => Ended::Made("The file is written"),
-            }),
-            Ok(JobStateOwned::Cancelled) => Some(Ended::Stopped),
-            Ok(JobStateOwned::Failed { error }) => Some(Ended::Failed(error.to_string())),
-            Ok(JobStateOwned::Unknown(_)) => Some(Ended::Failed("What the copy came to is not known to this version".to_owned())),
+        match answer? {
+            Ok(info) => self.copy.ended(info.state),
             // the copy may go on unseen, as when another project is in front now
             Err(why) => Some(Ended::Failed(format!("What the copy came to is not known: {why}"))),
         }

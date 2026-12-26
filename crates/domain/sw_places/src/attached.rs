@@ -58,6 +58,21 @@ pub(crate) fn list(library: &Path) -> Result<Vec<Attached>, DataError> {
 pub(crate) fn add(library: &Path, name: &str, at: &Path) -> Result<(), DataError> {
     check_name(name)?;
     std::fs::create_dir_all(library).map_err(|error| io(&error))?;
+    let at = place(library, at)?;
+    change(library, |all| {
+        if all.iter().any(|one| one.name == name) {
+            return Err(path(PathError::Taken));
+        }
+        if all.len() >= ATTACHED_MAX {
+            return Err(path(PathError::TooMany));
+        }
+        all.push(Attached { name: name.to_owned(), path: at });
+        Ok(())
+    })
+}
+
+/// The folder or the project file at `at` by its path without a link, where it may be attached beside `library`.
+fn place(library: &Path, at: &Path) -> Result<PathBuf, DataError> {
     let at = at.canonicalize().map_err(|_error| disk(DiskError::NotFound))?;
     let is_project = at.is_file() && at.extension().is_some_and(|ending| ending.eq_ignore_ascii_case(PROJECT));
     if !at.is_dir() && !is_project {
@@ -69,16 +84,7 @@ pub(crate) fn add(library: &Path, name: &str, at: &Path) -> Result<(), DataError
     if at.to_str().is_none_or(|at| at.len() > PROJECT_PATH_MAX) {
         return Err(path(PathError::Malformed));
     }
-    change(library, |all| {
-        if all.iter().any(|one| one.name == name) {
-            return Err(path(PathError::Taken));
-        }
-        if all.len() >= ATTACHED_MAX {
-            return Err(path(PathError::TooMany));
-        }
-        all.push(Attached { name: name.to_owned(), path: at });
-        Ok(())
-    })
+    Ok(at)
 }
 
 /// Takes the place called `name` off the list.

@@ -72,6 +72,11 @@ struct Words {
     off: Option<&'static str>,
 }
 
+/// Why nothing is done with an entry of a kind that this version does not know.
+const ONLY_LISTED: &str = "Not built yet: this version only lists such an entry";
+/// Why an entry that is no file stays in the project.
+const ONLY_FILES_LEAVE: &str = "Not built yet: in this version only a file leaves the project so";
+
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
 const WORDS: [Words; 23] = [
@@ -310,58 +315,63 @@ impl Act {
             return self.off_outside(entry, place);
         }
         if self == Self::Open {
-            return match (&entry.kind, &entry.state) {
-                (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
-                (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
-                (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
-                _ => Some("Not built yet: this version only lists such an entry"),
-            };
+            return off_to_open(entry);
         }
         if self == Self::Step {
-            return match (&entry.kind, &entry.state) {
-                (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
-                (EntryKindOwned::Table { .. }, _) => None,
-                _ => Some("A step runs on a table, and this entry is none"),
-            };
+            return off_to_step(entry);
         }
-        let own = match (self, &entry.kind) {
-            (Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc, EntryKindOwned::Script { is_old: true, .. }) => {
+        self.off_here(&entry.kind).or(self.off())
+    }
+
+    /// Why it is off for an entry of the project of this `kind`, but for opening it.
+    fn off_here(self, kind: &EntryKindOwned) -> Option<&'static str> {
+        if self == Self::TakeIn {
+            return Some("It is in the project already");
+        }
+        match kind {
+            EntryKindOwned::Script { is_old, .. } => self.off_for_script(*is_old),
+            EntryKindOwned::Setting => self.off_for_setting(),
+            EntryKindOwned::File { .. } if self == Self::Note => {
+                Some("Only a table or a grid has one: New, then Note, writes a note of its own")
+            }
+            EntryKindOwned::File { .. } => None,
+            EntryKindOwned::Unknown(_) if matches!(self, Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc) => Some(ONLY_LISTED),
+            _ if matches!(self, Self::TakeOut | Self::OpenOutside) => Some(ONLY_FILES_LEAVE),
+            _ => None,
+        }
+    }
+
+    const fn off_for_script(self, is_old: bool) -> Option<&'static str> {
+        match self {
+            Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc if is_old => {
                 Some("It is from an older version: press Bring them in, above the list, first")
             }
-            (Self::TakeOut | Self::OpenOutside, EntryKindOwned::File { .. }) => None,
-            (Self::OpenOutside, EntryKindOwned::Script { .. }) => Some("Another program could run it: open it in its tile"),
-            (Self::TakeOut | Self::OpenOutside, _) => Some("Not built yet: in this version only a file leaves the project so"),
-            (Self::TakeIn, _) => Some("It is in the project already"),
-            (Self::KeepOnPc, EntryKindOwned::Setting) => Some("A setting holds for one project"),
-            (Self::KeepOnPc, EntryKindOwned::Unknown(_)) => Some("Not built yet: this version only lists such an entry"),
-            (Self::Note, EntryKindOwned::Script { .. }) => Some("A script has no note: it says all in its own text"),
-            (Self::Rename, EntryKindOwned::Setting) => Some("Its name is the setting: open it to change its value"),
-            (Self::Note, EntryKindOwned::Setting) => Some("A setting has no note. New, then Note, writes a note of its own"),
-            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Unknown(_)) => {
-                Some("Not built yet: this version only lists such an entry")
-            }
-            (Self::Note, EntryKindOwned::File { .. }) => Some("Only a table or a grid has one: New, then Note, writes a note of its own"),
+            Self::Note => Some("A script has no note: it says all in its own text"),
+            Self::OpenOutside => Some("Another program could run it: open it in its tile"),
+            Self::TakeOut => Some(ONLY_FILES_LEAVE),
             _ => None,
-        };
-        own.or(self.off())
+        }
+    }
+
+    const fn off_for_setting(self) -> Option<&'static str> {
+        match self {
+            Self::Rename => Some("Its name is the setting: open it to change its value"),
+            Self::Note => Some("A setting has no note. New, then Note, writes a note of its own"),
+            Self::KeepOnPc => Some("A setting holds for one project"),
+            Self::TakeOut | Self::OpenOutside => Some(ONLY_FILES_LEAVE),
+            _ => None,
+        }
     }
 
     /// Why it is off for `entry` of `place`, another than the project.
     fn off_outside(self, entry: &EntryInfoOwned, place: &Place) -> Option<&'static str> {
-        match (self, place, &entry.state) {
-            (Self::TakeIn, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
-            (Self::TakeIn, ..) => None,
-            (Self::KeepOnPc, Place::Pc, _) => Some("This PC keeps it already"),
-            (Self::Remove | Self::Rename, Place::Pc, _) if is_i2c_list(entry) => Some("The I2C panel keeps this list: change it there"),
-            (Self::Remove | Self::Rename, Place::Pc, _) => None,
-            (Self::Note, Place::Pc, _) => Some("Not built yet: the note of what this PC keeps is written in the project it came from"),
-            (Self::Remove | Self::Rename | Self::Note, ..) => Some("What is attached is only read"),
-            (Self::Open, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
-            (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Recipe { .. } | EntryKindOwned::Unknown(_)) => {
-                Some("Not built yet: this version only lists such an entry")
-            }
-            (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Setting) => Some("A setting is shown for the project in front alone"),
-            (Self::Open, ..) => None,
+        match (self, place) {
+            (Self::TakeIn, _) => matches!(entry.state, EntryStateOwned::Damaged { .. }).then_some("It is damaged and does not read"),
+            (Self::Open, _) => off_to_open_outside(entry),
+            (Self::KeepOnPc, Place::Pc) => Some("This PC keeps it already"),
+            (Self::Remove | Self::Rename, Place::Pc) => is_i2c_list(entry).then_some("The I2C panel keeps this list: change it there"),
+            (Self::Note, Place::Pc) => Some("Not built yet: the note of what this PC keeps is written in the project it came from"),
+            (Self::Remove | Self::Rename | Self::Note, _) => Some("What is attached is only read"),
             _ => Some("Put it into the project first"),
         }
     }
@@ -384,6 +394,35 @@ impl Act {
     /// Its button, labelled `label` with its icon before it.
     pub(crate) fn button(self, label: &str) -> ActionButton {
         ActionButton::icon(format!("{} {label}", self.icon()), label, self.help()).disabled_because(self.off())
+    }
+}
+
+/// Why an entry of the project does not open.
+const fn off_to_open(entry: &EntryInfoOwned) -> Option<&'static str> {
+    match (&entry.kind, &entry.state) {
+        (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
+        (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
+        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
+        _ => Some(ONLY_LISTED),
+    }
+}
+
+/// Why no step runs on an entry of the project.
+const fn off_to_step(entry: &EntryInfoOwned) -> Option<&'static str> {
+    match (&entry.kind, &entry.state) {
+        (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+        (EntryKindOwned::Table { .. }, _) => None,
+        _ => Some("A step runs on a table, and this entry is none"),
+    }
+}
+
+/// Why an entry of another place does not open.
+const fn off_to_open_outside(entry: &EntryInfoOwned) -> Option<&'static str> {
+    match (&entry.kind, &entry.state) {
+        (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+        (EntryKindOwned::Recipe { .. } | EntryKindOwned::Unknown(_), _) => Some(ONLY_LISTED),
+        (EntryKindOwned::Setting, _) => Some("A setting is shown for the project in front alone"),
+        _ => None,
     }
 }
 

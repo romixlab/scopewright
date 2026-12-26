@@ -166,25 +166,15 @@ impl Places {
             DataPlaceOwned::Project | DataPlaceOwned::Unknown(_) => return Err(path(PathError::NoPlace)),
         };
         let attached = self.attached(name)?;
-        let nothing = path(PathError::NothingThere);
         let (root, rest) = DataRoot::split(at.path.0.as_str()).ok_or(path(PathError::Malformed))?;
         if attached.path.is_dir() {
             if root != DataRoot::Files {
-                return Err(nothing);
+                return Err(path(PathError::NothingThere));
             }
             let file = folder::file_in(&attached.path, rest)?;
             return PlainFile::open(&file).map(Found::OnDisk).map_err(|error| crate::error::io(&error));
         }
-        let project = self.held.open(&attached.path)?;
-        if root == DataRoot::Scripts {
-            let (script, info) = script_info(&project.store, at.path.0.as_str()).ok_or(nothing)?;
-            let text = TextFile::new(script.text.as_str());
-            return Ok(Found::Script { text, used_as: used_as(script.used_as), info });
-        }
-        if project.store.path_value(at.path.0.as_str()).is_none() {
-            return Err(nothing);
-        }
-        Ok(Found::Stored { project, path: at.path.clone() })
+        in_project(self.held.open(&attached.path)?, root, &at.path)
     }
 
     /// The entry `at` in full, its columns from the one at `from` on.
@@ -211,6 +201,20 @@ impl Places {
             Found::Script { info, .. } => Ok(sw_entries::bare(info)),
         }
     }
+}
+
+/// The entry `at`, below `root`, of the attached `project`.
+fn in_project(project: Arc<Opened>, root: DataRoot, at: &DataPathOwned) -> Result<Found, DataError> {
+    let nothing = path(PathError::NothingThere);
+    if root == DataRoot::Scripts {
+        let (script, info) = script_info(&project.store, at.0.as_str()).ok_or(nothing)?;
+        let text = TextFile::new(script.text.as_str());
+        return Ok(Found::Script { text, used_as: used_as(script.used_as), info });
+    }
+    if project.store.path_value(at.0.as_str()).is_none() {
+        return Err(nothing);
+    }
+    Ok(Found::Stored { project, path: at.clone() })
 }
 
 impl Found {

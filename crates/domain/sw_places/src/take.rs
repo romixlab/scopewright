@@ -58,21 +58,12 @@ impl TakingIn {
                 return Err(path(PathError::Taken));
             }
             let found = places.find(entry)?;
-            match files::check_new(at)? {
-                DataRoot::Scripts => scripts.push(script(at, &found)?),
-                DataRoot::Data => {
-                    check_new(store, at, replace)?;
-                    if let Found::Stored { project, path } = &found {
-                        open(&project.store, path.0.as_str())?;
-                    }
-                    ones.push((at.to_owned(), found));
-                }
-                DataRoot::Files => {
-                    // nothing is written yet: only whether it may
-                    FileWriter::begin(store, at, replace)?;
-                    ones.push((at.to_owned(), found));
-                }
-                DataRoot::Settings => return Err(path(PathError::WrongRoot)),
+            let root = files::check_new(at)?;
+            if root == DataRoot::Scripts {
+                scripts.push(script(at, &found)?);
+            } else {
+                check_goes(store, (root, at), &found, replace)?;
+                ones.push((at.to_owned(), found));
             }
         }
         Ok((Self { store: Arc::clone(store), ones, replace }, scripts))
@@ -112,6 +103,21 @@ impl TakingIn {
             listed(at);
         }
         Ok(())
+    }
+}
+
+/// Refuses what was `found` where it may not go to the path `at`, below `root`, of `store`. Nothing is written.
+fn check_goes(store: &Arc<Store>, (root, at): (DataRoot, &str), found: &Found, replace: bool) -> Result<(), DataError> {
+    match root {
+        DataRoot::Data => {
+            check_new(store, at, replace)?;
+            if let Found::Stored { project, path } = found {
+                open(&project.store, path.0.as_str())?;
+            }
+            Ok(())
+        }
+        DataRoot::Files => FileWriter::begin(store, at, replace).map(drop),
+        DataRoot::Scripts | DataRoot::Settings => Err(path(PathError::WrongRoot)),
     }
 }
 

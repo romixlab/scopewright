@@ -255,23 +255,34 @@ impl Editor {
         let answer = sent.take();
         self.sent = None;
         match answer? {
+            Ok(done) => self.finish(done),
+            Err(error) => {
+                self.refused = Some(error.to_string());
+                None
+            }
+        }
+    }
+
+    /// Closes the form that a command came from which is `done`, and says what the page shows now.
+    fn finish(&mut self, done: Done) -> Option<Show> {
+        match done {
             // an entry removed leaves the form of another one open
-            Ok(Done::Changed) => None,
-            Ok(Done::Pick(path)) => {
+            Done::Changed => None,
+            Done::Pick(path) => {
                 self.close();
                 Some(Show::Entry(path))
             }
-            Ok(Done::OnPc(path)) => {
+            Done::OnPc(path) => {
                 self.close();
                 path.map(Show::OnPc)
             }
-            Ok(Done::Shows(place)) => {
+            Done::Shows(place) => {
                 if matches!(self.form, Some(Form::Attach { .. })) {
                     self.close();
                 }
                 Some(Show::Place(place))
             }
-            Ok(Done::Goes(copy, job)) => {
+            Done::Goes(copy, job) => {
                 // the form of another entry stays open
                 if matches!(self.form, Some(Form::Replace(_))) {
                     self.close();
@@ -279,12 +290,8 @@ impl Editor {
                 self.copying = Some(Copying::new(copy, job));
                 None
             }
-            Ok(Done::IsThere(copy)) => {
+            Done::IsThere(copy) => {
                 self.open(Form::Replace(copy));
-                None
-            }
-            Err(error) => {
-                self.refused = Some(error.to_string());
                 None
             }
         }
@@ -411,32 +418,38 @@ impl Form {
     }
 
     fn save(&self, api: &Api) -> Result<Sent, String> {
-        let nothing = EntryChangeOwned { path: None, note: None, conditions: None, limits: None };
-        let (of, change, to) = match self {
-            Self::Path { of, typed } => {
-                let to = path_as(of, typed)?;
-                (of, EntryChangeOwned { path: Some(to.clone()), ..nothing }, to)
-            }
+        match self {
+            Self::Path { of, typed } => path_as(of, typed).map(|to| {
+                let change = EntryChangeOwned { path: Some(to.clone()), ..unchanged() };
+                set(api, (of.clone(), to), change)
+            }),
             Self::Note { of, typed } => {
-                let note = MaxLen::new(typed.clone()).map_err(|why| why.to_string())?;
-                (of, EntryChangeOwned { note: Some(note), ..nothing }, of.clone())
+                let note = MaxLen::new(typed.clone()).map_err(|why| why.to_string());
+                note.map(|note| set(api, (of.clone(), of.clone()), EntryChangeOwned { note: Some(note), ..unchanged() }))
             }
-            Self::NewNote { name, typed } => return Ok(put(api, new_note(name, typed)?)),
-            Self::Table(table) => return Ok(table.read()?.make(api)),
-            Self::Attach { name, path } => return Ok(places::attach(api, places::named(name, path)?)),
-            Self::PathOnPc { of, typed } => return Ok(places::rename(api, of.clone(), path_as(of, typed)?)),
-            Self::RemoveOnPc(path) => return Ok(places::remove(api, path.clone())),
-            Self::Replace(copy) => return Ok(copy.send(api, true)),
-        };
-        let of = of.clone();
-        Ok(sw_panels::run(api, Spec::command("data.set"), move |caller| {
-            let (of, change, to) = (of.clone(), change.clone(), to.clone());
-            async move {
-                caller.data().set(&caller.cx(), of, change).await?;
-                Ok(Done::Pick(to))
-            }
-        }))
+            Self::NewNote { name, typed } => new_note(name, typed).map(|note| put(api, note)),
+            Self::Table(table) => table.read().map(|table| table.make(api)),
+            Self::Attach { name, path } => places::named(name, path).map(|place| places::attach(api, place)),
+            Self::PathOnPc { of, typed } => path_as(of, typed).map(|to| places::rename(api, of.clone(), to)),
+            Self::RemoveOnPc(path) => Ok(places::remove(api, path.clone())),
+            Self::Replace(copy) => Ok(copy.send(api, true)),
+        }
     }
+}
+
+const fn unchanged() -> EntryChangeOwned {
+    EntryChangeOwned { path: None, note: None, conditions: None, limits: None }
+}
+
+/// Makes `change` to the entry `of`, which lies at `to` then; answers that path.
+fn set(api: &Api, (of, to): (DataPathOwned, DataPathOwned), change: EntryChangeOwned) -> Sent {
+    sw_panels::run(api, Spec::command("data.set"), move |caller| {
+        let (of, change, to) = (of.clone(), change.clone(), to.clone());
+        async move {
+            caller.data().set(&caller.cx(), of, change).await?;
+            Ok(Done::Pick(to))
+        }
+    })
 }
 
 /// The file of the note `typed`, called `name`, or what is missing of it.

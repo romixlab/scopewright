@@ -17,7 +17,7 @@ use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_capture::eventfull_store::Store;
 use sw_data::files::{Giver, Room};
-use sw_data::seen::Removing;
+use sw_data::seen::{Mark, Removing};
 use sw_data_api::{DataError, EntryChangeOwned, FilePartOwned, NewPartOwned, PartWanted, PathError};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, wrong_state};
@@ -118,20 +118,26 @@ pub(crate) async fn remove(process: &Process, cx: &CallContext, paths: Vec<DataP
     let seen = if me.kind == ActorKind::Person {
         None
     } else {
-        let (store, paths) = (Arc::clone(&store), paths.clone());
-        let look = move || Removing::of(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
-        Some(blocking(&*session.tasks, TABLE_TASK, look).await?.mark)
+        Some(as_shown(process, cx, &session, paths.clone()).await?)
     };
-    let left = data_shown::leave_of(process, cx, REMOVING, (seen.as_ref(), &[]));
-    if seen.is_some() && left.is_none() {
-        return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
-    }
     let work = move || sw_data::edit::remove(&store, by, paths.iter().map(|path| path.0.as_str()), seen);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
         edited(process, &session, made).await;
     }
     Ok(())
+}
+
+/// What lies at `paths`, which the caller of `cx`, who is no person, removes; refused where it is not what the person said yes
+/// to.
+async fn as_shown(process: &Process, cx: &CallContext, session: &Session, paths: Vec<DataPathOwned>) -> Reply<Mark> {
+    let store = store(session);
+    let look = move || Removing::of(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
+    let seen = blocking(&*session.tasks, TABLE_TASK, look).await?.mark;
+    if data_shown::leave_of(process, cx, REMOVING, (Some(&seen), &[])).is_none() {
+        return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
+    }
+    Ok(seen)
 }
 
 /// The browser writes no files by path.
