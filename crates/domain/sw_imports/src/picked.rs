@@ -2,6 +2,7 @@
 
 use crate::host::{ImportHost, NotBegun};
 use crate::job::{begin, sink};
+use crate::keep::{NewFile, begin_file};
 use crate::running::{NOTHING, Running, Told, away};
 use crate::source::SourceFile;
 use crate::text::{NewText, begin_text, preview_text};
@@ -15,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError};
-use sw_data::tables::{Place, StoredAt};
+use sw_data::tables::Place;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
 use sw_modules::{ReaderModule, StartedBy};
 use ww_si::units::Item;
@@ -210,12 +211,13 @@ impl Picked {
         preview_text(host, *person, importer.clone(), (self.file.clone(), choices))
     }
 
-    /// Takes it in as a job, as a text with one table, read with `choices` and put where `new` says.
+    /// Takes it in as a job, as a text with one table, read with `choices` and put where `new` says. The answer is the path of
+    /// the table.
     ///
     /// # Errors
     ///
     /// [NotTaken]; what goes wrong later is in the answer.
-    pub fn take_in_text(&self, choices: Option<CsvChoicesOwned>, new: &NewImportOwned) -> Result<Running<Vec<StoredAt>>, NotTaken> {
+    pub fn take_in_text(&self, choices: Option<CsvChoicesOwned>, new: &NewImportOwned) -> Result<Running<Vec<String>>, NotTaken> {
         let Imports { host, person, importer, .. } = &self.imports;
         let new = NewText::of(&self.project, self.file.clone(), choices, new).map_err(NotTaken::Refused)?;
         let told = Told::new();
@@ -224,12 +226,25 @@ impl Picked {
         Ok(Running::import(told, answer))
     }
 
-    /// Takes tables of it in as a job. All of them are listed in one step, or none is.
+    /// Takes it in as a job, byte for byte, and puts it where `new` says. The answer is its path.
+    ///
+    /// # Errors
+    ///
+    /// [NotTaken]; what goes wrong later is in the answer.
+    pub fn keep(&self, new: &NewImportOwned) -> Result<Running<Vec<String>>, NotTaken> {
+        let Imports { host, person, .. } = &self.imports;
+        let new = NewFile::of(&self.project, self.file.clone(), new).map_err(NotTaken::Refused)?;
+        let told = Told::new();
+        let (_job, answer) = begin_file(host, (*person, Arc::clone(&told)), new).map_err(NotTaken::NotBegun)?;
+        Ok(Running::import(told, answer))
+    }
+
+    /// Takes tables of it in as a job. All of them are listed in one step, or none is; the answer is their paths.
     ///
     /// # Errors
     ///
     /// [NotBegun]; what goes wrong later is in the answer.
-    pub fn take_in(&self, new: TakeIn) -> Result<Running<Vec<StoredAt>>, NotBegun> {
+    pub fn take_in(&self, new: TakeIn) -> Result<Running<Vec<String>>, NotBegun> {
         let Imports { host, person, .. } = &self.imports;
         let (picked, person, told) = (self.clone(), *person, Told::new());
         let (_job, answer) = begin((host, &self.project), person, Arc::clone(&told), move |host, go| {
@@ -250,7 +265,7 @@ impl Picked {
             };
             let mut file = picked.file.clone();
             let imported = picked.imports.importer.read(&in_use, &mut file, &seen, &places, sink, go)?;
-            Ok(imported.into_iter().map(|table| table.kept).collect())
+            Ok(imported.into_iter().map(|table| table.kept.path).collect())
         })?;
         Ok(Running::import(told, answer))
     }

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- An import can keep any file as it is, byte for byte, in the window and by `data.import` (DATA-2).
 - `data.open_outside` opens a read-only copy of a file in another program, for the person alone; never a script (DATA-2).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).

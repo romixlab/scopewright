@@ -1,5 +1,5 @@
-//! `data.preview_import` and `data.import`: a text taken into the caller's project as a table (DATA-6), and the imports of
-//! the app's own windows (DATA-15).
+//! `data.preview_import` and `data.import`: a text taken into the caller's project as a table (DATA-6) or a file as it is
+//! (DATA-2), and the imports of the app's own windows (DATA-15).
 //!
 //! What they do is [sw_imports]'s. Here is who calls, on which project, and which file they may name. A call is read by the
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
@@ -13,7 +13,7 @@ use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
-use sw_imports::{ImportHost, Imports, NewText, NotBegun, SourceFile};
+use sw_imports::{ImportHost, Imports, NewFile, NewText, NotBegun, SourceFile};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::Tasks;
 use sw_session_host::calls::connection;
@@ -156,6 +156,32 @@ async fn on_disk(process: &Process, cx: &CallContext, host: &dyn ImportHost, pat
     })
 }
 
+/// Whether the call of `data.import` with `args` reads a file on disk larger than the setting data.ask_above, or does not say
+/// what it reads.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn is_large(process: &Process, cx: &CallContext, args: &crate::gate::Args<'_>) -> bool {
+    let Some(ask_above) = crate::reaching::ask_above(process, cx) else {
+        return false;
+    };
+    let args = args.whole().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
+    let Some(from) = args.as_ref().and_then(|args| args.get("new")?.get("from")) else {
+        return true;
+    };
+    let Some(path) = from.get("Disk").and_then(serde_json::Value::as_str) else {
+        return false;
+    };
+    // one that is not found or not allowed is refused as the command runs
+    let file = crate::sound::named_file(process, cx, sw_paths::Folders::imports, path).ok();
+    let size = file.and_then(|file| std::fs::metadata(file).ok()).map(|meta| meta.len());
+    size.is_some_and(|size| size > ask_above)
+}
+
+/// A page reads no file by its path.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn is_large(_process: &Process, _cx: &CallContext, _args: &crate::gate::Args<'_>) -> bool {
+    false
+}
+
 #[cfg(target_arch = "wasm32")]
 #[expect(clippy::unused_async, reason = "the app on a PC waits for its disk here")]
 async fn on_disk(_process: &Process, _cx: &CallContext, _host: &dyn ImportHost, _path: &str) -> Reply<SourceFile> {
@@ -182,16 +208,16 @@ pub(crate) async fn preview(
 pub(crate) async fn import(process: &Arc<Process>, cx: &CallContext, mut new: NewImportOwned) -> Reply<JobId> {
     let (host, me) = host(process, cx)?;
     let choices = match core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None)) {
-        ImportAsOwned::Table(choices) => choices,
-        // TODO(DATA-1): keep the file, once a project can.
-        ImportAsOwned::File => {
-            let why = "data.import: a project keeps no file as it is in this version. Take it in as a table";
-            return Err(Error::unimplemented(why).into());
-        }
+        ImportAsOwned::Table(choices) => Some(choices),
+        ImportAsOwned::File => None,
         ImportAsOwned::Unknown(_) => return Err(Error::unimplemented("this version cannot make that of a file").into()),
     };
     let from = core::mem::replace(&mut new.from, ImportFromOwned::Text(MaxLen::default()));
     let file = source(process, cx, &*host, from).await?;
+    let Some(choices) = choices else {
+        let new = NewFile::of(&host.store(), file, &new).map_err(CallError::Api)?;
+        return sw_imports::import_file(&host, me, new).map_err(|error| not_begun(&error).into());
+    };
     let new = NewText::of(&host.store(), file, choices, &new).map_err(CallError::Api)?;
     let importer = locked(&process.importer).clone();
     sw_imports::import_text(&host, me, importer, new).map_err(|error| not_begun(&error).into())

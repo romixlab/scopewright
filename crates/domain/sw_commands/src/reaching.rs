@@ -57,6 +57,8 @@ const SHARED: [&str; 5] = [
 
 /// The command that puts a file into the project, part by part.
 const PUTTING: &str = "data.put_file";
+/// Takes a file on disk in, which may be as large.
+const IMPORTING: &str = "data.import";
 
 /// Whether a call asks the person even where the policy allows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,17 +102,23 @@ fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>
         }
         WAITING => cuts(process, cx, args),
         PUTTING => is_large(process, cx, args),
+        IMPORTING => crate::data_import::is_large(process, cx, args),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => !recorded_elsewhere(process, cx).is_empty(),
         _ => false,
     }
 }
 
+/// The setting data.ask_above of the project of the caller of `cx`, in bytes.
+pub(crate) fn ask_above(process: &Process, cx: &CallContext) -> Option<u64> {
+    let session = process.session(cx).ok()?;
+    Some(locked(&process.settings).settings_of(session.id).data.ask_above.get())
+}
+
 /// Whether the part of a file in `args` is the one with which it passes the setting data.ask_above: a file is asked
 /// for once. A person's own window asks them before it sends one.
 fn is_large(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
-    let Ok(session) = process.session(cx) else { return false };
-    let ask_above = locked(&process.settings).settings_of(session.id).data.ask_above.get();
+    let Some(ask_above) = ask_above(process, cx) else { return false };
     let args = args.whole().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
     let Some(part) = args.as_ref().and_then(|args| args.get("part")) else {
         return true;

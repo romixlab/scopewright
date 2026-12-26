@@ -94,6 +94,6 @@ pub(crate) fn begin_text(
             None => read_so(&importer, &file, None, &|| go(NOTHING))?.choices,
         };
         let import = importer.start(file.reader(), file.size(), choices, sink((host, &store), actor, place))?;
-        Ok(vec![import.run(go)?.kept])
+        Ok(vec![import.run(go)?.kept.path])
     })
 }

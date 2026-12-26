@@ -10,7 +10,7 @@ use futures_channel::oneshot::{self, Receiver, Sender};
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::import::{ImportError, Progress};
-use sw_data::tables::{Place, StoreSink, StoredAt};
+use sw_data::tables::{Place, StoreSink};
 use sw_jobs::{Ended, Stop};
 use sw_session_api::{ChangeKind, JobId};
 use ww_si::Permille;
@@ -22,8 +22,8 @@ const TASK: &str = "sw-import";
 /// What it does.
 const READING: &str = "reading the file";
 
-/// What an import came to: the tables that are listed, or why none is.
-pub(crate) type Outcome = Result<Vec<StoredAt>, ImportError>;
+/// What an import came to: the paths of what is listed, or why nothing is.
+pub(crate) type Outcome = Result<Vec<String>, ImportError>;
 /// Told how far an import is, answers whether it goes on.
 pub(crate) type Go<'a> = &'a dyn Fn(Progress) -> ControlFlow<()>;
 
@@ -84,8 +84,8 @@ fn run(
         ControlFlow::Continue(())
     };
     let outcome = work(host, &go);
-    for table in outcome.iter().flatten() {
-        host.listed(&table.path);
+    for path in outcome.iter().flatten() {
+        host.listed(path);
     }
     ending.outcome = Some(outcome);
 }

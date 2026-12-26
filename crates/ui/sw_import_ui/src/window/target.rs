@@ -142,15 +142,18 @@ impl Target {
         MaxLen::new(conditions).map_err(|why| format!("A table has at most {CONDITIONS_MAX} conditions: {why}"))
     }
 
-    /// Its note; the error is a sentence without its full stop.
-    pub fn note(&self) -> Result<MaxLen<String, NOTE_MAX>, String> {
+    /// Its note under `root`, none for a file; the error is a sentence without its full stop.
+    pub fn note(&self, root: DataRoot) -> Result<MaxLen<String, NOTE_MAX>, String> {
+        if root == DataRoot::Files {
+            return Ok(MaxLen::default());
+        }
         MaxLen::new(self.note.clone()).map_err(|why| format!("The note has more than {NOTE_MAX} bytes: {why}"))
     }
 
     /// What keeps it from being taken in under `root`.
     pub fn problem(&self, root: DataRoot) -> Option<String> {
         let conditions = || if root == DataRoot::Data { self.conditions().err() } else { None };
-        self.path(root).err().or_else(conditions).or_else(|| self.note().err())
+        self.path(root).err().or_else(conditions).or_else(|| self.note(root).err())
     }
 
     /// Draws the field of its name.
@@ -204,7 +207,7 @@ impl Target {
         *this = typed;
     }
 
-    /// Draws the conditions of a table, and the note.
+    /// Draws the conditions of a table, and its note, which is off for a file.
     pub fn about_ui(&mut self, ui: &mut Ui, is_table: bool) {
         if is_table {
             self.conditions_ui(ui);
@@ -217,12 +220,16 @@ impl Target {
                 .char_limit(NOTE_MAX)
                 .desired_rows(NOTE_LINES)
                 .desired_width(f32::INFINITY);
-            let note = ui.add(note);
+            let note = ui.add_enabled(is_table, note);
             ui.ctx().accesskit_node_builder(note.id, |node| node.set_label("Note of the entry"));
             self.is_changed |= note.changed();
-            Tip::new("Note").text("Kept with the entry. Enter begins a new line").show(note);
+            if is_table {
+                Tip::new("Note").text("Kept with the entry. Enter begins a new line").show(note);
+            } else {
+                note.on_disabled_hover_text("A file has no note in this version: a table has one");
+            }
         });
-        if let Err(why) = self.note() {
+        if let Err(why) = self.note(DataRoot::Data) {
             notice(ui, Tone::Warn, format!("{why}."));
         }
     }
