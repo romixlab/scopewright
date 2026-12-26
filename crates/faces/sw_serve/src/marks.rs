@@ -46,6 +46,26 @@ pub(crate) fn ended(peer: &Peer, how: &Result<(), ServeError>) {
     logweaver_marks::warn!(name: "mcp.fail", "no session for process {pid}: {why}", pid: u64 = pid(peer), why: str = why);
 }
 
+/// `peer` joined as a program that calls the command API.
+pub(crate) fn program_connected(peer: &Peer) {
+    logweaver_marks::info!(name: "api.connect", "process {pid} connected to the command API", pid: u64 = pid(peer));
+}
+
+/// The program of `peer` left.
+pub(crate) fn program_ended(peer: &Peer) {
+    logweaver_marks::info!(name: "api.end", "process {pid} left the command API", pid: u64 = pid(peer));
+}
+
+/// `peer` was turned away: as many programs are connected as may be.
+pub(crate) fn programs_full(peer: &Peer) {
+    logweaver_marks::warn!(name: "api.full", "process {pid} turned away: too many programs", pid: u64 = pid(peer));
+}
+
+/// `peer` was not let in to the command API, for `why`.
+pub(crate) fn program_refused(peer: &Peer, why: &'static str) {
+    logweaver_marks::warn!(name: "api.refuse", "process {pid} not let in to the command API: {why}", pid: u64 = pid(peer), why: str = why);
+}
+
 /// Agents of other PCs may connect to `address`.
 pub(crate) fn outside_open(address: SocketAddr) {
     let address = Text::format(format_args!("{address}"));

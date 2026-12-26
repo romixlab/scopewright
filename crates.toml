@@ -206,7 +206,7 @@ sw_net_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Network
 
 # --- faces
 sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_paths", "sw_script_rhai", "sw_settings", "sw_tree", "sw_session_host"] }
-sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_agent", "sw_client", "sw_mcp", "sw_link"] }
+sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_api", "sw_commands", "sw_agent", "sw_client", "sw_mcp", "sw_link"] }
 
 # --- product
 scopewright = { layer = "product", wasm = true, tiers = ["ui", "egui"], deps = ["sw_across", "sw_actors", "sw_actors_ui", "sw_adc", "sw_agent", "sw_agent_ui", "sw_api", "sw_audio_in_ui", "sw_can_ui", "sw_capture", "sw_commands", "sw_data", "sw_modules", "sw_data_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_demo_dongle", "sw_devices", "sw_devices_ui", "sw_export_programs", "sw_export_ui", "sw_gpio_ui", "sw_hub_testkit", "sw_i2c_ui", "sw_import_ui", "sw_imports", "sw_inspector_ui", "sw_items", "sw_launch", "sw_layouts", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_panel_testkit", "sw_panels", "sw_paths", "sw_portwright_ui", "sw_record_ui", "sw_regmap_ui", "sw_script_api", "sw_script_process", "sw_script_rhai", "sw_script_ui", "sw_serve", "sw_session_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_session_host", "sw_areas_ui", "sw_report", "sw_charts", "sw_chart_tracks", "sw_chart_ui"] }
@@ -330,7 +330,9 @@ ww_version = { git = "https://github.com/vhrdtech/ww_base", role = "contracts" }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", role = "foundation" }
 ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
-ww_device = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
+ww_device = { git = "https://github.com/vhrdtech/wire_weaver", role = "faces" }
+wire_weaver_server = { git = "https://github.com/vhrdtech/wire_weaver", role = "faces" }
+ww_stream = { git = "https://github.com/vhrdtech/wire_weaver", role = "faces" }
 ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", role = "foundation" }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }

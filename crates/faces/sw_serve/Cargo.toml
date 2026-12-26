@@ -16,23 +16,33 @@ if-addrs = { workspace = true }
 logweaver_marks = { workspace = true }
 # the token a tile's agent brings, read from the bridge's environment and looked up by the host (AI-27)
 sw_agent = { workspace = true }
-# where each window listens
+# the command API served to programs (SCR-3); wire_weaver's codegen reads the API crates from this table
+sw_api = { workspace = true, features = ["local"] }
+# where each window listens, and what a program says first
 sw_client = { workspace = true }
 sw_commands = { workspace = true }
 sw_link = { workspace = true }
 sw_mcp = { workspace = true }
 # The host's own thread, and the copies of the bridge
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+wire_weaver = { workspace = true, features = ["std"] }
+# the clock of the connections, and the envelope of their messages
+wire_weaver_client = { workspace = true, features = ["in_process", "local_socket"] }
+# the connections of the command API: their limits, streams and link setup
+wire_weaver_server = { workspace = true, features = ["local_socket"] }
+ww_device = { workspace = true }
+ww_keyed = { workspace = true, features = ["std"] }
 # Sockets only this user opens, with the peer checked at accept
 ww_local_socket = { workspace = true, features = ["socket"] }
 ww_si = { workspace = true, features = ["std"] }
+# what an observed device's presence keeps
+ww_stream = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 # an agent's MCP client, over the real socket
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
-sw_api = { workspace = true, features = ["local"] }
 # an updater that counts its restarts
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
@@ -43,7 +53,6 @@ sw_settings = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
-wire_weaver = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 

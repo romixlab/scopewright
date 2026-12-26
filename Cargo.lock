@@ -9139,9 +9139,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "wire_weaver",
+ "wire_weaver_client",
+ "wire_weaver_server",
  "ww_api",
+ "ww_device",
+ "ww_keyed",
  "ww_local_socket",
  "ww_si",
+ "ww_stream",
 ]
 
 [[package]]
