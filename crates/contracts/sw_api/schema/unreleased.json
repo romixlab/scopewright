@@ -13268,6 +13268,11 @@
         "keeps": {
           "$ref": "#/$defs/Keeps",
           "description": "Whether `Answer::Always` can be given to it."
+        },
+        "says": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "What it asks, to stand after the name of who asks: `wants to remove bench, which you put in: 3 entries`. A name in it comes from a stranger. Empty where the command and its arguments say it all. At most 2048 bytes of UTF-8."
         }
       },
       "required": [
@@ -13283,7 +13288,8 @@
         "state",
         "instructions",
         "once",
-        "keeps"
+        "keeps",
+        "says"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -17138,6 +17144,10 @@
         {
           "const": "NotOpened",
           "description": "No program of this PC opens such a file, or it is a program itself."
+        },
+        {
+          "const": "OtherReplace",
+          "description": "Every part of a file says the same for `replace` as its first."
         },
         {
           "type": "string",
@@ -24249,6 +24259,10 @@
         {
           "const": "Dropping",
           "description": "The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to disk, or save the project."
+        },
+        {
+          "const": "Changed",
+          "description": "What lies there changed since the person was asked; call again."
         },
         {
           "type": "string",

@@ -19,6 +19,7 @@ pub mod names;
 pub mod on_pc;
 pub mod outside;
 pub mod rows;
+pub mod seen;
 pub mod settings;
 pub mod stale;
 pub mod tables;

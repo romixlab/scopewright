@@ -7370,6 +7370,7 @@ dependencies = [
  "eventfull_time",
  "futures-lite",
  "serde_json",
+ "sha2",
  "sw_api",
  "sw_api_types",
  "sw_data",

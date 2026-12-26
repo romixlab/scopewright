@@ -16,9 +16,9 @@ use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Index};
 
-const NOTES: &str = "files/notes.md";
+pub(crate) const NOTES: &str = "files/notes.md";
 
-fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOwned {
+pub(crate) fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOwned {
     NewPartOwned {
         path: path(to),
         at: Bytes::new(at),
@@ -28,11 +28,11 @@ fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOwned {
     }
 }
 
-async fn put(bench: &Bench, cx: &CallContext, to: &str, content: &str) {
+pub(crate) async fn put(bench: &Bench, cx: &CallContext, to: &str, content: &str) {
     bench.served.data().put_file(cx, part(to, 0, content, true)).await.expect("put in");
 }
 
-async fn read(bench: &Bench, cx: &CallContext, from: &str) -> Result<String, CallError<DataError>> {
+pub(crate) async fn read(bench: &Bench, cx: &CallContext, from: &str) -> Result<String, CallError<DataError>> {
     let lines = PartWanted::LinesFrom { line: Index::new(0), lines: Count::new(100) };
     let part = bench.served.data().read_file(cx, in_project(from), lines).await?;
     match part.content {
@@ -41,14 +41,14 @@ async fn read(bench: &Bench, cx: &CallContext, from: &str) -> Result<String, Cal
     }
 }
 
-fn api_error<T: core::fmt::Debug>(answer: Result<T, CallError<DataError>>) -> DataError {
+pub(crate) fn api_error<T: core::fmt::Debug>(answer: Result<T, CallError<DataError>>) -> DataError {
     match answer.expect_err("refused") {
         CallError::Api(error) => error,
         other => panic!("an error of the area: {other:?}"),
     }
 }
 
-fn take(entries: &[&str], to: &str, replace: bool) -> TakeOutOwned {
+pub(crate) fn take(entries: &[&str], to: &str, replace: bool) -> TakeOutOwned {
     TakeOutOwned {
         entries: MaxLen::new(entries.iter().map(|entry| in_project(entry)).collect()).expect("few"),
         to: FilePathOwned(MaxLen::new(to.to_owned()).expect("a short path")),
@@ -58,7 +58,7 @@ fn take(entries: &[&str], to: &str, replace: bool) -> TakeOutOwned {
 }
 
 /// The projects folder, in which an agent may write.
-fn projects(bench: &Bench) -> std::path::PathBuf {
+pub(crate) fn projects(bench: &Bench) -> std::path::PathBuf {
     sw_paths::Folders::under(bench.root.path().to_owned()).projects()
 }
 

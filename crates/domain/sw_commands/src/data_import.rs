@@ -5,6 +5,7 @@
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
 
 use crate::Commands;
+use crate::data_shown::{self, IMPORTING};
 use crate::data_steps::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use crate::process::Process;
 use crate::state::Session;
@@ -33,6 +34,8 @@ struct InSession {
     session: Arc<Session>,
     /// The place of the command that began it, taken as long as its work runs; `None` for a window of the app.
     _place: Option<Taken>,
+    /// The person let it have the room to keep.
+    may_fill: bool,
 }
 
 /// The places of the imports and previews that commands began: each has a process of its own, so there are only so many. The
@@ -94,6 +97,7 @@ impl ImportHost for InSession {
 
     fn room(&self) -> Option<Bytes<u64>> {
         let keep = locked(&self.process.settings).settings_of(self.session.id).data.keep_free;
+        let keep = if self.may_fill { Bytes::new(0) } else { keep };
         let free = crate::data_tables::free(&self.session)?;
         Some(Bytes::new(free.get().saturating_sub(keep.get())))
     }
@@ -107,13 +111,19 @@ impl ImportHost for InSession {
     }
 }
 
-/// The session the caller of `cx` is on, as an import sees it, and who that is. A place is taken for it.
-fn host(process: &Arc<Process>, cx: &CallContext) -> Result<(Arc<dyn ImportHost>, ActorId), Error> {
+/// The session the caller of `cx` is on, as an import sees it, and who that is. A place is taken for it. With `may_fill` it
+/// may have the room to keep too.
+fn host(process: &Arc<Process>, cx: &CallContext, may_fill: bool) -> Result<(Arc<dyn ImportHost>, ActorId), Error> {
     let session = process.session(cx)?;
     let me = process.actors.me(connection(cx)).map_err(|unknown| Error::denied(unknown.to_string()))?;
     let place = process.imports_running.take(caller_of(&process.actors, &me));
     let place = place.ok_or_else(|| Error::unavailable("too many files are read now: ask again once an import ended"))?;
-    let host = InSession { process: Arc::clone(process), session, _place: Some(place) };
+    let host = InSession {
+        process: Arc::clone(process),
+        session,
+        _place: Some(place),
+        may_fill,
+    };
     Ok((Arc::new(host), me.id))
 }
 
@@ -156,30 +166,22 @@ async fn on_disk(process: &Process, cx: &CallContext, host: &dyn ImportHost, pat
     })
 }
 
-/// Whether the call of `data.import` with `args` reads a file on disk larger than the setting data.ask_above, or does not say
-/// what it reads.
+/// The size of the file on disk that a call of `data.import` of `new` reads, `None` where it reads none that is found or allowed:
+/// that is refused as the command runs. The error is a call that does not say what it reads.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn is_large(process: &Process, cx: &CallContext, args: &crate::gate::Args<'_>) -> bool {
-    let Some(ask_above) = crate::reaching::ask_above(process, cx) else {
-        return false;
-    };
-    let args = args.whole().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
-    let Some(from) = args.as_ref().and_then(|args| args.get("new")?.get("from")) else {
-        return true;
-    };
+pub(crate) fn size(process: &Process, cx: &CallContext, new: Option<&serde_json::Value>) -> Result<Option<u64>, ()> {
+    let from = new.and_then(|new| new.get("from")).ok_or(())?;
     let Some(path) = from.get("Disk").and_then(serde_json::Value::as_str) else {
-        return false;
+        return Ok(None);
     };
-    // one that is not found or not allowed is refused as the command runs
     let file = crate::sound::named_file(process, cx, sw_paths::Folders::imports, path).ok();
-    let size = file.and_then(|file| std::fs::metadata(file).ok()).map(|meta| meta.len());
-    size.is_some_and(|size| size > ask_above)
+    Ok(file.and_then(|file| std::fs::metadata(file).ok()).map(|meta| meta.len()))
 }
 
 /// A page reads no file by its path.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn is_large(_process: &Process, _cx: &CallContext, _args: &crate::gate::Args<'_>) -> bool {
-    false
+pub(crate) fn size(_process: &Process, _cx: &CallContext, _new: Option<&serde_json::Value>) -> Result<Option<u64>, ()> {
+    Ok(None)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -194,7 +196,7 @@ pub(crate) async fn preview(
     from: ImportFromOwned,
     choices: Option<CsvChoicesOwned>,
 ) -> Reply<ImportPreviewOwned> {
-    let (host, me) = host(process, cx)?;
+    let (host, me) = host(process, cx, false)?;
     let file = source(process, cx, &*host, from).await?;
     let importer = locked(&process.importer).clone();
     // a caller that hangs up drops this, which ends the work
@@ -206,7 +208,8 @@ pub(crate) async fn preview(
 }
 
 pub(crate) async fn import(process: &Arc<Process>, cx: &CallContext, mut new: NewImportOwned) -> Reply<JobId> {
-    let (host, me) = host(process, cx)?;
+    let may_fill = data_shown::may_fill(process, cx, IMPORTING, new.path.0.as_str());
+    let (host, me) = host(process, cx, may_fill)?;
     let choices = match core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None)) {
         ImportAsOwned::Table(choices) => Some(choices),
         ImportAsOwned::File => None,
@@ -248,6 +251,7 @@ impl Commands {
             process: Arc::clone(&self.process),
             session: self.shown(),
             _place: None,
+            may_fill: false,
         });
         let (process, importer) = (Arc::clone(&self.process), locked(&self.process.importer).clone());
         Ok(Imports::new(host, me.id, importer, move || process.modules_in_use().readers))
@@ -276,5 +280,11 @@ impl Commands {
     #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
     pub fn use_opener(&self, opener: impl Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync + 'static) {
         *locked(&self.process.opener) = Arc::new(opener);
+    }
+
+    /// Has `free` tell the bytes free on the drive of a folder that data is taken out to, in the place of the system, for a test.
+    #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+    pub fn use_drives(&self, free: impl Fn(&std::path::Path) -> std::io::Result<u64> + Send + Sync + 'static) {
+        *locked(&self.process.drives) = Arc::new(free);
     }
 }
