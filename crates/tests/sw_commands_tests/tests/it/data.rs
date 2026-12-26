@@ -50,7 +50,7 @@ async fn a_new_project_and_this_pc_list_no_entries() {
 
 #[tokio::test(start_paused = true)]
 async fn a_place_not_attached_and_a_path_of_no_root_are_refused() {
-    let bench = Bench::new();
+    let bench = Bench::on_files();
     let cx = Bench::person();
     let nowhere = DataPlaceOwned::Attached(MaxLen::new("lab".to_owned()).expect("a short name"));
     let listed = bench.served.data().list(&cx, all_of(nowhere, None), None).await;

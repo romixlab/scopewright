@@ -1,7 +1,7 @@
 //! What the app asks of [Commands] past the command API: the parts it hands in, what the session shown holds, and what the
 //! process does as a whole.
 
-use crate::layouts::{self, Arranger};
+use crate::layouts::Arranger;
 use crate::page_files::PageFiles;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
@@ -223,7 +223,7 @@ impl Commands {
         let wall_zero = sw_api_types::WallTime::new(ww_si::Nanos::new(self.process.clock.wall_zero().0));
         self.process.actors.keep_in(&folders.allowed_agents(), wall_zero);
         self.process.agents.keep_projects_in(folders.projects());
-        *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
+        *locked(&self.process.files) = Some(Arc::new(crate::layouts::Files::new(folders)));
     }
 
     /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
