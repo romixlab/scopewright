@@ -61,7 +61,7 @@ impl Usable {
 /// Why the program of `file` did not start, in one sentence with its causes; its own words in it stand in quotation marks.
 fn failed(file: &ModuleFile, error: StartFailed) -> StartError {
     match error {
-        StartFailed::Stopped => Box::new(error),
+        StartFailed::Stopped => "it was stopped while its program started".into(),
         StartFailed::Failed(cause) => not_started(&file.shape.label, &*cause).into(),
     }
 }

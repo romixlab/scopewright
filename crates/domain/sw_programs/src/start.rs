@@ -39,7 +39,7 @@ pub struct Process {
     pub changed: Arc<dyn Fn() + Send + Sync>,
 }
 
-/// Why a program did not start.
+/// Why a program did not start. Each contract's side says it in its own words.
 #[derive(Debug)]
 pub enum StartFailed {
     /// It was to stop before it served.
@@ -55,24 +55,6 @@ impl StartFailed {
 
     fn because(why: impl Into<String>) -> Self {
         Self::of(io::Error::other(why.into()))
-    }
-}
-
-impl core::fmt::Display for StartFailed {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Stopped => f.write_str("it was stopped while its program started"),
-            Self::Failed(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl core::error::Error for StartFailed {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Stopped => None,
-            Self::Failed(e) => e.source(),
-        }
     }
 }
 

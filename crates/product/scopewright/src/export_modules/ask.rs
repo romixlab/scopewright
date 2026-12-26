@@ -29,8 +29,8 @@ const MEMORY: Bytes<u64> = Bytes::new(1 << 30);
 /// A question to the person about one program, half answered.
 pub(super) struct Asking {
     file: ModuleFile,
-    /// The program as it was listed when the person was asked. The answer is about all it does: also what it can't be used
-    /// for now.
+    /// The program as it was listed when the person was asked. The answer is about all it does, also what something
+    /// stands in the way of.
     row: ProgramRow,
     /// What it asks for: what no allowed version asked for first.
     asks: Vec<Ask>,

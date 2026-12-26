@@ -56,20 +56,25 @@ impl Offers {
         contract.check(shape).map_err(|e| e.to_string())?;
         let is_served = |served: &&ServedOwned| served.contract.crate_id == contract.id;
         let served = shape.serves.iter().find(is_served).ok_or("it does not serve them")?;
+        let offers = Self::served(work, shape, served)?;
+        for group in &shape.groups {
+            GroupModel::read(group).map_err(|e| format!("the settings of {} are not read: {e}", group.id))?;
+        }
+        Ok(offers)
+    }
+
+    /// The readers, or for any other `work` the steps, that `served` lists: the part of `shape` about their contract.
+    fn served(work: Work, shape: &ShapeOwned, served: &ServedOwned) -> Result<Self, String> {
         let unread = |e: shrink_wrap::Error| format!("what it says about itself is not read: {e:?}");
         // read as the contract checks it, then taken whole
         let bytes = shape.to_ww_bytes_owned().map_err(unread)?;
         let whole = Shape::from_ww_bytes(&bytes).map_err(unread)?;
-        let offers = if work == Work::Read {
+        Ok(if work == Work::Read {
             Readers::of(&whole).map_err(|e| format!("its readers are not read: {e}"))?;
             Self::Readers(ReadersOwned::from_ww_bytes_owned(&served.about).map_err(unread)?.readers)
         } else {
             Steps::of(&whole).map_err(|e| format!("its steps are not read: {e}"))?;
             Self::Steps(StepsOwned::from_ww_bytes_owned(&served.about).map_err(unread)?.steps)
-        };
-        for group in &shape.groups {
-            GroupModel::read(group).map_err(|e| format!("the settings of {} are not read: {e}", group.id))?;
-        }
-        Ok(offers)
+        })
     }
 }
