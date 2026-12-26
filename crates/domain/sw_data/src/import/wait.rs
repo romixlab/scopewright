@@ -27,10 +27,13 @@ pub(crate) const NO_LIMIT: Millis<u32> = Millis::new(u32::MAX);
 /// A module of readers that runs.
 pub(crate) type Started = Box<dyn eventfull_reader_api::ReaderModuleDyn>;
 
+pub(crate) use clock::Whole;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod clock {
     use super::super::lane::TICK;
     use super::{Arc, Ended, Wake};
+    use core::cell::Cell;
     use std::sync::mpsc::{Receiver, RecvTimeoutError};
     use std::thread::Thread;
     use std::time::{Duration, Instant};
@@ -48,6 +51,34 @@ mod clock {
     impl Wake for Bell {
         fn wake(self: Arc<Self>) {
             self.0.unpark();
+        }
+    }
+
+    /// The time a piece of work may take in all, however often it answers. It is looked at many times a second: a longer gap
+    /// is an app that was asleep, and counts for one second at most.
+    pub(crate) struct Whole {
+        so_far: Cell<Duration>,
+        last: Cell<Instant>,
+        max: Millis<u32>,
+    }
+
+    impl Whole {
+        /// From now on.
+        pub(crate) fn new(max: Millis<u32>) -> Self {
+            Self {
+                so_far: Cell::new(Duration::ZERO),
+                last: Cell::new(Instant::now()),
+                max,
+            }
+        }
+
+        /// Whether the time is over.
+        pub(crate) fn is_over(&self) -> bool {
+            const GAP_MAX: Duration = Duration::from_secs(1);
+            let now = Instant::now();
+            let gap = now.duration_since(self.last.replace(now)).min(GAP_MAX);
+            self.so_far.set(self.so_far.get().saturating_add(gap));
+            self.so_far.get() >= Duration::from(self.max)
         }
     }
 
@@ -109,6 +140,20 @@ mod clock {
     impl Wake for Bell {
         fn wake(self: Arc<Self>) {
             self.0.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Never over: the web has no clock here, and nothing that would wait.
+    pub(crate) struct Whole;
+
+    impl Whole {
+        pub(crate) fn new(_: Millis<u32>) -> Self {
+            Self
+        }
+
+        #[expect(clippy::unused_self, reason = "elsewhere it has a clock")]
+        pub(crate) fn is_over(&self) -> bool {
+            false
         }
     }
 

@@ -37,18 +37,49 @@ pub enum ImportError {
     Columns(DatasetError),
     /// The file could not be read.
     Source(io::Error),
-    /// The file changed while it was read: it ended early, or went on past its end.
-    Resized {
-        /// How long it was when the import began.
-        expected: Bytes<u64>,
-        /// How much of it came, where it ended early.
-        had: Option<Bytes<u64>>,
-    },
+    /// The file is not the one it was.
+    Changed(FileChange),
     /// The table could not be written.
     Sink(SinkError),
     /// It was stopped.
     Cancelled,
 }
+
+/// How a file changed under an import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileChange {
+    /// It ended early while it was read.
+    Short {
+        /// How long it was when the import began.
+        expected: Bytes<u64>,
+        /// How much of it came.
+        had: Bytes<u64>,
+    },
+    /// It went on past its end while it was read.
+    Long {
+        /// How long it was when the import began.
+        expected: Bytes<u64>,
+    },
+    /// It is of another version than the one that was looked at.
+    SinceLook,
+}
+
+impl fmt::Display for FileChange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Short { expected, had } => {
+                let (had, expected) = (had.get(), expected.get());
+                write!(f, "the file changed while it was read: it ended after {had} of {expected} bytes")
+            }
+            Self::Long { expected } => {
+                write!(f, "the file changed while it was read: it is longer than its {} bytes", expected.get())
+            }
+            Self::SinceLook => f.write_str("the file changed since it was looked at: look at it again before it is taken in"),
+        }
+    }
+}
+
+impl core::error::Error for FileChange {}
 
 impl fmt::Display for ImportError {
     // spirit-level: allow(function-complexity) one sentence per variant, a split would scatter them
@@ -66,13 +97,7 @@ impl fmt::Display for ImportError {
             Self::Csv(error) => write!(f, "{error}"),
             Self::Columns(error) => write!(f, "no table has these columns: {error}"),
             Self::Source(error) => write!(f, "the file could not be read: {error}"),
-            Self::Resized { expected, had: Some(had) } => {
-                let (had, expected) = (had.get(), expected.get());
-                write!(f, "the file changed while it was read: it ended after {had} of {expected} bytes")
-            }
-            Self::Resized { expected, had: None } => {
-                write!(f, "the file changed while it was read: it is longer than its {} bytes", expected.get())
-            }
+            Self::Changed(change) => write!(f, "{change}"),
             Self::Sink(error) => write!(f, "{error}"),
             Self::Cancelled => f.write_str("the import was stopped"),
         }
@@ -87,7 +112,8 @@ impl core::error::Error for ImportError {
             Self::Csv(error) => Some(error),
             Self::Columns(error) => Some(error),
             Self::Sink(error) => Some(error),
-            Self::Gone { .. } | Self::Hangs { .. } | Self::Nonsense(_) | Self::Refused(_) | Self::Resized { .. } | Self::Cancelled => None,
+            Self::Changed(change) => Some(change),
+            Self::Gone { .. } | Self::Hangs { .. } | Self::Nonsense(_) | Self::Refused(_) | Self::Cancelled => None,
         }
     }
 }

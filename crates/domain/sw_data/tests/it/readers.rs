@@ -10,8 +10,8 @@ use core::future::pending;
 use core::ops::ControlFlow;
 use eventfull_dataset::{Columns, Conditions, HeldTable, TableSource, Values};
 use eventfull_reader_api::{
-    ASK_BYTES_MAX, FileHeadOwned, FileInfoOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, ReaderModule as Contract, ReaderModuleDyn,
-    RecognisedOwned, RequestOwned as ReadRequest, RestOwned, SignatureOwned, StepOwned, Sure,
+    ASK_BYTES_MAX, AxisOwned, AxisPlacesOwned, FileHeadOwned, FileInfoOwned, PartOwned, PartShapeOwned, QuantityOwned, ReaderInfoOwned,
+    ReaderModule as Contract, ReaderModuleDyn, RecognisedOwned, RequestOwned as ReadRequest, RestOwned, SignatureOwned, StepOwned, Sure,
 };
 use eventfull_reader_module::{Desk, Module, Reader, Work, only, value};
 use eventfull_table_api::{
@@ -20,11 +20,12 @@ use eventfull_table_api::{
 use eventfull_table_trial::{CountsSettings, Lie, LyingReaders, counts_file, faulty_readers};
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 use sw_data::import::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
 use sw_data::import::{
-    FIRST_ROWS_MAX, FileBytes, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report, SinkError,
-    TableSink, serve, serve_module,
+    FIRST_ROWS_MAX, FileBytes, FileChange, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report,
+    Seen, SinkError, TableSink, serve, serve_module,
 };
 use sw_link::frame;
 use sw_modules::{Listed, ReaderModule};
@@ -79,6 +80,7 @@ struct Memory {
     reads: usize,
     then: Then,
     is_same: bool,
+    mark: &'static str,
 }
 
 /// What a read gives after the good ones.
@@ -96,6 +98,7 @@ impl Memory {
             reads: usize::MAX,
             then: Then::Changed,
             is_same: true,
+            mark: "saved at noon",
         }
     }
 
@@ -120,6 +123,10 @@ impl FileBytes for Memory {
 
     fn size(&self) -> Bytes<u64> {
         Bytes::new(self.bytes.len() as u64)
+    }
+
+    fn mark(&self) -> String {
+        self.mark.to_owned()
     }
 
     fn bytes(&mut self, at: Bytes<u64>, len: Bytes<u32>) -> io::Result<Vec<u8>> {
@@ -150,8 +157,16 @@ struct Shelf {
     listed: Arc<Mutex<Vec<String>>>,
     /// The bytes there is room for, of each table.
     room: Option<u64>,
-    /// The table whose end fails.
-    fails: Option<&'static str>,
+    /// The table that fails, and when.
+    fails: Option<(&'static str, When)>,
+}
+
+/// When a table fails.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum When {
+    Rest,
+    Whole,
+    Listed,
 }
 
 struct Keeps {
@@ -159,6 +174,18 @@ struct Keeps {
     name: String,
     columns: Columns,
     cells: Vec<Values>,
+    /// It, once it is whole.
+    table: Option<HeldTable>,
+}
+
+impl Keeps {
+    fn may(&self, when: When) -> Result<(), SinkError> {
+        assert!(self.shelf.listed().is_empty(), "a table is listed before all have their end");
+        if self.shelf.fails == Some((self.name.as_str(), when)) {
+            return Err(SinkError::Failed("the disk is gone".into()));
+        }
+        Ok(())
+    }
 }
 
 impl Shelf {
@@ -168,6 +195,7 @@ impl Shelf {
             name: name.to_owned(),
             columns: Columns::default(),
             cells: Vec::new(),
+            table: None,
         }
     }
 
@@ -198,17 +226,26 @@ impl TableSink for Keeps {
     }
 
     fn rest(&mut self, _rest: &RestOwned) -> Result<(), SinkError> {
-        assert!(self.shelf.listed().is_empty(), "a table is listed before all have their end");
-        if self.shelf.fails == Some(self.name.as_str()) {
-            return Err(SinkError::Failed("the disk is gone".into()));
+        self.may(When::Rest)
+    }
+
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        self.may(When::Whole)?;
+        let cells = std::mem::take(&mut self.cells);
+        self.table = Some(HeldTable::new(self.columns.clone(), Conditions::default(), cells)?);
+        Ok(())
+    }
+
+    fn list(tables: &mut [Self]) -> Result<(), SinkError> {
+        tables.iter().try_for_each(|table| table.may(When::Listed))?;
+        for table in tables {
+            table.shelf.listed.lock().unwrap().push(table.name.clone());
         }
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<HeldTable, SinkError> {
-        let table = HeldTable::new(self.columns, Conditions::default(), self.cells)?;
-        self.shelf.listed.lock().unwrap().push(self.name);
-        Ok(table)
+    fn kept(self) -> HeldTable {
+        self.table.expect("it is whole")
     }
 }
 
@@ -239,7 +276,19 @@ fn go_on(_: Progress) -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
-/// Takes `places` of `file` in with the reader of counts.
+/// Never stops the question whose a file is.
+fn unhurried() -> ControlFlow<()> {
+    ControlFlow::Continue(())
+}
+
+/// What an honest look sees of a file of these bytes.
+fn seen(bytes: &[u8]) -> Seen {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let looked = Importer::in_place().look(&[module], &mut Memory::new(bytes.to_vec()), &counts());
+    looked.expect("a good file").seen(counts())
+}
+
+/// Takes `places` of `file` in with the reader of counts, as an honest look saw it.
 fn take(
     (importer, module): (&Importer, &ReaderModule),
     file: &mut Memory,
@@ -248,7 +297,8 @@ fn take(
     go: &dyn Fn(Progress) -> ControlFlow<()>,
 ) -> Result<Vec<Imported<HeldTable>>, ImportError> {
     let sink = |part: &PartOwned| Ok(shelf.sink(&part.name));
-    importer.read(core::slice::from_ref(module), file, &counts(), &parts(places), sink, go)
+    let seen = seen(&file.bytes);
+    importer.read(core::slice::from_ref(module), file, &seen, &parts(places), sink, go)
 }
 
 /// What is wrong with the module, once the sentence for the person names it as `label`.
@@ -267,7 +317,7 @@ fn a_file_is_offered_looked_at_and_taken_in_whichever_way_its_reader_runs() {
     for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
         let mut file = Memory::two_curves();
         let in_use = [module];
-        let offered = importer.offers(&in_use, &file.head()).expect("a head");
+        let offered = importer.offers(&in_use, &file.head(), &unhurried).expect("a head");
         assert_eq!(offered.best, Some(Index::new(0)), "{way}");
         assert_eq!(offered.readers[0].id, counts().reader, "{way}");
         assert_eq!(offered.readers[0].sure, Sure::Sure, "{way}");
@@ -311,6 +361,22 @@ fn one_part_is_taken_in_alone_and_the_progress_rises_to_its_rows() {
     let taken = take((&Importer::in_place(), &module), &mut file, &[0], &Shelf::default(), &go).expect("a good file");
     assert_eq!(taken.len(), 1);
     assert_eq!(last.get().rows.get(), 2_500);
+}
+
+#[test]
+fn a_look_tells_how_much_of_the_file_it_read() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let mut file = Memory::two_curves();
+    let (size, last) = (file.size(), Cell::new(Bytes::new(0)));
+    let go = |progress: Progress| {
+        assert_eq!((progress.of, progress.rows.get()), (size, 0));
+        assert!(last.get() <= progress.read && progress.read <= size, "{progress:?} after {:?}", last.get());
+        last.set(progress.read);
+        ControlFlow::Continue(())
+    };
+    let looked = Importer::in_place().look_until(&[module], &mut file, &counts(), &go).expect("a good file");
+    assert_eq!(looked.found.parts.len(), 2);
+    assert!(last.get().get() > 0, "it was not told");
 }
 
 #[test]
@@ -371,6 +437,7 @@ fn a_faulty_reader_in_the_worker_is_named_whatever_it_does() {
 /// A call of the contract.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Call {
+    Recognise,
     Begin,
     Take,
     Give,
@@ -411,6 +478,7 @@ impl Contract for Stalls {
     }
 
     async fn recognise(&self, cx: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
+        self.stall(Call::Recognise).await;
         Contract::recognise(&self.honest, cx, head).await
     }
 
@@ -439,20 +507,80 @@ impl Contract for Stalls {
     }
 }
 
+/// A program that never answers one call.
+struct Stalling {
+    module: ReaderModule,
+    /// Whether one was called so.
+    is_there: Arc<AtomicBool>,
+    /// How many run, and how many were started.
+    alive: Arc<AtomicUsize>,
+    started: Arc<AtomicUsize>,
+}
+
+fn stalling(at: Call) -> Stalling {
+    let (is_there, alive, started) = (Arc::<AtomicBool>::default(), Arc::<AtomicUsize>::default(), Arc::<AtomicUsize>::default());
+    let (stalled, count, starts) = (Arc::clone(&is_there), Arc::clone(&alive), Arc::clone(&started));
+    let module = program(&eventfull_table_trial::readers(), move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        starts.fetch_add(1, Ordering::Relaxed);
+        Box::new(Stalls {
+            honest: eventfull_table_trial::readers(),
+            at,
+            is_there: Arc::clone(&stalled),
+            alive: Arc::clone(&count),
+        })
+    });
+    Stalling { module, is_there, alive, started }
+}
+
+#[test]
+fn silent_programs_have_one_time_together_to_say_whether_a_file_is_theirs() {
+    let silent = stalling(Call::Recognise);
+    // more than are asked at once: each by itself could be silent for half a minute
+    let in_use: Vec<_> = (0..9).map(|_| silent.module.clone()).collect();
+    let importer = Importer::in_place().offers_within(SHORT);
+    let offered = importer.offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
+    assert_eq!(offered.readers.len(), 9);
+    for offer in &offered.readers {
+        assert_eq!(offer.sure, Sure::No);
+        assert!(offer.reason.contains("gave no answer for 40ms"), "{}", offer.reason);
+    }
+    assert!(silent.started.load(Ordering::Relaxed) < 9, "one was asked after the other");
+    assert_eq!(silent.alive.load(Ordering::Relaxed), 0, "one still runs");
+}
+
+#[test]
+fn a_look_ends_after_its_whole_time_though_no_answer_is_late() {
+    for at in [Call::Begin, Call::Take, Call::Give, Call::Read] {
+        let Stalling { module, alive, .. } = stalling(at);
+        // each answer may take half a minute
+        let importer = Importer::in_place().look_within(SHORT);
+        let error = importer.look(&[module], &mut Memory::two_curves(), &counts()).expect_err("it goes on");
+        let fault = fault_of(error, "Trial readers");
+        assert!(matches!(fault, ModuleFault::Slow { max } if max == SHORT), "{at:?}: {fault:?}");
+        assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+    }
+}
+
+#[test]
+fn the_question_whose_a_file_is_can_be_stopped() {
+    let Stalling { module, is_there, alive, .. } = stalling(Call::Recognise);
+    let go = || {
+        if is_there.load(Ordering::Relaxed) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
+    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head(), &go);
+    assert!(matches!(offered, Err(ImportError::Cancelled)), "{offered:?}");
+    assert_eq!(alive.load(Ordering::Relaxed), 0, "it still runs");
+}
+
 #[test]
 fn a_program_that_does_not_answer_is_stopped_or_given_up_in_every_call() {
     for at in [Call::Begin, Call::Take, Call::Give, Call::Read] {
-        let (is_there, alive) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
-        let (stalled, count) = (Arc::clone(&is_there), Arc::clone(&alive));
-        let module = program(&eventfull_table_trial::readers(), move || {
-            count.fetch_add(1, Ordering::Relaxed);
-            Box::new(Stalls {
-                honest: eventfull_table_trial::readers(),
-                at,
-                is_there: Arc::clone(&stalled),
-                alive: Arc::clone(&count),
-            })
-        });
+        let Stalling { module, is_there, alive, .. } = stalling(at);
         let shelf = Shelf::default();
         let stop = |_| {
             if is_there.load(Ordering::Relaxed) {
@@ -464,6 +592,10 @@ fn a_program_that_does_not_answer_is_stopped_or_given_up_in_every_call() {
         let importer = Importer::in_place();
         let error = take((&importer, &module), &mut Memory::two_curves(), &[0], &shelf, &stop).expect_err("it was stopped");
         assert!(matches!(error, ImportError::Cancelled), "{at:?}: {error:?}");
+        assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+        is_there.store(false, Ordering::Relaxed);
+        let looked = importer.look_until(std::slice::from_ref(&module), &mut Memory::two_curves(), &counts(), &stop);
+        assert!(matches!(looked, Err(ImportError::Cancelled)), "{at:?}: {looked:?}");
         assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
 
         let short = importer.patience(SHORT);
@@ -537,8 +669,9 @@ fn a_full_disk_and_a_table_that_cannot_end_list_no_table_of_the_file() {
     let module = program(&eventfull_table_trial::readers(), honest);
     // the first block of 1,000 counts fits, the second does not
     let full = Shelf { room: Some(12_000), ..Shelf::default() };
-    let failing = Shelf { fails: Some("short"), ..Shelf::default() };
-    for shelf in [full, failing] {
+    // the other table is complete by then
+    let failing = |when| Shelf { fails: Some(("short", when)), ..Shelf::default() };
+    for shelf in [full, failing(When::Rest), failing(When::Whole), failing(When::Listed)] {
         let taken = take((&Importer::in_place(), &module), &mut Memory::two_curves(), &[0, 1], &shelf, &go_on);
         let error = taken.expect_err("a table fails");
         let is_right = match &error {
@@ -564,13 +697,44 @@ fn a_file_that_changes_while_it_is_read_lists_nothing() {
             let newer = take(&mut Memory { reads, ..Memory::two_curves() });
             assert!(matches!(newer, ImportError::Source(_)), "{way}: {newer:?}");
             let short = take(&mut Memory { reads, then: Then::Short, ..Memory::two_curves() });
-            assert!(matches!(short, ImportError::Resized { had: Some(_), .. }), "{way}: {short:?}");
+            assert!(matches!(short, ImportError::Changed(FileChange::Short { .. })), "{way}: {short:?}");
         }
         let at_the_end = take(&mut Memory { is_same: false, ..Memory::two_curves() });
         assert!(matches!(at_the_end, ImportError::Source(_)), "{way}: {at_the_end:?}");
         let looked = importer.look(std::slice::from_ref(&module), &mut Memory { is_same: false, ..Memory::two_curves() }, &counts());
         assert!(matches!(looked, Err(ImportError::Source(_))), "{way}: {looked:?}");
     }
+}
+
+#[test]
+fn a_file_changed_since_the_look_is_refused_before_it_is_read() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let seen = seen(&Memory::two_curves().bytes);
+    let mut longer = Memory::two_curves();
+    longer.bytes.push(0);
+    // the same size: only the mark tells it
+    let newer = Memory { mark: "saved at one", ..Memory::two_curves() };
+    for mut file in [longer, newer] {
+        let shelf = Shelf::default();
+        let sink = |part: &PartOwned| Ok(shelf.sink(&part.name));
+        let read = Importer::in_place().read(core::slice::from_ref(&module), &mut file, &seen, &parts(&[0]), sink, &go_on);
+        let error = read.expect_err("another version");
+        assert!(matches!(error, ImportError::Changed(FileChange::SinceLook)), "{error:?}");
+        assert!(file.asked.is_empty(), "it was read");
+        assert!(shelf.listed().is_empty());
+    }
+}
+
+#[test]
+fn a_reader_that_finds_other_parts_than_were_seen_takes_nothing_in() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let file = |name: &str| Memory::new(counts_file(&[(name, &[1, 2])], b""));
+    // the version is the same, so the places alone would take in what the person did not choose
+    let (seen, mut other) = (seen(&file("a").bytes), file("b"));
+    let sink = |_: &PartOwned| -> Result<Keeps, SinkError> { panic!("a table is made") };
+    let read = Importer::in_place().read(&[module], &mut other, &seen, &parts(&[0]), sink, &go_on);
+    let fault = fault_of(read.expect_err("another part"), "Trial readers");
+    assert!(matches!(fault, ModuleFault::OtherParts), "{fault:?}");
 }
 
 #[test]
@@ -658,6 +822,42 @@ const SURE: Takes = Takes {
 };
 const STRANGE: Takes = Takes { id: "strange", extension: "txt", signature: b"NO", says: None };
 
+/// Knows a file only while another one is asked too.
+struct Meets(Arc<(Mutex<usize>, Condvar)>);
+
+impl Reader for Meets {
+    fn info(&self) -> ReaderInfoOwned {
+        Takes { id: "meets", ..BY_NAME }.info()
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        let (here, comes) = &*self.0;
+        let mut here = here.lock().unwrap();
+        *here += 1;
+        comes.notify_all();
+        // the time only ends a test that fails
+        let (_here, waited) = comes.wait_timeout_while(here, Duration::from_secs(10), |here| *here < 2).unwrap();
+        Some((if waited.timed_out() { Sure::No } else { Sure::Sure }, "It was asked.".to_owned()))
+    }
+
+    fn read(&self, _request: ReadRequest, _desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        Box::pin(async { Ok(RestOwned::default()) })
+    }
+}
+
+#[test]
+fn modules_are_asked_whose_a_file_is_at_the_same_time() {
+    let here = Arc::default();
+    let made = |here: &Arc<_>| Module::new("tech.vhrd.meets", "Meets", "1.0.0", "MIT").reader(Meets(Arc::clone(here)));
+    let like = made(&here);
+    let module = program(&like, move || Box::new(made(&here)));
+    let offered = Importer::in_place()
+        .offers(&[module.clone(), module], &Memory::two_curves().head(), &unhurried)
+        .expect("a head");
+    let sure: Vec<_> = offered.readers.iter().map(|offer| offer.sure).collect();
+    assert_eq!(sure, [Sure::Sure, Sure::Sure]);
+}
+
 /// A part with more conditions than a table of a project may have: whoever makes the tables says what becomes of them.
 struct Described;
 
@@ -711,10 +911,66 @@ fn every_condition_of_a_part_reaches_whoever_makes_its_table() {
         given.set(part.conditions.len());
         Ok(shelf.sink(&part.name))
     };
-    let mut file = Memory::two_curves();
-    let taken = Importer::in_place().read(&[module], &mut file, &read_as, &parts(&[0]), sink, &go_on);
+    let (mut file, in_use) = (Memory::two_curves(), [module]);
+    let seen = Importer::in_place().look(&in_use, &mut file, &read_as).expect("a good file").seen(read_as);
+    let taken = Importer::in_place().read(&in_use, &mut file, &seen, &parts(&[0]), sink, &go_on);
     assert_eq!(taken.expect("a good file").len(), 1);
     assert_eq!(given.get(), usize::from(DESCRIBED));
+}
+
+/// A map of two by three counts.
+struct Maps;
+
+impl Reader for Maps {
+    fn info(&self) -> ReaderInfoOwned {
+        Takes { id: "maps", ..BY_NAME }.info()
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        None
+    }
+
+    fn read(&self, _request: ReadRequest, mut desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        Box::pin(async move {
+            let axis = |name: &str, count| AxisOwned {
+                name: name.to_owned(),
+                unit: String::new(),
+                places: AxisPlacesOwned::Regular { first: 0.0, step: 1.0, count },
+            };
+            let cells = QuantityOwned {
+                name: "counts".to_owned(),
+                unit: String::new(),
+                stored: Stored::U16,
+                complex: false,
+            };
+            let map = PartOwned {
+                name: "map".to_owned(),
+                conditions: Vec::new(),
+                shape: PartShapeOwned::Grid { axes: vec![axis("x", 2), axis("y", 3)], cells },
+            };
+            desk.choose(only(map)).await;
+            let values = ValuesOwned::U16(vec![1, 2, 3, 4, 5, 6]);
+            desk.give(0, vec![CellsOwned { missing: Vec::new(), values }]).await;
+            Ok(RestOwned::default())
+        })
+    }
+}
+
+#[test]
+fn a_grid_is_looked_at_and_never_taken_in_as_a_column() {
+    let made = || Module::new("tech.vhrd.maps", "Maps", "1.0.0", "MIT").reader(Maps);
+    let in_use = [program(&made(), move || Box::new(made()))];
+    let read_as = ReadAs {
+        reader: ReaderId { module: in_use[0].id.clone(), reader: "maps".to_owned() },
+        settings: Vec::new(),
+    };
+    let mut file = Memory::two_curves();
+    let looked = Importer::in_place().look(&in_use, &mut file, &read_as).expect("a good file");
+    assert!(looked.first[0].is_none());
+    let sink = |_: &PartOwned| -> Result<Keeps, SinkError> { panic!("a table is made") };
+    let taken = Importer::in_place().read(&in_use, &mut file, &looked.seen(read_as), &parts(&[0]), sink, &go_on);
+    let fault = fault_of(taken.expect_err("a grid"), "Maps");
+    assert!(matches!(&fault, ModuleFault::Grid { part } if part == "map"), "{fault:?}");
 }
 
 /// The ids of what is offered for a file of counts, and the place of the best.
@@ -728,7 +984,7 @@ fn offered(takes: Vec<Takes>) -> (Vec<String>, Option<u32>) {
     };
     let start = move || Box::new(takes.lock().unwrap().take().expect("one start")) as Boxed;
     let module = Listed::own(shape, readers, start);
-    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head()).expect("a head");
+    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head(), &unhurried).expect("a head");
     let ids = offered.readers.iter().map(|offer| offer.id.reader.clone()).collect();
     (ids, offered.best.map(Index::get))
 }
@@ -757,7 +1013,7 @@ fn a_module_that_fails_keeps_no_other_from_being_offered() {
     let mut lying = program(&like, || Box::new(LyingReaders::new(Lie::NotThere)));
     lying.id = "tech.vhrd.lying".to_owned();
     let in_use = [gone, lying, program(&like, honest)];
-    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
+    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
     let ids: Vec<_> = offered.readers.iter().map(|offer| offer.id.module.as_str()).collect();
     assert_eq!(ids, [TRIAL, "tech.vhrd.gone", "tech.vhrd.lying"]);
     assert_eq!(offered.best, Some(Index::new(0)));
@@ -775,10 +1031,18 @@ fn a_program_with_the_network_sees_no_file_before_the_person_chose_it() {
         starts.store(true, Ordering::Relaxed);
         honest()
     });
+    let without = Importer::in_place()
+        .offers(core::slice::from_ref(&module), &Memory::two_curves().head(), &unhurried)
+        .expect("a head");
+    assert!(!without.readers[0].has_network);
+    started.store(false, Ordering::Relaxed);
     let in_use = [module.with_network(true)];
-    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
-    assert_eq!(offered.best, Some(Index::new(0)));
+    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
+    // a window looks with the best by itself, which would give it the file
+    assert_eq!(offered.best, None);
+    assert_eq!(offered.readers.len(), 1);
     assert_eq!(offered.readers[0].sure, Sure::Perhaps);
+    assert!(offered.readers[0].has_network, "the window cannot warn");
     assert!(!started.load(Ordering::Relaxed), "it was asked");
 }
 
@@ -788,7 +1052,7 @@ fn a_head_that_is_none_is_refused() {
     let folder = FileInfoOwned { name: "a/b.cnt".to_owned(), ..head.file.clone() };
     let short = FileHeadOwned { head: b"CNTS".to_vec(), ..head.clone() };
     for head in [FileHeadOwned { file: folder, ..head.clone() }, short] {
-        let error = Importer::in_place().offers(&[], &head).expect_err("no head");
+        let error = Importer::in_place().offers(&[], &head, &unhurried).expect_err("no head");
         assert!(matches!(error, ImportError::Source(_)), "{error:?}");
     }
 }

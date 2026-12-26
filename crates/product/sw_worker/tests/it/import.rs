@@ -32,8 +32,16 @@ impl TableSink for Rows {
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<usize, SinkError> {
-        Ok(self.0)
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn list(_tables: &mut [Self]) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn kept(self) -> usize {
+        self.0
     }
 }
 

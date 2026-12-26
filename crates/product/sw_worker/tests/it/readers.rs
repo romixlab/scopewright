@@ -39,6 +39,10 @@ impl<F: FnOnce()> FileBytes for Memory<F> {
         Bytes::new(self.bytes.len() as u64)
     }
 
+    fn mark(&self) -> String {
+        String::new()
+    }
+
     fn bytes(&mut self, at: Bytes<u64>, len: Bytes<u32>) -> io::Result<Vec<u8>> {
         if let Some(first) = self.at_first.take() {
             first();
@@ -75,8 +79,16 @@ impl TableSink for Cells {
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<Vec<Values>, SinkError> {
-        Ok(self.0)
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn list(_tables: &mut [Self]) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn kept(self) -> Vec<Values> {
+        self.0
     }
 }
 
@@ -95,11 +107,13 @@ fn labspec() -> ReadAs {
     with(sw_readers::MODULE, "labspec-ngs", settings(false))
 }
 
-/// The cells of the first part of `file`, read by the program at `program`.
-fn taken(program: &Path, file: &mut dyn FileBytes, read_as: &ReadAs) -> Result<Vec<Values>, ImportError> {
+/// The cells of the first part of `file`, a good one, read by the program at `program`.
+fn taken<F: FnOnce()>(program: &Path, file: &mut Memory<F>, read_as: &ReadAs) -> Result<Vec<Values>, ImportError> {
+    let looked = Importer::new(PathBuf::from(PROGRAM)).look(&own(), &mut memory(file.name, file.bytes.clone()), read_as);
+    let seen = looked.expect("a good file").seen(read_as.clone());
     let sink = |_: &_| Ok(Cells::default());
     let importer = Importer::new(program.to_path_buf());
-    let mut tables = importer.read(&own(), file, read_as, &[Index::new(0)], sink, &|_| ControlFlow::Continue(()))?;
+    let mut tables = importer.read(&own(), file, &seen, &[Index::new(0)], sink, &|_| ControlFlow::Continue(()))?;
     Ok(tables.remove(0).kept)
 }
 
@@ -118,7 +132,7 @@ fn a_spectrum_is_offered_looked_at_and_taken_in_by_the_program() {
         file: FileInfoOwned { name: "a.ngs".to_owned(), size: bytes.len() as u64 },
         head: bytes.clone(),
     };
-    let offered = importer.offers(&own(), &head).expect("a head");
+    let offered = importer.offers(&own(), &head, &|| ControlFlow::Continue(())).expect("a head");
     assert_eq!(offered.best, Some(Index::new(0)));
     assert_eq!(offered.readers[0].id, labspec().reader);
     assert_eq!(offered.readers[0].sure, Sure::Sure);
@@ -155,7 +169,8 @@ fn a_text_is_taken_in_by_its_reader_in_the_program() {
 fn a_damaged_spectrum_is_told_in_the_words_of_the_reader() {
     let mut bytes = Made::full().bytes();
     bytes.truncate(bytes.len() / 2);
-    let error = taken(Path::new(PROGRAM), &mut memory("a.ngs", bytes), &labspec()).expect_err("half a file");
+    let looked = Importer::new(PathBuf::from(PROGRAM)).look(&own(), &mut memory("a.ngs", bytes), &labspec());
+    let error = looked.expect_err("half a file");
     assert!(matches!(fault_of(error), ModuleFault::Refuses(_)));
 }
 

@@ -42,6 +42,18 @@ pub enum ModuleFault {
         /// How long it was waited for.
         after: Millis<u32>,
     },
+    /// It finds other parts in the file than when it was looked at, though the file is the same.
+    OtherParts,
+    /// The part is a grid, and only tables are taken in.
+    Grid {
+        /// The name of the part.
+        part: String,
+    },
+    /// It answered, but was not done looking at the file after so long, so it was ended.
+    Slow {
+        /// The most a look may take.
+        max: Millis<u32>,
+    },
     /// It ended, or failed without a reason of its own.
     Died(String),
 }
@@ -59,6 +71,12 @@ impl fmt::Display for ModuleError {
             ModuleFault::TooMuch { max } => write!(f, "gave more than {} bytes and was ended", max.get()),
             ModuleFault::Hangs { after } => {
                 write!(f, "gave no answer for {:?} and was ended", core::time::Duration::from(*after))
+            }
+            ModuleFault::OtherParts => f.write_str("finds other parts in the file than when it was looked at: look at it again"),
+            ModuleFault::Grid { part } => write!(f, "gives \u{201c}{part}\u{201d} as a grid, and only tables are taken in"),
+            ModuleFault::Slow { max } => {
+                let max = core::time::Duration::from(*max);
+                write!(f, "was not done looking at the file after {max:?} and was ended")
             }
             ModuleFault::Died(why) => write!(f, "failed: {why}"),
         }

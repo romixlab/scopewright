@@ -2,9 +2,10 @@
 
 use super::error::ImportError;
 use super::importer::Importer;
-use super::module_error::{ended, name_of, run_error};
+use super::module_error::{ModuleFault, ended, module_error, name_of, run_error};
 use super::opened::{Offered, ReaderId, ReaderOffer};
-use super::wait::wait_for;
+use super::together::together;
+use super::wait::{Go, Whole, wait_for};
 use core::cmp::Reverse;
 use core::ops::ControlFlow;
 use eventfull_reader_api::{FileHeadOwned, GuessOwned, ReaderInfoOwned, SignatureOwned, Sure};
@@ -94,57 +95,77 @@ impl Importer {
     /// Which readers of the modules `in_use` may take the file that `head` begins, the best first.
     ///
     /// A reader whose bytes are in the head stands before one that goes by the extension, and one that says why the file is
-    /// not its own stands last. [Offered::best] is there only where one fits better than every other.
+    /// not its own stands last. [Offered::best] is there only where one fits better than every other, and never a program with
+    /// the network: a window looks with the best by itself.
     ///
     /// A program with the network is not asked: it would get bytes of a file the person did not give it. Its readers are
     /// offered by what the app sees. A module that fails keeps no other from being offered: its readers stand last, with
     /// what went wrong.
     ///
+    /// Several are asked at the same time, and all together have as long as one answer may take: a silent module delays a file
+    /// by that at most, and is offered as one that failed. `go` is asked many times a second, and [ControlFlow::Break] stops it.
+    ///
     /// It waits for processes: never call it in a frame of the native app.
     ///
     /// # Errors
     ///
-    /// [ImportError::Source] for a head that is none: a name with a folder in it, or not as many bytes as there must be.
-    pub fn offers(&self, in_use: &[ReaderModule], head: &FileHeadOwned) -> Result<Offered, ImportError> {
+    /// [ImportError::Source] for a head that is none: a name with a folder in it, or not as many bytes as there must be;
+    /// [ImportError::Cancelled] of `go`.
+    pub fn offers(&self, in_use: &[ReaderModule], head: &FileHeadOwned, go: &dyn Fn() -> ControlFlow<()>) -> Result<Offered, ImportError> {
         if let Err(breach) = head.check() {
             return Err(ImportError::Source(io::Error::new(io::ErrorKind::InvalidInput, breach.to_string())));
         }
-        let mut ranked: Vec<_> = in_use.iter().flat_map(|module| self.offers_of(module, head)).collect();
+        let ask = |at: usize, go: Go<'_>| in_use.get(at).map_or_else(|| Ok(Vec::new()), |module| self.guesses(module, head, go));
+        let answers = together(in_use.len(), &ask, go, &Whole::new(self.offers_max)).ok_or(ImportError::Cancelled)?;
+        let none = || {
+            if answers.is_over {
+                ModuleFault::Hangs { after: self.offers_max }
+            } else {
+                ModuleFault::Died("it could not be asked".to_owned())
+            }
+        };
+        let offers = in_use.iter().zip(answers.all).flat_map(|(module, answer)| {
+            let answer = answer.unwrap_or_else(|| Err(module_error(module, none())));
+            offers_of(module, head, &answer)
+        });
+        let mut ranked: Vec<_> = offers.collect();
         // those of one rank stay in the order of the modules, the app's own first
         ranked.sort_by_key(|(rank, _)| Reverse(*rank));
         let fits = |at: usize| ranked.get(at).map_or(Fits::Not, |(rank, _)| rank.fits);
-        let best = (fits(0) > fits(1)).then(|| Index::new(0));
+        let has_network = ranked.first().is_some_and(|(_, offer)| offer.has_network);
+        let best = (fits(0) > fits(1) && !has_network).then(|| Index::new(0));
         Ok(Offered {
             readers: ranked.into_iter().map(|(_, offer)| offer).collect(),
             best,
         })
     }
 
-    fn offers_of(&self, module: &ReaderModule, head: &FileHeadOwned) -> Vec<(Rank, ReaderOffer)> {
-        let is_asked = !(module.is_program && module.has_network);
-        let guesses = if is_asked { self.guesses(module, head) } else { Ok(Vec::new()) };
-        let offer = |(at, info): (usize, &ReaderInfoOwned)| {
-            let seen = Seen::of(info, head);
-            let (sure, reason) = match &guesses {
-                Ok(guesses) => match guesses.iter().find(|guess| usize::from(guess.reader) == at) {
-                    Some(guess) => (guess.sure, sentence(&guess.reason)),
-                    None => seen.guess().map(|(sure, reason)| (sure, reason.to_owned()))?,
-                },
-                Err(error) => (Sure::No, sentence(&format!("It could not be asked: {error}."))),
-            };
-            Some((seen.rank(sure), offer_of(module, info, (sure, reason))))
-        };
-        module.offers.iter().enumerate().filter_map(offer).collect()
-    }
-
-    /// What the readers of `module` take the file for.
-    fn guesses(&self, module: &ReaderModule, head: &FileHeadOwned) -> Result<Vec<GuessOwned>, ImportError> {
-        let go = || ControlFlow::Continue(());
-        let started = self.open(module, self.patience, &go)?;
+    /// What the readers of `module` take the file for; nothing of a program that is not asked.
+    fn guesses(&self, module: &ReaderModule, head: &FileHeadOwned, go: Go<'_>) -> Result<Vec<GuessOwned>, ImportError> {
+        if module.is_program && module.has_network {
+            return Ok(Vec::new());
+        }
+        let started = self.open(module, self.patience, go)?;
         let cx = CallContext::local();
-        let guesses = wait_for(recognise(&*started, &cx, &module.offers, head), self.patience, &go);
+        let guesses = wait_for(recognise(&*started, &cx, &module.offers, head), self.patience, go);
         guesses.map_err(|error| ended(module, error))?.map_err(|error| run_error(module, error))
     }
+}
+
+/// The readers of `module`, which `answered` so, each with its rank.
+fn offers_of(module: &ReaderModule, head: &FileHeadOwned, answered: &Result<Vec<GuessOwned>, ImportError>) -> Vec<(Rank, ReaderOffer)> {
+    let offer = |(at, info): (usize, &ReaderInfoOwned)| {
+        let seen = Seen::of(info, head);
+        let (sure, reason) = match answered {
+            Ok(guesses) => match guesses.iter().find(|guess| usize::from(guess.reader) == at) {
+                Some(guess) => (guess.sure, sentence(&guess.reason)),
+                None => seen.guess().map(|(sure, reason)| (sure, reason.to_owned()))?,
+            },
+            Err(error) => (Sure::No, sentence(&format!("It could not be asked: {error}."))),
+        };
+        Some((seen.rank(sure), offer_of(module, info, (sure, reason))))
+    };
+    module.offers.iter().enumerate().filter_map(offer).collect()
 }
 
 fn offer_of(module: &ReaderModule, info: &ReaderInfoOwned, (sure, reason): (Sure, String)) -> ReaderOffer {
@@ -154,6 +175,7 @@ fn offer_of(module: &ReaderModule, info: &ReaderInfoOwned, (sure, reason): (Sure
         info: info.clone(),
         module_label: name_of(module),
         is_program: module.is_program,
+        has_network: module.is_program && module.has_network,
         groups: info.settings.iter().filter_map(group).collect(),
         sure,
         reason,

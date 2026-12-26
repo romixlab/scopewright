@@ -8,7 +8,7 @@ use eventfull_dataset::{Cell, Columns, Conditions, HeldTable, Role, TableSource,
 use std::io::{self, Cursor, Read, Write};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use sw_data::import::message::{AnswerOwned, CellsOwned, OutcomeOwned, PIECE_MAX, RequestOwned, VERSION};
-use sw_data::import::{ImportError, Imported, Importer, Report, SinkError, Step, TableSink, serve};
+use sw_data::import::{FileChange, ImportError, Imported, Importer, Report, SinkError, Step, TableSink, serve};
 use sw_data_api::{CsvChoicesOwned, CsvKind, CsvSeparator, GuessOf};
 use sw_import_csv::{BLOCK_CELLS_MAX, CsvError};
 use sw_link::frame;
@@ -30,6 +30,7 @@ impl Shelf {
             shelf: self.clone(),
             columns: Columns::default(),
             cells: Vec::new(),
+            table: None,
         }
     }
 
@@ -42,11 +43,13 @@ impl Shelf {
     }
 }
 
-/// Keeps a table in memory, and lists it once it is whole.
+/// Keeps a table in memory until it is listed.
 struct Keeps {
     shelf: Shelf,
     columns: Columns,
     cells: Vec<Values>,
+    /// It, once it is whole.
+    table: Option<HeldTable>,
 }
 
 impl TableSink for Keeps {
@@ -70,10 +73,21 @@ impl TableSink for Keeps {
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<HeldTable, SinkError> {
-        let table = HeldTable::new(self.columns, Conditions::default(), self.cells)?;
-        self.shelf.listed.lock().unwrap_or_else(PoisonError::into_inner).push(table.clone());
-        Ok(table)
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        let cells = std::mem::take(&mut self.cells);
+        self.table = Some(HeldTable::new(self.columns.clone(), Conditions::default(), cells)?);
+        Ok(())
+    }
+
+    fn list(tables: &mut [Self]) -> Result<(), SinkError> {
+        for Self { shelf, table, .. } in tables {
+            shelf.listed.lock().unwrap_or_else(PoisonError::into_inner).extend(table.clone());
+        }
+        Ok(())
+    }
+
+    fn kept(self) -> HeldTable {
+        self.table.expect("it is whole")
     }
 }
 
@@ -103,9 +117,15 @@ impl TableSink for Disk {
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<(), SinkError> {
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
         Ok(())
     }
+
+    fn list(_tables: &mut [Self]) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn kept(self) {}
 }
 
 /// The real reader, on a thread instead of in a process.
@@ -505,9 +525,12 @@ fn a_file_that_changed_while_it_was_read_makes_no_table() {
         error
     };
     let shorter = start(TEXT.len() + 3);
-    assert!(matches!(shorter, ImportError::Resized { had: Some(had), .. } if had == len_of(TEXT)), "{shorter:?}");
+    assert!(
+        matches!(shorter, ImportError::Changed(FileChange::Short { had, .. }) if had == len_of(TEXT)),
+        "{shorter:?}"
+    );
     let longer = start(TEXT.len() - 3);
-    assert!(matches!(longer, ImportError::Resized { had: None, .. }), "{longer:?}");
+    assert!(matches!(longer, ImportError::Changed(FileChange::Long { .. })), "{longer:?}");
 }
 
 /// Fails once all of it was read, as a source does that sees a newer date of its file.

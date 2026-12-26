@@ -10,12 +10,15 @@ use ww_si::Bytes;
 /// A table being written.
 ///
 /// An import calls [begin](Self::begin) once, [append](Self::append) for each block of rows in order, [rest](Self::rest)
-/// where a module of readers read the file, and [whole](Self::whole) at the end. It is dropped without `whole` when the
-/// import fails, is stopped or its app ends: then nothing of it may ever be listed, and what it wrote is freed.
+/// where a module of readers read the file, and [whole](Self::whole) at the end. Once all tables of the file are so far,
+/// one call of [list](Self::list) lists them all, or none, and [kept](Self::kept) tells what each is known by.
+///
+/// A sink that is dropped without being listed belongs to an import that failed, was stopped or whose app ended: nothing of it
+/// may ever be listed, and what it wrote is freed.
 ///
 /// No call is made in a frame of the native app, so each may wait for a disk. On the web they run in a frame.
 pub trait TableSink {
-    /// What a table that is whole is known by.
+    /// What a table that is listed is known by.
     type Kept;
 
     /// Makes the table with these columns and no row.
@@ -45,8 +48,7 @@ pub trait TableSink {
     /// What only the rows of the file could show, with notes and what was left out: `rest` is of the whole file, and its places
     /// count in what was found, not in the parts taken.
     ///
-    /// All rows are there. A file may give several tables, and this is called on each before [Self::whole] is on the first. So
-    /// what may still fail, such as a flush to the disk, belongs here: then none of them is listed.
+    /// All rows are there, and nothing is listed yet.
     ///
     /// # Errors
     ///
@@ -55,12 +57,26 @@ pub trait TableSink {
         Ok(())
     }
 
-    /// All rows are there: the table may be listed from now on, with what `report` says of its text.
+    /// Everything of the table is there, with what `report` says of its text. It is completed, such as with a flush to the disk,
+    /// but not listed: another table of the file may still fail.
     ///
     /// # Errors
     ///
-    /// [SinkError] when it cannot be completed; nothing is listed then.
-    fn whole(self, report: &Report) -> Result<Self::Kept, SinkError>;
+    /// [SinkError] when it cannot be completed; no table of the file is listed then.
+    fn whole(&mut self, report: &Report) -> Result<(), SinkError>;
+
+    /// Lists `tables` in one commit: all of them, or none. They are those of one file, at least one, each of them
+    /// [whole](Self::whole).
+    ///
+    /// # Errors
+    ///
+    /// [SinkError] when they cannot be listed; none of them is then.
+    fn list(tables: &mut [Self]) -> Result<(), SinkError>
+    where
+        Self: Sized;
+
+    /// What the table is known by, now that it is listed. Nothing can fail any more.
+    fn kept(self) -> Self::Kept;
 }
 
 /// Hands rows to `sink`, once there is room for them.
