@@ -25,10 +25,14 @@ the yes: it holds in every project and after a restart.
   for the effects that asked. A script counts as the agent that started it. A grant for the program on this PC does not hold
   for the same program on another PC, nor the other way round; another PC is known by the whole address it was started at.
 - A device is known by the hub's key, and only a USB device with a serial number can have such a grant. A key that names a
-  port, a debug probe, a CAN node or a network name would pass to the next board in that place.
+  port, a debug probe, a CAN node or a network name would pass to the next board in that place. Serial numbers can repeat: a
+  board with the serial number of another one counts as that one.
 - What has none, with the reason on the button: a call that asks each time, a file that agents follow as instructions, a
   permanent change, a call that does not declare what it does, a question a rule written by a person asks, an agent in no
-  tile, and a command the person typed as a tile's program.
+  tile, and a command the person typed as a tile's program, here or on another PC.
+- A picture of the window or of a private tile and the switch to another release have none either, and no kept yes to another
+  command covers them (`is_guarded`). A test walks the API: a command that saves or sends is in that list or in the list of
+  those a kept yes covers.
 - A destructive call may have one; the button names the device and the effects. No key takes the button: it needs a click.
 - Only a person gives, reads or takes back one. `actors.answer` with `Always` gives it, `actors.kept_grants` reads them,
   `actors.revoke` takes one back. A policy that refuses, a stop and a rule written by a person go before it.

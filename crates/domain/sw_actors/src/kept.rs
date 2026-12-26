@@ -133,11 +133,22 @@ pub(crate) fn names_one_device(key: &str) -> bool {
     is_usb && has_text() && has_text() && has_text()
 }
 
+/// The commands no yes is kept for, and that no kept one covers: a picture of what is marked private or of the whole window,
+/// and another release in the place of this one.
+const GUARDED: [&str; 3] = ["picture.private_tile", "picture.window", "updates.switch"];
+
+/// Whether a yes to the command of the app at `path` is never kept, whatever its effects are.
+pub fn is_guarded(path: &str) -> bool {
+    GUARDED.contains(&path)
+}
+
 /// Why no yes to `call` can be kept, whoever made it; `asked` are the effects that ask, those of `written` by a rule that a
 /// person wrote.
 fn ruled_out(call: &Call<'_>, (asked, written): (Effects, Effects)) -> Option<NotKept> {
     if call.asks_each_time() || call.once {
         Some(NotKept::EachTime)
+    } else if is_guarded(call.path) {
+        Some(NotKept::Guarded)
     } else if call.effects.union(asked).contains(Effects::PERMANENT) {
         Some(NotKept::Permanent)
     } else if call.effects.is_empty() || !call.effects.unknown().is_empty() {

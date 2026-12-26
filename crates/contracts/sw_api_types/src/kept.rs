@@ -60,6 +60,8 @@ pub enum NotKept {
     Busy,
     /// The list could not be written.
     Disk,
+    /// It shows what is private, or puts another release in place, so a yes to it is never for always.
+    Guarded,
 }
 ww_api::api_error!(NotKept);
 

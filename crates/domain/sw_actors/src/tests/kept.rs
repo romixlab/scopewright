@@ -196,6 +196,9 @@ fn what_cannot_be_kept_says_why() {
         (Call { device: device("pw0", Some("can:1:5")), ..app_call }, NotKept::Device),
         (Call { device: device("pw0", None), ..app_call }, NotKept::Device),
         (sends(typed), NotKept::NoAgent),
+        (Call { path: "picture.window", ..app_call }, NotKept::Guarded),
+        (Call { path: "picture.private_tile", ..app_call }, NotKept::Guarded),
+        (Call { path: "updates.switch", effects: Effects::PERSIST, ..app_call }, NotKept::Guarded),
     ];
     for (call, why) in cases {
         assert_eq!(why_not(&actors, &call), why, "{call:?}");

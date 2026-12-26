@@ -56,6 +56,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - An agent measures an input, compares projects, opens the projects folder and checks for updates without asking (AI-3).
+- No kept yes covers a picture of the window or of a private tile, or the switch to another release (AI-42).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).

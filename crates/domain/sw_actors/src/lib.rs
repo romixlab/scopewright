@@ -24,6 +24,7 @@ mod watch;
 
 pub use approvals::{Settled, Waiter};
 pub use data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question};
+pub use kept::is_guarded;
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden};
