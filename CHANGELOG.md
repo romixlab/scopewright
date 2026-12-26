@@ -22,6 +22,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Analyse ▸ Charts on a lane opens them; `charts.open`, `charts.set` and `charts.tiles` do the same for agents (TL-375).
 - Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
 - `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).
+- The Data page renames, moves, notes and removes entries, and makes a table or a note from what is typed (DATA-1).
+- The Data page and `data.list` show the files a project keeps; a double click opens one in its viewer (DATA-1, DATA-2).
 - The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
 - `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
@@ -84,6 +86,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
+- `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).

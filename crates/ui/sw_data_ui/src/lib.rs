@@ -7,6 +7,7 @@
 mod acts;
 mod bar;
 mod detail;
+mod edit;
 mod empty;
 mod entry;
 mod family;

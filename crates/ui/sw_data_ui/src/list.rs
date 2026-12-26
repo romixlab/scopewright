@@ -155,7 +155,8 @@ pub(crate) fn name(entry: &EntryInfoOwned) -> String {
     sw_panels::shown(below_root(entry))
 }
 
-fn below_root(entry: &EntryInfoOwned) -> &str {
+/// The path of `entry` below its root, as it is.
+pub(crate) fn below_root(entry: &EntryInfoOwned) -> &str {
     let path = entry.path.0.as_str();
     DataRoot::split(path).map_or(path, |(_, rest)| rest)
 }
@@ -195,9 +196,8 @@ pub(crate) fn marks(entry: &EntryInfoOwned) -> Vec<Mark> {
         EntryStateOwned::Unknown(_) => Some(Mark::new("state unknown", Tone::Warn, "A later version wrote it")),
     };
     let stale = entry.is_stale.then(|| Mark::new("stale", Tone::Warn, "What it was made from changed since"));
-    let outside = entry
-        .is_from_outside
-        .then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
+    let outside =
+        (entry.is_from_outside == Some(true)).then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
     state.into_iter().chain(stale).chain(outside).collect()
 }
 

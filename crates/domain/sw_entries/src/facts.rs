@@ -11,6 +11,9 @@ use sw_data_api::{EntryKindOwned, EntryStateOwned};
 use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count};
 
+/// The media type of bytes nobody told apart.
+const UNKNOWN_FILE: &str = "application/octet-stream";
+
 /// The facts of one entry.
 #[derive(Debug, Clone)]
 pub(crate) struct Facts {
@@ -87,12 +90,20 @@ impl Known {
                 let kind = EntryKindOwned::Grid { cells: Count::new(0), axes: Count::new(0) };
                 (kind, EntryStateOwned::Whole)
             }
+            Shape::File { media_type, .. } => {
+                let media_type = media_type.as_deref().unwrap_or(UNKNOWN_FILE);
+                (EntryKindOwned::File { media_type: crate::page::short(media_type) }, EntryStateOwned::Whole)
+            }
             Shape::Damaged(why) => {
                 let kind = EntryKindOwned::Table { rows: Count::new(0), columns: Count::new(0) };
                 (kind, damaged(why))
             }
         };
-        Facts { kind, state, size: Bytes::new(0), sources: Arc::default() }
+        let size = match &self.shape {
+            Shape::File { size, .. } => *size,
+            Shape::Table { .. } | Shape::Grid | Shape::Damaged(_) => Bytes::new(0),
+        };
+        Facts { kind, state, size, sources: Arc::default() }
     }
 
     fn with(&self, closed: Closed, is_open: bool) -> Facts {

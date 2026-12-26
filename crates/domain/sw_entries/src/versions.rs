@@ -3,7 +3,7 @@
 use crate::facts::bytes_of;
 use crate::index::described;
 use crate::page::short;
-use eventfull_core::{Actor, PathEditOwned, PathValueOwned, PutPathOwned, RemovePathOwned, RunId};
+use eventfull_core::{Actor, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, RemovePathOwned, RunId};
 use eventfull_dataset::stored::DatasetOwned;
 use eventfull_store::{PathStep, Refused, Store, StoreError};
 use std::collections::BTreeMap;
@@ -132,8 +132,11 @@ impl Said {
     }
 }
 
-/// What `value` takes, each run asked once; 0 for one whose run does not read.
+/// What `value` takes: the length of a file, or the cells of its run, each run asked once; 0 for one whose run does not read.
 fn size(store: &Store, value: &PathValueOwned, sizes: &mut BTreeMap<RunId, Bytes<u64>>) -> Bytes<u64> {
+    if let PathContentOwned::Blob(kept) = &value.content {
+        return Bytes::new(kept.blob.len);
+    }
     let Ok(said) = described(value) else { return Bytes::new(0) };
     let Some(run) = value.runs.first().copied() else {
         return Bytes::new(0);
