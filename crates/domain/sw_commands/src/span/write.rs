@@ -1,7 +1,7 @@
 //! The items of a clip written on its run, track by track.
 
+use super::clip::{Items, Source, go_on, internal};
 use super::room::Room;
-use super::{Items, Reply, Source, go_on, internal};
 use core::iter::Peekable;
 use core::ops::Range;
 use std::collections::HashMap;
@@ -12,7 +12,7 @@ use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::CopyWriter;
 use sw_settings::Bytes;
-use sw_track_reads::{Opened, too_many, unread};
+use sw_track_reads::{Opened, Reply, too_many, unread};
 use wire_weaver::call::CallError;
 use ww_si::Magnitude;
 
