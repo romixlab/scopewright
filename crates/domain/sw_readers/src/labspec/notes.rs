@@ -1,8 +1,10 @@
 //! What a file says beside its curve: notes, and what is left out.
 
+use std::collections::BTreeSet;
+
 use eventfull_reader_module::api::{Extent, LeftOutOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, SENTENCE_MAX, sentence};
-use sw_import_labspec::{Cells, CodePage, Date, Spectrum, Step, Table, TableColumn};
+use sw_import_labspec::{Cells, CodePage, Date, Field, Spectrum, Step, Table, TableColumn};
 
 /// The most steps of the history told, each a note.
 const STEPS_MAX: usize = 500;
@@ -15,7 +17,9 @@ const LEFT_OUT_NAMED_MAX: usize = 200;
 pub(super) fn said(spectrum: &Spectrum, page: CodePage, blank: Vec<LeftOutOwned>) -> (Vec<NoteOwned>, Vec<LeftOutOwned>) {
     let mut notes = vec![code_page(spectrum.undecided.get(), page)];
     history(&spectrum.history, &mut notes);
-    let (texts, mut left_out) = tables(&spectrum.tables);
+    let (further, mut left_out) = tables(&spectrum.tables);
+    let mut texts = units_of_texts(spectrum);
+    texts.extend(further);
     more(texts, TEXT_NOTES_MAX, &mut notes, |count| {
         told(format!("{count} further texts of the file are not listed."))
     });
@@ -114,15 +118,33 @@ fn unknown(spectrum: &Spectrum) -> Vec<LeftOutOwned> {
     blocks.chain(numbers).collect()
 }
 
+/// The units of fields that are no number. Their condition is a text, which has no unit: `0,5` with a decimal comma.
+fn units_of_texts(spectrum: &Spectrum) -> Vec<NoteOwned> {
+    let fields = spectrum.fields().into_iter();
+    let texts = fields.filter(|field| field.number.is_none() && !field.text.trim().is_empty() && !field.unit.trim().is_empty());
+    let note = |field: Field| {
+        told(format!(
+            "The field \"{}\" is \"{}\", which is not read as a number. Its unit in the file is \"{}\".",
+            field.name, field.text, field.unit
+        ))
+    };
+    texts.map(note).collect()
+}
+
 /// The columns that are neither conditions nor history: their texts as notes, their times as left out.
 fn tables(tables: &[Table]) -> (Vec<NoteOwned>, Vec<LeftOutOwned>) {
     let history = tables.iter().position(|table| table.kind == "Hist");
     let (mut notes, mut left_out) = (Vec::new(), Vec::new());
     for (at, table) in tables.iter().enumerate() {
         let is_history = history == Some(at);
-        let has_fields = table.columns.iter().any(|c| c.name == "Value" && matches!(c.cells, Cells::Texts(_)));
+        let values = table.columns.iter().find(|c| c.name == "Value");
+        let has_fields = values.is_some_and(|c| matches!(c.cells, Cells::Texts(_)));
+        let is_read = |c: &TableColumn| is_history && is_read_as_history(c) || has_fields && is_read_as_field(c);
+        let mut names = BTreeSet::new();
         for column in &table.columns {
-            if is_history && is_read_as_history(column) || has_fields && is_read_as_field(column) {
+            // of several columns of one name the first is read
+            let is_first = names.insert(column.name.as_str());
+            if is_first && is_read(column) {
                 continue;
             }
             match &column.cells {

@@ -16,7 +16,7 @@ use eventfull_reader_module::api::{
 use eventfull_reader_module::tables::{
     CellsOwned, ColumnOwned, ConditionOwned, ConditionValueOwned, JobErrorOwned, Place, ValuesOwned, name, sentence,
 };
-use eventfull_reader_module::{Desk, Group, Module, Reader, Result as ReadResult, Work, settings, unfit};
+use eventfull_reader_module::{Desk, Group, Module, Reader, Result as ReadResult, Work, settings, too_large, unfit};
 use shrink_wrap::prelude::*;
 use sw_import_labspec::{CodePage, FILE_MAX, Spectrum, read};
 
@@ -24,6 +24,9 @@ use sw_import_labspec::{CodePage, FILE_MAX, Spectrum, read};
 const MAGIC: &[u8] = b"NGSNextGen";
 /// The part's name where the file has none that can be shown.
 const NAMELESS: &str = "Spectrum";
+/// The most bytes of text the conditions have together. With the notes and what is left out they stay within what one
+/// answer holds.
+const CONDITION_TEXTS_MAX: usize = 1 << 20;
 
 /// `module` with this reader and its settings.
 pub(crate) fn add(module: Module) -> Module {
@@ -161,7 +164,21 @@ fn table(spectrum: &Spectrum) -> ReadResult<(Vec<ColumnOwned>, Vec<ConditionOwne
         }
         !empty
     });
+    if conditions.iter().map(text_len).sum::<usize>() > CONDITION_TEXTS_MAX {
+        let mebibytes = CONDITION_TEXTS_MAX >> 20;
+        return Err(too_large(format!("The settings in the file have more than {mebibytes} MiB of text.")));
+    }
     Ok((columns, conditions, blank))
+}
+
+/// The bytes of all texts of a condition.
+fn text_len(condition: &ConditionOwned) -> usize {
+    let value = match &condition.value {
+        ConditionValueOwned::Number { unit, .. } => unit.len(),
+        ConditionValueOwned::Text(text) => text.len(),
+        ConditionValueOwned::Unknown(_) => 0,
+    };
+    condition.name.len() + value
 }
 
 /// A unit fit to be shown; empty for none.
