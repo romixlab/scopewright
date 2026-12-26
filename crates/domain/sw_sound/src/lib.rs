@@ -19,8 +19,10 @@
 //!
 //! [EventDescriber] tells what happened to a sound card's stream while it was recorded (TL-299).
 //!
-//! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels. [LaneSound] reads every run of
-//! files on one track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7).
+//! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels. [LaneSound] reads every run on one
+//! track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7). The tracks of a
+//! recording whose channels went onto a track each play together, each on its own side, and a [Mix] leaves some out
+//! (FILE-19). The sound of a take that still records grows with it: [Reach] says how far (TL-376).
 //!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
 //! grows (TL-10). [spectrum()] computes the spectrum of a span of such a track with the same engine, and [Tones] finds what
@@ -30,8 +32,11 @@ mod bext;
 mod card;
 mod error;
 mod event;
+mod grid;
 mod lane;
 mod made;
+mod mix;
+mod reach;
 mod source;
 mod spectrogram;
 mod spectrum;
@@ -50,8 +55,9 @@ pub use eventfull_spectrogram::{
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
-pub use lane::{LaneSound, LaneStream};
 pub use made::{MadeSource, header_made, made};
+pub use mix::{LaneSound, LaneStream, Mix};
+pub use reach::{Reach, Reached};
 pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram, is_spectrogram};
 pub use spectrum::{
