@@ -6274,6 +6274,7 @@ dependencies = [
  "sw_audio_in_ui",
  "sw_can_ui",
  "sw_capture",
+ "sw_charts",
  "sw_commands",
  "sw_data",
  "sw_data_ui",

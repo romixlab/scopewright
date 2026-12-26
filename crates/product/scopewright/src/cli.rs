@@ -15,6 +15,7 @@ const EXAMPLES: &str = "Examples:
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
   scopewright script test bench.rhai                   try a script on the demo dongle, without a window
+  scopewright chart loop.json -o loop.svg              draw a chart, without a window
   scopewright --data /tmp/try                          a window with a data folder of its own
   scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
@@ -54,6 +55,20 @@ Examples:
   scopewright script check bench.rhai              its errors, and the commands it will call
   scopewright script test bench.rhai --time 30s    run it on the demo dongle, 30 s at most
   scopewright script test - --json < bench.rhai    from standard input, one object per event";
+
+/// What `scopewright chart --help` says after its options.
+const CHART_HELP: &str = "FILE is the description of a chart as JSON; - reads standard input. The files it names lie
+beside it. What was read from the numbers goes to standard output, with what was
+assumed; the running app is not needed.
+
+Exit codes: 0 done, 1 the file was not written, 2 wrong usage or a description that
+makes no chart.
+
+Examples:
+  scopewright chart --about                    the kinds of charts
+  scopewright chart --about bode               the fields of one, and an example
+  scopewright chart loop.json                  only what is read from it
+  scopewright chart loop.json -o loop.pdf      as SVG, PDF or PNG, by the extension";
 
 /// What `scopewright self --help` says after its options.
 const SELF_HELP: &str = "An install keeps several releases side by side and starts the current one. The
@@ -123,12 +138,40 @@ pub enum Command {
         #[command(subcommand)]
         command: Script,
     },
+    /// Draw a chart from its description as SVG, PDF or PNG, and print what is read from its numbers
+    #[command(after_help = CHART_HELP)]
+    Chart(ChartArgs),
     /// Install this release, list the kept releases, switch between them, uninstall
     #[command(name = "self", after_help = SELF_HELP)]
     SelfManage {
         #[command(subcommand)]
         command: SelfCommand,
     },
+}
+
+/// What `chart` takes.
+#[derive(Debug, PartialEq, Eq, clap::Args)]
+pub struct ChartArgs {
+    /// The description; - reads standard input
+    #[arg(value_name = "FILE", value_hint = ValueHint::FilePath, required_unless_present = "about")]
+    pub file: Option<PathBuf>,
+    /// Draw it to FILE, .svg, .pdf or .png; one that is there is replaced
+    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+    pub output: Option<PathBuf>,
+    /// Print what is read as one JSON object
+    #[arg(long)]
+    pub json: bool,
+    /// List the kinds of charts, or print the fields of KIND with an example
+    #[arg(long, value_name = "KIND", num_args = 0..=1, conflicts_with_all = ["file", "output", "json"],
+          add = ArgValueCandidates::new(chart_kinds))]
+    #[expect(clippy::option_option, reason = "clap's form of a flag with a value that may be left out")]
+    pub about: Option<Option<String>>,
+}
+
+/// The kinds of charts, each with the question it answers, for completion.
+fn chart_kinds() -> Vec<CompletionCandidate> {
+    let candidate = |kind: &sw_charts::Kind| CompletionCandidate::new(kind.name).help(Some(kind.text.into()));
+    sw_charts::kinds().iter().map(candidate).collect()
 }
 
 /// What `script` does.

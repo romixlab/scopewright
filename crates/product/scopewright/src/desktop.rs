@@ -2,7 +2,7 @@
 //! bridge, or the settings commands.
 
 use crate::cli::{self, Command};
-use crate::{config, install, script_cli};
+use crate::{chart_cli, config, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
@@ -62,6 +62,7 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
             Ok(code) => return code,
             Err(error) => Err(error.into()),
         },
+        Command::Chart(args) => chart_cli::run(args, out, err).map_err(Into::into),
         Command::SelfManage { command } => install::run(command, build, out).map_err(Into::into),
     };
     exit(ran)
