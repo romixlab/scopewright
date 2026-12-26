@@ -1,7 +1,7 @@
 //! Keeps one region of a curve.
 
 use crate::drawn::{drawn, region};
-use crate::line::{ACROSS, Field, Line, VALUES, columns, curve_in, made, refuse};
+use crate::line::{ACROSS, Field, Line, VALUES, columns, made, on_curve, refuse};
 use crate::words::{digits, many, sentence, told, with_unit};
 use eventfull_curve::{Region, cut};
 use eventfull_step_module::api::{DrawnAs, FindingsOwned, OutputOwned, PlanOwned, Relation, RequestOwned, Rows, StepInfoOwned};
@@ -34,17 +34,14 @@ pub(crate) struct Cut;
 
 impl Step for Cut {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "cut".into(),
-            label: "Cut a region out".into(),
-            about: "Keeps the rows of one region. It misleads later steps where it cuts close to a band: a baseline or a fit needs \
-                    some of the curve on both sides of each band."
-                .into(),
-            menu: "Range".into(),
-            settings: vec![Own::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![drawn::<Own>("kept", DrawnAs::Regions, 1)],
-        }
+        on_curve::<Own>(
+            "cut",
+            "Cut a region out",
+            "Range",
+            "Keeps the rows of one region. It misleads later steps where it cuts close to a band: a baseline or a fit needs \
+             some of the curve on both sides of each band.",
+            vec![drawn::<Own>("kept", DrawnAs::Regions, 1)],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

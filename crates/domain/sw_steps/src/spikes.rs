@@ -1,6 +1,6 @@
 //! Takes spikes away.
 
-use crate::line::{ACROSS, Field, Line, at, columns, curve_in, refuse, taken_away, through};
+use crate::line::{ACROSS, Field, Line, at, columns, on_curve, refuse, taken_away, through};
 use crate::words::{UNKNOWN, cut, digits, doubtful, figure, many, measure, told, with_unit};
 use eventfull_curve::{Despiked, Direction, Spike, SpikeSettings as Method, remove_spikes_in_turns};
 use eventfull_step_module::api::{FindingsOwned, PlanOwned, RequestOwned, StepInfoOwned};
@@ -80,17 +80,14 @@ pub(crate) struct Spikes;
 
 impl Step for Spikes {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "spikes".into(),
-            label: "Take spikes away".into(),
-            about: "Replaces a few rows far above their neighbours, such as cosmic rays, by a straight line. It misleads where a \
-                    band is as narrow as a spike: the band goes too. Read the list of spikes before you rely on the result."
-                .into(),
-            menu: "Clean".into(),
-            settings: vec![SpikesSettings::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![],
-        }
+        on_curve::<SpikesSettings>(
+            "spikes",
+            "Take spikes away",
+            "Clean",
+            "Replaces a few rows far above their neighbours, such as cosmic rays, by a straight line. It misleads where a \
+             band is as narrow as a spike: the band goes too. Read the list of spikes before you rely on the result.",
+            vec![],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

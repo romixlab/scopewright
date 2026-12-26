@@ -1,7 +1,7 @@
 //! Takes a periodic ripple away.
 
 use crate::drawn::{drawn, region};
-use crate::line::{Field, Line, VALUES, at, columns, curve_in, refuse, refused, taken_away, turns};
+use crate::line::{Field, Line, VALUES, at, columns, on_curve, refuse, refused, taken_away, turns};
 use crate::words::{digits, figure, measure, sentence, told, with_unit};
 use eventfull_curve::{CurveError, Region, Ripple, RippleSettings as Method, remove_ripple_in_turns};
 use eventfull_step_module::api::{DrawnAs, FigureOwned, FindingsOwned, PlanOwned, RequestOwned, StepInfoOwned};
@@ -111,17 +111,14 @@ pub(crate) struct Unripple;
 
 impl Step for Unripple {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "ripple".into(),
-            label: "Take a ripple away".into(),
-            about: "Finds a wave of one period, such as interference in optics makes, and takes it away. It misleads where bands \
-                    stand at even distances through the whole region: they are a ripple by every measure."
-                .into(),
-            menu: "Clean".into(),
-            settings: vec![Own::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![drawn::<Own>("region", DrawnAs::Regions, 1)],
-        }
+        on_curve::<Own>(
+            "ripple",
+            "Take a ripple away",
+            "Clean",
+            "Finds a wave of one period, such as interference in optics makes, and takes it away. It misleads where bands \
+             stand at even distances through the whole region: they are a ripple by every measure.",
+            vec![drawn::<Own>("region", DrawnAs::Regions, 1)],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

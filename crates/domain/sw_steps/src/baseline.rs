@@ -1,7 +1,7 @@
 //! Takes a smooth baseline away.
 
 use crate::drawn::{drawn, regions};
-use crate::line::{Field, Line, at, columns, curve_in, refuse, taken_away, through};
+use crate::line::{Field, Line, at, columns, on_curve, refuse, taken_away, through};
 use crate::words::{UNKNOWN, digits, doubtful, many, told};
 use eventfull_curve::{BaselineSettings as Method, MASKS_MAX, Unbased, remove_baseline_in_turns};
 use eventfull_step_module::api::{DrawnAs, FindingsOwned, PlanOwned, RequestOwned, StepInfoOwned};
@@ -78,18 +78,22 @@ impl Group for BaselineSettingsOwned {
 impl BaselineSettingsOwned {
     /// The method without the regions, which need the axis.
     fn method(&self) -> Result<Method, Field> {
-        let degree = usize::from(self.degree.get());
-        let method = match self.method {
-            BaselineMethod::Reweighted => Method::arpls(self.stiffness).map_err(at("stiffness"))?,
-            BaselineMethod::Asymmetric => Method::asls(self.stiffness, self.asymmetry).map_err(at("asymmetry"))?,
-            BaselineMethod::Polynomial => Method::polynomial(degree).map_err(at("degree"))?,
-            BaselineMethod::PolynomialUnder => Method::polynomial_under(degree).map_err(at("degree"))?,
-            BaselineMethod::Unknown(_) => return Err(("method", UNKNOWN.to_owned())),
-        };
-        let method = method.tolerance(self.tolerance).map_err(at("tolerance"))?;
+        let method = self.chosen()?.tolerance(self.tolerance).map_err(at("tolerance"))?;
         match self.rounds_max {
             Some(rounds) => method.iterations_max(usize::from(rounds.get())).map_err(at("rounds_max")),
             None => Ok(method),
+        }
+    }
+
+    /// The method chosen, with the numbers that only it has.
+    fn chosen(&self) -> Result<Method, Field> {
+        let degree = usize::from(self.degree.get());
+        match self.method {
+            BaselineMethod::Reweighted => Method::arpls(self.stiffness).map_err(at("stiffness")),
+            BaselineMethod::Asymmetric => Method::asls(self.stiffness, self.asymmetry).map_err(at("asymmetry")),
+            BaselineMethod::Polynomial => Method::polynomial(degree).map_err(at("degree")),
+            BaselineMethod::PolynomialUnder => Method::polynomial_under(degree).map_err(at("degree")),
+            BaselineMethod::Unknown(_) => Err(("method", UNKNOWN.to_owned())),
         }
     }
 }
@@ -99,17 +103,14 @@ pub(crate) struct Baseline;
 
 impl Step for Baseline {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "baseline".into(),
-            label: "Take the baseline away".into(),
-            about: "Takes a smooth curve under the bands away. It misleads where a band is about as wide as the baseline bends: \
-                    a part of the band goes with it."
-                .into(),
-            menu: "Baseline".into(),
-            settings: vec![BaselineSettingsOwned::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![drawn::<BaselineSettingsOwned>("left_out", DrawnAs::Regions, MASKS_MAX)],
-        }
+        on_curve::<BaselineSettingsOwned>(
+            "baseline",
+            "Take the baseline away",
+            "Baseline",
+            "Takes a smooth curve under the bands away. It misleads where a band is about as wide as the baseline bends: \
+             a part of the band goes with it.",
+            vec![drawn::<BaselineSettingsOwned>("left_out", DrawnAs::Regions, MASKS_MAX)],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

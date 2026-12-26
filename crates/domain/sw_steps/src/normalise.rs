@@ -1,7 +1,7 @@
 //! Divides a curve by a height or an area.
 
 use crate::drawn::{drawn, region};
-use crate::line::{Field, Line, VALUES, columns, curve_in, made, refuse, refused};
+use crate::line::{Field, Line, VALUES, columns, made, on_curve, refuse, refused};
 use crate::units::{derivative, product};
 use crate::words::{UNKNOWN, figure, measure, sentence, told, with_unit};
 use eventfull_curve::{CurveError, NormaliseTo as To, normalise};
@@ -51,17 +51,14 @@ pub(crate) struct Normalise;
 
 impl Step for Normalise {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "normalise".into(),
-            label: "Normalise".into(),
-            about: "Divides the curve so that a height or an area becomes 1. Heights and areas count from 0, so it misleads \
-                    where a baseline is still under the bands. Take the baseline away first."
-                .into(),
-            menu: "Scale".into(),
-            settings: vec![Own::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![drawn::<Own>("region", DrawnAs::Regions, 1)],
-        }
+        on_curve::<Own>(
+            "normalise",
+            "Normalise",
+            "Scale",
+            "Divides the curve so that a height or an area becomes 1. Heights and areas count from 0, so it misleads \
+             where a baseline is still under the bands. Take the baseline away first.",
+            vec![drawn::<Own>("region", DrawnAs::Regions, 1)],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

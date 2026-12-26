@@ -44,9 +44,19 @@ pub(super) async fn bands(
         });
         return Ok(Started { bands: bands.collect::<Result<_>>()?, found: None });
     }
+    let found = searched(desk, request, curve, span.region).await?;
+    let seen = found.bands.iter().map(|band| Seen { height: band.height, centre: band.centre, width: band.width });
+    Ok(Started {
+        bands: seen.map(|seen| span.band(own, widths, &seen)).collect::<Result<_>>()?,
+        found: Some(found),
+    })
+}
+
+/// The bands that the search finds in `region`, one at least.
+async fn searched(desk: &mut Desk, request: &RequestOwned, curve: &Curve<'_>, region: Region) -> Result<Found> {
     let search: FindSettings = settings(&request.settings)?;
     let method = search.method().map_err(refuse::<FindSettings>)?;
-    let part = cut(curve, span.region).map_err(|error| refused(VALUES, error))?;
+    let part = cut(curve, region).map_err(|error| refused(VALUES, error))?;
     let part = Curve::new(&part.x, &part.y).map_err(|error| refused(VALUES, error))?;
     let run = find_bands_in_turns(&part, &method);
     let found = turns(desk, run, [0.0, SEARCH_SHARE]).await.map_err(|error| refused(VALUES, error))?;
@@ -58,11 +68,7 @@ pub(super) async fn bands(
         );
         return Err(unfit(Place::Column(VALUES), why));
     }
-    let seen = found.bands.iter().map(|band| Seen { height: band.height, centre: band.centre, width: band.width });
-    Ok(Started {
-        bands: seen.map(|seen| span.band(own, widths, &seen)).collect::<Result<_>>()?,
-        found: Some(found),
-    })
+    Ok(found)
 }
 
 /// The points of the fit: where they lie, and how high.

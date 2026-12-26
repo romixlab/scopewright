@@ -1,6 +1,6 @@
 //! Smooths a curve, or gives a derivative of the smooth curve.
 
-use crate::line::{Field, Line, VALUES, at, columns, curve_in, made, refuse, taken_away, through};
+use crate::line::{Field, Line, VALUES, at, columns, made, on_curve, refuse, taken_away, through};
 use crate::units::derivative;
 use crate::words::{doubtful, many, named, told};
 use eventfull_curve::{SmoothSettings as Method, smooth_in_turns};
@@ -63,17 +63,14 @@ pub(crate) struct Smooth;
 
 impl Step for Smooth {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "smooth".into(),
-            label: "Smooth".into(),
-            about: "Lays a polynomial through a moving window (Savitzky-Golay), or gives its derivative. It misleads where the \
-                    window is wider than a band: the band gets lower and wider. Errors of a fit to the result are too small."
-                .into(),
-            menu: "Clean".into(),
-            settings: vec![SmoothSettings::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![],
-        }
+        on_curve::<SmoothSettings>(
+            "smooth",
+            "Smooth",
+            "Clean",
+            "Lays a polynomial through a moving window (Savitzky-Golay), or gives its derivative. It misleads where the \
+             window is wider than a band: the band gets lower and wider. Errors of a fit to the result are too small.",
+            vec![],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

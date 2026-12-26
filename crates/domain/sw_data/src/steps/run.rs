@@ -159,15 +159,18 @@ pub fn run_within(
         Ok(builder.add(&block)?)
     };
     let findings = block_on(stepper.run(&request, &plan, &mut sources, &mut sink, pace))?;
-    let made = plan.tables.into_iter().zip(builders).map(|(output, builder)| {
-        Ok(MadeTable {
-            name: output.name,
-            rows: output.rows,
-            table: builder.finish()?,
-            relations: output.columns.iter().map(|column| column.relation).collect(),
-        })
-    });
-    Ok(Made { tables: made.collect::<Result<_, DatasetError>>()?, findings })
+    let made = plan.tables.into_iter().zip(builders).map(|(output, builder)| finished(output, builder));
+    Ok(Made { tables: made.collect::<Result<_, _>>()?, findings })
+}
+
+/// The table that `output` describes, with the rows that came for it.
+fn finished(output: OutputOwned, builder: TableBuilder) -> Result<MadeTable, DatasetError> {
+    Ok(MadeTable {
+        name: output.name,
+        rows: output.rows,
+        table: builder.finish()?,
+        relations: output.columns.iter().map(|column| column.relation).collect(),
+    })
 }
 
 /// The columns of `goes_in` in the order they are sent.
