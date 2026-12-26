@@ -5,14 +5,13 @@ use eventfull_dataset::stored::{DatasetOwned, StoredConditionOwned, StoredCondit
 use eventfull_store::{PathWatch, Store};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sw_api_types::ActorId;
+use sw_api_types::{ActorId, DataRoot};
 use sw_data_api::WallTime;
 use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count, Nanos};
 
-/// The folder of the tables and grids.
-// TODO(DATA-2): the files under `files/` are listed once a project keeps them.
-const FOLDER: &str = "data";
+/// The folders of the tables and grids, and of the files.
+const FOLDERS: [&str; 2] = ["data", "files"];
 /// How many paths are taken from the store at once.
 const PATHS_AT_ONCE: Count<Item, u32> = Count::new(1024);
 /// The versions of a path that are looked at: the newest says who made it and when.
@@ -30,6 +29,11 @@ pub(crate) enum Shape {
     /// A recipe with so many steps, or why it does not read, and the room it takes.
     Recipe {
         steps: Result<Count<Item, u32>, String>,
+        size: Bytes<u64>,
+    },
+    File {
+        /// What its first bytes said it is; none where that was not kept.
+        media_type: Option<String>,
         size: Bytes<u64>,
     },
     /// It does not read, and why.
@@ -57,31 +61,41 @@ impl Known {
 
 /// The entries of a store by path.
 pub(crate) struct Index {
-    watch: PathWatch,
+    watches: [PathWatch; 2],
     known: BTreeMap<Arc<str>, Arc<Known>>,
 }
 
 impl Index {
     pub(crate) fn new(store: &Store) -> Self {
         // from before the first look, so nothing that changes meanwhile is missed
-        let watch = store.watch_paths(FOLDER);
-        let mut index = Self { watch, known: BTreeMap::new() };
+        let watches = FOLDERS.map(|folder| store.watch_paths(folder));
+        let mut index = Self { watches, known: BTreeMap::new() };
+        for folder in FOLDERS {
+            index.look_below(store, folder);
+        }
+        index
+    }
+
+    fn look_below(&mut self, store: &Store, folder: &str) {
         let mut after: Option<String> = None;
         loop {
-            let page = store.paths_below(FOLDER, after.as_deref(), PATHS_AT_ONCE);
+            let page = store.paths_below(folder, after.as_deref(), PATHS_AT_ONCE);
             for path in &page.paths {
-                index.look_at(store, path);
+                self.look_at(store, path);
             }
             after = page.paths.last().cloned();
             if !page.more || after.is_none() {
-                return index;
+                return;
             }
         }
     }
 
     /// Takes in what changed since the last call; whether something did.
     pub(crate) fn follow(&mut self, store: &Store) -> bool {
-        let changes = self.watch.poll();
+        let mut changes = Vec::new();
+        for watch in &mut self.watches {
+            changes.extend(watch.poll());
+        }
         for change in &changes {
             self.look_at(store, &change.path);
         }
@@ -106,8 +120,11 @@ impl Index {
     }
 }
 
-/// What `value` says: what it is, the run with its cells, and the texts it is found by.
-fn told(value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
+/// What `value`, at `path`, says: what it is, the run with its cells, and the texts it is found by.
+fn told(path: &str, value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
+    if path.starts_with(DataRoot::Files.prefix()) {
+        return (file(value), None, String::new());
+    }
     if let Some((shape, note)) = recipe(value) {
         return (shape, None, note);
     }
@@ -147,7 +164,7 @@ fn recipe(value: &PathValueOwned) -> Option<(Shape, String)> {
 
 /// What `value`, at `path` of `store`, says.
 fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
-    let (shape, run, texts) = told(value);
+    let (shape, run, texts) = told(path, value);
     let newest = store.path_trail(path, NEWEST).steps.pop().map(|step| step.version.by);
     Known {
         shape,
@@ -155,6 +172,17 @@ fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
         by: newest.map_or(ActorId(0), |by| by.actor),
         changed: WallTime::new(Nanos::new(newest.map_or(0, |by| by.wall.0))),
         find: format!("{path}\n{texts}").to_lowercase(),
+    }
+}
+
+/// The file that `value`, at a path of a file, holds.
+fn file(value: &PathValueOwned) -> Shape {
+    match &value.content {
+        PathContentOwned::Blob(kept) => Shape::File {
+            media_type: kept.media_type.clone(),
+            size: Bytes::new(kept.blob.len),
+        },
+        PathContentOwned::Typed(_) | PathContentOwned::Unknown(_) => Shape::Damaged("what lies at its path is no file".to_owned()),
     }
 }
 

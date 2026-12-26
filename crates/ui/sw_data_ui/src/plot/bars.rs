@@ -4,6 +4,8 @@ use super::read::Scene;
 use eventfull_dataset::RowIndex;
 use eventfull_dataset_view::{Across, Drawn};
 use ve_chart::Bins;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The share of a row's place its bars take.
 const SHARE: f64 = 0.8;
@@ -14,7 +16,7 @@ const OWN_MIN: f64 = 2.0;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Room {
     /// How many stand beside each other.
-    count: u32,
+    count: Count<Item, u32>,
     /// The curves of a table that are bars, a bit each.
     curves: u64,
     /// Where they are too narrow for that they share one place, this wide in points.
@@ -46,7 +48,7 @@ impl Room {
         let room = (across.px(1.0)? - across.px(0.0)?) * SHARE;
         // a whole number of points, so that a zoom seldom needs another chart
         let narrow = (room / f64::from(count) < OWN_MIN).then(|| room.clamp(1.0, 1000.0).round() as u16);
-        Some(Self { count, curves, narrow })
+        Some(Self { count: Count::new(count), curves, narrow })
     }
 
     /// The bar of `curve` of `table`.
@@ -56,11 +58,9 @@ impl Room {
         }
         let below = 1_u64.checked_shl(u32::try_from(curve).unwrap_or(u32::MAX)).map_or(u64::MAX, |bit| bit - 1);
         let before = f64::from((self.curves & below).count_ones()) + table as f64 * f64::from(self.curves.count_ones());
-        let own = SHARE / f64::from(self.count);
-        Bar {
-            half: own / 2.0,
-            shift: (before + 0.5 - f64::from(self.count) / 2.0) * own,
-        }
+        let count = f64::from(self.count.get());
+        let own = SHARE / count;
+        Bar { half: own / 2.0, shift: (before + 0.5 - count / 2.0) * own }
     }
 
     /// How wide a bar is that shares its place with others, in points.

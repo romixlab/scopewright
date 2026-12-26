@@ -34,6 +34,10 @@ ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the system's dialog for the file of a network
+rfd = { workspace = true }
+
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 serde_json = { workspace = true }
@@ -43,6 +47,7 @@ sw_commands = { workspace = true, features = ["test-support"] }
 sw_items = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
 # the brand faces in the pictures, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
 ww_api = { workspace = true, features = ["std"] }
@@ -50,6 +55,7 @@ ww_can_bus = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
+ww_tape = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

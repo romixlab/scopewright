@@ -6,8 +6,8 @@ summary: An agent reads the level of any input, as a stream or once over a time,
 code:
   - crates/contracts/sw_session_api/src/inputs.rs
   - crates/contracts/sw_session_api/src/readings.rs
-  - crates/domain/sw_commands/src/session/readings.rs
-  - crates/domain/sw_commands/src/sources/closed.rs
+  - crates/domain/sw_recording/src/readings.rs
+  - crates/domain/sw_recording/src/sources/closed.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/readings.rs
 related: [REC-13, REC-15, AI-1]

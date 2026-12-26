@@ -5,7 +5,7 @@ status: done
 summary: Properties a device sends at each change are listed as sources, recorded as tracks and watched in the device view.
 code:
   - crates/domain/sw_devices/src/streams.rs
-  - crates/domain/sw_commands/src/observing.rs
+  - crates/domain/sw_recording/src/observing.rs
   - crates/domain/sw_capture/src/record/mod.rs
   - crates/domain/sw_tree/src/device.rs
   - crates/ui/sw_tree_ui/src/stream.rs

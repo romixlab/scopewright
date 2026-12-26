@@ -36,6 +36,15 @@ fn workers() -> Vec<u32> {
     pids.filter(is_worker).collect()
 }
 
+/// Whether every thread of process `pid` stands still: a signal is sent before it takes hold.
+fn is_frozen(pid: u32) -> bool {
+    let threads = std::fs::read_dir(format!("/proc/{pid}/task")).expect("the process is there");
+    let stands = |stat: String| stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with('T'));
+    threads
+        .filter_map(Result::ok)
+        .all(|thread| std::fs::read_to_string(thread.path().join("stat")).is_ok_and(stands))
+}
+
 /// How a run ends whose process got `signal`, and is then stopped when `stops`; the mode of the supply after it, and
 /// what was printed.
 fn after(signal: &str, stops: bool) -> (ScriptRunOwned, String, Vec<String>) {
@@ -64,6 +73,7 @@ fn after(signal: &str, stops: bool) -> (ScriptRunOwned, String, Vec<String>) {
     let sent = Command::new("kill").args([signal, &worker.to_string()]).status().expect("kill is there");
     assert!(sent.success());
     if stops {
+        until(&mut h, "the process stands still", |_| is_frozen(*worker));
         block_on(session.served().scripts().stop(&CallContext::local(), run)).expect("the run is known");
     }
     until(&mut h, "the end of the script", |_| status(&session, run).ended.is_some());

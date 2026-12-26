@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_devices/src/client.rs
   - crates/domain/sw_devices/src/page.rs
   - crates/domain/sw_devices/src/ww_hub/device.rs
-  - crates/domain/sw_commands/src/hub.rs
+  - crates/domain/sw_recording/src/hub.rs
   - crates/ui/sw_devices_ui/src/list.rs
 tests:
   - crates/tests/sw_hub_testkit/src/old_firmware.rs

@@ -132,12 +132,15 @@ impl Said {
     }
 }
 
-/// What `value` takes, each run asked once; 0 for one whose run does not read.
+/// What `value` takes: the length of a file, or the cells of its run, each run asked once; 0 for one whose run does not read.
 fn size(store: &Store, value: &PathValueOwned, sizes: &mut BTreeMap<RunId, Bytes<u64>>) -> Bytes<u64> {
     if let PathContentOwned::Typed(item) = &value.content
         && sw_recipes::recipe_of(value).is_some()
     {
         return Bytes::new(item.value.len() as u64);
+    }
+    if let PathContentOwned::Blob(kept) = &value.content {
+        return Bytes::new(kept.blob.len);
     }
     let Ok(said) = described(value) else { return Bytes::new(0) };
     let Some(run) = value.runs.first().copied() else {

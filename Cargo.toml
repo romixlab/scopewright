@@ -164,6 +164,8 @@ eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", default-feat
 # The events of a track whose field passes a filter, as a track of their own: CAN frames of an ID range (TL-263)
 eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track counted per bin of a field and per window, as a grid: CAN frames per ID (TL-264)
+# The edges of a signal, found in its samples, for charts of its timing (TL-375)
+eventfull_edges = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_chart_inputs = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # One operator over series tracks as a series track of its own: one channel of a sound (TL-283)
@@ -404,6 +406,7 @@ sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }
+sw_recording = { path = "crates/domain/sw_recording" }
 sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }

@@ -6,11 +6,11 @@ summary: Received UART bytes are drawn on the timeline, split into chunks by tim
 code:
   - crates/domain/sw_uart/src/chunks.rs
   - crates/domain/sw_uart/src/describe.rs
-  - crates/domain/sw_commands/src/lines.rs
+  - crates/domain/sw_recording/src/lines.rs
 ---
 
 - Done: a recorded `uart[i].rx` is a spans track; each chunk spans its first byte to its last, labelled by its text
   and coloured by its line errors (`sw_uart/src/chunks.rs`, `sw_uart/src/describe.rs`).
 - Done: the end is the chunk's measured `end`; without one the bytes are a character apart on the line the
-  session's last `configure` set, else on the 115 200 8N1 default (`sw_commands/src/lines.rs`).
+  session's last `configure` set, else on the 115 200 8N1 default (`sw_recording/src/lines.rs`).
 - Done: such an end is flagged `END_ESTIMATED`; the tooltip and the inspector's `end_estimated` field say so.
