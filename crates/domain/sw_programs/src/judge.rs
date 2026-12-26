@@ -70,8 +70,8 @@ pub struct WorkRow {
 }
 
 impl ProgramRow {
-    /// All it does for Scopewright, also what it cannot be used for now. The person is asked about all of it: an entry of the
-    /// list is an agreement to exports, and what stands in the way of them now may go.
+    /// All it does for Scopewright, also what something stands in the way of. The person is asked about all of it: an entry of
+    /// the list is an agreement to exports, and what stands in the way of them now may go.
     pub fn serves(&self) -> Vec<Work> {
         self.works.iter().map(|row| row.work).collect()
     }
@@ -149,6 +149,22 @@ fn is_of_another(module: &str, group: &str, others: &[String]) -> bool {
     others.iter().any(|other| *other != module && other.len() > own && is_own_group(other, group))
 }
 
+/// Why the program of `shape` can't be used beside the others: it takes a name of the `own` modules of the app or, once it
+/// `is_allowed`, one of another program. `allowed` are the ids of all programs the person allowed, `used` those in use before it.
+fn clash(shape: &ShapeOwned, is_allowed: bool, own: &Own, allowed: &[String], used: &[String]) -> Option<&'static str> {
+    if own.is_taken_by(shape) {
+        return Some(TAKES_OWN);
+    }
+    if !is_allowed {
+        return None;
+    }
+    if used.contains(&shape.module) {
+        return Some(TWICE);
+    }
+    let is_of_others = shape.groups.iter().any(|group| is_of_another(&shape.module, &group.id, allowed));
+    is_of_others.then_some(TAKES_OTHERS)
+}
+
 /// The rows of `found`, as `agreed` says and with the refusals the exports' side gives, in the order of `found`.
 pub(crate) fn rows(found: &[One], agreed: &Agreed, own: &Own, exports: &[Option<String>]) -> Vec<ProgramRow> {
     let mut rows: Vec<ProgramRow> = Vec::with_capacity(found.len());
@@ -166,17 +182,7 @@ pub(crate) fn rows(found: &[One], agreed: &Agreed, own: &Own, exports: &[Option<
         let shape = &file.shape;
         row.is_like_own = own.is_continued_by(&shape.module);
         let is_allowed = matches!(standing, Standing::Allowed(_));
-        let is_of_others = || shape.groups.iter().any(|group| is_of_another(&shape.module, &group.id, &allowed));
-        let clash = if own.is_taken_by(shape) {
-            Some(TAKES_OWN)
-        } else if is_allowed && used.contains(&shape.module) {
-            Some(TWICE)
-        } else if is_allowed && is_of_others() {
-            Some(TAKES_OTHERS)
-        } else {
-            None
-        };
-        if let Some(why) = clash {
+        if let Some(why) = clash(shape, is_allowed, own, &allowed, &used) {
             row.refusal = Some(why.to_owned());
         }
         let module = shape.module.clone();
@@ -185,6 +191,18 @@ pub(crate) fn rows(found: &[One], agreed: &Agreed, own: &Own, exports: &[Option<
         }
     }
     rows
+}
+
+/// Why the program of `file` cannot be used for anything, whatever the person allows; `works` is all it does.
+fn refusal(file: &ModuleFile, works: &[WorkRow]) -> Option<String> {
+    if asks_for_device(file) {
+        return Some(ASKS_FOR_DEVICE.to_owned());
+    }
+    let Some(first) = works.first() else {
+        return Some(SERVES_NOTHING.to_owned());
+    };
+    let is_refused = works.iter().all(|row| row.refusal.is_some());
+    first.refusal.clone().filter(|_| is_refused)
 }
 
 /// The row of `one` alone, with why the exports' side refuses it.
@@ -200,13 +218,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         },
     };
     let works: Vec<WorkRow> = one.offers.iter().map(work).collect();
-    let refusal = match works.first() {
-        _ if one.file.is_err() => None,
-        _ if one.file.as_ref().is_ok_and(asks_for_device) => Some(ASKS_FOR_DEVICE.to_owned()),
-        None => Some(SERVES_NOTHING.to_owned()),
-        Some(first) if works.iter().all(|row| row.refusal.is_some()) => first.refusal.clone(),
-        Some(_) => None,
-    };
+    let refusal = one.file.as_ref().ok().and_then(|file| refusal(file, &works));
     let usable = works.iter().filter(|row| row.refusal.is_none());
     let is_agreed = usable.clone().count() == 0 || usable.clone().any(|row| row.is_asked);
     let module = one.file.clone().map(|file| {
