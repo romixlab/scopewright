@@ -66,8 +66,6 @@ sw_firmware_api = { workspace = true, features = ["local"] }
 sw_portwright = { workspace = true }
 sw_tree = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
-# each command not built yet marks itself where it refuses (AI-39)
-inventory = { workspace = true }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the session's jobs and the analyses run as jobs: spectrograms, bursts, rates

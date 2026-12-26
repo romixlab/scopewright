@@ -2,7 +2,7 @@
 //! what changed in it.
 
 use crate::marks;
-use crate::memory::{self, Limits, Nudge};
+use crate::memory::{self, Limits};
 use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
@@ -18,6 +18,7 @@ use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAM
 use sw_session_host::feed::Feed;
 use sw_session_host::latest::Watchers;
 use sw_session_host::lock::locked;
+use sw_session_host::nudge::Nudge;
 use sw_session_host::{Clock, Tasks};
 use sw_settings::{AnalysisSettings, Bytes};
 use sw_track_reads::TrackHost;
