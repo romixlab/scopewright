@@ -157,6 +157,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
 | [`sw_readers`](crates/domain/sw_readers) | domain | The readers of files that come with the app: CSV and LabSpec .ngs, each behind the reader contract |
+| [`sw_recipes`](crates/domain/sw_recipes) | domain | Recipes of steps on tables: kept at a path, checked, run as a chain on a table in memory, and what their results say of how they came to be |
 | [`sw_report`](crates/domain/sw_report) | domain | The parts of a bug report about the app: its versions, its log lines with home, user and host replaced, what an area holds |
 | [`sw_script`](crates/domain/sw_script) | domain | Scripts without their language: the table of commands a script names, the rules of the check, the runs with their limits and output, and the host a script calls |
 | [`sw_script_process`](crates/domain/sw_script_process) | domain | A process per run of a script: the app's side, which starts it and trusts nothing it says, and the side of the process, which runs any language |
