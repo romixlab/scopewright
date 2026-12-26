@@ -2,7 +2,7 @@
 
 use super::note::Note;
 use crate::tapes::Tapes;
-use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectRef, UserItemOwned};
+use sw_api_types::eventfull_core::{AnchorOwned, ClockRef, OnOwned, Place, ProjectRef, UserItemOwned};
 use sw_api_types::{EntryRef, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::{Placement, Tick};
 use sw_session_api::{TARGETS_MAX, USER_ITEMS_PAGE_MAX, UserItemInfoOwned, UserItemKindOwned, UserItemPageOwned};
@@ -125,7 +125,7 @@ pub(super) fn put_entry(id: EntryRef) -> Option<EntryRef> {
 
 /// Where `anchor` is on the session's timeline, its clock placed by `placement`; `None` on a clock not placed.
 pub(super) fn range(placement: &Placement, anchor: &AnchorOwned) -> Option<TimeRange> {
-    let shift = placement.shift(anchor.clock)?;
+    let shift = placement.shift_of(ClockRef { key: anchor.clock, run: anchor.run })?;
     let (start, end) = match anchor.place {
         Place::At(at) => (at, at),
         Place::Span(span) => (span.start(), span.end()),

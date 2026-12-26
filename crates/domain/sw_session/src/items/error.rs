@@ -2,7 +2,7 @@
 
 use sw_api_types::LookupError;
 use sw_api_types::eventfull_core::Refusal;
-use sw_capture::eventfull_store::{CallMadeError, StoreError};
+use sw_capture::eventfull_store::{CallMadeError, Refused, StoreError};
 
 /// A comment or marker could not be put, changed or taken back.
 #[derive(Debug)]
@@ -15,6 +15,8 @@ pub enum ItemError {
     Thread(ThreadError),
     /// The entry cannot be taken back.
     TakeBack(TakeBackError),
+    /// The recording's clock is not the one the place was read on, so the entry is not saved.
+    Clock(ClockChanged),
     /// The project has no id left for a new item.
     ItemIds,
     /// The item does not encode.
@@ -23,6 +25,24 @@ pub enum ItemError {
     Store(StoreError),
     /// The tapes refused the change.
     Tape(crate::TapeError),
+}
+
+/// Why a place on a recording's clock cannot be kept: it would mean another time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockChanged {
+    /// The project holds no such clock any more.
+    Gone,
+    /// The recording was taken again and its clock counts otherwise.
+    DefinedAgain,
+}
+
+impl core::fmt::Display for ClockChanged {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Gone => "not saved: the recording this place is on is no longer in the project",
+            Self::DefinedAgain => "not saved: this recording was taken again and its time counts otherwise now. Pick the place again",
+        })
+    }
 }
 
 /// A caller named a target, items or a text a call cannot take.
@@ -104,6 +124,7 @@ impl core::fmt::Display for ItemError {
             Self::Argument(error) => error.fmt(f),
             Self::Thread(error) => error.fmt(f),
             Self::TakeBack(error) => error.fmt(f),
+            Self::Clock(error) => error.fmt(f),
             Self::ItemIds => f.write_str("the project has no id left for a new item"),
             Self::Encode(_) => f.write_str("the item does not encode"),
             Self::Store(_) => f.write_str("the project refused"),
@@ -130,6 +151,8 @@ impl From<CallMadeError<Self>> for ItemError {
             CallMadeError::Store(StoreError::Project(Refusal::ChangedSince { .. })) => Self::TakeBack(TakeBackError::ChangedSince),
             CallMadeError::Store(StoreError::Project(Refusal::NotUndoable { .. })) => Self::TakeBack(TakeBackError::NotInForce),
             CallMadeError::Store(StoreError::Project(Refusal::Missing(_))) => Self::Lookup(LookupError::UnknownEntry),
+            CallMadeError::Store(StoreError::Refused(Refused::NoClock { .. })) => Self::Clock(ClockChanged::Gone),
+            CallMadeError::Store(StoreError::Refused(Refused::ClockDefinedAgain { .. })) => Self::Clock(ClockChanged::DefinedAgain),
             CallMadeError::Store(error) => Self::Store(error),
         }
     }

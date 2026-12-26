@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{is_grid, track_def_id};
 use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
-use sw_capture::{Clock, ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape};
+use sw_capture::{ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape};
 use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
 use sw_items::act::WHO_LABEL;
@@ -147,6 +147,7 @@ impl Held {
             return Ok(Vec::new());
         }
         let computed_from = self.inputs_of(run.id);
+        let names = self.store.clock_names();
         let mut found: Vec<(u8, Found)> = Vec::with_capacity(described.tracks.len());
         for def in described.tracks.values() {
             let api = api_of(def, &described.bundles, &mut run.apis);
@@ -173,7 +174,7 @@ impl Held {
             let found_here = Found {
                 info,
                 decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
-                clock: described.clocks.get(&def.clock.0.0).map(Clock::key),
+                clock: described.clocks.get(&def.clock.0.0).map(|clock| names.name(run.id, clock.key())),
                 series: matches!(def.kind, TrackKindOwned::Series(_)),
                 made: made_shape(|name| dimension(def, name)).is_some(),
             };

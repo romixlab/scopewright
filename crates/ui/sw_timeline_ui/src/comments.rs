@@ -10,7 +10,7 @@ use eventfull_view::edit::EditError;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_api::sw_api_types::eventfull_core::{AnchorOwned, CommentOwned, DrawingOwned, OnOwned, Place, ShapeOwned, ThreadState};
+use sw_api::sw_api_types::eventfull_core::{AnchorOwned, ClockRef, CommentOwned, DrawingOwned, OnOwned, Place, ShapeOwned, ThreadState};
 use sw_api::sw_api_types::ww_si::units::Item;
 use sw_api::sw_api_types::ww_si::{Index, Nanos};
 use sw_api::sw_api_types::{
@@ -170,7 +170,7 @@ impl Outbox {
         let Place::Span(span) = anchor.place else { return None };
         let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
         let range = TimeRange::new(at(span.start()), at(span.end())).ok().filter(|range| range.start < range.end)?;
-        if anchor.clock != self.commands.captures().clock().key() {
+        if !self.on_session(&anchor) {
             return None;
         }
         let track = match self.commands.targets_of(core::slice::from_ref(&anchor)).into_iter().next()?? {
@@ -180,11 +180,17 @@ impl Outbox {
         Some(ShapePieceOwned { track, range, shape: drawing.shape, values: drawing.values })
     }
 
+    /// Whether `anchor`, fresh from the timeline or as the project keeps it, is on the session's clock.
+    fn on_session(&self, anchor: &AnchorOwned) -> bool {
+        let captures = self.commands.captures();
+        let clock = ClockRef { key: anchor.clock, run: anchor.run };
+        captures.store().clock_names().resolve(clock) == Some(captures.clock().key())
+    }
+
     /// `anchors` as the targets of the command API; refused when one is off the session's clock or names what the
     /// API does not.
     fn targets(&self, anchors: &[AnchorOwned]) -> Result<Targets, CommentError> {
-        let clock = self.commands.captures().clock().key();
-        if anchors.iter().any(|anchor| anchor.clock != clock) {
+        if !anchors.iter().all(|anchor| self.on_session(anchor)) {
             return Err(vetoed(NOT_NAMED));
         }
         let targets: Option<Vec<_>> = self.commands.targets_of(anchors).into_iter().collect();
@@ -368,7 +374,7 @@ mod tests {
 
     fn anchor(on: OnOwned) -> AnchorOwned {
         let span = TickSpan::new(Tick(0), Tick(10)).expect("in order");
-        AnchorOwned { clock: ClockKey(0), place: Place::Span(span), on }
+        AnchorOwned { clock: ClockKey(0), run: None, place: Place::Span(span), on }
     }
 
     /// The item `ordinal` of the lane of `track`.

@@ -345,3 +345,55 @@ fn a_comment_and_what_it_is_about_come_and_go_in_one_entry() {
     tapes.delete_items(by(ANNA), &[put.item]).expect("deleted");
     assert!(tapes.captures().store().project().user_items().is_empty(), "the children go with the comment");
 }
+
+/// The project `tests/fixtures/notes-0.37.wwt`: an act at 10 ns, a comment on its track, one at 30 ns and a marker over
+/// 5 to 20 ns, their clocks kept by the key alone.
+fn old_notes(dir: &Path) -> std::path::PathBuf {
+    let file = dir.join("notes.wwt");
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/notes-0.37.wwt"), &file).expect("copied");
+    file
+}
+
+#[test]
+fn notes_saved_before_clocks_had_recordings_keep_their_places_beside_new_ones() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = old_notes(dir.path());
+    // its session began at the epoch, as the one that opens it does
+    let mut tapes = on(&path, 2);
+    let ranges = |tapes: &Tapes| -> Vec<_> { tapes.user_items(None, 50).items.iter().map(|item| item.range).collect() };
+    let span = |start, end| Some(TimeRange { start: at(start), end: at(end) });
+    let old = [span(10, 10), span(30, 30), span(5, 20)];
+    assert_eq!(texts(&tapes), ["on the track", "a spike", "step 1"]);
+    assert_eq!(ranges(&tapes)[1..], old[1..], "where they were");
+    let first = tapes.user_items(None, 50).items[0].id;
+    tapes.edit_items(by(ANNA), &[first], "edited").expect("an old comment takes an edit");
+    tapes.comment(by(ANNA), &[time(40)], "new", Vec::new()).expect("a new one beside them");
+    tapes.store().expect("stored");
+    drop(tapes);
+    let again = on(&path, 3);
+    assert_eq!(texts(&again), ["edited", "a spike", "step 1", "new"]);
+    assert_eq!(ranges(&again)[1..], [old[1], old[2], span(40, 40)], "and after the next save");
+}
+
+#[test]
+fn a_comment_keeps_the_recording_whose_clock_it_is_on() {
+    let mut tapes = tapes();
+    let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+    let put = tapes.comment(by(ANNA), &[time(10)], "a spike", Vec::new()).expect("put");
+    let state = tapes.captures().store().project().state();
+    let anchor = &state.items.get(&put.item).expect("kept").anchors[0];
+    assert_eq!((anchor.clock, anchor.run), (tapes.captures().clock().key(), Some(lane.at.run)));
+}
+
+#[test]
+fn a_place_on_a_clock_that_changed_is_refused_in_plain_words() {
+    use sw_capture::eventfull_store::{CallMadeError, Refused, StoreError};
+    let clock = tapes().captures().saved_clock();
+    let told = |refused| ItemError::from(CallMadeError::Store(StoreError::Refused(refused))).to_string();
+    assert_eq!(
+        told(Refused::NoClock { clock }),
+        "not saved: the recording this place is on is no longer in the project"
+    );
+    let again = "not saved: this recording was taken again and its time counts otherwise now. Pick the place again";
+    assert_eq!(told(Refused::ClockDefinedAgain { clock }), again);
+}

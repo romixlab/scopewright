@@ -86,7 +86,7 @@ impl Growth {
     /// Whether `change` is one of the input.
     fn concerns(&self, change: &Change) -> bool {
         match *change {
-            Change::Run { run, .. } => run == self.input.run,
+            Change::Run { run, .. } | Change::Covered { run } => run == self.input.run,
             Change::Track { run, track, .. } => TrackRef { run, track } == self.input,
             Change::Project { .. } => false,
         }

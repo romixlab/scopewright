@@ -2,7 +2,7 @@
 //! and at most as many samples as the setting `timeline.xy_samples_max` says (TL-367).
 
 use crate::linked;
-use eventfull_time::{Clock, ClockKey};
+use eventfull_time::ClockKey;
 use eventfull_timeline::xy::XyLayer;
 use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
 use std::sync::Arc;
@@ -94,7 +94,10 @@ impl PairRead {
         let store = captures.store();
         let described = store.described(pair.x.run)?;
         let def = described.track_by_id(pair.x.track).ok_or(XyError::NotSeries(pair.x.track))?;
-        let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
+        let counts = described
+            .clocks
+            .get(&def.clock.get())
+            .map(|clock| store.clock_names().name(pair.x.run, clock.key()));
         let other = XyError::OtherClock { track: pair.x.track, clock: counts };
         let (Some(clock), Some(shift)) = (counts, linked::shift_of(captures, counts)?) else {
             return Err(other.into());

@@ -70,7 +70,7 @@ impl Tapes {
         targets: &[TargetOwned],
     ) -> Result<EntryRef, ItemError> {
         let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
-        let clock = self.captures().session().key();
+        let clock = self.captures().saved_clock();
         self.edit(by, |model, _| {
             let root = thread_root(model, thread)?;
             unchanged(model, root.id, read_at)?;
