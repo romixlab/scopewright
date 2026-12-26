@@ -24,6 +24,8 @@ A module is an export format, a reader of files or a step on tables, the app's o
 - Done: one dialog that allows a program and one set of grants. What was allowed for exports stays allowed.
 - Done: Scopewright allows a program by the person's click in its window alone. None of its commands does, so no agent and no
   script can through Scopewright. A program that runs as the person, such as an agent with a terminal, can change the list's file.
+- Done: a list that belongs to another user, or that other users could change, allows nothing. It is put aside, and the page
+  says so.
 - Done: the page says what the list still allows, which kinds of work are new, and why a program can't be allowed.
 - Done: the page says how many other versions of an allowed program stay allowed, and takes them back by one button.
 - Done: an answer holds only while the list still says what the person was shown, also where another Scopewright changed it.

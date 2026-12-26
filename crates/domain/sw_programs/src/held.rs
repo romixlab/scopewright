@@ -2,7 +2,7 @@
 
 use crate::agreed::{Agreed, agree};
 use crate::judge::{One, Own, ProgramRow, rows};
-use crate::places::{Places, lock_list, read_list, write_list};
+use crate::places::{Places, close, lock_list, put_aside, read_list, write_list};
 use crate::seen::{Marks, Seen};
 use crate::served::Usable;
 use crate::start::{Host, Launch, Process, with_causes};
@@ -30,6 +30,9 @@ const TASK: &str = "sw-programs";
 const CHANGES_MAX: usize = 64;
 /// How long a change waits for its turn while another Scopewright changes the list.
 const TURN_MAX: Duration = Duration::from_secs(2);
+/// What the person has to know where the list was put aside at the start.
+const FOREIGN: &str = "Other users of this PC could change the list of what you allowed, so nothing of it counts. \
+    It is kept beside the new one as allowed.txt.broken; allow the programs again.";
 
 /// Why a program is not allowed where the list says something else of it than the person saw.
 const NOT_AS_SHOWN: &str =
@@ -132,6 +135,9 @@ impl Change {
             (Err(error), Way::Gives) => return Err(not_written(error)),
             (Err(error), Way::Takes) => (None, Some(format!("Taken back, but look again whether it stays so: {error}"))),
         };
+        if turn.is_some() {
+            put_aside(places).map_err(not_written)?;
+        }
         // the file as it is now: another Scopewright may have changed it
         let KeptList { mut list, .. } = read_list(places)?;
         (self.make)(&mut list)?;
@@ -378,10 +384,11 @@ impl Programs {
             return;
         }
         self.in_background(move |busy| {
-            let work = places.work();
-            let cleared = sw_paths::make_private(&places.own)
-                .and_then(|()| sw_paths::make_private(&work))
-                .and_then(|()| clear_work(&work));
+            let closed = close(&places, TURN_MAX);
+            if matches!(closed, Ok(true)) {
+                busy.0.kept.fail(FOREIGN.to_owned());
+            }
+            let cleared = closed.and_then(|_aside| clear_work(&places.work()));
             let is_changed = busy.look();
             if let Err(error) = cleared {
                 let notice = format!("What earlier programs left is not removed: {error}");
