@@ -106,13 +106,13 @@ fn found(entries: &Entries, store: &Arc<Store>, query: &EntryQueryOwned, others:
         is_under(path) && is_of(query.kind, &other.kind) && text.as_ref().is_none_or(|text| path.to_lowercase().contains(text))
     });
     let mut found: Vec<Found> = others.map(Found::Other).collect();
-    if query.kind.is_none_or(|kind| kind == KindFilter::Datasets) {
-        entries.with(store, |held| {
-            let kept = held.index.iter();
-            let kept = kept.filter(|(path, known)| is_under(path) && text.as_ref().is_none_or(|text| known.holds(text)));
-            found.extend(kept.map(|(path, known)| Found::Kept(Arc::clone(path), Arc::clone(known))));
+    entries.with(store, |held| {
+        let kept = held.index.iter().filter(|(path, known)| {
+            let is_asked = query.kind.is_none_or(|kind| known.filter() == kind);
+            is_asked && is_under(path) && text.as_ref().is_none_or(|text| known.holds(text))
         });
-    }
+        found.extend(kept.map(|(path, known)| Found::Kept(Arc::clone(path), Arc::clone(known))));
+    });
     found
 }
 

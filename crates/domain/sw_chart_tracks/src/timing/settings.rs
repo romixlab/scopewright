@@ -155,28 +155,40 @@ impl TimingSettings {
             ..usual
         };
         if kind == ChartKind::Eye {
-            input.only(&["bit", "bit_start", "threshold", "channel", "mask", "edges"])?;
-            let bit_start = input.number("bit_start", &f64::is_finite, "a time in seconds")?;
-            if bit_start.is_some() && own.bit.is_none() {
-                return Err(input.wrong("bit_start", "a known clock needs `bit` too"));
-            }
-            return Ok(Self { bit_start, mask: mask(input)?, ..own });
+            own.of_eye(input)
+        } else {
+            own.of_edges(kind, input)
         }
-        let own = Self {
-            hysteresis: input.number("hysteresis", &|h| h >= 0.0 && h.is_finite(), "a level from 0")?,
-            pause: input
-                .number("pause", &|p| p >= 1.0 && p.is_finite(), "a number of periods from 1")?
-                .unwrap_or(own.pause),
-            ..own
-        };
+    }
+
+    /// These with what only an eye has.
+    fn of_eye(self, input: &Fielded<'_>) -> Result<Self, SpecError> {
+        input.only(&["bit", "bit_start", "threshold", "channel", "mask", "edges"])?;
+        let bit_start = input.number("bit_start", &f64::is_finite, "a time in seconds")?;
+        if bit_start.is_some() && self.bit.is_none() {
+            return Err(input.wrong("bit_start", "a known clock needs `bit` too"));
+        }
+        Ok(Self { bit_start, mask: mask(input)?, ..self })
+    }
+
+    /// These with what the charts of edges have: edge timing and bathtub.
+    fn of_edges(self, kind: ChartKind, input: &Fielded<'_>) -> Result<Self, SpecError> {
+        let hysteresis = input.number("hysteresis", &|h| h >= 0.0 && h.is_finite(), "a level from 0")?;
+        let pause = input.number("pause", &|p| p >= 1.0 && p.is_finite(), "a number of periods from 1")?;
+        let own = Self { hysteresis, pause: pause.unwrap_or(self.pause), ..self };
         if kind == ChartKind::Bathtub {
             input.only(&["bit", "threshold", "channel", "hysteresis", "edges", "pause", "target"])?;
             let target = input.number("target", &|t| t > 0.0 && t < 0.5, "a share above 0 and under 0.5")?;
             return Ok(Self { target: target.unwrap_or(own.target), ..own });
         }
+        own.of_shown(input)
+    }
+
+    /// These with what only edge timing has.
+    fn of_shown(self, input: &Fielded<'_>) -> Result<Self, SpecError> {
         input.only(&["period", "threshold", "channel", "hysteresis", "edges", "pause", "show"])?;
         let quantity = named(input, "show", &QUANTITIES)?;
-        Ok(Self { quantity: quantity.unwrap_or(own.quantity), ..own })
+        Ok(Self { quantity: quantity.unwrap_or(self.quantity), ..self })
     }
 }
 

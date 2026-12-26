@@ -701,7 +701,7 @@
       }
     },
     "session.history.undo": {
-      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
+      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert. For the person it steps over the kinds that their setting `undo.step_over` lists, and leaves those changes as they are.",
       "effects": [
         "edit"
       ],
@@ -742,7 +742,7 @@
       }
     },
     "session.history.redo": {
-      "description": "Redoes the caller's own last undone entry.",
+      "description": "Redoes the caller's own last undone entry, with the same kinds stepped over.",
       "effects": [
         "edit"
       ],
@@ -12434,7 +12434,7 @@
       }
     },
     "charts.open": {
-      "description": "Opens a chart of recorded tracks in the app. `chart` names a kind, `message_ladder`, `answer_times` or `bus_load`, its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the session. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
+      "description": "Opens a chart in the app. One of recorded tracks names a kind, `message_ladder`, `answer_times` or `bus_load`, its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the session. One of a table of the project has `data.table`, its path, and opens above the rows of that table. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
       "effects": [
         "edit"
       ],
@@ -12490,7 +12490,7 @@
       }
     },
     "charts.set": {
-      "description": "Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now.",
+      "description": "Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now. A chart of a table stays one of that table.",
       "effects": [
         "edit"
       ],
@@ -13617,6 +13617,11 @@
         "keeps": {
           "$ref": "#/$defs/Keeps",
           "description": "Whether `Answer::Always` can be given to it."
+        },
+        "says": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "What it asks, to stand after the name of who asks: `wants to remove bench, which you put in: 3 entries`. A name in it comes from a stranger. Empty where the command and its arguments say it all. At most 2048 bytes of UTF-8."
         }
       },
       "required": [
@@ -13632,7 +13637,8 @@
         "state",
         "instructions",
         "once",
-        "keeps"
+        "keeps",
+        "says"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -17632,6 +17638,10 @@
         {
           "const": "NotOpened",
           "description": "No program of this PC opens such a file, or it is a program itself."
+        },
+        {
+          "const": "OtherReplace",
+          "description": "Every part of a file says the same for `replace` as its first."
         },
         {
           "type": "string",
@@ -24773,6 +24783,10 @@
           "description": "The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to disk, or save the project."
         },
         {
+          "const": "Changed",
+          "description": "What lies there changed since the person was asked; call again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -25577,7 +25591,7 @@
         "value": {
           "type": "string",
           "maxLength": 8192,
-          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. At most 8192 bytes of UTF-8."
+          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. Of a longer one, such as export settings brought in, the start. At most 8192 bytes of UTF-8."
         },
         "used": {
           "$ref": "#/$defs/SettingUse",
@@ -27919,6 +27933,29 @@
         {
           "const": "NoField",
           "description": "The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ChangedSince": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "The later change, which `session.history.revert` takes."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "ChangedSince"
+          ],
+          "additionalProperties": false,
+          "description": "A later change of the same stands in the way, and nothing was changed: take that one back first."
         },
         {
           "type": "string",

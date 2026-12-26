@@ -18,6 +18,8 @@ mod compare;
 mod data;
 mod data_files;
 mod data_import;
+mod data_settings;
+mod data_shown;
 mod data_steps;
 mod data_tables;
 mod decoders;
@@ -92,6 +94,7 @@ mod tiles;
 mod tree;
 mod uart;
 mod unasked;
+mod undo_kinds;
 mod updates;
 mod view;
 mod wait_item;
@@ -268,6 +271,8 @@ impl Bench {
         actors.join(AGENT, &joining, clock.now()).expect("the agent joins");
         let commands = make(Arc::new(actors), clock, root.path());
         commands.set_widget_kinds(["terminal".to_owned()]);
+        // what is taken out goes to a drive with room, whatever that of the test has
+        commands.use_drives(|_folder| Ok(1 << 40));
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let hub = Arc::new(sw_devices::FakeHub::new());

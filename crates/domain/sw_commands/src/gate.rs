@@ -2,6 +2,7 @@
 //! hardware leaves what let it run for the act its device writes.
 
 use crate::data_asks;
+use crate::data_shown::Shown;
 use crate::held;
 use crate::marks;
 use crate::process::Process;
@@ -127,6 +128,7 @@ impl Gate {
             effects,
             rights: asked.rights,
             instructions: &asked.instructions,
+            says: &asked.says,
         };
         let ruling = self.process.actors.rule(&call, asked.start);
         marks::ruled(&mut check, &ruling);
@@ -176,6 +178,8 @@ pub(crate) struct Asked {
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
+    /// What it asks, in words.
+    says: String,
     pub(crate) start: SessionTime,
 }
 
@@ -204,13 +208,16 @@ impl Asked {
         let on_device = role.is_some() && !sink_item(resource);
         let acting = on_device && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
-        let bound = is_bound(on_device.then_some(declared), &path, &instructions);
         let asks = asks(process, cx, (resource, &path, args));
         let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
             Rights::Policy if reaching::is_harmless(process, cx, &path) => Rights::Settled,
             rights => rights,
         };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
+        let shown = Shown::of(process, cx, (&path, args), (on_data, &instructions));
+        let bound = shown.is_bound(&path, is_bound(on_device.then_some(declared), &path, &instructions));
+        let mut payload = payload(resource, role.is_some());
+        payload.extend_from_slice(&shown.mark);
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
@@ -220,9 +227,10 @@ impl Asked {
             args: args.kept(bound),
             acting,
             key: BindingKey::of(cx, resource.access, &path),
-            payload: payload(resource, role.is_some()),
+            payload,
             bound: bound || sending::is_checked(&path),
             instructions,
+            says: shown.says,
             role,
             path,
             declared,
@@ -346,6 +354,11 @@ impl Binding {
         matches!(self.via, Authority::Approval(_)) && self.project != Some(project)
     }
 
+    /// Whether a person approved it.
+    pub(crate) fn is_a_persons(&self) -> bool {
+        matches!(self.via, Authority::Approval(_))
+    }
+
     /// Whether it let the call carry `payload`.
     pub(crate) fn carries(&self, payload: &[u8]) -> bool {
         self.payload == payload
@@ -424,6 +437,14 @@ impl Bindings {
         }
         let other = self.queue.iter().position(|(k, _)| k == key).and_then(|at| self.queue.remove(at));
         other.map_or(Leave::Unasked, |(_, binding)| Leave::Other(binding))
+    }
+
+    /// What let the call of `key` run, which carries `payload` and writes the instruction files `files`, and no other; taken
+    /// out.
+    pub(crate) fn take_exact(&mut self, key: &BindingKey, payload: &[u8], files: &[String]) -> Option<Binding> {
+        let is_it = |(k, binding): &(BindingKey, Binding)| k == key && binding.carries(payload) && binding.instructions == files;
+        let at = self.queue.iter().position(is_it)?;
+        self.queue.remove(at).map(|(_, binding)| binding)
     }
 
     /// What let the call of `key` run, which carries `payload` and writes the instruction files `files`, or else another

@@ -287,7 +287,7 @@ impl ImportWindow {
             becomes,
             path: self.target.path(self.root())?,
             conditions,
-            note: self.target.note()?,
+            note: self.target.note(self.root())?,
             replace: self.target.is_replacing(),
         })))
     }

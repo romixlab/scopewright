@@ -435,10 +435,13 @@ fn seconds_since_1970_stay_dates_on_the_way() {
 
 #[test]
 fn a_head_with_a_line_end_in_it_still_makes_a_table() {
-    let text = "\"a\nb\",a b\n1,2\n3,4\n";
+    let text = "\"a\nb\",a\u{202e} b\n1,2\n3,4\n";
     let choices = guessed(text);
     let names: Vec<_> = choices.columns.iter().map(|column| column.name.as_str().to_owned()).collect();
-    assert!(names.iter().all(|name| !name.contains(char::is_control)), "{names:?}");
+    assert!(
+        names.iter().all(|name| !name.contains(|c: char| c.is_control() || sw_api_types::is_hidden(c))),
+        "{names:?}"
+    );
     assert_ne!(names[0], names[1]);
     take(&serving(), text, choices).expect("a table");
 }

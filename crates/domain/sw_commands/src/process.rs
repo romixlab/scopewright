@@ -43,7 +43,7 @@ pub struct Process {
     /// The program's settings of an export, below a project's own (FILE-15).
     pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
     /// The app's settings, with a project's on top in its own session (DATA-1).
-    pub(crate) settings: Mutex<ProjectSettings>,
+    pub(crate) settings: Arc<Mutex<ProjectSettings>>,
     /// Before which acts on data an agent asks, from the app's settings (DATA-9).
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
@@ -104,6 +104,12 @@ pub struct Process {
     pub(crate) known_types: Mutex<Option<&'static ww_snapshots::Set>>,
     /// Reads the files that are taken in, each in a process of its own (DATA-6).
     pub(crate) importer: Mutex<sw_data::import::Importer>,
+    /// Opens a file in the program the system has for it (DATA-2).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) opener: Mutex<crate::data_files::Opener>,
+    /// Tells the bytes free on the drive of a folder that data is taken out to (DATA-2).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) drives: Mutex<crate::data_files::Drives>,
     /// The imports and previews that commands began and that still run.
     pub(crate) imports_running: Arc<crate::data_import::Places>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
@@ -116,6 +122,8 @@ pub struct Process {
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
+    /// The open charts of tables (DATA-21).
+    pub(crate) table_board: Arc<sw_chart_board::Board<sw_chart_board::TableSpec>>,
     /// The programs that run in tiles (AI-25).
     pub(crate) agents: sw_agent::Agents,
     /// The tile each connection of such a program comes from (AI-27).
@@ -133,6 +141,7 @@ pub struct Process {
 impl Process {
     /// The process over `actors`, its changes told on `clock` and numbered by `record`, with `first` as session 1.
     pub(crate) fn new(common: &Common, record: [u8; 16], first: Session) -> Arc<Self> {
+        let chart_board = sw_chart_board::Board::default();
         let process = Arc::new(Self {
             actors: common.actors.clone(),
             clock: common.clock.clone(),
@@ -143,7 +152,7 @@ impl Process {
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
             exports: Mutex::default(),
-            settings: Mutex::default(),
+            settings: common.settings.clone(),
             data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
             tries: crate::data_steps::Tries::default(),
@@ -177,12 +186,17 @@ impl Process {
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
             importer: Mutex::new(sw_data::import::Importer::beside_the_app()),
+            #[cfg(not(target_arch = "wasm32"))]
+            opener: Mutex::new(Arc::new(crate::recent::open)),
+            #[cfg(not(target_arch = "wasm32"))]
+            drives: Mutex::new(Arc::new(crate::disk::available)),
             imports_running: Arc::default(),
             tape_settings: Mutex::default(),
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
-            chart_board: sw_chart_board::Board::default(),
+            table_board: Arc::new(chart_board.beside()),
+            chart_board,
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             works: Mutex::default(),
@@ -204,6 +218,7 @@ impl Process {
             limits: self.limits.clone(),
             describers: self.describers.clone(),
             analysis: self.analysis.clone(),
+            settings: self.settings.clone(),
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
         }
