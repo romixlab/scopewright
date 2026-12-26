@@ -414,6 +414,20 @@ impl Commands {
         Ok(Some(named(open)))
     }
 
+    /// The open project a program names by its name or, where none has that name, by its number; `None` when none is meant or several
+    /// have the name.
+    pub fn project_named(&self, named: &str) -> Option<CallProject> {
+        let open = self.process.sessions().into_iter().filter(|session| !session.is_closing());
+        let mut same = open.filter(|session| session.info().name.as_str() == named);
+        let (key, session) = match (same.next(), same.next()) {
+            (Some(only), None) => (only.key(), only),
+            (Some(_), Some(_)) => return None,
+            (None, _) => self.process.open_project(SessionId(named.parse().ok()?))?,
+        };
+        let name = session.info().name.into_inner();
+        Some(CallProject { key, name })
+    }
+
     /// Which project is in front and how many are open, in one short line for an agent that starts.
     pub fn front_told(&self) -> String {
         let (front, open) = (self.process.focused(), self.process.sessions().len());
