@@ -15,9 +15,9 @@ use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::Error;
 
-/// The commands that end or delete the work of any project: a restart of the app ends every recording, and a recovered
-/// project may be anyone's.
-const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
+/// The commands that end or delete the work of any project: a restart of the app ends every recording, a recovered
+/// project may be anyone's, and new firmware replaces what a device ran.
+const LOSING: [&str; 3] = ["session.discard_untitled", "updates.restart", crate::firmware::UPDATING];
 
 /// The command that closes a project with nothing unsaved: it ends a recording that runs there.
 pub(crate) const CLOSING: &str = "session.project.close";

@@ -137,6 +137,8 @@ ve_release = { workspace = true }
 clap_complete = { workspace = true }
 vc_complete = { workspace = true }
 vc_ui = { workspace = true }
+# writes the firmware of a Portwright (DEV-4)
+sw_portwright_update = { workspace = true }
 # the pretend dongle of the demo (PLAT-10)
 sw_demo_dongle = { workspace = true }
 # The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)

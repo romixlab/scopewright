@@ -1,0 +1,32 @@
+[package]
+name = "sw_firmware_api"
+description = "Firmware commands: the latest release for the devices, what each of them records or drives, and their update one after another"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["sw_api_types/std", "ww_api/std", "ww_si/std"]
+# The area as a local trait, `Firmware`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver"]
+
+[dependencies]
+sw_api_types = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+ww_api = { workspace = true }
+# the size of an image, and how long an update takes
+ww_si = { workspace = true, features = ["information", "time"] }
+
+[lints]
+workspace = true

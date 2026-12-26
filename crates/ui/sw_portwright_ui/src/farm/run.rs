@@ -3,7 +3,9 @@
 use super::ask::Question;
 use super::member::{Member, Request};
 use std::collections::BTreeMap;
-use sw_dfu::{Run, Stage, Step};
+use sw_api::sw_firmware_api::UpdateId;
+use sw_dfu::{Progress, Stage, Step};
+use sw_panels::firmware::Firmwares;
 use sw_portwright_farm::{Act, Batch, Listing, Outcome, Target};
 use ww_si::Millis;
 
@@ -17,36 +19,55 @@ pub(super) struct Running {
     pub was_asked: bool,
     /// When each dongle took the request to cut its plug.
     accepted: BTreeMap<String, Millis<u64>>,
-    /// How far each update is.
-    updates: Vec<(Target, Run)>,
-    /// The dongle that had left when its update was to start: the updates stop before it.
+    /// Whether its updates also take dongles that record or drive something: the person saw what.
+    pub is_anyway: bool,
+    /// The session's number of its update, once that began.
+    update: Option<UpdateId>,
+    /// How far each update is, by the key of its dongle.
+    progress: BTreeMap<String, Progress>,
+    /// The dongle that had left when the updates began: they stop before it.
     missing: Option<String>,
 }
 
 impl Running {
     /// The press `question` was about, answered with yes.
     pub fn new(question: Question) -> Self {
-        let updates = match question.act {
-            Act::Update => question.targets.iter().map(|target| (target.clone(), Run::default())).collect(),
-            Act::Cut | Act::Cycle => Vec::new(),
-        };
         Self {
+            is_anyway: question.uses.is_seen(),
             batch: Batch::new(question.act, question.targets),
             was_asked: question.is_shown,
             accepted: BTreeMap::new(),
-            updates,
+            update: None,
+            progress: BTreeMap::new(),
             missing: None,
         }
     }
 
-    /// The updates in their order, each with where it tells how far it is.
-    pub fn updates(&self) -> &[(Target, Run)] {
-        &self.updates
+    /// The roles of the dongles to update, in their order, up to the first that `is_there` says has left.
+    pub fn to_update(&mut self, is_there: impl Fn(&Target) -> bool) -> Vec<String> {
+        let targets = || self.batch.targets().iter().map(|(target, _)| target);
+        let there: Vec<String> = targets().take_while(|target| is_there(target)).map(|target| target.role.clone()).collect();
+        self.missing = targets().nth(there.len()).map(|target| target.key.clone());
+        there
     }
 
-    /// Notes that the update at `place` in the order cannot start: its dongle left.
-    pub fn first_missing(&mut self, place: usize) {
-        self.missing = self.updates.get(place).map(|(target, _)| target.key.clone());
+    /// The session began the updates under a number, or refused them all: then the first dongle says why.
+    pub fn updates_began(&mut self, began: Result<UpdateId, String>) {
+        match began {
+            Ok(update) => self.update = Some(update),
+            Err(why) => {
+                let first = self.batch.targets().first().map(|(target, _)| target.key.clone());
+                if let Some(first) = first {
+                    self.batch.settle(&first, Outcome::Refused(why));
+                }
+                self.updates_over();
+            }
+        }
+    }
+
+    /// Whether the session was asked for the updates and has not answered.
+    pub fn is_beginning(&self) -> bool {
+        self.batch.act() == Act::Update && self.update.is_none() && !self.batch.is_over()
     }
 
     /// Whether every dongle did what was asked.
@@ -56,8 +77,7 @@ impl Running {
 
     /// The step the update of `target` is at, in words; `None` where nothing is updated.
     pub fn step(&self, target: &Target) -> Option<String> {
-        let (_, run) = self.updates.iter().find(|(of, _)| of == target)?;
-        let progress = run.now();
+        let progress = self.progress.get(&target.key)?;
         let Stage::At(step) = progress.stage else { return None };
         Some(match progress.written_text().filter(|_| step == Step::Write) {
             Some(written) => written,
@@ -86,9 +106,6 @@ impl Running {
 
     /// Settles the dongles that did what was asked, left, or did not do it in time.
     pub fn look(&mut self, listing: &Listing, members: &BTreeMap<String, Member>, now: Millis<u64>) {
-        if self.batch.act() == Act::Update {
-            return self.look_at_updates();
-        }
         let asked = self.batch.targets().iter().filter(|(_, outcome)| *outcome == Outcome::Asked);
         let settled = asked.filter_map(|(Target { key, .. }, _)| {
             let outcome = if has_left(listing, key) {
@@ -103,16 +120,41 @@ impl Running {
         }
     }
 
-    fn look_at_updates(&mut self) {
-        for (target, run) in &self.updates {
-            let outcome = match run.now().stage {
-                Stage::Waiting => continue,
-                Stage::At(_) => Outcome::Asked,
-                Stage::Done(_) => Outcome::Done,
-                Stage::Failed(failure) => Outcome::Refused(failure.to_string()),
-            };
-            self.batch.settle(&target.key, outcome);
+    /// Takes how far the updates are, as `firmwares` tells it.
+    pub fn look_at_updates(&mut self, firmwares: &Firmwares) {
+        let (Some(update), Some(last)) = (self.update, firmwares.last()) else {
+            return;
+        };
+        if last.0 < update.0 {
+            // the session's word of it is on its way
+            return;
         }
+        if last == update {
+            let targets: Vec<Target> = self.batch.targets().iter().map(|(target, _)| target.clone()).collect();
+            for target in targets {
+                let progress = firmwares.update_of(&target.role).and_then(|update| Progress::of(&update.stage));
+                if let Some(progress) = progress {
+                    self.take_progress(&target.key, progress);
+                }
+            }
+        }
+        if last != update || !firmwares.is_updating() {
+            self.updates_over();
+        }
+    }
+
+    /// The update of the dongle of `key` is at `progress`.
+    fn take_progress(&mut self, key: &str, progress: Progress) {
+        let outcome = match &progress.stage {
+            Stage::Waiting | Stage::NotStarted => None,
+            Stage::At(_) => Some(Outcome::Asked),
+            Stage::Done(_) => Some(Outcome::Done),
+            Stage::Failed(stopped) => Some(Outcome::Refused(format!("{stopped} {}", stopped.next))),
+        };
+        if let Some(outcome) = outcome {
+            self.batch.settle(key, outcome);
+        }
+        self.progress.insert(key.to_owned(), progress);
     }
 
     /// What the cut of the dongle of `key` came to; `None` while that is open.

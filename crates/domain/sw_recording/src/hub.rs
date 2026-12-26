@@ -5,13 +5,15 @@
 //! so a role finds its device when it comes back. The role of a recording keeps its device while that is away; a bind of
 //! the same card on another port has a recording that waits go on with it (REC-19, [held]).
 
+mod aside;
 mod held;
 
+pub use aside::{Aside, bound, is_final};
 pub(crate) use held::{Hold, hold, kept};
 
 use crate::host::RecordHost;
 use held::Holds;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
@@ -47,6 +49,8 @@ pub struct Bench {
     /// Why this app cannot talk to a device, by its key, as found when it was last connected; kept until it is opened
     /// or unplugged (DEV-36).
     mismatched: BTreeMap<String, FirmwareMismatch>,
+    /// The keys of the devices that are kept out of the session ([Aside]).
+    aside: BTreeSet<String>,
 }
 
 impl Bench {
@@ -224,6 +228,7 @@ fn answered<T, H: RecordHost>(process: &H, key: &str, answer: Result<T, PortErro
 
 /// Opens the device of `key` and mounts it under its role.
 async fn open<H: RecordHost>(process: &Arc<H>, port: &dyn HubPort, key: &str) -> Reply<()> {
+    aside::check(&**process, key)?;
     let api = answered(&**process, key, port.open(key).await)?;
     process.devices().open(key, api);
     let seating = Seating::of(&locked(process.bench()).roles);
@@ -289,6 +294,7 @@ impl<'a, H: RecordHost> HubArea<'a, H> {
     /// recording goes on only with an open device, and set as that one was.
     async fn replace(&self, port: &dyn HubPort, role: &str, missing: &str, device: &Found) -> Reply<()> {
         if device.presence == Presence::Present {
+            aside::check(&**self.process, &device.key)?;
             let api = answered(&**self.process, &device.key, port.open(&device.key).await)?;
             self.process.devices().open(&device.key, api);
         }
@@ -419,15 +425,13 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
     async fn disconnect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
-        if self.process.devices().close(&key) {
-            self.process.note(ChangeKind::Devices);
-        }
-        port.close(&key).await.map_err(port_error)
+        aside::close(&**self.process, port.as_ref(), &key).await
     }
 
     async fn identify(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
+        aside::check(&**self.process, &key)?;
         answered(&**self.process, &key, port.identify(&key).await)
     }
 
@@ -438,6 +442,7 @@ impl<H: RecordHost> sw_devices_api::Hub for HubArea<'_, H> {
         let hub = |error: CallError<HubError>| error.map_api(|error| MoveErrorOwned::Hub { error });
         let port = self.port().map_err(hub)?;
         let key = self.device_of(port.as_ref(), &role.0).await.map_err(hub)?;
+        aside::check(&**self.process, &key).map_err(hub)?;
         port.move_to(&key, to).await.map_err(move_error)
     }
 

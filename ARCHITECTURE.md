@@ -104,6 +104,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_data_api`](crates/contracts/sw_data_api) | contracts | Data commands: what a project keeps beside its recordings, tables, grids, files, scripts and settings, listed, read, made and taken out |
 | [`sw_decode_api`](crates/contracts/sw_decode_api) | contracts | The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker |
 | [`sw_devices_api`](crates/contracts/sw_devices_api) | contracts | Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role |
+| [`sw_firmware_api`](crates/contracts/sw_firmware_api) | contracts | Firmware commands: the latest release for the devices, what each of them records or drives, and their update one after another |
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
@@ -142,7 +143,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_demo`](crates/domain/sw_demo) | domain | The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own |
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
-| [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind |
+| [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session |
 | [`sw_entries`](crates/domain/sw_entries) | domain | The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state |
 | [`sw_export`](crates/domain/sw_export) | domain | The session's data as files of other programs: what can be exported to which format, the settings in force, a preview, and the sources |
 | [`sw_export_programs`](crates/domain/sw_export_programs) | domain | The export modules in use and the export programs of this PC: the folders they lie in, which the person allowed, the start and end of one for an export |
@@ -161,6 +162,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_places`](crates/domain/sw_places) | domain | The places of data outside a project: what this PC keeps for every project, the folders and projects attached, and copies to and from a project |
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |
+| [`sw_portwright_update`](crates/domain/sw_portwright_update) | domain | Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web |
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
 | [`sw_project_reader`](crates/domain/sw_project_reader) | domain | A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written |

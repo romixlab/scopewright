@@ -1,6 +1,6 @@
 [package]
 name = "sw_dfu"
-description = "Firmware update: what a device says of its firmware, the steps of an update and what each left behind"
+description = "Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -9,11 +9,17 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# an updater in memory for tests
+test-support = []
+
 [dependencies]
-# the updater of a kind of device, submitted by the crate that has it
-inventory = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# how the session tells its updates
+sw_firmware_api = { workspace = true, features = ["std"] }
 sw_tree = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 # what a device says of its firmware
 ww_dfu = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }

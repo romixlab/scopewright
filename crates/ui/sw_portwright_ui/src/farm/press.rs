@@ -2,12 +2,12 @@
 
 use super::ask::Question;
 use super::member::Request;
-use super::run::Running;
-use super::{Done, Farm, LOOK_AGAIN, Latest};
+use super::run::{Running, has_left};
+use super::{Done, Farm};
 use egui::Context;
-use std::sync::Arc;
 use sw_api::Caller;
-use sw_panels::Failed;
+use sw_dfu::{Latest, version_text};
+use sw_panels::{Failed, firmware};
 use sw_portwright_farm::{Act, Outcome, Target};
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
@@ -36,11 +36,8 @@ impl Farm {
         for (key, request) in lost.collect::<Vec<_>>() {
             self.answered(&key, request, &Err("The request was lost on its way.".to_owned()), now);
         }
-        if let Some(running) = self.running.as_mut().filter(|running| running.batch.act() == Act::Update) {
-            running.updates_over();
-        }
-        if matches!(self.latest, Latest::Asked) {
-            self.latest = Latest::Due(now.saturating_add(LOOK_AGAIN));
+        if let Some(running) = self.running.as_mut().filter(|running| running.is_beginning()) {
+            running.updates_began(Err("The request was lost on its way.".to_owned()));
         }
     }
 
@@ -54,27 +51,24 @@ impl Farm {
         self.ask_next(now);
     }
 
-    /// Starts the updates, one after the other; one that left is where they stop.
+    /// Has the session update the dongles, one after the other; one that left is where they stop.
     fn update(&mut self, running: &mut Running) {
-        let (Some(updater), Latest::Known(release)) = (self.updater, &self.latest) else {
-            return running.updates_over();
+        let Latest::Found(release) = self.firmwares.latest() else {
+            return running.updates_began(Err("The latest release is not known any more.".to_owned()));
         };
-        let release = Arc::clone(release);
-        let there = running.updates().iter().map_while(|(target, run)| {
-            let device = self.members.get(&target.key)?.device()?.clone();
-            Some((sw_dfu::Target::of(device), run.clone()))
-        });
-        let there: Vec<_> = there.collect();
-        running.first_missing(there.len());
+        let roles = running.to_update(|target| !has_left(&self.listing, &target.key));
+        if roles.is_empty() {
+            return running.updates_over();
+        }
+        let (version, is_anyway) = (version_text(&release.version), running.is_anyway);
         let sent = self.feed.send(|| {
-            sw_panels::spawn(&self.api, "farm.update", |_| async move {
-                // each run tells how its own update ended
-                drop(sw_dfu::update_all(updater, there, &release).await);
-                Ok(Done::Updated)
+            sw_panels::spawn(&self.api, "farm.update", move |caller| async move {
+                let began = firmware::update(&caller, roles, version, is_anyway).await;
+                Ok(Done::Began(began.map_err(|why| why.to_string())))
             })
         });
-        if sent.is_err() {
-            running.updates_over();
+        if let Err(full) = sent {
+            running.updates_began(Err(full.to_string()));
         }
     }
 
@@ -84,7 +78,11 @@ impl Farm {
         if running.batch.is_over() {
             return;
         }
-        running.look(&self.listing, &self.members, now);
+        if running.batch.act() == Act::Update {
+            running.look_at_updates(&self.firmwares);
+        } else {
+            running.look(&self.listing, &self.members, now);
+        }
         // the deadline of a dongle that does not do it, and the steps of an update
         ctx.request_repaint_after(Millis::<u64>::new(100).into());
         self.ask_next(now);

@@ -35,6 +35,7 @@ mod exports_spectrogram;
 mod files;
 mod filter;
 mod finding;
+mod firmware;
 mod heat_map;
 mod held;
 mod hub;

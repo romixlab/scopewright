@@ -49,6 +49,7 @@ mod fake_report_desk;
 mod fake_tiler;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
+mod firmware;
 mod following;
 mod gate;
 mod held;
@@ -125,6 +126,7 @@ pub use demo::DEMO_TASK;
 pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]
 pub use fake_report_desk::FakeReportDesk;
+pub use firmware::FirmwareArea;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;

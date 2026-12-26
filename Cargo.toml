@@ -228,6 +228,8 @@ ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fa
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # An SPI bus: the frames its monitor saw (AI-20)
 ww_spi = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# Portwright's update code: the release, its checks and the bootloader, read at 78e487ed (DEV-4)
+portwright-core = { git = "https://github.com/vhrdtech/portwright", default-features = false }
 # Portwright's API, its types as the dongle sends them, and the mock dongle its own tests run against
 portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
 portwright_mock = { git = "https://github.com/vhrdtech/portwright", default-features = false }
@@ -288,6 +290,8 @@ png = { version = "0.18", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
 # The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
 job-limits = { version = "=0.1.0", default-features = false }
+# The version of a Portwright release (DEV-4)
+semver = { version = "1", default-features = false, features = ["std"] }
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
 # Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
@@ -398,6 +402,7 @@ sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false 
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
 sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = false }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
+sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }
@@ -413,6 +418,7 @@ sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
+sw_portwright_update = { path = "crates/domain/sw_portwright_update" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }

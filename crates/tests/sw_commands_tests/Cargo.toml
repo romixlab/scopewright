@@ -73,8 +73,10 @@ sw_demo = { workspace = true }
 sw_demo_dongle = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_devices_api = { workspace = true, features = ["local"] }
+sw_dfu = { workspace = true, features = ["test-support"] }
 sw_export_programs = { workspace = true }
 sw_fake_device = { workspace = true }
+sw_firmware_api = { workspace = true, features = ["local"] }
 sw_hub_testkit = { workspace = true }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }

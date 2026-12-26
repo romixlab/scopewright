@@ -1,10 +1,10 @@
-//! What a kind of device needs for an update, and the releases it can take.
+//! What updates a kind of device, and the releases it can take.
 
 use wire_weaver::call::{BoxFuture, Source};
 use ww_firmware_info::VersionOwned;
-use ww_si::{Bytes, Secs};
+use ww_si::Secs;
 
-use crate::Cause;
+use crate::{Cause, Flash, Run};
 
 /// How many notes of a release are kept.
 pub const NOTES_MAX: usize = 8;
@@ -26,43 +26,22 @@ pub struct Release {
     pub takes: Option<Secs<u32>>,
 }
 
-/// The part of an update that differs between kinds of devices.
+/// What updates one kind of device, given to the session by the app.
 ///
-/// [update](crate::update) calls the steps in the order they stand here and asks the device for the restart itself.
-/// Its future is dropped when the panel that started it closes. A write that began then has to go on to its end by
-/// itself, or leave the device in its bootloader, where the next update finds it.
+/// It opens its own connection to a device, so the session closes its own first and opens it again only once
+/// [Self::update] answered. Which image a device takes is decided here alone: an older, unsigned or foreign one is
+/// refused, saying why.
 pub trait FirmwareUpdater: Send + Sync {
     /// The latest release.
     fn latest(&self) -> BoxFuture<'_, Result<Release, Source>>;
 
-    /// Looks at the connection to the device of `role`, the image of `release` and its sum; answers the image's size.
-    /// It changes nothing.
-    fn check<'a>(&'a self, role: &'a str, release: &'a Release) -> BoxFuture<'a, Result<Bytes<u32>, Cause>>;
+    /// What is in the flash of the device of `serial` that waits in its bootloader since an update by this updater
+    /// broke; `None` for every other device. [Self::update] finishes one that waits.
+    fn waiting(&self, serial: &str) -> Option<Flash>;
 
-    /// Waits until the device of `role`, which was asked to restart, is in its bootloader. One whose last write broke is
-    /// there already; one that is not found has to end this with a reason.
-    fn restarted<'a>(&'a self, role: &'a str) -> BoxFuture<'a, Result<(), Cause>>;
-
-    /// Writes the image of `release` and tells `written` how much is in the flash.
-    fn write<'a>(
-        &'a self,
-        role: &'a str,
-        release: &'a Release,
-        written: &'a (dyn Fn(Bytes<u32>) + Send + Sync),
-    ) -> BoxFuture<'a, Result<(), Cause>>;
-
-    /// Waits until the device of `role` answers again; answers the version the device tells.
-    fn back<'a>(&'a self, role: &'a str) -> BoxFuture<'a, Result<VersionOwned, Cause>>;
-}
-
-/// The updater a crate has, submitted with `inventory::submit!`.
-pub struct Linked(pub &'static dyn FirmwareUpdater);
-
-inventory::collect!(Linked);
-
-/// The updater the app links; `None` when it links none.
-pub fn linked() -> Option<&'static dyn FirmwareUpdater> {
-    inventory::iter::<Linked>.into_iter().map(|linked| linked.0).next()
+    /// Takes the device of `serial` to `release`, told in `run`; answers the version the device tells afterwards. An
+    /// update that began goes on to its end when the future is dropped.
+    fn update<'a>(&'a self, serial: &'a str, release: &'a Release, run: Run) -> BoxFuture<'a, Result<VersionOwned, Cause>>;
 }
 
 impl Release {
@@ -96,6 +75,19 @@ fn rank(version: &VersionOwned) -> ([u32; 3], bool, Vec<PreviewPart<'_>>) {
     let parts = version.pre.iter().flat_map(|pre| pre.split('.'));
     let parts = parts.map(|part| part.parse().map_or(PreviewPart::Word(part), PreviewPart::Number));
     (numbers, version.pre.is_none(), parts.collect())
+}
+
+/// The version `text` writes, `0.25.0-rc.1`: what [version_text] wrote; `None` for a text that is none.
+pub fn read_version(text: &str) -> Option<VersionOwned> {
+    let split = |text: &str, mark| match text.split_once(mark) {
+        Some((before, after)) => (before.to_owned(), Some(after.to_owned())),
+        None => (text.to_owned(), None),
+    };
+    let (rest, build) = split(text, '+');
+    let (numbers, pre) = split(&rest, '-');
+    let numbers: Vec<u32> = numbers.split('.').map(|number| number.parse().ok()).collect::<Option<_>>()?;
+    let [major, minor, patch] = numbers[..] else { return None };
+    Some(VersionOwned { pre, build, ..VersionOwned::new(major, minor, patch) })
 }
 
 /// `version` as people write it: `0.25.0-rc.1`.

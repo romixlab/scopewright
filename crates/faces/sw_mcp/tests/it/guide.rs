@@ -316,8 +316,20 @@ async fn every_worked_call_of_the_topics_runs() {
 async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
-        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.", "areas.",
-        "charts.", "reports.",
+        "session.",
+        "capture.",
+        "hub.",
+        "view.",
+        "layouts.",
+        "library.",
+        "actors.",
+        "updates.",
+        "picture.",
+        "scripts.",
+        "areas.",
+        "charts.",
+        "reports.",
+        "firmware.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

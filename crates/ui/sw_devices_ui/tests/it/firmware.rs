@@ -3,134 +3,98 @@
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
-use std::future::{pending, poll_fn};
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::task::{Poll, Waker};
-use sw_dfu::{Cause, FirmwareUpdater, Linked, Release, VersionOwned};
-use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
-use wire_weaver::call::{BoxFuture, Source};
+use std::ops::Deref;
+use std::sync::Arc;
+use sw_api::sw_api_types::RoleOwned;
+use sw_devices::FakeHub;
+use sw_dfu::{FakeUpdater, Script, Step, VersionOwned};
+use sw_panel_testkit::{Opened, ROLE, shows, snapshot_options, until};
+use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
-use ww_dfu::{BootTarget, Error as DfuError};
-use ww_firmware_info::{BuildProfileOwned, Bytes, FirmwareSummaryOwned};
+use ww_firmware_info::{BuildProfileOwned, FirmwareSummaryOwned};
 
-/// What the panel asks before the restart.
+/// What the panel asks before the update.
 const QUESTION: &str = "Send this to portwright0?";
-const SIZE: Bytes<u32> = Bytes::new(214 * 1024);
-const PART: Bytes<u32> = Bytes::new(90 * 1024);
+/// Why a write breaks.
+const STOPPED: &str = "The bootloader stopped answering.";
+const SERIAL: &str = "A000";
 
-/// What the fake updater does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Script {
-    Works,
-    Offline,
-    SumDiffers,
-    StopsWriting,
-    BreaksWriting,
-    /// The dongle is not back until the script is [Script::Works].
-    WaitsForBack,
+/// A session whose mock dongle comes from a hub, as an update needs it, and what updates it.
+struct Bench {
+    bench: sw_panel_testkit::Bench,
+    hub: Arc<FakeHub>,
+    updater: Arc<FakeUpdater>,
 }
 
-static SCRIPT: Mutex<Script> = Mutex::new(Script::Works);
-static WAITING: Mutex<Option<Waker>> = Mutex::new(None);
-/// The app links one updater, so one test at a time has it.
-static TURN: Mutex<()> = Mutex::new(());
+impl Deref for Bench {
+    type Target = sw_panel_testkit::Bench;
 
-fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Follows `script` from now on.
-fn play(script: Script) {
-    *locked(&SCRIPT) = script;
-    let waiting = locked(&WAITING).take();
-    if let Some(waker) = waiting {
-        waker.wake();
+    fn deref(&self) -> &Self::Target {
+        &self.bench
     }
 }
 
-fn is(script: Script) -> bool {
-    *locked(&SCRIPT) == script
-}
-
-struct FakeUpdater;
-
-static FAKE: FakeUpdater = FakeUpdater;
-
-inventory::submit! { Linked(&FAKE) }
-
-impl FirmwareUpdater for FakeUpdater {
-    fn latest(&self) -> BoxFuture<'_, Result<Release, Source>> {
-        Box::pin(async {
-            if is(Script::Offline) {
-                return Err(Source::from("GitHub did not answer."));
-            }
-            Ok(Release {
-                version: VersionOwned::new(0, 25, 0),
-                published: "9 Dec 2026".to_owned(),
-                notes: vec!["The meter keeps its window.".to_owned()],
-                takes: None,
-            })
-        })
+impl Bench {
+    fn start() -> Self {
+        let bench = sw_panel_testkit::Bench::start();
+        bench.unplug();
+        let (hub, updater) = (Arc::new(FakeHub::new()), Arc::new(FakeUpdater::default()));
+        bench.commands.use_hub(hub.clone());
+        bench.commands.use_firmware_updater(updater.clone());
+        let bench = Self { bench, hub, updater };
+        bench.connect();
+        bench
     }
 
-    fn check<'a>(&'a self, _role: &'a str, _release: &'a Release) -> BoxFuture<'a, Result<Bytes<u32>, Cause>> {
-        Box::pin(async { if is(Script::SumDiffers) { Err(Cause::SumDiffers) } else { Ok(SIZE) } })
+    /// Plugs the dongle in and connects it under its role.
+    fn connect(&self) {
+        let key = self.hub.plug("portwright", SERIAL, self.mock.api());
+        let (api, cx) = (self.commands.caller(), CallContext::local());
+        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role"));
+        futures_lite::future::block_on(async {
+            let devices = api.hub().devices(&cx).await.expect("the hub lists its devices").into_inner();
+            let device = devices.into_iter().find(|device| device.key.0.as_str() == key).expect("it is plugged in");
+            api.hub().bind(&cx, role.clone(), device.key).await.expect("the role is free");
+            api.hub().connect(&cx, role).await.expect("the hub has the device");
+        });
     }
 
-    fn restarted<'a>(&'a self, _role: &'a str) -> BoxFuture<'a, Result<(), Cause>> {
-        Box::pin(async { Ok(()) })
+    /// Takes the dongle off USB.
+    fn pull(&self) {
+        self.hub.unplug(&format!("usb:1209:0001:{SERIAL}"));
     }
 
-    fn write<'a>(
-        &'a self,
-        _role: &'a str,
-        _release: &'a Release,
-        written: &'a (dyn Fn(Bytes<u32>) + Send + Sync),
-    ) -> BoxFuture<'a, Result<(), Cause>> {
-        Box::pin(async move {
-            written(PART);
-            if is(Script::StopsWriting) {
-                pending::<()>().await;
-            }
-            if is(Script::BreaksWriting) {
-                return Err(Cause::Updater("The bootloader stopped answering.".into()));
-            }
-            written(SIZE);
-            Ok(())
-        })
-    }
-
-    fn back<'a>(&'a self, _role: &'a str) -> BoxFuture<'a, Result<VersionOwned, Cause>> {
-        Box::pin(poll_fn(|cx| {
-            // the waker first: a script that changes in between still wakes it
-            *locked(&WAITING) = Some(cx.waker().clone());
-            if is(Script::WaitsForBack) {
-                Poll::Pending
-            } else {
-                Poll::Ready(Ok(VersionOwned::new(0, 25, 0)))
-            }
-        }))
+    /// The dongle runs 0.25.0 from now on.
+    fn run_the_latest(&self) {
+        let new = FirmwareSummaryOwned {
+            name: MaxLen::new("portwright".to_owned()).expect("a short name"),
+            version: VersionOwned::new(0, 25, 0),
+            git: None,
+            built: None,
+            profile: BuildProfileOwned::Release,
+        };
+        self.mock.answer("device.firmware.FIRMWARE", &new);
     }
 }
 
-/// The panel on a dongle that runs 0.`minor`.0, with the updater following `script`.
-fn open(bench: &Bench, minor: u32, script: Script) -> Harness<'static, Opened> {
-    play(script);
+/// The panel on a dongle that runs 0.`minor`.0.
+fn open(bench: &Bench, minor: u32) -> Harness<'static, Opened> {
     bench.mock.with(move |state| state.firmware_version = [0, minor, 0]);
     let mut h = bench.open("device-firmware", "device.dfu", vec2(420.0, 400.0));
     until(&mut h, "the running version", |h| shows(h, &format!("runs: 0.{minor}.0")));
     h
 }
 
-/// Opens the panel on 0.24.0 and clicks Update.
+/// Opens the panel on 0.24.0 and clicks Update; the updater follows `script`.
 fn update(bench: &Bench, script: Script) -> Harness<'static, Opened> {
-    let mut h = open(bench, 24, script);
+    bench.updater.play(script);
+    let mut h = open(bench, 24);
     until(&mut h, "the latest release", |h| shows(h, "latest: 0.25.0 9 Dec 2026"));
     h.get_by_label("Update").click();
     h
 }
 
-/// Says yes to the restart, which the panel asks about.
+/// Says yes to the update, which the panel asks about.
 fn say_yes(h: &mut Harness<'_, Opened>) {
     until(h, "the question", |h| shows(h, QUESTION));
     h.get_by_label("Send it").click();
@@ -143,15 +107,10 @@ fn is_grey(h: &Harness<'_, Opened>) -> bool {
         .any(|why| why.contains("this is its last value"))
 }
 
-fn reboots(bench: &Bench) -> Vec<BootTarget> {
-    bench.mock.with(|state| state.reboots.clone())
-}
-
 #[test]
 fn it_shows_the_running_version_and_the_latest() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
-    let mut h = open(&bench, 24, Script::Works);
+    let mut h = open(&bench, 24);
     until(&mut h, "the latest release", |h| shows(h, "latest: 0.25.0 9 Dec 2026"));
     assert!(shows(&h, "what is new"));
     h.snapshot_options("firmware", &snapshot_options());
@@ -159,146 +118,139 @@ fn it_shows_the_running_version_and_the_latest() {
 
 #[test]
 fn the_latest_release_leaves_nothing_to_do() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
-    let mut h = open(&bench, 25, Script::Works);
+    let mut h = open(&bench, 25);
     until(&mut h, "the comparison", |h| shows(h, "nothing to do"));
     assert!(!shows(&h, "Update steps"));
 }
 
 #[test]
 fn an_update_is_done_when_the_dongle_says_so() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
-    let mut h = update(&bench, Script::WaitsForBack);
+    let mut h = update(&bench, Script::HoldsAt(Step::Back));
     say_yes(&mut h);
     until(&mut h, "the last step", |h| shows(h, "Update steps: back, 3 of 4 done"));
-    assert_eq!(reboots(&bench), [BootTarget::Updater]);
     assert!(shows(&h, "runs: 0.24.0"));
-    assert!(!shows(&h, "It runs 0.25.0."));
 
-    let new = FirmwareSummaryOwned {
-        name: MaxLen::new("portwright".to_owned()).expect("a short name"),
-        version: VersionOwned::new(0, 25, 0),
-        git: None,
-        built: None,
-        profile: BuildProfileOwned::Release,
-    };
-    bench.mock.answer("device.firmware.FIRMWARE", &new);
-    play(Script::Works);
-    until(&mut h, "the new version", |h| shows(h, "runs: 0.25.0"));
-    assert!(shows(&h, "It runs 0.25.0."));
-    assert!(shows(&h, "nothing to do"));
+    bench.run_the_latest();
+    bench.updater.play(Script::Works);
+    until(&mut h, "the new version", |h| shows(h, "runs: 0.25.0") && shows(h, "nothing to do"));
+    assert_eq!(bench.updater.asked(), [SERIAL]);
 }
 
 #[test]
-fn the_write_goes_on_while_the_dongle_is_away() {
-    let _turn = locked(&TURN);
+fn the_write_goes_on_without_the_panel() {
     let bench = Bench::start();
-    let mut h = update(&bench, Script::StopsWriting);
+    let mut h = update(&bench, Script::HoldsAt(Step::Write));
     say_yes(&mut h);
     until(&mut h, "the bytes", |h| shows(h, "90 of 214 KiB"));
     assert!(shows(&h, "Update: 42 %"));
-    bench.unplug();
     until(&mut h, "the dongle to be gone", is_grey);
-    assert!(shows(&h, "Update: 42 %"));
     assert!(shows(&h, "Plug VBUS is off until the dongle is back."));
+
+    drop(h);
+    let mut h = bench.open("device-firmware", "device.dfu", vec2(420.0, 400.0));
+    until(&mut h, "the bytes in a new panel", |h| shows(h, "Update: 42 %"));
 }
 
 #[test]
 fn a_broken_write_is_finished_from_the_panel() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
-    let mut h = update(&bench, Script::BreaksWriting);
+    let mut h = update(&bench, Script::FailsAt(Step::Write, STOPPED));
     say_yes(&mut h);
     until(&mut h, "the failure", |h| shows(h, "Update steps: failed, 2 of 4 done"));
-    bench.unplug();
     until(&mut h, "the dongle to be gone", is_grey);
-    until(&mut h, "what is left", |h| shows(h, "The image is not whole."));
+    assert!(shows(&h, STOPPED));
+    assert!(shows(&h, "the update goes on from the bootloader"), "it says what gets the dongle back");
 
-    // a second try that fails before the write still leaves half an image
-    play(Script::SumDiffers);
+    // a second try that fails before the write still leaves half an image; the question shows without a dongle
+    bench.updater.play(Script::FailsAt(Step::Check, "GitHub did not answer."));
+    until(&mut h, "another try", |h| shows(h, "Try again"));
     h.get_by_label("Try again").click();
-    until(&mut h, "the sum", |h| shows(h, "Update steps: differs, 0 of 4 done"));
-    assert!(shows(&h, "The image is not whole."));
+    say_yes(&mut h);
+    until(&mut h, "the check", |h| shows(h, "Update steps: failed, 0 of 4 done"));
+    assert!(shows(&h, "the update goes on from the bootloader"));
 
-    play(Script::Works);
+    bench.run_the_latest();
+    bench.updater.play(Script::Works);
+    until(&mut h, "another try", |h| shows(h, "Try again"));
     h.get_by_label("Try again").click();
-    until(&mut h, "the end", |h| shows(h, "It runs 0.25.0."));
-    assert_eq!(reboots(&bench), [BootTarget::Updater], "a dongle in its bootloader is asked nothing");
+    say_yes(&mut h);
+    until(&mut h, "the end", |h| shows(h, "runs: 0.25.0"));
 }
 
 #[test]
 fn a_dongle_that_leaves_before_the_answer_ends_the_update() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
     let mut h = update(&bench, Script::Works);
     until(&mut h, "the question", |h| shows(h, QUESTION));
-    bench.unplug();
+    bench.pull();
     until(&mut h, "the end", |h| shows(h, "Not sent: the device left before the answer."));
-    assert!(!shows(&h, "Update: restarting"));
-    assert!(reboots(&bench).is_empty());
+    assert!(bench.updater.asked().is_empty());
 }
 
 #[test]
-fn an_image_with_another_sum_is_not_written() {
-    let _turn = locked(&TURN);
+fn a_refused_image_is_not_written() {
     let bench = Bench::start();
-    let mut h = update(&bench, Script::SumDiffers);
-    until(&mut h, "the failure", |h| shows(h, "Nothing was written. The sum of the image differs."));
-    assert!(shows(&h, "Update steps: differs, 0 of 4 done"));
-    assert!(shows(&h, "Try again"));
-    assert!(reboots(&bench).is_empty());
-}
-
-#[test]
-fn a_refused_restart_shows_the_reason() {
-    let _turn = locked(&TURN);
-    let bench = Bench::start();
-    bench.mock.answer("device.boot.reboot", &Err::<(), _>(DfuError::Busy));
-    let mut h = update(&bench, Script::Works);
+    let mut h = update(&bench, Script::FailsAt(Step::Check, "The signature of the image is wrong."));
     say_yes(&mut h);
-    until(&mut h, "the refusal", |h| {
-        shows(h, "Nothing was written. Another update of this device is under way.")
-    });
-    assert!(shows(&h, "runs: 0.24.0"));
+    until(&mut h, "the failure", |h| shows(h, "The signature of the image is wrong."));
+    assert!(shows(&h, "It keeps its old firmware."));
+    assert!(shows(&h, "Update steps: failed, 0 of 4 done"));
+    until(&mut h, "another try", |h| shows(h, "Try again"));
 }
 
 #[test]
-fn a_no_to_the_restart_leaves_the_update_to_be_started() {
-    let _turn = locked(&TURN);
+fn a_no_leaves_the_update_to_be_started() {
     let bench = Bench::start();
     let mut h = update(&bench, Script::Works);
     until(&mut h, "the question", |h| shows(h, QUESTION));
-    assert!(shows(&h, "Nothing is written yet."));
     assert!(!shows(&h, "Plug VBUS is off until the dongle is back."));
 
     h.get_by_label("Cancel").click();
     until(&mut h, "the no", |h| shows(h, "Not sent: cancelled in the panel."));
-    assert!(reboots(&bench).is_empty());
-    assert!(!shows(&h, "Update steps: refused"), "a no is no trouble");
-    assert!(!shows(&h, "Try again"));
+    assert!(bench.updater.asked().is_empty());
+    assert!(!shows(&h, "Try again"), "a no is no trouble");
+}
+
+#[test]
+fn a_dongle_in_use_says_what_the_update_ends() {
+    let bench = Bench::start();
+    bench.mock.with(|state| state.plug_vbus = portwright_api::VbusState::On);
+    let mut h = update(&bench, Script::Works);
+    until(&mut h, "the question", |h| shows(h, QUESTION));
+    assert!(shows(&h, "drives plug VBUS"));
+    assert!(shows(&h, "Nothing is written yet."));
+    h.get_by_label("Send it").click();
+    until(&mut h, "the update", |_| bench.updater.asked() == [SERIAL]);
 }
 
 #[test]
 fn a_release_that_could_not_be_looked_up_is_asked_again() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
-    let mut h = open(&bench, 24, Script::Offline);
+    bench.updater.go_offline(Some("GitHub did not answer."));
+    let mut h = open(&bench, 24);
     until(&mut h, "the reason", |h| shows(h, "GitHub did not answer."));
-    play(Script::Works);
+    bench.updater.go_offline(None);
     h.get_by_label("Check again").click();
     until(&mut h, "the latest release", |h| shows(h, "latest: 0.25.0"));
 }
 
 #[test]
+fn without_an_updater_the_button_says_why() {
+    let bench = sw_panel_testkit::Bench::start();
+    let mut h = bench.open("device-firmware", "device.dfu", vec2(420.0, 400.0));
+    until(&mut h, "the reason", |h| shows(h, "This session has no part that updates firmware."));
+    assert!(h.get_by_label("Update").accesskit_node().is_disabled());
+}
+
+#[test]
 fn it_keeps_the_version_of_a_dongle_that_left() {
-    let _turn = locked(&TURN);
     let bench = Bench::start();
-    let mut h = open(&bench, 24, Script::Works);
-    bench.unplug();
+    let mut h = open(&bench, 24);
+    bench.pull();
     until(&mut h, "the dongle to be gone", |h| shows(h, "Not connected."));
     assert!(shows(&h, "runs: 0.24.0"));
-    bench.plug();
+    bench.connect();
     until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));
 }

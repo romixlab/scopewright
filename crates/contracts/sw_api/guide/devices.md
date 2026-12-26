@@ -56,6 +56,14 @@ firmware: list them, do not guess. The examples are a small device's; `[0]` pick
 {"tool":"follow","arguments":{"path":"devices.pw0.plug.current","limit":3}}
 ```
 
+9. Write new firmware. `firmware.check` looks the latest release up, `firmware.status` tells it and how far an update is.
+   `firmware.update` asks the person each time. The device leaves the session for about a minute: tell the person to
+   leave it plugged in. `firmware.uses` tells what it records and drives, which the update ends.
+
+```json
+{"tool":"execute","arguments":{"path":"firmware.status"}}
+```
+
 The effects in `list` say what a command does. `read` and `edit` run at once. `actuate`, `outbound`, `persist`, `reset`
 and `destructive` ask the person, unless they granted it. `permanent` and `unprotect` are
 refused: only a person does that, by hand.

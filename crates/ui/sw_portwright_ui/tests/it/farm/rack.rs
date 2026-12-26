@@ -10,7 +10,6 @@ use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::RoleOwned;
 use sw_commands::Commands;
 use sw_devices::FakeHub;
-use sw_dfu::FirmwareUpdater;
 use sw_mock_portwright::MockPortwright;
 use sw_mock_portwright::mock::MockState;
 use sw_panel_testkit::{shows, texts, until};
@@ -129,16 +128,16 @@ impl Rack {
         });
     }
 
-    /// The farm in a window of `size`, dark; `updater` writes the firmware.
-    pub fn open(&self, updater: Option<&'static dyn FirmwareUpdater>, size: Vec2) -> Window {
-        self.open_as(updater, size, Theme::Dark)
+    /// The farm in a window of `size`, dark.
+    pub fn open(&self, size: Vec2) -> Window {
+        self.open_as(size, Theme::Dark)
     }
 
     /// The farm in a window of `size` in `theme`.
-    pub fn open_as(&self, updater: Option<&'static dyn FirmwareUpdater>, size: Vec2, theme: Theme) -> Window {
+    pub fn open_as(&self, size: Vec2, theme: Theme) -> Window {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let cx = sw_panels::context(self.commands.clone(), runtime, (egui::Context::default(), None));
-        let mut widget = FarmWidget::with_updater(updater);
+        let mut widget = FarmWidget::default();
         widget.init(&cx);
         let mut calls = Calls::new(manual);
         let frame = move |ui: &mut egui::Ui, opened: &mut Opened| {
@@ -159,8 +158,8 @@ impl Rack {
     }
 
     /// [Self::open] once every dongle of the rack says that it is live.
-    pub fn live(&self, updater: Option<&'static dyn FirmwareUpdater>) -> Window {
-        let mut h = self.open(updater, WINDOW);
+    pub fn live(&self) -> Window {
+        let mut h = self.open(WINDOW);
         let live = format!("{} live", self.mocks.len());
         until(&mut h, "every dongle", |h| shows(h, &live));
         h

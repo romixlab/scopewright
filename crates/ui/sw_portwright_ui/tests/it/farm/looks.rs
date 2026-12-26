@@ -36,7 +36,7 @@ fn snapshot(theme: Theme, name: &str, is_small: bool) {
     for (index, line) in lines {
         rack.say(index, line);
     }
-    let mut h = rack.open_as(None, WINDOW, theme);
+    let mut h = rack.open_as(WINDOW, theme);
     rack.until(&mut h, "every dongle", |h| shows(h, "6 live") && shows(h, "1 tripped"));
     rack.until(&mut h, "every console", |h| lines.iter().all(|(_, line)| shows(h, line)));
     // nine seconds later the trace holds no start; the lower voltage, seen in the sum, says that all of it came
@@ -80,7 +80,7 @@ fn the_farm_in_the_light() {
 #[test]
 fn small_tiles_and_the_filter_are_saved() {
     let rack = Rack::of(2);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     let height = |h: &View<'_>| h.get_by_role_and_label(Role::CheckBox, "pw0").rect().height();
     let large = height(&h);
     click(&mut h, "small");
