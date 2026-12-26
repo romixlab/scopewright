@@ -57,3 +57,15 @@ fn a_setting_out_of_range_is_named() {
         assert_eq!(refused_field(run_with("normalise", &x, &y, &own)).0, field);
     }
 }
+
+#[test]
+fn the_greatest_value_needs_no_region_whatever_was_drawn() {
+    let (x, y) = bands();
+    let plain = run_with("normalise", &x, &y, &NormaliseSettingsOwned::default()).expect("it runs");
+    let elsewhere = DrawnRegionsOwned { unit: "nm".into(), ..region(170.0, 230.0) };
+    let own = NormaliseSettingsOwned { to: NormaliseTo::Largest, region: elsewhere.clone() };
+    let made = run_with("normalise", &x, &y, &own).expect("it runs");
+    same_bits(&numbers(&made, 0, 0), &numbers(&plain, 0, 0));
+    let own = NormaliseSettingsOwned { to: NormaliseTo::Height, region: elsewhere };
+    assert_eq!(refused_field(run_with("normalise", &x, &y, &own)).0, "region");
+}

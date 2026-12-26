@@ -89,11 +89,11 @@ impl Line {
 
     /// The curve; an error where its places do not rise or fall all the way, or a number is infinite.
     pub(crate) fn curve(&self) -> Result<Curve<'_>> {
-        Curve::new(&self.x, &self.y).map_err(|error| self.no_curve(error))
+        Curve::new(&self.x, &self.y).map_err(|error| self.no_curve(ACROSS, error))
     }
 
-    /// Why the rows are no curve, with the row as the table counts it, 1 the first.
-    fn no_curve(&self, error: CurveError) -> JobErrorOwned {
+    /// Why the rows are no curve over the places at `across`, with the row as the table counts it, 1 the first.
+    pub(crate) fn no_curve(&self, across: ColumnAt, error: CurveError) -> JobErrorOwned {
         let in_table = |row: usize| if self.is_turned { self.x.len() - row } else { row + 1 };
         match error {
             CurveError::NotFinite { row } if self.x.get(row).is_some_and(|x| x.is_finite()) => unfit(
@@ -101,18 +101,18 @@ impl Line {
                 format!("Row {} holds an infinite number. Take it out, or make it a missing cell.", in_table(row)),
             ),
             CurveError::NotFinite { row } => unfit(
-                Place::Column(ACROSS),
+                Place::Column(across),
                 format!("Row {} has no place on the axis: the number is missing or infinite.", in_table(row)),
             ),
             CurveError::NotRising { row } => unfit(
-                Place::Column(ACROSS),
+                Place::Column(across),
                 format!(
                     "The places must all rise or all fall, each another one, and at row {} they do not.",
                     // the pair of a turned curve has its later row before the other
                     in_table(row) + usize::from(self.is_turned)
                 ),
             ),
-            other => refused(ACROSS, other),
+            other => refused(across, other),
         }
     }
 

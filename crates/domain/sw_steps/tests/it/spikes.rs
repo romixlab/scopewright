@@ -1,7 +1,8 @@
 //! Spikes found and replaced.
 
-use crate::made::{ACROSS, VALUES, described, even, figure, notes, numbers, over, refused_field, run_with, same_bits};
+use crate::made::{ACROSS, VALUES, described, even, figure, goes_in, notes, numbers, over, refused_field, run_on, run_with, same_bits};
 use eventfull_curve::{Curve, SpikeSettings, remove_spikes};
+use eventfull_dataset::{Column, Columns, Conditions, HeldTable, Role, Values};
 use eventfull_step_module::api::Relation;
 use eventfull_step_module::tables::{ColumnAt, MarkAt};
 use exact_units::Count;
@@ -75,4 +76,16 @@ fn a_setting_out_of_range_is_named() {
     ] {
         assert_eq!(refused_field(run_with("spikes", &x, &y, &settings)).0, field);
     }
+}
+
+#[test]
+fn a_long_unit_does_not_break_the_names() {
+    let (x, y) = spiky();
+    let unit = "m".repeat(255);
+    let shift = Column::number("Shift", unit.as_str()).role(Role::Independent);
+    let columns = Columns::new(vec![shift, Column::number("Signal", unit.as_str())]).expect("two columns");
+    let table = HeldTable::new(columns, Conditions::default(), vec![Values::Numbers(x), Values::Numbers(y)]).expect("a table");
+    let made = run_on("spikes", &[goes_in(&table)], &[]).expect("it runs");
+    assert_eq!((made.findings.marks.len(), made.findings.figures.len()), (2, 2));
+    assert!(made.findings.figures[0].name.starts_with("Height of the spike at 40 m"));
 }

@@ -127,10 +127,14 @@ impl Step for Resample {
             let line = Line::of(tables.next().unwrap_or_default());
             let places = tables.next().map(Line::of);
             let method = match &places {
-                Some(places) => Method::at(&places.x).map_err(|error| refused(PLACES, error))?,
+                Some(places) => Method::at(&places.x).map_err(|error| places.no_curve(PLACES, error))?,
                 None => own.every()?,
             };
             let made = resample(&line.curve()?, &method.between(reading)).map_err(|error| unfit_for(places.is_none(), error))?;
+            if made.y.iter().all(|y| y.is_nan()) {
+                let why = "No place gets a value: all are beyond the ends of the curve or beside a missing cell.";
+                return Err(unfit(Place::Column(if places.is_some() { PLACES } else { VALUES }), why));
+            }
             let notes = notes(&line, &made, &across);
             // the new rows run as those of the table that gave their places
             let order = places.as_ref().unwrap_or(&line);

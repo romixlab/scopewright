@@ -110,8 +110,10 @@ impl Step for Normalise {
 /// What the curve is divided by, with the region where one is needed.
 fn divided_by(request: &RequestOwned, across: &ColumnOwned) -> StepResult<To> {
     let own: Own = settings(&request.settings)?;
-    let within = region::<Own>("region", &own.region, across)?;
-    let needed = || within.ok_or_else(|| refuse::<Own>(("region", "Draw the region whose height or area becomes 1.".to_owned())));
+    let needed = || {
+        let within = region::<Own>("region", &own.region, across)?;
+        within.ok_or_else(|| refuse::<Own>(("region", "Draw the region whose height or area becomes 1.".to_owned())))
+    };
     match own.to {
         NormaliseTo::Largest => Ok(To::Largest),
         NormaliseTo::Height => needed().map(To::Height),

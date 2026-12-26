@@ -219,3 +219,46 @@ fn a_setting_out_of_range_is_named() {
         assert_eq!(refused_field(run_with("fit", &x, &y, &settings)).0, field, "{settings:?}");
     }
 }
+
+#[test]
+fn a_band_beyond_the_rows_with_a_value_is_named() {
+    let (x, y) = bands();
+    let start = drawn(&[(116.0, 15.0, Some(80.0)), (900.0, 9.0, Some(5.0))]);
+    // the region reaches past the last row, so the place is in it
+    let wide = region(0.0, 1000.0);
+    for (region, moves_most) in [
+        (DrawnRegionsOwned::default(), None),
+        (DrawnRegionsOwned::default(), Some(5.0)),
+        (wide, Some(5.0)),
+    ] {
+        let own = FitSettingsOwned {
+            start: start.clone(),
+            region,
+            moves_most,
+            ..FitSettingsOwned::default()
+        };
+        let (field, why) = refused_field(run_with("fit", &x, &y, &own));
+        assert_eq!(field, "start");
+        assert!(why.starts_with("Band 2 is outside the rows with a value, which run from 0 to 319 "), "{why}");
+    }
+}
+
+#[test]
+fn a_way_too_short_for_the_axis_is_named() {
+    let (x, y) = bands();
+    let own = FitSettingsOwned { moves_most: Some(1e-20), ..started() };
+    assert_eq!(refused_field(run_with("fit", &x, &y, &own)).0, "moves_most");
+}
+
+#[test]
+fn a_start_wider_or_narrower_than_a_band_may_be_is_moved() {
+    let (x, y) = bands();
+    for shape in [BandShape::Lorentz, BandShape::Voigt] {
+        for width in [5000.0, 1e-6] {
+            let start = drawn(&[(120.0, width, Some(80.0))]);
+            let own = FitSettingsOwned { start, shape, ..FitSettingsOwned::default() };
+            let made = run_with("fit", &x, &y, &own).unwrap_or_else(|e| panic!("{shape:?}, {width}: {e}"));
+            assert_eq!(made.findings.bands.len(), 1, "{shape:?}, {width}");
+        }
+    }
+}

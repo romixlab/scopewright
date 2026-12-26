@@ -86,3 +86,29 @@ fn a_setting_out_of_range_is_named() {
         assert_eq!(refused_field(run_with("resample", &x, &y, &ResampleSettings { step, between })).0, field, "{step}");
     }
 }
+
+#[test]
+fn places_that_do_not_rise_are_named_as_their_table_counts_them() {
+    let (x, y) = curve();
+    let sample = table(&x, &y);
+    // the third and the fourth row are the same place
+    let doubled = [0.0, 1.0, 2.0, 2.0, 3.0];
+    for (x, row) in [(doubled.to_vec(), "row 4 "), (turned(&doubled), "row 3 ")] {
+        let why = unfit_reason(run_on("resample", &[goes_in(&sample), second(&places(&x, ACROSS))], &[]));
+        assert!(why.contains(row), "{why}");
+    }
+    let missing = places(&[0.0, 1.0, f64::NAN, 3.0], ACROSS);
+    let why = unfit_reason(run_on("resample", &[goes_in(&sample), second(&missing)], &[]));
+    assert!(why.starts_with("Row 3 has no place on the axis"), "{why}");
+}
+
+#[test]
+fn places_beside_the_curve_are_refused() {
+    let (x, y) = curve();
+    let (sample, beyond) = (table(&x, &y), places(&even(500.0, 1.0, 20), ACROSS));
+    let why = unfit_reason(run_on("resample", &[goes_in(&sample), second(&beyond)], &[]));
+    assert!(why.starts_with("No place gets a value"), "{why}");
+    let empty = vec![f64::NAN; x.len()];
+    let why = unfit_reason(run_with("resample", &x, &empty, &ResampleSettings { step: 0.5, between: Between::Straight }));
+    assert!(why.starts_with("No place gets a value"), "{why}");
+}
