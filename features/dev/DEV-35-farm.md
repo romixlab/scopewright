@@ -26,7 +26,7 @@ adds serial number, place and firmware.
 - After a press each dongle has its own outcome. Cut runs one after the other; a cut is done once the dongle says that
   its plug is off, and failed when it does not say so within 3 s. Cycle reaches all at once.
 - Update always asks. It writes one dongle after the other; the first that fails or has left stops the rest, which show
-  as not started. No updater is linked yet (DEV-4), so the button is off and says so.
+  as not started. The question names what each dongle records and drives, which the update ends (DEV-4).
 - What the firmware lacks is off with the reason. One too old for the introspection shows as old.
 - Tiles in view are followed closely, the others at most once a second and without their console. Twenty mock dongles in
   view, each with a new current every 16 ms: 1.7 ms a frame on average, 2.9 ms at the 99th percentile (dev build, CPU

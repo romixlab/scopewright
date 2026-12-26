@@ -58,6 +58,11 @@ sw_clip = { workspace = true }
 sw_modules = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
+# the firmware updates of the devices, and what a Portwright drives that one ends (DEV-4)
+sw_dfu = { workspace = true }
+sw_firmware_api = { workspace = true, features = ["local"] }
+sw_portwright = { workspace = true }
+sw_tree = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
 # each command not built yet marks itself where it refuses (AI-39)
 inventory = { workspace = true }

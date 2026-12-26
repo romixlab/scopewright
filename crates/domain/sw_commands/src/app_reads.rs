@@ -254,6 +254,11 @@ impl Commands {
         *locked(&self.process.updater) = Some(updater);
     }
 
+    /// Lets the `firmware` commands update devices through `updater` (DEV-4).
+    pub fn use_firmware_updater(&self, updater: Arc<dyn sw_dfu::FirmwareUpdater>) {
+        self.process.firmware.use_updater(updater);
+    }
+
     /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.
     pub fn set_widget_kinds(&self, kinds: impl IntoIterator<Item = String>) {
         locked(&self.process.layout).set_kinds(kinds);

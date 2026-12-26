@@ -2,9 +2,33 @@
 
 use egui::style::ScrollAnimation;
 use egui::{Color32, Frame, Key, RichText, Sense, Ui, vec2};
+use sw_api::sw_firmware_api::DeviceUseOwned;
+use sw_dfu::told::in_use;
 use sw_portwright_farm::{Act, Outcome, Target};
-use ve_device::PanelButton;
-use ve_theme::{Tip, Tokens, UiExt as _};
+use ve_device::{PanelButton, State};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
+
+/// What the dongles of a question record and drive, which an update of them ends.
+pub(super) enum Uses {
+    /// The session was asked.
+    Asked,
+    /// What each role that is in use does: "drives plug VBUS".
+    Told(Vec<(String, String)>),
+    /// It is not known, for this reason: a dongle that is in use is refused then.
+    Untold(String),
+}
+
+impl Uses {
+    /// What the session told of the dongles.
+    pub fn told(uses: &[DeviceUseOwned]) -> Self {
+        Self::Told(uses.iter().filter_map(|used| Some((used.role.0.to_string(), in_use(used)?))).collect())
+    }
+
+    /// Whether the person saw that a dongle is in use.
+    pub fn is_seen(&self) -> bool {
+        matches!(self, Self::Told(uses) if !uses.is_empty())
+    }
+}
 
 /// A question: the act and the dongles it is about. They stay the same while it is open.
 pub(super) struct Question {
@@ -12,8 +36,17 @@ pub(super) struct Question {
     pub targets: Vec<Target>,
     /// What the act does, in a sentence.
     pub about: String,
+    /// What an update ends on them.
+    pub uses: Uses,
     /// Whether Cancel has had the keyboard.
     pub is_shown: bool,
+}
+
+impl Question {
+    /// Whether it asks to update the dongles of `roles`, in this order.
+    pub fn is_update_of(&self, roles: &[String]) -> bool {
+        self.act == Act::Update && self.targets.iter().map(|target| &target.role).eq(roles)
+    }
 }
 
 /// The word of the button that does `act`.
@@ -49,12 +82,17 @@ pub(super) fn question(ui: &mut Ui, question: &mut Question, has_left: impl Fn(&
                 name(ui, &tokens, target, left);
             }
         });
+        uses(ui, &question.uses);
         ui.horizontal(|ui| {
             let cancel = ui.add(PanelButton::new("Cancel", "Nothing is sent. Enter and Escape do the same."));
             if is_new {
                 cancel.request_focus();
             }
-            let go = ui.add(PanelButton::new(verb(question.act), "Does it to the dongles named above and to no other."));
+            let go = PanelButton::new(verb(question.act), "Does it to the dongles named above and to no other.");
+            let go = ui.add(go.state(match question.uses {
+                Uses::Asked => State::not_now("What the dongles record and drive is being read."),
+                Uses::Told(_) | Uses::Untold(_) => State::Ready,
+            }));
             if go.clicked() {
                 answer = Some(true);
             } else if cancel.clicked() || ui.input(|input| input.key_pressed(Key::Escape)) {
@@ -67,6 +105,22 @@ pub(super) fn question(ui: &mut Ui, question: &mut Question, has_left: impl Fn(&
         shown.response.scroll_to_me_animation(None, ScrollAnimation::none());
     }
     answer
+}
+
+/// Says what the update ends.
+fn uses(ui: &mut Ui, uses: &Uses) {
+    match uses {
+        Uses::Asked => {}
+        Uses::Told(uses) => {
+            for (role, used) in uses {
+                ve_theme::props::notice(ui, Tone::Warn, format!("{role} {used}: the update ends that."));
+            }
+        }
+        Uses::Untold(why) => {
+            let text = format!("What the dongles record and drive is not known: {why}. One that is in use stops the update.");
+            ve_theme::props::notice(ui, Tone::Warn, text);
+        }
+    }
 }
 
 /// Draws what became of each of `targets` that `act` was done to, with `step` in place of "asked" where an update says
@@ -83,9 +137,9 @@ pub(super) fn report(ui: &mut Ui, act: Act, targets: &[(Target, Outcome)], step:
             ui.label(RichText::new(title).strong());
             let close = PanelButton::new("Close", "Closes this report. The dongles stay as they are.");
             let close = close.state(if is_over {
-                ve_device::State::Ready
+                State::Ready
             } else {
-                ve_device::State::not_now("It closes once every dongle has answered.")
+                State::not_now("It closes once every dongle has answered.")
             });
             is_closed = ui.add(close).clicked();
         });

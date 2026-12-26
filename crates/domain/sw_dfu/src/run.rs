@@ -1,40 +1,36 @@
-//! The four steps of an update, for one device and for several.
+//! The update of one device, and how far it is.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_tree::typed::Device;
-use wire_weaver::call::{BoxFuture, CallError};
-use ww_dfu::{BootTarget, Error as DfuError};
 use ww_firmware_info::VersionOwned;
 use ww_si::prefix::Kibi;
 use ww_si::{Bytes, Rounding};
 
-use crate::{Cause, Failure, FirmwareUpdater, Flash, Refusal, Release, Step};
-
-/// Asks a device to restart into its bootloader.
-type Restart = Box<dyn FnOnce() -> BoxFuture<'static, Result<(), CallError<Refusal>>> + Send>;
+use crate::{Cause, Failure, FirmwareUpdater, Flash, Release, Step, Stopped, version_text};
 
 /// Where an update stands.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Stage {
-    /// It has not started.
+    /// Its turn has not come.
     #[default]
     Waiting,
     /// This step is under way.
     At(Step),
     /// The device told that it runs this version.
-    Done(VersionOwned),
+    Done(String),
     /// It stopped.
-    Failed(Arc<Failure>),
+    Failed(Stopped),
+    /// One before it failed: the device keeps its old firmware.
+    NotStarted,
 }
 
 /// How far an update is.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Progress {
     /// Where it stands.
     pub stage: Stage,
     /// How much of the image is in the flash.
     pub written: Bytes<u32>,
-    /// The size of the image, known after the check.
+    /// The size of the image, known once it is fetched.
     pub size: Option<Bytes<u32>>,
 }
 
@@ -68,161 +64,85 @@ impl Run {
         self.progress().clone()
     }
 
+    /// Goes on to `step`; a step before the one under way changes nothing.
+    pub fn at(&self, step: Step) {
+        let mut progress = self.progress();
+        if !matches!(progress.stage, Stage::At(now) if now >= step) {
+            progress.stage = Stage::At(step);
+        }
+    }
+
+    /// Tells that `written` of an image of `size` is in the flash.
+    pub fn wrote(&self, written: Bytes<u32>, size: Bytes<u32>) {
+        let mut progress = self.progress();
+        progress.size = Some(size);
+        progress.written = written;
+    }
+
+    pub(crate) fn enter(&self, stage: Stage) {
+        self.progress().stage = stage;
+    }
+
     fn progress(&self) -> MutexGuard<'_, Progress> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn enter(&self, stage: Stage) {
-        self.progress().stage = stage;
+    /// The step under way, the first one before it began.
+    fn step(&self) -> Step {
+        match self.progress().stage {
+            Stage::At(step) => step,
+            _ => Step::Check,
+        }
     }
 }
 
-/// A device to update.
-pub struct Target {
-    role: String,
-    /// `None` for a device that is in its bootloader already.
-    restart: Option<Restart>,
-}
-
-impl Target {
-    /// The device `device`. Its restart goes through the gate of the session, as every call to a device does.
-    pub fn of(device: Device) -> Self {
-        let role = device.role().to_owned();
-        Self::new(role, move || {
-            Box::pin(async move {
-                let asked = device.ask::<_, (), DfuError>("device.boot.reboot", &BootTarget::Updater).await;
-                asked.map_err(|refused| refused.map_api(Refusal))
-            })
-        })
-    }
-
-    /// The device of `role`, which `restart` asks to restart into its bootloader.
-    pub fn new(
-        role: impl Into<String>,
-        restart: impl FnOnce() -> BoxFuture<'static, Result<(), CallError<Refusal>>> + Send + 'static,
-    ) -> Self {
-        Self { role: role.into(), restart: Some(Box::new(restart)) }
-    }
-
-    /// The device that was `role` until its update broke in the write: it waits in its bootloader and is asked nothing.
-    pub fn in_bootloader(role: impl Into<String>) -> Self {
-        Self { role: role.into(), restart: None }
-    }
-}
-
-/// Takes `target` to `release` through the four steps, told in `run`; answers the version the device told.
+/// Takes the device of `serial` to `release`, told in `run`; answers the version the device told.
 ///
 /// # Errors
 ///
 /// The step that failed and why; [Failure::flash] says what is in the flash.
-pub async fn update(updater: &dyn FirmwareUpdater, target: Target, release: &Release, run: &Run) -> Result<VersionOwned, Arc<Failure>> {
-    let Target { role, restart } = target;
-    let before = if restart.is_some() { Flash::Untouched } else { Flash::Partial };
+pub async fn update(updater: &dyn FirmwareUpdater, serial: &str, release: &Release, run: &Run) -> Result<VersionOwned, Failure> {
+    let before = updater.waiting(serial).unwrap_or(Flash::Untouched);
     *run.progress() = Progress::default();
-    match steps(updater, (&role, restart), release, run).await {
-        Ok(version) => {
-            run.enter(Stage::Done(version.clone()));
-            Ok(version)
+    run.at(Step::Check);
+    let answered = updater.update(serial, release, run.clone()).await;
+    let step = run.step();
+    let (step, cause) = match answered {
+        Ok(told) if told == release.version => {
+            run.enter(Stage::Done(version_text(&told)));
+            return Ok(told);
         }
-        Err((step, cause)) => {
-            let failure = Arc::new(Failure { role, step, cause, before });
-            run.enter(Stage::Failed(failure.clone()));
-            Err(failure)
-        }
-    }
-}
-
-/// Takes `targets` to `release` one after another, each told in its own [Run]. The first failure stops the rest: they
-/// stay at [Stage::Waiting] with their old firmware.
-///
-/// # Errors
-///
-/// The first failure; its `role` says which device.
-pub async fn update_all(updater: &dyn FirmwareUpdater, targets: Vec<(Target, Run)>, release: &Release) -> Result<(), Arc<Failure>> {
-    for (target, run) in targets {
-        update(updater, target, release, &run).await?;
-    }
-    Ok(())
-}
-
-/// The steps themselves; a failure comes with its step.
-async fn steps(
-    updater: &dyn FirmwareUpdater,
-    (role, restart): (&str, Option<Restart>),
-    release: &Release,
-    run: &Run,
-) -> Result<VersionOwned, (Step, Cause)> {
-    run.enter(Stage::At(Step::Check));
-    let size = updater.check(role, release).await.map_err(|cause| (Step::Check, cause))?;
-    run.progress().size = Some(size);
-
-    run.enter(Stage::At(Step::Restart));
-    if let Some(restart) = restart {
-        restart().await.map_err(|refused| (Step::Restart, Cause::Restart(refused)))?;
-    }
-    updater.restarted(role).await.map_err(|cause| (Step::Restart, cause))?;
-
-    run.enter(Stage::At(Step::Write));
-    let written = |written| run.progress().written = written;
-    updater.write(role, release, &written).await.map_err(|cause| (Step::Write, cause))?;
-
-    run.enter(Stage::At(Step::Back));
-    let told = updater.back(role).await.map_err(|cause| (Step::Back, cause))?;
-    if told == release.version {
-        Ok(told)
-    } else {
-        Err((Step::Back, Cause::OtherVersion { wanted: release.version.clone(), told }))
-    }
+        Ok(told) => (Step::Back, Cause::OtherVersion { wanted: release.version.clone(), told }),
+        Err(cause) => (step, cause),
+    };
+    let failure = Failure { step, cause, before };
+    run.enter(Stage::Failed(failure.stopped()));
+    Err(failure)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use futures_lite::future::{block_on, pending, poll_once};
-    use std::pin::pin;
-    use wire_weaver::call::Source;
+    use futures_lite::future::block_on;
+    use wire_weaver::call::{BoxFuture, Source};
 
     const SIZE: Bytes<u32> = Bytes::new(214 * 1024);
     const HALF: Bytes<u32> = Bytes::new(107 * 1024);
 
-    /// What goes wrong in the fake.
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Wrong {
-        Nothing,
-        Sum,
-        WriteStalls,
-        WriteBreaks,
-        OldVersion,
-    }
-
+    /// An updater that stops in `breaks`, and whose device tells `told`.
     struct Fake {
-        wrong: Wrong,
-        /// The device it goes wrong with.
-        role: &'static str,
-        log: Arc<Mutex<Vec<String>>>,
+        breaks: Option<Step>,
+        waiting: Option<Flash>,
+        told: VersionOwned,
     }
 
     impl Fake {
-        fn new(wrong: Wrong) -> Self {
-            Self { wrong, role: "b", log: Arc::default() }
+        fn breaking(step: Step) -> Self {
+            Self { breaks: Some(step), ..Self::fine() }
         }
 
-        fn said(&self) -> Vec<String> {
-            self.log.lock().expect("no test panicked with it").clone()
-        }
-
-        /// Notes the step and says whether `wrong` happens in it.
-        fn is_wrong(&self, step: &str, role: &str, wrong: Wrong) -> bool {
-            self.log.lock().expect("no test panicked with it").push(format!("{role} {step}"));
-            self.wrong == wrong && self.role == role
-        }
-
-        fn target(&self, role: &'static str) -> Target {
-            let log = self.log.clone();
-            Target::new(role, move || {
-                log.lock().expect("no test panicked with it").push(format!("{role} asked"));
-                Box::pin(async { Ok(()) })
-            })
+        fn fine() -> Self {
+            Self { breaks: None, waiting: None, told: VersionOwned::new(0, 25, 0) }
         }
     }
 
@@ -231,149 +151,101 @@ mod tests {
             Box::pin(async { Ok(release()) })
         }
 
-        fn check<'a>(&'a self, role: &'a str, _release: &'a Release) -> BoxFuture<'a, Result<Bytes<u32>, Cause>> {
-            let differs = self.is_wrong("check", role, Wrong::Sum);
-            Box::pin(async move { if differs { Err(Cause::SumDiffers) } else { Ok(SIZE) } })
+        fn waiting(&self, _serial: &str) -> Option<Flash> {
+            self.waiting
         }
 
-        fn restarted<'a>(&'a self, role: &'a str) -> BoxFuture<'a, Result<(), Cause>> {
-            self.is_wrong("restarted", role, Wrong::Nothing);
-            Box::pin(async { Ok(()) })
-        }
-
-        fn write<'a>(
-            &'a self,
-            role: &'a str,
-            _release: &'a Release,
-            written: &'a (dyn Fn(Bytes<u32>) + Send + Sync),
-        ) -> BoxFuture<'a, Result<(), Cause>> {
-            let breaks = self.is_wrong("write", role, Wrong::WriteBreaks);
-            let stalls = self.wrong == Wrong::WriteStalls;
+        fn update<'a>(&'a self, _serial: &'a str, _release: &'a Release, run: Run) -> BoxFuture<'a, Result<VersionOwned, Cause>> {
             Box::pin(async move {
-                written(HALF);
-                if stalls {
-                    pending::<()>().await;
+                for step in [Step::Check, Step::Restart, Step::Write, Step::Back] {
+                    run.at(step);
+                    if step == Step::Write {
+                        run.wrote(HALF, SIZE);
+                    }
+                    if self.breaks == Some(step) {
+                        return Err(Cause::Updater("The USB cable was pulled.".into()));
+                    }
                 }
-                if breaks {
-                    return Err(Cause::Updater("The USB cable was pulled.".into()));
-                }
-                written(SIZE);
-                Ok(())
+                run.wrote(SIZE, SIZE);
+                Ok(self.told.clone())
             })
-        }
-
-        fn back<'a>(&'a self, role: &'a str) -> BoxFuture<'a, Result<VersionOwned, Cause>> {
-            let is_old = self.is_wrong("back", role, Wrong::OldVersion);
-            Box::pin(async move { Ok(VersionOwned::new(0, if is_old { 24 } else { 25 }, 0)) })
         }
     }
 
     fn release() -> Release {
-        let version = VersionOwned::new(0, 25, 0);
         Release {
-            version,
+            version: VersionOwned::new(0, 25, 0),
             published: "9 Dec 2026".to_owned(),
             notes: Vec::new(),
             takes: None,
         }
     }
 
-    fn failed(fake: &Fake) -> (Arc<Failure>, Run) {
+    fn failed(fake: &Fake) -> (Failure, Progress) {
         let run = Run::default();
-        let failure = block_on(update(fake, fake.target("b"), &release(), &run)).expect_err("a failure");
-        assert!(matches!(run.now().stage, Stage::Failed(_)));
-        (failure, run)
+        let failure = block_on(update(fake, "A000", &release(), &run)).expect_err("a failure");
+        (failure, run.now())
     }
 
     #[test]
-    fn the_steps_come_in_their_order() {
-        let fake = Fake::new(Wrong::Nothing);
+    fn an_update_ends_with_the_version_the_device_tells() {
         let run = Run::default();
-        let version = block_on(update(&fake, fake.target("a"), &release(), &run)).expect("an update");
-        assert_eq!(version, VersionOwned::new(0, 25, 0));
-        assert_eq!(fake.said(), ["a check", "a asked", "a restarted", "a write", "a back"]);
-        assert!(matches!(run.now().stage, Stage::Done(told) if told == version));
+        let told = block_on(update(&Fake::fine(), "A000", &release(), &run)).expect("an update");
+        assert_eq!(told, VersionOwned::new(0, 25, 0));
+        assert_eq!(
+            run.now(),
+            Progress {
+                stage: Stage::Done("0.25.0".to_owned()),
+                written: SIZE,
+                size: Some(SIZE)
+            }
+        );
     }
 
     #[test]
-    fn the_bytes_are_told_while_they_are_written() {
-        let fake = Fake::new(Wrong::WriteStalls);
-        let (run, release) = (Run::default(), release());
-        let mut work = pin!(update(&fake, fake.target("a"), &release, &run));
-        assert!(block_on(poll_once(work.as_mut())).is_none());
-        let now = run.now();
-        assert!(matches!(now.stage, Stage::At(Step::Write)));
-        assert_eq!((now.written, now.size), (HALF, Some(SIZE)));
-        assert_eq!(now.share(), Some(0.5));
-        assert_eq!(now.written_text().as_deref(), Some("107 of 214 KiB"));
+    fn a_failure_names_its_step_and_what_is_in_the_flash() {
+        let cases = [
+            (Step::Check, Flash::Untouched),
+            (Step::Restart, Flash::Untouched),
+            (Step::Write, Flash::Partial),
+            (Step::Back, Flash::Written),
+        ];
+        for (step, flash) in cases {
+            let (failure, now) = failed(&Fake::breaking(step));
+            assert_eq!((failure.step, failure.flash()), (step, flash));
+            assert_eq!(now.stage, Stage::Failed(failure.stopped()));
+        }
     }
 
     #[test]
-    fn an_empty_image_has_no_share() {
+    fn a_device_that_waits_in_its_bootloader_is_told_so_when_it_fails_again() {
+        let fake = Fake { waiting: Some(Flash::Partial), ..Fake::breaking(Step::Check) };
+        assert_eq!(failed(&fake).0.flash(), Flash::Partial);
+    }
+
+    #[test]
+    fn an_old_version_after_the_write_is_a_failure() {
+        let fake = Fake { told: VersionOwned::new(0, 24, 0), ..Fake::fine() };
+        let (failure, _) = failed(&fake);
+        assert_eq!((failure.step, failure.flash()), (Step::Back, Flash::Written));
+        assert!(failure.to_string().ends_with("The device runs 0.24.0, not 0.25.0."), "{failure}");
+    }
+
+    #[test]
+    fn the_steps_never_go_back() {
+        let run = Run::default();
+        run.at(Step::Write);
+        run.at(Step::Check);
+        assert_eq!(run.now().stage, Stage::At(Step::Write));
+    }
+
+    #[test]
+    fn the_bytes_are_told_as_a_share_and_as_text() {
+        let half = Progress { written: HALF, size: Some(SIZE), ..Progress::default() };
+        assert_eq!(half.share(), Some(0.5));
+        assert_eq!(half.written_text().as_deref(), Some("107 of 214 KiB"));
         let empty = Progress { size: Some(Bytes::new(0)), ..Progress::default() };
         assert_eq!(empty.share(), None);
         assert_eq!(Progress::default().written_text(), None);
-    }
-
-    #[test]
-    fn a_wrong_sum_never_reaches_the_device() {
-        let fake = Fake::new(Wrong::Sum);
-        let (failure, _) = failed(&fake);
-        assert_eq!((failure.step, failure.flash()), (Step::Check, Flash::Untouched));
-        assert_eq!(fake.said(), ["b check"]);
-    }
-
-    #[test]
-    fn a_refused_restart_writes_nothing() {
-        let fake = Fake::new(Wrong::Nothing);
-        let target = Target::new("b", || Box::pin(async { Err(CallError::Api(Refusal(DfuError::Unsupported))) }));
-        let failure = block_on(update(&fake, target, &release(), &Run::default())).expect_err("a refusal");
-        assert_eq!((failure.step, failure.flash()), (Step::Restart, Flash::Untouched));
-        assert_eq!(fake.said(), ["b check"]);
-    }
-
-    #[test]
-    fn a_broken_write_leaves_half_an_image() {
-        let (failure, run) = failed(&Fake::new(Wrong::WriteBreaks));
-        assert_eq!((failure.step, failure.flash()), (Step::Write, Flash::Partial));
-        assert_eq!(run.now().written, HALF);
-    }
-
-    #[test]
-    fn a_broken_write_is_finished_without_a_second_restart() {
-        let fake = Fake::new(Wrong::Nothing);
-        let target = Target::in_bootloader("a");
-        block_on(update(&fake, target, &release(), &Run::default())).expect("an update");
-        assert_eq!(fake.said(), ["a check", "a restarted", "a write", "a back"]);
-    }
-
-    #[test]
-    fn a_second_try_that_fails_early_still_leaves_half_an_image() {
-        let fake = Fake::new(Wrong::Sum);
-        let target = Target::in_bootloader("b");
-        let failure = block_on(update(&fake, target, &release(), &Run::default())).expect_err("a failure");
-        assert_eq!((failure.step, failure.flash()), (Step::Check, Flash::Partial));
-    }
-
-    #[test]
-    fn the_old_version_after_the_write_is_a_failure() {
-        let (failure, _) = failed(&Fake::new(Wrong::OldVersion));
-        assert_eq!((failure.step, failure.flash()), (Step::Back, Flash::Written));
-        assert!(failure.to_string().ends_with("The device runs 0.24.0, not 0.25.0."));
-    }
-
-    #[test]
-    fn the_first_failure_stops_the_rest() {
-        let fake = Fake::new(Wrong::WriteBreaks);
-        let runs = [Run::default(), Run::default(), Run::default()];
-        let targets = ["a", "b", "c"].into_iter().zip(runs.clone());
-        let targets = targets.map(|(role, run)| (fake.target(role), run)).collect();
-        let failure = block_on(update_all(&fake, targets, &release())).expect_err("the second fails");
-        assert_eq!(failure.role, "b");
-        let [first, second, third] = runs.map(|run| run.now().stage);
-        assert!(matches!(first, Stage::Done(_)));
-        assert!(matches!(second, Stage::Failed(_)));
-        assert!(matches!(third, Stage::Waiting));
-        assert!(!fake.said().iter().any(|line| line.starts_with('c')));
     }
 }

@@ -54,7 +54,7 @@ impl MountBackend for TooOld {
 #[test]
 fn a_dongles_own_switch_and_cycle_act_at_once_on_it_alone() {
     let rack = Rack::of(2);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the switches", |h| !is_off(h, "Cycle pw0") && !is_off(h, "Cycle pw1"));
     click(&mut h, "Cycle pw1");
     rack.until(&mut h, "the cycle", |_| rack.cycles(1) == 1);
@@ -70,7 +70,7 @@ fn a_dongles_own_switch_and_cycle_act_at_once_on_it_alone() {
 fn a_refused_request_shows_on_its_tile() {
     let rack = Rack::of(1);
     rack.mocks[0].answer("plug.vbus_cycle", &Err::<VbusState, _>(portwright_api::PowerError::CycleRunning));
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the cycle", |h| !is_off(h, "Cycle pw0"));
     click(&mut h, "Cycle pw0");
     rack.until(&mut h, "the refusal", |h| shows(h, "refused"));
@@ -81,7 +81,7 @@ fn trouble_has_its_word_and_holds_back_what_cannot_be_done() {
     let rack = Rack::of(4);
     rack.mocks[1].with(|state| state.plug_vbus = VbusState::Tripped(GuardTrip::OverCurrent));
     rack.mocks[2].with(|state| state.pd_source = PdSource::Source { max_current: Ampere::milli(3_000), sender_response: None });
-    let mut h = rack.open(None, WINDOW);
+    let mut h = rack.open(WINDOW);
     rack.until(&mut h, "the trip", |h| shows(h, "3 live") && shows(h, "1 tripped"));
     assert_eq!(word(&h, "pw1"), "over-current");
     rack.until(&mut h, "the PD source", |h| is_off(h, "VBUS of pw2"));
@@ -110,7 +110,7 @@ fn a_dongle_too_old_or_without_the_switch_says_so() {
     rack.name(&old, "old");
     let bare = rack.hub.plug("portwright", "B002", Arc::new(FakePortwright::new()));
     rack.name(&bare, "bare");
-    let mut h = rack.open(None, WINDOW);
+    let mut h = rack.open(WINDOW);
     rack.until(&mut h, "the old one", |h| shows(h, "old: old") && shows(h, "bare: live"));
     assert!(shows(&h, "1 too old"));
     assert!(why(&h, "Cycle old").contains("too old for this app"));
@@ -124,7 +124,7 @@ fn a_dongle_that_is_not_connected_is_connected_from_its_tile() {
     let mut rack = Rack::empty();
     rack.mocks.push(sw_mock_portwright::MockPortwright::start_with(on(Ampere::milli(100))));
     rack.hub.plug("portwright", &serial(0), rack.mocks[0].api());
-    let mut h = rack.open(None, WINDOW);
+    let mut h = rack.open(WINDOW);
     rack.until(&mut h, "the dongle", |h| shows(h, "1 not connected"));
     click(&mut h, "Connect");
     rack.until(&mut h, "its values", |h| shows(h, "1 live"));
@@ -137,7 +137,7 @@ fn the_console_shows_its_last_line_and_opens() {
     let rack = Rack::of(1);
     rack.say(0, "boot ok");
     rack.say(0, "[INFO] heartbeat 118");
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the line", |h| shows(h, "Console of pw0: [INFO] heartbeat 118"));
     click(&mut h, "Console of pw0");
     opens(&rack, &mut h, "uart-terminal");
@@ -146,7 +146,7 @@ fn the_console_shows_its_last_line_and_opens() {
 #[test]
 fn a_tile_names_its_dongle_by_more_than_its_role() {
     let rack = Rack::of(1);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     let at = top(&h, "pw0");
     point(&mut h, at);
     assert!(shows(&h, "Serial number A000."));
@@ -156,7 +156,7 @@ fn a_tile_names_its_dongle_by_more_than_its_role() {
 #[test]
 fn a_double_click_opens_the_power_panel() {
     let rack = Rack::of(1);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     pick(&mut h, "pw0");
     pick(&mut h, "pw0");
     opens(&rack, &mut h, "portwright-power");

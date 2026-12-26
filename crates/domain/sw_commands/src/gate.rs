@@ -233,7 +233,7 @@ impl Asked {
             payload,
             bound: bound || sending::is_checked(&path),
             instructions,
-            says: shown.says,
+            says: crate::firmware::says(process, (&path, args), shown.says),
             role,
             path,
             declared,
