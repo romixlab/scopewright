@@ -206,10 +206,14 @@ wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-feature
 wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # User-only sockets: the MCP host, and the hub of the tests
 ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# The command API served to programs outside the app (SCR-3)
+wire_weaver_server = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# What an observed value of that API keeps
+ww_stream = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The real hub and a device in the test's process, for the tests of the hub port
 ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
-# The device side of a connection, for a test device that answers with bytes of its own
+# The device side of a connection: of the command API on its socket (SCR-3), and a test device that answers with bytes of its own
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
@@ -349,6 +353,7 @@ sw_chart_tracks = { path = "crates/domain/sw_chart_tracks" }
 sw_can = { path = "crates/domain/sw_can" }
 sw_can_ui = { path = "crates/ui/sw_can_ui" }
 sw_capture = { path = "crates/domain/sw_capture" }
+sw_client = { path = "crates/foundation/sw_client" }
 sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = false }
 sw_clock = { path = "crates/domain/sw_clock" }
 sw_commands = { path = "crates/domain/sw_commands" }

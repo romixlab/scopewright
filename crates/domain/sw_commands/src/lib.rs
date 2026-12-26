@@ -68,6 +68,7 @@ mod page_files;
 mod pictures;
 mod places;
 mod process;
+mod programs;
 mod project;
 mod quitting;
 mod reaching;
@@ -134,6 +135,7 @@ pub use memory::Limits;
 pub use page_files::{PageFile, PageFiles};
 pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Wanted};
 pub use places::{Anchor, Placement, REVEALS_MAX, Reveal};
+pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]

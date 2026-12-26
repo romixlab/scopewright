@@ -493,6 +493,8 @@ impl WindowApp for App {
         self.take_news(&ctx);
         self.look.frame(&ctx);
         crate::puck::frame(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.tell_focus(&ctx);
         let shown = self.values.now();
         sw_timeline_ui::allow_demo(&ctx, shown.start.demo_loop);
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);

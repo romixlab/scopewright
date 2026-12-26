@@ -7688,7 +7688,14 @@ dependencies = [
 name = "sw_client"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-lite",
+ "futures-util",
  "sw_api",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
+ "ww_local_socket",
+ "ww_si",
 ]
 
 [[package]]
@@ -9434,6 +9441,7 @@ dependencies = [
 name = "sw_serve"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-util",
  "if-addrs",
  "logweaver_marks",
  "rmcp",
@@ -9441,6 +9449,7 @@ dependencies = [
  "sw_actors",
  "sw_agent",
  "sw_api",
+ "sw_client",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",
@@ -9454,9 +9463,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "wire_weaver",
+ "wire_weaver_client",
+ "wire_weaver_server",
  "ww_api",
+ "ww_device",
+ "ww_keyed",
  "ww_local_socket",
  "ww_si",
+ "ww_stream",
 ]
 
 [[package]]
