@@ -36,6 +36,24 @@ impl Value {
     }
 }
 
+impl Value {
+    /// Its name, its number and its unit, for a card.
+    fn said(&self) -> (String, String, String) {
+        let name = sw_panels::shown_name(&self.column);
+        match (self.number, self.error) {
+            (None, _) => (name, "missing".to_owned(), String::new()),
+            (Some(number), None) => {
+                let (number, unit) = words::parted(number, &self.unit);
+                (name, number, unit)
+            }
+            (Some(number), Some(error)) => {
+                let text = format!("{} ± {}", words::amount(number, &self.unit), words::amount(error.abs(), &self.unit));
+                (name, text, String::new())
+            }
+        }
+    }
+}
+
 /// One row of one table, as the plot shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Pin {
@@ -56,6 +74,18 @@ impl Pin {
         let label = self.label.iter().cloned();
         let values = self.across.iter().chain(&self.curves).map(Value::text);
         label.chain(values).collect::<Vec<_>>().join(", ")
+    }
+
+    /// What a card calls it: its label, or `Row 8`.
+    pub(super) fn name(&self) -> String {
+        let row = || format!("Row {}", self.row.get().saturating_add(1));
+        self.label.clone().unwrap_or_else(row)
+    }
+
+    /// The name, number and unit of what lies across, then of its curves from `first` on and round to it.
+    pub(super) fn said_from(&self, first: usize) -> Vec<(String, String, String)> {
+        let (before, from) = self.curves.split_at(first.min(self.curves.len()));
+        self.across.iter().chain(from).chain(before).map(Value::said).collect()
     }
 
     /// Where its points are in the plot of `scene`, each with its curve; none for a value without a place there.

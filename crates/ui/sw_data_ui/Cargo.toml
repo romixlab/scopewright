@@ -20,7 +20,9 @@ eventfull_dataset_view = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_step_api = { workspace = true, features = ["std"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
-# the palettes of a map
+# the value card, the wheel's preset and the look of the charts beside the timeline
+eventfull_timeline = { workspace = true }
+# the palettes of a map, the texts of numbers
 eventfull_view = { workspace = true }
 # the picture viewer: PNG and JPEG within bounds
 eventfull_image = { workspace = true }

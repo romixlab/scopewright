@@ -108,12 +108,17 @@ fn hover<S>(h: &mut Harness<'_, S>, to: Pos2) {
 }
 
 fn wheel<S>(h: &mut Harness<'_, S>, at: Pos2, delta: Vec2) {
+    turn(h, at, delta, Modifiers::NONE);
+}
+
+/// Turns the wheel at `at` by `delta` with `modifiers` held.
+fn turn<S>(h: &mut Harness<'_, S>, at: Pos2, delta: Vec2, modifiers: Modifiers) {
     hover(h, at);
     h.event(Event::MouseWheel {
         unit: MouseWheelUnit::Point,
         delta,
         phase: TouchPhase::Move,
-        modifiers: Modifiers::NONE,
+        modifiers,
     });
     h.run_steps(20);
 }
@@ -286,7 +291,9 @@ fn numbers_beside<S>(h: &Harness<'_, S>, area: Rect, side: Side) -> Vec<(f32, f3
             Side::Right => place.left() >= area.right(),
         };
         let is_here = is_beside && area.y_range().contains(place.center().y);
-        Some((text.galley.text().parse().ok().filter(|_| is_here)?, place.center().y))
+        // the unit stands at the highest number
+        let number = text.galley.text().split(' ').next()?;
+        Some((number.parse().ok().filter(|_| is_here)?, place.center().y))
     };
     shapes(h).into_iter().filter_map(number).collect()
 }
@@ -294,7 +301,8 @@ fn numbers_beside<S>(h: &Harness<'_, S>, area: Rect, side: Side) -> Vec<(f32, f3
 #[test]
 fn every_line_of_an_axis_that_stands_has_its_number_and_lies_where_that_value_is() {
     let two = vec![curve("current", Side::Left, Drawn::Line), curve("bias", Side::Right, Drawn::Line)];
-    let h = window(table("ten", ten()), Some(along("supply", two)));
+    let mut h = window(table("ten", ten()), Some(along("supply", two)));
+    press(&mut h, "Fine lines");
     let area = area(&h, "ten");
     let line = |shape| match shape {
         Shape::LineSegment { points: [a, b], .. } if a.y == b.y && (b.x - a.x).abs() > area.width() / 2.0 => Some(a.y),
@@ -317,19 +325,65 @@ fn every_line_of_an_axis_that_stands_has_its_number_and_lies_where_that_value_is
 }
 
 #[test]
-fn the_wheel_zooms_every_axis_about_the_pointer() {
+fn the_zoom_key_and_the_wheel_zoom_across_about_the_pointer() {
     let mut h = window(table("ten", ten()), Some(single()));
     let at = spot(area(&h, "ten"), 3.0, 6.0);
-    wheel(&mut h, at, vec2(0.0, 120.0));
-    let spec = spec(&h);
-    let (across, up) = (spec.bottom.range.unwrap(), spec.left.range.unwrap());
+    turn(&mut h, at, vec2(0.0, 120.0), Modifiers::COMMAND);
+    let zoomed = spec(&h);
+    let across = zoomed.bottom.range.unwrap();
     assert!(across.hi - across.lo < 7.0, "{across:?}");
-    assert!(up.hi - up.lo < 7.0, "{up:?}");
+    assert_eq!(zoomed.left.range, None, "the wheel zooms what lies across, as it zooms time");
     let area = area(&h, "ten");
     let value = across.lo + f64::from((at.x - area.left()) / area.width()) * (across.hi - across.lo);
     assert!((value - 3.0).abs() < 0.2, "3 V stays under the pointer, not {value}");
-    let value = up.lo + f64::from((area.bottom() - at.y) / area.height()) * (up.hi - up.lo);
-    assert!((value - 6.0).abs() < 0.2, "6 A stays under the pointer, not {value}");
+    // the along key moves it
+    turn(&mut h, at, vec2(0.0, -60.0), Modifiers::SHIFT);
+    let moved = spec(&h).bottom.range.unwrap();
+    assert!((moved.lo - across.lo).abs() > 0.1, "{moved:?} moved from {across:?}");
+    assert!((span(Some(moved)) - span(Some(across))).abs() < 1e-6);
+}
+
+#[test]
+fn a_plain_wheel_is_the_pages_until_an_axis_at_a_side_has_a_range() {
+    let mut h = window(table("ten", ten()), Some(single()));
+    let at = area(&h, "ten").center();
+    wheel(&mut h, at, vec2(0.0, 60.0));
+    assert_eq!(spec(&h), single());
+    let mut near = single();
+    near.left.range = Some(ValueRange { lo: 2.0, hi: 4.0 });
+    h.state_mut().set_spec(near);
+    h.run_steps(3);
+    wheel(&mut h, at, vec2(0.0, 60.0));
+    let up = spec(&h).left.range.unwrap();
+    assert!(up.lo > 2.0 && (up.hi - up.lo - 2.0).abs() < 1e-6, "turned up shows what is above: {up:?}");
+}
+
+#[test]
+fn the_row_under_the_pointer_has_a_card_beside_its_column() {
+    let mut h = window(table("ten", ten()), Some(single()));
+    assert!(h.query_by_label("Row 4").is_none());
+    let at = spot(area(&h, "ten"), 3.0, 3.0);
+    hover(&mut h, at);
+    let card = h.get_by_label("Row 4").rect();
+    h.get_by_label("supply");
+    h.get_by_label("current");
+    assert!(card.left() > at.x || card.right() < at.x, "it hides no point of the row: {card:?}");
+    hover(&mut h, at + vec2(2.0, 2.0));
+    assert_eq!(h.get_by_label("Row 4").rect(), card, "it stands still at one row");
+    let off = spot(area(&h, "ten"), 1.0, 8.0);
+    hover(&mut h, off);
+    assert!(h.query_by_label("Row 4").is_none(), "it goes with the row");
+}
+
+#[test]
+fn a_button_turns_the_fine_lines_off_and_on() {
+    let mut h = window(table("ten", ten()), Some(single()));
+    let with = shapes(&h).len();
+    press(&mut h, "Fine lines");
+    let without = shapes(&h).len();
+    assert!(without < with, "{without} of {with} shapes are left");
+    press(&mut h, "Fine lines");
+    assert_eq!(shapes(&h).len(), with);
 }
 
 #[test]
@@ -376,7 +430,7 @@ fn fit_all_says_why_it_is_off_and_fits_when_it_is_on() {
     h.run_steps(6);
     assert!(says(&h, "every axis fits already"));
     let at = area(&h, "ten").center();
-    wheel(&mut h, at, vec2(0.0, 120.0));
+    turn(&mut h, at, vec2(0.0, 120.0), Modifiers::COMMAND);
     press(&mut h, "Fit all");
     assert_eq!(spec(&h), single());
 }
@@ -387,7 +441,7 @@ fn a_zoom_that_can_not_be_read_keeps_the_older_points_and_offers_to_read_again()
     let mut h = window(live.open("ten"), Some(single()));
     live.is_broken.store(true, Ordering::Relaxed);
     let at = area(&h, "ten").center();
-    wheel(&mut h, at, vec2(0.0, 60.0));
+    turn(&mut h, at, vec2(0.0, 60.0), Modifiers::COMMAND);
     assert!(says(&h, "row 3 is gone"));
     assert!(!lines(&h).is_empty(), "the older points stay");
     live.is_broken.store(false, Ordering::Relaxed);
