@@ -49,7 +49,12 @@ impl FollowedClock {
     pub async fn read_anew(&self, cx: &CallContext) {
         if let Err(error) = self.read(cx).await {
             *locked(&self.follower) = None;
-            no_clock(&self.role, &error);
+            logweaver_marks::warn!(
+                name: "record.no_clock",
+                "{role} is recorded at arrival times: {error}",
+                role: str = self.role.as_str(),
+                error: str = Text::format(format_args!("{error}")).as_str()
+            );
         }
     }
 
@@ -94,16 +99,6 @@ async fn followed(clock: Weak<FollowedClock>, host: Arc<dyn Clock>, cx: CallCont
         // A device that is away tells no time: the next reading comes when it is back, or before its streams open.
         clock.read(&cx).await.ok();
     }
-}
-
-/// The device under `role` did not tell its time because of `error`: its items are placed at their arrival.
-fn no_clock(role: &str, error: &ClockError) {
-    logweaver_marks::warn!(
-        name: "record.no_clock",
-        "{role} is recorded at arrival times: {error}",
-        role: str = role,
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
 }
 
 /// The drift of the device under `role` is not followed because of `error`.

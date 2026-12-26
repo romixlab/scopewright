@@ -21,6 +21,7 @@ mod held_tasks;
 pub mod host;
 pub mod latest;
 pub mod lock;
+pub mod logged;
 pub mod mounts;
 pub mod project_settings;
 pub mod recorders;

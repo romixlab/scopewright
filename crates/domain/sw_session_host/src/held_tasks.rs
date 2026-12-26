@@ -6,7 +6,6 @@ use wire_weaver::call::BoxFuture;
 
 /// Background work whose pieces named [Self::new]'s `name`, spawned or blocking, wait until the test takes them; the
 /// rest runs on `rest`.
-// spirit-level: allow(dead-pub) a fake for the tests of the crates above, which the lint does not count
 pub struct HeldTasks {
     name: &'static str,
     rest: Arc<dyn Tasks>,

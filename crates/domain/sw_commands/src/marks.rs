@@ -2,6 +2,8 @@
 //!
 //! A call's arguments are never logged: they can hold data of the person's. The path, the outcome and the time are.
 
+pub(crate) use sw_session_host::logged::project_failed;
+
 use logweaver_marks::{ArgKind, AsyncSpan, Callsite, Field, Span, Text, kind};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::PathRefused;
@@ -102,16 +104,6 @@ pub(crate) fn not_mounted(error: &MountError) {
     logweaver_marks::warn!(
         name: "device.not_mounted",
         "an open device has no mount: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
-/// A file of the project could not be `what`, because of `error`.
-pub(crate) fn project_failed(what: &'static str, error: &dyn core::error::Error) {
-    logweaver_marks::warn!(
-        name: "project.failed",
-        "a project file could not be {what}: {error}",
-        what: str = what,
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }
