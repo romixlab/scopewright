@@ -10,6 +10,7 @@ use ww_self as _;
 pub mod boxes;
 pub mod derive;
 pub mod disk;
+pub mod edit;
 pub mod files;
 #[cfg(feature = "test-support")]
 pub mod fixtures;

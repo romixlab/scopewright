@@ -55,7 +55,7 @@ fn kind(asked: &CellKindOwned, session: ClockKey) -> Option<ColumnKind> {
 }
 
 /// The conditions `new`.
-pub(super) fn conditions(new: &[ConditionOwned]) -> Result<Conditions, DataError> {
+pub fn conditions(new: &[ConditionOwned]) -> Result<Conditions, DataError> {
     let condition = |new: &ConditionOwned| match &new.says {
         ConditionSaysOwned::Number { value, unit } => Ok(Condition::number(&new.name, *value, unit)),
         ConditionSaysOwned::Text(text) => Ok(Condition::text(&new.name, text)),
@@ -154,6 +154,6 @@ pub(super) fn append_error(error: &DatasetError, columns: &Columns, first: u64) 
 }
 
 /// Place `at` of a call: a call never has as many as `u32` holds.
-pub(super) fn place<T>(at: usize) -> Index<T, u32> {
+pub(crate) fn place<T>(at: usize) -> Index<T, u32> {
     Index::new(u32::try_from(at).unwrap_or(u32::MAX))
 }

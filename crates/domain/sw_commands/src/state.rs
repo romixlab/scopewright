@@ -110,6 +110,8 @@ pub(crate) struct Session {
     pub(crate) filled: crate::data_tables::Filled,
     /// What is known of the entries of its project (DATA-1).
     pub(crate) entries: sw_entries::Entries,
+    /// The files put into the project and read from it, part by part.
+    pub(crate) moving: sw_data::files::Moving,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -222,6 +224,7 @@ impl Session {
             questions: crate::asked::Questions::default(),
             filled: crate::data_tables::Filled::default(),
             entries: sw_entries::Entries::default(),
+            moving: sw_data::files::Moving::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),

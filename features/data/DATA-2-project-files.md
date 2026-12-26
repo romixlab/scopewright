@@ -1,7 +1,20 @@
 ---
 id: DATA-2
 title: Files in a project
-status: planned
+status: wip
 summary: Any file can be added to a project, kept byte for byte, and taken out again.
+code:
+  - crates/domain/sw_data/src/files.rs
+  - crates/domain/sw_data/src/disk.rs
+  - crates/domain/sw_data/src/edit.rs
+  - crates/domain/sw_commands/src/data_files.rs
+tests:
+  - crates/domain/sw_data/tests/it/files.rs
+  - crates/tests/sw_commands_tests/tests/it/data_files.rs
 related: [FILE-1]
 ---
+
+- Done: `data.put_file` puts a file in part by part; `read_file` reads it by bytes or lines.
+- Done: `set` moves an entry or a folder, `remove` removes them, each undone in one step.
+- Done: `take_out` writes files to disk as a job; one there stays unless the call says `replace`.
+- Left: tables and grids taken out, notes on files, files kept on this PC, the page's buttons.

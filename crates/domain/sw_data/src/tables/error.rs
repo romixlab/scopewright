@@ -38,7 +38,7 @@ fn at_most(max: u64) -> DataError {
     }
 }
 
-fn store_error(error: &StoreError) -> DataError {
+pub(crate) fn store_error(error: &StoreError) -> DataError {
     let path = |why| DataError::Path { why };
     match error {
         StoreError::Refused(Refused::StateFull { .. } | Refused::EntryTooLong { .. }) => path(PathError::TooMany),

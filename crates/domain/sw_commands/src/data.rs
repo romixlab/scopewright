@@ -5,7 +5,7 @@
 
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
-use crate::{data_entries, data_import, data_tables};
+use crate::{data_entries, data_files, data_import, data_tables};
 use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
@@ -62,8 +62,8 @@ impl sw_data_api::Data for DataArea<'_> {
         data_tables::cells(self.process, cx, query).await
     }
 
-    async fn read_file(&self, _cx: &CallContext, _at: DataRefOwned, _wanted: PartWanted) -> Reply<FilePartOwned> {
-        refused_unbuilt!("data.read_file", None)
+    async fn read_file(&self, cx: &CallContext, at: DataRefOwned, wanted: PartWanted) -> Reply<FilePartOwned> {
+        data_files::read(self.process, cx, at, wanted).await
     }
 
     async fn search_files(
@@ -92,16 +92,16 @@ impl sw_data_api::Data for DataArea<'_> {
         data_tables::finish(self.process, cx, path).await
     }
 
-    async fn put_file(&self, _cx: &CallContext, _part: NewPartOwned) -> Reply<Bytes<u64>> {
-        refused_unbuilt!("data.put_file", None)
+    async fn put_file(&self, cx: &CallContext, part: NewPartOwned) -> Reply<Bytes<u64>> {
+        data_files::put(self.process, cx, part).await
     }
 
-    async fn set(&self, _cx: &CallContext, _path: DataPathOwned, _change: EntryChangeOwned) -> Reply<()> {
-        refused_unbuilt!("data.set", None)
+    async fn set(&self, cx: &CallContext, path: DataPathOwned, change: EntryChangeOwned) -> Reply<()> {
+        data_files::set(self.process, cx, path, change).await
     }
 
-    async fn remove(&self, _cx: &CallContext, _paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>) -> Reply<()> {
-        refused_unbuilt!("data.remove", None)
+    async fn remove(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>) -> Reply<()> {
+        data_files::remove(self.process, cx, paths.into_inner()).await
     }
 
     async fn derive(&self, _cx: &CallContext, _new: NewDerivedOwned) -> Reply<JobId> {
@@ -147,8 +147,8 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.go_back", None)
     }
 
-    async fn take_out(&self, _cx: &CallContext, _what: TakeOutOwned) -> Reply<JobId> {
-        refused_unbuilt!("data.take_out", None)
+    async fn take_out(&self, cx: &CallContext, what: TakeOutOwned) -> Reply<JobId> {
+        data_files::take_out(self.process, cx, what).await
     }
 
     async fn keep_on_pc(&self, _cx: &CallContext, _paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>, _replace: bool) -> Reply<JobId> {
