@@ -191,7 +191,7 @@ fn a_yes_for_always_is_kept_by_a_click_alone() {
 }
 
 /// Frames until `is_so`: the file is written on another thread.
-fn until(h: &mut Harness<'_, AgentsPanel>, is_so: impl Fn(&Harness<'_, AgentsPanel>) -> bool) {
+pub(crate) fn until(h: &mut Harness<'_, AgentsPanel>, is_so: impl Fn(&Harness<'_, AgentsPanel>) -> bool) {
     let start = std::time::Instant::now();
     while !is_so(h) {
         assert!(start.elapsed() < std::time::Duration::from_secs(60), "never");

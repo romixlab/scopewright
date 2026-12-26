@@ -1,5 +1,6 @@
 //! The one stop button, and Stop and Resume per actor.
 
+use crate::answers::until;
 use crate::{Bench, poll};
 use egui_kittest::kittest::Queryable;
 use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Tile};
@@ -97,6 +98,8 @@ fn a_stop_says_that_what_is_kept_still_counts_for_the_next_agent() {
     actors.answer(Connection::LOCAL, again, AnswerOwned::Always, now).expect("kept");
     h.run_steps(2);
     h.get_by_label("Stop every agent").click();
-    h.run_steps(4);
-    h.get_by_label_contains("1 answer still counts for the next agent. Settings, Agents");
+    // the list is read on a thread of the disk
+    until(&mut h, |h| {
+        h.query_by_label_contains("1 answer still counts for the next agent. Settings, Agents").is_some()
+    });
 }
