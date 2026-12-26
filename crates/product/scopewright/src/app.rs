@@ -67,6 +67,8 @@ pub struct Settings {
     pub projects_folder: Option<PathBuf>,
     /// The folder File, Import last picked a sound file from, where its dialog opens (FILE-8).
     pub audio_folder: Option<PathBuf>,
+    /// The folder File, Import last picked a file for a project's data from, where its dialog opens (FILE-8).
+    pub data_folder: Option<PathBuf>,
     /// The kept release that ran last, for "Updated to VERSION" after a restart into another (PLAT-48).
     pub last_release: Option<String>,
     /// The key of the main window's desk in front at the last save, which the next start goes on with (PLAT-8).
@@ -182,7 +184,7 @@ pub struct App {
 fn dialogs_of(settings: &Settings) -> Dialogs {
     Dialogs {
         picker: own_picker(),
-        folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
+        folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone(), settings.data_folder.clone()),
     }
 }
 
@@ -531,6 +533,7 @@ impl WindowApp for App {
         let settings = &mut self.settings.value;
         settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
         settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
+        settings.data_folder = self.dialogs.folders.of(PickKind::Data);
         settings.desk = Some(self.main.desk_to_resume());
         self.settings.save(storage);
     }

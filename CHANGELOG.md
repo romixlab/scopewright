@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
 - Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
 - Commands that take a bare track id take the whole track reference from an agent too (AI-40).
+- File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
+- `data.preview_import` and `data.import` take a text in as a table (DATA-6).
+- The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
 - The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
 - Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
 - A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
@@ -72,6 +75,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `capture.samples` over MCP gives any range whole; an item too large for a reply is told, not dropped (AI-11).
 - `scopewright mcp` ends with an error when stdin closes before the agent spoke or the connection is lost (AI-12).
 - `describe` names `follow` for a stream and `send` for a sink (AI-40).
+- A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
 - Module programs: Forget follows the list, and a change that failed stays told (DATA-14).
