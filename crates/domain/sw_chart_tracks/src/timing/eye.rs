@@ -5,13 +5,13 @@ use crate::figure::{Figure, Moments};
 use crate::job::placed;
 use crate::protocol::{Place, noted};
 use crate::timing::draw::{spread_json, stretch, value_json};
-use crate::timing::signal::{Held, Piece};
+use crate::timing::signal::Held;
 use crate::timing::source::{Lanes, Source, signal_notes};
 use crate::timing::{EdgesTaken, TimingSettings};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 use sw_capture::Tick;
-use ve_chart::Unit;
+use ve_chart::{Mark, Unit};
 use ve_chart_kinds::timing::{BitClock, Eye, EyeReading, TimingError};
 
 /// Ticks of the session's clock in a second.
@@ -45,7 +45,11 @@ pub(crate) fn draw(lanes: &Lanes, settings: &TimingSettings, (run, shift): Place
     eye.threshold = settings.threshold;
     let ends = held.ends().ok_or(NoChart::Empty)?;
     eye.mask = settings.mask.map(|mask| mask.outlines(ends));
-    let (chart, got) = eye.draw()?;
+    let (mut chart, got) = eye.draw()?;
+    // a hit lies on the outline of the mask: the pointer means the hit, which leads to its bit
+    for layer in chart.panes.iter_mut().flat_map(|pane| &mut pane.layers) {
+        layer.is_over |= matches!(layer.mark, Mark::Outline(_));
+    }
     if got.left_out > 0 {
         notes.push(format!("{} bits with lost samples, or cut by the ends, are left out.", got.left_out));
     }

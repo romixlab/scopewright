@@ -126,9 +126,14 @@ impl Sweep {
 
     /// Every curve of `chart` at the frequency of `place`, in every pane.
     pub(crate) fn marks(&self, chart: &Chart, place: usize) -> Vec<SweepMark> {
-        let Some(row) = place.checked_rem(self.frequency.len()) else {
+        let count = self.frequency.len();
+        let Some((curve, row)) = place.checked_div(count).zip(place.checked_rem(count)) else {
             return Vec::new();
         };
+        if !self.curves.values().any(|own| *own == curve) {
+            // a place of the file shown before
+            return Vec::new();
+        }
         let mark = |at: &[usize; 2]| {
             let line = line_of(chart, *at)?;
             let row = if is_smith(chart, at[0]) {
