@@ -16,6 +16,7 @@ mod areas;
 mod asked;
 mod asking;
 mod capture;
+mod charts;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -121,6 +122,7 @@ pub use actors::ActorsArea;
 pub use areas::AreasArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
+pub use charts::ChartsHost;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;

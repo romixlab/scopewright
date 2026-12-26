@@ -1,0 +1,35 @@
+[package]
+name = "sw_charts"
+description = "A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a chart that could not be written, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_charts_api = { workspace = true, features = ["local"] }
+sw_session_api = { workspace = true }
+# how many charts are made at once, and on which threads
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# the kinds of charts, their description and their drawing
+ve_chart_doc = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the font of PNG and PDF files; the browser writes no files
+ve_chart_doc = { workspace = true, features = ["plex"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

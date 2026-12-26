@@ -105,7 +105,7 @@ pub(crate) struct Session {
     /// What its decoder scripts came to when they were compiled last (DEC-6).
     pub(crate) decoders: crate::decoders::Details,
     /// The questions over its project being answered (AI-36).
-    pub(crate) questions: crate::asked::Questions,
+    pub(crate) questions: sw_session_host::at_once::AtOnce,
     /// The tables of its project that callers fill (DATA-4).
     pub(crate) filled: crate::data_tables::Filled,
     /// What is known of the entries of its project (DATA-1).
@@ -221,7 +221,7 @@ impl Session {
             snapshots,
             scripts,
             decoders: crate::decoders::Details::default(),
-            questions: crate::asked::Questions::default(),
+            questions: sw_session_host::at_once::AtOnce::default(),
             filled: crate::data_tables::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),

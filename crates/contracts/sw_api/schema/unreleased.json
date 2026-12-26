@@ -12246,6 +12246,193 @@
         ]
       }
     },
+    "charts.kinds": {
+      "description": "The kinds of charts and the question each answers.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ChartKind"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.describe": {
+      "description": "What the description of a chart of `kind` may say: its fields with their units and defaults, and an example.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.read": {
+      "description": "What is read from the numbers of a chart, without drawing it: `read` has values such as margins, peaks and a fit, `assumed` what the description left open, `caption` what to put under it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          }
+        },
+        "required": [
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.draw": {
+      "description": "Draws a chart to the file `path`: .svg, .pdf or .png, without an extension an SVG. An agent's file lies in the projects folder. A file already there is not replaced. Answers as `read`, with the whole `path`.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -15019,6 +15206,123 @@
       ],
       "description": "What one channel gave over a reading's time.",
       "title": "ChannelReading"
+    },
+    "ChartError": {
+      "oneOf": [
+        {
+          "const": "UnknownKind",
+          "description": "No kind has that name: `charts.kinds` lists them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotAChart": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The field at fault, as `input.curves[2].y`, entries from 0; empty for the whole of it. At most 256 bytes of UTF-8."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. It may quote the description and the files it names. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "field",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotAChart"
+          ],
+          "additionalProperties": false,
+          "description": "The description makes no chart."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotDrawn": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotDrawn"
+          ],
+          "additionalProperties": false,
+          "description": "The picture cannot be made in this format or size."
+        },
+        {
+          "const": "UnknownFormat",
+          "description": "The file's extension is not .svg, .pdf or .png."
+        },
+        {
+          "const": "PathRefused",
+          "description": "The path is not one the caller may write."
+        },
+        {
+          "const": "NotWritten",
+          "description": "The file was not written: it is there already, or the disk refused it."
+        },
+        {
+          "const": "TooLong",
+          "description": "What was read does not fit an answer: give fewer curves or groups."
+        },
+        {
+          "const": "Busy",
+          "description": "As many charts as the app makes at once are being made: ask again."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why there is no chart.",
+      "title": "ChartError"
+    },
+    "ChartKind": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, the `kind` of a description. At most 64 bytes of UTF-8."
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The field of use it belongs to. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The question it answers. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "group",
+        "about"
+      ],
+      "additionalProperties": false,
+      "description": "A kind of chart.",
+      "title": "ChartKind"
     },
     "CheckReport": {
       "type": "object",

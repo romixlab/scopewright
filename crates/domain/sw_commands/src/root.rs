@@ -35,6 +35,7 @@ impl sw_api::Scopewright for Commands {
     type Areas<'a> = AreasArea<'a>;
     type Reports<'a> = ReportsArea<'a>;
     type Data<'a> = DataArea<'a>;
+    type Charts<'a> = sw_charts::ChartsArea<crate::charts::ChartsHost>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -86,6 +87,10 @@ impl sw_api::Scopewright for Commands {
 
     fn data(&self) -> DataArea<'_> {
         DataArea::new(&self.process)
+    }
+
+    fn charts(&self) -> Self::Charts<'_> {
+        sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {

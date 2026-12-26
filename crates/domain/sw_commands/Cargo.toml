@@ -86,6 +86,8 @@ sw_uart = { workspace = true }
 sw_tiling = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
+# charts of numbers from their descriptions (AI-43)
+sw_charts = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
 # the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
 sw_areas = { workspace = true }

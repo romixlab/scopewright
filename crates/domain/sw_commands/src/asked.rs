@@ -8,7 +8,7 @@ use crate::state::Session;
 use eventfull_query::{Budget, QueryError, Question, Source, questions};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_actors::clipped;
 use sw_capture_api::{ASK_WHY_MAX, AskErrorOwned, JsonTextOwned, READ_REPLY_MAX};
 use sw_session_host::host::blocking;
@@ -31,10 +31,6 @@ const ANSWER_JSON_MAX: usize = READ_REPLY_MAX - ENVELOPE_JSON_MAX;
 /// What a question answers.
 type Reply = Result<JsonTextOwned, CallError<AskErrorOwned>>;
 
-/// The questions a session answers now.
-#[derive(Default)]
-pub(crate) struct Questions(Arc<AtomicU8>);
-
 /// One question being answered: dropped with its caller's wait, it stops the question.
 struct Asked {
     stop: Arc<AtomicBool>,
@@ -46,24 +42,6 @@ impl Drop for Asked {
     }
 }
 
-/// A place among the [ASKED_MAX], given back once the question's thread is done.
-struct Place(Arc<AtomicU8>);
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
-}
-
-impl Questions {
-    /// A place for one more question; none while [ASKED_MAX] are being answered.
-    fn place(&self) -> Option<Place> {
-        let more = |asked: u8| (asked < ASKED_MAX).then_some(asked + 1);
-        let taken = self.0.try_update(Ordering::Relaxed, Ordering::Relaxed, more);
-        taken.is_ok().then(|| Place(Arc::clone(&self.0)))
-    }
-}
-
 /// Every question with its arguments.
 pub(crate) fn listed() -> Reply {
     text(&json!({ "questions": questions() }).to_string())
@@ -72,7 +50,7 @@ pub(crate) fn listed() -> Reply {
 /// The answer of `session`'s project to `question`, as its data is now.
 pub(crate) async fn ask(process: &Process, session: &Session, question: &JsonTextOwned) -> Reply {
     let args: Map<String, Value> = serde_json::from_str(&question.json).map_err(|error| not_a_question(&error))?;
-    let place = session.questions.place().ok_or(CallError::Api(AskErrorOwned::Busy))?;
+    let place = session.questions.place(ASKED_MAX).ok_or(CallError::Api(AskErrorOwned::Busy))?;
     let source = source(process, session)?;
     let asked = Asked { stop: Arc::default() };
     let budget = Budget { cancel: Some(Arc::clone(&asked.stop)), ..Budget::default() };
@@ -138,19 +116,5 @@ fn refused(error: &QueryError) -> CallError<AskErrorOwned> {
             Error::internal("the project could not be read".to_owned()).into()
         }
         _ => CallError::Api(AskErrorOwned::NoAnswer { why: why(&error.to_string()) }),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_place_is_free_again_once_its_question_is_done() {
-        let questions = Questions::default();
-        let mut places: Vec<_> = (0..ASKED_MAX).map(|_| questions.place().expect("free")).collect();
-        assert!(questions.place().is_none(), "all are taken");
-        places.pop();
-        assert!(questions.place().is_some());
     }
 }

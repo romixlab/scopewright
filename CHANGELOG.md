@@ -18,6 +18,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Events another view points at, selects or marks light their bars in a histogram (TL-19).
 - A map has lines of equal value at a button, and Shift and a drag zoom to a box (DATA-10).
 - In plots and maps the arrow keys read the marks; P pins a card (DATA-5, DATA-10).
+- Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
+- `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
 - Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).

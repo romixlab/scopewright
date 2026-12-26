@@ -273,7 +273,15 @@ async fn run_all(name: &str, guide: &str) {
     assert!(!calls.is_empty(), "{name} has worked calls");
     for call in calls {
         let call = filled(call, &known);
+        // a chart is made on a real thread: a paused clock would run ahead meanwhile, and the device with it
+        let on_a_thread = call["arguments"]["path"].as_str().is_some_and(|path| path.starts_with("charts."));
+        if on_a_thread {
+            tokio::time::resume();
+        }
         let answer = bench.ok(tool_named(call["tool"].as_str().expect("a tool")), call["arguments"].clone()).await;
+        if on_a_thread {
+            tokio::time::pause();
+        }
         let is_batch = call["tool"] == "batch";
         assert!(answer.get("failed").is_none() || !is_batch, "{name}: {call} answered {answer}");
         assert!(!answer.to_string().contains("\"Err\":"), "{name}: {call} answered {answer}");
@@ -309,7 +317,7 @@ async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
         "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.", "areas.",
-        "reports.",
+        "charts.", "reports.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

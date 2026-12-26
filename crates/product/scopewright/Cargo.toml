@@ -142,6 +142,8 @@ exact_units = { workspace = true, features = ["time", "information"] }
 logweaver = { workspace = true }
 logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
+# `scopewright chart` (AI-43)
+sw_charts = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
 # the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
