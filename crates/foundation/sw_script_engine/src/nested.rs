@@ -4,9 +4,9 @@
 //! put a shared value into the list `map` gives, where its size check panics. The functions here take their place.
 
 use crate::engine::Failed;
-use crate::sizes::{Refused, size, value_max};
+use crate::limits::Limits;
+use crate::sizes::{HeldBytes, Refused, size, value_max};
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, INT, ImmutableString, Map, NativeCallContext, Position};
-use sw_script::Limits;
 use ww_si::Count;
 use ww_si::units::Byte;
 
@@ -16,6 +16,7 @@ pub const NESTED_MAX: u32 = 64;
 type Cx<'a> = NativeCallContext<'a>;
 
 /// Whether `value` is nested at most [NESTED_MAX] deep.
+#[must_use]
 pub fn is_shallow(value: &Dynamic) -> bool {
     is_within(value, NESTED_MAX)
 }
@@ -240,17 +241,20 @@ fn maps_equal(cx: &Cx<'_>, a: &mut Map, b: &mut Map, left: u32) -> Result<bool, 
 }
 
 /// The room left for the values a function gives.
-struct Room(Count<Byte, u64>);
+struct Room {
+    left: Count<Byte, u64>,
+    held: HeldBytes,
+}
 
 impl Room {
     /// `value` without what it shares, when there is room for it.
     fn take(&mut self, value: Dynamic) -> Result<Dynamic, Failed> {
         let value = value.flatten();
-        let bytes = size(&value, self.0).map_err(|why| match why {
+        let bytes = size(&value, self.left, self.held).map_err(|why| match why {
             Refused::Large => too_large("Size of a value"),
             Refused::Deep => too_large("Depth of a value"),
         })?;
-        self.0 = Count::new(self.0.get().saturating_sub(bytes.get()));
+        self.left = Count::new(self.left.get().saturating_sub(bytes.get()));
         Ok(value)
     }
 }
@@ -261,7 +265,7 @@ fn index(nth: usize) -> Dynamic {
 }
 
 /// Gives `engine` these functions in place of its own.
-pub fn register(engine: &mut Engine, limits: &Limits) {
+pub fn register(engine: &mut Engine, limits: &Limits, held: HeldBytes) {
     let max = limits.text_max;
     for name in ["print", "to_string", "debug", "to_debug"] {
         engine.register_fn(name, |function: &mut FnPtr| function_name(function));
@@ -292,13 +296,13 @@ pub fn register(engine: &mut Engine, limits: &Limits) {
     });
     engine.register_fn("==", |cx: Cx<'_>, a: &mut Map, mut b: Map| maps_equal(&cx, a, &mut b, NESTED_MAX));
     engine.register_fn("!=", |cx: Cx<'_>, a: &mut Map, mut b: Map| maps_equal(&cx, a, &mut b, NESTED_MAX).map(|same| !same));
-    register_mapping(engine, value_max(limits));
+    register_mapping(engine, value_max(limits), held);
 }
 
-/// `map` and `zip`, which put what a function gives into a list or a map of at most `max`.
-fn register_mapping(engine: &mut Engine, max: Count<Byte, u64>) {
+/// `map` and `zip`, which put what a function gives into a list or a map of at most `left`.
+fn register_mapping(engine: &mut Engine, left: Count<Byte, u64>, held: HeldBytes) {
     engine.register_fn("map", move |cx: Cx<'_>, list: &mut Array, function: FnPtr| {
-        let mut room = Room(max);
+        let mut room = Room { left, held };
         let given = list
             .iter_mut()
             .enumerate()
@@ -306,7 +310,7 @@ fn register_mapping(engine: &mut Engine, max: Count<Byte, u64>) {
         given.collect::<Result<Array, Failed>>()
     });
     engine.register_fn("map", move |cx: Cx<'_>, map: &mut Map, function: FnPtr| {
-        let mut room = Room(max);
+        let mut room = Room { left, held };
         let given = map.iter_mut().map(|(name, item)| {
             let value = function.call_raw_with_extra_args("map", &cx, Some(item), [name.clone().into()], [], Some(1))?;
             Ok((name.clone(), room.take(value)?))
@@ -314,7 +318,7 @@ fn register_mapping(engine: &mut Engine, max: Count<Byte, u64>) {
         given.collect::<Result<Map, Failed>>()
     });
     engine.register_fn("zip", move |cx: Cx<'_>, list: &mut Array, other: Array, function: FnPtr| {
-        let mut room = Room(max);
+        let mut room = Room { left, held };
         let given = list.iter().zip(other).enumerate().map(|(nth, (one, two))| {
             room.take(function.call_raw_with_extra_args("zip", &cx, None, [one.clone(), two], [index(nth)], None)?)
         });
