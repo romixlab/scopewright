@@ -69,9 +69,9 @@ fn card_ui(ui: &mut Ui) -> Option<Act> {
                 }
                 ui.muted_label(act.help());
             }
-            if Act::STARTS.iter().all(|act| act.off().is_some()) {
+            if Act::STARTS.iter().any(|act| act.off().is_some()) {
                 ui.add_space(tokens.space.s);
-                ui.label("The hatched ones are not built yet; each says why under the pointer. Scripts work: New, then Script.");
+                ui.label("The hatched ones are not built yet; each says why under the pointer. Scripts work too: New, then Script.");
             }
             clicked
         })

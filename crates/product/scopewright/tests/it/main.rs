@@ -15,6 +15,7 @@ mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
 mod closed_tiles;
+mod data_import;
 mod dated;
 mod demo_loop;
 mod demo_tiles;

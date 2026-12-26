@@ -1,6 +1,7 @@
 //! Opening a file: File, Open asks for a project; File, Import asks for a sound file (Audio…) or names the importer
 //! not built yet (CSV, pcap, a device's log). The Timeline page's own two buttons, and a file dropped on the window,
-//! open or import at once by the file's kind (FILE-3).
+//! open or import at once by the file's kind (FILE-3). File, Import, Data file… only asks which one: the app has the window
+//! that takes it into the project's data ([Files::take_data]).
 //!
 //! Every way that can run sends the command `session.tapes.open_file`, through the gate as the person at the window: it
 //! opens a project or reads a sound file by the path's extension, whatever dialog or drop it came from. A file
@@ -72,6 +73,8 @@ pub use native::Dialog;
 pub const OPEN: &str = "session.tapes.open_file";
 /// The File, Import menu's Audio…: a sound file, asked for in a dialog.
 pub const IMPORT_AUDIO: &str = "session.import_audio";
+/// The File, Import menu's Data file…: a file with tables for the project's data (DATA-6), asked for in a dialog.
+pub const IMPORT_DATA: &str = "data.import_file";
 /// The File, Import menu's CSV…: not built yet.
 pub const IMPORT_CSV: &str = "session.import_csv";
 /// The File, Import menu's pcap…: not built yet.
@@ -95,10 +98,12 @@ pub enum PickKind {
     Project,
     /// A sound file (WAV, FLAC).
     Audio,
+    /// A file with tables, of any format.
+    Data,
 }
 
 /// The File menu's Open, and its Import submenu.
-pub fn actions() -> [Action; 5] {
+pub fn actions() -> [Action; 6] {
     [
         Action::new(OPEN, "Open file")
             .group("File")
@@ -109,17 +114,21 @@ pub fn actions() -> [Action; 5] {
             .group("File/Import")
             .order(11)
             .help("Import a sound file (WAV, FLAC) as a track of the session: pick it in a dialog"),
-        Action::new(IMPORT_CSV, "CSV…")
+        Action::new(IMPORT_DATA, "Data file…")
             .group("File/Import")
             .order(12)
+            .help("Import tables from a file (CSV, or what a reader takes) into the project's data: pick it in a dialog"),
+        Action::new(IMPORT_CSV, "CSV…")
+            .group("File/Import")
+            .order(13)
             .help("Import CAN or I2C captures from a CSV file"),
         Action::new(IMPORT_PCAP, "pcap…")
             .group("File/Import")
-            .order(13)
+            .order(14)
             .help("Import a network capture (pcap, pcapng)"),
         Action::new(IMPORT_LOG, "Device log…")
             .group("File/Import")
-            .order(14)
+            .order(15)
             .help("Import a device's own saved log"),
     ]
 }
@@ -147,7 +156,7 @@ pub const PICKED_MAX: usize = 64;
 
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project, or any
+    /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project or data file, or any
     /// number of sound files; none when the person closed the dialog without a pick.
     fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>>;
 
@@ -210,6 +219,8 @@ pub struct Files {
     imported: Vec<RunId>,
     /// The bug reports picked or dropped since the last [Files::take_reports].
     reports: Vec<PathBuf>,
+    /// The files for the project's data picked since the last [Files::take_data].
+    data: Vec<PathBuf>,
     notices: Vec<Notice>,
 }
 
@@ -231,6 +242,7 @@ impl Files {
             imports: 0,
             imported: Vec::new(),
             reports: Vec::new(),
+            data: Vec::new(),
             notices: Vec::new(),
         }
     }
@@ -250,6 +262,7 @@ impl Files {
         match id {
             OPEN => self.ask_project(),
             IMPORT_AUDIO => self.ask_audio(),
+            IMPORT_DATA => self.ask_data(),
             _ => return false,
         }
         true
@@ -264,6 +277,12 @@ impl Files {
     pub fn ask_audio(&mut self) {
         let Some(picker) = self.asking(PickKind::Audio) else { return };
         self.start("session.tapes.onto_tracks", model::pick_import(self.caller(), (picker, self.folders.clone())));
+    }
+
+    /// Asks the person for a file for the project's data, which [Self::take_data] then gives.
+    pub fn ask_data(&mut self) {
+        let Some(picker) = self.asking(PickKind::Data) else { return };
+        self.start("data.import", model::pick_data((picker, self.folders.clone())));
     }
 
     /// What asks for files of `kind`; when none can, a notice says why.
@@ -399,6 +418,11 @@ impl Files {
         std::mem::take(&mut self.reports)
     }
 
+    /// The files picked for the project's data since the last call: the app asks what becomes of each (DATA-6).
+    pub fn take_data(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.data)
+    }
+
     /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
     pub fn answer(&mut self, clicked: &str) -> bool {
         if self.offer.as_ref().is_some_and(|offer| offer.kept(clicked)) {
@@ -423,17 +447,24 @@ impl Files {
     }
 
     fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Result<Done, Failure<Failed>>) {
-        let done = match done {
-            Ok(done) => done,
-            Err(failure) => return self.notice(Tone::Crit, format!("A file was not opened: {failure}")),
-        };
         match done {
+            Ok(done) => self.did(ctx, jobs, done),
+            Err(failure) => self.notice(Tone::Crit, format!("A file was not opened: {failure}")),
+        }
+    }
+
+    /// Takes what a piece of work `did`.
+    fn did(&mut self, ctx: &egui::Context, jobs: &Jobs, did: Done) {
+        match did {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
             Done::Report(file) => self.reports.push(file),
+            Done::Data(file) => self.data.push(file),
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
             Done::Anchored { result, how, files } => self.anchored(result, how, files),
-            Done::Opened { file, how, origin, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, origin), opened)),
-            Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            Done::Opened { file, how, origin, result } => match result {
+                Ok(opened) => self.opened(ctx, jobs, file, ((how, origin), opened)),
+                Err(error) => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            },
             Done::Removed { offer, result } => self.removed(offer, result),
             Done::Jobs(read) => self.jobs_read(read),
             Done::Stopped { job, result: Err(error) } => self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0)),

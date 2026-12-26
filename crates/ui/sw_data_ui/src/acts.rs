@@ -96,8 +96,8 @@ const WORDS: [Words; 18] = [
         act: Act::Import,
         label: "Import",
         icon: ph::DOWNLOAD_SIMPLE,
-        help: "Reads a CSV or another file into a table, with a preview first",
-        off: Some("Not built yet: files can be read, but the import cannot keep the table in this version"),
+        help: "Reads a CSV or another file into a table, with a preview first. The list here does not show tables yet",
+        off: None,
     },
     Words {
         act: Act::Paste,

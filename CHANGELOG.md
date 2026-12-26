@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
+- `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
 - Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
 - A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
@@ -66,6 +68,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
 - Module programs: Forget follows the list, and a change that failed stays told (DATA-14).

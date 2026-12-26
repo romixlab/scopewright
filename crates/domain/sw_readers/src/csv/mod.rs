@@ -40,7 +40,7 @@ struct Csv;
 impl Reader for Csv {
     fn info(&self) -> ReaderInfoOwned {
         ReaderInfoOwned {
-            id: "csv".into(),
+            id: crate::CSV.into(),
             label: "CSV and other text tables".into(),
             about: "Reads tables written as text: cells between commas, semicolons, tabs, bars or spaces. It guesses how the text \
                     is written and says why; each guess can be corrected."

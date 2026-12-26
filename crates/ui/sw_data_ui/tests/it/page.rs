@@ -78,7 +78,7 @@ fn an_empty_project_shows_the_whole_page() {
     }
     h.get_by_label(EMPTY_TITLE);
     h.get_by_label_contains("dropped on this page");
-    h.get_by_label_contains("Scripts work: New, then Script");
+    h.get_by_label_contains("Scripts work too: New, then Script");
     for start in ["Import a table", "Make a table from a selection", "Put in example data"] {
         h.get_by_label(start);
     }
@@ -245,11 +245,9 @@ fn the_inspector_shows_the_entry_picked() {
 fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
-        ("Import", "the import cannot keep the table"),
         ("Paste", "cannot keep what the clipboard holds"),
         ("Keep a file", "cannot keep a file"),
         ("From selection", "select a span on the timeline first"),
-        ("Import a table", "cannot keep the table"),
         ("Make a table from a selection", "select a span on the timeline first"),
         ("Put in example data", "cannot keep the example"),
         ("Attach a place", "only this project and this PC"),
@@ -282,6 +280,15 @@ fn the_menu_new_and_the_groups_plus_start_a_script() {
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(None)));
     click(&mut h, "Add a script");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(None)));
+}
+
+#[test]
+fn the_bar_and_the_first_start_ask_for_a_file_to_import() {
+    let mut h = panel();
+    for label in ["Import", "Import a table"] {
+        click(&mut h, label);
+        assert_eq!(h.state_mut().take_wish(), Some(DataWish::Import), "{label}");
+    }
 }
 
 /// Entries that were not read are said, with the button that reads them.
