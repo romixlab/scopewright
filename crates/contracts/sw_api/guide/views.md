@@ -3,7 +3,7 @@
 A word in capitals stands for a value of an earlier answer.
 
 1. Links are the usual way. A link has a target and a short name; its text, `sw:12/the-reset`, goes into your answer
-   whole, since the button over it shows the name in that room, and the person clicks it. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
+   whole: a button with the name covers it, and the person clicks it. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
@@ -41,7 +41,7 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"The current rises here."}}}
 ```
 
-   What people and agents wrote so far; `session.threads.reply` answers a thread.
+   What was written so far; `session.threads.reply` answers a thread.
 
 ```json
 {"tool":"query","arguments":{"path":"session.threads.list","args":{"query":{},"limit":20}}}
@@ -59,13 +59,13 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"uart-terminal","source":{"Device":{"role":"pw0","path":"uart[0]"}}}}}
 ```
 
-   Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`; for a pair of series, `xy-view`. Kinds for a device:
+   Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`; for a pair of series, `xy-view`. For a device:
    `device-api` (all of its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   `script` is a tile where a script is written, run and stopped.
+   In `script` a script is written, run and stopped. `data-entry` is a table the person opened on the Data page.
 
-6. A view that is open already comes to the front with `layouts.reveal`; the open ones:
+6. `layouts.reveal` brings an open view to the front; the open ones:
 
 ```json
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
