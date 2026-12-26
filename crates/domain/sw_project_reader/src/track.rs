@@ -125,7 +125,8 @@ impl Track {
     ///
     /// As [Self::samples].
     pub fn lanes(&self) -> Result<Vec<String>, ProjectError> {
-        Ok(samples::lane_names(&self.reader()?))
+        let reader = self.reader()?;
+        Ok(samples::lane_names(&reader))
     }
 
     /// The samples a second, as a fraction in lowest terms.
@@ -134,7 +135,8 @@ impl Track {
     ///
     /// As [Self::samples].
     pub fn rate(&self) -> Result<(u64, u64), ProjectError> {
-        samples::rate(&self.reader()?)
+        let reader = self.reader()?;
+        samples::rate(&reader)
     }
 
     /// The type of its samples as recorded, and the numbers a sample has.
