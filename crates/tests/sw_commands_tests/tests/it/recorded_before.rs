@@ -7,6 +7,7 @@ use crate::{Bench, WALL_ZERO};
 use std::path::Path;
 use std::time::Duration;
 use sw_api::Scopewright as _;
+use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture_api::Capture as _;
 use sw_session_api::{Project as _, Session as _};
 use ww_si::Timed;
@@ -53,8 +54,11 @@ async fn shown(bench: &Bench) -> (Shown, usize) {
     }
     let captures = bench.commands.captures_of(bench.commands.focused()).expect("open");
     let store = captures.store();
-    for (id, run) in &store.snapshot().expect("the store is readable").runs {
-        lost += run.tracks.keys().map(|track| store.gaps(*id, *track).len()).sum::<usize>();
+    let runs = store.snapshot().expect("the store is readable");
+    // a saved recording is a closed run
+    for id in runs.runs.keys().chain(&runs.closed) {
+        let described = store.described(*id).expect("its definitions are readable");
+        lost += described.tracks.values().map(|def| store.gaps(*id, track_def_id(def)).len()).sum::<usize>();
     }
     shown.sort();
     (shown, lost)
@@ -81,6 +85,7 @@ async fn a_project_of_the_version_before_reads_as_one_recorded_now() {
     drop(now);
     let again = opened(&saved).await;
     let (told, lost) = shown(&again).await;
+    assert_eq!(lost, 1, "the lost bytes stay known after a save");
     drop(again);
 
     let file = dir.path().join("0.37.wwt");
