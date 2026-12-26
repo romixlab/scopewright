@@ -1,7 +1,7 @@
 //! The clip of a span: what of the tracks goes in, and its copy onto a run of its own.
 
-use super::room::Room;
-use super::write::{on_clip, write};
+use crate::room::Room;
+use crate::write::{on_clip, write};
 use core::iter::Peekable;
 use core::ops::Range;
 use std::collections::BTreeMap;

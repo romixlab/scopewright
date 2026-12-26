@@ -127,6 +127,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
+| [`sw_clip`](crates/domain/sw_clip) | domain | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_data`](crates/domain/sw_data) | domain | What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out |

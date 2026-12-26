@@ -33,6 +33,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/made/fields.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/tests/sw_commands_tests/tests/it/save_span.rs
+  - crates/domain/sw_clip/src/clip.rs
   - crates/tests/sw_commands_tests/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
   - crates/ui/sw_script_ui/tests/it/keeps.rs

@@ -49,6 +49,8 @@ sw_export_programs = { workspace = true }
 sw_step_tries = { workspace = true }
 # the decoders attached to the sources of a session (DEC-1)
 sw_attach = { workspace = true }
+# the clip a saved span is (SCR-1)
+sw_clip = { workspace = true }
 sw_modules = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }

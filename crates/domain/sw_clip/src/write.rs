@@ -1,7 +1,7 @@
 //! The items of a clip written on its run, track by track.
 
-use super::clip::{Items, Source, go_on, internal};
-use super::room::Room;
+use crate::clip::{Items, Source, go_on, internal};
+use crate::room::Room;
 use core::iter::Peekable;
 use core::ops::Range;
 use std::collections::HashMap;

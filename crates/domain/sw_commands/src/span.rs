@@ -6,21 +6,17 @@
 //! a run of its own, which joins the tapes only once it is whole. A track keeps its definition, so the clip shows on
 //! the lane it was copied from. A track the session holds in several runs becomes one track of the clip.
 
-mod clip;
-mod room;
-mod write;
-
 use crate::edits::{Args, Made};
 use crate::made::added_by;
 use crate::memory::{self, room_for, spill};
 use crate::process::Process;
 use crate::state::Session;
-use clip::{Copied, copy, plan};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{ActorKind, EntryRef, SessionTime, TapeRun};
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{CaptureError, SpanSpecOwned};
+use sw_clip::{Copied, copy, plan};
 use sw_session::{AddedBy, Clip, FileRun, ItemError, Joins, TapeError};
 use sw_session_api::SpillWhy;
 use sw_session_host::calls::{connection, invalid};

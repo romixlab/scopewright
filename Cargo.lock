@@ -7156,6 +7156,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_clip"
+version = "0.37.0-beta.2"
+dependencies = [
+ "logweaver_marks",
+ "sw_api_types",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_reader",
+ "sw_session",
+ "sw_session_host",
+ "sw_settings",
+ "sw_track_reads",
+ "wire_weaver",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_clock"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -7189,6 +7206,7 @@ dependencies = [
  "sw_can",
  "sw_capture",
  "sw_capture_api",
+ "sw_clip",
  "sw_data_api",
  "sw_decode",
  "sw_decode_api",
