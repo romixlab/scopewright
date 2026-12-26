@@ -115,6 +115,10 @@ fn harmonics_are_named_and_the_figures_say_how_clean_the_tone_is() {
     }
     // 1 % and 0.1 % together
     assert!(read.contains("THD 1.00"), "{read}");
+    // the list gives each tone the prefix the chart gives it
+    for tone in ["Tone  62.5 Hz", "H1  500 Hz", "H3  1.5 kHz"] {
+        assert!(h.query_by_label_contains(tone).is_some(), "{tone} in the list");
+    }
     picture(&mut h, "spectrum_harmonics");
 
     // the second harmonic as the fundamental: H1 is there now
