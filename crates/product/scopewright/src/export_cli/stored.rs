@@ -121,7 +121,8 @@ impl Stored {
         let start = first.unwrap_or_default();
         let (from, to) = wanted.span(start, reach.map_or(start, |reach| reach.end().0))?;
         let at = |nanos| SessionTime::new(Nanos::new(nanos));
-        Ok(TimeRange::new(at(from), at(to)))
+        let backwards = |error| Exit::FAILURE.error("the span ends before it starts").with_source(error);
+        TimeRange::new(at(from), at(to)).map(Some).map_err(backwards)
     }
 
     /// The runs of `lane` that something still writes, or whose writer went away.
@@ -251,7 +252,7 @@ fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> Vec<Offer> 
             _ => None,
         },
         format: offer.format.to_string(),
-        off: offer.off.as_ref().map(ToString::to_string),
+        off: offer.off.as_ref().map(|why| why.as_str().to_owned()),
     };
     offers.iter().map(offer).collect()
 }
