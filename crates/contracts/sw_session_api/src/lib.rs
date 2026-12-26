@@ -665,7 +665,7 @@ pub enum UserItemKind<'i> {
 /// A comment or marker of the project.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct UserItemInfo<'i> {
-    /// Its id, which `edit_items`, `delete_items` and a target take.
+    /// Its id, which `edit_items`, `delete_items`, `set_marker_kind` and a target take.
     pub id: EntryRef,
     /// The entry that last changed it, which `revert` takes.
     pub changed: EntryRef,

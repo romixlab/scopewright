@@ -20,7 +20,7 @@ Code: `sw_session_api`, `sw_commands/src/session/`.
   `remove_file_run`, `extract`, `remove`).
 - Done: `session.sources` (`list`, `lay_out`, `attach_decoder`, `detach_decoder`).
 - Done: `session.threads` (`list`, `user_items`, `comment`, `reply`, `resolve`, `edit`, `add_targets`,
-  `remove_target`, `edit_items`, `delete_items`).
+  `remove_target`, `edit_items`, `delete_items`, `set_marker_kind`).
 - Done: `session.analyses` (`start`, `list`, `drop`, `keep`, `offers`, `presets`): a spectrogram, bursts and a
   rate are kinds of one `start`, and `capture.analyses` moved to `offers`. A job of every kind is
   `session.analyses.start`, and a preset names its kind.

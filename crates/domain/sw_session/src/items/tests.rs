@@ -187,6 +187,25 @@ fn an_edit_changes_every_item_or_none() {
 }
 
 #[test]
+fn a_marker_takes_another_kind_and_keeps_the_rest_and_a_comment_has_none() {
+    let mut tapes = tapes();
+    let comment = tapes.comment(by(ANNA), &[time(10)], "a spike", vec![]).expect("put").item;
+    let marker = tapes.mark(by(ANNA), &time(20), "boot", MarkerKind::Note).expect("put").item;
+    let changed = tapes.set_marker_kind(by(AGENT), marker, MarkerKind::Issue).expect("another's marker too");
+    let page = tapes.user_items(None, 50);
+    let item = page.items.iter().find(|item| item.id == marker).expect("the same marker");
+    assert_eq!((item.actor, item.changed), (ANNA, changed));
+    assert_eq!(item.targets.as_slice(), [Some(time(20))]);
+    assert!(matches!(&item.what, UserItemKindOwned::Marker { name, kind: MarkerKind::Issue, .. } if name.as_str() == "boot"));
+
+    assert_eq!(unknown(tapes.set_marker_kind(by(ANNA), comment, MarkerKind::Flag)), LookupError::UnknownEntry);
+    assert_eq!(unknown(tapes.set_marker_kind(by(ANNA), changed, MarkerKind::Flag)), LookupError::UnknownEntry);
+    tapes.undo(by(AGENT)).expect("one entry");
+    let kinds: Vec<MarkerKind> = markers(tapes.captures()).iter().map(|marker| marker.kind).collect();
+    assert_eq!(kinds, [MarkerKind::Note]);
+}
+
+#[test]
 fn undo_takes_back_the_callers_own_entries_alone() {
     let mut tapes = tapes();
     assert!(matches!(tapes.undo(by(ANNA)), Err(ItemError::TakeBack(TakeBackError::Nothing))));

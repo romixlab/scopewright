@@ -132,6 +132,7 @@ pub const STAYS: &[&str] = &[
     "session.threads.remove_target",
     "session.threads.reply",
     "session.threads.resolve",
+    "session.threads.set_marker_kind",
     "session.threads.user_items",
     "view.follow",
     "view.get",
