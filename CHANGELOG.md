@@ -9,7 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
-- Plots and histograms have fine lines between the numbers; a button turns them off for good (DATA-5, TL-19).
+- Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
 - A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
 - Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
