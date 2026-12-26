@@ -6,7 +6,7 @@ use eventfull_store::{PathWatch, Store};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api_types::{ActorId, DataRoot};
-use sw_data_api::WallTime;
+use sw_data_api::{KindFilter, WallTime};
 use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count, Nanos};
 
@@ -51,6 +51,19 @@ impl Known {
     /// Whether it holds `text`, given in lower case.
     pub(crate) fn holds(&self, text: &str) -> bool {
         self.find.contains(text)
+    }
+
+    /// The kind that a list asks for the entry at `path` by; one that is damaged has the kind of its folder.
+    pub(crate) fn filter(&self, path: &str) -> Option<KindFilter> {
+        let (root, _) = DataRoot::split(path)?;
+        match (root, &self.shape) {
+            (DataRoot::Files, Shape::File { media_type: Some(media_type), .. }) if media_type.starts_with("image/") => {
+                Some(KindFilter::Pictures)
+            }
+            (DataRoot::Files, _) => Some(KindFilter::Files),
+            (DataRoot::Data, _) => Some(KindFilter::Datasets),
+            _ => None,
+        }
     }
 }
 

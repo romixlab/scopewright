@@ -103,6 +103,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it no longer does (DATA-1).
 - The scripts' help gives whole examples for deeply nested arguments, such as those of `data.steps.try_step` (SCR-1).
 - Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).
 - An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).

@@ -68,6 +68,19 @@ fn a_folder_and_a_kind_narrow_the_list() {
 }
 
 #[test]
+fn each_kind_finds_its_own_entries_and_no_others() {
+    let project = Project::new();
+    project.whole("data/sweep", 1);
+    project.keep("files/setup.png", b"\x89PNG\r\n\x1a\n and the rest");
+    project.keep("files/notes.md", b"# Notes");
+    let of = |kind| project.found(&EntryQueryOwned { kind: Some(kind), ..all() });
+    assert_eq!(of(KindFilter::Datasets), ["data/sweep"]);
+    assert_eq!(of(KindFilter::Pictures), ["files/setup.png"]);
+    assert_eq!(of(KindFilter::Files), ["files/notes.md"]);
+    assert!(of(KindFilter::Settings).is_empty());
+}
+
+#[test]
 fn the_newest_and_the_largest_come_first_with_the_scripts_among_them() {
     let project = Project::new();
     project.whole("data/small", 1);
