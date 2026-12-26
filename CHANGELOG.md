@@ -38,7 +38,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Programs outside the app call its commands over a socket of each window, `api_N.sock`, and ask like agents (SCR-3).
 - `sw_client` connects a Rust program to the running app: calls, live tracks, the window by project or last focus (SCR-3).
 - The Record panel shows an input its device does not have as not on this device, until connected again (REC-1).
-- A new project draws recorded numbers as graphs, a lane per number of a struct with its unit and scale (TL-378).
+- A new project draws recorded numbers as graphs, a lane per number of a struct, with its unit (TL-378).
 - A lane's menu, Numbers as, picks items, graphs or both; Zero in range takes zero into the scale (TL-378).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
