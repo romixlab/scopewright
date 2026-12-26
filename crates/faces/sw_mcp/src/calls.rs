@@ -258,7 +258,7 @@ pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8])
 }
 
 /// `answer` of type `ty`; an error beside what its docs say of it, so a reader needs no schema to know what it is.
-fn told(model: &ApiBundleOwned, ty: &TypeOwned, mut answer: Value) -> Value {
+pub(crate) fn told(model: &ApiBundleOwned, ty: &TypeOwned, mut answer: Value) -> Value {
     if let Ok(TypeOwned::Result { err_ty, .. }) = ty.get_in_line(model)
         && let Some(means) = answer.get("Err").and_then(|error| means(model, err_ty, error))
         && let Value::Object(answer) = &mut answer

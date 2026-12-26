@@ -14014,10 +14014,21 @@
                 },
                 "step": {
                   "type": "string",
-                  "description": "The time between two. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "description": "The time between two, to the nearest nanosecond where `rate` is given. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
                   "x-quantity": "fixed",
                   "x-unit": "ns",
                   "x-storage": "u64"
+                },
+                "rate": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/Ratio64"
+                    }
+                  ],
+                  "description": "Samples per second, exact: 48000/1. Sample `n` lies at `start` + `n` / `rate`, to the nanosecond. `None` for items that only happen to lie evenly: their `step` is exact."
                 }
               },
               "required": [
@@ -24892,6 +24903,54 @@
       "description": "How the rate of an events track is counted.  While the track still grows, a window is counted once its events are stored for good, so the result ends some windows before the track does. The end of the recording, or of the script that fills the track, counts the rest.",
       "title": "RateSettings"
     },
+    "Ratio64": {
+      "type": "object",
+      "properties": {
+        "num": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "The numerator, at least 1, coprime to `den`. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        },
+        "den": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "The denominator, at least 1. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "num",
+        "den"
+      ],
+      "additionalProperties": false,
+      "description": "A positive fraction `num / den` of two `u64`s in lowest terms: a fitted slope, such as a clock map's 1000000007/999999931, that a [Magnitude] can't hold (a prime past 2³², more than 16 primes) and a [RunScale](crate::RunScale) can't either (odd parts past `u32`). One form per value, so `==`, `Hash` and `Ord` are those of the value.  [apply](Self::apply) and [apply_rounded](Self::apply_rounded) rescale an `i64` with one `i128` multiply and one division: `|x| · num` is below 2⁶³ · 2⁶⁴ = 2¹²⁷, so the intermediate never overflows, and only a result past `i64` is refused.  ``` use exact_units::{Ratio64, Rounding};  let slope = Ratio64::new(1_000_000_007, 999_999_931).unwrap(); assert_eq!(slope, Ratio64::new(2_000_000_014, 1_999_999_862).unwrap()); assert_eq!(slope.parts(), (1_000_000_007, 999_999_931)); // 10⁹ ticks of one clock in the other: 1000000076.000005776.., not whole assert_eq!(slope.apply(1_000_000_000), None); assert_eq!(slope.apply_rounded(1_000_000_000, Rounding::Floor), Some(1_000_000_076)); assert_eq!(slope.apply_rounded(1_000_000_000, Rounding::Ceil), Some(1_000_000_077)); assert_eq!(slope.apply(999_999_931), Some(1_000_000_007)); // past i64 the rescale is refused assert_eq!(slope.apply_rounded(i64::MAX, Rounding::Floor), None); assert_eq!(Ratio64::new(3, 0), None); ```  On the wire (`final_structure`): `num` and `den` as [UVlq64]; a form that isn't the canonical one (a part of 0, a common factor) doesn't decode, so a value has one encoding.",
+      "title": "Ratio64"
+    },
     "ReaderEntry": {
       "type": "object",
       "properties": {
@@ -25861,6 +25920,17 @@
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u64"
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemPlace"
+            }
+          ],
+          "description": "Its last sample: as `after` it goes on with the next one. `None` only from a version before this field."
         }
       },
       "required": [
@@ -25948,6 +26018,17 @@
         "range": {
           "$ref": "#/$defs/TimeRange",
           "description": "The time to read."
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemPlace"
+            }
+          ],
+          "description": "Only the samples after this one: the `last` of the last block taken, to go on where a reader stopped."
         }
       },
       "required": [

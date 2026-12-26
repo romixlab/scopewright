@@ -66,6 +66,8 @@ pub(crate) enum FaceError {
     Count { of: &'static str, max: NonZeroUsize },
     /// The reply is over [sw_settings::McpSettings::reply_max].
     TooBig { size: ReplySize, max: ReplySize },
+    /// The next item of a stream alone is over [sw_settings::McpSettings::reply_max].
+    ItemTooBig { size: ReplySize, max: ReplySize },
     /// The JSON does not fit the command's types, or its answer does not turn into JSON.
     Json(ww_json::JsonError),
     /// The JSON Schema of a command could not be written.
@@ -95,7 +97,13 @@ impl FaceError {
     pub(crate) fn is_data(&self) -> bool {
         match self {
             Self::Json(_) | Self::Schema(_) | Self::Call(_) | Self::Model(_) => true,
-            Self::Request(_) | Self::Topic(_) | Self::Lookup(_) | Self::NotRead { .. } | Self::Count { .. } | Self::TooBig { .. } => false,
+            Self::Request(_)
+            | Self::Topic(_)
+            | Self::Lookup(_)
+            | Self::NotRead { .. }
+            | Self::Count { .. }
+            | Self::TooBig { .. }
+            | Self::ItemTooBig { .. } => false,
         }
     }
 }
@@ -116,6 +124,10 @@ impl core::fmt::Display for FaceError {
             Self::Count { of, max } => write!(f, "bad request: `{of}` holds 1 to {max} {of}"),
             Self::TooBig { size, max } => {
                 write!(f, "the reply is {} bytes of JSON, over {}: ask for less (a range, a limit)", size.get(), max.get())
+            }
+            Self::ItemTooBig { size, max } => {
+                let (size, max) = (size.get(), max.get());
+                write!(f, "one item is {size} bytes of JSON and a reply holds {max} (the setting `mcp.reply_max`)")
             }
             Self::Json(error) => error.fmt(f),
             Self::Schema(error) => write!(f, "schema: {error}"),

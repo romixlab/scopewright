@@ -2,7 +2,7 @@
 //! where a cursor left off; `send` writes items into a sink. Both go to the served root, so the gate rules on the
 //! open and on each item sent.
 
-use crate::calls::{codec, encoded_args, reads_only, size_of, value_json};
+use crate::calls::{codec, encoded_args, reads_only, size_of, told, value_json};
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::projects::{self, PROJECT};
 use crate::server::tool;
@@ -106,16 +106,24 @@ pub(crate) async fn follow(
     let room = Room {
         limit: follow.limit,
         size_max: ReplySize::new(reply_max.get().saturating_sub(ENVELOPE_ROOM.get())),
+        reply_max,
     };
     let model = &target.model;
     let item = |bytes: &[u8]| value_json(model, &opening.item, bytes);
     let (mut reply, opened) = match answer {
-        PathAnswer::Positioned { opened, items } => (positioned(items, clock, deadline, &room, item).await, opened),
-        PathAnswer::Stream { opened, items } => (plain(items, clock, deadline, &room, item).await, opened),
+        PathAnswer::Positioned { opened, items } => (positioned(items, clock, deadline, &room, item).await?, opened),
+        PathAnswer::Stream { opened, items } => (plain(items, clock, deadline, &room, item).await?, opened),
+        // a stream function that refused its open: only its error came
+        PathAnswer::Bytes(refused) if opening.opened.is_some() => {
+            let mut reply = Map::new();
+            reply.insert("items".to_owned(), json!([]));
+            ending(&mut reply, false, Some(Ok(())));
+            (reply, refused)
+        }
         PathAnswer::Bytes(_) | PathAnswer::Observed(_) => return Err(FaceError::model("the stream answered a value, not items")),
     };
     if let (Some(ty), false) = (&opening.opened, opened.is_empty()) {
-        reply.insert("opened".to_owned(), value_json(model, ty, &opened)?);
+        reply.insert("opened".to_owned(), told(model, ty, value_json(model, ty, &opened)?));
     }
     fitting(Value::Object(reply), reply_max)
 }
@@ -181,6 +189,8 @@ fn span_of(wait: Millis<u32>) -> SessionSpan {
 struct Room {
     limit: NonZeroUsize,
     size_max: ReplySize,
+    /// The limit of the whole reply, which a refusal names.
+    reply_max: ReplySize,
 }
 
 /// What a `follow` took so far.
@@ -197,15 +207,22 @@ impl Taken {
     }
 
     /// Keeps `entry` if it fits `room`; `false` when it did not, and the follow stops.
-    fn keep(&mut self, entry: Value, room: &Room) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// [FaceError::ItemTooBig] for a first entry that no reply has room for: another follow would not take it either.
+    fn keep(&mut self, entry: Value, room: &Room) -> Result<bool, FaceError> {
         let size = size_of(&entry) + ReplySize::new(1);
+        if self.entries.is_empty() && size > room.size_max {
+            return Err(FaceError::ItemTooBig { size, max: room.reply_max });
+        }
         if self.entries.len() >= room.limit.get() || self.size + size > room.size_max {
             self.more = true;
-            return false;
+            return Ok(false);
         }
         self.size += size;
         self.entries.push(entry);
-        true
+        Ok(true)
     }
 }
 
@@ -237,13 +254,13 @@ async fn plain(
     deadline: sw_api_types::SessionTime,
     room: &Room,
     read: impl Fn(&[u8]) -> Result<Value, FaceError>,
-) -> Map<String, Value> {
+) -> Result<Map<String, Value>, FaceError> {
     let mut taken = Taken::new();
     let end = loop {
         match next(&mut items, clock, deadline).await {
             Next::Item(bytes) => {
-                let value = read(&bytes).unwrap_or_else(|error| json!({ "unreadable": error.to_string() }));
-                if !taken.keep(value, room) {
+                let value = read(&bytes).unwrap_or_else(|error| unreadable(&error));
+                if !taken.keep(value, room)? {
                     break None;
                 }
             }
@@ -255,7 +272,7 @@ async fn plain(
     let mut reply = Map::new();
     reply.insert("items".to_owned(), Value::Array(taken.entries));
     ending(&mut reply, taken.more, end);
-    reply
+    Ok(reply)
 }
 
 /// The items of a counted or reliable stream: its session, each item at its position, its gaps, and the cursor to
@@ -266,7 +283,7 @@ async fn positioned(
     deadline: sw_api_types::SessionTime,
     room: &Room,
     read: impl Fn(&[u8]) -> Result<Value, FaceError>,
-) -> Map<String, Value> {
+) -> Result<Map<String, Value>, FaceError> {
     let mut taken = Taken::new();
     let mut reply = Map::new();
     let mut cursor: Option<Cursor> = None;
@@ -285,8 +302,13 @@ async fn positioned(
             });
             continue;
         }
-        let Some(entry) = entry(&item, &read) else { continue };
-        if !taken.keep(entry, room) {
+        let Some(mut entry) = entry(&item, &read) else { continue };
+        let size = size_of(&entry);
+        // the cursor goes past it: a reader is told of it once and is not stuck before it
+        if let Some(value) = entry.get_mut("value").filter(|_| size >= room.size_max) {
+            *value = unreadable(&FaceError::ItemTooBig { size, max: room.reply_max });
+        }
+        if !taken.keep(entry, room)? {
             break None;
         }
         if let (Some(cursor), Some(pos)) = (cursor.as_mut(), after(&item)) {
@@ -298,7 +320,12 @@ async fn positioned(
         reply.insert("next".to_owned(), json!({ "session": cursor.session, "pos": cursor.pos }));
     }
     ending(&mut reply, taken.more, end);
-    reply
+    Ok(reply)
+}
+
+/// What stands in place of an item that cannot be told, for `why`.
+fn unreadable(why: &FaceError) -> Value {
+    json!({ "unreadable": why.to_string() })
 }
 
 /// Notes how a `follow` stopped: `more` when it left items, `ended` when the stream ended, `error` when it failed.
@@ -335,7 +362,7 @@ fn entry(item: &Positioned<Vec<u8>>, read: &impl Fn(&[u8]) -> Result<Value, Face
             if *run == Run::Backfill {
                 entry.insert("backfill".to_owned(), Value::Bool(true));
             }
-            let value = read(value).unwrap_or_else(|error| json!({ "unreadable": error.to_string() }));
+            let value = read(value).unwrap_or_else(|error| unreadable(&error));
             entry.insert("value".to_owned(), value);
             Some(Value::Object(entry))
         }
@@ -461,4 +488,51 @@ pub(crate) fn send_tool(limits: &McpSettings, acting: ToolAnnotations) -> McpToo
         }),
         acting,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_lite::stream;
+    use sw_api_types::SessionTime;
+    use sw_commands::Tick;
+    use wire_weaver::call::{BoxFuture, item_stream};
+
+    /// A clock on which no time passes: the stream's own end stops the follow.
+    struct StillClock;
+
+    impl Clock for StillClock {
+        fn now(&self) -> SessionTime {
+            SessionTime::new(Nanos::new(0))
+        }
+
+        fn wall_zero(&self) -> Tick {
+            Tick(0)
+        }
+
+        fn sleep_until(&self, _at: SessionTime) -> BoxFuture<'static, ()> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_counted_item_no_reply_has_room_for_is_told_and_passed() {
+        let texts = ["small".to_owned(), "x".repeat(600), "after".to_owned()];
+        let items = (0..).zip(texts).map(|(pos, text)| Positioned::item(pos, text.into_bytes()));
+        let all: Vec<_> = [Positioned::Session(Session::new(7, 0))].into_iter().chain(items).map(Ok).collect();
+        let room = Room {
+            limit: FOLLOW_ITEMS_MAX,
+            size_max: ReplySize::new(500),
+            reply_max: ReplySize::new(1012),
+        };
+        let read = |bytes: &[u8]| Ok(json!(String::from_utf8_lossy(bytes)));
+        let (clock, deadline) = (StillClock, SessionTime::new(Nanos::new(1)));
+        let reply = positioned(item_stream(stream::iter(all)), &clock, deadline, &room, read).await.expect("a reply");
+        let items = reply["items"].as_array().expect("the items");
+        assert_eq!((&items[0]["value"], &items[2]["value"]), (&json!("small"), &json!("after")));
+        let why = items[1]["value"]["unreadable"].as_str().expect("why it is not here");
+        assert!(why.contains("1012"), "the limit is named: {why}");
+        assert_eq!(reply["next"], json!({ "session": 7, "pos": 3 }), "the next follow goes on after all three");
+        assert_eq!(reply["ended"], true);
+    }
 }

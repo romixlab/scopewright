@@ -66,6 +66,11 @@ impl Steps {
         Self { period, stretches: stretches.collect() }
     }
 
+    /// The ticks from one sample to the next, exact.
+    pub(crate) fn period(&self) -> Ratio64 {
+        self.period
+    }
+
     /// How many samples it holds.
     pub(crate) fn len(&self) -> u64 {
         self.stretches.last().map_or(0, Stretch::end)

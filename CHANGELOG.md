@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
 - The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
 - Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
 - A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
@@ -65,6 +66,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `capture.samples` over MCP gives any range whole; an item too large for a reply is told, not dropped (AI-11).
 - `scopewright mcp` ends with an error when stdin closes before the agent spoke or the connection is lost (AI-12).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).

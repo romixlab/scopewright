@@ -11,6 +11,7 @@ use std::sync::Arc;
 use sw_capture::{Tick, Ticks};
 use ww_si::units::Item;
 use ww_si::{Count, Magnitude};
+use ww_tape::Ratio64;
 
 /// Every tick a track can have an item at, but the last.
 pub const ALL_TIME: Range<Tick> = Tick(i64::MIN)..Tick(i64::MAX);
@@ -140,6 +141,11 @@ impl<'r> TrackReader<'r> {
             items: Count::new(self.len()),
             last: last.map(|item| (item.start, item.nth)),
         })
+    }
+
+    /// The ticks from one sample to the next, exact; `None` for a track of events.
+    pub fn period(&self) -> Option<Ratio64> {
+        self.track.main.as_ref().and_then(TrackItems::period)
     }
 
     /// How many items it holds.
