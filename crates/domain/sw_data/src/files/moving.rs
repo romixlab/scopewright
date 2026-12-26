@@ -1,8 +1,8 @@
 //! The files of a project on their way in and out.
 
-use super::{Puts, Reads};
+use super::{Puts, Reads, locked};
 use eventfull_store::Store;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use sw_data_api::{NewPartOwned, PartContentOwned};
 use ww_si::Bytes;
 
@@ -16,7 +16,7 @@ pub struct Moving {
 impl Moving {
     /// The files put into `store`, the one the session has now. Those of a store it had before are given up.
     pub fn puts(&self, store: &Arc<Store>) -> Arc<Puts> {
-        let mut held = self.puts.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = locked(&self.puts);
         match held.as_ref().filter(|puts| puts.is_of(store)) {
             Some(puts) => Arc::clone(puts),
             None => Arc::clone(held.insert(Arc::new(Puts::new(store)))),
@@ -30,7 +30,7 @@ impl Moving {
 
     /// Gives up the files put in from connections that are not `connected` any more.
     pub fn end_gone(&self, connected: impl Fn(u64) -> bool) {
-        let puts = self.puts.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let puts = locked(&self.puts).clone();
         if let Some(puts) = puts {
             puts.end_gone(connected);
         }

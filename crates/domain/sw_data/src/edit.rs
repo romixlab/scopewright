@@ -23,33 +23,58 @@ use sw_data_api::{DataError, EntryChangeOwned, LimitOwned, PathError, TableError
 /// than one entry of the project holds; [TableError::OtherKind] for what the entry cannot say, [TableError::Condition] and
 /// [TableError::Limit].
 pub fn set(store: &Store, by: Actor, path: &str, change: &EntryChangeOwned) -> Result<Option<EntryRef>, DataError> {
-    let root = root_of(path)?;
-    if let Some(to) = &change.path
-        && check_new(to.0.as_str())? != root
-    {
-        return Err(why(PathError::WrongRoot));
-    }
-    let is_moved = change.path.as_ref().is_some_and(|to| to.0.as_str() != path);
-    if !is_moved && change.note.is_none() && change.conditions.is_none() && change.limits.is_none() {
-        let is_there = store.path_value(path).is_some() || !store.paths_below(path, None, ONE).paths.is_empty();
-        return if is_there { Ok(None) } else { Err(why(PathError::NothingThere)) };
+    let to = new_path(path, change)?;
+    let says = says_more(change);
+    if to == path && !says {
+        return if is_there(store, path) {
+            Ok(None)
+        } else {
+            Err(why(PathError::NothingThere))
+        };
     }
     made(store.call_made_as(by, |model, _| {
-        let to = change.path.as_ref().map_or(path, |to| to.0.as_str());
-        let says = change.note.is_some() || change.conditions.is_some() || change.limits.is_some();
         let mut moved = below(model, path);
         if moved.is_empty() {
             return Err(why(PathError::NothingThere));
         }
         if says {
-            let (_, value) = moved.iter_mut().find(|(at, _)| at == path).ok_or(why(PathError::NothingThere))?;
-            say(value, change)?;
+            say_at(&mut moved, path, change)?;
         }
         if to == path {
-            moved.retain(|(at, _)| at == path && says);
+            moved.retain(|(at, _)| at == path);
         }
         call(edits(model, moved, (path, to))?)
     }))
+}
+
+/// Says what `change` does of the entry at `path` among `entries`.
+fn say_at(entries: &mut [(String, PathValueOwned)], path: &str, change: &EntryChangeOwned) -> Result<(), DataError> {
+    let entry = entries.iter_mut().find(|(at, _)| at == path);
+    let (_, value) = entry.ok_or(why(PathError::NothingThere))?;
+    say(value, change)
+}
+
+/// Whether an entry lies at `path`, or in a folder of that name.
+fn is_there(store: &Store, path: &str) -> bool {
+    store.path_value(path).is_some() || !store.paths_below(path, None, ONE).paths.is_empty()
+}
+
+/// Whether `change` says anything but a path.
+fn says_more(change: &EntryChangeOwned) -> bool {
+    change.note.is_some() || change.conditions.is_some() || change.limits.is_some()
+}
+
+/// Where `change` puts the entry at `path`: there, or at a new path of the same root.
+fn new_path<'a>(path: &'a str, change: &'a EntryChangeOwned) -> Result<&'a str, DataError> {
+    let root = root_of(path)?;
+    let Some(to) = &change.path else {
+        return Ok(path);
+    };
+    let to = to.0.as_str();
+    if check_new(to)? != root {
+        return Err(why(PathError::WrongRoot));
+    }
+    Ok(to)
 }
 
 /// Removes what lies at each of `paths`, and all in it for a folder, by one entry of `by`, which one undo takes back.

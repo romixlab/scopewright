@@ -80,7 +80,7 @@ impl Taking {
     ///
     /// # Errors
     ///
-    /// As [find], and [DiskError::Exists] for a place in use without `replace`. It is told here, before a job starts; the
+    /// As [find], and [DiskError::Exists](sw_data_api::DiskError::Exists) for a place in use without `replace`. It is told here, before a job starts; the
     /// write itself never goes over a file that came since.
     pub fn new(store: &Arc<Store>, entries: &[&str], places: Vec<PathBuf>, replace: bool) -> Result<Self, DataError> {
         let blobs = entries.iter().map(|path| find(store, path)).collect::<Result<Vec<_>, _>>()?;

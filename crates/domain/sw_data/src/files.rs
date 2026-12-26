@@ -18,6 +18,7 @@ pub use read::Reads;
 use crate::names;
 use eventfull_core::{BlobRef, PathContentOwned};
 use eventfull_store::Store;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use sw_api_types::DataRoot;
 use sw_data_api::{DataError, PathError, TableError};
 
@@ -34,6 +35,11 @@ pub fn find(store: &Store, path: &str) -> Result<BlobRef, DataError> {
         PathContentOwned::Blob(file) => Ok(file.blob),
         _ => Err(DataError::Table { why: TableError::OtherKind }),
     }
+}
+
+/// What `of` guards, also after a panic: what it holds is changed in whole steps.
+pub(crate) fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn check_root(path: &str) -> Result<(), DataError> {

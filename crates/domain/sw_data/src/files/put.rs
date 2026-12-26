@@ -1,14 +1,14 @@
 //! Files taken in.
 
-use super::check_new;
 use super::media::{LOOKED_AT_MAX, media_type};
+use super::{check_new, locked};
 use crate::tables::{check_kept, store_error};
 use eventfull_core::{
     Actor, CallOwned, EditPathsOwned, EntryRef, PathBlobOwned, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned,
 };
 use eventfull_store::{BlobWriter, CallMadeError, Store};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use sw_api_types::{DataRoot, LimitError};
 use sw_data_api::{DataError, DiskError, NewPartOwned, PartContentOwned, PathError};
 use ww_si::Bytes;
@@ -115,10 +115,6 @@ pub struct Taken {
     pub entry: Option<EntryRef>,
 }
 
-fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
-    of.lock().expect("a call that panicked while it took a part left the file half done")
-}
-
 impl Puts {
     /// The files that go into the project `store`.
     #[must_use]
@@ -159,6 +155,7 @@ impl Puts {
 
     /// Adds `part` to what is `held`, which is given up by an error and over with the last part.
     fn add(held: &mut Option<FileWriter>, by: Actor, part: &NewPartOwned) -> Result<Taken, DataError> {
+        // out of its place while it writes: a panic in here gives the file up too
         let mut writer = held.take().expect("the file was found");
         writer.write(match &part.content {
             PartContentOwned::Bytes(bytes) => bytes,

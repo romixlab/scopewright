@@ -1,13 +1,13 @@
 //! Files read in parts.
 
-use super::find;
 use super::media::{LOOKED_AT_MAX, media_type};
+use super::{find, locked};
 use crate::rows::{cut, json_len, json_len_of};
 use crate::tables::store_error;
 use eventfull_core::BlobRef;
 use eventfull_store::Store;
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use sw_api_types::DataRefOwned;
 use sw_data_api::{DATA_REPLY_MAX, DataError, DiskError, FilePartOwned, PART_BYTES_MAX, PART_TEXT_MAX, PartContentOwned, PartWanted};
 use ww_api::prelude::MaxLen;
@@ -32,10 +32,6 @@ pub struct Reads {
 struct Known {
     blob: BlobRef,
     file: Mutex<File>,
-}
-
-fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
-    of.lock().expect("a read that panicked left what is known of a file half done")
 }
 
 impl Reads {
@@ -155,16 +151,8 @@ impl File {
         let text = text_of(&window, is_cut).ok_or(DataError::Disk { why: DiskError::NoText })?;
         let sizes = text.bytes().map(json_len_of);
         let text = cut(text, fitting(sizes, room));
-        let ends = || text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(at, _)| at + 1);
-        let (taken, end) = if lines.get() == 0 {
-            (0, 0)
-        } else {
-            let whole = ends().take(lines.get() as usize).enumerate().last();
-            let whole = whole.map_or((0, 0), |(at, end)| (at as u64 + 1, end));
-            // the last line of a file may have no line end
-            let is_rest = whole.0 < u64::from(lines.get()) && !is_cut && text.len() == window.len();
-            if is_rest || whole.0 == 0 { (whole.0, text.len()) } else { whole }
-        };
+        let is_rest = !is_cut && text.len() == window.len();
+        let (taken, end) = whole_lines(text, lines, is_rest);
         let shown = text.get(..end).unwrap_or_default();
         let next = if end > 0 && !shown.ends_with('\n') {
             PartWanted::BytesFrom(Bytes::new(from.saturating_add(end as u64)))
@@ -220,6 +208,19 @@ impl File {
         self.looked = (from + len, lines);
         Ok(())
     }
+}
+
+/// How many whole lines of `text` are given of the `lines` wanted, and the byte where they end. All of `text` is given where
+/// not one line ends in it, and where it `is_rest` of the file, whose last line may have no line end.
+fn whole_lines(text: &str, lines: Count<Line, u32>, is_rest: bool) -> (u64, usize) {
+    if lines.get() == 0 {
+        return (0, 0);
+    }
+    let ends = text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(at, _)| at + 1);
+    let last = ends.take(lines.get() as usize).enumerate().last();
+    let (taken, end) = last.map_or((0, 0), |(at, end)| (at as u64 + 1, end));
+    let goes_on = is_rest && taken < u64::from(lines.get());
+    if goes_on || taken == 0 { (taken, text.len()) } else { (taken, end) }
 }
 
 /// `bytes` as a text, without a last character that `is_cut`; `None` for what is no text.
