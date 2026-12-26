@@ -1,19 +1,18 @@
 //! `data`: what a project keeps beside its recordings (DATA-1).
 //!
-//! No project of this version holds an entry: a list is empty, no key is set, and every command that needs a store of
-//! entries is refused as not built.
-// TODO(DATA-1): answer from the entries of the caller's project.
+//! Tables, grids and scripts are listed, tables and grids made and read. No key is set, and a command whose part is missing
+//! is refused as not built.
 
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
-use crate::{data_import, data_tables};
+use crate::{data_entries, data_import, data_tables};
 use std::sync::Arc;
-use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef, TileNumber};
+use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
     Added, BoxQueryOwned, CellBoxOwned, CsvChoicesOwned, DataError, EntryChangeOwned, EntryDetailOwned, EntryPageOwned, EntryQueryOwned,
     FilePartOwned, FoundPageOwned, ImportFromOwned, ImportPreviewOwned, NewCellsOwned, NewDatasetOwned, NewDerivedOwned, NewImportOwned,
-    NewPartOwned, NewPlaceOwned, OldItems, PATHS_MAX, PLACES_MAX, PartWanted, PathError, PlaceInfoOwned, PlotOwned, RowPageOwned,
-    RowQueryOwned, SEARCH_MAX, SETTING_KEY_MAX, SETTING_VALUE_MAX, SettingPageOwned, TakeOutOwned, VersionPageOwned,
+    NewPartOwned, NewPlaceOwned, OldItems, PATHS_MAX, PLACES_MAX, PartWanted, PlaceInfoOwned, PlotOwned, RowPageOwned, RowQueryOwned,
+    SEARCH_MAX, SETTING_KEY_MAX, SETTING_VALUE_MAX, SettingPageOwned, TakeOutOwned, VersionPageOwned,
 };
 use sw_layouts_api::{OpenedWidgetOwned, WidgetPlace};
 use sw_session_api::JobId;
@@ -21,7 +20,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
-use ww_si::{Bytes, Count, Index, Percent};
+use ww_si::{Bytes, Index, Percent};
 
 /// What a command on data answers.
 type Reply<T> = Result<T, CallError<DataError>>;
@@ -37,18 +36,6 @@ impl<'a> DataArea<'a> {
     }
 }
 
-/// `why` as a command answers it.
-fn path_error(why: PathError) -> CallError<DataError> {
-    CallError::Api(DataError::Path { why })
-}
-
-/// Whether `under` is a folder a list may look in: a root alone, or one with folders after it.
-fn is_folder(under: &DataPathOwned) -> bool {
-    let path = under.0.as_str();
-    let is_root = DataRoot::ALL.into_iter().any(|root| root.prefix().strip_suffix('/') == Some(path));
-    is_root || DataRoot::split(path).is_some()
-}
-
 impl sw_data_api::Data for DataArea<'_> {
     type Steps<'a>
         = crate::data_steps::StepsLevel<'a>
@@ -59,20 +46,8 @@ impl sw_data_api::Data for DataArea<'_> {
         crate::data_steps::StepsLevel::new(self.process)
     }
 
-    async fn list(&self, _cx: &CallContext, query: EntryQueryOwned, _after: Option<DataPathOwned>) -> Reply<EntryPageOwned> {
-        match query.place {
-            DataPlaceOwned::Project | DataPlaceOwned::Pc => {}
-            DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => return Err(path_error(PathError::NoPlace)),
-        }
-        if query.under.as_ref().is_some_and(|under| !is_folder(under)) {
-            return Err(path_error(PathError::Malformed));
-        }
-        Ok(EntryPageOwned {
-            entries: MaxLen::default(),
-            left_out: Count::new(0),
-            next: None,
-            old: OldItems::default(),
-        })
+    async fn list(&self, cx: &CallContext, query: EntryQueryOwned, after: Option<DataPathOwned>) -> Reply<EntryPageOwned> {
+        data_entries::list(self.process, cx, query, after).await
     }
 
     async fn describe(&self, _cx: &CallContext, _at: DataRefOwned, _from_column: Option<Index<Item, u32>>) -> Reply<EntryDetailOwned> {

@@ -7223,6 +7223,7 @@ dependencies = [
  "sw_describe",
  "sw_devices",
  "sw_devices_api",
+ "sw_entries",
  "sw_export",
  "sw_export_programs",
  "sw_i2c",
@@ -7651,6 +7652,24 @@ dependencies = [
  "ww_dfu",
  "ww_firmware_info",
  "ww_si",
+]
+
+[[package]]
+name = "sw_entries"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_store",
+ "sw_api_types",
+ "sw_data",
+ "sw_data_api",
+ "sw_script_api",
+ "sw_session_host",
+ "tempfile",
+ "ww_api",
+ "ww_si",
+ "ww_version",
 ]
 
 [[package]]

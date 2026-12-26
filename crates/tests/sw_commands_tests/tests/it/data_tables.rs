@@ -5,10 +5,10 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
     AxisPlacesOwned, AxisSpan, BoxQueryOwned, CellKindOwned, ColumnNameOwned, ColumnRoleOwned, Data as _, DataCellOwned, DataError,
-    NewAxisOwned, NewCellsOwned, NewColumnOwned, NewDatasetOwned, NewRowOwned, NewShapeOwned, PathError, QuantityOwned, RowPick,
-    RowQueryOwned, TableError,
+    EntryInfoOwned, EntryKindOwned, EntryQueryOwned, EntrySort, EntryStateOwned, NewAxisOwned, NewCellsOwned, NewColumnOwned,
+    NewDatasetOwned, NewRowOwned, NewShapeOwned, PathError, QuantityOwned, RowPick, RowQueryOwned, TableError,
 };
-use sw_session_api::Session as _;
+use sw_session_api::{History as _, Session as _};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -143,6 +143,38 @@ async fn a_table_made_is_an_unsaved_change() {
     assert!(!session.current(&person).await.expect("the one session").unsaved);
     fill(&bench, &person, false, &[1.0]).await.expect("whole");
     assert!(session.current(&person).await.expect("the one session").unsaved);
+}
+
+/// The entries of the project, by path.
+async fn entries(bench: &Bench) -> Vec<EntryInfoOwned> {
+    let query = EntryQueryOwned {
+        place: DataPlaceOwned::Project,
+        under: None,
+        kind: None,
+        text: None,
+        sort: EntrySort::Path,
+    };
+    bench.served.data().list(&Bench::person(), query, None).await.expect("listed").entries.into_inner()
+}
+
+/// The list names a table from its first row on, who made it, and forgets it with the undo.
+#[tokio::test(start_paused = true)]
+async fn the_list_follows_a_table_from_its_making_to_its_undo() {
+    let bench = Bench::on_files();
+    let (data, agent) = (bench.served.data(), Bench::agent());
+    data.create(&agent, gain(false)).await.expect("made");
+    data.append(&agent, path(), None, cells(&[1.0, 2.0])).await.expect("added");
+    let listed = entries(&bench).await;
+    assert_eq!((listed.len(), &listed[0].path, &listed[0].state), (1, &path(), &EntryStateOwned::Growing));
+    assert!(matches!(listed[0].kind, EntryKindOwned::Table { rows, .. } if rows.get() == 2));
+    assert_eq!(listed[0].by, bench.commands.actors().me(AGENT).expect("joined").id);
+    assert!(listed[0].by_name.is_some());
+    data.finish(&agent, path()).await.expect("finished");
+    assert_eq!(entries(&bench).await[0].state, EntryStateOwned::Whole);
+    for _ in 0..2 {
+        bench.served.session().history().undo(&agent).await.expect("undone");
+    }
+    assert!(entries(&bench).await.is_empty());
 }
 
 #[tokio::test(start_paused = true)]

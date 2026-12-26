@@ -10,6 +10,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_reader_api::ReaderModuleDyn;
 use eventfull_table_trial::{counts_file, readers};
 use futures_lite::future::block_on;
+use scopewright::pages::Page;
 use std::path::Path;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
@@ -84,6 +85,10 @@ fn a_text_picked_in_the_file_menu_becomes_a_table_of_the_project() {
     until(&mut h, "it is told", |h| h.query_by_label_contains("Took run.csv in as data/run").is_some());
     assert!(h.query_by_label("Import run.csv").is_none(), "the window is gone");
     assert_eq!(rows(&session, "data/run"), Some(2));
+    h.state_mut().app_mut().show_page(Page::Data);
+    until(&mut h, "the Data page lists the table", |h| h.query_by_label("run, 2 rows").is_some());
+    let is_picked = |h: &Harness<'static, Settled>| h.query_by_label("Pick an entry to see where it came from").is_none();
+    until(&mut h, "it is picked", is_picked);
 }
 
 #[test]

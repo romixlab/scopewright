@@ -69,7 +69,7 @@ const WORDS: [Words; 18] = [
         label: "Table",
         icon: ph::TABLE,
         help: "Makes an empty table with columns and units of your own",
-        off: Some("Not built yet: scripts and agents can make a table, but this page does not list it in this version"),
+        off: Some("Not built yet here: import a file, or let a script or an agent make the table"),
     },
     Words {
         act: Act::NewNote,
@@ -90,13 +90,13 @@ const WORDS: [Words; 18] = [
         label: "Folder",
         icon: ph::FOLDER_PLUS,
         help: "Makes a folder to sort entries into",
-        off: Some("Not built yet: folders come with the first entries a project can keep"),
+        off: Some("Not built yet: a table made or imported with a / in its name lies in a folder"),
     },
     Words {
         act: Act::Import,
         label: "Import",
         icon: ph::DOWNLOAD_SIMPLE,
-        help: "Reads a CSV or another file into a table, with a preview first. The list here does not show tables yet",
+        help: "Reads a CSV or another file into a table, with a preview first; the list then shows it",
         off: None,
     },
     Words {
@@ -160,7 +160,7 @@ const WORDS: [Words; 18] = [
         label: "Run a step",
         icon: ph::PLUS,
         help: "Runs a step on the entry, such as a fit or a filter, and keeps its result",
-        off: Some("Not built yet: a step needs a table, and this page does not list tables in this version"),
+        off: Some("Not built yet: no view of this version runs a step on a table of the project"),
     },
     Words {
         act: Act::TakeOut,

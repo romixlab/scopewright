@@ -47,4 +47,4 @@ pub use sw_panels::Api;
 pub use table::{RowsView, TableTile};
 pub use viewers::FileView;
 pub use ways::{DROPS_MAX, Ways};
-pub use wish::{DataWish, take_wish};
+pub use wish::{DataWish, show_entry, take_wish};
