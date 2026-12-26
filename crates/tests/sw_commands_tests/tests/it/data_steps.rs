@@ -296,7 +296,7 @@ async fn what_a_step_makes_is_answered_clean() {
     let answer = agent(&bench, "try_step", trying(HOSTILE, "pose", table(5), &Value::Null)).await;
     is_told_clean(&answer);
     let made = &answer["Ok"]["Made"];
-    for kind in ["notes", "figures", "bands", "marks", "tables"] {
+    for kind in ["notes", "figures", "limits", "bands", "marks", "tables"] {
         assert_eq!(made[kind].as_array().map(Vec::len), Some(1), "{kind}: {made}");
     }
     assert_eq!(made["tables"][0]["rows"].as_array().map(Vec::len), Some(3), "the first rows asked for");

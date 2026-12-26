@@ -2,7 +2,7 @@
 
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_step_module::api::{
-    FigureOwned, FindingsOwned, InputInfoOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
+    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
     StepInfoOwned, StepModuleDyn,
 };
 use eventfull_step_module::tables::{
@@ -12,6 +12,7 @@ use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, colu
 use std::sync::Arc;
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+use ww_si::Ppm;
 use ww_self::{ApiBundleOwned, FieldsOwned, TypeLocationOwned, TypeOwned};
 
 /// The id of the hostile module.
@@ -155,6 +156,13 @@ fn findings() -> FindingsOwned {
             unit: POSES.into(),
             place: Place::Band(0),
             number: one,
+        }],
+        limits: vec![LimitOwned {
+            name: POSES.into(),
+            unit: POSES.into(),
+            place: Place::Column(VALUES),
+            at_most: 1.0,
+            confidence: Ppm::new(950_000),
         }],
         notes: vec![NoteOwned {
             level: NoteLevel::Told,

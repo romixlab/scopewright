@@ -9,7 +9,7 @@
 use eventfull_core::RunId;
 use ww_api::prelude::*;
 use ww_si::units::{Item, Row};
-use ww_si::{Count, Index};
+use ww_si::{Count, Index, Ppm};
 
 /// The path of [Recipe] in [ITEMS_CRATE](crate::ITEMS_CRATE).
 pub const RECIPE_PATH: &str = "recipe::Recipe";
@@ -38,7 +38,7 @@ pub const RECIPE_PATH_MAX: usize = 1024;
 pub const RECIPE_SETTINGS_MAX: usize = 32_768;
 /// Longest sentence of a step, in bytes.
 pub const RECIPE_SENTENCE_MAX: usize = 1000;
-/// Most notes, figures, bands or marks kept of a step, of each.
+/// Most notes, figures, limits, bands or marks kept of a step, of each.
 pub const RECIPE_FOUND_MAX: usize = 100;
 
 /// Steps on a table, in the order they run.
@@ -141,8 +141,12 @@ pub struct RecipeStepDone<'i> {
     pub bands: MaxLen<RefVec<'i, RecipeBand<'i>>, RECIPE_FOUND_MAX>,
     /// The marks.
     pub marks: MaxLen<RefVec<'i, RecipeMark<'i>>, RECIPE_FOUND_MAX>,
-    /// How many of all these are not kept here.
+    /// How many of all these and of the limits are not kept here.
     pub left_out: Count<Item, u32>,
+    /// What was looked for and did not show; empty up to `w1.19`.
+    #[since = "w1.20"]
+    #[default = Default::default()]
+    pub limits: MaxLen<RefVec<'i, RecipeLimit<'i>>, RECIPE_FOUND_MAX>,
 }
 
 /// How a note is meant.
@@ -201,6 +205,21 @@ pub struct RecipeFigure<'i> {
     pub about: RecipeAbout<'i>,
     /// The number.
     pub number: RecipeMeasure,
+}
+
+/// The greatest a number can be that was looked for and did not show. The number is not known: it is no figure of 0.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct RecipeLimit<'i> {
+    /// What it is.
+    pub says_name: MaxLen<&'i str, RECIPE_NAME_MAX>,
+    /// Its unit; empty for none.
+    pub says_unit: MaxLen<&'i str, RECIPE_NAME_MAX>,
+    /// What it is about.
+    pub about: RecipeAbout<'i>,
+    /// The number is at most this.
+    pub at_most: f64,
+    /// The chance that this is so.
+    pub confidence: Ppm<u32>,
 }
 
 /// A band a step found.

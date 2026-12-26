@@ -5,7 +5,7 @@ use super::words::{measured, said};
 use core::fmt::Write as _;
 use egui::{Label, Ui};
 use eventfull_dataset::{Columns, TableSource};
-use eventfull_step_api::FigureOwned;
+use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use ve_theme::props::notice;
 use ve_theme::{Tip, Tone, UiExt as _};
@@ -39,11 +39,15 @@ impl Units<'_> {
     }
 }
 
-/// Whether a result has nothing at all: no row, no band, no mark and no figure.
+/// Whether `found` has a band, a mark, a figure or a limit. A limit counts: that something is not there is a result.
+pub(super) fn has_findings(found: &FindingsOwned) -> bool {
+    !(found.bands.is_empty() && found.marks.is_empty() && found.figures.is_empty() && found.limits.is_empty())
+}
+
+/// Whether a result has nothing at all: no row and no finding.
 fn is_nothing(done: &Done) -> bool {
-    let found = &done.made.findings;
     let has_rows = done.made.tables.iter().any(|made| made.table.row_count().get() > 0);
-    !has_rows && found.bands.is_empty() && found.marks.is_empty() && found.figures.is_empty()
+    !has_rows && !has_findings(&done.made.findings)
 }
 
 /// What `place` is in the result, `None` for all of it.
@@ -97,12 +101,21 @@ fn note_text(note: &NoteOwned, place: Option<&str>) -> String {
     place.map_or_else(|| text.clone(), |place| format!("{place}: {text}"))
 }
 
-/// The figures, the bands and the marks of `done`.
+/// The figures, the limits, the bands and the marks of `done`.
 pub(super) fn findings(ui: &mut Ui, done: &Done, units: &Units<'_>) {
     let found = &done.made.findings;
     if !found.figures.is_empty() {
         ui.strong("Figures");
         listed(ui, "figures", &found.figures, |ui, figure| self::figure(ui, figure, done));
+    }
+    if !found.limits.is_empty() {
+        ui.strong("Not found");
+        listed(ui, "limits", &found.limits, |ui, limit| {
+            let line = ui.add(Label::new(limit_text(limit, done)).wrap());
+            Tip::new("Not found")
+                .text("The step looked for it and it did not show. If it is there, it is at most this, with the chance beside it.")
+                .show(line);
+        });
     }
     if !found.bands.is_empty() {
         ui.strong("Bands");
@@ -142,6 +155,14 @@ fn figure(ui: &mut Ui, figure: &FigureOwned, done: &Done) {
         "The step gives no error for it."
     };
     Tip::new(name).text(help).show(line);
+}
+
+fn limit_text(limit: &LimitOwned, done: &Done) -> String {
+    let name = sw_panels::shown_name(&limit.name);
+    let place = place_of(limit.place, done).map(|place| format!(" ({place})")).unwrap_or_default();
+    let most = measured(Measure { value: limit.at_most, error: None }, &limit.unit);
+    let percent = f64::from(limit.confidence.get()) / 10_000.0;
+    format!("{name}{place}: at most {most} ({percent} %)")
 }
 
 fn band_text(band: &BandOwned, at: usize, units: &Units<'_>) -> String {

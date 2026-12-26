@@ -7,7 +7,7 @@ use crate::entry::WallTime;
 use crate::table::{DATA_NAME_MAX, UNIT_MAX};
 use ww_api::prelude::*;
 use ww_si::units::{Item, Row};
-use ww_si::{Count, Index};
+use ww_si::{Count, Index, Ppm};
 
 /// A column by its table and its place there, 0 the first.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
@@ -165,6 +165,22 @@ pub enum TryLevel {
 }
 
 // spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
+/// The greatest a number can be that was looked for and did not show. The number is not known: it is no figure of 0.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct TryLimit<'i> {
+    /// The name of the number.
+    pub says_name: MaxLen<&'i str, DATA_NAME_MAX>,
+    /// Its unit; empty for none.
+    pub says_unit: MaxLen<&'i str, UNIT_MAX>,
+    /// What it is about.
+    pub about: TryPlace,
+    /// The number is at most this.
+    pub at_most: f64,
+    /// The chance that this is so.
+    pub confidence: Ppm<u32>,
+}
+
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 /// A sentence of the step on its result.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TryNote<'i> {
@@ -183,6 +199,8 @@ pub struct TryLeftOut {
     pub notes: Count<Item, u32>,
     /// Figures.
     pub figures: Count<Item, u32>,
+    /// Limits.
+    pub limits: Count<Item, u32>,
     /// Bands.
     pub bands: Count<Item, u32>,
     /// Marks.
@@ -203,6 +221,8 @@ pub struct TryResult<'i> {
     pub notes: MaxLen<RefVec<'i, TryNote<'i>>, TRY_FOUND_MAX>,
     /// The numbers it found.
     pub figures: MaxLen<RefVec<'i, TryFigure<'i>>, TRY_FOUND_MAX>,
+    /// What it looked for and did not find, with the greatest it can be.
+    pub limits: MaxLen<RefVec<'i, TryLimit<'i>>, TRY_FOUND_MAX>,
     /// The bands it found.
     pub bands: MaxLen<RefVec<'i, TryBand<'i>>, TRY_FOUND_MAX>,
     /// The places it found.

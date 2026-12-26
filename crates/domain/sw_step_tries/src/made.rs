@@ -3,11 +3,11 @@
 use crate::given::Given;
 use crate::text::{AnswerRoom, ITEMS_BYTES_MAX, count, said, short};
 use eventfull_dataset::{Cell, Column, ColumnKind, DatasetError, HeldTable, RowIndex, TableSource as _};
-use eventfull_step_api::{FigureOwned, FindingsOwned, Relation, Rows};
+use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned, Relation, Rows};
 use eventfull_table_api::{BandOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_data_api::{
     ColumnPlace, StepKind, StepRefOwned, TRY_COLUMNS_MAX, TRY_ROWS_SHOWN_MAX, TryBandOwned, TryCellOwned, TryColumnMadeOwned,
-    TryFigureOwned, TryLeftOut, TryLevel, TryMarkOwned, TryMeasure, TryNoteOwned, TryPlace, TryRelation, TryResultOwned, TryRowOwned,
+    TryFigureOwned, TryLeftOut, TryLimitOwned, TryLevel, TryMarkOwned, TryMeasure, TryNoteOwned, TryPlace, TryRelation, TryResultOwned, TryRowOwned,
     TryTableMadeOwned,
 };
 use sw_step_run::{Made, MadeTable};
@@ -18,10 +18,11 @@ use ww_si::{Count, Index};
 /// What an answer says of what stays of a try.
 const KEPT: &str = "nothing: a try adds no table and no step to the project";
 
-/// The parts of the room of an answer that notes, figures, bands and marks may take, in twelfths. The tables have the rest,
+/// The parts of the room of an answer that notes, figures, limits, bands and marks may take, in twelfths. The tables have the rest,
 /// and each has what those before it left.
 const NOTES_PART: u64 = 3;
 const FIGURES_PART: u64 = 2;
+const LIMITS_PART: u64 = 1;
 const BANDS_PART: u64 = 2;
 const MARKS_PART: u64 = 1;
 const PARTS: u64 = 12;
@@ -32,17 +33,19 @@ const PARTS: u64 = 12;
 ///
 /// A table that cannot be read.
 pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
-    let FindingsOwned { bands, marks, figures, notes } = &made.findings;
+    let FindingsOwned { bands, marks, figures, limits, notes } = &made.findings;
     let share = |parts: u64| ITEMS_BYTES_MAX / PARTS * parts;
     let mut room = AnswerRoom::new(share(NOTES_PART));
     let (notes, notes_left) = room.first(notes.iter().map(note));
     room.add(share(FIGURES_PART));
     let (figures, figures_left) = room.first(figures.iter().map(figure));
+    room.add(share(LIMITS_PART));
+    let (limits, limits_left) = room.first(limits.iter().map(limit));
     room.add(share(BANDS_PART));
     let (bands, bands_left) = room.first(bands.iter().map(|found| band(given, found)));
     room.add(share(MARKS_PART));
     let (marks, marks_left) = room.first(marks.iter().map(|found| mark(given, found)));
-    room.add(share(PARTS - NOTES_PART - FIGURES_PART - BANDS_PART - MARKS_PART));
+    room.add(share(PARTS - NOTES_PART - FIGURES_PART - LIMITS_PART - BANDS_PART - MARKS_PART));
     let shown = made.tables.len().min(sw_data_api::TRY_TABLES_MAX);
     let mut tables = Vec::new();
     for (at, table) in made.tables.iter().take(shown).enumerate() {
@@ -55,12 +58,14 @@ pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize
         kept: short(KEPT),
         notes,
         figures,
+        limits,
         bands,
         marks,
         tables: MaxLen::new(tables).expect("at most as many were taken"),
         left_out: TryLeftOut {
             notes: notes_left,
             figures: figures_left,
+            limits: limits_left,
             bands: bands_left,
             marks: marks_left,
             tables: count(made.tables.len() - shown),
@@ -169,6 +174,16 @@ fn figure(figure: &FigureOwned) -> TryFigureOwned {
         says_unit: said(&figure.unit),
         about: place(figure.place),
         number: measure(figure.number),
+    }
+}
+
+fn limit(limit: &LimitOwned) -> TryLimitOwned {
+    TryLimitOwned {
+        says_name: said(&limit.name),
+        says_unit: said(&limit.unit),
+        about: place(limit.place),
+        at_most: limit.at_most,
+        confidence: limit.confidence,
     }
 }
 

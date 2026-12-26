@@ -2,10 +2,10 @@
 
 use crate::hand::Sent;
 use eventfull_dataset::Columns;
-use eventfull_step_api::{FigureOwned, FindingsOwned};
+use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_items::recipe::{
-    RecipeAboutOwned, RecipeBandOwned, RecipeFigureOwned, RecipeLevel, RecipeMarkOwned, RecipeMeasure, RecipeNoteOwned, RecipeStepDoneOwned,
+    RecipeAboutOwned, RecipeBandOwned, RecipeFigureOwned, RecipeLevel, RecipeLimitOwned, RecipeMarkOwned, RecipeMeasure, RecipeNoteOwned, RecipeStepDoneOwned,
 };
 use sw_step_tries::{AnswerRoom, Chosen, ITEMS_BYTES_MAX, said};
 use ww_api::prelude::MaxLen;
@@ -18,8 +18,8 @@ pub(crate) const STEP_BYTES_MAX: Bytes<u64> = Bytes::new(ITEMS_BYTES_MAX.get() /
 const SETTINGS_PART: usize = 2;
 /// The part of the rest that its notes may take, one of so many: whether it converged is among them.
 const NOTES_PART: usize = 2;
-/// The part of what those left that figures may take, and then bands; marks have the last.
-const LISTS: usize = 3;
+/// The part of what those left that figures may take, then limits, then bands; marks have the last.
+const LISTS: usize = 4;
 
 /// Names of the columns a finding is about.
 pub(crate) struct Names<'a> {
@@ -71,6 +71,7 @@ pub(crate) fn done(
     let found = Found {
         notes: app.chain(findings.notes.iter().map(|found| note(names, found))).collect(),
         figures: findings.figures.iter().map(|found| figure(names, found)).collect(),
+        limits: findings.limits.iter().map(|found| limit(names, found)).collect(),
         bands: findings.bands.iter().map(|found| band(names, found)).collect(),
         marks: findings.marks.iter().map(|found| mark(names, found)).collect(),
     };
@@ -84,6 +85,7 @@ pub(crate) fn done(
         bands: MaxLen::default(),
         marks: MaxLen::default(),
         left_out: Count::new(0),
+        limits: MaxLen::default(),
     };
     fitted(done, found, &mut room)
 }
@@ -92,6 +94,7 @@ pub(crate) fn done(
 struct Found {
     notes: Vec<RecipeNoteOwned>,
     figures: Vec<RecipeFigureOwned>,
+    limits: Vec<RecipeLimitOwned>,
     bands: Vec<RecipeBandOwned>,
     marks: Vec<RecipeMarkOwned>,
 }
@@ -101,6 +104,7 @@ pub(crate) fn cut(mut done: RecipeStepDoneOwned, room: &mut AnswerRoom) -> Recip
     let found = Found {
         notes: core::mem::take(&mut done.notes).into_inner(),
         figures: core::mem::take(&mut done.figures).into_inner(),
+        limits: core::mem::take(&mut done.limits).into_inner(),
         bands: core::mem::take(&mut done.bands).into_inner(),
         marks: core::mem::take(&mut done.marks).into_inner(),
     };
@@ -116,7 +120,8 @@ fn fitted(done: RecipeStepDoneOwned, found: Found, room: &mut AnswerRoom) -> Rec
         says_settings: settings,
         notes: kept(room, NOTES_PART, found.notes, &mut left_out),
         figures: kept(room, LISTS, found.figures, &mut left_out),
-        bands: kept(room, LISTS - 1, found.bands, &mut left_out),
+        limits: kept(room, LISTS - 1, found.limits, &mut left_out),
+        bands: kept(room, LISTS - 2, found.bands, &mut left_out),
         marks: kept(room, 1, found.marks, &mut left_out),
         left_out: Count::new(left_out),
         ..done
@@ -156,6 +161,16 @@ fn figure(names: &Names<'_>, figure: &FigureOwned) -> RecipeFigureOwned {
         says_unit: said(&figure.unit),
         about: names.about(figure.place),
         number: measure(figure.number),
+    }
+}
+
+fn limit(names: &Names<'_>, limit: &LimitOwned) -> RecipeLimitOwned {
+    RecipeLimitOwned {
+        says_name: said(&limit.name),
+        says_unit: said(&limit.unit),
+        about: names.about(limit.place),
+        at_most: limit.at_most,
+        confidence: limit.confidence,
     }
 }
 

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- What a step looked for and did not find is told with the most it can be, in views, tries and recipes (DATA-17, DATA-20).
 - "Run a step" at a table opens a tile that tries a step on it and keeps the result in the project (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
 - A table made by a recipe names it, the versions, settings and findings, and says when it is stale (DATA-20).

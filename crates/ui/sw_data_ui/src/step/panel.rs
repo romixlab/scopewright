@@ -84,8 +84,8 @@ impl StepView {
     /// Whether there is something to keep.
     fn has_result(&self) -> bool {
         self.shown.as_ref().is_some_and(|shown| {
-            let found = &shown.done.made.findings;
-            !(shown.done.made.tables.is_empty() && found.bands.is_empty() && found.marks.is_empty() && found.figures.is_empty())
+            let made = &shown.done.made;
+            !made.tables.is_empty() || super::found::has_findings(&made.findings)
         })
     }
 
