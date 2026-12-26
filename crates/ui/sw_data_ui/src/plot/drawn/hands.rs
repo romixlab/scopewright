@@ -34,7 +34,9 @@ fn keys_id(viewport: ViewportId) -> Id {
 /// Whether a plot that a person draws on has the keyboard in the window `ctx` draws, so that Ctrl+Z is its own: known from
 /// this pass or the one before.
 pub fn drawing_has_keys(ctx: &Context) -> bool {
-    let last: Option<u64> = ctx.data(|data| data.get_temp(keys_id(ctx.viewport_id())));
+    // asked for before the lock: the window's id is behind the same one
+    let id = keys_id(ctx.viewport_id());
+    let last: Option<u64> = ctx.data(|data| data.get_temp(id));
     last.is_some_and(|last| last.saturating_add(1) >= ctx.cumulative_pass_nr())
 }
 
@@ -88,7 +90,8 @@ impl Drawing {
             return;
         }
         let pass = ui.ctx().cumulative_pass_nr();
-        ui.ctx().data_mut(|data| data.insert_temp(keys_id(ui.ctx().viewport_id()), pass));
+        let id = keys_id(ui.ctx().viewport_id());
+        ui.ctx().data_mut(|data| data.insert_temp(id, pass));
         // the one with Shift first: the other matches it too
         let took = |key: &KeyboardShortcut| ui.input_mut(|i| i.consume_shortcut(key));
         if took(&REDO) || took(&REDO_TOO) {
