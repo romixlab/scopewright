@@ -38,6 +38,7 @@ filterwarnings = ["error::scopewright.ScopewrightWarning"]
 cache-keys = [
     { file = "pyproject.toml" },
     { file = "Cargo.toml" },
+    { file = "build.rs" },
     { file = "src/**/*.rs" },
     { file = "../../../Cargo.lock" },
     { file = "../../domain/*/src/**/*.rs" },

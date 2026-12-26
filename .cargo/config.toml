@@ -1,0 +1,4 @@
+[env]
+# The Python package (sw_py) is an extension module, which the interpreter that loads it links. pyo3 is told so in every
+# build, not only in maturin's: then a build of the workspace needs no Python and links no libpython.
+PYO3_BUILD_EXTENSION_MODULE = "1"

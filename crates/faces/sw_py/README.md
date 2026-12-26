@@ -67,4 +67,5 @@ Every exception is a `ScopewrightError`, every warning a `ScopewrightWarning`. T
 
 `just test-py` builds the module with maturin and runs the tests; [uv](https://docs.astral.sh/uv/) brings Python and the
 rest. The reading is that of [sw_project_reader](../../domain/sw_project_reader). This crate only turns arguments and
-results into Python's. `cargo check --workspace` needs no Python: pyo3 builds for the stable ABI of Python 3.10.
+results into Python's. A build of the workspace needs no Python: pyo3 builds for the stable ABI of Python 3.10, and
+`.cargo/config.toml` tells it that the module is linked by the interpreter that loads it.

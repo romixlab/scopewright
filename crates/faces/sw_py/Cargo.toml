@@ -21,8 +21,8 @@ doctest = false
 arrow-array = { workspace = true, features = ["ffi"] }
 arrow-schema = { workspace = true, features = ["ffi"] }
 numpy = { workspace = true }
-# abi3: one wheel for every CPython from 3.10 on, and no Python needed to check or build the workspace.
-# `extension-module` comes from maturin (pyproject.toml)
+# abi3: one wheel for every CPython from 3.10 on, and no Python needed to check or build the workspace:
+# .cargo/config.toml says it is an extension module, as maturin does with pyo3's feature (pyproject.toml)
 pyo3 = { workspace = true, features = ["abi3-py310", "macros"] }
 sw_project_reader = { workspace = true }
 ww_si = { workspace = true, features = ["std", "time"] }
