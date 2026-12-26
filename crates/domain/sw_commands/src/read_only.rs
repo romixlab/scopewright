@@ -38,7 +38,7 @@ const SESSION_KEEPS: [&str; 8] = [
 const VIEW_KEEPS: [&str; 7] = ["select", "set_cursor", "show", "follow", "point", "play_stretch", "jump_stretch"];
 
 /// The calls of the data area that change nothing in the project: they look, or write outside it.
-const DATA_KEEPS: [&str; 8] = [
+const DATA_KEEPS: [&str; 10] = [
     "search_files",
     "open",
     "plot",

@@ -11,7 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
 - The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
 - The Data page attaches a folder or another project's data, to read and copy from (DATA-8).
-- The person renames, moves and removes what this PC keeps; a removal asks first, as no undo brings it back (DATA-8).
+- The person renames, moves and removes what this PC keeps; a removal asks first, as nothing brings it back (DATA-8).
 - What this PC keeps, and what is attached, opens in a tile without being copied into the project (DATA-8).
 - `data.places`, `attach`, `detach`, `keep_on_pc` and `take_from_pc` do the same for agents and scripts (DATA-8).
 - The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
@@ -107,7 +107,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- Scripts of an older project are read and do not run until they are brought in; each then asks as new (SCR-1).
+- Scripts of an older project run only once brought in; each then asks as new (SCR-1).
 - Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
 - Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
 - An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).

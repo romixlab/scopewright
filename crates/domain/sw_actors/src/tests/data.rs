@@ -14,7 +14,7 @@ const ALL: DataRules = DataRules { remove: true, take_out: true, read_file: true
 
 /// Every command of the area, and which of the rules `remove`, `take_out` and `read_file` make it ask when it takes the
 /// place of something a person put in.
-const COMMANDS: [(&str, [bool; 3]); 30] = [
+const COMMANDS: [(&str, [bool; 3]); 32] = [
     ("list", [false, false, false]),
     ("describe", [false, false, false]),
     ("rows", [false, false, false]),
