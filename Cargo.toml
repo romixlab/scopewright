@@ -64,7 +64,7 @@ ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 # the chart core (scales, ticks, marks, panes) and its painter for egui: zoom, card, keyboard
 ve_chart = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_chart_kinds = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
-ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false, features = ["view"] }
 # charts from a description, without egui: SVG, and with `plex` PDF and PNG (AI-43)
 ve_chart_doc = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the controls of a device panel: switches, values, limits, lanes, board pictures
