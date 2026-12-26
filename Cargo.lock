@@ -7591,6 +7591,7 @@ dependencies = [
  "eventfull_step_module",
  "eventfull_table_program",
  "eventfull_table_testkit",
+ "eventfull_view",
  "futures-channel",
  "futures-lite",
  "inventory",

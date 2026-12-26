@@ -123,6 +123,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Recorded ADC channels show their values with their unit, not as bytes, in older projects too (ADC-1).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).

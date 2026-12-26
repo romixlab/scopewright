@@ -46,6 +46,8 @@ eventfull_audio_record = { workspace = true }
 eventfull_follow = { workspace = true }
 eventfull_query = { workspace = true }
 eventfull_table_testkit = { workspace = true }
+# how a lane reads a recorded channel (ADC-1)
+eventfull_view = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 inventory = { workspace = true }

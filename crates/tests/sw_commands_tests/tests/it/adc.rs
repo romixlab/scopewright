@@ -1,13 +1,17 @@
 //! A dongle with a converter and pins: its channels record when named, and the edges of a pin only then (ADC-1).
 
 use crate::Bench;
+use crate::asked::answer;
 use crate::record::{record, sources};
 use crate::sources::sources as listed;
+use eventfull_view::Texts;
+use eventfull_view::decode::DecoderKind;
+use serde_json::json;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_mock_portwright::MockPortwright;
+use sw_mock_portwright::{MockPortwright, Scene};
 use sw_session_api::{SourceInfoOwned, SourceKind};
 use sw_settings::SessionSettings;
 use wire_weaver::by_path::decode;
@@ -111,6 +115,53 @@ async fn a_channel_of_the_converter_is_recorded_in_volts() {
     assert!((3_000_000..3_600_000).contains(&microvolts), "the supply of the dongle's chip: {microvolts} uV");
     assert!(carries_channels(&bench, tape), "a reader of the tape knows the unit");
     assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
+}
+
+/// The lane, its card and `capture.ask` read a recorded channel in volts, by its path in the API the run carries:
+/// the track of a property of a generic type names none.
+#[tokio::test]
+async fn a_recorded_channel_is_shown_in_volts() {
+    // a scene moves the converter's clock; without one the mock takes every reading at zero, before the recording
+    let (bench, mock) = (Bench::new(), MockPortwright::start_scene(Scene::Phone));
+    bench.commands.mount("m0", mock.api()).expect("m0 is a role");
+    let tape = record(&bench, of_m0(&[VDDA])).await.expect("the channel records");
+    mock.advance(Millis::new(100));
+    let seen = items(&bench, tape, 1).await;
+    let volts = decode::<Fixed<Volt, Micro, i64>>(&seen[0]).expect("a voltage").get() as f64 / 1e6;
+
+    let captures = bench.commands.captures();
+    let snapshot = captures.store().snapshot().expect("the store is readable");
+    let track = *snapshot.runs[&tape.run].tracks.keys().next().expect("one source, one track");
+    let described = captures.store().described(tape.run).expect("the run is described");
+    let def = described.track_by_id(track).expect("its track");
+    let lane = bench.commands.item_decoders().for_described_track(&def.items, &described);
+    assert_eq!(lane.kind(), DecoderKind::Fields, "not bytes");
+    let number = lane.number(&seen[0], 0, "").expect("its number");
+    assert!((number - volts).abs() < 1e-9, "{number} V on the lane, {volts} V recorded");
+    let mut texts = Texts::default();
+    lane.labels(&seen[0], 0, &mut texts);
+    let label = texts.list(texts.list_since(0)).next().expect("a label").to_owned();
+    assert!(label.ends_with(" V"), "{label}");
+
+    let asked = json!({ "question": "stats", "track": VDDA });
+    let shown = async {
+        loop {
+            mock.advance(Millis::new(100));
+            let stats = answer(&bench, &asked).await;
+            if stats["count"].as_u64().is_some_and(|count| count > 0) {
+                break stats;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let stats = tokio::time::timeout(WAIT_MAX, shown).await.expect("a reading taken while it records");
+    let fields = stats["fields"].as_array().expect("fields");
+    let volt = fields
+        .iter()
+        .find(|field| field["unit"] == "V")
+        .unwrap_or_else(|| panic!("a field in volts: {stats}"));
+    let most = volt["most"].as_f64().expect("a number");
+    assert!((3.0..3.6).contains(&most), "the supply of the dongle's chip: {stats}");
 }
 
 #[tokio::test]
