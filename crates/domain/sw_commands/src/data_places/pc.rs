@@ -14,6 +14,7 @@ use sw_data_api::{
     PLACES_MAX, PartWanted, PathError, PlaceInfoOwned, RowPageOwned, RowQueryOwned, TableError,
 };
 use sw_places::{Found, Places};
+use sw_session_api::ChangeKind;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -120,11 +121,16 @@ pub(crate) async fn places(process: &Process, cx: &CallContext) -> Reply<MaxLen<
 
 pub(crate) async fn attach(process: &Process, cx: &CallContext, place: NewPlaceOwned) -> Reply<()> {
     let at = named(process, cx, place.path.0.as_str())?;
-    on_disk(process, cx, move |places| places.attach(&place.name, &at)).await
+    on_disk(process, cx, move |places| places.attach(&place.name, &at)).await?;
+    // the places are those of every session
+    process.note(ChangeKind::Data);
+    Ok(())
 }
 
 pub(crate) async fn detach(process: &Process, cx: &CallContext, name: String) -> Reply<()> {
-    on_disk(process, cx, move |places| places.detach(&name)).await
+    on_disk(process, cx, move |places| places.detach(&name)).await?;
+    process.note(ChangeKind::Data);
+    Ok(())
 }
 
 /// The folder or the file at `path` for the caller of `cx`: a person's as given, another's as its reach allows a read. What is

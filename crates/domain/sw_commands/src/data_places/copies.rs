@@ -15,7 +15,7 @@ use sw_jobs::Stop;
 use sw_places::{Keeping, NotCopied, Room, TakenScript, TakingIn};
 use sw_script_api::ScriptsError;
 use sw_scripts::{ScriptsArea, Taken};
-use sw_session_api::JobId;
+use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -78,9 +78,13 @@ pub(crate) async fn keep_on_pc(process: &Process, cx: &CallContext, paths: Vec<D
     };
     let keeping = blocking(&*session.tasks, TABLE_TASK, look).await?.map_err(CallError::Api)?;
     let maker = maker(&session, (me.id, me.kind));
+    let everywhere = process.sessions();
     let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
         let shift = |clock| placement.shift(clock).map(|shift| shift.0);
-        keeping.write((&maker, &room), &shift, &mut going(stop, tell)).map_err(unfinished)
+        let written = keeping.write((&maker, &room), &shift, &mut going(stop, tell)).map_err(unfinished);
+        // also after a stop: what was copied before it stays
+        everywhere.iter().for_each(|session| session.note(ChangeKind::Data));
+        written
     };
     start(&session, KEEPING, (me.id, None), work)
 }
