@@ -1,4 +1,6 @@
 //! `charts.open`, `charts.set` and `charts.tiles`: the charts of recorded tracks that are open in the app (TL-375).
+//!
+//! A chart of a network is of a file. Its caller must be allowed to read that file: to open it, and to be told of it.
 
 use crate::area::{ChartHost, Reply, limited, text};
 use serde_json::{Value, json};
@@ -12,15 +14,37 @@ use sw_layouts_api::{Layouts as _, WidgetPlace};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 
-/// The chart `json` describes, of tracks that `store` holds and that have such a chart.
-fn described(store: &Store, json: &str) -> Result<(TrackRef, Spec), ChartErrorOwned> {
+/// The chart `json` describes, of tracks that `store` holds and that have such a chart, or of a file that the caller of `cx`
+/// may read. With its first track; none for one of a file.
+fn described((host, cx): (&impl ChartHost, &CallContext), store: &Store, json: &str) -> Result<(Option<TrackRef>, Spec), ChartErrorOwned> {
     let wrong = |field: &str, why: &str| ChartErrorOwned::NotAChart { field: limited(field), why: limited(why) };
-    let spec = Spec::read(json).map_err(|error| wrong(&error.field, &error.why))?;
+    let mut spec = Spec::read(json).map_err(|error| wrong(&error.field, &error.why))?;
+    if spec.kind.is_of_file() {
+        let file = &mut spec.settings.network.file;
+        *file = readable((host, cx), file).map_err(|why| wrong("input.touchstone.file", &why))?;
+        return Ok((None, spec));
+    }
     for (at, from) in spec.from.iter().enumerate() {
         shows(store, from.track, (spec.kind, &from.fields)).map_err(|lacks| wrong(&format!("tracks.from[{at}]"), &lacks.to_string()))?;
     }
     let first = spec.from.first().map(|from| from.track);
-    Ok((first.ok_or_else(|| wrong("tracks.from", "it names no track"))?, spec))
+    Ok((Some(first.ok_or_else(|| wrong("tracks.from", "it names no track"))?), spec))
+}
+
+/// The whole path of `file`, which the caller of `cx` may read; else why not.
+#[cfg(not(target_arch = "wasm32"))]
+fn readable((host, cx): (&impl ChartHost, &CallContext), file: &str) -> Result<String, String> {
+    let named = crate::NamedFile { path: file, extension: "s2p", arg: 0 };
+    let path = host.file(cx, sw_actors::Access::Read, named);
+    let path = path.map_err(|refused| format!("the caller may not read this file: {refused}"))?;
+    let path = path.to_str().filter(|path| path.len() <= sw_chart_tracks::PATH_BYTES_MAX);
+    path.map(str::to_owned).ok_or_else(|| "the path of this file is too long, or no text".to_owned())
+}
+
+/// The browser gives no files.
+#[cfg(target_arch = "wasm32")]
+fn readable(_caller: (&impl ChartHost, &CallContext), _file: &str) -> Result<String, String> {
+    Err("the browser gives no files".to_owned())
 }
 
 /// Opens the chart of `chart` at `place`.
@@ -29,9 +53,9 @@ pub(crate) async fn open(
     cx: &CallContext,
     (chart, place): (JsonTextOwned, Option<WidgetPlace>),
 ) -> Reply<OpenedChartOwned> {
-    let (track, spec) = described(&*host.store(cx)?, &chart.json).map_err(CallError::Api)?;
+    let (track, spec) = described((host, cx), &*host.store(cx)?, &chart.json).map_err(CallError::Api)?;
     let number = host.board().leave(spec);
-    let source = Some(WidgetSourceOwned::Track(track));
+    let source = track.map(WidgetSourceOwned::Track);
     match host.layouts().open_widget(cx, limited(CHART_VIEW), source, place, None, None).await {
         Ok(opened) => Ok(OpenedChartOwned { number: number.0, opened }),
         Err(error) => {
@@ -49,11 +73,11 @@ pub(crate) async fn open(
 pub(crate) fn set(host: &impl ChartHost, cx: &CallContext, (number, chart): (u32, JsonTextOwned)) -> Reply<()> {
     let store = host.store(cx)?;
     let number = ChartNumber(number);
-    let foreign = |tile: &ChartTile| tile.number() == number && !is_of(&store, tile);
+    let foreign = |tile: &ChartTile| tile.number() == number && !is_of((host, cx), &store, tile);
     if host.board().tiles().iter().any(|tile| foreign(tile)) {
         return Err(CallError::Api(ChartErrorOwned::NotOpen));
     }
-    let (_, spec) = described(&store, &chart.json).map_err(CallError::Api)?;
+    let (_, spec) = described((host, cx), &store, &chart.json).map_err(CallError::Api)?;
     host.board().set(number, spec).map_err(|_not_open| CallError::Api(ChartErrorOwned::NotOpen))
 }
 
@@ -64,7 +88,7 @@ pub(crate) fn tiles(host: &impl ChartHost, cx: &CallContext, number: Option<u32>
     let open = host.board().tiles();
     let told: Vec<Value> = open
         .iter()
-        .filter(|tile| is_asked(tile) && is_of(&store, tile))
+        .filter(|tile| is_asked(tile) && is_of((host, cx), &store, tile))
         .map(|tile| told(tile, number))
         .collect();
     if number.is_some() && told.is_empty() {
@@ -73,9 +97,12 @@ pub(crate) fn tiles(host: &impl ChartHost, cx: &CallContext, number: Option<u32>
     text(json!({ "tiles": told }).to_string())
 }
 
-/// Whether `tile` shows a track of `store`: a caller learns of the charts of its own project only.
-fn is_of(store: &Store, tile: &ChartTile) -> bool {
+/// Whether `tile` shows a track of `store`, or a file that the caller of `cx` may read: a caller learns of no other chart.
+fn is_of(caller: (&impl ChartHost, &CallContext), store: &Store, tile: &ChartTile) -> bool {
     let shown = tile.shown().chart;
+    if let Some(spec) = shown.as_ref().filter(|spec| spec.kind.is_of_file()) {
+        return readable(caller, &spec.settings.network.file).is_ok();
+    }
     let first = shown.as_ref().and_then(|spec| spec.from.first());
     first.is_some_and(|from| store.described(from.track.run).is_ok_and(|run| run.track_by_id(from.track.track).is_some()))
 }
