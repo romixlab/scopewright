@@ -123,6 +123,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A device's stream is opened once: the terminal, the Record panel, recordings and agents each get every byte (DEV-37).
+- Why receiving stopped stays in the terminal until the stream is open again for 2 s; nothing moves (UART-1).
+- The rows of the Record panel keep their height while an input is not connected (REC-2).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).

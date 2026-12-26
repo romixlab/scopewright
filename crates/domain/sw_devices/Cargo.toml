@@ -58,6 +58,8 @@ futures-lite = { workspace = true }
 # the fake hub
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+# the time of a fed chunk
+ww_uart = { workspace = true, features = ["std"] }
 
 # The port against a real hub
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

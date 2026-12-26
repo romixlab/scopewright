@@ -207,14 +207,15 @@ async fn a_recording_does_not_start_in_the_next_project() {
         go: Notify::new(),
     });
     bench.commands.mount("pw1", slow.clone()).expect("pw1 is a role");
-    let spec = || RecordSpecOwned {
-        sources: Some(sources("pw1", &["console[0].received"])),
+    let spec = |path: &str| RecordSpecOwned {
+        sources: Some(sources("pw1", &[path])),
         onto: RecordOntoOwned::Gathering,
     };
-    record(&bench, spec()).await.expect("it records while nothing is held");
+    record(&bench, spec("console[0].received")).await.expect("it records while nothing is held");
     bench.served.capture().stop(&Bench::person(), None).await.expect("stopped");
     slow.is_held.store(true, Ordering::Release);
-    let began = overtaken(&bench, record(&bench, spec()), || {
+    // another stream: the first one can be open still, and is shared then
+    let began = overtaken(&bench, record(&bench, spec("console[1].received")), || {
         slow.is_held.store(false, Ordering::Release);
         slow.go.notify_waiters();
     });

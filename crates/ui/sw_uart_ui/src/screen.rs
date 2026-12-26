@@ -3,7 +3,7 @@
 //! Break ask for.
 
 use crate::receiving::{Flow, Receiving};
-use egui::Ui;
+use egui::{Label, RichText, Ui, WidgetInfo, WidgetType};
 use std::collections::VecDeque;
 use ve_terminal::{NoLinks, SharedTerminal, TerminalView};
 use ve_theme::UiExt as _;
@@ -155,13 +155,15 @@ fn size(bytes: &[u8]) -> Bytes<u64> {
     Bytes::new(u64::try_from(bytes.len()).expect("a length in memory fits u64"))
 }
 
-/// The line over the screen: whether chunks arrive, how many bytes came and how many were lost.
+/// The line over the screen: whether chunks arrive, how many bytes came and how many were lost. It is one line in every
+/// state, so the screen under it stays where it is.
 fn status(ui: &mut Ui, receiving: &Receiving) {
     let (received, lost) = receiving.counts();
-    if let Some(why) = receiving.trouble() {
-        ve_theme::props::notice(ui, Tone::Crit, format!("Receiving stopped: {why}"));
-    }
     ui.horizontal(|ui| {
+        if let Some(why) = receiving.trouble() {
+            stopped(ui, why);
+            return;
+        }
         match receiving.flow() {
             Flow::Stopped(_) => Tip::new("Not receiving")
                 .text("The receive stream stopped; it is opened again soon")
@@ -184,6 +186,18 @@ fn status(ui: &mut Ui, receiving: &Receiving) {
             ui.badge(format!("{skipped} chunks skipped"), Tone::Warn, why);
         }
     });
+}
+
+/// Why nothing is received, cut to the line; the tooltip has it whole.
+fn stopped(ui: &mut Ui, why: &str) {
+    let text = format!("Receiving stopped: {why}");
+    let ink = Tone::Crit.ink(&ui.tokens());
+    let label = ui.add(Label::new(RichText::new(text.as_str()).color(ink)).truncate().show_tooltip_when_elided(false));
+    label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, text.as_str()));
+    Tip::new("Receiving stopped")
+        .text(why)
+        .foot(Some("The receive stream is opened again and again until it stays open".to_owned()))
+        .show(label);
 }
 
 /// Draws whether `receiving` runs and why keys did not reach the port, then the screen of `terminal` in `view`. Gives

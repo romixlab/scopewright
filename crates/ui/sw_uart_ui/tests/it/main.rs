@@ -339,7 +339,37 @@ fn a_refused_receive_stream_is_opened_again() {
     uart.receive(Second::milli(1u16), b"boot ok");
     let mut h = bench.terminal();
     until(&mut h, "the text arrives", |h| screen(h).starts_with("boot ok"));
-    assert!(!says(&h, "Receiving stopped"), "the reason goes once it receives");
+    until(&mut h, "the reason goes once it stays open", |h| !says(h, "Receiving stopped"));
+}
+
+/// The reason why receiving stopped stays while the port is tried again, and the screen under it stays where it is.
+#[test]
+fn why_receiving_stopped_stays_through_every_try() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    until(&mut h, "it receives", |h| says(h, "Receiving: 0 B"));
+    let top = |h: &Harness<'_, TerminalPanel>| h.get_by_label("Terminal").rect().top();
+    let place = top(&h);
+
+    let opens = uart.rx_opens();
+    uart.end_rx();
+    until(&mut h, "the end is told", |h| says(h, "Receiving stopped"));
+    for _ in 0..STEPS_MAX {
+        assert!(says(&h, "Receiving stopped"), "it is told once and stays");
+        assert_eq!(top(&h), place, "the screen does not move");
+        // each stream that opens ends at once
+        if uart.is_rx_open() {
+            uart.end_rx();
+        }
+        if uart.rx_opens() > opens + 8 {
+            break;
+        }
+        h.step();
+    }
+    assert!(uart.rx_opens() > opens + 8, "it was tried again: {} opens", uart.rx_opens() - opens);
+    until(&mut h, "it receives again", |h| says(h, "Receiving: 0 B"));
+    assert_eq!(top(&h), place);
 }
 
 #[test]

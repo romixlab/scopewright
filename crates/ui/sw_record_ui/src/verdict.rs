@@ -353,8 +353,9 @@ fn judge(heard: &Heard, source: &SourceInfoOwned, scale: Option<&InputScaleOwned
     }
 }
 
-/// Draws the line under the level of `source`; it keeps its height when it is empty.
-pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) {
+/// Draws the line under the level of `source`; it keeps its height when it is empty, as it is while the input
+/// has no level (`has_level`).
+pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned, has_level: bool) {
     let scale = drawn.shown.input(&source.source).map(|input| &input.scale);
     let control = drawn.parts.of(source).map_or(LevelControl::Unknown, |part| part.level_control(source));
     let is_recording = drawn.off(source).is_some();
@@ -363,7 +364,7 @@ pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
     let size = vec2(ui.available_width(), height);
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
         ui.set_min_size(size);
-        let Some(heard) = heard else { return };
+        let Some(heard) = heard.filter(|_| has_level) else { return };
         let Some(word) = judge(heard, source, scale, &drawn.settings) else {
             return;
         };

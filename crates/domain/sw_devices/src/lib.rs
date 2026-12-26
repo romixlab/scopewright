@@ -5,6 +5,7 @@
 //!   and those of this PC, absent on the web, where [PageDevice] reaches the one device of the page; [NoDevices] finds none; with feature `test-support`, `FakeHub` is a hub
 //!   in memory. A [SoundPort] adds the sound cards of this PC to any of them, or says why it lists none.
 //! - [DemoPort]: any of them with the demo's pretend device beside, while a demo runs.
+//! - [SharedStreams]: a device whose streams are opened once for all who read them.
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
@@ -23,8 +24,10 @@ mod page;
 mod port;
 mod readings;
 mod roles;
+mod shared;
 mod sound;
 mod streams;
+mod wakers;
 #[cfg(not(target_arch = "wasm32"))]
 mod ww_hub;
 
@@ -38,6 +41,7 @@ pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
 pub use port::{FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
+pub use shared::{SHARED_BYTES_MAX, SHARED_ITEMS_MAX, SharedStreams};
 pub use sound::{
     DefaultRate, SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SessionNow, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream, sharing,
 };

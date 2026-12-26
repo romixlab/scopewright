@@ -5,6 +5,8 @@
 //! back-feed detector, so a test sees both what it can set and what it is refused.
 
 use crate::feed::{fed, room};
+use core::future::Future as _;
+use core::task::Poll;
 use futures_lite::{StreamExt, stream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -54,7 +56,8 @@ impl Default for Port {
 const RX_SESSION: u32 = 1;
 
 /// One UART of the fake, at 115 200 Bd 8N1 at first. Its `rx` sends every chunk it was fed, from the first on,
-/// whenever it is opened, then waits for more; it ends once the fake is dropped.
+/// whenever it is opened, then waits for more; it ends once it is opened again, as a device's client ends the earlier
+/// one, and once the fake is dropped.
 #[derive(Debug, Default)]
 pub struct FakeUart {
     port: Mutex<Port>,
@@ -63,6 +66,8 @@ pub struct FakeUart {
     tx_held: watch::Sender<bool>,
     /// Whether the next open of `rx` is refused.
     rx_refused: AtomicBool,
+    /// How often `rx` was opened or resumed; each open ends the one before.
+    rx_opens: watch::Sender<u64>,
 }
 
 impl FakeUart {
@@ -134,6 +139,21 @@ impl FakeUart {
         self.rx_refused.store(true, Ordering::Release);
     }
 
+    /// How often `rx` was opened or resumed.
+    pub fn rx_opens(&self) -> u64 {
+        *self.rx_opens.borrow()
+    }
+
+    /// Whether someone has `rx` open.
+    pub fn is_rx_open(&self) -> bool {
+        self.rx_opens.receiver_count() > 0
+    }
+
+    /// Ends `rx` for the one who has it open, as a device does whose port closes.
+    pub fn end_rx(&self) {
+        self.rx_opens.send_modify(|opens| *opens += 1);
+    }
+
     /// Receives `bytes` as one chunk whose first byte arrived at `at` on the device's clock; positions count bytes
     /// from 0.
     ///
@@ -185,11 +205,18 @@ impl FakeUart {
         });
     }
 
-    /// The chunks fed, from position `from` on, after the session they are in.
+    /// The chunks fed, from position `from` on, after the session they are in, until the next open.
     fn rx_from(&self, from: u64) -> ItemStream<Positioned<RxChunkOwned>> {
         let session = Positioned::Session(Session::new(RX_SESSION, from));
         let chunks = fed(&self.received).filter(move |item| item.as_ref().map_or(true, |item| position(item) >= from));
-        item_stream(stream::once(Ok(session)).chain(chunks))
+        self.end_rx();
+        let mut opens = self.rx_opens.subscribe();
+        let mut items = item_stream(stream::once(Ok(session)).chain(chunks));
+        let mut ended = Box::pin(async move { drop(opens.changed().await) });
+        item_stream(stream::poll_fn(move |cx| match ended.as_mut().poll(cx) {
+            Poll::Ready(()) => Poll::Ready(None),
+            Poll::Pending => items.as_mut().poll_next(cx),
+        }))
     }
 
     fn held(&self) -> MutexGuard<'_, Port> {

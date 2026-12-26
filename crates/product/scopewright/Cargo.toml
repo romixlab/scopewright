@@ -220,6 +220,8 @@ sw_modules = { workspace = true }
 eventfull_store = { workspace = true }
 tempfile = { workspace = true }
 sw_fake_device = { workspace = true }
+# the time of a chunk a fake port receives
+ww_uart = { workspace = true, features = ["std"] }
 # a device on the network, opened as a browser page opens its own (PLAT-6)
 sw_hub_testkit = { workspace = true }
 # the mock dongle, whose panels open for a page about it (PLAT-6)

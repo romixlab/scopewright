@@ -2,7 +2,7 @@
 
 use crate::keep::until;
 use crate::settled::TestSession;
-use crate::ui::{Settled, app_laid, app_on, record_button};
+use crate::ui::{Settled, app_laid, app_laid_on, app_on, record_button};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -10,8 +10,10 @@ use scopewright::pages::Page;
 use std::sync::Arc;
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
+use sw_uart_ui::UartWidget;
 use ve_app::Layout;
 use ve_app::prelude::Widget;
+use ww_uart::Second;
 
 /// The audio input tile as earlier versions saved it.
 const OLD_TILE: &str = r#"{"type":"AudioInWidget","role":"audio0"}"#;
@@ -64,4 +66,39 @@ fn record_and_stop_stay_in_place_while_the_inputs_scroll() {
     h.run_steps(20);
     assert!(row(&h).top() < first.top(), "the list scrolled: {:?}, before {first:?}", row(&h));
     assert_eq!(record(&h), header, "Record stays");
+}
+
+/// The terminal and the Record panel's level read one port: neither ends the other's stream, every byte arrives, and
+/// nothing moves (DEV-37).
+#[test]
+fn the_terminal_and_the_record_panel_share_a_port() {
+    let session = TestSession::new("roman", [1; 16]);
+    let device = Arc::new(FakePortwright::new());
+    session.commands().mount("pw0", device.clone()).expect("pw0 is a role");
+    let beside_the_timeline = || {
+        let terminal = Box::new(UartWidget::new("pw0".to_owned(), "uart[0]".to_owned()));
+        let timeline = Box::new(sw_timeline_ui::TimelinePanel::default());
+        Layout::Horizontal(vec![(0.5, Layout::Widget(terminal)), (0.5, Layout::Widget(timeline))])
+    };
+    let mut h = app_laid_on(session, beside_the_timeline);
+    record_button(&h).click();
+    until(&mut h, "the port is listed", |h| h.query_by_label("Record pw0 uart[0].rx").is_some());
+    until(&mut h, "the terminal receives", |h| h.query_by_label("Receiving: 0 B").is_some());
+    h.run_steps(8);
+
+    let uart = &device.uarts()[0];
+    let places = |h: &Harness<'static, Settled>| {
+        let port = h.get_by_label("Record pw0 uart[0].rx").rect();
+        (h.get_by_label("Terminal").rect(), port, h.get_by_label("Record pw0 uart[1].rx").rect())
+    };
+    let (placed, opens) = (places(&h), uart.rx_opens());
+    // the terminal opens an ended stream again after a second, the level too: some seconds of frames
+    for sent in 0..40_u32 {
+        uart.receive(Second::milli(sent), b"ab");
+        h.run_steps(1);
+        assert_eq!(places(&h), placed, "nothing moves");
+        assert!(h.query_by_label_contains("Receiving stopped").is_none(), "nobody took the stream away");
+    }
+    until(&mut h, "every byte arrives", |h| h.query_by_label("Receiving: 80 B").is_some());
+    assert_eq!(uart.rx_opens(), opens, "the stream stayed open");
 }
