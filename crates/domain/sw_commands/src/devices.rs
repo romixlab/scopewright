@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::role_is_valid;
 use sw_devices::Roles;
+use sw_session_host::lock::locked;
 use wire_weaver::ValidIndicesOwned;
 use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::slot::{MountBackend, MountCell};
@@ -28,7 +29,7 @@ type KeyEventOf = KeyEvent<u32, MountNameOwned>;
 type Watcher = mpsc::Sender<Result<KeyEventOf, Error>>;
 
 /// What is under a role now, then each change of it, until the session ends.
-pub(crate) type Presences = ItemStream<MountPresenceOwned>;
+pub type Presences = ItemStream<MountPresenceOwned>;
 
 /// Why a device could not be mounted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,14 +77,16 @@ impl Slot {
 }
 
 /// Which device of the hub each role has, read from the roles at one revision.
-pub(crate) struct Seating {
+pub struct Seating {
     revision: Seq<Event, u64>,
     /// The roles by the key of their device.
     roles: BTreeMap<String, String>,
 }
 
 impl Seating {
-    pub(crate) fn of(roles: &Roles) -> Self {
+    /// Which device each of `roles` has now.
+    #[must_use]
+    pub fn of(roles: &Roles) -> Self {
         let bound = roles.bindings().iter().filter_map(|binding| {
             let device = binding.device.as_ref()?;
             Some((device.key.clone(), binding.role.clone()))
@@ -94,7 +97,7 @@ impl Seating {
 
 /// The roles and their slots.
 #[derive(Default)]
-pub(crate) struct Devices {
+pub struct Devices {
     state: Mutex<State>,
 }
 
@@ -145,7 +148,7 @@ impl State {
         cell.mount(backend);
         // The channel holds every slot there can be, and fails only once the follower is gone with its thread.
         if self.arrivals.try_send(cell.presence_changes()).is_err() {
-            crate::marks::not_followed(role);
+            not_followed(role);
         }
         self.slots.push(Slot { role: role.to_owned(), cell, key, filled: true });
         let at = index(self.slots.len() - 1);
@@ -157,23 +160,27 @@ impl State {
 
 impl Devices {
     fn lock(&self) -> MutexGuard<'_, State> {
-        sw_session_host::lock::locked(&self.state)
+        locked(&self.state)
     }
 
     /// Mounts `backend` under `role`; answers the role's index.
-    pub(crate) fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
+    ///
+    /// # Errors
+    ///
+    /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
+    pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
         self.lock().mount(role, None, backend)
     }
 
     /// Keeps `backend`, the device of `key` opened through the hub, for [Self::seat] to mount in place of an earlier
     /// connection to it.
-    pub(crate) fn open(&self, key: &str, backend: Arc<dyn MountBackend>) {
+    pub fn open(&self, key: &str, backend: Arc<dyn MountBackend>) {
         self.close(key);
         self.lock().opened.insert(key.to_owned(), backend);
     }
 
     /// Forgets the device of `key` and empties the slot it is in; whether a slot was emptied.
-    pub(crate) fn close(&self, key: &str) -> bool {
+    pub fn close(&self, key: &str) -> bool {
         let mut state = self.lock();
         state.opened.remove(key);
         let mut emptied = false;
@@ -187,7 +194,11 @@ impl Devices {
     /// Mounts each opened device under the role `seating` gives it, as `mounted` wraps it for its role and key, and takes it out of any
     /// other: a role never reaches a device that is not its own. A seating older than the last changes nothing.
     /// Whether a slot was mounted or emptied.
-    pub(crate) fn seat(
+    ///
+    /// # Errors
+    ///
+    /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
+    pub fn seat(
         &self,
         seating: &Seating,
         mounted: impl Fn(&str, &str, Arc<dyn MountBackend>) -> Arc<dyn MountBackend>,
@@ -218,7 +229,7 @@ impl Devices {
     }
 
     /// Takes the device under `role` out, keeping the role's index; whether the role has a slot.
-    pub(crate) fn unmount(&self, role: &str) -> bool {
+    pub fn unmount(&self, role: &str) -> bool {
         let mut state = self.lock();
         let Some(slot) = state.slots.iter_mut().find(|slot| slot.role == role) else {
             return false;
@@ -228,50 +239,58 @@ impl Devices {
     }
 
     /// The presences of each slot as it comes, once: to the first caller after a device was mounted.
-    pub(crate) fn arrivals(&self) -> Option<mpsc::Receiver<Presences>> {
+    pub fn arrivals(&self) -> Option<mpsc::Receiver<Presences>> {
         let mut state = self.lock();
         if state.slots.is_empty() { None } else { state.unfollowed.take() }
     }
 
     /// The slot at `index`.
-    pub(crate) fn slot(&self, at: u32) -> Result<Arc<MountCell>, Error> {
+    ///
+    /// # Errors
+    ///
+    /// No role has this index.
+    pub fn slot(&self, at: u32) -> Result<Arc<MountCell>, Error> {
         let state = self.lock();
         let slot = usize::try_from(at).ok().and_then(|at| state.slots.get(at));
         slot.map(|slot| slot.cell.clone()).ok_or_else(|| no_device(at))
     }
 
     /// Each role with its slot, in the order of their indices.
-    pub(crate) fn mounted(&self) -> Vec<(String, Arc<MountCell>)> {
+    pub fn mounted(&self) -> Vec<(String, Arc<MountCell>)> {
         self.lock().slots.iter().map(|slot| (slot.role.clone(), slot.cell.clone())).collect()
     }
 
     /// The hub's key of the device under `role`; `None` for an empty role and for a device not from the hub.
-    pub(crate) fn key_of(&self, role: &str) -> Option<String> {
+    pub fn key_of(&self, role: &str) -> Option<String> {
         self.lock().slots.iter().find(|slot| slot.role == role).and_then(|slot| slot.key.clone())
     }
 
     /// The indices of the roles: from 0 to the last role's.
-    pub(crate) fn valid_indices(&self) -> ValidIndicesOwned {
+    pub fn valid_indices(&self) -> ValidIndicesOwned {
         let end = UNib32(index(self.lock().slots.len()));
         ValidIndicesOwned::Range(UNib32(0)..end)
     }
 
     /// The role at `index`, as a mount name.
-    pub(crate) fn key(&self, at: u32) -> Result<MountNameOwned, Error> {
+    ///
+    /// # Errors
+    ///
+    /// No role has this index.
+    pub fn key(&self, at: u32) -> Result<MountNameOwned, Error> {
         let state = self.lock();
         let slot = usize::try_from(at).ok().and_then(|at| state.slots.get(at));
         slot.map(|slot| name(&slot.role)).ok_or_else(|| no_device(at))
     }
 
     /// The role at `index`, `None` past the last.
-    pub(crate) fn role(&self, at: u32) -> Option<String> {
+    pub fn role(&self, at: u32) -> Option<String> {
         let state = self.lock();
         usize::try_from(at).ok().and_then(|at| state.slots.get(at)).map(|slot| slot.role.clone())
     }
 
     /// The role at `at`, and the hub's key of the device mounted there, `None` in it for one not from the hub; the
     /// outer `None` while the slot is empty.
-    pub(crate) fn seat_of(&self, at: u32) -> Option<(String, Option<Option<String>>)> {
+    pub fn seat_of(&self, at: u32) -> Option<(String, Option<Option<String>>)> {
         let state = self.lock();
         let slot = usize::try_from(at).ok().and_then(|at| state.slots.get(at))?;
         Some((slot.role.clone(), slot.filled.then(|| slot.key.clone())))
@@ -279,12 +298,12 @@ impl Devices {
 
     /// The index of `role`.
     // spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
-    pub(crate) fn index_of(&self, role: &str) -> Option<u32> {
+    pub fn index_of(&self, role: &str) -> Option<u32> {
         self.lock().slots.iter().position(|slot| slot.role == role).map(index)
     }
 
     /// Each role now, then each new one.
-    pub(crate) fn keys(&self) -> ItemStream<KeyEventOf> {
+    pub fn keys(&self) -> ItemStream<KeyEventOf> {
         let mut state = self.lock();
         let now: Vec<_> = state
             .slots
@@ -299,6 +318,11 @@ impl Devices {
         state.watchers.push(watcher);
         Box::pin(futures_lite::StreamExt::chain(stream::iter(now), added))
     }
+}
+
+/// The session does not tell when the sources of the new `role` change: its follower did not start or is gone.
+fn not_followed(role: &str) {
+    logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
 }
 
 /// A slot's index from its position, which [DEVICES_MAX] keeps small.

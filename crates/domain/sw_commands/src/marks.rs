@@ -313,16 +313,6 @@ pub(crate) fn not_opened(role: &str, stream: &str, error: &wire_weaver::call::Er
     );
 }
 
-/// The device under `role` did not tell its time because of `error`: its items are placed at their arrival.
-pub(crate) fn no_clock(role: &str, error: &sw_devices::ClockError) {
-    logweaver_marks::warn!(
-        name: "record.no_clock",
-        "{role} is recorded at arrival times: {error}",
-        role: str = role,
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
 /// A recording did not start because of `error`; its causes follow it.
 pub(crate) fn not_recorded(error: &TapeError) {
     let cause = core::error::Error::source(error).map_or_else(String::new, ToString::to_string);
@@ -341,11 +331,6 @@ pub(crate) fn sources_not_followed(error: &std::io::Error) {
         "a change of the sources is not told: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
-}
-
-/// The session does not tell when the sources of the new `role` change: its follower did not start or is gone.
-pub(crate) fn not_followed(role: &str) {
-    logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
 }
 
 /// A script of a project that closes, or of the app as it quits, did not end within its time.

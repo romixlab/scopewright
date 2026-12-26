@@ -17,7 +17,7 @@ const FOLLOWER: &str = "sw-device-clock";
 const EVERY: SessionSpan = SessionSpan::new(10_000_000_000);
 
 /// A device's clock, shared by the streams recorded from it.
-pub(super) struct FollowedClock {
+pub struct FollowedClock {
     role: String,
     device: Arc<dyn ByPath>,
     /// The method that tells the device's time.
@@ -29,7 +29,7 @@ pub(super) struct FollowedClock {
 
 impl FollowedClock {
     /// The clock of `device` under `role`, told by the method at `path` and not read yet.
-    pub(super) fn new(role: &str, device: &Arc<dyn ByPath>, path: &[u32], host: &Arc<dyn Clock>) -> Self {
+    pub fn new(role: &str, device: &Arc<dyn ByPath>, path: &[u32], host: &Arc<dyn Clock>) -> Self {
         Self {
             role: role.to_owned(),
             device: device.clone(),
@@ -40,16 +40,16 @@ impl FollowedClock {
     }
 
     /// The clock as last read.
-    pub(super) fn now(&self) -> Option<DeviceClock> {
+    pub fn now(&self) -> Option<DeviceClock> {
         locked(&self.follower).as_ref().map(ClockFollower::clock)
     }
 
     /// Reads the clock at the start of a stream. When the device does not answer, its earlier clock is forgotten, as
     /// it may have started anew: items are placed at their arrival then.
-    pub(super) async fn read_anew(&self, cx: &CallContext) {
+    pub async fn read_anew(&self, cx: &CallContext) {
         if let Err(error) = self.read(cx).await {
             *locked(&self.follower) = None;
-            crate::marks::no_clock(&self.role, &error);
+            no_clock(&self.role, &error);
         }
     }
 
@@ -74,7 +74,7 @@ impl FollowedClock {
 }
 
 /// Reads `clock` from now on as long as a stream holds it, on `tasks`.
-pub(super) fn follow(clock: &Arc<FollowedClock>, cx: CallContext, tasks: &dyn Tasks) {
+pub fn follow(clock: &Arc<FollowedClock>, cx: CallContext, tasks: &dyn Tasks) {
     let work = followed(Arc::downgrade(clock), clock.host.clone(), cx);
     if let Err(error) = tasks.spawn(FOLLOWER, Box::pin(work)) {
         not_followed(&clock.role, &error);
@@ -94,6 +94,16 @@ async fn followed(clock: Weak<FollowedClock>, host: Arc<dyn Clock>, cx: CallCont
         // A device that is away tells no time: the next reading comes when it is back, or before its streams open.
         clock.read(&cx).await.ok();
     }
+}
+
+/// The device under `role` did not tell its time because of `error`: its items are placed at their arrival.
+fn no_clock(role: &str, error: &ClockError) {
+    logweaver_marks::warn!(
+        name: "record.no_clock",
+        "{role} is recorded at arrival times: {error}",
+        role: str = role,
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
 }
 
 /// The drift of the device under `role` is not followed because of `error`.
