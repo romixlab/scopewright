@@ -7,6 +7,7 @@ use sw_data_api::{
     WallTime,
 };
 use sw_script_api::{ScriptId, ScriptRevision, ScriptUse};
+use sw_entries::page_of;
 use ww_si::{Bytes, Nanos};
 
 fn with_text(text: &str) -> EntryQueryOwned {
@@ -141,4 +142,31 @@ fn a_project_opened_in_its_place_lists_its_own_entries() {
     assert_eq!(list(&first), ["data/first"]);
     assert_eq!(list(&other), ["data/other"]);
     assert_eq!(list(&first), ["data/first"]);
+}
+
+#[test]
+fn entries_of_no_project_are_searched_sorted_and_paged() {
+    let file = |at: &str, size| EntryInfoOwned {
+        kind: EntryKindOwned::File { media_type: len("text/plain") },
+        ..script(at, size)
+    };
+    let few = || vec![file("files/b.txt", 1), file("scripts/blink", 9), file("files/a.txt", 5)];
+    let found = |query: &EntryQueryOwned, all| -> Vec<String> {
+        let page = page_of(query, None, all).expect("a page");
+        page.entries.iter().map(|entry| entry.path.0.as_str().to_owned()).collect()
+    };
+    assert_eq!(found(&all(), few()), ["files/a.txt", "files/b.txt", "scripts/blink"]);
+    assert_eq!(found(&sorted(EntrySort::Largest), few()), ["scripts/blink", "files/a.txt", "files/b.txt"]);
+    assert_eq!(found(&with_text("A.TXT"), few()), ["files/a.txt"]);
+    // a script outside a project is told as a file, and is a script all the same
+    let of_kind = |kind| EntryQueryOwned { kind: Some(kind), ..all() };
+    assert_eq!(found(&of_kind(KindFilter::Scripts), few()), ["scripts/blink"]);
+    assert_eq!(found(&of_kind(KindFilter::Files), few()), ["files/a.txt", "files/b.txt"]);
+
+    let many = || (0..=ENTRIES_PAGE_MAX).map(|at| file(&format!("files/{at:05}"), 1)).collect::<Vec<_>>();
+    let first = page_of(&all(), None, many()).expect("a page");
+    assert_eq!(first.entries.len(), ENTRIES_PAGE_MAX);
+    let next = first.next.as_ref().expect("one more");
+    let second = page_of(&all(), Some(next), many()).expect("a page");
+    assert_eq!((second.entries.len(), second.next), (1, None));
 }
