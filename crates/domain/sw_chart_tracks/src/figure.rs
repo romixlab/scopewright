@@ -4,7 +4,7 @@ use eventfull_chart_inputs::ItemAt;
 use eventfull_core::ItemRef;
 use std::collections::{BTreeSet, HashMap};
 use sw_api_types::{RunId, TrackId};
-use sw_capture::Tick;
+use sw_capture::{Tick, TickSpan};
 use ve_chart::{Chart, Hit, Layer, Look, Mark, Role, Series, Symbol};
 
 /// Most marks of selected items ringed in one layer: past them the chart is all rings.
@@ -25,6 +25,19 @@ pub struct Figure {
     pub read: serde_json::Value,
     /// The items its rows lead to, per pane and layer.
     pub leads: HashMap<[usize; 2], Lead>,
+    /// The stretches of samples its rows lead to, per pane and layer: samples are no items.
+    pub moments: HashMap<[usize; 2], Moments>,
+    /// Whether samples were read, not items.
+    pub is_of_samples: bool,
+}
+
+/// The stretches of a track that the rows of a layer lead to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moments {
+    /// The track.
+    pub track: TrackId,
+    /// The stretch of each row, on the session's time.
+    pub spans: Vec<TickSpan>,
 }
 
 /// The items the rows of a layer lead to.
@@ -33,6 +46,9 @@ pub struct Lead {
     /// Where the items of each row end in [Self::items].
     ends: Vec<usize>,
     items: Vec<ItemAt>,
+    /// The places of [Self::items] in the order of their track and number: a selected item is found without a walk
+    /// through a million.
+    order: Vec<usize>,
 }
 
 impl Lead {
@@ -43,6 +59,8 @@ impl Lead {
             lead.items.extend(row);
             lead.ends.push(lead.items.len());
         }
+        lead.order = (0..lead.items.len()).collect();
+        lead.order.sort_by_key(|at| key(lead.items[*at]));
         lead
     }
 
@@ -52,12 +70,26 @@ impl Lead {
         self.ends.get(row).and_then(|end| self.items.get(from..*end)).unwrap_or_default()
     }
 
-    /// The rows that lead to one of `items`.
+    /// The rows that lead to one of `items`, [RINGED_MAX] at most.
     fn rows_of(&self, items: &BTreeSet<(TrackId, u64)>) -> Vec<usize> {
-        (0..self.ends.len())
-            .filter(|row| self.row(*row).iter().any(|item| items.contains(&(item.track, item.ordinal))))
-            .collect()
+        let mut rows = BTreeSet::new();
+        for item in items {
+            let from = self.order.partition_point(|at| key(self.items[*at]) < *item);
+            let same = self.order.iter().skip(from).take_while(|at| key(self.items[**at]) == *item);
+            for at in same {
+                rows.insert(self.ends.partition_point(|end| end <= at));
+                if rows.len() >= RINGED_MAX {
+                    return rows.into_iter().collect();
+                }
+            }
+        }
+        rows.into_iter().collect()
     }
+}
+
+/// What names an item in a run.
+fn key(item: ItemAt) -> (TrackId, u64) {
+    (item.track, item.ordinal)
 }
 
 /// A chart with the marks of the selected items ringed.
@@ -96,6 +128,13 @@ impl Figure {
         Some((ItemRef { run: self.run, track: item.track, ordinal: item.ordinal }, items.len()))
     }
 
+    /// The track and the stretch of it that the mark at `row` of layer `at` leads to; `None` for one that leads to items or
+    /// to nothing.
+    pub fn moment(&self, at: [usize; 2], row: usize) -> Option<(TrackId, TickSpan)> {
+        let moments = self.moments.get(&at)?;
+        Some((moments.track, *moments.spans.get(row)?))
+    }
+
     /// The chart with the marks that lead to one of `selected` ringed.
     pub fn marked(&self, selected: &[ItemRef]) -> Marked {
         let own = selected.iter().filter(|item| item.run == self.run);
@@ -107,8 +146,7 @@ impl Figure {
         for (at, pane) in marked.chart.panes.iter_mut().enumerate() {
             for layer in 0..pane.layers.len() {
                 let Some(lead) = self.leads.get(&[at, layer]) else { continue };
-                let mut rows = lead.rows_of(&items);
-                rows.truncate(RINGED_MAX);
+                let rows = lead.rows_of(&items);
                 if let Some(ring) = ring(&pane.layers[layer], &rows) {
                     marked.rings.insert([at, pane.layers.len()], (layer, rows));
                     pane.layers.push(ring);
@@ -127,7 +165,8 @@ fn ring(layer: &Layer, rows: &[usize]) -> Option<Layer> {
     let look = Look::role(Role::Busy).width(3.0).size(11.0).symbol(Symbol::Ring).unnamed();
     let mark = match &layer.mark {
         Mark::Arrows(arrows) => Mark::Arrows(rows.iter().filter_map(|row| arrows.get(*row).copied()).collect()),
-        Mark::Points(points) => {
+        // of a line the points are ringed
+        Mark::Points(points) | Mark::Line(points) => {
             let (x, y): (Vec<f64>, Vec<f64>) = rows.iter().map(|row| points.point(*row)).map(|[x, y]| (x, y)).unzip();
             Mark::Points(Series::new(x, y).ok()?)
         }

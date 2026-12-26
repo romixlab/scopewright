@@ -7,6 +7,7 @@
 mod lanes;
 mod link;
 mod reader;
+mod timing_tools;
 mod tools;
 
 use link::Link;
@@ -17,7 +18,7 @@ use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
 use sw_capture::{Captures, TickSpan};
 use sw_chart_board::{ChartTile, Shown};
-use sw_chart_tracks::{ChartKind, Figure, Spec, offers_of};
+use sw_chart_tracks::{ChartKind, Figure, Spec, clocks_of, offers_of};
 use sw_commands::Commands;
 use sw_panels::{Api, Home, WidgetKind};
 use sw_timeline_ui::{Bound, Follow, draws, missing_ui};
@@ -194,9 +195,15 @@ impl ChartWidget {
             self.tell();
         }
         let store = captures.store();
-        let chosen = tools::ui(ui, (&spec, &self.reader), || {
-            spec.from.first().map(|from| offers_of(store, from.track)).unwrap_or_default()
-        });
+        let first = spec.from.first().map(|from| from.track);
+        let lanes = tools::Lanes {
+            offers: &|| first.map(|track| offers_of(store, track)).unwrap_or_default(),
+            clocks: &|| {
+                let clocks = first.map(|track| clocks_of(store, track)).unwrap_or_default();
+                clocks.into_iter().map(|clock| (clock, lanes::name_of(captures, clock.track))).collect()
+            },
+        };
+        let chosen = tools::ui(ui, (&spec, &self.reader), &lanes);
         self.choose(chosen);
         lanes::heading(ui, captures, (&spec, &self.reader));
         self.problem(ui);

@@ -2,7 +2,7 @@
 id: TL-375
 title: Charts of recorded tracks
 status: wip
-summary: A tile beside the timeline draws a message ladder, answer times or the load of a bus from a lane, linked both ways.
+summary: A tile beside the timeline draws messages, the load of a bus or the timing of a signal from a lane, linked both ways.
 related: [AI-43, TL-10, TL-18, TL-291]
 code:
   - crates/domain/sw_chart_tracks
@@ -26,5 +26,8 @@ One tile for every kind of chart. It says what it reads, over which span and wha
   span of the chart. The Linked switch turns this off.
 - Done: Analyse ▸ Charts on a lane, the open-widget menu and the palette open it; `charts.open`, `charts.set` and
   `charts.tiles` do so for an agent. The tile is saved in the layout as a versioned document (`sw_chart_tracks/src/spec.rs`).
-- Limits, said in the tile: the lanes of one chart share one clock; bus load counts what was not recorded as free.
-- Left: edge timing, eye and bathtub; constellation, mask and waterfall; Smith chart and S-parameters from Touchstone files.
+- Done: edge timing and bathtub, from the samples of a lane or from items that are instants; the eye from samples, its
+  clock recovered, given or from a clock line, with a mask in the unit of the lane. A click on a hit selects its bit.
+- Limits, said in the tile: the lanes of one chart share one clock; bus load counts what was not recorded as free; a chart
+  of timing holds 4,000,000 samples and 1,000,000 edges; an eye is of the longest stretch without a gap.
+- Left: constellation, mask and waterfall; Smith chart and S-parameters from Touchstone files.

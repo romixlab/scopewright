@@ -53,13 +53,18 @@ pub(crate) fn heading(ui: &mut egui::Ui, captures: &Captures, (spec, reader): (&
     let span = spec.span.map_or_else(|| "all of it".to_owned(), span_words);
     let live = if reader.is_live() { " · recording" } else { "" };
     let read = if reader.figure().is_some() || reader.is_computing() {
-        format!(" · {} items read", reader.read())
+        let what = if reader.figure().is_some_and(|figure| figure.is_of_samples) {
+            "samples"
+        } else {
+            "items"
+        };
+        format!(" · {} {what} read", reader.read())
     } else {
         String::new()
     };
     let text = format!("{lanes} · {span}{read}{live}");
     let about = format!(
-        "What the chart reads: {}. Then the span of session time, and the items read so far. A chart reads lanes of one recording, on one \
+        "What the chart reads: {}. Then the span of session time, and the items or samples read so far. A chart reads lanes of one recording, on one \
          clock. While it records, the chart goes on by itself.",
         names.join(", ")
     );
@@ -70,6 +75,6 @@ pub(crate) fn heading(ui: &mut egui::Ui, captures: &Captures, (spec, reader): (&
 }
 
 /// The name on the head of the lane of `track`, else its number.
-fn name_of(captures: &Captures, track: TrackId) -> String {
+pub(crate) fn name_of(captures: &Captures, track: TrackId) -> String {
     captures.lane_name(track).unwrap_or_else(|| format!("track {:#x}", track.0))
 }

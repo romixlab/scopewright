@@ -9,11 +9,24 @@ pub enum ChartKind {
     AnswerTimes,
     /// How much of the time a bus is taken, and by whom.
     BusLoad,
+    /// How far each edge of a signal is from its place on an even clock.
+    EdgeTiming,
+    /// Every bit of a signal over the others.
+    Eye,
+    /// The share of wrong bits over the moment at which they are sampled.
+    Bathtub,
 }
 
 impl ChartKind {
     /// Every kind, in the order of a menu.
-    pub const ALL: [Self; 3] = [Self::MessageLadder, Self::AnswerTimes, Self::BusLoad];
+    pub const ALL: [Self; 6] = [
+        Self::MessageLadder,
+        Self::AnswerTimes,
+        Self::BusLoad,
+        Self::EdgeTiming,
+        Self::Eye,
+        Self::Bathtub,
+    ];
 
     /// Its name in a document, the one `charts.kinds` lists.
     pub const fn name(self) -> &'static str {
@@ -21,6 +34,9 @@ impl ChartKind {
             Self::MessageLadder => "message_ladder",
             Self::AnswerTimes => "answer_times",
             Self::BusLoad => "bus_load",
+            Self::EdgeTiming => "edge_timing",
+            Self::Eye => "eye",
+            Self::Bathtub => "bathtub",
         }
     }
 
@@ -29,9 +45,24 @@ impl ChartKind {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
-    /// Whether its axis across is the time of the session.
+    /// Whether the axis across of its first pane is the time of the session.
     pub const fn has_time_across(self) -> bool {
-        matches!(self, Self::BusLoad)
+        matches!(self, Self::BusLoad | Self::EdgeTiming)
+    }
+
+    /// Whether it is of the edges of a signal, not of messages.
+    pub const fn is_of_timing(self) -> bool {
+        matches!(self, Self::EdgeTiming | Self::Eye | Self::Bathtub)
+    }
+
+    /// Most tracks it reads.
+    pub const fn tracks_max(self) -> usize {
+        match self {
+            Self::MessageLadder | Self::AnswerTimes => crate::TRACKS_MAX,
+            // the signal and its clock line
+            Self::Eye => 2,
+            Self::BusLoad | Self::EdgeTiming | Self::Bathtub => 1,
+        }
     }
 
     /// What a menu and a tile call it.
@@ -40,6 +71,9 @@ impl ChartKind {
             Self::MessageLadder => "Message ladder",
             Self::AnswerTimes => "Answer times",
             Self::BusLoad => "Bus load",
+            Self::EdgeTiming => "Edge timing",
+            Self::Eye => "Eye",
+            Self::Bathtub => "Bathtub",
         }
     }
 
@@ -55,6 +89,15 @@ impl ChartKind {
                  are named."
             }
             Self::BusLoad => "How much of the time the bus is taken, and by whom, in windows of time.",
+            Self::EdgeTiming => {
+                "How steady a clock or data are: how late each edge is against an even clock, or how long each period is, with the \
+                 distribution beside it."
+            }
+            Self::Eye => "Every bit of a signal over the others: how open the eye is, and which bits touch a mask.",
+            Self::Bathtub => {
+                "The share of wrong bits over the moment at which a bit is sampled, counted from the edges and carried on by a fit of \
+                 their jitter."
+            }
         }
     }
 }

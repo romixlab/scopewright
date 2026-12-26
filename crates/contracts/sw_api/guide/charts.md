@@ -51,6 +51,8 @@ lane. A click on a mark selects its item there.
    the person's selection.
 
 - Items of a type the app does not know: add `sender`, `receiver`, `name` to the entry of `from`, each the path of a field.
+- `edge_timing`, `bathtub` and `eye` read a lane of samples; the first two also items that are instants. `input` has `bit`
+  (`period` in `edge_timing`), about the seconds of one bit of data. A second entry of `from` is the clock line of an eye.
 - One chart reads one clock. Bus load counts a stretch that was not recorded as free: say so in your answer.
 
 ## What to know

@@ -13,6 +13,7 @@ use sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_capture::DEVICE_DIMENSION;
 use sw_capture::eventfull_store::describe::Described;
 use sw_capture::eventfull_store::{LaneTrack, Store};
+use sw_chart_tracks::ChartKind;
 use sw_commands::Commands;
 use sw_jobs::{ANALYSE, OPERATORS, Offer};
 use ww_api::prelude::MaxLen;
@@ -36,6 +37,16 @@ const LADDER: LanePicture = LanePicture::new(
         PicturePart::Faint(&[[190, 10], [190, 150]]),
         PicturePart::Line(&[[30, 35], [190, 60]]),
         PicturePart::Line(&[[190, 100], [30, 125]]),
+    ],
+);
+
+/// Charts of a signal's timing (TL-375): two traces that cross on both sides of an open eye.
+const EYE: LanePicture = LanePicture::new(
+    [22, 16],
+    &[
+        PicturePart::Faint(&[[110, 20], [110, 140]]),
+        PicturePart::Line(&[[10, 30], [50, 30], [85, 130], [135, 130], [170, 30], [210, 30]]),
+        PicturePart::Line(&[[10, 130], [50, 130], [85, 30], [135, 30], [170, 130], [210, 130]]),
     ],
 );
 
@@ -144,17 +155,17 @@ pub(crate) fn plain(offer: Offer) -> LaneAction {
     }
 }
 
-/// `offers` as the entries of a lane's menu.
-pub(crate) fn drawn(offers: Vec<Offer>) -> Vec<LaneAction> {
+/// `offers` as the entries of the menu of a lane that `holds` samples or events.
+pub(crate) fn drawn(offers: Vec<Offer>, holds: LaneInput) -> Vec<LaneAction> {
     let channels = offers.iter().filter(|offer| offer.menu.first().is_some_and(|menu| menu == CHANNEL)).count();
-    offers.into_iter().map(|offer| entry(offer, channels)).collect()
+    offers.into_iter().map(|offer| entry(offer, (channels, holds))).collect()
 }
 
-/// `offer` as an entry of a lane's menu whose result reads one of `channels`.
-fn entry(offer: Offer, channels: usize) -> LaneAction {
+/// `offer` as an entry of the menu of a lane that `holds` samples or events, whose result reads one of `channels`.
+fn entry(offer: Offer, (channels, holds): (usize, LaneInput)) -> LaneAction {
     let outer = offer.menu.first().map(String::as_str);
     if matches!(outer, Some(ANALYSE | OPERATORS)) {
-        let (input, picture) = tile(&offer);
+        let (input, picture) = tile(&offer, holds);
         return LaneAction {
             menu: offer.menu.get(1..).unwrap_or_default().to_vec(),
             control: LaneActionControl::Tile(input),
@@ -184,8 +195,14 @@ fn control(offer: &Offer, channels: usize) -> LaneActionControl {
     }
 }
 
-/// What the analysis or operator `offer` takes, and its picture.
-fn tile(offer: &Offer) -> (LaneInput, LanePicture) {
+/// What the analysis or operator `offer` takes, and its picture. One that takes both takes what the lane `holds`.
+fn tile(offer: &Offer, holds: LaneInput) -> (LaneInput, LanePicture) {
+    if let Some(kind) = offer.id.strip_prefix(sw_jobs::charts::PREFIX).and_then(ChartKind::named)
+        && kind.is_of_timing()
+    {
+        let input = if kind == ChartKind::Eye { LaneInput::Samples } else { holds };
+        return (input, EYE);
+    }
     match of_events(&offer.id) {
         Some(picture) => (LaneInput::Events, picture),
         None => (LaneInput::Samples, of_samples(&offer.id)),
@@ -280,9 +297,24 @@ mod tests {
         assert!(again(&input, compared).off.is_some_and(|why| why.contains("compared project")));
     }
 
+    fn drawn_on_samples(offers: Vec<Offer>) -> Vec<LaneAction> {
+        drawn(offers, LaneInput::Samples)
+    }
+
+    #[test]
+    fn a_chart_of_edges_takes_samples_and_events_an_eye_samples_alone() {
+        let chart = |kind: ChartKind| offer(&format!("{}{}", sw_jobs::charts::PREFIX, kind.name()), &[ANALYSE, "Charts"], kind.title());
+        let taken = |kind, holds| drawn(vec![chart(kind)], holds)[0].control;
+        for holds in [LaneInput::Samples, LaneInput::Events] {
+            assert_eq!(taken(ChartKind::EdgeTiming, holds), LaneActionControl::Tile(holds));
+            assert_eq!(taken(ChartKind::Eye, holds), LaneActionControl::Tile(LaneInput::Samples));
+            assert_eq!(taken(ChartKind::MessageLadder, holds), LaneActionControl::Tile(LaneInput::Events));
+        }
+    }
+
     #[test]
     fn an_analysis_is_a_tile_for_what_it_takes_and_xy_with_keeps_its_list() {
-        let drawn = drawn(vec![
+        let drawn = drawn_on_samples(vec![
             offer(sw_jobs::rate::RATE, &[ANALYSE], "Rate"),
             offer(sw_jobs::operator::SPLIT, &[OPERATORS], "Split channels"),
             offer(&format!("{}1", sw_jobs::xy::PREFIX), &[ANALYSE, "XY with"], "tank.level"),
@@ -300,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_rates_window_is_a_slider_and_a_spectrograms_a_choice_of_pictures() {
-        let drawn = drawn(vec![
+        let drawn = drawn_on_samples(vec![
             offer("rate.window.1000", &["Window"], "1 s"),
             offer("spectrogram.window.hann", &["Window"], "Hann"),
         ]);
@@ -313,7 +345,7 @@ mod tests {
 
     #[test]
     fn compute_again_is_the_entry_the_stale_lights_card_offers() {
-        let drawn = drawn(vec![
+        let drawn = drawn_on_samples(vec![
             offer("rate.compute", &[], "Compute 1 waiting run"),
             offer("rate.recompute", &[], "Compute again"),
         ]);
@@ -324,10 +356,10 @@ mod tests {
 
     #[test]
     fn channels_are_choices_while_a_row_holds_them() {
-        let few = drawn(channels(CHANNELS_IN_ROW));
+        let few = drawn_on_samples(channels(CHANNELS_IN_ROW));
         assert!(few.iter().all(|e| e.control == LaneActionControl::Choice));
         assert_eq!(few[1].label, "2", "the row is named Channel");
-        let many = drawn(channels(CHANNELS_IN_ROW + 1));
+        let many = drawn_on_samples(channels(CHANNELS_IN_ROW + 1));
         assert!(many.iter().all(|e| e.control == LaneActionControl::Stops));
     }
 }

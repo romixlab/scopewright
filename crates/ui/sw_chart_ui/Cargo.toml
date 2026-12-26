@@ -50,6 +50,7 @@ ww_can_bus = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
+ww_tape = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

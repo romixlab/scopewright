@@ -7335,6 +7335,10 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_chart_inputs",
  "eventfull_core",
+ "eventfull_dsp",
+ "eventfull_edges",
+ "eventfull_field",
+ "eventfull_follow",
  "eventfull_store",
  "serde_json",
  "sw_api_types",
@@ -7349,6 +7353,7 @@ dependencies = [
  "ww_api",
  "ww_can_bus",
  "ww_i2c",
+ "ww_self",
  "ww_si",
  "ww_snapshots",
  "ww_tape",
@@ -7391,6 +7396,7 @@ dependencies = [
  "ww_i2c",
  "ww_si",
  "ww_snapshots",
+ "ww_tape",
 ]
 
 [[package]]

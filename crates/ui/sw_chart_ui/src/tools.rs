@@ -1,7 +1,8 @@
 //! The toolbar of a chart tile: the kind of chart, its settings, the link, the span, and the computation.
 
 use crate::reader::Reader;
-use crate::tip;
+use crate::{timing_tools, tip};
+use sw_api_types::TrackRef;
 use sw_chart_tracks::{ChartKind, ChartOffer, Spec};
 use ve_theme::segments::{self, Segment, Segments};
 use ve_theme::{Tip, Tokens};
@@ -13,9 +14,14 @@ const LIMIT: f64 = 0.01;
 /// The window of a load when it is switched on, in seconds.
 const WINDOW: f64 = 0.1;
 /// What a time in the settings may be, in seconds.
-const LENGTHS: core::ops::RangeInclusive<f64> = 1e-6..=3_600.0;
+const LENGTHS: core::ops::RangeInclusive<f64> = 1e-10..=3_600.0;
 /// How much of itself a time changes by a point of a drag.
-const DRAG: f64 = 0.01;
+pub(crate) const DRAG: f64 = 0.01;
+/// Times written in thousandths and in millionths of a second: how many a second has, and what follows the number.
+const MILLI: (f64, &str) = (1e3, " ms");
+pub(crate) const MICRO: (f64, &str) = (1e6, " \u{b5}s");
+/// Parts of such a time that are written at most.
+const PARTS: f64 = 1e4;
 
 /// What was chosen in the toolbar.
 pub(crate) enum Chosen {
@@ -38,8 +44,16 @@ enum Tool {
     Compute,
 }
 
-/// The toolbar of the chart of `spec`; `offers` are the charts its first lane has. What was chosen.
-pub(crate) fn ui(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader), offers: impl Fn() -> Vec<ChartOffer>) -> Option<Chosen> {
+/// What the lanes of the project offer, looked up when a menu is open.
+pub(crate) struct Lanes<'l> {
+    /// The charts of the first lane.
+    pub(crate) offers: &'l dyn Fn() -> Vec<ChartOffer>,
+    /// The lanes that can be the clock line of an eye, with their names.
+    pub(crate) clocks: &'l dyn Fn() -> Vec<(TrackRef, String)>,
+}
+
+/// The toolbar of the chart of `spec`. What was chosen.
+pub(crate) fn ui(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader), lanes: &Lanes<'_>) -> Option<Chosen> {
     let tokens = Tokens::of_ui(ui);
     let foot = egui::Stroke::new(tokens.stroke.thin, tokens.colors.line);
     let mut wanted = spec.clone();
@@ -54,11 +68,11 @@ pub(crate) fn ui(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader), offers: im
             Some(Tool::Kind | Tool::Settings) | None => {}
         }
         if let Some(button) = out.segment(&Tool::Kind) {
-            egui::Popup::menu(button).show(|ui| kinds(ui, &mut wanted, &offers()));
+            egui::Popup::menu(button).show(|ui| kinds(ui, &mut wanted, &(lanes.offers)()));
         }
         if let Some(button) = out.segment(&Tool::Settings) {
             let popup = egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-            popup.show(|ui| settings(ui, &mut wanted));
+            popup.show(|ui| settings(ui, &mut wanted, (reader, lanes)));
         }
         if reader.is_computing() {
             ui.add_space(tokens.space.s);
@@ -109,18 +123,23 @@ fn kinds(ui: &mut egui::Ui, wanted: &mut Spec, offers: &[ChartOffer]) {
         let option = ui.add_enabled(off.is_none(), egui::Button::selectable(is_shown, kind.title()));
         if option.clicked() {
             wanted.kind = kind;
+            wanted.from.truncate(kind.tracks_max());
         }
         let _shown = Tip::new(kind.title()).text(kind.about()).off_because(off).show(option);
     }
 }
 
 /// The settings of the kind of `wanted`.
-fn settings(ui: &mut egui::Ui, wanted: &mut Spec) {
+fn settings(ui: &mut egui::Ui, wanted: &mut Spec, (reader, lanes): (&Reader, &Lanes<'_>)) {
     let kind = wanted.kind;
+    if kind.is_of_timing() {
+        timing_tools::ui(ui, wanted, (reader.figure(), lanes));
+        return;
+    }
     let settings = &mut wanted.settings;
     if matches!(kind, ChartKind::MessageLadder | ChartKind::AnswerTimes) {
         let about = "An answer that takes longer than this is marked as late.";
-        time(ui, ("Limit of an answer", about), (&mut settings.limit, LIMIT));
+        time(ui, ("Limit of an answer", about), (&mut settings.limit, LIMIT), MILLI);
     }
     if kind == ChartKind::MessageLadder {
         let mut folds = !settings.keep_pauses;
@@ -132,12 +151,12 @@ fn settings(ui: &mut egui::Ui, wanted: &mut Spec) {
     }
     if kind == ChartKind::BusLoad {
         let about = "Over how long each load is taken. Off: about a hundredth of the time the chart shows.";
-        time(ui, ("Window of a load", about), (&mut settings.window, WINDOW));
+        time(ui, ("Window of a load", about), (&mut settings.window, WINDOW), MILLI);
     }
 }
 
-/// A time that may be unset, in milliseconds; `usual` seconds when it is switched on.
-fn time(ui: &mut egui::Ui, (name, about): (&str, &str), (value, usual): (&mut Option<f64>, f64)) {
+/// A time that may be unset, written as so `many` a second; `usual` seconds when it is switched on.
+pub(crate) fn time(ui: &mut egui::Ui, (name, about): (&str, &str), (value, usual): (&mut Option<f64>, f64), (many, suffix): (f64, &str)) {
     ui.horizontal(|ui| {
         let mut is_set = value.is_some();
         if tip(name, about, ui.checkbox(&mut is_set, name)).changed() {
@@ -145,10 +164,10 @@ fn time(ui: &mut egui::Ui, (name, about): (&str, &str), (value, usual): (&mut Op
         }
         let mut length = value.unwrap_or(usual);
         let speed = length * DRAG;
-        // written and typed in thousandths, kept in seconds
-        let field = egui::DragValue::new(&mut length).range(LENGTHS).suffix(" ms").speed(speed);
-        let field = field.custom_formatter(|length, _digits| format!("{}", (length * 1e6).round() / 1e3));
-        let field = field.custom_parser(|text| text.trim().parse::<f64>().ok().map(|typed| typed / 1e3));
+        // kept in seconds, whatever it is written in
+        let field = egui::DragValue::new(&mut length).range(LENGTHS).suffix(suffix).speed(speed);
+        let field = field.custom_formatter(move |length, _digits| format!("{}", (length * many * PARTS).round() / PARTS));
+        let field = field.custom_parser(move |text| text.trim().parse::<f64>().ok().map(|typed| typed / many));
         let off = (!is_set).then_some("Switch it on to set the time.");
         if Tip::new(name).text(about).off_because(off).show(ui.add_enabled(is_set, field)).changed() {
             *value = Some(length);

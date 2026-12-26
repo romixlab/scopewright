@@ -3,7 +3,7 @@
 use crate::bench::{Bench, settle};
 use eventfull_core::ItemRef;
 use eventfull_view::Selection;
-use sw_chart_tracks::{ChartKind, Spec};
+use sw_chart_tracks::{ChartKind, EyeMask, Hexagon, Spec};
 use sw_chart_ui::ChartWidget;
 
 #[test]
@@ -21,6 +21,34 @@ fn the_load_of_a_bus() {
     let bench = Bench::can();
     let h = &mut bench.window(ChartWidget::of(&Spec::new(ChartKind::BusLoad, bench.track())));
     h.snapshot_options("chart_bus_load", &sw_ui_testkit::snapshot_options());
+}
+
+/// A picture of the chart of `kind` of the data of [Bench::data], called `name`.
+fn picture_of_data(kind: ChartKind, name: &str) {
+    let bench = Bench::data();
+    let mut spec = Spec::new(kind, bench.track());
+    spec.settings.timing.bit = Some(1e-6);
+    if kind == ChartKind::Eye {
+        let hexagon = Hexagon { tips: [0.25, 0.75], flat: [0.4, 0.6], levels: [1.0, 2.3] };
+        spec.settings.timing.mask = Some(EyeMask { hexagon: Some(hexagon), limits: Some([-0.5, 3.8]) });
+    }
+    let h = &mut bench.window(ChartWidget::of(&spec));
+    h.snapshot_options(name, &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn the_edge_timing_of_data() {
+    picture_of_data(ChartKind::EdgeTiming, "chart_edge_timing");
+}
+
+#[test]
+fn an_eye_with_a_hit_of_its_mask() {
+    picture_of_data(ChartKind::Eye, "chart_eye");
+}
+
+#[test]
+fn the_bathtub_of_data() {
+    picture_of_data(ChartKind::Bathtub, "chart_bathtub");
 }
 
 #[test]

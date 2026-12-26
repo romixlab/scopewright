@@ -5,6 +5,7 @@ use crate::offers::{def_of, shows};
 use crate::pairing::Pairing;
 use crate::preset::{Preset, field, item_type};
 use crate::protocol::{self, Said, Words};
+use crate::timing::{self, Lanes};
 use crate::{ChartKind, Fields, From, NoChart, Spec, words};
 use core::time::Duration;
 use eventfull_chart_inputs::{BusRead, BusSource, ExchangeRead, ItemAt, MESSAGES_MAX, Receiver, Source, Step, When};
@@ -66,6 +67,11 @@ impl Progress {
     pub fn read(&self) -> u64 {
         self.read.load(Ordering::Relaxed)
     }
+
+    /// Adds `items` just read.
+    pub(crate) fn add(&self, items: u64) {
+        self.read.fetch_add(items, Ordering::Relaxed);
+    }
 }
 
 /// A chart being read and computed.
@@ -91,6 +97,8 @@ enum Reading {
     },
     /// Frames whose sender alone is known.
     Frames(Box<BusRead>),
+    /// A signal, and the clock line of an eye.
+    Timing(Box<Lanes>),
 }
 
 impl core::fmt::Debug for Job {
@@ -115,8 +123,12 @@ impl Job {
         for from in &spec.from {
             shows(store, from.track, (spec.kind, &from.fields))?;
         }
-        if spec.kind == ChartKind::BusLoad && spec.from.len() > 1 {
-            return Err(NoChart::Lacks(spec.kind, "The load of a bus is read from one track."));
+        if spec.from.len() > spec.kind.tracks_max() {
+            let why = match spec.kind {
+                ChartKind::Eye => "An eye is read from the lane of the signal, and a second one that is its clock line.",
+                _ => "This chart is read from one track.",
+            };
+            return Err(NoChart::Lacks(spec.kind, why));
         }
         let held = store.read_run(first.run)?;
         let shift = shift_of(&asked.captures, first);
@@ -140,7 +152,8 @@ impl Job {
     /// Takes `spec` in place of its own; `false` where that reads something else, which is a new job.
     pub fn take(&mut self, spec: &Spec) -> bool {
         let own = &self.asked.spec;
-        let is_same = (own.kind, own.span, &own.from) == (spec.kind, spec.span, &spec.from);
+        let is_same = (own.kind, own.span, &own.from) == (spec.kind, spec.span, &spec.from)
+            && own.settings.timing.reads() == spec.settings.timing.reads();
         if is_same {
             self.asked.spec = spec.clone();
         }
@@ -173,25 +186,30 @@ impl Job {
     /// or the chart failed.
     pub fn run(&mut self, progress: &Progress) -> Result<Figure, NoChart> {
         let held = self.asked.captures.store().read_run(self.run)?;
-        let track = self.asked.spec.from.first().ok_or(NoChart::NoTrack)?.track.track;
         // before the read: what is sealed meanwhile is told again at the worst
         let sealed = self.sealed_in(&held)?;
+        self.read(&held, progress)?;
+        self.sealed = Some(sealed);
+        self.draw(&held, progress)
+    }
+
+    /// Reads all that `held` has sealed.
+    fn read(&mut self, held: &HeldRun, progress: &Progress) -> Result<(), NoChart> {
+        let chain = held.chain_of(self.asked.spec.from.first().ok_or(NoChart::NoTrack)?.track.track);
         loop {
             if progress.is_stopped() {
                 return Err(NoChart::Stopped);
             }
-            let chain = held.chain_of(track);
             let Step { read, ahead } = match &mut self.reading {
                 Reading::Messages { read, .. } => read.step(chain, READ_A_STEP)?,
                 Reading::Frames(read) => read.step(chain, READ_A_STEP)?,
+                Reading::Timing(lanes) => return lanes.read(held, progress),
             };
-            progress.read.fetch_add(read, Ordering::Relaxed);
+            progress.add(read);
             if ahead == 0 {
-                break;
+                return Ok(());
             }
         }
-        self.sealed = Some(sealed);
-        self.draw(&held, progress)
     }
 
     fn draw(&mut self, held: &HeldRun, progress: &Progress) -> Result<Figure, NoChart> {
@@ -212,6 +230,7 @@ impl Job {
                 ChartKind::BusLoad => protocol::bus_load((read.bus(), track), (&spec.settings, preset_of(&self.asked)), place),
                 _ => protocol::ladder(Said::to_all(read.bus(), track), &spec.settings, (place, &mut words)),
             },
+            Reading::Timing(lanes) => timing::draw(lanes, (spec.kind, &spec.settings.timing), place),
         }
     }
 }
@@ -297,6 +316,9 @@ fn reading(asked: &Asked, held: &HeldRun, span: Option<TickSpan>) -> Result<Read
     let spec = &asked.spec;
     let resolve = |version: &_| asked.snapshots.and_then(|resolver| resolver.snapshot(version));
     let first = spec.from.first().ok_or(NoChart::NoTrack)?;
+    if spec.kind.is_of_timing() {
+        return Ok(Reading::Timing(Box::new(Lanes::new(held, spec, span, &resolve)?)));
+    }
     let chain = held.chain_of(first.track.track);
     if spec.from.iter().any(|from| !std::ptr::eq(held.chain_of(from.track.track), chain)) {
         return Err(NoChart::Apart);
@@ -315,7 +337,7 @@ fn reading(asked: &Asked, held: &HeldRun, span: Option<TickSpan>) -> Result<Read
 const fn messages_max(kind: ChartKind) -> usize {
     match kind {
         ChartKind::MessageLadder => LADDER_MAX,
-        ChartKind::AnswerTimes | ChartKind::BusLoad => MESSAGES_MAX,
+        _ => MESSAGES_MAX,
     }
 }
 

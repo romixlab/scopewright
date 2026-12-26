@@ -14,6 +14,11 @@ eventfull_core = { workspace = true, features = ["std"] }
 # tracks read as what the kinds of charts take, a step at a time
 eventfull_chart_inputs = { workspace = true }
 eventfull_store = { workspace = true }
+# the samples of a signal, the edges in them, and their unit
+eventfull_dsp = { workspace = true }
+eventfull_edges = { workspace = true }
+eventfull_field = { workspace = true }
+eventfull_follow = { workspace = true }
 # the description of a chart is a JSON document
 serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
@@ -29,6 +34,7 @@ ww_uart = { workspace = true, features = ["std"] }
 ve_chart = { workspace = true }
 # the kinds of charts, computed without a screen
 ve_chart_kinds = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 

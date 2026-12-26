@@ -166,6 +166,8 @@ pub(crate) fn ladder(mut said: Said, settings: &Settings, ((run, shift), words):
         origin: Some(origin),
         read,
         leads: leads.collect(),
+        moments: HashMap::new(),
+        is_of_samples: false,
     })
 }
 
@@ -193,7 +195,7 @@ fn message_json(exchange: &Exchange, row: usize) -> Option<Value> {
 }
 
 /// `chart` with `notes` after its own.
-fn noted(mut chart: Chart, notes: Vec<String>) -> Chart {
+pub(crate) fn noted(mut chart: Chart, notes: Vec<String>) -> Chart {
     chart.notes.extend(notes);
     chart
 }
@@ -247,6 +249,8 @@ pub(crate) fn answer_times(said: Said, settings: &Settings, ((run, shift), words
         origin: Some(origin),
         read,
         leads,
+        moments: HashMap::new(),
+        is_of_samples: false,
     })
 }
 
@@ -331,6 +335,8 @@ pub(crate) fn bus_load(
         origin: Some(origin),
         read,
         leads,
+        moments: HashMap::new(),
+        is_of_samples: false,
     })
 }
 

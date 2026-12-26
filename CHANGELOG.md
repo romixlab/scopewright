@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - A chart tile: message ladder, answer times and bus load of a lane, linked to the timeline (TL-375).
+- Edge timing, eye with mask and bathtub of a signal's samples or edges, in the chart tile (TL-375).
 - Analyse ▸ Charts on a lane opens them; `charts.open`, `charts.set` and `charts.tiles` do the same for agents (TL-375).
 - Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
 - `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).

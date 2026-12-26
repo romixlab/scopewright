@@ -4,6 +4,7 @@ mod frames;
 mod lanes;
 mod messages;
 mod spec;
+mod timing;
 
 use eventfull_core::ItemRef;
 use std::path::Path;
@@ -57,22 +58,27 @@ impl Made {
     }
 
     fn job(&self, spec: Spec) -> Result<Job, NoChart> {
-        let mut describers = Describers::default();
-        describers.register(Arc::new(sw_can::FrameDescriber));
-        describers.register(Arc::new(sw_i2c::CallDescriber));
-        describers.register(Arc::new(sw_uart::ChunkDescriber));
-        let asked = Asked {
-            captures: self.captures.clone(),
-            spec,
-            describers: Arc::new(describers),
-            snapshots: Some(&SNAPSHOTS),
-        };
-        Job::new(asked)
+        job(&self.captures, spec)
     }
 
     fn figure(&self, spec: Spec) -> Result<Figure, NoChart> {
         self.job(spec)?.run(&Progress::default())
     }
+}
+
+/// The job of `spec` on the tracks of `captures`.
+fn job(captures: &Captures, spec: Spec) -> Result<Job, NoChart> {
+    let mut describers = Describers::default();
+    describers.register(Arc::new(sw_can::FrameDescriber));
+    describers.register(Arc::new(sw_i2c::CallDescriber));
+    describers.register(Arc::new(sw_uart::ChunkDescriber));
+    let asked = Asked {
+        captures: captures.clone(),
+        spec,
+        describers: Arc::new(describers),
+        snapshots: Some(&SNAPSHOTS),
+    };
+    Job::new(asked)
 }
 
 /// The items each row of the layer called `name` in pane `pane` leads to, for the first such layer that has rows.

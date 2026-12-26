@@ -3,6 +3,7 @@
 use crate::ChartKind;
 use eventfull_store::StoreError;
 use ve_chart_kinds::protocol::ProtocolError;
+use ve_chart_kinds::timing::TimingError;
 
 /// A description of a chart that cannot be read, or says what does not go.
 #[derive(Debug)]
@@ -46,10 +47,14 @@ pub enum NoChart {
     Apart,
     /// The tracks cannot be read as messages or frames.
     Inputs(eventfull_chart_inputs::Error),
+    /// The samples of a track cannot be read as a signal.
+    Signal(eventfull_follow::InputError),
     /// The store refused a read.
     Store(StoreError),
     /// The kind refuses what was read.
     Kind(ProtocolError),
+    /// A kind of timing refuses what was read.
+    Timing(TimingError),
     /// It was asked to stop.
     Stopped,
 }
@@ -66,8 +71,10 @@ impl core::fmt::Display for NoChart {
                 write!(f, "more than {max} partners: select a shorter span on the timeline")
             }
             Self::Inputs(error) => write!(f, "{error}"),
+            Self::Signal(error) => write!(f, "{error}"),
             Self::Store(error) => write!(f, "{error}"),
             Self::Kind(error) => write!(f, "{error}"),
+            Self::Timing(error) => write!(f, "{error}"),
             Self::Stopped => f.write_str("stopped"),
         }
     }
@@ -77,8 +84,10 @@ impl core::error::Error for NoChart {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Inputs(error) => Some(error),
+            Self::Signal(error) => Some(error),
             Self::Store(error) => Some(error),
             Self::Kind(error) => Some(error),
+            Self::Timing(error) => Some(error),
             _ => None,
         }
     }
@@ -105,5 +114,11 @@ impl From<ProtocolError> for NoChart {
             ProtocolError::TooFew { .. } => Self::Empty,
             error => Self::Kind(error),
         }
+    }
+}
+
+impl From<TimingError> for NoChart {
+    fn from(error: TimingError) -> Self {
+        Self::Timing(error)
     }
 }
