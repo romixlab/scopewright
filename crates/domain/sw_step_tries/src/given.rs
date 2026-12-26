@@ -1,6 +1,6 @@
 //! The tables a try gives, as a step takes them.
 
-use super::text::said;
+use crate::text::said;
 use core::fmt;
 use eventfull_dataset::{
     Cell, Column, ColumnIndex, ColumnKind, Columns, Condition, Conditions, DatasetError, HeldTable, Role, TableSource as _, Values,

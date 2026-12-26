@@ -1,7 +1,7 @@
 //! The steps and readers in use as the commands list them, and those a command names.
 
-use super::options;
-use super::text::{Page, count, fits, is_id, page, said, short};
+use crate::options;
+use crate::text::{Page, count, fits, is_id, page, said, short};
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_reader_api::ReaderInfoOwned;
 use eventfull_step_api::{InputInfoOwned, KindNeeded, NeedOwned, RoleNeeded, StepInfoOwned};

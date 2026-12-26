@@ -7198,7 +7198,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_take",
  "sw_spi",
- "sw_step_run",
+ "sw_step_tries",
  "sw_tiling",
  "sw_track_reads",
  "sw_tree",
@@ -8775,6 +8775,28 @@ dependencies = [
  "eventfull_table_host",
  "futures-lite",
  "wire_weaver",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_step_tries"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_dataset",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "eventfull_table_api",
+ "serde_json",
+ "sw_api_types",
+ "sw_data_api",
+ "sw_modules",
+ "sw_step_run",
+ "sw_tree",
+ "ww_api",
+ "ww_json",
+ "ww_self",
  "ww_si",
 ]
 

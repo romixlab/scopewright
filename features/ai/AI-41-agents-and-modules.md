@@ -6,6 +6,7 @@ summary: An agent lists readers and steps and runs those in use. It can never al
 code:
   - crates/contracts/sw_data_api/src/steps.rs
   - crates/domain/sw_commands/src/data_steps
+  - crates/domain/sw_step_tries/src
   - crates/domain/sw_step_run/src/run.rs
   - crates/contracts/sw_api/guide/steps.md
 tests:

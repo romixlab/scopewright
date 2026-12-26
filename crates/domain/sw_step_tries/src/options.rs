@@ -1,6 +1,6 @@
 //! The settings of a step: their fields as a command lists them, and those a try gives.
 
-use super::text::{count, is_field, plain_json, said, short};
+use crate::text::{count, is_field, plain_json, said, short};
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_module_host::{GroupModel, GroupTexts, Layer, LayerText, Source};
 use serde_json::Value;

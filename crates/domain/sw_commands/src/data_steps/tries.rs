@@ -2,8 +2,6 @@
 //! its caller.
 
 use super::places::Try;
-use super::room::Room;
-use super::work::{Caller, Done, Outcome, Tell, WORKING, Work, broke_off};
 use super::{Reply, TRYING};
 use crate::process::Process;
 use crate::state::Session;
@@ -16,6 +14,7 @@ use sw_data_api::{StepsErrorOwned, TryAnswerOwned};
 use sw_jobs::{Ended, Stop};
 use sw_modules::Stopping;
 use sw_session_api::{ChangeKind, JobId};
+use sw_step_tries::{Caller, Done, Outcome, Room, Tell, WORKING, Work, broke_off};
 use wire_weaver::call::{CallError, Error};
 
 /// The name of a try's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).

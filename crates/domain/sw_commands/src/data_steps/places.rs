@@ -1,8 +1,6 @@
 //! The tries that run or wait to be read, and who may begin one more.
 
 use super::Reply;
-use super::room::Memory;
-use super::work::{Caller, Outcome};
 use crate::state::Session;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
@@ -11,6 +9,7 @@ use sw_api_types::{ActorId, ActorInfoOwned, ActorKind};
 use sw_data_api::{StepsErrorOwned, TryAnswerOwned};
 use sw_session_api::JobId;
 use sw_session_host::lock::locked;
+use sw_step_tries::{Caller, Memory, Outcome};
 use wire_weaver::call::CallError;
 use ww_si::Permille;
 

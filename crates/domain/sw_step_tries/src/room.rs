@@ -1,6 +1,6 @@
 //! The memory that the results of tries take until they are answered.
 
-use super::work::Caller;
+use crate::work::Caller;
 use core::cell::Cell;
 use std::sync::{Arc, Mutex, MutexGuard};
 use ww_si::Bytes;

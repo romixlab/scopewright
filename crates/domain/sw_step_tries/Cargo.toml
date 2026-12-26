@@ -1,0 +1,31 @@
+[package]
+name = "sw_step_tries"
+description = "A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_dataset = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_module_host = { workspace = true }
+eventfull_reader_api = { workspace = true }
+eventfull_step_api = { workspace = true }
+eventfull_table_api = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_data_api = { workspace = true, features = ["std"] }
+sw_modules = { workspace = true }
+sw_step_run = { workspace = true }
+sw_tree = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
+ww_self = { workspace = true, features = ["std", "expr"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

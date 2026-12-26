@@ -1,10 +1,10 @@
 //! A step to run for a try.
 
-use super::given::Given;
-use super::options::{has, unusable};
-use super::room::{Over, Room, TRY_BYTES_MAX};
-use super::text::said;
-use super::{entries, made, options};
+use crate::given::Given;
+use crate::options::{has, unusable};
+use crate::room::{Over, Room, TRY_BYTES_MAX};
+use crate::text::said;
+use crate::{entries, made, options};
 use core::cell::Cell;
 use core::ops::ControlFlow;
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
