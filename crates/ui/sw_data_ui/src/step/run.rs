@@ -15,7 +15,7 @@ use eventfull_table_api::{JobErrorOwned, NoteOwned, Place};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use sw_data::steps::{GoesIn, Made, Progress, RunError, StepError};
-use sw_modules::StepModule;
+use sw_modules::{StartedBy, StepModule, Stopping};
 
 /// The progress of a run that said none.
 const UNKNOWN: u32 = u32::MAX;
@@ -189,12 +189,16 @@ impl Runner {
 }
 
 /// The run itself. It takes as long as the step does.
-fn work(subject: &Subject, question: &Question, signs: &Signs) -> End {
-    if signs.is_stopped.load(Ordering::Relaxed) {
+fn work(subject: &Subject, question: &Question, signs: &Arc<Signs>) -> End {
+    let told = Arc::clone(signs);
+    let stopping: Stopping = Arc::new(move || told.is_stopped.load(Ordering::Relaxed));
+    if stopping() {
         return End::Stopped;
     }
-    let module = match subject.module.start() {
+    // the person tries it by hand, and may stop it while a program starts
+    let module = match subject.module.start_for(StartedBy::Person, Arc::clone(&stopping)) {
         Ok(module) => module,
+        Err(_) if stopping() => return End::Stopped,
         Err(error) => return End::Failed(Fault::of_step(&format!("The module did not start: {error}."))),
     };
     match made(&*module, subject, question, signs) {

@@ -17,7 +17,7 @@ use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, colu
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use sw_data_ui::{OpenTable, Reader, StepView, StepWish};
-use sw_modules::{InUse, Listed, StepModule};
+use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
@@ -283,6 +283,41 @@ fn a_long_run_says_how_far_it_is_and_can_be_stopped() {
     window.click("Run again");
     window.end();
     window.h.get_by_label("Done.");
+}
+
+#[test]
+fn a_program_starts_for_the_person_and_hears_a_stop() {
+    let (reached, is_there) = channel();
+    let (go, going) = channel::<()>();
+    let gate = Gate { reached, go: Mutex::new(going) };
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let tells = Arc::clone(&told);
+    let make = || Module::new("org.example.steps", "Made steps", "1.0.0", "MIT").step(TakeTwo(Plan::default()));
+    let start = move |by: StartedBy, stopping: Stopping| -> Result<Box<dyn StepModuleDyn>, StartError> {
+        gate.reached.send(()).expect("the test waits for it");
+        gate.go.lock().expect("one start at a time").recv().expect("the test lets it go");
+        tells.lock().expect("one start at a time").push((by, stopping()));
+        if stopping() {
+            Err("it was stopped".into())
+        } else {
+            Ok(Box::new(make()))
+        }
+    };
+    let module = Listed::program_for(make().shape().expect("it describes itself"), make().steps().steps, start);
+    let mut window = Window::new(module, 0);
+    let mut threads = Vec::new();
+    while let Some(work) = window.held.take() {
+        threads.push(std::thread::spawn(move || futures_lite::future::block_on(work)));
+    }
+    is_there.recv().expect("the program starts");
+    window.click("Stop");
+    go.send(()).expect("the start waits");
+    for thread in threads {
+        thread.join().expect("the work ends");
+    }
+    window.h.run_steps(4);
+    window.h.get_by_label("Stopped.");
+    assert_eq!(*told.lock().expect("the start ended"), [(StartedBy::Person, true)]);
 }
 
 #[test]
