@@ -1,7 +1,7 @@
 //! What a step made, as a try answers it: the first of each kind, clean and within the size of a reply.
 
-use super::given::Given;
-use super::text::{ITEMS_BYTES_MAX, Room, count, said, short};
+use crate::given::Given;
+use crate::text::{ITEMS_BYTES_MAX, Room, count, said, short};
 use eventfull_dataset::{Cell, Column, ColumnKind, DatasetError, RowIndex, TableSource as _};
 use eventfull_step_api::{FigureOwned, FindingsOwned, Relation, Rows};
 use eventfull_table_api::{BandOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
@@ -30,7 +30,7 @@ const PARTS: u64 = 12;
 /// # Errors
 ///
 /// A table that cannot be read.
-pub(super) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
+pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
     let FindingsOwned { bands, marks, figures, notes } = &made.findings;
     let share = |parts: u64| ITEMS_BYTES_MAX / PARTS * parts;
     let mut room = Room::new(share(NOTES_PART));

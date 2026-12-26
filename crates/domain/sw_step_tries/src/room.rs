@@ -1,13 +1,12 @@
 //! The memory that the results of tries take until they are answered.
 
-use super::places::Caller;
+use crate::work::Caller;
 use core::cell::Cell;
-use std::sync::{Arc, Mutex};
-use sw_session_host::lock::locked;
+use std::sync::{Arc, Mutex, MutexGuard};
 use ww_si::Bytes;
 
 /// Most memory the result of one try takes, before its first rows are answered.
-pub(super) const TRY_BYTES_MAX: Bytes<u64> = Bytes::new(64 << 20);
+pub(crate) const TRY_BYTES_MAX: Bytes<u64> = Bytes::new(64 << 20);
 /// Most memory the results of all tries that run take together.
 const TRIES_BYTES_MAX: Bytes<u64> = Bytes::new(256 << 20);
 /// Most of it that the tries of one agent or tool take, its scripts counted with it, or those of the scripts of one person.
@@ -25,13 +24,17 @@ const _: () = assert!(
 );
 
 /// What the results of the tries that run take: an entry for each share that takes some.
-#[derive(Default)]
-pub(super) struct Memory(Mutex<Vec<(Caller, Bytes<u64>)>>);
+#[derive(Debug, Default)]
+pub struct Memory(Mutex<Vec<(Caller, Bytes<u64>)>>);
 
 impl Memory {
+    fn parts(&self) -> MutexGuard<'_, Vec<(Caller, Bytes<u64>)>> {
+        self.0.lock().expect("a panic while the memory was counted poisoned it")
+    }
+
     /// Gives `more` to the share of `caller`; `false`, and nothing given, where that is over a limit.
     fn give(&self, caller: Caller, more: Bytes<u64>) -> bool {
-        let mut parts = locked(&self.0);
+        let mut parts = self.parts();
         let with_more = |counts: &dyn Fn(Caller) -> bool| {
             let counted = parts.iter().filter(|(of, _)| counts(*of));
             counted.fold(more, |sum, (_, taken)| sum.saturating_add(*taken))
@@ -51,7 +54,7 @@ impl Memory {
 
     /// Takes `taken` back from the share of `caller`.
     fn free(&self, caller: Caller, taken: Bytes<u64>) {
-        let mut parts = locked(&self.0);
+        let mut parts = self.parts();
         if let Some((_, all)) = parts.iter_mut().find(|(of, _)| of.shares_with(caller)) {
             *all = all.saturating_sub(taken);
         }
@@ -61,7 +64,7 @@ impl Memory {
 
 /// Which limit a result went over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Over {
+pub(crate) enum Over {
     /// [TRY_BYTES_MAX]: it is too large for a try.
     One,
     /// A limit of several tries together: it may fit once others ended.
@@ -69,7 +72,8 @@ pub(super) enum Over {
 }
 
 /// The part of the [Memory] that one try takes; dropped, it is free again.
-pub(super) struct Room {
+#[derive(Debug)]
+pub struct Room {
     all: Arc<Memory>,
     caller: Caller,
     taken: Cell<Bytes<u64>>,
@@ -77,7 +81,8 @@ pub(super) struct Room {
 }
 
 impl Room {
-    pub(super) fn new(all: &Arc<Memory>, caller: Caller) -> Self {
+    /// The part of `all` that a try of `caller` takes: nothing yet.
+    pub fn new(all: &Arc<Memory>, caller: Caller) -> Self {
         Self {
             all: Arc::clone(all),
             caller,
@@ -87,7 +92,7 @@ impl Room {
     }
 
     /// Takes `more`; `false` where that is over a limit.
-    pub(super) fn takes(&self, more: Bytes<u64>) -> bool {
+    pub(crate) fn takes(&self, more: Bytes<u64>) -> bool {
         let own = self.taken.get().saturating_add(more);
         if own > TRY_BYTES_MAX {
             self.over.set(Some(Over::One));
@@ -102,7 +107,7 @@ impl Room {
     }
 
     /// The limit that ended it, if one did.
-    pub(super) fn over(&self) -> Option<Over> {
+    pub(crate) fn over(&self) -> Option<Over> {
         self.over.get()
     }
 }
@@ -155,7 +160,7 @@ mod tests {
         drop(one);
         assert!(refused.takes(TRY_BYTES_MAX), "one that ended frees its part");
         drop((others, refused));
-        assert!(locked(&memory.0).is_empty(), "all is free again");
+        assert!(memory.parts().is_empty(), "all is free again");
     }
 
     #[test]

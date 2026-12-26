@@ -1,12 +1,14 @@
 //! The steps and readers in use as the commands list them, and those a command names.
 
-use super::text::{Page, count, fits, is_id, page, said, short};
+use crate::options;
+use crate::text::{Page, count, fits, is_id, page, said, short};
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_reader_api::ReaderInfoOwned;
 use eventfull_step_api::{InputInfoOwned, KindNeeded, NeedOwned, RoleNeeded, StepInfoOwned};
 use sw_data_api::{
     READER_EXTENSIONS_MAX, ReaderEntryOwned, ReaderPageOwned, STEP_GROUPS_MAX, STEP_ID_MAX, STEP_INPUTS_MAX, STEP_NEEDS_MAX,
-    StepEntryOwned, StepInputOwned, StepKind, StepModuleInfoOwned, StepNeedOwned, StepPageOwned, StepRefOwned, StepRole, StepsErrorOwned,
+    StepEntryOwned, StepInputOwned, StepKind, StepModuleInfoOwned, StepNeedOwned, StepPageOwned, StepRefOwned, StepRole,
+    StepSettingPageOwned, StepsErrorOwned,
 };
 use sw_modules::{InUse, Listed, StepModule};
 use ww_api::prelude::MaxLen;
@@ -14,7 +16,8 @@ use ww_si::units::Item;
 use ww_si::{Count, Index};
 
 /// One page of the steps of `modules`.
-pub(super) fn steps(modules: &InUse, from: Option<Index<Item, u32>>) -> StepPageOwned {
+#[must_use]
+pub fn steps(modules: &InUse, from: Option<Index<Item, u32>>) -> StepPageOwned {
     let all = modules
         .steps
         .iter()
@@ -24,7 +27,8 @@ pub(super) fn steps(modules: &InUse, from: Option<Index<Item, u32>>) -> StepPage
 }
 
 /// One page of the readers of `modules`.
-pub(super) fn readers(modules: &InUse, from: Option<Index<Item, u32>>) -> ReaderPageOwned {
+#[must_use]
+pub fn readers(modules: &InUse, from: Option<Index<Item, u32>>) -> ReaderPageOwned {
     let all = modules
         .readers
         .iter()
@@ -128,14 +132,25 @@ fn need(need: &NeedOwned) -> StepNeedOwned {
 }
 
 /// The step `named` and its module.
-pub(super) fn step<'m>(modules: &'m InUse, named: &StepRefOwned) -> Result<(&'m StepModule, &'m StepInfoOwned), StepsErrorOwned> {
+pub(crate) fn step<'m>(modules: &'m InUse, named: &StepRefOwned) -> Result<(&'m StepModule, &'m StepInfoOwned), StepsErrorOwned> {
     let mut all = modules.steps.iter().flat_map(|module| module.offers.iter().map(move |info| (module, info)));
     let found = all.find(|(module, info)| module.id == *named.module && info.id == *named.id);
     found.ok_or(StepsErrorOwned::NoSuchStep)
 }
 
+/// The settings of the step or reader `named` from `from` on.
+///
+/// # Errors
+///
+/// It is not in use, or its settings cannot be read.
+pub fn settings(modules: &InUse, named: &StepRefOwned, from: Option<Index<Item, u32>>) -> Result<StepSettingPageOwned, StepsErrorOwned> {
+    let rows = options::rows(&groups_of(modules, named)?)?;
+    let page = page(rows, from);
+    Ok(StepSettingPageOwned { settings: page.items, left_out: page.left_out, next: page.next })
+}
+
 /// The settings groups of the step or the reader `named`.
-pub(super) fn groups_of<'m>(modules: &'m InUse, named: &StepRefOwned) -> Result<Vec<&'m SettingsGroupOwned>, StepsErrorOwned> {
+fn groups_of<'m>(modules: &'m InUse, named: &StepRefOwned) -> Result<Vec<&'m SettingsGroupOwned>, StepsErrorOwned> {
     if let Ok((module, info)) = step(modules, named) {
         return groups(module, &info.settings);
     }
@@ -146,7 +161,7 @@ pub(super) fn groups_of<'m>(modules: &'m InUse, named: &StepRefOwned) -> Result<
 }
 
 /// The groups `ids` of `module`.
-pub(super) fn groups<'m, M: ?Sized, I>(module: &'m Listed<M, I>, ids: &[String]) -> Result<Vec<&'m SettingsGroupOwned>, StepsErrorOwned> {
+pub(crate) fn groups<'m, M: ?Sized, I>(module: &'m Listed<M, I>, ids: &[String]) -> Result<Vec<&'m SettingsGroupOwned>, StepsErrorOwned> {
     let group = |id: &String| {
         let group = module.groups.iter().find(|group| group.id == *id && is_id(id));
         group.ok_or_else(|| StepsErrorOwned::Setting {

@@ -1,6 +1,6 @@
 //! The settings of a step: their fields as a command lists them, and those a try gives.
 
-use super::text::{count, is_field, plain_json, said, short};
+use crate::text::{count, is_field, plain_json, said, short};
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_module_host::{GroupModel, GroupTexts, Layer, LayerText, Source};
 use serde_json::Value;
@@ -12,13 +12,13 @@ use ww_json::Codec;
 use ww_self::ApiBundleOwned;
 
 /// `why` the field at `field` of `group` cannot be used; an empty one is the whole group.
-pub(super) fn unusable(group: &str, field: &str, why: &str) -> StepsErrorOwned {
+pub(crate) fn unusable(group: &str, field: &str, why: &str) -> StepsErrorOwned {
     StepsErrorOwned::Setting { group: said(group), field: said(field), says_reason: said(why) }
 }
 
 /// The fields of `groups`, group by group, a struct within a group as its own fields. One whose name is no plain word is left
 /// out.
-pub(super) fn rows(groups: &[&SettingsGroupOwned]) -> Result<Vec<StepSettingOwned>, StepsErrorOwned> {
+pub(crate) fn rows(groups: &[&SettingsGroupOwned]) -> Result<Vec<StepSettingOwned>, StepsErrorOwned> {
     let mut rows = Vec::new();
     for described in groups {
         let refused = |why: String| unusable(&described.id, "", &why);
@@ -33,7 +33,7 @@ pub(super) fn rows(groups: &[&SettingsGroupOwned]) -> Result<Vec<StepSettingOwne
 
 /// Whether the step of the settings `groups` has the field `field` of `group`; an empty one is the whole group. A module may
 /// name anything.
-pub(super) fn has(groups: &[&SettingsGroupOwned], group: &str, field: &str) -> bool {
+pub(crate) fn has(groups: &[&SettingsGroupOwned], group: &str, field: &str) -> bool {
     let Some(described) = groups.iter().find(|described| described.id == group) else {
         return false;
     };
@@ -100,7 +100,7 @@ fn takes(field: &Field) -> SettingTakesOwned {
 
 /// The settings `text`, a JSON object by group and field, over the defaults of `groups`, as the module takes them. One field
 /// that does not count refuses all.
-pub(super) fn chosen(groups: &[&SettingsGroupOwned], text: &str) -> Result<Vec<GroupValueOwned>, StepsErrorOwned> {
+pub(crate) fn chosen(groups: &[&SettingsGroupOwned], text: &str) -> Result<Vec<GroupValueOwned>, StepsErrorOwned> {
     let unread = |why: &str| StepsErrorOwned::Settings { why: said(why) };
     let given = GroupTexts::parse(text).map_err(|error| unread(&error.to_string()))?;
     if !text.trim().is_empty() {

@@ -433,7 +433,7 @@ impl Captures {
         let clock = writer.add_clock(&self.clock)?;
         writer.add_clock(&self.wall)?;
         writer.add_map(&self.session.anchor())?;
-        let ticks_per_second = self.clock.ticks_per_second();
+        let ticks_per_second = self.clock.ticks_per_second().expect("the session's clock counts nanoseconds");
         Ok(Capture { writer, clock, ticks_per_second, bundles: self.hashes() })
     }
 
