@@ -1,5 +1,5 @@
-//! Charts of the sciences from the tables of a project (DATA-21): which kinds fit a table, which column takes which role,
-//! and the reading of the table.
+//! Charts of the sciences and of networks from the tables of a project (DATA-21, TL-375): which kinds fit a table,
+//! which column takes which role, and the reading of the table.
 //!
 //! - [offers_of]: the kinds that a table's columns fit, and what the others lack;
 //! - [TableChart]: what a chart of a table shows, the JSON document a tile saves and `charts.read` takes; a column of
@@ -8,6 +8,7 @@
 
 mod chart;
 mod names;
+mod network;
 mod offers;
 mod roles;
 mod tables;

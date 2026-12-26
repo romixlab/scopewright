@@ -37,7 +37,7 @@ pub(super) fn given(text: &str, takes: &Takes) -> Option<Value> {
         Takes::Number | Takes::Whole => number(text),
         Takes::Numbers(_) => list(number),
         Takes::List(of) if matches!(**of, Takes::Number | Takes::Whole) => list(number),
-        Takes::List(of) if matches!(**of, Takes::Text) => list(|part| json!(part)),
+        Takes::List(of) if matches!(**of, Takes::Text | Takes::Choice(_)) => list(|part| json!(part)),
         _ => json!(text),
     })
 }
@@ -87,6 +87,8 @@ mod tests {
         assert_eq!(given("50 mV/s", &Takes::Number), Some(json!("50 mV/s")));
         assert_eq!(given("1; 2.5", &Takes::Numbers(2)), Some(json!([1, 2.5])));
         assert_eq!(given("a; b", &Takes::List(Box::new(Takes::Text))), Some(json!(["a", "b"])));
+        let choices = Takes::List(Box::new(Takes::Choice(Vec::new())));
+        assert_eq!(given("magnitude; phase", &choices), Some(json!(["magnitude", "phase"])));
         assert_eq!(given("5", &Takes::Text), Some(json!("5")));
         assert_eq!(given(r#"{"a": 1}"#, &Takes::Other), Some(json!({ "a": 1 })));
     }

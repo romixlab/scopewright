@@ -153,3 +153,51 @@ fn the_inputs_fold_away() {
     h.run_steps(4);
     h.get_by_label("Model");
 }
+
+/// What passes a filter and what comes back from it, in decibels and degrees.
+fn filter() -> MemoryTable {
+    numbers(vec![
+        (Column::number("f", "MHz").role(Role::Independent), vec![100.0, 200.0, 300.0]),
+        (Column::number("S11", "dB"), vec![-20.0, -15.0, -3.0]),
+        (Column::number("S11 phase", "\u{b0}"), vec![10.0, 40.0, 80.0]),
+        (Column::number("S21", "dB"), vec![-0.1, -0.5, -20.0]),
+        (Column::number("S21 phase", "\u{b0}"), vec![-10.0, -50.0, -90.0]),
+    ])
+}
+
+#[test]
+fn a_table_of_s_parameters_is_a_sweep_and_a_smith_chart() {
+    let mut h = tile(filter());
+    choose(&mut h, "Chart", "S-parameters");
+    assert!(says(&h, "S-parameters of run"));
+    let input = &saved(&h)["input"];
+    assert_eq!((&input["frequency"], &input["curves"][1]["name"]), (&json!("f"), &json!("S21")));
+    assert!(h.query_by_label("Touchstone").is_none(), "a table has no file");
+
+    for (name, text) in [("Views", "magnitude"), ("Markers, Hz", "2e8; 2.5e8")] {
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, name).focus();
+        h.run_steps(2);
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, name).type_text(text);
+        h.run_steps(2);
+        h.key_press(Key::Enter);
+        h.run_steps(6);
+    }
+    let input = &saved(&h)["input"];
+    assert_eq!(input["views"], json!(["magnitude"]));
+    assert_eq!(input["markers"], json!([200_000_000, 250_000_000]));
+    assert!(!says(&h, "No chart."));
+
+    choose(&mut h, "Chart", "Smith chart");
+    assert!(says(&h, "Smith chart of run"));
+    assert_eq!(saved(&h)["input"]["traces"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn a_table_without_s_parameters_says_why_it_has_no_smith_chart() {
+    let mut h = tile(resistor());
+    h.get_by_label("Chart").click();
+    h.run_steps(4);
+    for name in ["S-parameters", "Smith chart"] {
+        assert!(h.get_by_label(name).accesskit_node().is_disabled(), "{name}");
+    }
+}

@@ -172,6 +172,29 @@ async fn a_chart_of_a_table_opens_above_its_rows_is_told_and_set() {
     assert_eq!(refused(closed), Some(ChartErrorOwned::NotOpen));
 }
 
+/// A chart of a network reads a file by `input.touchstone` and a table by `data.table` (TL-375).
+#[tokio::test(start_paused = true)]
+async fn s_parameters_of_a_table_open_above_its_rows() {
+    let bench = Bench::on_files();
+    bench.commands.set_widget_kinds(["data-entry".to_owned()]);
+    let path = "data/bench/filter";
+    let columns = [("f", "MHz"), ("S21", "dB"), ("S21 phase", "\u{b0}")];
+    crate::charts::make_table_of(&bench, path, (&columns, &[[100.0, -0.1, -10.0], [200.0, -3.0, -50.0]])).await;
+    let of = |degrees: &str| {
+        let curve = json!({ "name": "S21", "decibels": "S21", "degrees": degrees });
+        json!({ "chart": 1, "kind": "s_parameters", "data": { "table": path }, "input": { "frequency": "f", "curves": [curve] } })
+    };
+    let refused_at = bench.served.charts().open(&Bench::agent(), document(&of("none")), None).await;
+    assert_eq!(field(refused(refused_at)), "input.curves[0].degrees");
+    let opened = bench
+        .served
+        .charts()
+        .open(&Bench::agent(), document(&of("S21 phase")), None)
+        .await
+        .expect("it opens");
+    assert_eq!(opened.opened.widget.kind.as_str(), "data-entry");
+}
+
 /// The field that a description is refused for.
 fn field(error: Option<ChartErrorOwned>) -> String {
     match error {

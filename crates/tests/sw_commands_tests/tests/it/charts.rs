@@ -144,6 +144,12 @@ async fn a_description_reaches_the_files_its_caller_may_read() {
 
 /// Makes the table `path` of the project: currents in mA, voltages in V.
 pub(crate) async fn make_table(bench: &Bench, path: &str) {
+    let rows = [[1.0, 0.5], [2.0, 1.1], [3.0, 1.4], [4.0, 2.0]];
+    make_table_of(bench, path, (&[("I", "mA"), ("U", "V")], &rows)).await;
+}
+
+/// A table of `columns`, their names and units, with `rows`; the first column is what was set.
+pub(crate) async fn make_table_of<const N: usize>(bench: &Bench, path: &str, (columns, rows): (&[(&str, &str); N], &[[f64; N]])) {
     let (data, cx, path) = (bench.served.data(), Bench::person(), DataPathOwned(text(path)));
     let column = |name: &str, unit: &str, role| NewColumnOwned {
         name: ColumnNameOwned(text(name)),
@@ -151,10 +157,14 @@ pub(crate) async fn make_table(bench: &Bench, path: &str) {
         kind: CellKindOwned::Number,
         role,
     };
-    let columns = vec![
-        column("I", "mA", ColumnRoleOwned::Independent),
-        column("U", "V", ColumnRoleOwned::Measured),
-    ];
+    let role = |at| {
+        if at == 0 {
+            ColumnRoleOwned::Independent
+        } else {
+            ColumnRoleOwned::Measured
+        }
+    };
+    let columns: Vec<_> = columns.iter().enumerate().map(|(at, (name, unit))| column(name, unit, role(at))).collect();
     let new = NewDatasetOwned {
         path: path.clone(),
         shape: NewShapeOwned::Table { columns: MaxLen::new(columns).expect("few") },
@@ -163,10 +173,10 @@ pub(crate) async fn make_table(bench: &Bench, path: &str) {
         replace: false,
     };
     data.create(&cx, new).await.expect("made");
-    let row = |(i, u): (f64, f64)| NewRowOwned {
-        cells: MaxLen::new(vec![DataCellOwned::Number(i), DataCellOwned::Number(u)]).expect("few"),
+    let row = |cells: &[f64; N]| NewRowOwned {
+        cells: MaxLen::new(cells.map(DataCellOwned::Number).to_vec()).expect("few"),
     };
-    let rows = [(1.0, 0.5), (2.0, 1.1), (3.0, 1.4), (4.0, 2.0)].map(row).to_vec();
+    let rows = rows.iter().map(row).collect();
     let rows = NewCellsOwned::Rows(MaxLen::new(rows).expect("few"));
     data.append(&cx, path.clone(), Some(Index::new(0)), rows).await.expect("rows");
     data.finish(&cx, path).await.expect("whole");

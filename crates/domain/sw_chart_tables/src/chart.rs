@@ -1,6 +1,7 @@
 //! What a chart of a table shows: a document whose columns lie in the table.
 
 use crate::names::{Likeness, likeness, plain};
+use crate::network;
 use crate::offers::{WAVENUMBERS, is_across};
 use crate::roles::{chosen, is_column, needed, numbers};
 use crate::{Tables, stored};
@@ -78,9 +79,11 @@ impl TableChart {
         match kind.name {
             "spectrum" => spectrum(&mut input, source),
             "groups" => groups(&mut input, source),
+            _ if network::is_of_network(kind) => network::inputs(&mut input, kind, source),
             _ => columns(&mut input, kind, source),
         }
-        for field in kind.fields().filter(|field| !input.contains_key(field.name())).collect::<Vec<_>>() {
+        let is_open = |field: &Field| network::is_of_table(kind, field) && !input.contains_key(field.name());
+        for field in kind.fields().filter(is_open).collect::<Vec<_>>() {
             if let Some(value) = condition(&field, source.conditions()) {
                 input.insert(field.name().to_owned(), value);
             }
@@ -170,10 +173,21 @@ impl TableChart {
         input.as_object_mut().expect("it was made an object")
     }
 
+    /// The inputs that a chart of a table has: those of its kind but for what only a file gives.
+    pub fn fields(&self) -> impl Iterator<Item = Field> + use<> {
+        let kind = self.kind;
+        kind.fields().filter(move |field| network::is_of_table(kind, field))
+    }
+
+    /// Whether there is no chart without `field`, one of [Self::fields].
+    pub fn needs(&self, field: &Field) -> bool {
+        field.is_required() || network::is_needed(self.kind, field)
+    }
+
     /// The inputs without which there is no chart and that are not given yet: a scan rate, a missing column.
     pub fn missing(&self) -> Vec<Field> {
         let is_given = |field: &Field| self.input().and_then(|input| input.get(field.name())).is_some_and(|value| !value.is_null());
-        self.kind.fields().filter(|field| field.is_required() && !is_given(field)).collect()
+        self.fields().filter(|field| self.needs(field) && !is_given(field)).collect()
     }
 
     /// Makes the chart from `source`, its table, and from the other tables it names, which `others` finds. It reads the

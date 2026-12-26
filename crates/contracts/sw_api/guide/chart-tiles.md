@@ -24,7 +24,7 @@ lane. A click on a mark selects its item there.
 - `edge_timing`, `bathtub` and `eye` read a lane of samples; the first two also items that are instants. `input` has `bit`
   (`period` in `edge_timing`), about the seconds of one bit. A second entry of `from` is the clock line of an eye.
 - `waterfall`, `spectral_mask`, `constellation` read samples, the last I and Q. `mask`: `[[Hz, dB], ...]`.
-- `s_parameters` and `smith` have no `tracks` but a file: `"input":{"touchstone":{"file":"amp.s2p"}}`.
+- `s_parameters` and `smith` have no `tracks` but a file, or a table as below: `"input":{"touchstone":{"file":"amp.s2p"}}`.
 - One chart reads one clock. Bus load counts a stretch that was not recorded as free: say so in your answer.
 
 ## Of a table of the project
@@ -37,5 +37,7 @@ Every kind with columns opens above the rows of its table, where the person has 
 
 - The fields of `input` name columns; `data.describe` tells those of a table. A column of another table names it,
   `{"column":"U","table":"data/bench/cold"}`, so one chart compares runs.
+- `s_parameters` takes `frequency` and `curves`, `smith` takes `traces`: `{"name":"S21","decibels":"S21","degrees":"S21 phase"}`,
+  or `real` with `imaginary`, or `magnitude` with `degrees`.
 - `charts.set` keeps the table of `data`: open another chart for another table. No CSV files here.
 - The person may change the inputs: `charts.tiles` tells `chart` as it is now. `chart` is null once they went back to the plot.

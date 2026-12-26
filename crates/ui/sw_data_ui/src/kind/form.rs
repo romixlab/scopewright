@@ -24,7 +24,7 @@ struct Form<'a> {
 /// The inputs of `chart` over a table with `columns`, which can take those of `others` too; the one at `fault` says so.
 pub(super) fn ui(ui: &mut Ui, chart: &mut TableChart, (columns, others): (&Columns, &[Other]), fault: Option<&Fault>) {
     let form = Form { columns, others, fault };
-    let (needed, others): (Vec<Field>, Vec<Field>) = chart.kind().fields().partition(Field::is_required);
+    let (needed, others): (Vec<Field>, Vec<Field>) = chart.fields().partition(|field| chart.needs(field));
     let input = chart.input_mut();
     for (title, about, fields) in [
         ("Inputs", "Without these there is no chart.", needed),
@@ -61,7 +61,7 @@ impl Form<'_> {
     /// One input, with what is wrong with it below.
     fn field(&self, ui: &mut Ui, field: &Field, (value, path): (&mut Option<Value>, &str)) {
         let (title, about) = (titled(field), field.text());
-        match field.takes() {
+        match takes(field) {
             takes @ (Takes::Column | Takes::Measured) => {
                 ui.horizontal_wrapped(|ui| {
                     ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
@@ -207,6 +207,15 @@ impl Form<'_> {
                 *entry = value.unwrap_or_default();
             }
         }
+    }
+}
+
+/// What the form takes for `field`. The frequencies of markers are typed: they are none of the table's.
+fn takes(field: &Field) -> Takes {
+    if field.name() == "markers" {
+        Takes::List(Box::new(Takes::Number))
+    } else {
+        field.takes()
     }
 }
 
