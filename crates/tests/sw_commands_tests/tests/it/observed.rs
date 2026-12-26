@@ -238,7 +238,7 @@ async fn a_refused_property_does_not_record() {
     let bench = Bench::new();
     bench.commands.mount("m0", Arc::new(Refusing(FakeMeter::new()))).expect("m0 is a role");
     let error = record(&bench, of_m0(&["supply"])).await.expect_err("nothing to record");
-    assert!(error.to_string().contains("NotObservable"), "{error}");
+    assert!(error.to_string().contains("the device does not let it be observed"), "{error}");
 }
 
 #[tokio::test(start_paused = true)]

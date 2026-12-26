@@ -28,6 +28,8 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 
 3. Start. `"Gathering"` puts the run on the tape everything goes to; `{"Own":{"name":"boot"}}` on a tape of its own.
    Without `sources` it records what the person has chosen in the app. While a run records, another call adds its sources.
+   The answer has the `tape`, the `run` and `refused`: the sources that did not open, each with `why`. The others record.
+   It is the error `NoneOpened` when none opens. `NotOnDevice` lasts until the device is connected again.
 
 ```json
 {"tool":"execute","arguments":{"path":"capture.record","args":{"spec":{"sources":[{"role":"pw0","path":"console[0].received"},{"role":"pw0","path":"plug.current"}],"onto":{"Own":{"name":"boot"}}}}}}

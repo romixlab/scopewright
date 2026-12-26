@@ -22,6 +22,8 @@ const HELD: &str = "Another program holds the input and does not share it: close
 const ARGUMENTS: &str = "The stream opens only with arguments; open it from the device's API view instead";
 /// Why an input of a device without a stable wire version does not record.
 const WIRE_LINE: &str = "The device's API has no stable wire version, so its items could not be read back later: update its firmware";
+/// Why an input that its device lists and does not have does not record.
+const LACKING: &str = "This device does not have the input, though its firmware lists it; it is asked again once it is connected again";
 /// Why an input does not record for a reason of a later version.
 const NEWER: &str = "A newer Scopewright knows why this input cannot be recorded";
 
@@ -53,6 +55,8 @@ enum Standing {
     Held,
     Waiting,
     Absent,
+    /// The device lists it and does not have it.
+    Lacking,
 }
 
 impl Standing {
@@ -76,6 +80,12 @@ impl Standing {
                 Tone::Warn,
             ),
             Self::Absent => (ph::PLUGS, "not connected", "The computer does not see it.", Tone::Neutral),
+            Self::Lacking => (
+                ph::PROHIBIT,
+                "not on this device",
+                "The device lists the input and does not have it.",
+                Tone::Neutral,
+            ),
         }
     }
 
@@ -114,7 +124,7 @@ pub(crate) fn has_level(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
 /// Whether the row of `source`, which stands as `stands`, has the state in a word: a setting is not measured, so it has
 /// one only while it records or is away.
 fn has_word(drawn: &Drawn<'_>, source: &SourceInfoOwned, stands: Standing) -> bool {
-    inputs::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent)
+    inputs::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent | Standing::Lacking)
 }
 
 /// Draws what the row of `source` says of it without its name, its tick and its buttons: its state in a word, its
@@ -135,6 +145,7 @@ pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Str
     match source.blocked {
         Some(RecordBlock::Arguments) => return Some(ARGUMENTS.to_owned()),
         Some(RecordBlock::WireLine) => return Some(WIRE_LINE.to_owned()),
+        Some(RecordBlock::NotOnDevice) => return Some(LACKING.to_owned()),
         Some(RecordBlock::Unknown(_)) => return Some(NEWER.to_owned()),
         None => {}
     }
@@ -142,6 +153,7 @@ pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Str
         Standing::Absent => Some(format!("{} is not connected: it records once it is back", device(drawn, source))),
         Standing::Waiting => Some(format!("{} is not connected: its recording goes on once it is back", device(drawn, source))),
         Standing::Held => Some(HELD.to_owned()),
+        Standing::Lacking => Some(LACKING.to_owned()),
         Standing::InUse | Standing::Live | Standing::Recording | Standing::Quiet => None,
     }
 }
@@ -169,6 +181,7 @@ fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
         Some(InputState::Absent) => return Standing::Absent,
         _ if drawn.shown.records(&source.source) => return Standing::Recording,
         None if !source.live => return Standing::Absent,
+        _ if source.blocked == Some(RecordBlock::NotOnDevice) => return Standing::Lacking,
         _ => {}
     }
     match now {

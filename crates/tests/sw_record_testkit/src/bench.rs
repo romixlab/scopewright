@@ -211,7 +211,7 @@ impl Bench {
     pub fn record(&self, sources: Vec<SourceRefOwned>) -> TapeRun {
         let sources = Some(MaxLen::new(sources).expect("few sources"));
         let spec = RecordSpecOwned { sources, onto: RecordOntoOwned::Gathering };
-        block_on(self.api.capture().record(&self.api.cx(), spec)).expect("records")
+        block_on(self.api.capture().record(&self.api.cx(), spec)).expect("records").at()
     }
 
     /// Stops every source.

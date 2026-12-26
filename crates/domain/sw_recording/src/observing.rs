@@ -5,11 +5,28 @@ use sw_capture::Items;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::Error;
-use wire_weaver::observe::{ObserveMode, ObserveProperty};
+use wire_weaver::observe::{ObserveMode, ObserveProperty, ObserveRefusal};
 use ww_si::Micros;
 
 /// How old a sample may get before the device sends it: a recording shows it soon, and a batch still holds many.
 const SAMPLE_AGE_MAX: Micros<u32> = Micros::new(100_000);
+
+/// The device refused to have a property observed.
+#[derive(Debug)]
+pub(crate) struct NotObserved(Option<ObserveRefusal>);
+
+impl NotObserved {
+    /// What a person reads of it; the log has the device's reason too.
+    pub(crate) const WHY: &str = "the device does not let it be observed";
+}
+
+impl core::fmt::Display for NotObserved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}: {:?}", Self::WHY, self.0)
+    }
+}
+
+impl core::error::Error for NotObserved {}
 
 /// Observes the property at `path` of `device` for a recording; a `batched` one sample by sample if the device can.
 ///
@@ -33,5 +50,5 @@ pub(crate) async fn open(device: &dyn ByPath, cx: &CallContext, path: &[u32], ba
         }
         refused = observation.refused.first().map(|refused| refused.reason);
     }
-    Err(Error::internal(format!("the device does not let the property be observed: {refused:?}")))
+    Err(Error::internal(NotObserved(refused)))
 }

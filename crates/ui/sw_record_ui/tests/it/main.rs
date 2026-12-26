@@ -10,6 +10,7 @@ mod asked;
 mod list;
 mod meter;
 mod missing;
+mod refused;
 mod setup;
 mod states;
 mod strays;

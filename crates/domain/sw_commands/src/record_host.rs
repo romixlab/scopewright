@@ -7,8 +7,8 @@ use crate::{Commands, acting};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};
-use sw_api_types::{SessionId, TapeRun};
-use sw_capture_api::{CaptureError, RecordSpecOwned};
+use sw_api_types::SessionId;
+use sw_capture_api::{RecordErrorOwned, RecordSpecOwned, RecordStartedOwned};
 use sw_devices::{HubPort, KeptInput};
 use sw_recording::hub::Bench;
 use sw_recording::keeper::Keeper;
@@ -129,9 +129,15 @@ impl RecordHost for Process {
 }
 
 /// Records what `spec` asks for in the caller's project: see [sw_recording::record::record].
-pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
+pub(crate) async fn record(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    spec: RecordSpecOwned,
+) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
     let of = process.fixed(cx)?;
-    within(&of, sw_recording::record::record(process, cx, &of, spec)).await
+    // a sound card listed but not open yet is opened for its recording
+    let closed = sw_recording::record::connect(process, cx, &spec).await;
+    within(&of, sw_recording::record::record(process, cx, &of, (spec, closed))).await
 }
 
 impl Commands {

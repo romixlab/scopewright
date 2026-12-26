@@ -6,7 +6,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeRun};
 use sw_capture::{Tick, TrackId};
-use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
+use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
 use sw_session_api::{RunDate, Session as _, Tapes as _};
 use wire_weaver::call::CallError;
@@ -38,8 +38,17 @@ pub(crate) fn of_pw0(paths: &[&str]) -> RecordSpecOwned {
     }
 }
 
+/// Records what `spec` asks for; each source it names opens.
 pub(crate) async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
-    bench.served.capture().record(&Bench::person(), spec).await
+    let every = spec.sources.is_none();
+    match bench.served.capture().record(&Bench::person(), spec).await {
+        Ok(started) => {
+            assert!(every || started.refused.is_empty(), "each source named opens: {:?}", started.refused);
+            Ok(started.at())
+        }
+        Err(CallError::Api(RecordErrorOwned::Capture { error })) => Err(CallError::Api(error)),
+        Err(error) => Err(wire_weaver::call::Error::unavailable(error.to_string()).into()),
+    }
 }
 
 /// The items of every track of the run `at`.

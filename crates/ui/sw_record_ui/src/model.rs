@@ -3,15 +3,16 @@
 
 use crate::empty::Nothing;
 use crate::laid::Slot;
+use crate::refusals::Answer;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange};
-use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
+use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{
-    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputMode, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned,
-    WhenBack,
+    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputMode, InputState, MissingSourcesOwned, RecordBlock, SourceInfoOwned,
+    TakeLayoutOwned, WhenBack,
 };
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
@@ -88,6 +89,12 @@ impl Shown {
     /// Whether the session records `source` now.
     pub(crate) fn records(&self, source: &SourceRefOwned) -> bool {
         self.recorded.contains(&Key::of(source))
+    }
+
+    /// The inputs their devices list and do not have.
+    pub(crate) fn lacking(&self) -> BTreeSet<Key> {
+        let lacking = self.sources.iter().filter(|source| source.blocked == Some(RecordBlock::NotOnDevice));
+        lacking.map(|source| Key::of(&source.source)).collect()
     }
 
     /// Whether the hub finds the device of `role`, and it is not open.
@@ -235,8 +242,8 @@ pub(crate) enum Done {
         laid: Option<Slot>,
         /// The input it was to record, where it was one alone.
         records: Option<Key>,
-        /// Why it failed.
-        result: Result<(), String>,
+        /// What it came to.
+        answer: Answer,
     },
 }
 
@@ -315,15 +322,15 @@ pub(crate) fn send(api: Caller, what: String, ask: Ask) -> impl Future<Output = 
             Ask::Record(inputs) => <&[SourceRefOwned; 1]>::try_from(inputs.as_slice()).ok().map(|[input]| Key::of(input)),
             _ => None,
         };
-        let result = match ask {
+        let answer = match ask {
             Ask::Record(inputs) => record(&api, inputs).await,
-            Ask::Stop(inputs) => stop(&api, inputs).await,
-            Ask::Name { role, name } => self::name(&api, &role, name).await,
-            Ask::UseAs { role, device } => use_as(&api, role, device).await,
-            Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()),
-            ask => set(&api, ask).await,
+            Ask::Stop(inputs) => stop(&api, inputs).await.into(),
+            Ask::Name { role, name } => self::name(&api, &role, name).await.into(),
+            Ask::UseAs { role, device } => use_as(&api, role, device).await.into(),
+            Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()).into(),
+            ask => set(&api, ask).await.into(),
         };
-        Ok(Done::Sent { what, laid, records, result })
+        Ok(Done::Sent { what, laid, records, answer })
     }
 }
 
@@ -344,10 +351,19 @@ async fn set(api: &Caller, ask: Ask) -> Result<(), String> {
     set.map_err(|e| e.to_string())
 }
 
-async fn record(api: &Caller, inputs: Vec<SourceRefOwned>) -> Result<(), String> {
-    let sources = Some(bounded(inputs)?);
+async fn record(api: &Caller, inputs: Vec<SourceRefOwned>) -> Answer {
+    let asked = inputs.len();
+    let sources = match bounded(inputs) {
+        Ok(sources) => Some(sources),
+        Err(why) => return Answer::Failed(why),
+    };
     let spec = RecordSpecOwned { sources, onto: RecordOntoOwned::Gathering };
-    api.capture().record(&api.cx(), spec).await.map(|_tape| ()).map_err(|e| e.to_string())
+    match api.capture().record(&api.cx(), spec).await {
+        Ok(started) if started.refused.is_empty() => Answer::Done,
+        Ok(started) => Answer::Part { asked, refused: started.refused.into_inner() },
+        Err(CallError::Api(RecordErrorOwned::NoneOpened { refused })) => Answer::NoneOpened(refused.into_inner()),
+        Err(error) => Answer::Failed(error.to_string()),
+    }
 }
 
 async fn stop(api: &Caller, inputs: Option<Vec<SourceRefOwned>>) -> Result<(), String> {

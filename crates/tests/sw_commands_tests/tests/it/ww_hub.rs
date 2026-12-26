@@ -92,7 +92,7 @@ async fn a_stamped_item_stands_at_its_devices_time_and_one_without_a_stamp_at_it
         sources: Some(sources("dut", &["level", "count"])),
         onto: RecordOntoOwned::Gathering,
     };
-    let tape = served.capture().record(&Bench::person(), spec).await.expect("a tape");
+    let tape = served.capture().record(&Bench::person(), spec).await.expect("a tape").at();
 
     hub.send_level(DeviceMicros::from_raw(CLOCK.raw() - 2_000), true);
     hub.send_level(DeviceMicros::from_raw(CLOCK.raw() - 500), false);
