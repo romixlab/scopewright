@@ -9,7 +9,6 @@
 //! A stream whose device leaves is opened again once it is back (TL-4, [reopen]), and the drift of each device's clock
 //! is followed meanwhile (DEV-6, [followed]). A sound card's take goes on the same way (REC-19).
 
-mod followed;
 mod reopen;
 
 use crate::lines;
@@ -19,7 +18,6 @@ use crate::session::tape_name;
 use crate::sources::{Streaming, device_key, streaming};
 use crate::state::Session;
 use crate::working::{Fixed, PROJECT_CLOSED, denied, within};
-use followed::FollowedClock;
 use reopen::Opener;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -30,6 +28,7 @@ use sw_devices::{DeviceStream, Feed};
 use sw_session::{Joins, Stopped, TapeError, Tapes};
 use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::calls::{connection, invalid};
+use sw_session_host::device_clock::{self, FollowedClock};
 use sw_session_host::lock::locked;
 use sw_session_host::recorders::ClaimId;
 use sw_track_reads::too_many;
@@ -128,7 +127,7 @@ fn go_on_when_back(process: &Process, roles: &BTreeSet<String>) {
 /// follow a recording get their parts over its run (TL-283), as the caller.
 fn follow(process: &Process, cx: &CallContext, session: &Arc<Session>, clocks: &BTreeMap<String, Arc<FollowedClock>>) {
     for clock in clocks.values() {
-        followed::follow(clock, *cx, &*session.tasks);
+        device_clock::follow(clock, *cx, &*session.tasks);
     }
     if let Ok(me) = process.actors.me(connection(cx)) {
         sw_jobs::fill(session, me.id);

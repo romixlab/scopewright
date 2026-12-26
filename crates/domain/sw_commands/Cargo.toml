@@ -131,7 +131,6 @@ sw_demo_dongle = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_track_reads = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

@@ -16,6 +16,8 @@ test-support = []
 [dependencies]
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
+# what of a device could not be followed, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # what a session's store holds, for the forecast of when it reaches its limit (PLAT-39)
@@ -27,6 +29,7 @@ sw_session_api = { workspace = true }
 sw_settings = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_keyed = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 # the page's clock, timers and event loop in place of the system's clock and threads (PLAT-6)
@@ -36,6 +39,7 @@ wasm-bindgen-futures = { workspace = true }
 web-time = { workspace = true }
 
 [dev-dependencies]
+ww_self = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
 
 [lints]

@@ -2,13 +2,13 @@
 //!
 //! A call's arguments are never logged: they can hold data of the person's. The path, the outcome and the time are.
 
-use crate::devices::MountError;
 use logweaver_marks::{ArgKind, AsyncSpan, Callsite, Field, Span, Text, kind};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::PathRefused;
 use sw_actors::{Ruling, head};
 use sw_devices::StreamsError;
 use sw_session::TapeError;
+use sw_session_host::mounts::MountError;
 use wire_weaver::call::Error;
 use ww_si::Count;
 use ww_si::units::Item;

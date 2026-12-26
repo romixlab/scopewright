@@ -10,7 +10,6 @@ mod held;
 pub(crate) use held::{Hold, hold, kept};
 
 use crate::acting;
-use crate::devices::{MountError, Seating};
 use crate::process::Process;
 use held::Holds;
 use std::collections::BTreeMap;
@@ -27,6 +26,7 @@ use sw_devices_api::{
 };
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
+use sw_session_host::mounts::{MountError, Seating};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;

@@ -7245,7 +7245,6 @@ dependencies = [
  "sw_updates_api",
  "sw_view_api",
  "tempfile",
- "tokio",
  "trash",
  "web-time",
  "wire_weaver",
@@ -8699,6 +8698,7 @@ dependencies = [
  "futures-channel",
  "futures-lite",
  "gloo-timers",
+ "logweaver_marks",
  "sw_actors",
  "sw_api_types",
  "sw_capture",
@@ -8711,6 +8711,8 @@ dependencies = [
  "web-time",
  "wire_weaver",
  "ww_api",
+ "ww_keyed",
+ "ww_self",
  "ww_si",
 ]
 

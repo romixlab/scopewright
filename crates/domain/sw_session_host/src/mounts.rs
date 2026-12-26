@@ -1,12 +1,12 @@
 //! The devices mounted under their roles: `devices.<role>`, a keyed array of mount slots.
 
+use crate::lock::locked;
 use futures_channel::mpsc;
 use futures_lite::stream;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::role_is_valid;
 use sw_devices::Roles;
-use sw_session_host::lock::locked;
 use wire_weaver::ValidIndicesOwned;
 use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::slot::{MountBackend, MountCell};

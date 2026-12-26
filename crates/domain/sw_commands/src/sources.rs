@@ -17,7 +17,6 @@ mod missing;
 
 pub(crate) use missing::missing;
 
-use crate::devices::Presences;
 use crate::locked;
 use crate::marks;
 use crate::process::Process;
@@ -40,6 +39,7 @@ use sw_session_api::{
     ChangeKind, InputFormat, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack,
 };
 use sw_session_host::host::Clock;
+use sw_session_host::mounts::Presences;
 use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};

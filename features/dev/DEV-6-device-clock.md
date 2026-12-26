@@ -6,7 +6,7 @@ summary: Device time mapped onto the host clock, so tracks of several devices al
 code:
   - crates/domain/sw_clock
   - crates/domain/sw_devices/src/clock.rs
-  - crates/domain/sw_commands/src/record/followed.rs
+  - crates/domain/sw_session_host/src/device_clock.rs
 ---
 
 - A recording reads each device's clock at its start, then every 10 s while a stream of the device is recorded: the

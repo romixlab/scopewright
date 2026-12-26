@@ -27,7 +27,6 @@ mod decoders;
 mod demo;
 mod demo_dongle;
 mod describe;
-mod devices;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
@@ -122,7 +121,6 @@ pub use capture::CaptureArea;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
-pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]
@@ -160,6 +158,7 @@ pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
+pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{

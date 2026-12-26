@@ -5,7 +5,6 @@
 //! script's in the project it names, else in its program's default one ([crate::working]). A change of the process (devices,
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
-use crate::devices::Devices;
 use crate::gate::Bindings;
 use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
@@ -22,6 +21,7 @@ use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
 use sw_session_host::ProjectSettings;
 use sw_session_host::lock::locked;
+use sw_session_host::mounts::Devices;
 use sw_session_host::recorders::Recorders;
 use sw_session_host::sessions::Sessions;
 use sw_session_host::{Clock, Tasks};
