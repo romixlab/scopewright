@@ -93,7 +93,7 @@ pub struct CheckReport<'i> {
     /// The commands it calls, by place.
     pub calls: MaxLen<RefVec<'i, CommandCall<'i>>, CALLS_MAX>,
     /// The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run
-    /// ends. Nothing sets them when the app or the PC dies.
+    /// ends. When the app or the PC dies, only a device that guards its outputs does (`guarded` of the run).
     pub safe: MaxLen<RefVec<'i, SafeValue<'i>>, SAFE_MAX>,
     /// Whether there are more findings or calls than the report holds.
     pub more: bool,

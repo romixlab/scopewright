@@ -35,7 +35,7 @@ pub use fake::FakeHub;
 pub use kept::{KEPT_INPUTS_MAX, KeptInput, KeptInputs, KeptInputsError};
 pub use none::NoDevices;
 pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
-pub use port::{FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
+pub use port::{FirmwareMismatch, Follower, Found, HoldRefused, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use sound::{
@@ -46,7 +46,7 @@ pub use streams::{
     STREAMS_MAX, StreamsError, device_streams, item_type_at, stream_at,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use ww_hub::{HubAt, LanStart, WwHub};
+pub use ww_hub::{HeldLevel, HoldEnd, HoldWrite, HubAt, LanStart, LevelHold, NotKept, WwHub};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;

@@ -56,6 +56,11 @@ pub(crate) enum ScriptAsk {
         /// The run.
         run: ScriptRunId,
     },
+    /// Let the outputs of a run go on should the app die.
+    LeaveUnguarded {
+        /// The run.
+        run: ScriptRunId,
+    },
     /// Switch off what a run left on, or put its value back.
     TakeBack(Back),
     /// Take what a run switched on at `path` off the list: the person wants it on.

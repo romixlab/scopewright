@@ -1,7 +1,8 @@
 //! The values a script declares as safe (SCR-9): read from its text, checked before its first call, and set by the app
 //! for each property the run wrote, however the run ends.
 //!
-//! Only the app sets them. Nothing does when the app or the PC dies.
+//! The app sets them. For the case that the app or the PC dies it hands them to a device that can guard its outputs
+//! itself (SCR-10); on any other device nothing sets them then.
 
 use crate::api::fits;
 use crate::check::{as_written, no_such};
@@ -123,6 +124,11 @@ impl Declared {
         let is_taken = safe.is_some();
         self.unwritten.extend(safe);
         is_taken
+    }
+
+    /// All values declared, written or not.
+    pub(crate) fn all(&self) -> Vec<Safe> {
+        self.unwritten.iter().chain(&self.written).cloned().collect()
     }
 
     /// The values to set, the last written first.

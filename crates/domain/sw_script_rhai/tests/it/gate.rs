@@ -479,7 +479,9 @@ fn an_agent_that_leaves_ends_its_script_which_switches_off_what_it_switched_on()
 #[test]
 fn a_write_the_dongle_never_answered_is_taken_back_when_the_agent_is_stopped() {
     let bench = Bench::new();
-    let text = format!(r#"on_end(|| {{ pw0.plug.vbus_mode = "ForceOff"; print("off"); }}); {LEAVE_ON}"#);
+    // its end may come before the dongle answers again, so it asks until it does
+    let off = r#"loop { try { pw0.plug.vbus_mode = "ForceOff"; break; } catch { } } print("off");"#;
+    let text = format!("on_end(|| {{ {off} }}); {LEAVE_ON}");
     let run = bench.start(&agent(), &text, true).expect("it starts");
     let filter = ApprovalFilter { actor: None, pending: true };
     let asked = bench.until(|| {

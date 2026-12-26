@@ -6,6 +6,8 @@
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
 use crate::sound::SoundInput;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{port::HoldRefused, ww_hub::HeldLevel};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
@@ -203,6 +205,12 @@ impl HubPort for DemoPort {
         }
         let reason = "the demo's device is in this app, never in the hub".to_owned();
         Box::pin(async { Err(PortError::Move { refusal: MoveRefusal::Stayed, reason }) })
+    }
+
+    // the pretend device guards nothing: the port behind knows no such key and says so
+    #[cfg(not(target_arch = "wasm32"))]
+    fn hold(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<HeldLevel, HoldRefused>> {
+        self.shared.inner.hold(key, level)
     }
 
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {

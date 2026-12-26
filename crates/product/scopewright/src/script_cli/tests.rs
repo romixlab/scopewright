@@ -88,6 +88,7 @@ fn ended(state: ScriptRunStateOwned, lines: u32) -> ScriptRunOwned {
         lines: Count::new(lines),
         left_on: MaxLen::new(vec![left]).expect("one"),
         on: ScriptRunOn::Session,
+        guarded: None,
     }
 }
 
