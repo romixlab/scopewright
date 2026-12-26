@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
 - An optional number in a module's settings has a slider once it is set (DATA-19).

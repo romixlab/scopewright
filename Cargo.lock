@@ -7408,6 +7408,7 @@ dependencies = [
  "sw_modules",
  "sw_panels",
  "sw_session_host",
+ "sw_settings",
  "sw_step_run",
  "sw_ui_testkit",
  "typetag",
