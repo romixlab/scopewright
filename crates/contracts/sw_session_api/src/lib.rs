@@ -184,7 +184,7 @@ pub struct SessionInfo<'i> {
     pub id: SessionId,
     /// Its name: the project's file name, or the name given to `new`.
     pub name: MaxLen<&'i str, SESSION_NAME_MAX>,
-    /// Where its project was opened or last saved; `None` for an agent on another PC, which cannot read it.
+    /// Where its project was opened or last saved.
     pub path: Option<ProjectPath<'i>>,
     /// It has changes not saved.
     pub unsaved: bool,

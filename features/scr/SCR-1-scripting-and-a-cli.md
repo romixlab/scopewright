@@ -8,7 +8,8 @@ code:
   - crates/domain/sw_script/src/run.rs
   - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
-  - crates/domain/sw_script_rhai/src/work.rs
+  - crates/foundation/sw_script_engine/src/lib.rs
+  - crates/foundation/sw_script_engine/src/work.rs
   - crates/domain/sw_link/src/script/mod.rs
   - crates/domain/sw_script_process/src/lib.rs
   - crates/foundation/sw_process/src/lib.rs
@@ -22,6 +23,7 @@ tests:
   - crates/domain/sw_link/tests/it/script.rs
   - crates/domain/sw_script_process/tests/it/main.rs
   - crates/product/sw_worker/tests/it/scripts.rs
+  - crates/foundation/sw_script_engine/tests/it/main.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/files.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
@@ -49,6 +51,7 @@ to it as to an agent. Its actor is a tool.
 
 - The engine is Rhai, part of the binary, so nothing is installed. A checker finds wrong command names, argument
   counts and units before the run.
+- The engine with its limits is a crate of its own without the commands and the host, so other programs can use it.
 - Python is not brought into the app; it drives the app from outside (SCR-3).
 - Rights come from who started a script or a program, never from the script. One an agent started has that agent's
   permissions, inside the app and outside.

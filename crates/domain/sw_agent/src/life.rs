@@ -410,7 +410,7 @@ impl Agents {
             return Err(SitError::Full);
         }
         let before = table.take(|entry| entry.seat.tile == seat.tile);
-        seat.name = free(&table.entries, &seat.name, seat.host.as_deref());
+        seat.name = free(&table.entries, &seat.name, seat.short_host());
         table.started += 1;
         let number = Number(table.started);
         table.entries.push(Entry {

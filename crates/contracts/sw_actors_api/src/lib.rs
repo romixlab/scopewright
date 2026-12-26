@@ -5,7 +5,8 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 use sw_api_types::{
-    ActView, ActorId, ActorInfo, Answer, Approval, ApprovalId, Grant, GrantId, GrantSpec, LimitError, LookupError, Policy, TimeRange,
+    ActView, ActorId, ActorInfo, Answer, Approval, ApprovalId, Grant, GrantId, GrantSpec, KeptGrants, LimitError, LookupError, NotKept,
+    Policy, TimeRange,
 };
 use ww_api::prelude::*;
 
@@ -45,7 +46,7 @@ pub trait ActorsApi {
     #[effect(edit)]
     fn grant(spec: GrantSpec<'i>) -> Result<GrantId, ActorsError>;
 
-    /// Ends a grant.
+    /// Ends a grant. One kept on this PC only a person takes back.
     #[effect(edit)]
     fn revoke(grant: GrantId) -> Result<(), ActorsError>;
 
@@ -73,6 +74,10 @@ pub trait ActorsApi {
     /// refused without a question. What the policy or a grant allows still runs; a person only.
     #[effect(edit)]
     fn silence(actor: ActorId) -> Result<(), ActorsError>;
+
+    /// The grants kept on this PC, which hold in every project until taken back with `revoke`; a person only.
+    #[effect(read)]
+    fn kept_grants() -> Result<KeptGrants<'i>, ActorsError>;
 }
 
 /// Which approvals to list.
@@ -121,6 +126,11 @@ pub enum ActorsError {
     AsksEachTime,
     /// The actor has no project of its own now, and a grant counts in one: answer one of its calls with a grant.
     NoProject,
+    /// The yes cannot be kept on this PC: {why}
+    NotKept {
+        /// Why.
+        why: NotKept,
+    },
 }
 ww_api::api_error!(ActorsError);
 

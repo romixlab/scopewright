@@ -2,11 +2,11 @@
 //!
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
+use crate::actors::caller;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex};
-use sw_actors::Connection;
-use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
+use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
 use sw_capture::Actor;
 use sw_data::tables::{Maker, Tables, WriterId};
 use sw_data_api::{
@@ -18,9 +18,9 @@ use sw_session_host::calls::connection;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_si::units::Item;
-use ww_si::{Index, Nanos};
+use ww_si::{Bytes, Index, Nanos};
 
 /// The name of the work on tables, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub(crate) const TABLE_TASK: &str = "sw-data-table";
@@ -47,10 +47,10 @@ impl Filled {
         }
     }
 
-    /// Ends early what connections fill that are not among `connected`: they went.
-    fn keep(&self, session: &Session, connected: &[Connection]) {
+    /// Ends early what connections fill that are not `connected` any more.
+    fn keep(&self, session: &Session, connected: impl Fn(u64) -> bool) {
         let Some(tables) = locked(&self.0).clone() else { return };
-        let gone = tables.take_gone(|connection| connected.iter().any(|c| u64::from(c.0) == connection));
+        let gone = tables.take_gone(connected);
         if gone.is_empty() {
             return;
         }
@@ -61,16 +61,54 @@ impl Filled {
     }
 }
 
+/// Whether a connection, by its number, is still there.
+fn connected(process: &Process) -> impl Fn(u64) -> bool + use<> {
+    let connected = process.actors.connections();
+    move |connection| connected.iter().any(|c| u64::from(c.0) == connection)
+}
+
 /// Ends early the tables that connections which left were filling.
 pub(crate) fn end_left(process: &Process, session: &Session) {
-    session.filled.keep(session, &process.actors.connections());
+    session.filled.keep(session, connected(process));
+}
+
+/// Ends early every table that is filled in the project of `session`, which is copied to another file: a copy holds no
+/// table that somebody writes. Their rows stay.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn end_all(session: &Session) {
+    let tables = locked(&session.filled.0).clone();
+    drop(tables.map(|tables| tables.take_gone(|_connection| false)));
 }
 
 /// The caller of `cx` as one that writes.
 fn writer(process: &Process, cx: &CallContext) -> Reply<WriterId> {
-    let connection = connection(cx);
-    let me = process.actors.me(connection).map_err(|error| Error::denied(error.to_string()))?;
-    Ok(WriterId { actor: me.id, connection: u64::from(connection.0) })
+    Ok(WriterId {
+        actor: caller(&process.actors, cx)?.id,
+        connection: u64::from(connection(cx).0),
+    })
+}
+
+/// `actor`, which is a `kind`, as the project of `session` names who writes.
+pub(crate) fn writes_as(session: &Session, actor: ActorId, kind: ActorKind) -> Actor {
+    let name = session.kept_name(actor);
+    let editor = Editor {
+        actor,
+        doer: Doer { name: &name, kind },
+        now: session.clock.now(),
+    };
+    session.change_tapes(|tapes| tapes.writes_as(editor))
+}
+
+/// The bytes free on the disk that `session` writes to, where it writes to one that says so.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
+    crate::disk::free(session)
+}
+
+/// A browser keeps everything in memory.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn free(_session: &Session) -> Option<Bytes<u64>> {
+    None
 }
 
 /// Runs `work` on the tables of `session` where it may wait for the disk.
@@ -96,18 +134,14 @@ pub(crate) fn changed(session: &Session, path: &str) {
 pub(crate) async fn create(process: &Process, cx: &CallContext, new: NewDatasetOwned) -> Reply<()> {
     let session = process.session(cx)?;
     let by = writer(process, cx)?;
-    let me = process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-    let name = session.kept_name(me.id);
-    let editor = Editor {
-        actor: me.id,
-        doer: Doer { name: &name, kind: me.kind },
-        now: session.clock.now(),
-    };
-    let actor: Actor = session.change_tapes(|tapes| tapes.writes_as(editor));
+    let me = caller(&process.actors, cx)?;
+    let actor = writes_as(&session, me.id, me.kind);
     let maker = Maker { by: actor, record: sw_capture::run_record() };
     let path = new.path.clone();
     on_disk(&session, move |tables| tables.create(by, maker, &new)).await?;
     changed(&session, path.0.as_str());
+    // the caller may have gone before the table was there
+    end_left(process, &session);
     Ok(())
 }
 
@@ -120,7 +154,13 @@ pub(crate) async fn append(
 ) -> Reply<Added> {
     let session = process.session(cx)?;
     let by = writer(process, cx)?;
-    let added = on_disk(&session, move |tables| tables.append(by, path.0.as_str(), at, &cells)).await?;
+    let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
+    let of = Arc::clone(&session);
+    let added = on_disk(&session, move |tables| {
+        sw_data::disk::room(free(&of), keep, sw_data::tables::size(&cells))?;
+        tables.append(by, path.0.as_str(), at, &cells)
+    })
+    .await?;
     session.note(ChangeKind::Data);
     Ok(added)
 }

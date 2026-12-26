@@ -56,8 +56,7 @@ fn command_of(path: &str) -> Option<&str> {
 ///
 /// # Errors
 ///
-/// Why it is refused, whatever the policy says: the caller is on another PC and the call names a path of this one, or it
-/// takes data out to a file the caller may not write.
+/// Why it is refused, whatever the policy says: it takes data out to a file the caller may not write.
 pub(crate) fn ruled(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Result<OnData, String> {
     let Some(command) = command_of(path) else {
         return Ok(OnData::AsAny);
@@ -68,23 +67,19 @@ pub(crate) fn ruled(process: &Process, cx: &CallContext, (path, args): (&str, &A
         return Ok(OnData::AsAny);
     }
     let rules = *locked(&process.data_rules);
-    let is_far = process.actors.is_far(connection(cx));
     let is_out = path == TAKING_OUT;
-    let read = if is_far || is_out || rules != DataRules::default() {
+    let read = if is_out || rules != DataRules::default() {
         Read::of(command, args)
     } else {
         Read::default()
     };
     let call = DataCall { command, made_by: &read.made_by, from: read.from };
-    if let Some(why) = is_far.then(|| sw_actors::refused_far(call)).flatten() {
-        return Err(why.to_string());
-    }
     if is_out {
         let Some(out) = &read.out else {
             // What it writes cannot be told: a person sees that and can only refuse.
             return Ok(OnData::Asks(DataReason::TakesOut));
         };
-        may_write(process, cx, out)?;
+        may_write(process, out)?;
     }
     Ok(match sw_actors::asks(call, rules, kind) {
         Some(reason) => OnData::Asks(reason),
@@ -242,12 +237,12 @@ impl Out {
     }
 }
 
-/// Refuses `out` where the caller of `cx`, who is no person, may not write one of its files.
+/// Refuses `out` of a caller who is no person where it may not write one of its files.
 #[cfg(not(target_arch = "wasm32"))]
-fn may_write(process: &Process, cx: &CallContext, out: &Out) -> Result<(), String> {
+fn may_write(process: &Process, out: &Out) -> Result<(), String> {
     let folders = locked(&process.folders).clone().ok_or_else(|| project::NO_FILES.to_owned())?;
     std::fs::create_dir_all(folders.projects()).map_err(|why| told(&sw_actors::PathRefused::Folder(why)))?;
-    let reach = process.actors.reach_of(connection(cx));
+    let reach = process.actors.reach();
     // Into a file nothing else goes, and what is no folder has no path below it.
     if writable(&folders, reach, &out.to)?.is_file() {
         return Ok(());
@@ -285,7 +280,7 @@ fn writable(folders: &sw_paths::Folders, reach: sw_actors::Reach, path: &str) ->
 
 /// The browser writes no files by path.
 #[cfg(target_arch = "wasm32")]
-fn may_write(_process: &Process, _cx: &CallContext, _out: &Out) -> Result<(), String> {
+fn may_write(_process: &Process, _out: &Out) -> Result<(), String> {
     Ok(())
 }
 

@@ -14,6 +14,9 @@ use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Arg
 /// How long one command may take: some wait for a window this bench has not.
 const ANSWER_MAX: Duration = Duration::from_secs(120);
 
+/// The commands built in part: they work, but refuse the least arguments this test gives. Each with what refuses.
+const BUILT_IN_PART: [(&str, &str); 1] = [("data.import", "its least source is a file kept in the project, which it cannot read yet")];
+
 /// The least value `schema` takes, with `defs` for its references.
 fn least(schema: &Value, defs: &Value) -> Value {
     if let Some(name) = schema["$ref"].as_str() {
@@ -113,5 +116,11 @@ async fn the_marked_commands_are_those_that_refuse() {
             refusing.insert(path);
         }
     }
-    assert_eq!(marked, refusing, "a command that answers `unimplemented` is refused with `refused_unbuilt!`");
+    let in_part: BTreeSet<_> = BUILT_IN_PART.iter().map(|(path, _)| (*path).to_owned()).collect();
+    assert!(marked.is_disjoint(&in_part), "a marked command is not built in part: {marked:?}");
+    let expected: BTreeSet<_> = marked.union(&in_part).cloned().collect();
+    assert_eq!(
+        expected, refusing,
+        "a command that answers `unimplemented` is refused with `refused_unbuilt!`, or is in `BUILT_IN_PART` as long as it refuses"
+    );
 }

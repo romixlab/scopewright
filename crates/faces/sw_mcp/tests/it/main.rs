@@ -12,6 +12,7 @@ mod opening;
 mod pictures;
 mod projects;
 mod questions;
+mod samples;
 mod streams;
 mod unbuilt;
 mod updates;
@@ -23,13 +24,14 @@ use rmcp::model::{
 use rmcp::service::{NotificationContext, RunningService};
 use rmcp::{ClientHandler, RoleClient, ServiceExt as _};
 use serde_json::{Value, json};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api_types::{ApprovalOwned, SessionTime};
-use sw_commands::{Commands, Served};
+use sw_commands::{Commands, Limits, Served};
 use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_mcp::McpFace;
 use sw_script_rhai::Rhai;
@@ -105,9 +107,23 @@ impl Bench {
 
     /// [Self::new] with a face of `settings`.
     async fn with(settings: McpSettings) -> Self {
+        Self::made(settings, |actors, clock| Commands::new(actors, clock, Arc::new(Threads), [7; 16])).await
+    }
+
+    /// [Self::new] with projects and files in `folder`.
+    async fn on_files(folder: &Path) -> Self {
+        let folders = sw_paths::Folders::under(folder.to_owned());
+        Self::made(McpSettings::default(), |actors, clock| {
+            Commands::on_files(actors, clock, Arc::new(Threads), folders, [7; 16], Limits::default()).expect("an untitled project")
+        })
+        .await
+    }
+
+    /// The bench on the commands `make` gives over the actors and the clock.
+    async fn made(settings: McpSettings, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>) -> Commands) -> Self {
         let clock = Arc::new(TokioClock { zero: Instant::now(), runtime: tokio::runtime::Handle::current() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        let commands = make(Arc::new(actors), clock);
         commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");

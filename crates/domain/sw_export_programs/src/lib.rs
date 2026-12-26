@@ -64,11 +64,6 @@ impl ExportModules {
         }
     }
 
-    /// Whether the call at `path` with `args` starts a program; not where `args` gives none.
-    pub fn starts<'a>(&self, path: &str, args: impl FnOnce() -> Option<&'a str>) -> bool {
-        TELLING.contains(&path) && args().and_then(format_named).is_some_and(|format| self.modules().is_program(&format))
-    }
-
     /// Whether the call at `path` with `args` starts a program that can open connections; whether it may where `args`
     /// gives none: arguments not known whole may name any format. They are read for the calls of [TELLING] alone.
     fn sends<'a>(&self, path: &str, args: impl FnOnce() -> Option<&'a str>) -> bool {

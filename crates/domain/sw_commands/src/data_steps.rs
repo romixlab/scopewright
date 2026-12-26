@@ -13,7 +13,6 @@ use crate::process::Process;
 use crate::sending::{SENDS_NOW, carried};
 pub(crate) use places::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use std::sync::Arc;
-use sw_actors::FarRefusal;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
 use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_modules::{InUse, StartedBy};
@@ -77,9 +76,6 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         // taken for every call, so that no later one finds the leave of one that went no further
         let is_judged_so = is_let(self.process, &key, sends);
         let work = work?;
-        if work.module().is_program && self.process.actors.is_far(connection(cx)) {
-            return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
-        }
         if sends && !is_judged_so {
             return Err(Error::denied(SENDS_NOW.to_owned()).into());
         }
@@ -93,16 +89,10 @@ impl sw_data_api::Steps for StepsLevel<'_> {
     }
 }
 
-/// The effects the call of `cx` at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
-/// to a program that can open connections. A caller on another PC starts none, so the person is not asked for it. `args`
-/// are its arguments as text, none where they are not known whole.
-pub(crate) fn judged<'a>(
-    process: &Process,
-    cx: &CallContext,
-    (effects, path): (Effects, &str),
-    args: impl FnOnce() -> Option<&'a str>,
-) -> Effects {
-    if path == TRYING && !process.actors.is_far(connection(cx)) && sends(&process.modules_in_use(), args()) {
+/// The effects the call at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
+/// to a program that can open connections. `args` are its arguments as text, none where they are not known whole.
+pub(crate) fn judged<'a>(process: &Process, (effects, path): (Effects, &str), args: impl FnOnce() -> Option<&'a str>) -> Effects {
+    if path == TRYING && sends(&process.modules_in_use(), args()) {
         effects.union(Effects::OUTBOUND)
     } else {
         effects

@@ -16,6 +16,8 @@ sw_decode_api = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
+# the engine with its limits, which knows nothing of the app
+sw_script_engine = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 ww_si = { workspace = true, features = ["std", "time"] }

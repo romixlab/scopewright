@@ -100,6 +100,7 @@ impl Shared {
             self.0.version.fetch_add(1, Ordering::Release);
             Across::of(ctx).wake_all();
         }
+        crate::always::declare(ctx, s);
         crate::puck::declare(s);
         crate::drawing::declare(ctx, s);
         crate::export_modules::declare(ctx, s);

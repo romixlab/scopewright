@@ -244,10 +244,15 @@ impl Session {
         let (actors, now) = (&self.shared.actors, self.shared.clock.now());
         match &self.seat {
             Some(seat) => {
-                let tile = if seat.host.is_some() {
-                    Tile::far(seat.tile.0)
+                let tile = match &seat.host {
+                    Some(pc) => Tile::far(seat.tile.0, &pc.address),
+                    None => Tile::here(seat.tile.0),
+                };
+                // the app started this program itself; a command the person typed may be any
+                let tile = if seat.preset.is_connected() {
+                    tile.running(seat.preset.name())
                 } else {
-                    Tile::here(seat.tile.0)
+                    tile
                 };
                 actors.join_named(connection, (joining, tile), now)
             }

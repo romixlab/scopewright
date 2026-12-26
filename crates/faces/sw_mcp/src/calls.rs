@@ -4,7 +4,7 @@
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::pictures::{self, Reply};
 use crate::projects::{Fixed, PROJECT, Projects};
-use crate::{FaceError, Root, json_text};
+use crate::{FaceError, Oversized, Root, json_text, refs};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp, Written};
@@ -88,7 +88,7 @@ pub(crate) async fn call(
     let json = plan.answer.read(&target.model, answer)?;
     let size = size_of(&json);
     if size > reply_max {
-        return Err(FaceError::TooBig { size, max: reply_max });
+        return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });
     }
     Ok(Reply::of(json))
 }
@@ -131,7 +131,7 @@ pub(crate) async fn batch(
         };
         size = size + size_of(&result);
         if size > limits.reply_max {
-            return Err(FaceError::TooBig { size, max: limits.reply_max });
+            return Err(FaceError::TooBig { what: Oversized::Reply, size, max: limits.reply_max });
         }
         results.push(result);
     }
@@ -191,7 +191,7 @@ fn plan(target: &Target, request: &Request<'_>) -> Result<Plan, FaceError> {
 /// The bytes of the arguments `params` of a method or a stream function from the agent's `args`.
 pub(crate) fn encoded_args(model: &ApiBundleOwned, params: &[ArgumentOwned], args: Option<&Value>) -> Result<Vec<u8>, FaceError> {
     let empty = Value::Object(Map::new());
-    let args = json_text::closed(model, params, args.unwrap_or(&empty));
+    let args = refs::bared(model, params, json_text::closed(model, params, args.unwrap_or(&empty)));
     let values = codec(model).args_from_json(&args, params).map_err(FaceError::Json)?;
     ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| FaceError::Model(error.into()))
 }
@@ -258,7 +258,7 @@ pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8])
 }
 
 /// `answer` of type `ty`; an error beside what its docs say of it, so a reader needs no schema to know what it is.
-fn told(model: &ApiBundleOwned, ty: &TypeOwned, mut answer: Value) -> Value {
+pub(crate) fn told(model: &ApiBundleOwned, ty: &TypeOwned, mut answer: Value) -> Value {
     if let Ok(TypeOwned::Result { err_ty, .. }) = ty.get_in_line(model)
         && let Some(means) = answer.get("Err").and_then(|error| means(model, err_ty, error))
         && let Value::Object(answer) = &mut answer
