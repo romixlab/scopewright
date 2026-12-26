@@ -1,9 +1,8 @@
 //! An analysis (SCR-4): `fn analyse(input, settings)` reads a series over whole spans and makes tracks.
 
 use crate::bytes;
-use crate::engine::{Failed, compile, engine, fail, fault, limit_values};
+use crate::engine::{Failed, Meter, compile, engine, fail, fault, limit_values, meter};
 use crate::item::item;
-use crate::meter::Meter;
 use crate::value::{from_script, number_in, to_script};
 use rhai::grain::Vm;
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FLOAT, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
@@ -56,7 +55,7 @@ pub fn run(
 ) -> Result<Vec<MadeTrack>, Fault> {
     let limits = limits.of_an_analysis();
     let mut engine = engine(&limits);
-    let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
+    let meter = meter(&mut engine, limits.steps_max, move |_| go());
     bytes::register(&mut engine, &meter);
     let (_, program) = compile(&engine, text)?;
     let made = Made::default();
@@ -85,7 +84,7 @@ pub fn run(
 /// The text runs under [Limits::of_settings], and reaches neither an input nor a track.
 pub fn settings(text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
     let mut engine = engine(limits);
-    let meter = Meter::install(&mut engine, limits.of_settings().steps_max, Box::new(move |_| go()));
+    let meter = meter(&mut engine, limits.of_settings().steps_max, move |_| go());
     bytes::register(&mut engine, &meter);
     let (ast, program) = compile(&engine, text)?;
     if !ast.iter_functions().any(|function| function.name == SETTINGS && function.params.is_empty()) {

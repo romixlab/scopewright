@@ -1,0 +1,18 @@
+[package]
+name = "sw_script_engine"
+description = "The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rhai = { workspace = true }
+# a count of steps, bytes and items, each its own type
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

@@ -3,9 +3,7 @@
 //! A [Node] is a path and nothing more: what it names is looked up when the script calls, reads or writes it, and the
 //! gate rules the call as any other.
 
-use crate::engine::{Failed, end, fail};
-use crate::meter::Meter;
-use crate::nested::{NESTED_MAX, is_shallow};
+use crate::engine::{Failed, Meter, end, fail};
 use crate::value::{self, ENDED, span, to_script};
 use rhai::{Array, Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext, Position};
 use std::any::TypeId;
@@ -13,7 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{PATH_MAX, SessionSpan, SessionTime};
 use sw_script::{Args, Call, Callable, CommandKind, Host, HostError, Names, Next, Op, StreamId, Value};
+use sw_script_engine::{NESTED_MAX, is_shallow};
 use ww_quantity::DynQuantity;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// The area the devices are in; a script writes `pw0` for `devices.pw0`.
 const DEVICES: &str = "devices.";
@@ -135,6 +136,14 @@ fn args(command: &Callable, values: &[&mut Dynamic]) -> Result<Args, String> {
         return Ok(Args::None);
     }
     values.iter().map(|value| from_script(value)).collect::<Result<_, _>>().map(Args::Positional)
+}
+
+/// Bytes of a command a script holds beside its path.
+const HELD: u64 = 96;
+
+/// The bytes `value` holds when it is a command.
+pub fn held(value: &Dynamic) -> Option<Count<Byte, u64>> {
+    value.read_lock::<Node>().map(|node| Count::new(HELD + node.path.len() as u64))
 }
 
 impl Node {
