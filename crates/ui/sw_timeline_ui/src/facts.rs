@@ -46,8 +46,9 @@ impl Facts {
         if self.version != Some(version) {
             self.version = Some(version);
             let tracks = timeline.tracks();
+            // a graph of a number in the items says what eventfull knows of it
             self.known = tracks
-                .facts()
+                .stored_tracks()
                 .filter_map(|track| Some((track.lane(), of(store, &self.describers, track)?)))
                 .collect();
         }

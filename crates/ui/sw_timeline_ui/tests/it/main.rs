@@ -12,6 +12,7 @@ mod cursor;
 mod demo;
 mod export;
 mod folds;
+mod graphs;
 mod heat_map;
 mod histogram_chart;
 mod i2c;

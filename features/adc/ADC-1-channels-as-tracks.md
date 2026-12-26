@@ -29,3 +29,5 @@ tests:
   its path in the run's API tells it (eventfull TL-93).
 - Done: the setting `session.adc_read_every_ms` says how often a channel is read while it records, 100 ms by default,
   1 ms at least. A recording takes it as it starts.
+- Done: the channels of a converter share the group `adc` on the timeline, each a graph in its own unit (TL-378). The
+  converters of two devices share it too; the name of each lane says its device.

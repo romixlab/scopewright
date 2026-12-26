@@ -11,7 +11,7 @@ use eventfull_view::{GroupKeyOwned, LayoutOwned, Orientation};
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_api_types::ww_si::Count;
 use sw_api::sw_api_types::ww_si::units::Item;
-use sw_capture::eventfull_store::{LaneTrack, Store};
+use sw_capture::eventfull_store::{LaneTrack, Store, Tracks};
 
 /// Most frames a lane is looked for.
 const FRAMES_MAX: Count<Item, u16> = Count::new(240);
@@ -54,13 +54,13 @@ impl Bring {
         }
         let mut is_opened = false;
         for lane in &self.lanes {
-            is_opened |= open(drawn.timeline.lanes(), &mut drawn.layout, *lane);
+            is_opened |= open(&drawn.timeline, &mut drawn.layout, *lane);
         }
         if is_opened {
             self.last = None;
             return true;
         }
-        let Some((at, lane)) = self.lanes.first().and_then(|first| listed(drawn.timeline.lanes(), *first)) else {
+        let Some((at, lane)) = self.lanes.first().and_then(|first| listed(&drawn.timeline, *first)) else {
             // the list may not have the track yet
             return true;
         };
@@ -90,9 +90,14 @@ fn draws(own: LaneTrack, asked: LaneTrack) -> bool {
     own.track == asked.track && (own.run.is_none() || own.run == asked.run) && (own.project.is_none() || own.project == asked.project)
 }
 
-/// The one of `lanes` that draws `asked`, the closest to it.
-fn closest(lanes: impl Iterator<Item = LaneTrack>, asked: LaneTrack) -> Option<LaneTrack> {
-    lanes.filter(|own| draws(*own, asked)).max_by_key(|own| (own.run.is_some(), own.project.is_some()))
+/// How close the lane `own` is to `asked`, the smallest the closest: the track's own before a graph of its numbers.
+fn distance(own: LaneTrack, asked: LaneTrack) -> (bool, bool, bool) {
+    (own.run.is_none(), own.project.is_none(), own.track != asked.track)
+}
+
+/// The one of `lanes` that draws `asked`, the first of the closest to it; `tracks` tell what a graph is of.
+fn closest(tracks: &Tracks, lanes: impl Iterator<Item = LaneTrack>, asked: LaneTrack) -> Option<LaneTrack> {
+    lanes.filter(|own| draws(tracks.track_of(*own), asked)).min_by_key(|own| distance(*own, asked))
 }
 
 /// The lanes that scroll, in order.
@@ -107,26 +112,30 @@ fn entries(lanes: &Lanes) -> impl Iterator<Item = &Entry> {
 
 /// The lane listed that draws `asked`, itself or over its own, and its place among those that scroll; `None` there for a
 /// pinned one.
-fn listed(lanes: &Lanes, asked: LaneTrack) -> Option<(Option<usize>, LaneTrack)> {
+fn listed(timeline: &Timeline, asked: LaneTrack) -> Option<(Option<usize>, LaneTrack)> {
+    let (lanes, tracks) = (timeline.lanes(), timeline.tracks());
     let drawn = |entry: &Entry| match entry {
-        Entry::Track { track, over, .. } => closest(over.iter().map(|layer| layer.lane()).chain([*track]), asked).map(|own| (own, *track)),
+        Entry::Track { track, over, .. } => {
+            closest(tracks, over.iter().map(|layer| layer.lane()).chain([*track]), asked).map(|own| (own, *track))
+        }
         _ => None,
     };
-    let (_, lane) = entries(lanes).filter_map(drawn).max_by_key(|(own, _)| (own.run.is_some(), own.project.is_some()))?;
+    let (_, lane) = entries(lanes).filter_map(drawn).min_by_key(|(own, _)| distance(*own, asked))?;
     let at = scrolled(lanes).position(|entry| matches!(entry, Entry::Track { track, .. } if *track == lane));
     Some((at, lane))
 }
 
 /// Shows the lane `asked` for when `layout` hides it or folds what holds it; whether that changed the layout.
-fn open(lanes: &Lanes, layout: &mut LayoutOwned, asked: LaneTrack) -> bool {
-    if listed(lanes, asked).is_some() {
+fn open(timeline: &Timeline, layout: &mut LayoutOwned, asked: LaneTrack) -> bool {
+    let (lanes, tracks) = (timeline.lanes(), timeline.tracks());
+    if listed(timeline, asked).is_some() {
         return false;
     }
-    if let Some(hidden) = closest(lanes.hidden.iter().copied(), asked) {
+    if let Some(hidden) = closest(tracks, lanes.hidden.iter().copied(), asked) {
         layout.lane_mut(hidden).hidden = false;
         return true;
     }
-    let holds = |inside: &[LaneTrack]| closest(inside.iter().copied(), asked).is_some();
+    let holds = |inside: &[LaneTrack]| closest(tracks, inside.iter().copied(), asked).is_some();
     let folded = entries(lanes).find_map(|entry| match entry {
         Entry::Group { key, collapsed: true, members, .. } if holds(members) => Some(key.clone()),
         Entry::Track { track, fold: Some(Fold { collapsed: true, hidden }), .. } if holds(hidden) => {
@@ -187,8 +196,9 @@ mod tests {
         let run = |nonce| RunId { record: [1; 16], nonce };
         let lane = |run| LaneTrack { track: TrackId(7), project: None, run };
         let asked = lane(Some(run(1)));
-        assert_eq!(closest([lane(None), lane(Some(run(1)))].into_iter(), asked), Some(asked));
-        assert_eq!(closest([lane(Some(run(2))), lane(None)].into_iter(), asked), Some(lane(None)));
-        assert_eq!(closest([lane(Some(run(2)))].into_iter(), asked), None);
+        let closest = |lanes: &[LaneTrack]| closest(&Tracks::default(), lanes.iter().copied(), asked);
+        assert_eq!(closest(&[lane(None), lane(Some(run(1)))]), Some(asked));
+        assert_eq!(closest(&[lane(Some(run(2))), lane(None)]), Some(lane(None)));
+        assert_eq!(closest(&[lane(Some(run(2)))]), None);
     }
 }

@@ -293,6 +293,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-367 Long XY paths](features/tl/TL-367-long-xy-paths.md): An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.
 - ✅ [TL-368 Views of removed tracks](features/tl/TL-368-views-of-removed-tracks.md): An XY view, spectrum, table or histogram whose tracks left the project says so, offers Remove, and shows them again once they are back.
 - 🚧 [TL-375 Charts of recorded tracks](features/tl/TL-375-charts-of-tracks.md): A tile draws messages, bus load, timing and spectrum of a lane, linked with the timeline, or a network from its Touchstone file.
+- 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 
 ## Decoding (`DEC`)
 

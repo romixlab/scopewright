@@ -141,34 +141,55 @@ fn pressed(ctx: &egui::Context, commands: &Commands, drawn: &Drawn) -> Option<He
 pub(crate) fn grabbed(ctx: &egui::Context, (drawn, at): (&Drawn, Pos2)) -> Option<(Vec<TrackId>, Option<TimeRange>)> {
     let timeline = &drawn.timeline;
     let is_at = |rect: Option<Rect>| rect.is_some_and(|rect| rect.contains(at));
-    if let Some(track) = own_lanes(timeline).find(|track| is_at(timeline.head_rect(*track))) {
-        return Some((vec![track], None));
+    if let Some(own) = own_lanes(timeline).find(|own| is_at(timeline.head_rect(own.lane))) {
+        return Some((vec![own.track], None));
     }
     let selection = drawn.view.selection();
     let span = selection.range().and_then(session_span)?;
     let is_on_span = time_at(ctx, at).is_some_and(|time| span.contains(time))
-        && own_lanes(timeline).any(|track| selection.covers(track) && is_at(timeline.lane_rect(track)));
+        && own_lanes(timeline).any(|own| selection.covers(own.track) && is_at(timeline.lane_rect(own.lane)));
     is_on_span.then(|| (shown_of(timeline, |track| selection.covers(track)), Some(span)))
 }
 
 /// Whether a drag of `track`'s head in `timeline` takes other lanes along: it is one of several selected.
 fn moves_others(timeline: &Timeline, track: TrackId) -> bool {
-    let is_it = |lane: &LaneId| matches!(lane, LaneId::Track(lane) if lane.project.is_none() && lane.track == track);
+    let is_it =
+        |lane: &LaneId| matches!(lane, LaneId::Track(lane) if lane.project.is_none() && timeline.tracks().track_of(*lane).track == track);
     timeline.selected_lanes().any(is_it) && timeline.selected_lanes().nth(1).is_some()
 }
 
-/// The tracks of [own_lanes] that `is_meant`, in the order their lanes are shown: the first are the ones a line names.
+/// The tracks of [own_lanes] that `is_meant`, each once, in the order their lanes are shown: the first are the ones a
+/// line names.
 pub(crate) fn shown_of(timeline: &Timeline, is_meant: impl Fn(TrackId) -> bool) -> Vec<TrackId> {
-    own_lanes(timeline).filter(|track| is_meant(*track)).collect()
+    let mut shown = Vec::new();
+    for own in own_lanes(timeline).filter(|own| is_meant(own.track)) {
+        // the graphs of one track's numbers are lanes of it
+        if !shown.contains(&own.track) {
+            shown.push(own.track);
+        }
+    }
+    shown
 }
 
-/// The tracks with a lane in `timeline`, without those of a project compared with the session's: a link leads into the
+/// A lane of a track of the session's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OwnLane {
+    /// What the timeline finds the lane by: the track, or a number's own id for a graph of its items (TL-378).
+    pub(crate) lane: TrackId,
+    /// The track that holds what the lane draws.
+    pub(crate) track: TrackId,
+}
+
+/// The lanes of tracks in `timeline`, without those of a project compared with the session's: a link leads into the
 /// session's own. In the order shown, the pinned ones first.
-pub(crate) fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = TrackId> + '_ {
+pub(crate) fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = OwnLane> + '_ {
     let groups = &timeline.lanes().groups;
     let pinned = groups.iter().flat_map(|group| &group.pinned);
     pinned.chain(groups.iter().flat_map(|group| &group.entries)).filter_map(|entry| match entry {
-        Entry::Track { track, .. } if track.project.is_none() => Some(track.track),
+        Entry::Track { track, .. } if track.project.is_none() => Some(OwnLane {
+            lane: track.track,
+            track: timeline.tracks().track_of(*track).track,
+        }),
         _ => None,
     })
 }

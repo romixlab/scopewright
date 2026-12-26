@@ -20,6 +20,7 @@ use eventfull_timeline::window::bar::BarAsk;
 use eventfull_timeline::window::transport::TransportAsk;
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::heatmap::AxisDirection;
+use eventfull_view::numbers::LaneNumbers;
 use eventfull_view::series::{RangeRule, SeriesLane, ValueBounds};
 use eventfull_view::{EdgesOf, LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewState};
 use std::sync::Arc;
@@ -481,6 +482,7 @@ impl Shown {
         let lanes = crate::xy::gpu_lanes(ctx, &session.home);
         let mut layout = LayoutOwned::new("demo");
         LaneFolds::given(ctx).set(&mut layout);
+        layout.numbers = LaneNumbers::Graphs;
         Ok(Self {
             begun,
             lanes_sized: Vec::new(),

@@ -10,6 +10,7 @@ use serde_json::json;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
+use sw_capture::eventfull_store::Catalogue;
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_mock_portwright::{MockPortwright, Scene};
 use sw_session_api::{SourceInfoOwned, SourceKind};
@@ -24,6 +25,8 @@ use ww_si::{Fixed, Millis};
 const EDGES: &str = "gpio[0].pin[0].event";
 /// A channel of the converter.
 const VDDA: &str = "adc.vdda";
+/// Another one, in kelvins.
+const TEMPERATURE: &str = "adc.temperature";
 
 /// How long a test waits for the dongle, which runs on a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
@@ -162,6 +165,20 @@ async fn a_recorded_channel_is_shown_in_volts() {
         .unwrap_or_else(|| panic!("a field in volts: {stats}"));
     let most = volt["most"].as_f64().expect("a number");
     assert!((3.0..3.6).contains(&most), "the supply of the dongle's chip: {stats}");
+}
+
+/// The timeline groups lanes by the first name of their path (TL-378): the converter's.
+#[tokio::test]
+async fn the_channels_of_a_converter_share_the_group_of_its_name() {
+    let (bench, _mock) = dongled();
+    record(&bench, of_m0(&[VDDA, TEMPERATURE])).await.expect("the channels record");
+    let captures = bench.commands.captures();
+    let mut catalogue = Catalogue::new();
+    catalogue.refresh(captures.store(), &[]).expect("the store is readable");
+    let mut paths: Vec<_> = catalogue.tracks().facts().map(|track| track.path.join(".")).collect();
+    paths.retain(|path| path.starts_with("adc."));
+    paths.sort_unstable();
+    assert_eq!(paths, [TEMPERATURE, VDDA], "one group, a lane each");
 }
 
 #[tokio::test]
