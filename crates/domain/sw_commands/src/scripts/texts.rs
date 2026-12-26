@@ -223,7 +223,7 @@ pub(crate) fn project_changed(process: &Process, session: &Arc<Session>, actor: 
 /// Tells the analyses and decoders of `scripts` that their text changed, went, or may run now.
 pub(super) fn tell(process: &Process, session: &Arc<Session>, actor: ActorId, scripts: impl IntoIterator<Item = ScriptId>) {
     for script in scripts {
-        process.decoders.text_changed(session, script);
+        process.decoders.text_changed(&crate::session::host_of(session), script);
         sw_jobs::scripted::text_changed(session, actor, script);
     }
 }

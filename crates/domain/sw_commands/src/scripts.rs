@@ -125,6 +125,16 @@ impl Scripting {
     }
 }
 
+impl crate::session::Texts for Scripting {
+    fn script(&self, session: SessionId, script: ScriptId) -> Option<ScriptTextOwned> {
+        Self::script(self, session, script)
+    }
+
+    fn language(&self) -> Option<Arc<dyn Language>> {
+        Self::language(self)
+    }
+}
+
 impl Commands {
     /// The commands by path, as this handle's caller.
     fn script_api(&self) -> Api {

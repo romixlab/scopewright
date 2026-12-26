@@ -348,15 +348,6 @@ pub(crate) fn not_followed(role: &str) {
     logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
 }
 
-/// Decoders run in the app, since `why` keeps them from a process of their own (DEC-1).
-pub(crate) fn decodes_in_app(why: &str) {
-    logweaver_marks::warn!(
-        name: "decoder.in_app",
-        "decoders run in the app, where a hanging one cannot be stopped: {why}",
-        why: str = head(why, PATH_HEAD_MAX)
-    );
-}
-
 /// A script of a project that closes, or of the app as it quits, did not end within its time.
 pub(crate) fn scripts_late() {
     logweaver_marks::warn!(name: "script.late", "a script did not end in time, its project goes without it");

@@ -103,7 +103,7 @@ pub(crate) struct Process {
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The decoders attached to the sources of the sessions (DEC-1).
-    pub(crate) decoders: crate::session::Decoders,
+    pub(crate) decoders: Arc<crate::session::Decoders>,
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
@@ -168,7 +168,7 @@ impl Process {
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
             tape_settings: Mutex::default(),
-            decoders: crate::session::Decoders::default(),
+            decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
             agents: sw_agent::Agents::default(),

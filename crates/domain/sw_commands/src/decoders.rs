@@ -1,69 +1,22 @@
 //! What `library` answers of the decoders: those the app links (DEC-1), then the session's scripts (DEC-6).
 
 use crate::process::Process;
+use crate::session::{Unready, of_text};
 use crate::state::Session;
-use core::fmt;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{LimitError, SessionId};
-use sw_decode::{About, DecoderKind, Halt, Params, Port, as_script, script_id, script_of};
+use sw_decode::{About, Halt, Params, Port, script_id, script_of};
 use sw_library_api::{
     DECODERS_MAX, DESCRIPTION_MAX, DecoderDetailOwned, DecoderInfoOwned, ID_MAX, LibraryError, NAME_MAX, PARAMS_MODEL_MAX, PORTS_MAX,
     PortInfoOwned,
 };
-use sw_script::{FaultKind, Go, Limits};
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse};
 use sw_session_host::calls::cut;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-
-/// Why the text of a script decodes nothing now.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Unready {
-    /// There is no such script, or it is no decoder.
-    Gone,
-    /// Nobody ran it yet since it came or changed.
-    Waits,
-    /// The app has no language for scripts.
-    NoLanguage,
-    /// The text does not compile.
-    Faulty(String),
-    /// What compiles it stopped, died or passed a limit: the same text may compile the next time.
-    Failed(String),
-}
-
-impl fmt::Display for Unready {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Gone => f.write_str("there is no such decoder script"),
-            Self::Waits => f.write_str("the script waits for a first Run"),
-            Self::NoLanguage => f.write_str("this app has no language for scripts"),
-            Self::Faulty(why) | Self::Failed(why) => f.write_str(why),
-        }
-    }
-}
-
-/// The decoder that `text` is, which runs until `halt` is asked. Compiles: not for a thread that serves calls.
-pub(crate) fn of_text(process: &Process, text: &ScriptTextOwned, halt: &Halt) -> Result<DecoderKind, Unready> {
-    let info = &text.info;
-    if info.used_as != ScriptUse::Decoder {
-        return Err(Unready::Gone);
-    }
-    if info.waits {
-        return Err(Unready::Waits);
-    }
-    let language = process.scripts.language().ok_or(Unready::NoLanguage)?;
-    let halt = halt.clone();
-    let go = Arc::new(move || if halt.is_any() { Go::End } else { Go::On });
-    let kind = language.decoder(&info.name, &text.text, &Limits::default(), go);
-    let kind = kind.map_err(|fault| match fault.kind {
-        FaultKind::Script => Unready::Faulty(fault.to_string()),
-        FaultKind::Stopped | FaultKind::Limit | FaultKind::Died => Unready::Failed(fault.to_string()),
-    })?;
-    Ok(as_script(kind, info.script.0, &info.name))
-}
 
 /// What a text came to: its decoder's name, ports and parameters, or why it does not compile.
 type Compiled = Result<(About, Params), String>;
@@ -115,7 +68,7 @@ pub(crate) async fn detail(process: &Arc<Process>, session: &Session, id: &str) 
         kept
     } else {
         let (held, of) = (Arc::clone(process), text.clone());
-        let compile = move || of_text(&held, &of, &Halt::default()).map(|kind| (kind.params(), kind.about));
+        let compile = move || of_text(held.scripts.language(), &of, &Halt::default()).map(|kind| (kind.params(), kind.about));
         let compiled = match blocking(&*session.tasks, "sw-decoder", compile).await? {
             Ok((params, about)) => Ok((about, params)),
             Err(Unready::Faulty(why)) => Err(why),
@@ -182,15 +135,4 @@ fn too_many(max: usize) -> CallError<LibraryError> {
     CallError::Api(LibraryError::Limit {
         limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_a_script_waits_for_is_said() {
-        assert_eq!(Unready::Waits.to_string(), "the script waits for a first Run");
-        assert_eq!(Unready::Faulty("line 3: no".to_owned()).to_string(), "line 3: no");
-    }
 }
