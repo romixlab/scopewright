@@ -61,6 +61,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
 - Module programs: Forget follows the list, and a change that failed stays told (DATA-14).

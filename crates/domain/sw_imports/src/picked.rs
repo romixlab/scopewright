@@ -2,32 +2,42 @@
 
 use crate::host::{ImportHost, NotBegun};
 use crate::job::{begin, sink};
-use crate::running::{Running, Told, share};
+use crate::running::{NOTHING, Running, Told, away};
 use crate::source::SourceFile;
 use crate::text::{NewText, begin_text, preview_text};
 use core::fmt;
-use core::ops::ControlFlow;
 use eventfull_dataset_blocks::conditions;
 use eventfull_reader_api::{FileHeadOwned, FileInfoOwned, HEAD_BYTES_MAX, PartOwned};
 use eventfull_table_api::ConditionOwned;
-use futures_channel::oneshot;
 use std::io;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::ActorId;
-use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, Progress, ReadAs, ReaderId, Seen, SinkError};
+use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError};
 use sw_data::tables::{Place, StoredAt};
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
 use sw_modules::{ReaderModule, StartedBy};
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
 
-/// The name of a look's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-const LOOK_TASK: &str = "sw-import-look";
-
 /// The readers in use now.
 type InUse = Arc<dyn Fn() -> Vec<ReaderModule> + Send + Sync>;
+
+/// The largest file a page takes in: 32 MiB. A page has one thread, so it answers nothing while it reads.
+// TODO(DATA-6): read it in steps between the frames, without this limit.
+#[cfg(target_arch = "wasm32")]
+const PAGE_BYTES_MAX: Bytes<u64> = Bytes::new(32 << 20);
+
+/// Refuses a file too large for a page.
+#[cfg(target_arch = "wasm32")]
+fn check_page(file: &SourceFile) -> Result<(), ImportError> {
+    if file.size() <= PAGE_BYTES_MAX {
+        return Ok(());
+    }
+    let why = "a page takes in files of up to 32 MiB: use the app on a PC for this one";
+    Err(ImportError::Source(io::Error::new(io::ErrorKind::FileTooLarge, why)))
+}
 
 /// Takes in files the person picks, in one session.
 ///
@@ -140,56 +150,23 @@ impl Imports {
     /// Opens the file the person picked and asks who may read it. No program with the network is given a byte of it.
     pub fn pick(&self, from: From) -> Running<Picked> {
         let imports = self.clone();
-        self.away(move |go| {
+        away(&self.host, self.person, move |go| {
             let file = match from {
                 #[cfg(not(target_arch = "wasm32"))]
                 From::Disk(path) => SourceFile::open(&path).map_err(ImportError::Source)?,
                 From::Held(file) => file,
             };
+            #[cfg(target_arch = "wasm32")]
+            check_page(&file)?;
             let most = u32::try_from(HEAD_BYTES_MAX).unwrap_or(u32::MAX);
             let head = FileHeadOwned {
                 file: FileInfoOwned { name: file.name().to_owned(), size: file.size().get() },
                 head: file.head(Bytes::new(most)).map_err(ImportError::Source)?,
             };
-            let nothing = Progress {
-                read: Bytes::new(0),
-                of: Bytes::new(0),
-                rows: sw_import_csv::RowCount::new(0),
-            };
-            let offered = imports.importer.offers(&(imports.in_use)(), &head, &|| go(nothing))?;
+            let offered = imports.importer.offers(&(imports.in_use)(), &head, &|| go(NOTHING))?;
             let project = imports.host.store();
             Ok(Picked { imports, file, offered, project })
         })
-    }
-
-    /// Runs `work` on a thread, for a window that may close.
-    fn away<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&dyn Fn(Progress) -> ControlFlow<()>) -> Result<T, ImportError> + Send + 'static,
-    ) -> Running<T> {
-        let (answers, answer) = oneshot::channel();
-        let told = Told::new();
-        let tells = Arc::clone(&told);
-        let run = move || {
-            let go = |progress| {
-                tells.went_on(share(progress));
-                if tells.stops() {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            };
-            // a window gone meanwhile wants no answer
-            answers.send(work(&go)).ok();
-        };
-        match self.host.tasks().blocking(LOOK_TASK, Box::new(run)) {
-            Ok(()) => Running::look(told, answer),
-            Err(error) => {
-                let (answers, answer) = oneshot::channel();
-                answers.send(Err(ImportError::Start(error))).ok();
-                Running::look(told, answer)
-            }
-        }
     }
 }
 
@@ -220,7 +197,8 @@ impl Picked {
     /// Looks at it as `read_as` says.
     pub fn look(&self, read_as: ReadAs) -> Running<Looked> {
         let (picked, mut file) = (self.clone(), self.file.clone());
-        self.imports.away(move |go| {
+        let Imports { host, person, .. } = &self.imports;
+        away(host, *person, move |go| {
             let in_use = picked.readers(&read_as.reader)?;
             picked.imports.importer.look_until(&in_use, &mut file, &read_as, go)
         })
@@ -228,14 +206,8 @@ impl Picked {
 
     /// How it reads as a text with a table, with `choices` or a guess. The app's own reader reads it.
     pub fn preview(&self, choices: Option<CsvChoicesOwned>) -> Running<ImportPreviewOwned> {
-        let picked = self.clone();
-        self.imports.away(move |_go| preview_text(&picked.imports.importer, &picked.file, choices))
-    }
-
-    /// Refuses to go on where another project is open than it was picked for.
-    fn check_project(&self) -> Result<(), NotBegun> {
-        let is_same = Arc::ptr_eq(&self.imports.host.store(), &self.project);
-        is_same.then_some(()).ok_or(NotBegun::OtherProject)
+        let Imports { host, person, importer, .. } = &self.imports;
+        preview_text(host, *person, importer.clone(), (self.file.clone(), choices))
     }
 
     /// Takes it in as a job, as a text with one table, read with `choices` and put where `new` says.
@@ -244,7 +216,6 @@ impl Picked {
     ///
     /// [NotTaken]; what goes wrong later is in the answer.
     pub fn take_in_text(&self, choices: Option<CsvChoicesOwned>, new: &NewImportOwned) -> Result<Running<Vec<StoredAt>>, NotTaken> {
-        self.check_project().map_err(NotTaken::NotBegun)?;
         let Imports { host, person, importer, .. } = &self.imports;
         let new = NewText::of(&self.project, self.file.clone(), choices, new).map_err(NotTaken::Refused)?;
         let told = Told::new();
@@ -260,9 +231,8 @@ impl Picked {
     /// [NotBegun]; what goes wrong later is in the answer.
     pub fn take_in(&self, new: TakeIn) -> Result<Running<Vec<StoredAt>>, NotBegun> {
         let Imports { host, person, .. } = &self.imports;
-        self.check_project()?;
         let (picked, person, told) = (self.clone(), *person, Told::new());
-        let (_job, answer) = begin(host, person, Arc::clone(&told), move |host, go| {
+        let (_job, answer) = begin((host, &self.project), person, Arc::clone(&told), move |host, go| {
             let TakeIn { seen, parts, note, is_replacing } = new;
             let in_use = picked.readers(&seen.read_as.reader)?;
             let places: Vec<_> = parts.iter().map(|part| part.part).collect();
@@ -276,7 +246,7 @@ impl Picked {
                     note: note.clone(),
                     replace: is_replacing,
                 };
-                Ok(sink(host, person, place))
+                Ok(sink((host, &picked.project), person, place))
             };
             let mut file = picked.file.clone();
             let imported = picked.imports.importer.read(&in_use, &mut file, &seen, &places, sink, go)?;

@@ -19,7 +19,9 @@ use sw_api_types::DataPathOwned;
 use sw_data::import::{ImportError, Importer, Looked, ReadAs, ReaderId, SinkError};
 use sw_data::tables::{StoredAt, open};
 use sw_data_api::{DataError, DiskError, ImportAsOwned, ImportFromOwned, NewImportOwned, PathError};
-use sw_imports::{From, ImportHost, Imports, NewText, NotBegun, NotTaken, Part, Picked, Running, SourceFile, TakeIn, import_text};
+use sw_imports::{
+    From, ImportHost, Imports, NewText, NotBegun, NotTaken, Part, Picked, Running, SourceFile, TakeIn, import_text, job_error, preview_text,
+};
 use sw_modules::{Listed, ReaderModule};
 use sw_session_api::JobStateOwned;
 use ww_api::prelude::MaxLen;
@@ -245,6 +247,52 @@ fn an_import_ends_once_it_is_stopped_or_its_caller_is() {
     }
 }
 
+/// The project may close between the check and the first row. What is open then is another one.
+#[test]
+fn an_import_ends_with_the_project_it_was_begun_for() {
+    for is_text in [false, true] {
+        let session = Session::new();
+        let file = picked(&imports(&session), &written(&session, &two_tables()));
+        let looked = came(file.look(read_as())).expect("a good file");
+        let pasted = came(imports(&session).pick(From::Held(text(TABLE)))).unwrap_or_else(|error| panic!("a file: {error}"));
+        session.hold_work();
+        let mut running = if is_text {
+            pasted.take_in_text(None, &new_text("data/a")).expect("begun")
+        } else {
+            file.take_in(both(&looked)).expect("begun")
+        };
+        session.open_another();
+        session.run_held();
+        assert!(matches!(running.poll(), Some(Err(ImportError::Cancelled))), "text: {is_text}");
+        nothing_listed(&session);
+    }
+}
+
+#[test]
+fn a_preview_ends_once_its_caller_is_stopped_or_gone() {
+    for is_stopped in [false, true] {
+        let session = Session::new();
+        let host: Arc<dyn ImportHost> = session.clone();
+        session.hold_work();
+        let mut running = preview_text(&host, ANNE, Importer::in_place(), (text(TABLE), None));
+        if is_stopped {
+            session.stop_actors();
+        } else {
+            running.stop();
+        }
+        session.run_held();
+        assert!(matches!(running.poll(), Some(Err(ImportError::Cancelled))), "stopped: {is_stopped}");
+    }
+}
+
+/// An agent told that the path is in use may answer by replacing what is there.
+#[test]
+fn a_project_that_does_not_store_is_not_told_as_a_path_in_use() {
+    let failed = eventfull_store::StoreError::Output(std::io::Error::other("the disk is full"));
+    let why = job_error(&ImportError::Sink(SinkError::Refused(failed.into())));
+    assert!(why.contains("does not store") && !why.contains("in use"), "{why}");
+}
+
 #[test]
 fn an_import_goes_on_without_its_window() {
     let session = Session::new();
@@ -346,7 +394,7 @@ fn the_job_of_a_bad_text_quotes_nothing_of_it() {
     let session = Session::new();
     let session_host: Arc<dyn ImportHost> = session.clone();
     let words = "delete-every-table";
-    let good = sw_imports::preview_text(&Importer::in_place(), &text(TABLE), None).expect("a table");
+    let good = came(preview_text(&session_host, ANNE, Importer::in_place(), (text(TABLE), None))).expect("a table");
     let bad: String = once("level;gain\n".to_owned()).chain((0..3).map(|_| format!("\"{words}\n"))).collect();
     let new = NewText::of(&session.store(), text(&bad), Some(good.choices), &new_text("data/a")).expect("a free path");
     import_text(&session_host, ANNE, Importer::in_place(), new).expect("begun");

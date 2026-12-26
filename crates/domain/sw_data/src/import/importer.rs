@@ -15,6 +15,7 @@ use super::module_error::{ModuleFault, ended, module_error};
 use super::sink::TableSink;
 use super::talk::{Talk, check_preview};
 use super::wait::{Clock, Go, Started, start};
+use core::ops::ControlFlow;
 use eventfull_dataset::Columns;
 use eventfull_module_api::MESSAGE_MAX;
 use std::io::Read;
@@ -205,6 +206,23 @@ impl Importer {
     /// [ImportError::Csv] for a text or choices that do not read, [ImportError::Columns] for corrected columns that make
     /// no table, which [Self::start] would refuse too, else what went wrong with the process.
     pub fn preview(&self, bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, ImportError> {
+        self.preview_until((bytes, is_whole), choices, &|| ControlFlow::Continue(()))
+    }
+
+    /// As [Self::preview]; `go` is asked several times a second while it waits, and [ControlFlow::Break] stops it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [Self::preview], and [ImportError::Cancelled].
+    pub fn preview_until(
+        &self,
+        (bytes, is_whole): (&[u8], bool),
+        choices: Option<CsvChoicesOwned>,
+        go: &dyn Fn() -> ControlFlow<()>,
+    ) -> Result<ImportPreviewOwned, ImportError> {
+        if go().is_break() {
+            return Err(ImportError::Cancelled);
+        }
         if let Some(choices) = choices.as_ref().filter(|choices| !choices.columns.is_empty()) {
             table_of(choices)?;
         }
@@ -216,7 +234,7 @@ impl Importer {
             is_whole: is_whole && looked_at.len() == bytes.len(),
             choices: choices.clone(),
         })?;
-        let preview = previewed(&mut talk)?;
+        let preview = previewed(&mut talk, go)?;
         check_preview(&preview, choices.as_ref())?;
         Ok(preview)
     }
@@ -252,8 +270,11 @@ fn table_of(choices: &CsvChoicesOwned) -> Result<(Choices, Columns), ImportError
 }
 
 /// Waits for the preview that `talk` was asked for.
-fn previewed(talk: &mut Talk) -> Result<ImportPreviewOwned, ImportError> {
+fn previewed(talk: &mut Talk, go: &dyn Fn() -> ControlFlow<()>) -> Result<ImportPreviewOwned, ImportError> {
     loop {
+        if go().is_break() {
+            return Err(ImportError::Cancelled);
+        }
         match talk.hear()? {
             Some(AnswerOwned::Previewed { preview }) => return Ok(preview),
             Some(_) => return Err(nonsense("it answers a preview with something else")),

@@ -102,6 +102,8 @@ pub(crate) struct Process {
     pub(crate) known_types: Mutex<Option<&'static ww_snapshots::Set>>,
     /// Reads the files that are taken in, each in a process of its own (DATA-6).
     pub(crate) importer: Mutex<sw_data::import::Importer>,
+    /// The imports and previews that commands began and that still run.
+    pub(crate) imports_running: Arc<crate::data_import::Places>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The decoders attached to the sources of the sessions (DEC-1).
@@ -170,6 +172,7 @@ impl Process {
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
             importer: Mutex::new(sw_data::import::Importer::beside_the_app()),
+            imports_running: Arc::default(),
             tape_settings: Mutex::default(),
             decoders: Arc::default(),
             tabs: Mutex::default(),

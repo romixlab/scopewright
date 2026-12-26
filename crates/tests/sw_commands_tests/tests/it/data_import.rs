@@ -4,6 +4,7 @@
 use crate::project::reach;
 use crate::sound::path as file;
 use crate::{AGENT, Bench};
+use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
@@ -11,6 +12,7 @@ use sw_api::sw_data_api::{
 };
 use sw_data::import::Importer;
 use sw_session_api::{JobId, JobStateOwned, Jobs as _, Session as _};
+use sw_session_host::{HeldTasks, Tasks};
 use wire_weaver::call::{CallError, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -20,7 +22,12 @@ const TABLE: &str = "level;gain\n1,5;2\n2,5;3\n";
 
 /// A bench whose imports are read in place, on a disk with room.
 fn bench() -> Bench {
-    let bench = Bench::on_files();
+    bench_on(Arc::new(crate::TokioTasks))
+}
+
+/// [bench], whose work runs on `tasks`.
+fn bench_on(tasks: Arc<dyn Tasks>) -> Bench {
+    let bench = Bench::on_files_on(tasks);
     bench.commands.use_importer(Importer::in_place());
     bench.commands.answer_disk_left(Count::new(u64::MAX));
     bench
@@ -156,4 +163,42 @@ async fn only_the_person_gets_the_imports_of_a_window() {
     assert_eq!(agents.expect_err("an agent").kind(), ErrorKind::Denied);
     let nobody = bench.commands.on(ConnectionId(77)).imports().map(|_imports| ());
     assert_eq!(nobody.expect_err("nobody").kind(), ErrorKind::Denied);
+}
+
+/// Each preview and import has a process of its own, so an agent has only so many at once, and the person always a part.
+#[tokio::test(start_paused = true)]
+async fn an_agent_has_only_so_many_imports_at_once() {
+    let tasks = Arc::new(HeldTasks::new("sw-import", Arc::new(crate::TokioTasks)));
+    let bench = bench_on(tasks.clone());
+    let cx = Bench::agent();
+    let mut begun = Vec::new();
+    let refused = loop {
+        match job(&bench, &cx, new(text(TABLE))).await {
+            Ok(id) => begun.push(id),
+            Err(error) => break error,
+        }
+        assert!(begun.len() < 32, "no limit");
+    };
+    assert_eq!((begun.len(), refused.kind()), (4, Some(ErrorKind::Unavailable)));
+    let preview = bench.served.data().preview_import(&cx, text(TABLE), None).await.expect_err("it counts too");
+    assert_eq!(preview.kind(), Some(ErrorKind::Unavailable));
+    let person = Bench::person();
+    bench.served.data().preview_import(&person, text(TABLE), None).await.expect("a place is left");
+    tasks.take().expect("an import waits").await;
+    bench.served.data().preview_import(&cx, text(TABLE), None).await.expect("one that ended makes room");
+}
+
+/// A call that is hung up ends its preview, and gives its place back.
+#[tokio::test(start_paused = true)]
+async fn a_preview_nobody_waits_for_gives_its_place_back() {
+    let tasks = Arc::new(HeldTasks::new("sw-import-look", Arc::new(crate::TokioTasks)));
+    let bench = bench_on(tasks.clone());
+    let cx = Bench::agent();
+    for _ in 0..8 {
+        let data = bench.served.data();
+        let mut call = Box::pin(data.preview_import(&cx, text(TABLE), None));
+        assert!(futures_lite::future::poll_once(&mut call).await.is_none(), "it waits for its work");
+        drop(call);
+        tasks.take().expect("the work of the preview").await;
+    }
 }

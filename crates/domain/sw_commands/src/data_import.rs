@@ -5,9 +5,10 @@
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
 
 use crate::Commands;
+use crate::data_steps::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use crate::process::Process;
 use crate::state::Session;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
 use sw_data::tables::Maker;
@@ -17,15 +18,12 @@ use sw_session::{Doer, Editor};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::Tasks;
 use sw_session_host::calls::connection;
-use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
+use sw_step_tries::Caller;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
-
-/// The name of a preview's work, run through [Tasks::blocking].
-const PREVIEW_TASK: &str = "sw-import-preview";
 
 /// What a command on data answers.
 type Reply<T> = Result<T, CallError<DataError>>;
@@ -34,6 +32,41 @@ type Reply<T> = Result<T, CallError<DataError>>;
 struct InSession {
     process: Arc<Process>,
     session: Arc<Session>,
+    /// The place of the command that began it, taken as long as its work runs; `None` for a window of the app.
+    _place: Option<Taken>,
+}
+
+/// The places of the imports and previews that commands began: each has a process of its own, so there are only so many. The
+/// shares are those of the tries of steps.
+#[derive(Default)]
+pub(crate) struct Places(Mutex<Vec<(u64, Caller)>>);
+
+/// A place in [Places], free again once this is dropped.
+struct Taken {
+    places: Arc<Places>,
+    number: u64,
+}
+
+impl Places {
+    /// A place for `caller`; `None` where its share, or that of all, is taken.
+    fn take(self: &Arc<Self>, caller: Caller) -> Option<Taken> {
+        let mut all = locked(&self.0);
+        let own = all.iter().filter(|(_, one)| one.shares_with(caller)).count();
+        let others = all.iter().filter(|(_, one)| !one.is_person).count();
+        let is_share_full = own >= TRIES_OF_ONE_MAX || others >= TRIES_OF_OTHERS_MAX;
+        if all.len() >= TRIES_MAX || (!caller.is_person && is_share_full) {
+            return None;
+        }
+        let number = all.iter().map(|(number, _)| *number).max().map_or(0, |last| last.saturating_add(1));
+        all.push((number, caller));
+        Some(Taken { places: Arc::clone(self), number })
+    }
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        locked(&self.places.0).retain(|(number, _)| *number != self.number);
+    }
 }
 
 impl ImportHost for InSession {
@@ -86,16 +119,14 @@ impl ImportHost for InSession {
     }
 }
 
-/// The session the caller of `cx` is on, as an import sees it.
-fn host(process: &Arc<Process>, cx: &CallContext) -> Result<Arc<dyn ImportHost>, Error> {
+/// The session the caller of `cx` is on, as an import sees it, and who that is. A place is taken for it.
+fn host(process: &Arc<Process>, cx: &CallContext) -> Result<(Arc<dyn ImportHost>, ActorId), Error> {
     let session = process.session(cx)?;
-    Ok(Arc::new(InSession { process: Arc::clone(process), session }))
-}
-
-/// Who the caller of `cx` is.
-fn caller(process: &Process, cx: &CallContext) -> Result<ActorId, Error> {
-    let me = process.actors.me(connection(cx));
-    me.map(|me| me.id).map_err(|unknown| Error::denied(unknown.to_string()))
+    let me = process.actors.me(connection(cx)).map_err(|unknown| Error::denied(unknown.to_string()))?;
+    let place = process.imports_running.take(caller_of(&process.actors, &me));
+    let place = place.ok_or_else(|| Error::unavailable("too many files are read now: ask again once an import ended"))?;
+    let host = InSession { process: Arc::clone(process), session, _place: Some(place) };
+    Ok((Arc::new(host), me.id))
 }
 
 /// Opens what the caller of `cx` names by `from`.
@@ -109,10 +140,15 @@ async fn source(process: &Process, cx: &CallContext, host: &dyn ImportHost, from
     }
 }
 
+/// The name of the work that opens a file, run through [Tasks::blocking].
+#[cfg(not(target_arch = "wasm32"))]
+const OPEN_TASK: &str = "sw-import-open";
+
 #[cfg(not(target_arch = "wasm32"))]
 async fn on_disk(process: &Process, cx: &CallContext, host: &dyn ImportHost, path: &str) -> Reply<SourceFile> {
     use sw_data_api::DiskError;
     use sw_session_api::SessionError;
+    use sw_session_host::host::blocking;
 
     let named = crate::sound::named_file(process, cx, sw_paths::Folders::imports, path);
     let file = named.map_err(|error| {
@@ -125,7 +161,7 @@ async fn on_disk(process: &Process, cx: &CallContext, host: &dyn ImportHost, pat
             DataError::Disk { why }
         })
     })?;
-    let opened = blocking(&**host.tasks(), PREVIEW_TASK, move || SourceFile::open(&file)).await?;
+    let opened = blocking(&**host.tasks(), OPEN_TASK, move || SourceFile::open(&file)).await?;
     opened.map_err(|error| {
         crate::marks::import_failed(&error);
         CallError::Api(DataError::Disk { why: DiskError::Io })
@@ -144,11 +180,11 @@ pub(crate) async fn preview(
     from: ImportFromOwned,
     choices: Option<CsvChoicesOwned>,
 ) -> Reply<ImportPreviewOwned> {
-    let host = host(process, cx)?;
+    let (host, me) = host(process, cx)?;
     let file = source(process, cx, &*host, from).await?;
     let importer = locked(&process.importer).clone();
-    let read = move || sw_imports::preview_text(&importer, &file, choices);
-    let came = blocking(&**host.tasks(), PREVIEW_TASK, read).await?;
+    // a caller that hangs up drops this, which ends the work
+    let came = sw_imports::preview_text(&host, me, importer, (file, choices)).ended().await;
     came.map_err(|error| match sw_imports::data_error(&error) {
         Ok(error) => CallError::Api(error),
         Err(why) => Error::unavailable(why).into(),
@@ -156,8 +192,7 @@ pub(crate) async fn preview(
 }
 
 pub(crate) async fn import(process: &Arc<Process>, cx: &CallContext, mut new: NewImportOwned) -> Reply<JobId> {
-    let host = host(process, cx)?;
-    let me = caller(process, cx)?;
+    let (host, me) = host(process, cx)?;
     let choices = match core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None)) {
         ImportAsOwned::Table(choices) => choices,
         // TODO(DATA-1): keep the file, once a project can.
@@ -195,7 +230,11 @@ impl Commands {
         if me.kind != ActorKind::Person {
             return Err(Error::denied("only the person imports a file in a window"));
         }
-        let host = Arc::new(InSession { process: Arc::clone(&self.process), session: self.shown() });
+        let host = Arc::new(InSession {
+            process: Arc::clone(&self.process),
+            session: self.shown(),
+            _place: None,
+        });
         let (process, importer) = (Arc::clone(&self.process), locked(&self.process.importer).clone());
         Ok(Imports::new(host, me.id, importer, move || process.modules_in_use().readers))
     }

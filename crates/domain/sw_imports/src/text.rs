@@ -2,8 +2,9 @@
 
 use crate::host::{ImportHost, NotBegun};
 use crate::job::{Outcome, begin, sink};
-use crate::running::Told;
+use crate::running::{NOTHING, Running, Told, away};
 use crate::source::SourceFile;
+use core::ops::ControlFlow;
 use eventfull_store::Store;
 use futures_channel::oneshot::Receiver;
 use std::sync::Arc;
@@ -15,23 +16,34 @@ use sw_import_csv::SAMPLE_BYTES_MAX;
 use sw_session_api::JobId;
 use ww_si::Bytes;
 
-/// How the text `file` reads as a table, with `choices` or a guess.
-///
-/// It waits for the disk and a process: never call it in a frame.
-///
-/// # Errors
-///
-/// [ImportError::Source], and those of [Importer::preview].
-pub fn preview_text(importer: &Importer, file: &SourceFile, choices: Option<CsvChoicesOwned>) -> Result<ImportPreviewOwned, ImportError> {
+/// Begins to look how the text `file` reads as a table for `actor`, with `choices` or a guess. It ends early once `actor` is
+/// stopped or leaves, or once nobody waits for it.
+pub fn preview_text(
+    host: &Arc<dyn ImportHost>,
+    actor: ActorId,
+    importer: Importer,
+    (file, choices): (SourceFile, Option<CsvChoicesOwned>),
+) -> Running<ImportPreviewOwned> {
+    away(host, actor, move |go| read_so(&importer, &file, choices, &|| go(NOTHING)))
+}
+
+/// How the text `file` reads as a table, with `choices` or a guess, as long as `go` says so.
+fn read_so(
+    importer: &Importer,
+    file: &SourceFile,
+    choices: Option<CsvChoicesOwned>,
+    go: &dyn Fn() -> ControlFlow<()>,
+) -> Result<ImportPreviewOwned, ImportError> {
     let most = u32::try_from(SAMPLE_BYTES_MAX).unwrap_or(u32::MAX);
     let head = file.head(Bytes::new(most)).map_err(ImportError::Source)?;
     let is_whole = head.len() as u64 == file.size().get();
-    importer.preview(&head, is_whole, choices)
+    importer.preview_until((&head, is_whole), choices, go)
 }
 
 /// A text to take in as a table.
-#[derive(Debug)]
 pub struct NewText {
+    /// The project it goes to.
+    pub store: Arc<Store>,
     /// The text.
     pub file: SourceFile,
     /// How it is read; as [preview_text] guesses without any.
@@ -46,7 +58,7 @@ impl NewText {
     /// # Errors
     ///
     /// A path where no table can lie, or one in use that `new` does not replace; a condition that is refused.
-    pub fn of(store: &Store, file: SourceFile, choices: Option<CsvChoicesOwned>, new: &NewImportOwned) -> Result<Self, DataError> {
+    pub fn of(store: &Arc<Store>, file: SourceFile, choices: Option<CsvChoicesOwned>, new: &NewImportOwned) -> Result<Self, DataError> {
         let path = new.path.0.as_str();
         check_new(store, path, new.replace)?;
         let place = Place {
@@ -55,7 +67,7 @@ impl NewText {
             note: new.note.as_str().to_owned(),
             replace: new.replace,
         };
-        Ok(Self { file, choices, place })
+        Ok(Self { store: Arc::clone(store), file, choices, place })
     }
 }
 
@@ -75,13 +87,13 @@ pub(crate) fn begin_text(
     importer: Importer,
     new: NewText,
 ) -> Result<(JobId, Receiver<Outcome>), NotBegun> {
-    let NewText { file, choices, place } = new;
-    begin(host, actor, told, move |host, go| {
+    let NewText { store, file, choices, place } = new;
+    begin((host, &Arc::clone(&store)), actor, told, move |host, go| {
         let choices = match choices {
             Some(choices) => choices,
-            None => preview_text(&importer, &file, None)?.choices,
+            None => read_so(&importer, &file, None, &|| go(NOTHING))?.choices,
         };
-        let import = importer.start(file.reader(), file.size(), choices, sink(host, actor, place))?;
+        let import = importer.start(file.reader(), file.size(), choices, sink((host, &store), actor, place))?;
         Ok(vec![import.run(go)?.kept])
     })
 }

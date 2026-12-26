@@ -4,7 +4,7 @@
 //! The windows are [sw_import_ui]'s and only draw; the work is [sw_imports]'s, on threads. Here one is put to the other. A
 //! project has one such window at a time, which shows while the project is in front.
 
-use eframe::egui::Context;
+use eframe::egui::{self, Context};
 use std::path::PathBuf;
 use std::time::Duration;
 use sw_api::sw_api_types::SessionId;
@@ -80,14 +80,15 @@ impl DataImports {
     /// Why no window opens, in a sentence.
     pub(crate) fn open(&mut self, commands: &Commands, file: PathBuf) -> Result<(), String> {
         let session = commands.focused();
-        if let Some(open) = self.open.iter().find(|open| open.session == session) {
-            return Err(format!("One file is taken in at a time: finish the import of {} first", open.name));
-        }
         let name = file.file_name().map(|name| sw_panels::shown_name(&name.to_string_lossy())).unwrap_or_default();
-        let imports = commands.imports().map_err(|error| error.to_string())?;
+        // taken also where it is refused below: a page would hold its bytes on
         let from = commands
             .picked_file(file)
             .ok_or_else(|| format!("The browser no longer has {name}: pick it again"))?;
+        if let Some(open) = self.open.iter().find(|open| open.session == session) {
+            return Err(format!("One file is taken in at a time: finish the import of {} first", open.name));
+        }
+        let imports = commands.imports().map_err(|error| error.to_string())?;
         let stage = Stage::Opening(imports.pick(from));
         self.open.push(Import { session, name, stage });
         Ok(())
@@ -99,7 +100,11 @@ impl DataImports {
         let mut notices = Vec::new();
         for mut import in std::mem::take(&mut self.open) {
             if commands.session_info(import.session).is_none() {
-                // its project closed; a table being written ends with it
+                // a table being written ends with its project
+                if let Some((name, _import)) = import.leave() {
+                    let text = format!("{name} was not taken in: its project was closed meanwhile");
+                    notices.push(Notice::new(Tone::Warn, text));
+                }
                 continue;
             }
             match import.frame(ctx, import.session == shown) {
@@ -140,7 +145,8 @@ impl Import {
     fn frame(&mut self, ctx: &Context, shown: bool) -> Result<Went, String> {
         if let Stage::Opening(opening) = &mut self.stage {
             let Some(opened) = opening.poll() else {
-                return Ok(Went::On);
+                let is_over = shown && opening_ui(ctx, &self.name);
+                return Ok(if is_over { Went::Closed } else { Went::On });
             };
             self.stage = Stage::of(opened.map_err(|error| error.to_string())?);
         }
@@ -188,6 +194,19 @@ impl Stage {
             Self::Text(Box::new(OfText { picked, window, preview: None, import: None }))
         }
     }
+}
+
+/// Says that the file `name` is being opened: a disk far away may take long, or never answer. Whether the person cancels.
+fn opening_ui(ctx: &Context, name: &str) -> bool {
+    let window = egui::Window::new(format!("Opening {name}")).id(egui::Id::new("data_import_opening"));
+    let shown = window.collapsible(false).resizable(false).show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label("Reading how the file begins");
+            ui.button("Cancel").on_hover_text("Leaves the file alone").clicked()
+        })
+    });
+    shown.and_then(|shown| shown.inner).is_some_and(|row| row.inner)
 }
 
 /// The answer of `running`, which is over with it.

@@ -5,6 +5,7 @@ use crate::running::{Told, share};
 use crate::told::job_error;
 use core::cell::Cell;
 use core::ops::ControlFlow;
+use eventfull_store::Store;
 use futures_channel::oneshot::{self, Receiver, Sender};
 use std::sync::Arc;
 use sw_api_types::ActorId;
@@ -26,9 +27,15 @@ pub(crate) type Outcome = Result<Vec<StoredAt>, ImportError>;
 /// Told how far an import is, answers whether it goes on.
 pub(crate) type Go<'a> = &'a dyn Fn(Progress) -> ControlFlow<()>;
 
-/// Runs `work` as a job of `actor` in the session of `host`, and gives what it comes to.
+/// Whether the session of `host` still has the project of `store` open.
+fn is_open(host: &dyn ImportHost, store: &Arc<Store>) -> bool {
+    Arc::ptr_eq(&host.store(), store)
+}
+
+/// Runs `work` as a job of `actor` in the session of `host`, and gives what it comes to. It is for the project of `store`: it
+/// does not begin where another is open, and ends once that is closed.
 pub(crate) fn begin(
-    host: &Arc<dyn ImportHost>,
+    (host, store): (&Arc<dyn ImportHost>, &Arc<Store>),
     actor: ActorId,
     told: Arc<Told>,
     work: impl FnOnce(&Arc<dyn ImportHost>, Go<'_>) -> Outcome + Send + 'static,
@@ -36,11 +43,14 @@ pub(crate) fn begin(
     if !host.goes_on(actor) {
         return Err(NotBegun::Stopped);
     }
+    if !is_open(&**host, store) {
+        return Err(NotBegun::OtherProject);
+    }
     let started = host.work().jobs().start(IMPORTING, actor, READING);
     let (job, stop) = started.map_err(|_busy| NotBegun::Busy)?;
     let (answers, answer) = oneshot::channel();
-    let task = Arc::clone(host);
-    let run = move || run(&task, (actor, job, &stop), (&told, answers), work);
+    let (task, store) = (Arc::clone(host), Arc::clone(store));
+    let run = move || run((&task, &store), (actor, job, &stop), (&told, answers), work);
     if let Err(error) = host.tasks().blocking(TASK, Box::new(run)) {
         let mut jobs = host.work().jobs();
         jobs.end(job, Ended::Cancelled);
@@ -52,7 +62,7 @@ pub(crate) fn begin(
 }
 
 fn run(
-    host: &Arc<dyn ImportHost>,
+    (host, store): (&Arc<dyn ImportHost>, &Arc<Store>),
     (actor, job, stop): (ActorId, JobId, &Stop),
     (told, answers): (&Told, Sender<Outcome>),
     work: impl FnOnce(&Arc<dyn ImportHost>, Go<'_>) -> Outcome,
@@ -60,7 +70,7 @@ fn run(
     let mut ending = Ending { host, job, outcome: None, answers: Some(answers) };
     let last = Cell::new(None);
     let go = |progress: Progress| {
-        if stop.asked() || told.stops() || !host.goes_on(actor) {
+        if stop.asked() || told.stops() || !host.goes_on(actor) || !is_open(&**host, store) {
             return ControlFlow::Break(());
         }
         let done = share(progress);
@@ -112,9 +122,9 @@ impl Drop for Ending<'_> {
     }
 }
 
-/// Where a table for `actor` goes: into the project of `host`, at `place`, as long as its disk has room.
-pub(crate) fn sink(host: &Arc<dyn ImportHost>, actor: ActorId, place: Place) -> StoreSink {
+/// Where a table for `actor` goes: into the project of `store`, at `place`, as long as its disk has room.
+pub(crate) fn sink((host, store): (&Arc<dyn ImportHost>, &Arc<Store>), actor: ActorId, place: Place) -> StoreSink {
     let disk = Arc::clone(host);
     let room = move || Ok(disk.room());
-    StoreSink::new(&host.store(), place, host.maker(actor)).with_room(room)
+    StoreSink::new(store, place, host.maker(actor)).with_room(room)
 }

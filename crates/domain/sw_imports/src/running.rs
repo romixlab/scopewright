@@ -1,13 +1,55 @@
 //! Work on a file that a window waits for without waiting in a frame.
 
-use futures_channel::oneshot::Receiver;
+use crate::host::ImportHost;
+use core::ops::ControlFlow;
+use futures_channel::oneshot::{self, Receiver};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use sw_api_types::ActorId;
 use sw_data::import::{ImportError, Progress};
-use ww_si::Ppm;
+use sw_import_csv::RowCount;
+use ww_si::{Bytes, Ppm};
 
 /// What stands for a progress that is not known.
 const UNKNOWN: u32 = u32::MAX;
+
+/// The name of a look's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+const LOOK_TASK: &str = "sw-import-look";
+/// How far work is that cannot tell.
+pub(crate) const NOTHING: Progress = Progress { read: Bytes::new(0), of: Bytes::new(0), rows: RowCount::new(0) };
+
+/// Runs `work` for `actor` on a thread, for a window or a call that may go away: it is told to end once that did, or once
+/// `actor` is stopped.
+pub(crate) fn away<T: Send + 'static>(
+    host: &Arc<dyn ImportHost>,
+    actor: ActorId,
+    work: impl FnOnce(&dyn Fn(Progress) -> ControlFlow<()>) -> Result<T, ImportError> + Send + 'static,
+) -> Running<T> {
+    let (answers, answer) = oneshot::channel();
+    let told = Told::new();
+    let (tells, asks) = (Arc::clone(&told), Arc::clone(host));
+    let run = move || {
+        let go = |progress| {
+            tells.went_on(share(progress));
+            let is_over = tells.stops() || !asks.goes_on(actor);
+            if is_over {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        // a window gone meanwhile wants no answer
+        answers.send(work(&go)).ok();
+    };
+    match host.tasks().blocking(LOOK_TASK, Box::new(run)) {
+        Ok(()) => Running::look(told, answer),
+        Err(error) => {
+            let (answers, answer) = oneshot::channel();
+            answers.send(Err(ImportError::Start(error))).ok();
+            Running::look(told, answer)
+        }
+    }
+}
 
 /// What the work and the one who waits for it tell each other.
 #[derive(Debug)]
@@ -68,6 +110,17 @@ impl<T> Running<T> {
     /// Asks it to stop. It is still answered.
     pub fn stop(&self) {
         self.told.stop.store(true, Ordering::Release);
+    }
+
+    /// Waits for what it comes to. A look ends where this is dropped before.
+    ///
+    /// # Errors
+    ///
+    /// Those of the work.
+    pub async fn ended(mut self) -> Result<T, ImportError> {
+        let gone = || Err(ImportError::Gone { why: "it was answered before".to_owned() });
+        let Some(answer) = &mut self.answer else { return gone() };
+        answer.await.unwrap_or_else(|gone| Err(ImportError::Gone { why: gone.to_string() }))
     }
 
     /// What it came to, once; `None` while it goes on. Never waits.

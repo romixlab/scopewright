@@ -1,6 +1,7 @@
 //! What an import that failed is told as. The commands answer anyone, also an agent, so their words are the app's alone: what
 //! an [ImportError] quotes may come from the file.
 
+use eventfull_dataset::DatasetError;
 use eventfull_table_api::JobErrorOwned;
 use sw_data::import::{ImportError, ModuleError, ModuleFault, SinkError};
 use sw_data_api::{DataError, DiskError};
@@ -37,6 +38,9 @@ pub fn job_error(error: &ImportError) -> String {
         }
         ImportError::Module(_) => "the reader did not take the file in: the import window says why",
         ImportError::Nonsense(_) | ImportError::Refused(_) => "the program that reads the file is faulty or of another version",
+        ImportError::Sink(SinkError::Refused(DatasetError::Store(_))) => {
+            "the project does not store the table: its disk is full or fails, or the project was closed or is only read"
+        }
         ImportError::Sink(SinkError::Refused(_)) => "the project does not take the table: its path is in use, or a name in it is refused",
         ImportError::Start(_)
         | ImportError::Gone { .. }
