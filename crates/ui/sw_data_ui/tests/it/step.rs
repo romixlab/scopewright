@@ -6,7 +6,7 @@ use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use egui::accesskit::Role as Widget;
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{
     Column, ColumnIndex, Columns, Conditions, DatasetError, HeldTable, Page, Role, RowCount, RowIndex, TableSource, TableState, Values,
 };

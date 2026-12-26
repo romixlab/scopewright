@@ -1,7 +1,7 @@
 //! CSV and other separated text into columns of numbers, dates and text (FILE-1, DATA-6).
 //!
 //! It opens no file and starts no thread: bytes come in, in pieces of any size, and blocks of columns go out. So the
-//! import runs in a process that has no files, and a window previews what it already holds.
+//! import runs in a process of its own, on Linux without files, and a window previews what it already holds.
 //!
 //! ```
 //! # fn main() -> Result<(), sw_import_csv::CsvError> {

@@ -46,6 +46,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).

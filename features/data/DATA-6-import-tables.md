@@ -18,7 +18,7 @@ related: [FILE-1, DATA-2]
 ---
 
 `sw_import_csv` takes bytes in pieces of any size and gives columns of numbers, dates and text, so the import can run in a
-process that has no files.
+process that has no files on Linux.
 
 - Done: a guess of encoding, separator, quote, decimal sign, grouped digits, comments, head, units, and each column's kind
   and role. Each says why, how sure it is, and the other reading where two fit: `"1,234" is 1234 with a comma between
@@ -34,6 +34,6 @@ process that has no files.
 - Done: a report of missing cells, of refused ones with their line, and of short and long rows.
 - Done: bounded memory. A line has at most 1 MiB, a table 4096 columns, a sample 1 MiB, a block of rows 262144 cells.
   How a file is cut into pieces never changes what is read. The fuzz target `csv` looks for both.
-- Done: the import runs in a process without files or network, and stops at the room the table has.
+- Done: the import runs in a process of its own, on Linux without files or network, and stops at the room the table has.
 - Done: the import window shows each guess with its reason; columns, names, units and conditions can be corrected.
 - Left: the store behind the import, and its job in the app.

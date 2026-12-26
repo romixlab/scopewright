@@ -16,11 +16,14 @@ tests:
 related: [DATA-6, DATA-13, DATA-14]
 ---
 
-A reader never opens a file: it asks for bytes at an offset, in a process that has no files and no network.
+A reader never opens a file: it asks for bytes at an offset, in a process of its own. On Linux that process has no
+files and no network; elsewhere its memory and time are limited.
 
 - Done: what a reader offers and what a file holds, as types (`import/opened.rs`).
 - Done: who takes a file. The first bytes go before the extension, and where two fit the person chooses.
 - Done: bytes at an offset, progress, cancel and the limit of the disk. A reader that dies leaves nothing half.
+- Done: a program with the network gets a file only once the person chose it, and a look can be stopped.
+- Done: only what the look showed is taken in, and all tables of a file are listed together or none.
 - Left: the app opens the window for any reader and lists what is taken in.
 - Done: the window for any reader: its settings as a form, the tables a file holds, what is left out, "Keep as it is".
 - Done: CSV as such a reader, with the same guesses, reasons and corrections.

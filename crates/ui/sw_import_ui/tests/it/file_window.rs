@@ -14,7 +14,7 @@ use eventfull_table_api::{
     ColumnAt, ColumnOwned, ConditionOwned, ConditionValueOwned, KindOwned, NoteLevel, NoteOwned, Place, Role as ColumnRole, Stored,
 };
 use shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
-use sw_data::import::{Looked, Offered, ReadAs, ReaderId, ReaderOffer};
+use sw_data::import::{FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
 use sw_data_api::{ImportAsOwned, ImportFromOwned};
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource};
 use sw_ui_testkit::writes_in;
@@ -162,6 +162,7 @@ fn looked(parts: Vec<PartOwned>) -> Looked {
     Looked {
         found: FoundOwned { parts, notes: Vec::new(), left_out: Vec::new() },
         first,
+        version: FileVersion { size: ww_si::Bytes::new(0), mark: String::new() },
     }
 }
 
