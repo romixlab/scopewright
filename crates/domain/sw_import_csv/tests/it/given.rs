@@ -219,3 +219,16 @@ fn a_sample_is_cut_behind_its_last_line_end_that_counts() {
     let cut = Sample { bytes: &wide, whole: true }.first_lines();
     assert_eq!((cut.bytes.len(), cut.whole), (exact.len() * 2, false));
 }
+
+#[test]
+fn brackets_with_nothing_but_space_in_them_are_no_unit() {
+    let text = "a,b,c\n( ),[  ],( V )\n1,2,3\n2,3,4\n";
+    let given = Given {
+        head: Part::Is(line(1)),
+        units: Part::Is(line(2)),
+        ..Given::default()
+    };
+    let guessed = beside(text, given);
+    let units: Vec<_> = guessed.choices.columns.iter().map(|column| column.unit.as_str()).collect();
+    assert_eq!(units, ["", "", "V"]);
+}
