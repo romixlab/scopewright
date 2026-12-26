@@ -156,11 +156,7 @@ impl Step for Known {
                 (None, Some(errors)) => Noise::PerRow(errors),
                 (None, None) => Noise::FromResiduals,
             };
-            let rests_on = match noise {
-                Noise::Same(_) => "the noise you gave",
-                Noise::PerRow(_) => "the column of errors",
-                Noise::FromResiduals => "the scatter of the curve about the fit",
-            };
+            let rests_on = basis(&noise);
             let run = known_band_in_turns(&curve, &method, noise);
             let found = turns(&mut desk, run, [0.0, 1.0]).await.map_err(unanswered)?;
             let spacing = line.ends().map_or(0.0, |(from, to)| (to - from) / (line.x.len().max(2) - 1) as f64);
@@ -178,6 +174,15 @@ impl Step for Known {
                 .await;
             Ok(findings)
         })
+    }
+}
+
+/// What the error by `noise` is taken from, in words.
+const fn basis(noise: &Noise<'_>) -> &'static str {
+    match noise {
+        Noise::Same(_) => "the noise you gave",
+        Noise::PerRow(_) => "the column of errors",
+        Noise::FromResiduals => "the scatter of the curve about the fit",
     }
 }
 

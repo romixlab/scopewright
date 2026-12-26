@@ -161,8 +161,7 @@ fn limit_text(limit: &LimitOwned, done: &Done) -> String {
     let name = sw_panels::shown_name(&limit.name);
     let place = place_of(limit.place, done).map(|place| format!(" ({place})")).unwrap_or_default();
     let most = measured(Measure { value: limit.at_most, error: None }, &limit.unit);
-    let percent = f64::from(limit.confidence.get()) / 10_000.0;
-    format!("{name}{place}: at most {most} ({percent} %)")
+    format!("{name}{place}: at most {most} ({} %)", f64::from(limit.confidence.get()) / 10_000.0)
 }
 
 fn band_text(band: &BandOwned, at: usize, units: &Units<'_>) -> String {

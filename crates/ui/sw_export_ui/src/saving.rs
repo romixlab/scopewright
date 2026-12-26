@@ -27,9 +27,9 @@ pub fn set_picker(ctx: &Context, picker: Arc<dyn SavePicker>) {
     ctx.data_mut(|data| data.insert_temp(Id::new("sw_export_ui.picker"), Held(picker)));
 }
 
-/// What the export windows `ctx` draws ask.
+/// What the export windows `ctx` draws ask, and other parts of the app that write a file; `None` on the web, which has no paths.
 #[cfg_attr(target_arch = "wasm32", expect(clippy::unnecessary_wraps, reason = "the web has no dialog"))]
-pub(crate) fn picker(ctx: &Context) -> Option<Arc<dyn SavePicker>> {
+pub fn picker(ctx: &Context) -> Option<Arc<dyn SavePicker>> {
     let held = ctx.data(|data| data.get_temp::<Held>(Id::new("sw_export_ui.picker"))).map(|held| held.0);
     #[cfg(not(target_arch = "wasm32"))]
     let held = held.or_else(|| Some(Arc::new(System)));

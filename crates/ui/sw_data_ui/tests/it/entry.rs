@@ -10,13 +10,15 @@ use eventfull_dataset::{
 };
 use eventfull_store::{Store, StoreOptions};
 use serde_json::{Value, json};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use sw_api::sw_api_types::{DataPlaceOwned, DataRefOwned};
+use sw_api::sw_data_api::{DataError, PathError};
 use sw_chart_board::{Board, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
-use sw_data::files::FileWriter;
-use sw_data_ui::{EntryPanel, InFront, Reader};
+use sw_data::files::{Elsewhere, FileWriter, TextFile};
+use sw_data_ui::{EntryPanel, FindElsewhere, InFront, Reader};
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
@@ -89,8 +91,22 @@ impl Project {
         self.tile_on(path, &Arc::new(Board::default().beside()))
     }
 
+    /// The tile of the entry at `path` of this PC, which `find` finds, beside this project.
+    fn tile_of_pc(&self, path: &str, find: FindElsewhere) -> Harness<'static, EntryPanel> {
+        self.tile_as(path, &Arc::new(Board::default().beside()), |panel| panel.in_place(DataPlaceOwned::Pc, find))
+    }
+
     /// The tile of the entry at `path`, whose charts commands reach on `board`.
     fn tile_on(&self, path: &str, board: &Arc<Board<TableSpec>>) -> Harness<'static, EntryPanel> {
+        self.tile_as(path, board, |panel| panel)
+    }
+
+    fn tile_as(
+        &self,
+        path: &str,
+        board: &Arc<Board<TableSpec>>,
+        made: impl FnOnce(EntryPanel) -> EntryPanel,
+    ) -> Harness<'static, EntryPanel> {
         let (api, manual) = api();
         let tasks = Arc::new(SettledTasks::new());
         let reader = Reader::new(api.runtime().clone(), tasks.clone());
@@ -99,7 +115,7 @@ impl Project {
             store: Box::new(move || Arc::clone(&store)),
             moves: Box::new(move || moves.load(Ordering::Relaxed)),
         };
-        let panel = EntryPanel::new(api, reader, in_front, at(path).path);
+        let panel = made(EntryPanel::new(api, reader, in_front, at(path).path));
         let board = Arc::clone(board);
         let frame = move |panel: &mut EntryPanel, ui: &mut egui::Ui| {
             panel.follow(&board);
@@ -312,4 +328,37 @@ fn a_note_is_shown_and_its_links_are_told() {
     project.changed(&mut h);
     h.run_steps(8);
     h.get_by_label_contains("Second run");
+}
+
+/// An entry of this PC is found again with each look: it shows what lies there now, never the project's entry of that path, and
+/// commands reach no chart of it (DATA-8).
+#[test]
+fn an_entry_of_another_place_is_shown_from_there() {
+    let (project, pc) = (Project::new(), Project::new());
+    project.begin("gain", 3).finish().expect("whole");
+    pc.begin_at("data/kept", "loss", 7).finish().expect("whole");
+    let stored = || Elsewhere::Stored { store: Arc::clone(&pc.store), path: "data/kept".to_owned() };
+    let there = Arc::new(Mutex::new(Some(stored())));
+    let finds = Arc::clone(&there);
+    let find: FindElsewhere = Arc::new(move |asked: &DataRefOwned| {
+        assert_eq!(asked.place, DataPlaceOwned::Pc);
+        let found = finds.lock().expect("no test panicked").clone();
+        found.ok_or(DataError::Path { why: PathError::NothingThere })
+    });
+    let mut h = project.tile_of_pc(GAIN, find);
+    assert!(counts(&h, "7 rows"), "the table of this PC, not the project's");
+    let put = |found| *there.lock().expect("no test panicked") = found;
+
+    put(None);
+    project.changed(&mut h);
+    h.get_by_label_contains("This PC has nothing at data/gain");
+
+    put(Some(Elsewhere::File(Arc::new(TextFile::new("Measured in the cold")))));
+    project.changed(&mut h);
+    h.run_steps(8);
+    h.get_by_label_contains("Measured in the cold");
+
+    put(Some(stored()));
+    project.changed(&mut h);
+    assert!(counts(&h, "7 rows"));
 }

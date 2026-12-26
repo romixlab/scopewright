@@ -17,6 +17,8 @@ sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # the decoder scripts, read by their texts (DEC-6)
 sw_attach = { workspace = true }
+# which names a path can have
+sw_data = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }

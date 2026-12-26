@@ -46,7 +46,8 @@ impl Details {
 /// The decoders the app links, by their ids, then those `session` has as scripts.
 pub(crate) fn list(process: &Process, session: SessionId) -> Result<Vec<DecoderInfoOwned>, CallError<LibraryError>> {
     let linked = sw_decode::decoders();
-    let scripts = process.scripts.of_use(session, ScriptUse::Decoder);
+    let mut scripts = process.scripts.of_use(session, ScriptUse::Decoder);
+    scripts.retain(|script| !script.is_old);
     if linked.len().saturating_add(scripts.len()) > DECODERS_MAX {
         return Err(too_many(DECODERS_MAX));
     }

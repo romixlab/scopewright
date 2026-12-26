@@ -198,6 +198,7 @@ mod tests {
             revision: ScriptRevision(1),
             changed_by: None,
             waits: false,
+            is_old: false,
         };
         let mut view = ScriptView::new(ScriptTextOwned { info, text: text("") });
         let left = vec![

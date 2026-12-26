@@ -11987,6 +11987,106 @@
         ]
       }
     },
+    "data.rename_on_pc": {
+      "description": "Gives an entry of This PC another path, for every project. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "to": {
+            "$ref": "#/$defs/DataPath"
+          }
+        },
+        "required": [
+          "path",
+          "to"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.remove_on_pc": {
+      "description": "Removes entries of This PC, for every project. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/DataPath"
+            },
+            "maxItems": 1024
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "data.steps.list": {
       "description": "The steps in use, a page at a time; `from` is the `next` of the page before.",
       "effects": [
@@ -18546,12 +18646,17 @@
                 "revision": {
                   "$ref": "#/$defs/ScriptRevision",
                   "description": "Its text's revision."
+                },
+                "is_old": {
+                  "type": "boolean",
+                  "description": "Whether it is still in the way of an older version, so it does not run: `data.bring_in_old` puts it at this path."
                 }
               },
               "required": [
                 "script",
                 "used_as",
-                "revision"
+                "revision",
+                "is_old"
               ],
               "additionalProperties": false
             }
@@ -24459,7 +24564,7 @@
         },
         {
           "const": "Permanent",
-          "description": "It makes a permanent change."
+          "description": "It makes a permanent change, or weakens a protection."
         },
         {
           "const": "NoAgent",
@@ -26755,6 +26860,57 @@
       "description": "How a note is meant.",
       "title": "RecipeLevel"
     },
+    "RecipeLimit": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What it is. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its unit; empty for none. At most 255 bytes of UTF-8."
+        },
+        "about": {
+          "$ref": "#/$defs/RecipeAbout",
+          "description": "What it is about."
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number is at most this. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "confidence": {
+          "type": "string",
+          "description": "The chance that this is so. A quantity of Ratio, written as text with its unit: `5 ppm`, in whole ppm (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ppm.",
+          "x-quantity": "fixed",
+          "x-unit": "ppm",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "about",
+        "at_most",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "description": "The greatest a number can be that was looked for and did not show. The number is not known: it is no figure of 0.",
+      "title": "RecipeLimit"
+    },
     "RecipeMade": {
       "type": "object",
       "properties": {
@@ -27091,10 +27247,18 @@
         },
         "left_out": {
           "type": "string",
-          "description": "How many of all these are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "description": "How many of all these and of the limits are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u32"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeLimit"
+          },
+          "maxItems": 100,
+          "description": "What was looked for and did not show; empty up to `w1.19`."
         }
       },
       "required": [
@@ -28335,6 +28499,10 @@
         "waits": {
           "type": "boolean",
           "description": "Whether it waits for a first Run: it came with a project and no one here wrote or ran it."
+        },
+        "is_old": {
+          "type": "boolean",
+          "description": "Whether it is still in the way of an older version: it is read, and it does not run nor change before `data.bring_in_old`. Its name is the one it gets then."
         }
       },
       "required": [
@@ -28342,7 +28510,8 @@
         "name",
         "used_as",
         "revision",
-        "waits"
+        "waits",
+        "is_old"
       ],
       "additionalProperties": false,
       "description": "A script as a list shows it.",
@@ -28945,6 +29114,10 @@
         {
           "const": "NotAProgram",
           "description": "Only a program is run: an analysis and a decoder run on the tracks they are given."
+        },
+        {
+          "const": "Old",
+          "description": "The script is from an older version of the app: bring it in with `data.bring_in_old` first."
         },
         {
           "type": "string",
@@ -33645,6 +33818,13 @@
           "x-unit": "item",
           "x-storage": "u32"
         },
+        "limits": {
+          "type": "string",
+          "description": "Limits. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
         "bands": {
           "type": "string",
           "description": "Bands. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
@@ -33670,6 +33850,7 @@
       "required": [
         "notes",
         "figures",
+        "limits",
         "bands",
         "marks",
         "tables"
@@ -33700,6 +33881,57 @@
       ],
       "description": "How serious a note is.",
       "title": "TryLevel"
+    },
+    "TryLimit": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "The name of the number. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its unit; empty for none. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "$ref": "#/$defs/TryPlace",
+          "description": "What it is about."
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number is at most this. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "confidence": {
+          "type": "string",
+          "description": "The chance that this is so. A quantity of Ratio, written as text with its unit: `5 ppm`, in whole ppm (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ppm.",
+          "x-quantity": "fixed",
+          "x-unit": "ppm",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "about",
+        "at_most",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "description": "The greatest a number can be that was looked for and did not show. The number is not known: it is no figure of 0.",
+      "title": "TryLimit"
     },
     "TryMark": {
       "type": "object",
@@ -33978,6 +34210,14 @@
           "maxItems": 100,
           "description": "The numbers it found."
         },
+        "limits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryLimit"
+          },
+          "maxItems": 100,
+          "description": "What it looked for and did not find, with the greatest it can be."
+        },
         "bands": {
           "type": "array",
           "items": {
@@ -34012,6 +34252,7 @@
         "kept",
         "notes",
         "figures",
+        "limits",
         "bands",
         "marks",
         "tables",

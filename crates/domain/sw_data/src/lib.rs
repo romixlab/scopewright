@@ -16,6 +16,7 @@ pub mod files;
 pub mod fixtures;
 pub mod import;
 pub mod names;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod on_pc;
 pub mod outside;
 pub mod rows;

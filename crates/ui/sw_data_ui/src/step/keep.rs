@@ -27,22 +27,24 @@ fn few<T, const MAX: usize>(list: Vec<T>) -> Result<MaxLen<Vec<T>, MAX>, String>
     MaxLen::new(list).map_err(|_too_many| format!("The step takes {count} columns or tables, and a result keeps {MAX} at most."))
 }
 
+/// What `input` took of its table, as an input of a recipe.
+fn input_of(input: &super::StepInput) -> Result<RecipeInputOwned, String> {
+    let columns = input.columns.iter();
+    let columns = columns.map(|(name, need)| Ok(RecipeColumnOwned { name: short(name)?, need: Index::new(*need) }));
+    Ok(RecipeInputOwned {
+        input: Index::new(input.input),
+        table: RecipeTableOwned::OnHand,
+        columns: few(columns.collect::<Result<_, String>>()?)?,
+    })
+}
+
 /// The recipe of the one step that `made` tells of.
 ///
 /// # Errors
 ///
 /// A name or a setting is too long to keep, in a sentence.
 pub(super) fn recipe(made: &StepMade) -> Result<RecipeOwned, String> {
-    let mut inputs = Vec::new();
-    for input in &made.inputs {
-        let columns = input.columns.iter();
-        let columns = columns.map(|(name, need)| Ok(RecipeColumnOwned { name: short(name)?, need: Index::new(*need) }));
-        inputs.push(RecipeInputOwned {
-            input: Index::new(input.input),
-            table: RecipeTableOwned::OnHand,
-            columns: few(columns.collect::<Result<_, String>>()?)?,
-        });
-    }
+    let inputs = made.inputs.iter().map(input_of).collect::<Result<_, String>>()?;
     let step = RecipeStepOwned {
         module: short(&made.by.module)?,
         step: short(&made.by.entry)?,

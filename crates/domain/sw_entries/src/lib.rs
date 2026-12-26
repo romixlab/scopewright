@@ -30,6 +30,15 @@ use sw_session_host::lock::locked;
 use ww_si::Index as At;
 use ww_si::units::Item;
 
+/// The entries of `all` that `query` finds, the page after the entry `after`: of a place that is no project, such as a folder.
+///
+/// # Errors
+///
+/// As [Entries::page].
+pub fn page_of(query: &EntryQueryOwned, after: Option<&DataPathOwned>, all: Vec<EntryInfoOwned>) -> Result<EntryPageOwned, DataError> {
+    page::page_of(query, after.map(|path| path.0.as_str()), all)
+}
+
 /// The entries of the project that a session has open.
 #[derive(Default)]
 pub struct Entries(Mutex<Option<Held>>);

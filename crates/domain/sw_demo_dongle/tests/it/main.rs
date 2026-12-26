@@ -176,6 +176,7 @@ fn power_is_switched_limited_and_cycled() {
         max_voltage: Volt::milli(5_500),
         max_current: Ampere::milli(500),
         max_power: Watt::milli(10_000),
+        trip_delay: Millis::new(0),
     };
     demo.write::<PowerError>("plug.vbus_mode", &limited).expect("the limits hold");
     demo.pass(5_000, 50);

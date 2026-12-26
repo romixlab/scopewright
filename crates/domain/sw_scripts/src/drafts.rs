@@ -3,12 +3,13 @@
 //! No command of the API reads or writes a draft: it is the person's own half-written text, as the text in any other
 //! field of the window is. A save of the project by the person writes it into the script; a save by an agent leaves it.
 
-use super::{Reply, ScriptHost, ScriptedSession as _, ScriptsArea};
+use super::{Reply, ScriptHost, ScriptedSession as _, ScriptsArea, names};
 use std::sync::Arc;
 use sw_api_types::{ActorKind, SessionId};
 use sw_items::project_script::ScriptPurpose;
+use sw_script::store::Name;
 use sw_script::{ScriptDraft, Store, store};
-use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, SCRIPTS_MAX, ScriptId, ScriptTextOwned, ScriptsError, TextChangeOwned};
+use sw_script_api::{SCRIPT_TEXT_MAX, SCRIPTS_MAX, ScriptId, ScriptTextOwned, ScriptsError, TextChangeOwned};
 use sw_session_api::{ChangeKind, SessionError};
 use sw_session_host::calls::{connection, wrong_state};
 use wire_weaver::CallContext;
@@ -63,7 +64,7 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
                 info.revision = revision;
                 Ok(ScriptTextOwned { info, text })
             }
-            Err(CallError::Api(ScriptsError::Changed { .. } | ScriptsError::UnknownScript)) => {
+            Err(CallError::Api(ScriptsError::Changed { .. } | ScriptsError::UnknownScript | ScriptsError::Old)) => {
                 self.save_copy(cx, draft, &text).await.map_err(|error| error.to_string())?;
                 Ok(draft.base.clone())
             }
@@ -86,22 +87,19 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
 }
 
 /// The name of the script that holds what was typed into `name`, the `number`th one tried, from 1.
-fn copy_name(name: &str, number: usize) -> MaxLen<String, SCRIPT_NAME_MAX> {
+fn copy_name(name: &str, number: usize) -> Name {
     let end = if number == 1 {
         format!(", {TYPED}")
     } else {
         format!(", {TYPED} {number}")
     };
-    let mut room = SCRIPT_NAME_MAX.saturating_sub(end.len()).min(name.len());
-    while !name.is_char_boundary(room) {
-        room -= 1;
-    }
-    MaxLen::new(format!("{}{end}", &name[..room])).expect("the name was cut to its room")
+    names::with_end(name, &end)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_script_api::SCRIPT_NAME_MAX;
 
     #[test]
     fn a_long_name_is_cut_for_its_copy() {

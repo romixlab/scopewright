@@ -41,14 +41,16 @@ const ACTING: Effects = Effects::ACTUATE
     .union(Effects::DESTRUCTIVE)
     .union(Effects::PERMANENT)
     .union(Effects::PERSIST)
-    .union(Effects::OUTBOUND);
+    .union(Effects::OUTBOUND)
+    .union(Effects::UNPROTECT);
 
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
-/// than the actor was given (PLAT-79, PLAT-80), or runs another program (DATA-1).
-const PERSON_ONLY: [(&str, &str); 7] = [
+/// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1),
+/// or takes what every project uses for good (DATA-8).
+const PERSON_ONLY: [(&str, &str); 9] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
@@ -56,6 +58,8 @@ const PERSON_ONLY: [(&str, &str); 7] = [
     ("reports", "send"),
     ("reports", "open"),
     ("data", "open_outside"),
+    ("data", "rename_on_pc"),
+    ("data", "remove_on_pc"),
 ];
 
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that

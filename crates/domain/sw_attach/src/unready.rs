@@ -13,6 +13,8 @@ pub enum Unready {
     Gone,
     /// Nobody ran it yet since it came or changed.
     Waits,
+    /// It is of an older version, and nobody brought it in yet.
+    Old,
     /// The app has no language for scripts.
     NoLanguage,
     /// The text does not compile.
@@ -26,6 +28,7 @@ impl fmt::Display for Unready {
         match self {
             Self::Gone => f.write_str("there is no such decoder script"),
             Self::Waits => f.write_str("the script waits for a first Run"),
+            Self::Old => f.write_str("the script is from an older version: bring it in on the Data page"),
             Self::NoLanguage => f.write_str("this app has no language for scripts"),
             Self::Faulty(why) | Self::Failed(why) => f.write_str(why),
         }
@@ -41,6 +44,9 @@ pub fn of_text(language: Option<Arc<dyn Language>>, text: &ScriptTextOwned, halt
     let info = &text.info;
     if info.used_as != ScriptUse::Decoder {
         return Err(Unready::Gone);
+    }
+    if info.is_old {
+        return Err(Unready::Old);
     }
     if info.waits {
         return Err(Unready::Waits);

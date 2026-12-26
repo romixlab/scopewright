@@ -6,7 +6,7 @@
 //! undated runs the person anchors (FILE-13).
 
 use super::placing::{Moved, Placing};
-use super::{Folders, PICKED_MAX, PickKind, Picker};
+use super::{Folders, PICKED_MAX, PickKind, PickedData, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Caller;
@@ -101,7 +101,7 @@ pub(crate) enum Done {
         result: Result<FileOpened, String>,
     },
     /// The file for the project's data the person picked.
-    Data(PathBuf),
+    Data(PickedData),
     /// The file is a saved bug report, which is no part of a session (PLAT-80).
     Report(PathBuf),
     /// The runs of the drop `offer` were removed to be placed again, or why not.
@@ -179,14 +179,14 @@ pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>
     Done::Picked { picked, left, placing }
 }
 
-/// Asks for a file for the project's data.
-pub(crate) async fn pick_data((picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
-    let picked = picker.pick(PickKind::Data, folders.of(PickKind::Data)).await;
-    let Some(file) = picked.into_iter().next() else {
+/// Asks for a file of `kind` for the project's data.
+pub(crate) async fn pick_data(picker: Arc<dyn Picker>, kind: PickKind, folders: Folders) -> Done {
+    let picked = picker.pick(kind, folders.of(kind)).await;
+    let Some(path) = picked.into_iter().next() else {
         return Done::Cancelled;
     };
-    folders.picked(PickKind::Data, &file);
-    Done::Data(file)
+    folders.picked(kind, &path);
+    Done::Data(PickedData { path, is_kept: kind == PickKind::File })
 }
 
 /// Moves the undated runs as `moved` says, then answers the files to import as `how` says.

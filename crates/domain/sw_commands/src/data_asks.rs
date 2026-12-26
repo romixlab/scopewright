@@ -126,7 +126,7 @@ impl Read {
 /// The kinds of those who put or changed what lies at `paths` in the project of the caller of `cx`, a folder as all it holds;
 /// none for a path where nothing lies.
 fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String])) -> Vec<Option<ActorKind>> {
-    // TODO(DATA-8): the makers of what is kept on this PC. Until then each counts as a person's.
+    // a folder of this PC does not say who put a file in: each counts as a person's
     let Some(session) = process.session(cx).ok().filter(|_| command != "keep_on_pc") else {
         return paths.iter().map(|_path| None).collect();
     };

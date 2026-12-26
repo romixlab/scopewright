@@ -19,6 +19,8 @@ pub enum ItemError {
     Clock(ClockChanged),
     /// The project has no id left for a new item.
     ItemIds,
+    /// Something else lies at the path a script would get.
+    PathTaken,
     /// The item does not encode.
     Encode(ww_api::shrink_wrap::Error),
     /// The project refused the entry, or a tape could not be read.
@@ -129,6 +131,7 @@ impl core::fmt::Display for ItemError {
             Self::TakeBack(error) => error.fmt(f),
             Self::Clock(error) => error.fmt(f),
             Self::ItemIds => f.write_str("the project has no id left for a new item"),
+            Self::PathTaken => f.write_str("something else has this name"),
             Self::Encode(_) => f.write_str("the item does not encode"),
             Self::Store(_) => f.write_str("the project refused"),
             Self::Tape(error) => error.fmt(f),

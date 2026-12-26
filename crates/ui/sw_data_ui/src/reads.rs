@@ -8,7 +8,7 @@ use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
     COLUMNS_PAGE_MAX, ColumnInfoOwned, Data as _, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort, OldItems,
-    VERSIONS_PAGE_MAX, VersionInfoOwned,
+    PlaceInfoOwned, VERSIONS_PAGE_MAX, VersionInfoOwned,
 };
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
@@ -29,6 +29,8 @@ pub(crate) fn listed() -> ReadEntries {
 /// The entries of a place, as last read.
 #[derive(Debug)]
 pub(crate) struct Shown {
+    /// Where they are kept.
+    pub(crate) place: Place,
     pub(crate) entries: Vec<EntryInfoOwned>,
     /// How many more there are.
     pub(crate) left_out: Count<Entry, u64>,
@@ -36,6 +38,11 @@ pub(crate) struct Shown {
     pub(crate) settings: settings::Said,
     /// What the project keeps in the way of an older version, and does not use.
     pub(crate) old: OldItems,
+}
+
+/// Every place there is.
+pub(crate) async fn places(api: Caller) -> Result<Vec<PlaceInfoOwned>, Failed> {
+    Ok(api.data().places(&api.cx()).await?.into_inner())
 }
 
 /// What is asked for.
@@ -51,7 +58,7 @@ pub(crate) struct ListAsked {
 impl ListAsked {
     pub(crate) fn of(look: &Look, text: &str, entries_max: usize) -> Self {
         Self {
-            place: look.place,
+            place: look.place.clone(),
             order: look.order.asked(),
             text: text.trim().to_owned(),
             entries_max,
@@ -74,9 +81,10 @@ impl ListAsked {
 pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: ListAsked) -> Result<Shown, Failed> {
     let settings = match asked.place {
         Place::Project => settings::read(&api).await?,
-        Place::Pc => settings::Said::default(),
+        Place::Pc | Place::Attached(_) => settings::Said::default(),
     };
     let mut shown = Shown {
+        place: asked.place.clone(),
         entries: Vec::new(),
         left_out: Count::new(0),
         settings,
@@ -95,14 +103,14 @@ pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: ListAske
     Ok(shown)
 }
 
-/// One entry of the project in full.
+/// One entry in full.
 #[derive(Debug, Clone)]
 pub struct Detail {
     /// What is said of it.
     pub entry: EntryDetailOwned,
     /// Its columns, from the first to the last one asked for.
     pub columns: Vec<ColumnInfoOwned>,
-    /// Its versions, the newest first.
+    /// Its versions, the newest first; none for an entry of another place than the project.
     pub versions: Vec<VersionInfoOwned>,
     /// How many older ones there are.
     pub versions_left: Count<Entry, u64>,
@@ -117,15 +125,18 @@ pub type ReadDetail = Arc<dyn Fn(Caller, DetailAsked) -> ReadingDetail + Send + 
 /// The entry asked for, and how much of it.
 #[derive(Debug, Clone)]
 pub struct DetailAsked {
-    /// Where it lies in the project.
+    /// The place that keeps it.
+    pub place: DataPlaceOwned,
+    /// Its path there.
     pub path: DataPathOwned,
     columns_max: usize,
     versions_max: usize,
 }
 
 impl DetailAsked {
-    pub(crate) fn new(path: DataPathOwned) -> Self {
+    pub(crate) fn new(place: DataPlaceOwned, path: DataPathOwned) -> Self {
         Self {
+            place,
             path,
             columns_max: COLUMNS_PAGE_MAX,
             versions_max: VERSIONS_PAGE_MAX,
@@ -147,13 +158,21 @@ pub(crate) fn described() -> ReadDetail {
 }
 
 async fn describe(api: Caller, asked: DetailAsked) -> Result<Detail, Failed> {
-    let at = DataRefOwned { place: DataPlaceOwned::Project, path: asked.path.clone() };
+    let at = DataRefOwned { place: asked.place.clone(), path: asked.path.clone() };
     let mut entry = api.data().describe(&api.cx(), at.clone(), None).await?;
     let mut columns = entry.columns.to_vec();
     while let Some(from) = entry.next.filter(|_| columns.len() < asked.columns_max) {
         let page = api.data().describe(&api.cx(), at.clone(), Some(from)).await?;
         columns.extend(page.columns.iter().cloned());
         (entry.next, entry.left_out) = (page.next, page.left_out);
+    }
+    if asked.place != DataPlaceOwned::Project {
+        return Ok(Detail {
+            entry,
+            columns,
+            versions: Vec::new(),
+            versions_left: Count::new(0),
+        });
     }
     let page = api.data().versions(&api.cx(), asked.path.clone(), None).await?;
     let (mut versions, mut next, mut versions_left) = (page.versions.into_inner(), page.next, page.left_out);

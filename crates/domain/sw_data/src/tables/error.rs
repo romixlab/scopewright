@@ -39,7 +39,9 @@ fn at_most(max: u64) -> DataError {
     }
 }
 
-pub(crate) fn store_error(error: &StoreError) -> DataError {
+/// Why a project file is not read or written, as a command answers it.
+#[must_use]
+pub fn store_error(error: &StoreError) -> DataError {
     let path = |why| DataError::Path { why };
     match error {
         StoreError::Refused(Refused::StateFull { .. } | Refused::EntryTooLong { .. }) => path(PathError::TooMany),

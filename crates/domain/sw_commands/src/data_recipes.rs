@@ -6,7 +6,7 @@
 use crate::actors::caller;
 use crate::data_import::InSession;
 use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, is_let, not_begun, stands};
-use crate::data_tables::{TABLE_TASK, check_place};
+use crate::data_tables::{self, TABLE_TASK};
 use crate::gate::BindingKey;
 use crate::process::Process;
 use crate::sending::SENDS_NOW;
@@ -128,7 +128,7 @@ fn answer(stands: Stands<Tried>) -> Reply<RecipeAnswerOwned> {
 
 /// The path `at` names in the project; no other place has recipes or tables yet.
 fn in_project(at: DataRefOwned) -> Result<String, RecipesErrorOwned> {
-    check_place(&at).map_err(|why| RecipesErrorOwned::Data { why })?;
+    data_tables::in_project(&at).map_err(|why| RecipesErrorOwned::Data { why })?;
     Ok(at.path.0.into_inner())
 }
 

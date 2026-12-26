@@ -160,7 +160,7 @@ fn findings() -> FindingsOwned {
         limits: vec![LimitOwned {
             name: POSES.into(),
             unit: POSES.into(),
-            place: Place::Column(VALUES),
+            place: Place::Band(0),
             at_most: 1.0,
             confidence: Ppm::new(950_000),
         }],

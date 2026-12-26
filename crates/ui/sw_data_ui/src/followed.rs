@@ -3,6 +3,7 @@
 
 mod kept;
 
+use crate::finder::Place;
 use crate::open::{OpenFile, name_of};
 use crate::reading::Reader;
 use egui::Ui;
@@ -11,8 +12,9 @@ use eventfull_dataset::{OpenDataset, StoredCells, StoredRows, TableSource as _, 
 use eventfull_store::Store;
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_api::sw_data_api::{DataError, PathError};
 use sw_api::sw_session_api::ChangeKind;
-use sw_data::files::Reads;
+use sw_data::files::{Elsewhere, FileKey, Reads};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_theme::Tone;
@@ -45,6 +47,9 @@ impl InFront {
     }
 }
 
+/// Finds an entry of another place than the project; it may wait for a disk.
+pub type FindElsewhere = Arc<dyn Fn(&DataRefOwned) -> Result<Elsewhere, DataError> + Send + Sync>;
+
 /// What lies at a path, opened.
 #[derive(Clone)]
 pub(crate) enum Opened {
@@ -56,7 +61,12 @@ pub(crate) enum Opened {
 /// An entry that was opened: from which store, and the runs that its path named then.
 #[derive(Clone)]
 struct Held {
+    /// Of a file of a folder: none.
     store: std::sync::Weak<Store>,
+    /// The project of another place, which only this holds open.
+    _keeps: Option<Arc<Store>>,
+    /// What a file of a folder is known by.
+    key: Option<FileKey>,
     runs: Vec<RunId>,
     /// The bytes, where it is a file.
     blob: Option<BlobRef>,
@@ -81,8 +91,38 @@ enum Found {
     Gone,
 }
 
-/// Looks at `path` of `store`, where `held` was opened before. It reads the disk.
-fn look(store: &Arc<Store>, reads: &Arc<Reads>, path: &str, held: Option<Held>) -> Result<Found, Failed> {
+/// Looks at the entry `at` of another place, which `find` finds, where `held` was opened before. It reads the disk.
+fn look_elsewhere(find: &FindElsewhere, reads: &Arc<Reads>, at: &DataRefOwned, held: Option<Held>) -> Result<Found, Failed> {
+    use PathError::{NoPlace, NothingThere};
+    let failed = |error: DataError| Failed::new(error.to_string());
+    let source = match find(at) {
+        Ok(Elsewhere::Stored { store, path }) => {
+            return Ok(match look(&store, reads, (&at.place, &path), held)? {
+                Found::Other(held) => Found::Other(Held { _keeps: Some(store), ..held }),
+                look => look,
+            });
+        }
+        Ok(Elsewhere::File(source)) => source,
+        Err(DataError::Path { why: NothingThere | NoPlace }) => return Ok(Found::Gone),
+        Err(error) => return Err(failed(error)),
+    };
+    let key = Some(source.key());
+    if let Some(held) = held.filter(|held| held.key == key) {
+        return Ok(Found::Same(held));
+    }
+    let file = kept::of_place(source, reads, at).map_err(failed)?;
+    Ok(Found::Other(Held {
+        store: std::sync::Weak::new(),
+        _keeps: None,
+        key,
+        runs: Vec::new(),
+        blob: None,
+        opened: Opened::File(file),
+    }))
+}
+
+/// Looks at `path` of `store`, the project of `place`, where `held` was opened before. It reads the disk.
+fn look(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&DataPlaceOwned, &str), held: Option<Held>) -> Result<Found, Failed> {
     let Some(value) = store.path_value(path) else {
         return Ok(Found::Gone);
     };
@@ -97,15 +137,24 @@ fn look(store: &Arc<Store>, reads: &Arc<Reads>, path: &str, held: Option<Held>) 
         }
         return Ok(Found::Same(held));
     }
-    if let Some(file) = kept::open(store, reads, path) {
-        let (runs, opened) = (value.runs, Opened::File(file));
-        return Ok(Found::Other(Held { store: Arc::downgrade(store), runs, blob, opened }));
+    let held = |opened| {
+        Found::Other(Held {
+            store: Arc::downgrade(store),
+            _keeps: None,
+            key: None,
+            runs: value.runs,
+            blob,
+            opened,
+        })
+    };
+    if let Some(file) = kept::open(store, reads, (place, path)) {
+        return Ok(held(Opened::File(file)));
     }
     let opened = match eventfull_dataset::open(store, path).map_err(|error| Failed::new(error.to_string()))? {
         OpenDataset::Table(rows) => Opened::Table(Arc::from(rows)),
         OpenDataset::Grid(quantities) => Opened::Grid(quantities.into_iter().map(Arc::new).collect()),
     };
-    Ok(Found::Other(Held { store: Arc::downgrade(store), runs: value.runs, blob, opened }))
+    Ok(held(opened))
 }
 
 /// What lies at one path of the project in front, followed.
@@ -113,6 +162,8 @@ pub(crate) struct Followed {
     at: DataRefOwned,
     reader: Reader,
     in_front: InFront,
+    /// Finds the entry, where it is one of another place.
+    elsewhere: Option<FindElsewhere>,
     /// What the parts of a file read last tell of the next.
     reads: Arc<Reads>,
     feed: Feed<Found, Failed, Changes>,
@@ -130,11 +181,27 @@ impl Followed {
             reader,
             moves: (in_front.moves)(),
             in_front,
+            elsewhere: None,
             reads: Arc::default(),
             feed: sw_panels::following(api, |kind| matches!(kind, ChangeKind::Data)),
             held: None,
             failed: None,
         }
+    }
+
+    /// The entry at the same path of `place`, another than the project, which `find` finds.
+    #[must_use]
+    pub(crate) fn in_place(self, place: DataPlaceOwned, find: FindElsewhere) -> Self {
+        Self {
+            at: DataRefOwned { place, ..self.at },
+            elsewhere: Some(find),
+            ..self
+        }
+    }
+
+    /// Whether it is an entry of another place than the project.
+    pub(crate) const fn is_elsewhere(&self) -> bool {
+        self.elsewhere.is_some()
     }
 
     /// Where it lies.
@@ -170,9 +237,13 @@ impl Followed {
             self.feed.read_within(ctx, core::time::Duration::ZERO);
         }
         let read = || {
-            let (store, path, held) = ((self.in_front.store)(), self.at.path.0.to_string(), self.held.clone());
-            let reads = Arc::clone(&self.reads);
-            self.reader.once("data.look", move || look(&store, &reads, &path, held))
+            let (at, held, reads) = (self.at.clone(), self.held.clone(), Arc::clone(&self.reads));
+            // taken in the frame: another project may be in front as the look runs
+            let from = self.elsewhere.clone().ok_or_else(|| (self.in_front.store)());
+            self.reader.once("data.look", move || match &from {
+                Ok(find) => look_elsewhere(find, &reads, &at, held),
+                Err(store) => look(store, &reads, (&at.place, at.path.0.as_str()), held),
+            })
         };
         let found: Vec<Found> = self.feed.poll(ctx, read).into_iter().filter_map(Result::ok).collect();
         if !found.is_empty() {
@@ -218,9 +289,10 @@ impl Followed {
     /// Says that nothing lies at the path.
     pub(crate) fn gone_ui(&self, ui: &mut Ui) {
         let path = sw_panels::shown(&self.at.path.0);
+        let place = Place::of(&self.at.place).unwrap_or_default().title();
         drop(hint(
             ui,
-            format!("The project in front has nothing at {path}. The tile shows it as soon as something lies there."),
+            format!("{place} has nothing at {path}. The tile shows it as soon as something lies there."),
         ));
     }
 }

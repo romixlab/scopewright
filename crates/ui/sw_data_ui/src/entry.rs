@@ -1,10 +1,11 @@
-//! An entry of the project in a tile beside the list: a table as its plot over its rows, a grid as its map, a file in its viewer
+//! An entry of the project, or of another place, in a tile beside the list: a table as its plot over its rows, a grid as its map, a file in its viewer
 //! (DATA-1).
 //!
 //! The tile holds a path, not a table. What lies there is opened off the frame and looked at again with each change of the
 //! project's data: rows that came are taken in, and a table that took the place of another is shown in its place.
 
-use crate::followed::{Followed, InFront, Look, Opened};
+use crate::finder::Place;
+use crate::followed::{FindElsewhere, Followed, InFront, Look, Opened};
 use crate::map::MapView;
 use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
@@ -67,7 +68,7 @@ fn grid_ui(ui: &mut Ui, maps: &mut [(String, MapView)], at: &mut usize) {
     }
 }
 
-/// The entry at one path of the project in front.
+/// The entry at one path of the project in front, or of another place.
 pub struct EntryPanel {
     followed: Followed,
     reader: Reader,
@@ -88,6 +89,13 @@ impl EntryPanel {
             chart: String::new(),
             tile: None,
         }
+    }
+
+    /// The tile of the entry at the same path of `place`, another than the project, which `find` finds. It is only read, and
+    /// commands reach no chart of it.
+    #[must_use]
+    pub fn in_place(self, place: DataPlaceOwned, find: FindElsewhere) -> Self {
+        Self { followed: self.followed.in_place(place, find), ..self }
     }
 
     /// The same entry with the chart `json` in the place of its plot ([TableTile::set_chart]).
@@ -112,6 +120,9 @@ impl EntryPanel {
     /// Takes the chart that a command left on `board` for this tile, or wants it to show; call it before every frame, also in
     /// a tab behind.
     pub fn follow(&mut self, board: &Board<TableSpec>) {
+        if self.followed.is_elsewhere() {
+            return;
+        }
         if self.tile.is_none() {
             let project = self.followed.store().project().id();
             let at = self.chart.is_empty().then(|| (project, self.followed.at().path.0.to_string()));
@@ -193,7 +204,8 @@ impl EntryPanel {
             }
             Look::Other(opened) => opened,
         };
-        let project = self.followed.opened_in();
+        // a chart takes columns of other tables of the project in front alone
+        let project = self.followed.opened_in().filter(|_| !self.followed.is_elsewhere());
         self.shown = match (opened, core::mem::replace(&mut self.shown, Shown::Opening)) {
             (Opened::Table(rows), shown) => {
                 let table = OpenTable::new(at, rows);
@@ -248,10 +260,11 @@ fn file_ui(ui: &mut Ui, file: &mut FileView, link: &mut Option<String>) {
     file.ui(ui);
 }
 
-/// An entry in a tile. The layout keeps its path and how a table is charted, never what lies there.
+/// An entry in a tile. The layout keeps its place, its path and how a table is charted, never what lies there.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntryWidget {
+    place: Place,
     path: Option<String>,
     /// The chart in the place of the plot of a table: a document, empty for the plot (DATA-21).
     chart: String,
@@ -269,6 +282,12 @@ impl EntryWidget {
     #[must_use]
     pub fn of(path: &DataPathOwned) -> Self {
         Self { path: Some(path.0.to_string()), ..Self::default() }
+    }
+
+    /// A tile of the entry `at`, of any place; `None` where this version does not know the place.
+    #[must_use]
+    pub fn in_place(at: &DataRefOwned) -> Option<Self> {
+        Some(Self { place: Place::of(&at.place)?, ..Self::of(&at.path) })
     }
 
     /// A tile of the entry that `source` names, of the project; one without an entry where it names none.
@@ -299,10 +318,15 @@ impl Widget for EntryWidget {
         let tile = self.panel.take().and_then(|panel| panel.tile);
         self.board = sw_panels::commands(cx).map(|commands| commands.table_board());
         self.panel = self.at().and_then(|path| {
+            let commands = sw_panels::commands(cx)?;
             let api = sw_panels::api(cx, &self.home)?;
-            let reader = Reader::new(api.runtime().clone(), sw_panels::commands(cx)?.tasks());
+            let reader = Reader::new(api.runtime().clone(), commands.tasks());
             let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path).with_chart(self.chart.clone());
-            Some(EntryPanel { tile, ..panel })
+            Some(if self.place == Place::Project {
+                EntryPanel { tile, ..panel }
+            } else {
+                panel.in_place(self.place.asked(), commands.elsewhere())
+            })
         });
     }
 
@@ -322,7 +346,12 @@ impl Widget for EntryWidget {
     }
 
     fn widget_text(&self) -> WidgetText {
-        self.panel.as_ref().map_or_else(|| TITLE.to_owned(), |panel| name_of(panel.followed.at())).into()
+        let Some(panel) = &self.panel else { return TITLE.into() };
+        let name = name_of(panel.followed.at());
+        match self.place {
+            Place::Project => name.into(),
+            _ => format!("{name} ({})", self.place.title()).into(),
+        }
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
@@ -337,7 +366,7 @@ impl Widget for EntryWidget {
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            about: "One entry of the project: a table with its plot and its rows, a grid with its map, or a file in its viewer.".to_owned(),
+            about: "One entry of the project, of this PC or of an attached place: a table with its plot and its rows, a grid with its map, or a file in its viewer.".to_owned(),
             ..FrameSpec::default()
         }
     }
