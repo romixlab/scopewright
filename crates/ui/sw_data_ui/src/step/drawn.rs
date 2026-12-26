@@ -4,6 +4,8 @@ use crate::plot::Drawn;
 use eventfull_step_api::{DrawnAs, StepInfoOwned};
 use eventfull_table_api::{DrawnBand, DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned, Region};
 use serde_json::{Value, json};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// A setting of a step that is drawn.
 #[derive(Debug, Clone)]
@@ -15,7 +17,7 @@ pub(super) struct Setting {
     /// What the panel calls it.
     pub(super) title: String,
     pub(super) shape: DrawnAs,
-    pub(super) items_max: u16,
+    pub(super) items_max: Count<Item, u16>,
     /// The input and the need whose column it is drawn along.
     pub(super) across: (u16, u16),
 }
@@ -29,7 +31,7 @@ impl Setting {
             field: drawn.field.clone(),
             title: super::words::field_title(&drawn.field),
             shape: drawn.shape,
-            items_max: drawn.items_max,
+            items_max: Count::new(drawn.items_max),
             across: (drawn.input, drawn.across),
         });
         settings.collect()
@@ -108,7 +110,7 @@ mod tests {
             field: "start".into(),
             title: "Start".into(),
             shape,
-            items_max: 4,
+            items_max: Count::new(4),
             across: (0, 0),
         }
     }

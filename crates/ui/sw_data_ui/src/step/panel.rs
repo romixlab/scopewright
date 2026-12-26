@@ -251,7 +251,7 @@ fn drawn_row(ui: &mut Ui, setting: &Setting, value: &Drawn, is_chosen: bool) -> 
     let mut press = None;
     ui.horizontal_wrapped(|ui| {
         let button = ui.add(Button::selectable(is_chosen, setting.title.as_str()));
-        let help = format!("Shows its handles in the plot. At most {} can be drawn.", setting.items_max);
+        let help = format!("Shows its handles in the plot. At most {} can be drawn.", setting.items_max.get());
         if Tip::new(setting.title.as_str()).text(help).show(button).clicked() {
             press = Some(Press::Choose);
         }
