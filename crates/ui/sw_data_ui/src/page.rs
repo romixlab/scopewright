@@ -1,26 +1,28 @@
-//! The page's list as a panel and as a widget of the app's tiles.
+//! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the Inspector's place.
 
-use crate::{empty, list};
-use egui::{Id, ScrollArea, Ui};
+use crate::acts::Act;
+use crate::finder::{self, Look, Place};
+use crate::list::{self, Group};
+use crate::reads::{self, Asked, ReadEntries, Shown};
+use crate::wish::{self, DataWish};
+use crate::{bar, detail, empty};
+use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
 use serde::{Deserialize, Serialize};
-use sw_api::Caller;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned};
-use sw_api::sw_data_api::{Data as _, ENTRIES_PAGE_MAX, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort};
+use sw_api::sw_api_types::{DataPathOwned, SessionId};
+use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
-use ve_theme::Tone;
-use ve_theme::loading::SkeletonRows;
+use ve_theme::{ActionButton, Tone, UiExt as _};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
-use ww_si::units::Entry;
-use ww_si::{Count, Millis};
+use ww_si::Millis;
 
 /// The list's title, also its tab's name.
 pub const DATA_TITLE: &str = "Data";
 
-/// The menu's entry of the list.
+/// The menu's entry of the page.
 pub const DATA_INFO: WidgetInfo = WidgetInfo {
     base_title: DATA_TITLE,
     group_path: "",
@@ -29,62 +31,104 @@ pub const DATA_INFO: WidgetInfo = WidgetInfo {
 };
 inventory::submit!(DATA_INFO);
 
-/// Placeholder rows while the first read runs.
-const READING_ROWS: usize = 3;
 /// How long after a read that failed the list reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
-/// Most entries the list reads; it says how many more there are.
+/// Most entries the list reads at first, and with each "Show more".
 const LISTED_MAX: usize = 50 * ENTRIES_PAGE_MAX;
+/// The width of the list beside the middle.
+const LIST_POINTS: f32 = 264.0;
+/// The width of the Inspector's place.
+const INSPECTOR_POINTS: f32 = 284.0;
+/// The least width of the middle; a narrower page gives it up, since the tiles beside the page are the middle then.
+const MIDDLE_POINTS_MIN: f32 = 300.0;
+/// The share of a narrow page's height that the list takes.
+const NARROW_LIST_SHARE: f32 = 0.6;
 
 /// Whether `widget` is the list of the Data page.
 pub fn is_data(widget: &dyn Widget) -> bool {
     widget.base_title() == DATA_INFO.base_title
 }
 
-/// The entries of a project, as last read.
-struct Shown {
-    entries: Vec<EntryInfoOwned>,
-    /// How many more there are.
-    left_out: Count<Entry, u64>,
+/// Where the parts of the page stand.
+struct Parts {
+    list: Rect,
+    /// `None` where the page is too narrow for it.
+    middle: Option<Rect>,
+    inspector: Rect,
 }
 
-/// Reads the entries of the project, page after page.
-async fn read(api: Caller) -> Result<Shown, Failed> {
-    let cx = api.cx();
-    let area = api.data();
-    let mut shown = Shown { entries: Vec::new(), left_out: Count::new(0) };
-    let mut after: Option<DataPathOwned> = None;
-    loop {
-        let query = EntryQueryOwned {
-            place: DataPlaceOwned::Project,
-            under: None,
-            kind: None,
-            text: None,
-            sort: EntrySort::Path,
-        };
-        let EntryPageOwned { entries, left_out, next, .. } = area.list(&cx, query, after).await?;
-        shown.entries.extend(entries.into_inner());
-        shown.left_out = left_out;
-        after = next;
-        if after.is_none() || shown.entries.len() >= LISTED_MAX {
-            return Ok(shown);
+impl Parts {
+    /// The parts of `area`, which the bar is over. It says nothing of what they hold, so nothing moves as entries come.
+    fn of(area: Rect) -> Self {
+        let from = pos2(area.left() + LIST_POINTS, area.top());
+        if area.width() < LIST_POINTS + MIDDLE_POINTS_MIN {
+            let split = area.top() + area.height() * NARROW_LIST_SHARE;
+            return Self {
+                list: area.with_max_y(split),
+                middle: None,
+                inspector: area.with_min_y(split),
+            };
+        }
+        let list = area.with_max_x(from.x);
+        if area.width() < LIST_POINTS + MIDDLE_POINTS_MIN + INSPECTOR_POINTS {
+            let split = area.top() + area.height() * NARROW_LIST_SHARE;
+            let right = area.with_min_x(from.x);
+            return Self {
+                list,
+                middle: Some(right.with_max_y(split)),
+                inspector: right.with_min_y(split),
+            };
+        }
+        let to = area.right() - INSPECTOR_POINTS;
+        Self {
+            list,
+            middle: Some(Rect::from_min_max(from, pos2(to, area.bottom()))),
+            inspector: area.with_min_x(to),
         }
     }
 }
 
-/// The list of what a project keeps beside its recordings.
+/// The Data page.
 pub struct DataPanel {
     api: Api,
+    read_entries: ReadEntries,
     feed: Feed<Shown, Failed, Changes>,
+    look: Look,
+    /// Transient: what the search field holds.
+    text: String,
+    entries_max: usize,
     shown: Option<Shown>,
+    groups: Vec<Group>,
     failed: Option<String>,
+    /// Transient: the line picked.
+    picked: Option<DataPathOwned>,
+    /// The keyboard moved the pick: the list scrolls to it.
+    reveals: bool,
+    wish: Option<DataWish>,
 }
 
 impl DataPanel {
-    /// A list over `api`, the command API behind its gate.
+    /// The page over `api`, the command API behind its gate.
     pub fn new(api: Api) -> Self {
-        let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data | ChangeKind::Scripts));
-        Self { api, feed, shown: None, failed: None }
+        Self::reading(api, reads::listed())
+    }
+
+    /// The page over `api`, its entries read through `read_entries`.
+    pub fn reading(api: Api, read_entries: ReadEntries) -> Self {
+        Self {
+            feed: following(&api),
+            api,
+            read_entries,
+            look: Look::default(),
+            text: String::new(),
+            entries_max: LISTED_MAX,
+            shown: None,
+            groups: list::arranged(&[], list::By::default()),
+            failed: None,
+            picked: None,
+            reveals: false,
+            wish: None,
+        }
     }
 
     /// The entries listed, as last read.
@@ -92,51 +136,257 @@ impl DataPanel {
         self.shown.as_ref().map_or(0, |shown| shown.entries.len())
     }
 
-    /// A frame of the list: reads when something changed, and draws; never blocks.
+    /// The path of the entry picked in the list.
+    pub fn picked(&self) -> Option<&str> {
+        self.picked.as_ref().map(|path| path.0.as_str())
+    }
+
+    /// What was asked of the app since the last call.
+    pub fn take_wish(&mut self) -> Option<DataWish> {
+        self.wish.take()
+    }
+
+    /// A frame of the page: reads when something changed, and draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll(ui.ctx());
-        if let Some(why) = &self.failed {
-            ve_theme::props::notice(ui, Tone::Crit, format!("The data could not be read: {why}"));
+        let mut act = bar::ui(ui);
+        let gap = ui.tokens().space.xs;
+        ui.add_space(gap);
+        let area = ui.available_rect_before_wrap();
+        let parts = Parts::of(area);
+        act = act.or(within(ui, "data.list", parts.list, |ui| self.list_ui(ui)));
+        let is_empty = self.is_empty_project();
+        if let Some(middle) = parts.middle {
+            act = act.or(within(ui, "data.middle", middle, |ui| self.middle_ui(ui)));
         }
-        match &self.shown {
-            Some(shown) if shown.entries.is_empty() => empty::ui(ui),
-            Some(shown) => {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    list::ui(ui, &shown.entries);
-                    if shown.left_out.get() > 0 {
-                        // spirit-level: allow(ui-more-count) the list is bounded, and these entries were not read
-                        ui.weak(format!("{} more entries are not listed.", shown.left_out.get()));
-                    }
-                });
+        let picked = self.entry_picked();
+        act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
+            // a narrow page has no middle: the starts stand here until there is an entry to look at
+            if parts.middle.is_none() && is_empty {
+                empty::ui(ui)
+            } else {
+                detail::ui(ui, picked)
             }
-            None if self.failed.is_none() => {
-                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The entries of the project"));
-            }
-            None => {}
+        }));
+        lines(ui, area, &parts);
+        ui.advance_cursor_after_rect(area);
+        if let Some(act) = act {
+            self.follow(act);
         }
     }
 
-    fn poll(&mut self, ctx: &egui::Context) {
-        let api = &self.api;
-        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("data.list"), read)) {
-            if let Ok(shown) = done {
-                self.shown = Some(shown);
-                self.failed = None;
+    /// The project was read, nothing narrows the list, and there is no entry.
+    fn is_empty_project(&self) -> bool {
+        let is_read_empty = self.shown.as_ref().is_some_and(|shown| shown.entries.is_empty());
+        is_read_empty && self.look.place == Place::Project && self.text.trim().is_empty()
+    }
+
+    fn entry_picked(&self) -> Option<&EntryInfoOwned> {
+        let (shown, picked) = (self.shown.as_ref()?, self.picked.as_ref()?);
+        shown.entries.iter().find(|entry| entry.path == *picked)
+    }
+
+    fn middle_ui(&self, ui: &mut Ui) -> Option<Act> {
+        if self.is_empty_project() {
+            return empty::ui(ui);
+        }
+        if self.shown.is_some() {
+            detail::nothing_open(
+                ui,
+                match self.look.place {
+                    Place::Project => {
+                        "Double-click a script, or press Enter on it, to open it in a tile. Tables, pictures and files open in no tile yet."
+                    }
+                    Place::Pc => "What this PC keeps is taken into a project before it opens in a tile",
+                },
+            );
+        }
+        None
+    }
+
+    fn list_ui(&mut self, ui: &mut Ui) -> Option<Act> {
+        let did = finder::ui(ui, &mut self.look, &mut self.text);
+        if did.asks_again {
+            self.entries_max = LISTED_MAX;
+            self.ask_again();
+        }
+        if did.arranges {
+            self.arrange();
+        }
+        if let Some(why) = &self.failed {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The data could not be read: {why}"));
+        }
+        let keyed = self.keys(ui, did.enters_list);
+        let draw = list::Draw {
+            picked: self.picked.as_ref().map(|path| path.0.as_str()),
+            reveals: std::mem::take(&mut self.reveals),
+            says: self.says(),
+        };
+        let (groups, folds) = (&self.groups, &mut self.look.folds);
+        let left_out = self.shown.as_ref().map_or(0, |shown| shown.left_out.get());
+        let (listed, is_more) = ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                let listed = list::ui(ui, groups, folds, &draw);
+                let more = ActionButton::new("Show more", "Reads the next entries into the list; a search finds them too");
+                let is_more = left_out > 0 && {
+                    ui.muted_label(format!("{left_out} entries are not read yet"));
+                    ui.add(more).clicked()
+                };
+                (listed, is_more)
+            })
+            .inner;
+        if is_more {
+            self.entries_max = self.entries_max.saturating_add(LISTED_MAX);
+            self.ask_again();
+        }
+        if let Some(path) = listed.picked {
+            self.picked = Some(path);
+            ui.memory_mut(|memory| memory.request_focus(keys_id()));
+        }
+        did.act.or(keyed).or(listed.act)
+    }
+
+    /// What an empty group says while it is not known, or known for another reason, that nothing is there.
+    fn says(&self) -> Option<&'static str> {
+        if self.failed.is_some() {
+            Some("Not read")
+        } else if self.shown.is_none() {
+            Some("Reading…")
+        } else {
+            (!self.text.trim().is_empty()).then_some("Nothing here fits the search")
+        }
+    }
+
+    /// Moves the pick by the keyboard while the list has it: the arrows, Home and End; Enter opens.
+    fn keys(&mut self, ui: &Ui, is_entered: bool) -> Option<Act> {
+        let id = keys_id();
+        ui.interact(ui.available_rect_before_wrap(), id, Sense::focusable_noninteractive());
+        if is_entered {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        } else if !ui.memory(|memory| memory.has_focus(id)) {
+            return None;
+        }
+        let filter = EventFilter { vertical_arrows: true, ..EventFilter::default() };
+        ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+        let key = [Key::ArrowDown, Key::ArrowUp, Key::Home, Key::End, Key::Enter]
+            .into_iter()
+            .find(|&key| ui.input(|input| input.key_pressed(key)))?;
+        if key == Key::Enter {
+            return self.picked.is_some().then_some(Act::Open);
+        }
+        let folds = &self.look.folds;
+        let open = self.groups.iter().filter(|group| folds.is_open(group));
+        let paths: Vec<&DataPathOwned> = open.flat_map(|group| group.lines.iter().map(|line| &line.path)).collect();
+        let last = paths.len().checked_sub(1)?;
+        let at = self.picked.as_ref().and_then(|picked| paths.iter().position(|path| *path == picked));
+        let to = match (key, at) {
+            (Key::ArrowDown, Some(at)) => at.saturating_add(1).min(last),
+            (Key::ArrowUp, Some(at)) => at.saturating_sub(1),
+            (Key::End, _) => last,
+            _ => 0,
+        };
+        self.picked = paths.get(to).map(|path| (*path).clone());
+        self.reveals = true;
+        None
+    }
+
+    /// Does `act`, or keeps it as a wish for the app.
+    fn follow(&mut self, act: Act) {
+        self.wish = match act {
+            Act::NewScript => Some(DataWish::Script(None)),
+            Act::Import => Some(DataWish::Import),
+            Act::Step => self.picked.clone().map(DataWish::Step),
+            Act::Open => match self.entry_picked().map(|entry| &entry.kind) {
+                Some(EntryKindOwned::Script { script, .. }) => Some(DataWish::Script(Some(*script))),
+                _ => None,
+            },
+            _ => {
+                debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");
+                None
             }
+        }
+        .or(self.wish.take());
+    }
+
+    fn ask_again(&mut self) {
+        self.feed = following(&self.api);
+    }
+
+    fn arrange(&mut self) {
+        let entries = self.shown.as_ref().map_or(&[][..], |shown| &shown.entries);
+        self.groups = list::arranged(entries, self.look.by);
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        let (api, read_entries) = (&self.api, &self.read_entries);
+        let asked = Asked::of(&self.look, &self.text, self.entries_max);
+        let read = || {
+            let (read_entries, asked) = (read_entries.clone(), asked.clone());
+            sw_panels::run(api, Spec::read("data.list"), move |caller| reads::read(caller, read_entries.clone(), asked.clone()))
+        };
+        let done = self.feed.poll(ctx, read);
+        if let Some(shown) = done.into_iter().filter_map(Result::ok).next_back() {
+            self.shown = Some(shown);
+            self.failed = None;
+            self.arrange();
         }
         if let Some(why) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             // What was listed is no longer known to be true.
             self.failed = Some(why);
             self.shown = None;
+            self.arrange();
         }
     }
 }
 
-/// The list in a tile; nothing of it is saved, since it reads the project again at each start.
+/// The feed of the page's reads: a change of the project's data or scripts makes one due.
+fn following(api: &Api) -> Feed<Shown, Failed, Changes> {
+    sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data | ChangeKind::Scripts))
+}
+
+/// What holds the keyboard while the list has it.
+fn keys_id() -> Id {
+    Id::new("sw_data_ui.list.keys")
+}
+
+/// Draws a part of the page in `rect` with a margin, cut to it.
+fn within<R>(ui: &mut Ui, id: &'static str, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let inside = rect.shrink(ui.tokens().space.s);
+    ui.scope_builder(UiBuilder::new().id_salt(id).max_rect(inside), |ui| {
+        ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        add(ui)
+    })
+    .inner
+}
+
+/// The lines between the parts.
+fn lines(ui: &Ui, area: Rect, parts: &Parts) {
+    let tokens = ve_theme::Tokens::of_ui(ui);
+    let line = Stroke::new(tokens.stroke.thin, tokens.colors.line);
+    ui.painter().hline(area.x_range(), area.top(), line);
+    if parts.middle.is_some() {
+        ui.painter().vline(parts.list.right(), area.y_range(), line);
+    }
+    if parts.inspector.top() > area.top() {
+        ui.painter().hline(parts.inspector.x_range(), parts.inspector.top(), line);
+    } else {
+        ui.painter().vline(parts.inspector.left(), area.y_range(), line);
+    }
+}
+
+/// The session in front in the app's window.
+type InFront = Box<dyn Fn() -> SessionId + Send>;
+
+/// The page in a tile. Its place, grouping, order and folds are saved; what it lists is read again at each start.
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DataWidget {
+    look: Look,
     #[serde(skip)]
     panel: Option<DataPanel>,
+    #[serde(skip)]
+    in_front: Option<InFront>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
@@ -145,7 +395,13 @@ pub struct DataWidget {
 impl Widget for DataWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
-        self.panel = sw_panels::api(cx, &self.home).map(DataPanel::new);
+        self.panel = sw_panels::api(cx, &self.home).map(|api| {
+            let mut panel = DataPanel::new(api);
+            panel.look = self.look.clone();
+            panel.arrange();
+            panel
+        });
+        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as InFront);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -158,11 +414,18 @@ impl Widget for DataWidget {
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DataPanel::ui);
+        let Some(panel) = &mut self.panel else { return };
+        if self.look != panel.look {
+            self.look = panel.look.clone();
+        }
+        if let (Some(wish), Some(in_front)) = (panel.take_wish(), &self.in_front) {
+            wish::tell(ui.ctx(), in_front(), wish);
+        }
     }
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            about: "What the project keeps beside its recordings: tables, pictures, files, scripts and settings.".to_owned(),
+            about: "What the project keeps beside its recordings: tables, pictures, files, scripts, notes and settings.".to_owned(),
             stats: self.panel.iter().map(|panel| ("entries".to_owned(), panel.entries().to_string())).collect(),
             ..FrameSpec::default()
         }

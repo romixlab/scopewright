@@ -1,0 +1,72 @@
+//! What an import needs of the session it is made in.
+
+use core::fmt;
+use eventfull_store::Store;
+use std::io;
+use std::sync::Arc;
+use sw_api_types::ActorId;
+use sw_data::tables::Maker;
+use sw_jobs::Work;
+use sw_session_api::ChangeKind;
+use sw_session_host::Tasks;
+use ww_si::Bytes;
+
+/// The session an import is made in, as the import sees it.
+pub trait ImportHost: Send + Sync + 'static {
+    /// The session's jobs.
+    fn work(&self) -> &Work;
+
+    /// Where an import runs.
+    fn tasks(&self) -> &Arc<dyn Tasks>;
+
+    /// The store of the project the session has open now.
+    fn store(&self) -> Arc<Store>;
+
+    /// What a table made by `actor` says of its maker.
+    fn maker(&self, actor: ActorId) -> Maker;
+
+    /// Whether work that `actor` began may go on.
+    fn goes_on(&self, actor: ActorId) -> bool;
+
+    /// How much more the disk of the project may take, now; `None` where only the store bounds it. It may wait for the disk.
+    fn room(&self) -> Option<Bytes<u64>>;
+
+    /// Counts what was listed at `path` as an unsaved change of the project, and tells who follows its data.
+    fn listed(&self, path: &str);
+
+    /// Tells the session's callers that `what` changed.
+    fn note(&self, what: ChangeKind);
+}
+
+/// Why an import did not begin.
+#[derive(Debug)]
+pub enum NotBegun {
+    /// The session runs as many jobs as it can.
+    Busy,
+    /// Its caller was stopped, or left.
+    Stopped,
+    /// The project it was for is not open any more.
+    OtherProject,
+    /// No thread could be started for it.
+    Thread(io::Error),
+}
+
+impl fmt::Display for NotBegun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Busy => f.write_str("too many jobs run in this project: wait until one ends, or stop one"),
+            Self::Stopped => f.write_str("its caller was stopped"),
+            Self::OtherProject => f.write_str("another project is open now: import the file again"),
+            Self::Thread(error) => write!(f, "the import did not start: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for NotBegun {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Thread(error) => Some(error),
+            Self::Busy | Self::Stopped | Self::OtherProject => None,
+        }
+    }
+}

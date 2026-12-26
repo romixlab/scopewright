@@ -1,86 +1,296 @@
-//! The list of entries by group: Tables, Pictures, Files, Scripts, Settings.
+//! The entries sorted into groups, and the groups drawn: the list at the left of the page.
 
-use egui::{RichText, Ui};
+use crate::acts::Act;
+use crate::row::{self, Line, Mark};
+use crate::{bar, settings};
+use egui::{Color32, Ui};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_api_types::DataRoot;
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use sw_api::sw_script_api::ScriptUse;
+use ve_basics::trim::bytes_text;
+use ve_theme::icons::ph;
+use ve_theme::{Tokens, Tone, UiExt as _};
 
-/// A group of the list.
+/// Most groups whose fold is remembered.
+const TURNED_MAX: usize = 256;
+
+/// What the entries are grouped by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum By {
+    /// Tables, Pictures, Files, Scripts, Notes, Settings.
+    #[default]
+    Kind,
+    /// The folder each lies in.
+    Folder,
+    /// Who made it.
+    Maker,
+}
+
+/// A group of the list while it is grouped by kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Group {
+pub(crate) enum Kind {
     Tables,
     Pictures,
     Files,
     Scripts,
+    Notes,
     Settings,
 }
 
-impl Group {
+impl Kind {
     /// The groups, in the list's order.
-    const ALL: [Self; 5] = [Self::Tables, Self::Pictures, Self::Files, Self::Scripts, Self::Settings];
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Tables,
+        Self::Pictures,
+        Self::Files,
+        Self::Scripts,
+        Self::Notes,
+        Self::Settings,
+    ];
 
-    const fn title(self) -> &'static str {
+    pub(crate) const fn title(self) -> &'static str {
         match self {
             Self::Tables => "Tables",
             Self::Pictures => "Pictures",
             Self::Files => "Files",
             Self::Scripts => "Scripts",
+            Self::Notes => "Notes",
             Self::Settings => "Settings",
         }
     }
 
     /// The group of an entry; one of a kind this build does not know stands with the files.
-    fn of(kind: &EntryKindOwned) -> Self {
-        match kind {
+    pub(crate) fn of(entry: &EntryInfoOwned) -> Self {
+        match &entry.kind {
             EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } => Self::Tables,
             EntryKindOwned::File { media_type } if media_type.as_str().starts_with("image/") => Self::Pictures,
+            EntryKindOwned::File { media_type } if media_type.as_str() == "text/markdown" => Self::Notes,
             EntryKindOwned::Script { .. } => Self::Scripts,
             EntryKindOwned::Setting => Self::Settings,
             EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => Self::Files,
         }
     }
+
+    /// Its sign.
+    pub(crate) const fn icon(self) -> &'static str {
+        match self {
+            Self::Tables => ph::TABLE,
+            Self::Pictures => ph::IMAGE,
+            Self::Files => ph::FILE,
+            Self::Scripts => ph::FILE_CODE,
+            Self::Notes => ph::NOTE,
+            Self::Settings => ph::SLIDERS_HORIZONTAL,
+        }
+    }
+
+    /// The colour of its sign.
+    pub(crate) const fn colour(self, tokens: &Tokens) -> Color32 {
+        let [first, second, third, _, fifth] = tokens.colors.cat;
+        match self {
+            Self::Tables => third,
+            Self::Pictures => second,
+            Self::Scripts => first,
+            Self::Notes => fifth,
+            Self::Files | Self::Settings => tokens.colors.text_muted,
+        }
+    }
+
+    /// What goes there, while nothing does.
+    const fn hint(self) -> &'static str {
+        match self {
+            Self::Tables => "Sweeps, measurements, CSV files",
+            Self::Pictures => "Photos of the set-up, scope pictures",
+            Self::Files => "Datasheets, firmware, any other file",
+            Self::Scripts => "Programs, analyses and decoders",
+            Self::Notes => "What was done, and what came out",
+            Self::Settings => "What holds for all who open the project",
+        }
+    }
+
+    /// What its "+" does, and the name of that control.
+    const fn plus(self) -> (Act, &'static str) {
+        match self {
+            Self::Tables => (Act::NewTable, "Add a table"),
+            Self::Pictures => (Act::KeepFile, "Add a picture"),
+            Self::Files => (Act::KeepFile, "Add a file"),
+            Self::Scripts => (Act::NewScript, "Add a script"),
+            Self::Notes => (Act::NewNote, "Add a note"),
+            Self::Settings => (Act::SetSetting, "Add a setting"),
+        }
+    }
+}
+
+/// The groups that stand the other way than they start: every group starts open but Settings.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct Folds(BTreeSet<String>);
+
+impl Folds {
+    pub(crate) fn is_open(&self, group: &Group) -> bool {
+        (group.kind == Some(Kind::Settings)) == self.0.contains(&group.key)
+    }
+
+    pub(crate) fn turn(&mut self, group: &Group) {
+        if !self.0.remove(&group.key) && self.0.len() < TURNED_MAX {
+            self.0.insert(group.key.clone());
+        }
+    }
+}
+
+/// Some entries under one title.
+pub(crate) struct Group {
+    /// What its fold is remembered by.
+    key: String,
+    pub(crate) title: String,
+    /// Its kind, while the list is grouped by it.
+    pub(crate) kind: Option<Kind>,
+    /// Its lines, ready to draw.
+    pub(crate) lines: Vec<Line>,
 }
 
 /// The path of `entry` below its root, as a line shows it: characters that do not show are written out.
-fn name(entry: &EntryInfoOwned) -> String {
-    let path = entry.path.0.as_str();
-    sw_panels::shown(DataRoot::split(path).map_or(path, |(_, rest)| rest))
+pub(crate) fn name(entry: &EntryInfoOwned) -> String {
+    sw_panels::shown(below_root(entry))
 }
 
-/// What a line says of its entry beside the name: the rows of a table, else the size, then each mark in a word.
-fn fact(entry: &EntryInfoOwned) -> String {
-    let mut fact = match &entry.kind {
+fn below_root(entry: &EntryInfoOwned) -> &str {
+    let path = entry.path.0.as_str();
+    DataRoot::split(path).map_or(path, |(_, rest)| rest)
+}
+
+/// Who made `entry`, in words.
+pub(crate) fn maker(entry: &EntryInfoOwned) -> String {
+    let name = entry.by_name.as_ref().map(|name| sw_panels::shown(name));
+    name.unwrap_or_else(|| "Maker not known".to_owned())
+}
+
+/// The one fact a line gives: the rows of a table, the use of a script, else the size.
+pub(crate) fn fact(entry: &EntryInfoOwned) -> String {
+    match &entry.kind {
+        EntryKindOwned::Table { rows, .. } if rows.get() == 1 => "1 row".to_owned(),
         EntryKindOwned::Table { rows, .. } => format!("{} rows", rows.get()),
         EntryKindOwned::Grid { cells, .. } => format!("{} cells", cells.get()),
-        _ => format!("{} bytes", entry.size.get()),
-    };
-    match &entry.state {
-        EntryStateOwned::Whole => {}
-        EntryStateOwned::Growing => fact.push_str(", being written"),
-        EntryStateOwned::EndedEarly => fact.push_str(", ended early"),
-        EntryStateOwned::Damaged { .. } | EntryStateOwned::Unknown(_) => fact.push_str(", damaged"),
+        EntryKindOwned::Script { used_as, .. } => match used_as {
+            ScriptUse::Program => "program".to_owned(),
+            ScriptUse::Analysis => "analysis".to_owned(),
+            ScriptUse::Decoder => "decoder".to_owned(),
+            ScriptUse::Unknown(_) => "script".to_owned(),
+        },
+        EntryKindOwned::Setting | EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => bytes_text(entry.size.get()),
     }
-    if entry.is_stale {
-        fact.push_str(", stale");
-    }
-    if entry.is_from_outside {
-        fact.push_str(", from outside");
-    }
-    fact
 }
 
-/// Draws `entries` by group, a group without any left out.
-pub(crate) fn ui(ui: &mut Ui, entries: &[EntryInfoOwned]) {
-    for group in Group::ALL {
-        let mut lines = entries.iter().filter(|entry| Group::of(&entry.kind) == group).peekable();
-        if lines.peek().is_none() {
+/// What a person must know of `entry` before they use it, each in a word with its sentence.
+pub(crate) fn marks(entry: &EntryInfoOwned) -> Vec<Mark> {
+    let state = match &entry.state {
+        EntryStateOwned::Whole => None,
+        EntryStateOwned::Growing => Some(Mark::new("being written", Tone::Accent, "Rows still arrive")),
+        EntryStateOwned::EndedEarly => Some(Mark::new("ended early", Tone::Warn, "Whoever wrote it stopped before the end")),
+        EntryStateOwned::Damaged { why } => {
+            let why = format!("Part of it cannot be read: {}", sw_panels::shown(why));
+            Some(Mark::new("damaged", Tone::Crit, why))
+        }
+        EntryStateOwned::Unknown(_) => Some(Mark::new("state unknown", Tone::Warn, "A later version wrote it")),
+    };
+    let stale = entry.is_stale.then(|| Mark::new("stale", Tone::Warn, "What it was made from changed since"));
+    let outside = entry
+        .is_from_outside
+        .then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
+    state.into_iter().chain(stale).chain(outside).collect()
+}
+
+fn line(entry: &EntryInfoOwned, name: String) -> Line {
+    Line {
+        path: entry.path.clone(),
+        name,
+        kind: Kind::of(entry),
+        fact: fact(entry),
+        marks: marks(entry),
+    }
+}
+
+/// `entries` in groups, in the order they came in. Grouped by kind, each kind has its group, also without an entry.
+pub(crate) fn arranged(entries: &[EntryInfoOwned], by: By) -> Vec<Group> {
+    if by == By::Kind {
+        let of = |kind| entries.iter().filter(move |entry| Kind::of(entry) == kind).map(|entry| line(entry, name(entry)));
+        return Kind::ALL
+            .map(|kind| Group {
+                key: kind.title().to_owned(),
+                title: kind.title().to_owned(),
+                kind: Some(kind),
+                lines: of(kind).collect(),
+            })
+            .into();
+    }
+    let mut groups: BTreeMap<String, Vec<Line>> = BTreeMap::new();
+    for entry in entries {
+        let (title, name) = match (by, below_root(entry).rsplit_once('/')) {
+            (By::Folder, Some((folder, name))) => (sw_panels::shown(folder), sw_panels::shown(name)),
+            (By::Folder, None) => ("Not in a folder".to_owned(), name(entry)),
+            _ => (maker(entry), name(entry)),
+        };
+        groups.entry(title).or_default().push(line(entry, name));
+    }
+    let group = |(title, lines): (String, Vec<Line>)| Group { key: format!("{by:?} {title}"), title, kind: None, lines };
+    groups.into_iter().map(group).collect()
+}
+
+/// What happened in the list.
+#[derive(Default)]
+pub(crate) struct Did {
+    /// The line clicked.
+    pub(crate) picked: Option<sw_api::sw_api_types::DataPathOwned>,
+    pub(crate) act: Option<Act>,
+}
+
+/// What the groups are drawn by.
+pub(crate) struct Draw<'a> {
+    /// The path of the line picked.
+    pub(crate) picked: Option<&'a str>,
+    /// The line picked is to be scrolled to.
+    pub(crate) reveals: bool,
+    /// What an empty group says in place of what goes there.
+    pub(crate) says: Option<&'static str>,
+}
+
+/// Draws `groups` one below the other.
+pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'_>) -> Did {
+    let mut did = Did::default();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let gap = ui.tokens().space.s;
+    for group in groups {
+        let is_open = folds.is_open(group);
+        let plus = group.kind.map(|kind| {
+            let (act, name) = kind.plus();
+            (act, bar::plus(act, name.to_owned()))
+        });
+        let head = row::Head {
+            title: &group.title,
+            kind: group.kind,
+            count: group.lines.len(),
+            is_open,
+        };
+        let (turned, added) = row::head(ui, &head, plus);
+        if turned {
+            folds.turn(group);
+        }
+        did.act = did.act.or(added);
+        if !is_open {
             continue;
         }
-        ui.label(RichText::new(group.title()).strong());
-        for entry in lines {
-            ui.horizontal(|ui| {
-                ui.label(name(entry));
-                ui.weak(fact(entry));
-            });
+        if let Some(line) = row::lines(ui, &group.lines, draw) {
+            did.act = did.act.or(line.is_opened.then_some(Act::Open));
+            did.picked = Some(line.path);
         }
+        if let (true, Some(kind)) = (group.lines.is_empty(), group.kind) {
+            row::faint(ui, draw.says.unwrap_or_else(|| kind.hint()));
+            if kind == Kind::Settings && draw.says.is_none() {
+                settings::keys(ui);
+            }
+        }
+        ui.add_space(gap);
     }
+    did
 }

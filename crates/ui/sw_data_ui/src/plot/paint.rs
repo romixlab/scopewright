@@ -30,6 +30,8 @@ const CAP: f32 = 3.0;
 const ERRORS_APART: f64 = 3.0;
 /// How far outside the area a line is still drawn, so that its width and its joints there do not show.
 const BEYOND: f64 = 16.0;
+/// How strong a fine line is beside one at a number.
+const FINE: f32 = 0.4;
 /// The radius of the ring round the row that is picked, and round the one under the pointer.
 pub(super) const PICKED_RING: f32 = 5.0;
 pub(super) const POINTED_RING: f32 = 7.0;
@@ -192,15 +194,24 @@ impl<'a> Canvas<'a> {
         (-beside..=size.width + beside).contains(&at.x) && (-beside..=size.height + beside).contains(&at.y)
     }
 
-    /// The lines of the ticks, below everything.
-    pub(super) fn grid(&self) {
+    /// The lines of the ticks, below everything; between them the fine ones where `is_fine`.
+    pub(super) fn grid(&self, is_fine: bool) {
         let stroke = Stroke::new(self.tokens.stroke.thin, self.tokens.colors.line);
         let plot = &self.scene.plot;
+        let holds_left = self.scene.spec.curves.iter().any(|curve| curve.side == Side::Left);
+        let axis = if holds_left { Some(&plot.left) } else { plot.right.as_ref() };
+        if is_fine {
+            let fine = Stroke::new(stroke.width, stroke.color.gamma_multiply(FINE));
+            for at in &plot.bottom.fine {
+                self.painter.vline(self.area.left() + *at as f32, self.area.y_range(), fine);
+            }
+            for at in axis.into_iter().flat_map(|axis| &axis.fine) {
+                self.painter.hline(self.area.x_range(), self.area.top() + *at as f32, fine);
+            }
+        }
         for tick in plot.bottom.ticks.iter().filter(|_| self.scene.spec.across != Across::Rows) {
             self.painter.vline(self.area.left() + tick.at as f32, self.area.y_range(), stroke);
         }
-        let holds_left = self.scene.spec.curves.iter().any(|curve| curve.side == Side::Left);
-        let axis = if holds_left { Some(&plot.left) } else { plot.right.as_ref() };
         for tick in axis.into_iter().flat_map(|axis| &axis.ticks) {
             self.painter.hline(self.area.x_range(), self.area.top() + tick.at as f32, stroke);
         }

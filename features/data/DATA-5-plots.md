@@ -13,4 +13,6 @@ related: [DATA-4, DATA-10]
 The model and its layout are DATA-3 of eventfull.
 
 - Done: zoom, log axes, a second axis, error bars, other tables underneath, rows picked by a box.
+- Done: numbers by the length of an axis with one prefix, fine lines that a button turns off for every plot, a card for
+  the row under the pointer, the wheel by the timeline's preset. The plain wheel over an axis zooms that one.
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

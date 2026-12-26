@@ -8,6 +8,8 @@ use eventfull_reader_module::{Group as _, Module};
 
 /// The id of the module, which its settings groups start with.
 pub const MODULE: &str = "tech.vhrd.scopewright-readers";
+/// The id of the reader of a text with a table.
+pub const CSV: &str = "csv";
 
 pub use csv::{
     CsvColumn, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvLine, CsvQuote, CsvRole, CsvRoleOwned, CsvSeparator, CsvSettings,

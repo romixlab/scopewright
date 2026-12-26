@@ -100,6 +100,8 @@ pub(crate) enum Done {
         /// What opened, or why it did not.
         result: Result<FileOpened, String>,
     },
+    /// The file for the project's data the person picked.
+    Data(PathBuf),
     /// The file is a saved bug report, which is no part of a session (PLAT-80).
     Report(PathBuf),
     /// The runs of the drop `offer` were removed to be placed again, or why not.
@@ -175,6 +177,16 @@ pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>
     }
     let placing = Placing::read(&api).await;
     Done::Picked { picked, left, placing }
+}
+
+/// Asks for a file for the project's data.
+pub(crate) async fn pick_data((picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
+    let picked = picker.pick(PickKind::Data, folders.of(PickKind::Data)).await;
+    let Some(file) = picked.into_iter().next() else {
+        return Done::Cancelled;
+    };
+    folders.picked(PickKind::Data, &file);
+    Done::Data(file)
 }
 
 /// Moves the undated runs as `moved` says, then answers the files to import as `how` says.

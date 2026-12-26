@@ -4,9 +4,9 @@
 //! entries is refused as not built.
 // TODO(DATA-1): answer from the entries of the caller's project.
 
-use crate::data_tables;
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
+use crate::{data_import, data_tables};
 use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef, TileNumber};
 use sw_data_api::{
@@ -133,17 +133,12 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.derive", Some("`session.exports.start` writes the events or samples of a span to a file."))
     }
 
-    async fn preview_import(
-        &self,
-        _cx: &CallContext,
-        _from: ImportFromOwned,
-        _choices: Option<CsvChoicesOwned>,
-    ) -> Reply<ImportPreviewOwned> {
-        refused_unbuilt!("data.preview_import", None)
+    async fn preview_import(&self, cx: &CallContext, from: ImportFromOwned, choices: Option<CsvChoicesOwned>) -> Reply<ImportPreviewOwned> {
+        data_import::preview(self.process, cx, from, choices).await
     }
 
-    async fn import(&self, _cx: &CallContext, _new: NewImportOwned) -> Reply<JobId> {
-        refused_unbuilt!("data.import", None)
+    async fn import(&self, cx: &CallContext, new: NewImportOwned) -> Reply<JobId> {
+        data_import::import(self.process, cx, new).await
     }
 
     async fn open(

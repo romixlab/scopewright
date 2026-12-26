@@ -38,10 +38,18 @@ pub(crate) fn api() -> (Api, Manual) {
     (commands.caller().promises(runtime), manual)
 }
 
-/// The list of a new session, settled.
+/// The width and height of the page beside the rail of a small window.
+pub(crate) const PAGE: egui::Vec2 = vec2(1050.0, 640.0);
+
+/// The page of a new session, settled.
 pub(crate) fn panel() -> Harness<'static, DataPanel> {
+    settled(PAGE, DataPanel::new)
+}
+
+/// The page that `make` makes over a new session, of `size`, settled.
+pub(crate) fn settled(size: egui::Vec2, make: impl FnOnce(Api) -> DataPanel) -> Harness<'static, DataPanel> {
     let (api, manual) = api();
-    let mut h = sw_ui_testkit::settled(vec2(760.0, 520.0), manual, DataPanel::ui, DataPanel::new(api));
+    let mut h = sw_ui_testkit::settled(size, manual, DataPanel::ui, make(api));
     ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h

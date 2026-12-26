@@ -20,7 +20,9 @@ eventfull_dataset_view = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_step_api = { workspace = true, features = ["std"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
-# the palettes of a map
+# the value card, the wheel's preset and the look of the charts beside the timeline
+eventfull_timeline = { workspace = true }
+# the palettes of a map, the texts of numbers
 eventfull_view = { workspace = true }
 # the picture viewer: PNG and JPEG within bounds
 eventfull_image = { workspace = true }
@@ -39,6 +41,8 @@ serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
+# the settings a project may set
+sw_settings = { workspace = true }
 sw_step_run = { workspace = true }
 # the settings of a step, the modules in use, the steps of the app
 sw_module_form = { workspace = true }
