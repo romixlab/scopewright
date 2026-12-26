@@ -20,6 +20,7 @@ pub mod effects;
 pub mod end;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
+pub mod follow;
 pub mod guard;
 mod guarding;
 pub mod head;
@@ -52,12 +53,13 @@ pub use control::Control;
 pub use drafts::{Drafts, ScriptDraft};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::{FakeHost, FakeSamples, fake_table};
+pub use follow::Follow;
 pub use guard::{Guard, GuardEnd, GuardWrite, Guards, NotHeld, RefusedValue, Taken};
 pub use host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
 pub use limits::{Limits, Steps};
 pub use names::{Callable, Names};
-pub use run::{AtEnd, Follow, NewRun, RunOf, Runs, StartError, Started, Time};
+pub use run::{AtEnd, NewRun, RunOf, Runs, StartError, Started, Time};
 pub use run_host::RunHost;
 pub use safe::Safe;
 pub use stopping::Closing;
