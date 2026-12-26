@@ -6,7 +6,7 @@ mod start;
 use crate::drawn::{drawn, region, same_unit};
 use crate::find::FindSettings;
 use crate::line::{Field, Line, VALUES, at, columns, curve_in, made, refuse, refused, turns};
-use crate::words::{UNKNOWN, named};
+use crate::words::{UNKNOWN, many, named};
 use eventfull_curve::{BANDS_MAX, CurveError, Fit, FitSettings as Method, Noise, Region, Shape, fit_bands_in_turns};
 use eventfull_step_module::api::{
     DrawnAs, FindingsOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, Rows, StepInfoOwned,
@@ -14,8 +14,8 @@ use eventfull_step_module::api::{
 use eventfull_step_module::tables::{CellsOwned, ColumnOwned, DrawnBand, DrawnBandsOwned, DrawnRegionsOwned, JobErrorOwned};
 use eventfull_step_module::{Desk, Group, Result as StepResult, Step, Work, settings};
 use exact_units::prefix::One;
-use exact_units::units::Ratio;
-use exact_units::{Fixed, Range};
+use exact_units::units::{Item, Ratio};
+use exact_units::{Count, Fixed, Range};
 use shrink_wrap::prelude::*;
 
 /// The share of the work a search for bands takes before the fit.
@@ -41,11 +41,14 @@ pub struct FitSettings<'i> {
     /// How far a band may move from its start, more than 0, in the unit of the axis across. Not set: anywhere in the region.
     pub moves_most: Option<f64>,
     /// The least full width of a band at half its height, more than 0, in the unit of the axis across. A start below it is
-    /// moved to it. For a Voigt band it holds for the Gauss part. Not set: a hundredth of a row.
+    /// moved to it. For a Voigt band it holds for the Gauss part. Not set: one row, and a hundredth of one for that
+    /// part.
     pub width_least: Option<f64>,
     /// The greatest full width of a band at half its height, more than the least, in the unit of the axis across. A start above
     /// it is moved to it. For a Voigt band it holds for each of its two parts. Not set: twice the region.
     pub width_most: Option<f64>,
+    /// The band that the ratios of heights and areas are given over, by its number, 1 the first. Not set: the highest.
+    pub reference: Option<Count<Item, u8, Range<1, 64>>>,
     /// Lets bands point down too. Off: no height falls below 0.
     pub falls: bool,
     /// The most rounds of the fit. More help only where a note says that the rounds ran out.
@@ -77,6 +80,7 @@ impl Default for FitSettingsOwned {
             moves_most: None,
             width_least: None,
             width_most: None,
+            reference: None,
             falls: false,
             rounds_max: Fixed::<_, _, u16, _>::bounded(200),
         }
@@ -116,6 +120,17 @@ impl Group for FitSettingsOwned {
 }
 
 impl FitSettingsOwned {
+    /// Refuses a reference that is none of so many `bands`.
+    fn refers(&self, bands: usize) -> Result<(), Field> {
+        match self.reference.map(|band| band.get()) {
+            Some(band) if usize::from(band) > bands => Err((
+                "reference",
+                format!("There is no band {band} to give the ratios over: the fit has {}.", many(bands, "band")),
+            )),
+            _ => Ok(()),
+        }
+    }
+
     fn shape(&self) -> Result<Shape, Field> {
         match self.shape {
             BandShape::Lorentz => Ok(Shape::Lorentz),
@@ -167,12 +182,18 @@ impl Step for FitBands {
             let line = Line::read(&mut desk).await?;
             let curve = line.curve()?;
             let started = start::bands(&mut desk, &request, &own, &curve, within).await?;
+            own.refers(started.bands.len()).map_err(refuse::<Own>)?;
+            let looked = found::Looked {
+                found: started.found,
+                spacing: started.spacing,
+                length: started.length,
+            };
             let method = method(&own, started.bands, within)?;
             let noise = own.noise.map_or(Noise::FromResiduals, Noise::Same);
-            let from = if started.found.is_some() { SEARCH_SHARE } else { 0.0 };
+            let from = if looked.found.is_some() { SEARCH_SHARE } else { 0.0 };
             let run = fit_bands_in_turns(&curve, &method, noise);
             let fit = turns(&mut desk, run, [from, 1.0]).await.map_err(unfit_for)?;
-            let findings = found::findings(&fit, started.found.as_ref(), &across, &values);
+            let findings = found::findings(&fit, &own, &looked, &across, &values);
             let rows = rows(&own, &line, fit);
             desk.give(0, rows.into_iter().map(|values| CellsOwned::numbers(line.as_rows(values))).collect())
                 .await;
@@ -188,6 +209,7 @@ fn own(request: &RequestOwned, across: &ColumnOwned) -> StepResult<(Own, Option<
         settings::<FindSettings>(&request.settings)?;
     } else {
         same_unit::<Own>("start", &own.start.unit, across)?;
+        own.refers(own.start.bands.len()).map_err(refuse::<Own>)?;
     }
     let within = region::<Own>("region", &own.region, across)?;
     for (band, place) in own.start.bands.iter().zip(1_usize..) {

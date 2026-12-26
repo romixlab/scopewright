@@ -1,6 +1,6 @@
 //! The bands a fit starts from: those that were drawn, or those a search finds.
 
-use super::{FitSettingsOwned as Own, SEARCH_SHARE};
+use super::{BandShape, FitSettingsOwned as Own, SEARCH_SHARE};
 use crate::find::FindSettings;
 use crate::line::{VALUES, refuse, refused, turns};
 use crate::words::digits;
@@ -17,6 +17,10 @@ pub(super) struct Started {
     pub(super) bands: Vec<Band>,
     /// What the search found; None where the bands were drawn.
     pub(super) found: Option<Found>,
+    /// The mean distance of two rows with a value.
+    pub(super) spacing: f64,
+    /// From the first such row to the last.
+    pub(super) length: f64,
 }
 
 /// A band as a look at the curve gives it.
@@ -36,19 +40,28 @@ pub(super) async fn bands(
 ) -> Result<Started> {
     let span = Span::of(curve, within)?;
     let widths = span.widths(own)?;
+    let [first, last] = span.ends;
+    let (spacing, length) = (span.spacing, last - first);
     if !own.start.bands.is_empty() {
         let bands = own.start.bands.iter().zip(1_usize..).map(|(band, number)| {
             span.holds(number, band.place)?;
             let height = band.height.unwrap_or_else(|| span.height(curve, band.place, own.baseline.is_some()));
             span.band(own, widths, &Seen { height, centre: band.place, width: band.width })
         });
-        return Ok(Started { bands: bands.collect::<Result<_>>()?, found: None });
+        return Ok(Started {
+            bands: bands.collect::<Result<_>>()?,
+            found: None,
+            spacing,
+            length,
+        });
     }
     let found = searched(desk, request, curve, span.region).await?;
     let seen = found.bands.iter().map(|band| Seen { height: band.height, centre: band.centre, width: band.width });
     Ok(Started {
         bands: seen.map(|seen| span.band(own, widths, &seen)).collect::<Result<_>>()?,
         found: Some(found),
+        spacing,
+        length,
     })
 }
 
@@ -127,10 +140,16 @@ impl Span {
         if greatest > 0.0 { greatest * HEIGHT_LEAST_SHARE } else { 1.0 }
     }
 
-    /// The bounds of a width: those of the settings, and where they have none those of the curve crate.
+    /// The bounds of a width: those of the settings, and where they have none a row and twice the region.
+    ///
+    /// The Gauss part of a Voigt band may go, as its Lorentz part may: its least width is a hundredth of a row.
     fn widths(&self, own: &Own) -> Result<[f64; 2]> {
         let [first, last] = self.ends;
-        let (shortest, longest) = (self.spacing / 100.0, 2.0 * (last - first));
+        let (shortest, name) = match own.shape {
+            BandShape::Voigt => (self.spacing / 100.0, "a hundredth of a row"),
+            _ => (self.spacing, "one row"),
+        };
+        let longest = 2.0 * (last - first);
         let widths = [own.width_least.unwrap_or(shortest), own.width_most.unwrap_or(longest)];
         let [least, most] = widths;
         if most > least {
@@ -138,7 +157,7 @@ impl Span {
         }
         let field = if own.width_least.is_some() { "width_least" } else { "width_most" };
         let why = format!(
-            "The width must lie between {} and {} here: a hundredth of a row and twice the region.",
+            "The width must lie between {} and {} here: {name} and twice the region.",
             digits(shortest),
             digits(longest)
         );

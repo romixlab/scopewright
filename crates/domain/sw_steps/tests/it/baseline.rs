@@ -1,8 +1,9 @@
 //! A baseline taken away, from table to table.
 
 use crate::made::{
-    even, goes_in, lorentz, near, notes, numbers, over, refused_field, region, run_with, same_bits, settings, table, turned,
+    even, goes_in, lorentz, near, notes, numbers, over, refused_field, region, run_with, same_bits, settings, table, turned, wide_bands,
 };
+use core::f64::consts::TAU;
 use core::ops::ControlFlow;
 use eventfull_curve::{BaselineSettings, Curve, Region, remove_baseline};
 use eventfull_step_module::api::Relation;
@@ -15,6 +16,12 @@ use sw_steps::{BaselineMethod, BaselineSettingsOwned, built_in};
 const SIGNAL: ColumnAt = ColumnAt { table: 0, column: 1 };
 /// Rows that take the search many turns.
 const ROWS: u32 = 60_000;
+
+/// The stiffness of a baseline that bends over so many rows.
+fn stiffness(rows: f64) -> f64 {
+    let square = (rows / TAU) * (rows / TAU);
+    square * square
+}
 
 /// A band on a rising floor; the places fall, as some spectrometers write them.
 fn long() -> (Vec<f64>, Vec<f64>) {
@@ -45,12 +52,12 @@ fn a_long_baseline_is_the_one_of_the_curve_crate_and_says_how_far_it_is() {
     assert!(told.get() > 1, "told {} times", told.get());
 
     let (x, y) = (turned(&x), turned(&y));
-    let arpls = BaselineSettings::arpls(1e5).expect("in range");
+    let arpls = BaselineSettings::arpls(stiffness(f64::from(ROWS - 1) / 3.0)).expect("in range");
     let whole = remove_baseline(&Curve::new(&x, &y).expect("rising"), &arpls).expect("a baseline");
     same_bits(&numbers(&made, 0, 0), &turned(&whole.y));
     same_bits(&numbers(&made, 0, 1), &turned(&whole.removed));
     assert_eq!(made.tables[0].relations, [Relation::Replaces(SIGNAL), Relation::TakenFrom(SIGNAL)]);
-    assert_eq!(made.findings.notes.len(), 1, "it says whether it settled");
+    assert_eq!(made.findings.notes.len(), 2, "whether it settled, and what it bends over");
 }
 
 #[test]
@@ -74,14 +81,14 @@ fn each_method_is_that_of_the_curve_crate() {
     let (x, y) = short();
     let curve = Curve::new(&x, &y).expect("rising");
     for (method, direct) in [
-        (BaselineMethod::Reweighted, BaselineSettings::arpls(1e6)),
-        (BaselineMethod::Asymmetric, BaselineSettings::asls(1e6, 0.02)),
+        (BaselineMethod::Reweighted, BaselineSettings::arpls(stiffness(200.0))),
+        (BaselineMethod::Asymmetric, BaselineSettings::asls(stiffness(200.0), 0.02)),
         (BaselineMethod::Polynomial, BaselineSettings::polynomial(2)),
         (BaselineMethod::PolynomialUnder, BaselineSettings::polynomial_under(2)),
     ] {
         let own = BaselineSettingsOwned {
             method,
-            stiffness: 1e6,
+            width: Some(200.0),
             asymmetry: 0.02,
             degree: Fixed::<_, _, u8, _>::bounded(2),
             rounds_max: Some(Fixed::<_, _, u16, _>::bounded(80)),
@@ -115,6 +122,37 @@ fn a_polynomial_beside_a_band_left_out_is_the_line_beneath() {
 }
 
 #[test]
+fn a_wide_band_stays_unless_the_baseline_is_told_to_bend_over_less() {
+    let (x, y) = wide_bands();
+    let heights = |own: &BaselineSettingsOwned| {
+        let made = run_with("baseline", &x, &y, own).expect("it runs");
+        let clean = numbers(&made, 0, 0);
+        let top = |from: usize, to: usize| clean[from..to].iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        // about the two bands
+        ([top(1100, 1400), top(1480, 1560)], notes(&made))
+    };
+    let ([wide, narrow], usual) = heights(&BaselineSettingsOwned::default());
+    near(wide, 640.0, 60.0);
+    near(narrow, 540.0, 60.0);
+    assert!(!usual.contains("doubtful"), "{usual}");
+    assert!(usual.contains("told: The baseline bends over 1136.65 1/cm, as follows from the length"), "{usual}");
+
+    let ([wide, _], soft) = heights(&BaselineSettingsOwned { width: Some(110.0), ..BaselineSettingsOwned::default() });
+    assert!(wide < 200.0, "{wide} is left of 600");
+    assert!(
+        soft.contains("doubtful: What stands at 1") && soft.contains("If it is a band, a part of it went"),
+        "{soft}"
+    );
+    let left_out = BaselineSettingsOwned {
+        width: Some(110.0),
+        left_out: region(900.0, 1900.0),
+        ..BaselineSettingsOwned::default()
+    };
+    let (_, left_out) = heights(&left_out);
+    assert!(!left_out.contains("doubtful: What stands"), "{left_out}");
+}
+
+#[test]
 fn a_baseline_out_of_rounds_says_so() {
     let (x, y) = short();
     let own = BaselineSettingsOwned {
@@ -132,8 +170,9 @@ fn a_setting_out_of_range_is_named() {
     let usual = BaselineSettingsOwned::default;
     let two = DrawnRegionsOwned { unit: "nm".into(), ..region(1.0, 2.0) };
     for (field, settings) in [
-        ("stiffness", BaselineSettingsOwned { stiffness: 0.0, ..usual() }),
-        ("stiffness", BaselineSettingsOwned { stiffness: 1e19, ..usual() }),
+        ("width", BaselineSettingsOwned { width: Some(0.0), ..usual() }),
+        ("width", BaselineSettingsOwned { width: Some(3.0), ..usual() }),
+        ("width", BaselineSettingsOwned { width: Some(1e6), ..usual() }),
         ("asymmetry", BaselineSettingsOwned { asymmetry: 0.5, ..usual() }),
         ("tolerance", BaselineSettingsOwned { tolerance: 1.0, ..usual() }),
         ("method", BaselineSettingsOwned { method: BaselineMethod::Unknown(9), ..usual() }),

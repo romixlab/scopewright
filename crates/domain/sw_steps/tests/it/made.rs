@@ -40,6 +40,13 @@ pub fn over(x: &[f64], rough: f64, curve: impl Fn(f64) -> f64) -> Vec<f64> {
     x.iter().zip(noise(x.len())).map(|(x, noise)| curve(*x) + rough * noise).collect()
 }
 
+/// A band of 600 at 1325 that is 240 wide and one of 440 at 1590 that is 90 wide, on a line, with noise.
+pub fn wide_bands() -> (Vec<f64>, Vec<f64>) {
+    let x = even(90.0, 0.993, 3435);
+    let y = over(&x, 10.0, |x| 200.0 + 0.05 * x + lorentz(x, 600.0, 1325.0, 240.0) + lorentz(x, 440.0, 1590.0, 90.0));
+    (x, y)
+}
+
 /// The table of a curve, its axis in [ACROSS] and its values in [VALUES].
 pub fn table(x: &[f64], y: &[f64]) -> HeldTable {
     let shift = Column::number("Shift", ACROSS).role(Role::Independent);

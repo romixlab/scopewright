@@ -57,14 +57,14 @@ async fn settings_count_and_a_wrong_one_is_named() {
     let bench = bench_with(Vec::new());
     let tried = async |settings: Value| agent(&bench, "try_step", trying(OWN, "baseline", table(50), &settings)).await;
     let usual = tried(Value::Null).await;
-    assert_eq!(tried(json!({BASELINE: {"stiffness": 1e5}})).await, usual, "the default given is the default");
-    let stiff = tried(json!({BASELINE: {"stiffness": 1e9}})).await;
-    assert!(stiff["Ok"]["Made"].is_object(), "{stiff}");
-    assert_ne!(stiff["Ok"]["Made"]["tables"], usual["Ok"]["Made"]["tables"], "the setting reached the step");
+    assert_eq!(tried(json!({BASELINE: {"width": null}})).await, usual, "the default given is the default");
+    let soft = tried(json!({BASELINE: {"width": 10.0}})).await;
+    assert!(soft["Ok"]["Made"].is_object(), "{soft}");
+    assert_ne!(soft["Ok"]["Made"]["tables"], usual["Ok"]["Made"]["tables"], "the setting reached the step");
 
     for (settings, group, field) in [
         // the step refuses the value, its type does, no such field, no such group
-        (json!({BASELINE: {"stiffness": -1.0}}), BASELINE, "stiffness"),
+        (json!({BASELINE: {"width": -1.0}}), BASELINE, "width"),
         (json!({BASELINE: {"degree": 99}}), BASELINE, "degree"),
         (json!({BASELINE: {"hardness": 1.0}}), BASELINE, "hardness"),
         (json!({"org.example.other": {"a": 1}}), "org.example.other", ""),
@@ -75,7 +75,7 @@ async fn settings_count_and_a_wrong_one_is_named() {
         assert_ne!(setting["says_reason"], json!(""), "{settings}");
     }
     let mut args = trying(OWN, "baseline", table(50), &Value::Null);
-    args["new"]["settings"] = json!("stiffness = 5");
+    args["new"]["settings"] = json!("width = 5");
     let refused = agent(&bench, "try_step", args).await;
     assert!(refused["Err"]["Settings"]["why"].is_string(), "{refused}");
 }
