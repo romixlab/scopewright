@@ -1,7 +1,7 @@
 //! Files of the app that only the person's user opens, each changed by one process at a time.
 
 use core::time::Duration;
-use std::fs::{File, TryLockError};
+use std::fs::{File, Metadata, TryLockError};
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::time::Instant;
@@ -23,15 +23,61 @@ pub fn make_private(folder: &Path) -> io::Result<()> {
 
 /// Waits up to `wait_max` for the turn that the lock file `lock` gives, which ends when the answer is dropped.
 ///
-/// Other processes of this person take turns too, so none writes over what another just changed. Its folder is made private.
+/// Other processes of this person take turns too, so none writes over what another just changed. A folder that is not there
+/// is made private; one that is stays as it is, so whoever has the turn can judge what lies in it ([open_own]) before
+/// [write_private] or [make_private] closes it.
 ///
 /// # Errors
 ///
 /// [io::ErrorKind::TimedOut] where the turn does not come, else what the disk says.
 pub fn take_turn(lock: &Path, wait_max: Duration) -> io::Result<File> {
-    if let Some(folder) = lock.parent() {
+    if let Some(folder) = lock.parent().filter(|folder| !folder.exists()) {
         make_private(folder)?;
     }
+    turn(lock, wait_max)
+}
+
+/// `file`, open to read, where it and its folder belong to this person and no other one may write to them; `None` where
+/// there is no file.
+///
+/// # Errors
+///
+/// [io::ErrorKind::PermissionDenied] where another person may have written it or it is no plain file, else what the disk
+/// says.
+pub fn open_own(file: &Path) -> io::Result<Option<File>> {
+    // looked at before it is opened: a pipe would hold the reader
+    let there = match std::fs::symlink_metadata(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        found => found?,
+    };
+    let refuse = |why: &str| io::Error::new(io::ErrorKind::PermissionDenied, why);
+    if !there.is_file() {
+        return Err(refuse("it is no plain file"));
+    }
+    let folder = file.parent().ok_or_else(|| refuse("it is in no folder"))?;
+    let open = File::open(file)?;
+    if is_own(&open.metadata()?) && is_own(&std::fs::metadata(folder)?) {
+        Ok(Some(open))
+    } else {
+        Err(refuse("other users of this PC may change it"))
+    }
+}
+
+/// Whether what `of` is about belongs to this person and no other one may write to it. Windows keeps a person's folder to
+/// them by itself.
+#[cfg(unix)]
+fn is_own(of: &Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    of.uid() == rustix::process::geteuid().as_raw() && of.mode() & 0o022 == 0
+}
+
+#[cfg(not(unix))]
+fn is_own(_of: &Metadata) -> bool {
+    true
+}
+
+/// Waits up to `wait_max` for the lock of the file `lock`, whose folder is there.
+fn turn(lock: &Path, wait_max: Duration) -> io::Result<File> {
     let mut options = File::options();
     options.write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -105,6 +151,27 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&file).expect("there"), text);
         }
         assert_eq!(std::fs::read_dir(&own).expect("a folder").count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_turn_leaves_an_open_folder_as_it_is_to_be_judged() {
+        use super::{make_private, open_own};
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let own = root.path().join("own");
+        let file = own.join("list");
+        drop(take_turn(&own.join("list.lock"), Duration::ZERO).expect("free"));
+        assert!(open_own(&file).expect("nothing wrong with none").is_none());
+        write_private(&file, "text").expect("written");
+        assert!(open_own(&file).expect("this person's").is_some());
+        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o770)).expect("set");
+        drop(take_turn(&own.join("list.lock"), Duration::ZERO).expect("free"));
+        let refused = open_own(&file).expect_err("others may put a file there");
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        make_private(&own).expect("closed");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o620)).expect("set");
+        open_own(&file).expect_err("others may write it");
     }
 
     #[cfg(unix)]

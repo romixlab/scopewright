@@ -6,7 +6,7 @@
 use super::{ChangeError, Entry, Scope, names_one_device};
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
-use std::fs::{File, Metadata};
+use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use sw_api_types::{Effects, KEPT_GRANTS_MAX, PC_MAX, PROGRAM_NAME_MAX, SessionTime, WallTime, is_hidden, role_is_valid};
@@ -146,7 +146,7 @@ impl Store {
     }
 
     fn parse(&self) -> Result<Vec<Entry>, String> {
-        let Some(text) = bytes(&self.folder, &self.folder.join(LIST)).map_err(|error| error.to_string())? else {
+        let Some(text) = bytes(&self.folder.join(LIST)).map_err(|error| error.to_string())? else {
             return Ok(Vec::new());
         };
         let text: Text = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
@@ -229,27 +229,9 @@ impl Store {
     }
 }
 
-/// `file` in `folder`, open to read, which nobody but this person may change; `None` where there is no file.
-fn opened(folder: &Path, file: &Path) -> io::Result<Option<File>> {
-    // looked at before it is opened: a pipe would hold the reader
-    let there = match std::fs::symlink_metadata(file) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        found => found?,
-    };
-    let refuse = |why: &str| io::Error::new(io::ErrorKind::PermissionDenied, why);
-    if !there.is_file() {
-        return Err(refuse("it is no plain file"));
-    }
-    let open = File::open(file)?;
-    if is_open_to_others(&open.metadata()?) || is_open_to_others(&std::fs::metadata(folder)?) {
-        return Err(refuse("other users of this PC may change it"));
-    }
-    Ok(Some(open))
-}
-
-/// The bytes of `file` in `folder`, as [opened] lets them be read; `None` where there is no file.
-fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
-    let Some(open) = opened(folder, file)? else {
+/// The bytes of `file`, which nobody but this person may change; `None` where there is no file.
+fn bytes(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    let Some(open) = sw_paths::open_own(file)? else {
         return Ok(None);
     };
     let mut text = Vec::new();
@@ -259,16 +241,4 @@ fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
     } else {
         Err(io::Error::new(io::ErrorKind::InvalidData, "it is too long"))
     }
-}
-
-/// Whether the group or everybody may write to what `of` is about. Windows keeps a person's folder to them by itself.
-#[cfg(unix)]
-fn is_open_to_others(of: &Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    of.permissions().mode() & 0o022 != 0
-}
-
-#[cfg(not(unix))]
-fn is_open_to_others(_: &Metadata) -> bool {
-    false
 }

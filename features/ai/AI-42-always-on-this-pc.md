@@ -39,7 +39,7 @@ the yes: it holds in every project and after a restart.
 - The list is `allowed_agents/grants.json` in the app's folder, open to the person's user alone, written whole or not at all
   under a lock. It is read at each question it could answer, so one taken back in another window counts no more at once.
   When a call ran on a grant is noted about once an hour, and never brings back one that was taken out.
-- A file that does not read, that other users may write, or that is of another version grants nothing. Settings, Agents says
-  why. The next "Always" puts it aside as `grants.json.broken` and begins a new list.
+- A file that does not read, that belongs to another user, that other users may write, or that is of another version grants
+  nothing. File and folder are judged as they were found, before their rights are set. Settings, Agents says why. The next "Always" puts it aside as `grants.json.broken` and begins a new list.
 - No agent, tool or script reaches the folder through a command. A program that runs as the person, such as an agent with a
   terminal, can change the file; the settings page says so.

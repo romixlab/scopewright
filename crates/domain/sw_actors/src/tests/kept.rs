@@ -367,6 +367,32 @@ fn a_file_others_may_write_grants_nothing() {
     held(&actors, &sends(agent), 2);
 }
 
+/// A list lies in a folder that was open to others: the next yes begins a new list and takes nothing over from it.
+#[cfg(unix)]
+#[test]
+fn a_list_from_an_open_folder_never_counts_after_the_next_yes() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let source = tempfile::tempdir().expect("a scratch folder");
+    let theirs = app(source.path());
+    let one = joins(&theirs, (20, "Claude"), claude(1));
+    always(&theirs, &sends(one));
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    std::fs::copy(list(source.path()), list(folder.path())).expect("put there");
+    std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o777)).expect("set");
+    let actors = app(folder.path());
+    let two = joins(&actors, (20, "Claude"), claude(1));
+    let refused = actors.revoke(Connection::LOCAL, GrantId(1));
+    assert!(refused.is_err(), "nothing of it counts, so nothing is taken back: {refused:?}");
+    held(&actors, &sends(two), 1);
+    always(&actors, &on_board(two));
+    assert!(folder.path().join("grants.json.broken").exists(), "it is put aside");
+    let mode = std::fs::metadata(folder.path()).expect("there").permissions().mode();
+    assert_eq!(mode & 0o777, 0o700, "the folder is this person's again");
+    assert_eq!(kept(&actors).grants.len(), 1);
+    held(&actors, &sends(two), 2);
+    granted(&actors, &on_board(two), 3);
+}
+
 #[test]
 fn a_busy_or_full_list_keeps_nothing_and_the_call_still_waits() {
     let folder = tempfile::tempdir().expect("a scratch folder");
