@@ -58,8 +58,8 @@ fn a_try_finds_no_leave_of_a_try_of_another_module() {
     let place = Place::Absolute(path.clone());
     let gate = gate();
     let cx = CallContext::local();
-    for rows in [1, 2_000] {
-        let row = json!({"cells": [{"Number": 1.5}]});
+    for (rows, cells, is_long) in [(1, 1, false), (10_000, 10, true)] {
+        let row = json!({"cells": vec![json!({"Number": 1.5}); cells]});
         let columns = json!([{"name": "x", "unit": "V", "kind": "Number", "role": "Measured"}]);
         let table = json!({"Given": {"name": "Sweep", "columns": columns, "rows": vec![row; rows], "conditions": []}});
         let input = json!({"input": 0, "table": table, "columns": [{"column": "x", "need": 0}]});
@@ -69,7 +69,9 @@ fn a_try_finds_no_leave_of_a_try_of_another_module() {
         let bytes = ValueOwned::ser_args_dyn(&values, params, &api).expect("bytes");
         let resource = Resource::new(Access::Call, &place, Some(&path), false, Some(&steps), Some(&api))
             .with_payload(Some(Payload::wire(PayloadKind::Args, &bytes)));
-        let verdict = gate.ruled(&cx, (&resource, &Args::of(&resource)));
+        let shown = Args::of(&resource);
+        assert_eq!(shown.whole().is_none(), is_long, "a long table is cut for the person");
+        let verdict = gate.ruled(&cx, (&resource, &shown));
         assert!(matches!(verdict, Verdict::Allow | Verdict::AllowFor(_)), "the person may: {verdict:?}");
         let take = |module: &str| {
             let key = BindingKey::of(&cx, Access::Call, TRYING).with_module(module);
