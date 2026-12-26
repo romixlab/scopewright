@@ -134,6 +134,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_charts`](crates/domain/sw_charts) | domain | A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG |
 | [`sw_clip`](crates/domain/sw_clip) | domain | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
+| [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_data`](crates/domain/sw_data) | domain | What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out |
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |

@@ -401,6 +401,7 @@ sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_describe = { path = "crates/foundation/sw_describe" }
+sw_describers = { path = "crates/domain/sw_describers" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }

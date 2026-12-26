@@ -35,9 +35,10 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_chart_board = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
-# the frames a CAN bus received, told as text and fields (CAN-2)
+# how the items of every known type are told
+sw_describers = { workspace = true }
+# the frames of the demo's CAN bus (CAN-2)
 sw_can = { workspace = true }
-sw_spi = { workspace = true }
 # the start page's scenes, written whole as the demo project (PLAT-60)
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
@@ -80,8 +81,6 @@ sw_session_host = { workspace = true }
 # of its own, how much a session keeps in RAM and when it moves to disk
 sw_settings = { workspace = true }
 serde_json = { workspace = true }
-# the line each port was set to, and its received chunks as spans (UART-2)
-sw_uart = { workspace = true }
 # what a call makes of the tiles, and what undoes it (PLAT-9)
 sw_tiling = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
