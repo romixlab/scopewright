@@ -7433,6 +7433,7 @@ dependencies = [
  "sw_module_form",
  "sw_modules",
  "sw_panels",
+ "sw_paths",
  "sw_session_host",
  "sw_settings",
  "sw_step_run",
