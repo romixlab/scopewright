@@ -71,7 +71,7 @@ pub struct Process {
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
     /// The scripts of the sessions and their runs (SCR-1).
-    pub(crate) scripts: Arc<crate::scripts::Scripting>,
+    pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
     /// What the person drew around (PLAT-79).

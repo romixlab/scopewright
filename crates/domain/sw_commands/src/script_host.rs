@@ -1,7 +1,6 @@
 //! What the scripts need of the process (SCR-1), and the scripts as the app reads them.
 
 use crate::process::Process;
-use crate::scripts::{self, ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use crate::state::Session;
 use crate::working::Program;
 use crate::{Commands, Served};
@@ -13,6 +12,7 @@ use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, EntryRef, SessionId};
 use sw_script::Api;
 use sw_script_api::{ScriptId, ScriptRunId, ScriptRunSpec, ScriptsError};
+use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
 use sw_session_host::lock::locked;
@@ -158,26 +158,26 @@ impl Commands {
 
     /// Keeps `draft` as what the person typed into `script` of `session`. A session that is not open keeps none.
     pub fn keep_script_draft(&self, session: SessionId, script: ScriptId, draft: Arc<ScriptDraft>) {
-        scripts::keep_draft(&*self.process, session, script, draft);
+        sw_scripts::keep_draft(&*self.process, session, script, draft);
     }
 
     /// The names of the scripts that run in `session`, of every open project for `None`, the oldest first.
     pub fn running_scripts(&self, session: Option<SessionId>) -> Vec<String> {
-        scripts::running(&*self.process, session)
+        sw_scripts::running(&*self.process, session)
     }
 
     /// Stops every script, before a quit.
     pub fn end_scripts(&self) -> ScriptsEnd {
-        scripts::end_all(&self.process)
+        sw_scripts::end_all(&self.process)
     }
 
     /// What the scripts of the open projects left on.
     pub fn left_on(&self) -> Vec<StaysOn> {
-        scripts::left_on(&*self.process)
+        sw_scripts::left_on(&*self.process)
     }
 
     /// What scripts of projects that closed left on, since the last call.
     pub fn take_left_on(&self) -> Vec<StaysOn> {
-        scripts::take_left_on(&*self.process)
+        sw_scripts::take_left_on(&*self.process)
     }
 }

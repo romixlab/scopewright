@@ -7246,6 +7246,7 @@ dependencies = [
  "sw_report_api",
  "sw_script",
  "sw_script_api",
+ "sw_scripts",
  "sw_session",
  "sw_session_api",
  "sw_session_host",
@@ -8732,6 +8733,27 @@ dependencies = [
  "ve_basics",
  "ve_theme",
  "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_scripts"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "logweaver_marks",
+ "sw_actors",
+ "sw_api_types",
+ "sw_attach",
+ "sw_items",
+ "sw_script",
+ "sw_script_api",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_settings",
  "wire_weaver",
  "ww_api",
  "ww_si",

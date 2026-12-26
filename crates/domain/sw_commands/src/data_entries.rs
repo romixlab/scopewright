@@ -5,7 +5,6 @@
 
 use crate::data_tables::TABLE_TASK;
 use crate::process::Process;
-use crate::scripts::ScriptsArea;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, DataRoot};
@@ -13,6 +12,7 @@ use sw_data_api::{
     DataError, EntryInfoOwned, EntryKindOwned, EntryPageOwned, EntryQueryOwned, EntryStateOwned, KindFilter, OldItems, PathError, WallTime,
 };
 use sw_script_api::ScriptInfoOwned;
+use sw_scripts::ScriptsArea;
 use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;

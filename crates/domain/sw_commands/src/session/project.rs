@@ -5,8 +5,8 @@ use crate::page_files;
 use crate::process::Process;
 #[cfg(target_arch = "wasm32")]
 use crate::project;
-use crate::scripts::ScriptsArea;
 use std::sync::Arc;
+use sw_scripts::ScriptsArea;
 use sw_session_api::{ChangeKind, DiskLeftOwned, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]

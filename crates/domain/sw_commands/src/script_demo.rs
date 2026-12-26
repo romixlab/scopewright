@@ -7,7 +7,6 @@
 //! lists, follows and stops it.
 
 use crate::process::Process;
-use crate::scripts::{Told, actor_name, checked};
 use crate::{Commands, Limits, Served, demo_dongle};
 use core::num::NonZeroUsize;
 use std::sync::Arc;
@@ -17,6 +16,7 @@ use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_devices::DemoDevice;
 use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check, stays};
 use sw_script_api::{ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
+use sw_scripts::{Told, actor_name, checked};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::host::Clock;
