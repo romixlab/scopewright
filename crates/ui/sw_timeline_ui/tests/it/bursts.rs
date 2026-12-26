@@ -56,7 +56,7 @@ pub(crate) fn found(h: &mut Harness<'_, State>, commands: &Commands, before: Opt
 }
 
 /// Whether the entry `label` of an open menu is ticked.
-fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
+pub(crate) fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
     h.get_by_label(label).accesskit_node().toggled()
 }
 

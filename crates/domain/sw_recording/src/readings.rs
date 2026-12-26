@@ -12,7 +12,7 @@ use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recor
 use self::recording::{Kept, Running, recording_of, running_in};
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::HubArea;
-use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, streaming_under};
+use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, opened, readings_of, streaming_under};
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Weak};
@@ -350,7 +350,17 @@ impl<H: RecordHost> Follower<H> {
 
     /// Reads `input` from now on.
     async fn join(&mut self, input: Input) -> Result<(), ReadingsError> {
-        self.readings = Some(input.readings.follow(self.ask.every, self.ask.take_over).await?);
+        let followed = input.readings.follow(self.ask.every, self.ask.take_over).await;
+        let error = match &followed {
+            Ok(_) => None,
+            Err(ReadingsError::Device(error)) => Some(error),
+            // the input is there: it is not read so
+            Err(_) => return followed.map(drop),
+        };
+        if let Some(process) = self.process.upgrade() {
+            opened(&*process, &self.source, input.connection.as_ref(), error);
+        }
+        self.readings = Some(followed?);
         self.connection = input.connection;
         self.kept = input.kept;
         self.ask.take_over = false;

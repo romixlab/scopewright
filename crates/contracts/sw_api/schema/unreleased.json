@@ -2127,6 +2127,57 @@
         ]
       }
     },
+    "session.threads.set_marker_kind": {
+      "description": "Changes the kind of the marker `marker`, of any actor. `UnknownEntry` for a comment.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "marker": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "kind": {
+            "$ref": "#/$defs/MarkerKind"
+          }
+        },
+        "required": [
+          "marker",
+          "kind"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.sources.list": {
       "description": "The session's sources, at most [SOURCES_MAX].",
       "effects": [
@@ -3382,6 +3433,96 @@
         ]
       }
     },
+    "session.tapes.on_no_tape": {
+      "description": "The recordings the project holds that are on no tape, at most [STRAYS_MAX], the earliest first (REC-24): a crash or a full disk leaves one. The results of analyses, decoders and scripts lie on no tape by design and are not listed.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/StrayRun"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.adopt": {
+      "description": "Puts recording `run`, one `on_no_tape` lists, on a tape of its own named after its source, and gives the tape. It stands where it was recorded, or now where nothing tells when that was; a sound's can be moved after. Refused with `UnknownTape` for any other run.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/RunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TapeId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.project.save": {
       "description": "Saves the session's project where it was opened or last saved. A recording goes on into it.",
       "effects": [
@@ -4292,8 +4433,150 @@
         ]
       }
     },
+    "session.looks.list": {
+      "description": "The tracks a script is chosen for, at most [LOOKS_MAX], and whether it shows them: check it after a choice and after a picture of the lane, as a look runs only once its lane is drawn.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackLookInfo"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.looks.choose": {
+      "description": "Has `script` show the items of `track`, in every run of it, in place of the look it had. Chosen again after it failed, it runs again. Kept with the project, and undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "script": {
+            "$ref": "#/$defs/ScriptId"
+          }
+        },
+        "required": [
+          "track",
+          "script"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.looks.clear": {
+      "description": "Shows the items of `track` by their plain fields again. Undone as any edit.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
-      "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are.",
+      "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [
         "edit"
       ],
@@ -4315,7 +4598,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "$ref": "#/$defs/TapeRun"
+                "$ref": "#/$defs/RecordStarted"
               }
             },
             "required": [
@@ -4327,7 +4610,7 @@
             "type": "object",
             "properties": {
               "Err": {
-                "$ref": "#/$defs/CaptureError"
+                "$ref": "#/$defs/RecordError"
               }
             },
             "required": [
@@ -6622,6 +6905,99 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.silence": {
+      "description": "Leaves the sound of these tracks out when the timeline plays, in place of those left out before; with none, every track sounds. A track is left out in every run on its lane. The others play on at their side, and a recording goes on whole. Heard at once while the timeline plays; not saved.  The timeline plays what is recorded, a take that still records too, and never an input itself. What the speakers play may come back into a recording through a microphone: nothing is stopped or muted for that, the timeline says it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TrackRef"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.silenced": {
+      "description": "The tracks [ViewApi::silence] leaves out now.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackRef"
+                },
+                "maxItems": 64
               }
             },
             "required": [
@@ -12993,6 +13369,202 @@
         ]
       }
     },
+    "firmware.status": {
+      "description": "The latest release and how far each device of the last update is. Read it again while an update runs.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FirmwareStatus"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/FirmwareError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "firmware.uses": {
+      "description": "What each device of `roles` records and drives now, all of which an update ends or switches off. Read it before `update`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Role"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/DeviceUse"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/FirmwareError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "firmware.check": {
+      "description": "Looks the latest release up now, in the background; `status` shows what it found.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/FirmwareError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "firmware.update": {
+      "description": "Writes `version`, the latest release as `status` tells it, to the devices of `roles`, one after another. It answers its number at once, and `status` shows how far it is; the first that fails stops those after it. The person is asked each time. Each device leaves the session until its new firmware runs, about a minute, with its power outputs off, and stays off afterwards. A device that records or drives something is refused with `InUse`, unless `anyway`. A device whose last write broke is finished from its bootloader. Never unplug a device that is being updated.",
+      "effects": [
+        "persist",
+        "destructive",
+        "outbound",
+        "reset"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Role"
+            },
+            "maxItems": 64
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "anyway": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "roles",
+          "version",
+          "anyway"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/UpdateId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/FirmwareError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -17955,6 +18527,82 @@
       "description": "Where a device stands.",
       "title": "DeviceState"
     },
+    "DeviceUpdate": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "Its role."
+        },
+        "serial": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its serial number. At most 64 bytes of UTF-8."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The version it gets. At most 64 bytes of UTF-8."
+        },
+        "stage": {
+          "$ref": "#/$defs/UpdateStage",
+          "description": "How far its update is."
+        }
+      },
+      "required": [
+        "role",
+        "serial",
+        "version",
+        "stage"
+      ],
+      "additionalProperties": false,
+      "description": "One device of an update.",
+      "title": "DeviceUpdate"
+    },
+    "DeviceUse": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "Its role."
+        },
+        "is_recorded": {
+          "type": "boolean",
+          "description": "Whether an open project records it."
+        },
+        "drives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "At most 48 bytes of UTF-8."
+          },
+          "maxItems": 8,
+          "description": "What it powers or drives: \"plug VBUS\", \"the relay\"."
+        },
+        "untold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it does not tell what it drives; `None` when it told. It then counts as used."
+        }
+      },
+      "required": [
+        "role",
+        "is_recorded",
+        "drives"
+      ],
+      "additionalProperties": false,
+      "description": "What a device is used for now.",
+      "title": "DeviceUse"
+    },
     "DiskError": {
       "oneOf": [
         {
@@ -19877,6 +20525,10 @@
           "description": "A remote client over a network."
         },
         {
+          "const": "Program",
+          "description": "A program on this PC that calls the command API itself (SCR-3)."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -20428,6 +21080,81 @@
       "description": "One thing the check found.",
       "title": "Finding"
     },
+    "FirmwareError": {
+      "oneOf": [
+        {
+          "const": "Updating",
+          "description": "An update runs: `status` shows it."
+        },
+        {
+          "const": "NotLatest",
+          "description": "The latest release is not that version, or was not looked up yet: call `check`, then take the version `status` tells."
+        },
+        {
+          "const": "BadRoles",
+          "description": "No role was given, or one twice."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotConnected": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "$ref": "#/$defs/Role",
+                  "description": "The role."
+                }
+              },
+              "required": [
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotConnected"
+          ],
+          "additionalProperties": false,
+          "description": "No device is connected under the role."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "InUse": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "$ref": "#/$defs/Role",
+                  "description": "The role of the first such device."
+                },
+                "what": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "What it does, in words: \"is recorded and drives plug VBUS\". At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "role",
+                "what"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "InUse"
+          ],
+          "additionalProperties": false,
+          "description": "The device records or drives something, which the update ends: `uses` tells what. Stop that first, or update it `anyway`."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a firmware command was refused.",
+      "title": "FirmwareError"
+    },
     "FirmwareMismatch": {
       "type": "object",
       "properties": {
@@ -20457,6 +21184,130 @@
       "additionalProperties": false,
       "description": "Why this app and a device's firmware do not understand each other. Its `Display` says it to a person, with what to do.",
       "title": "FirmwareMismatch"
+    },
+    "FirmwareRelease": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its version, as `update` takes it. At most 64 bytes of UTF-8."
+        },
+        "published": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The day it came out, \"9 Dec 2026\"; empty when the release does not tell. At most 32 bytes of UTF-8."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "At most 200 bytes of UTF-8."
+          },
+          "maxItems": 8,
+          "description": "What is new in it, a sentence each."
+        },
+        "takes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "s",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "How long an update to it takes, where that is known."
+        }
+      },
+      "required": [
+        "version",
+        "published",
+        "notes"
+      ],
+      "additionalProperties": false,
+      "description": "A released firmware.",
+      "title": "FirmwareRelease"
+    },
+    "FirmwareStatus": {
+      "type": "object",
+      "properties": {
+        "cannot": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why this session updates no device; `None` when it can."
+        },
+        "latest": {
+          "$ref": "#/$defs/LatestFirmware",
+          "description": "The latest release."
+        },
+        "is_updating": {
+          "type": "boolean",
+          "description": "Whether an update runs: `update` is refused until it ends."
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/UpdateId"
+            }
+          ],
+          "description": "The last update, whose devices are `updates`; `None` before the first."
+        },
+        "updates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeviceUpdate"
+          },
+          "maxItems": 64,
+          "description": "The devices of the last update in their order, also after it ended."
+        }
+      },
+      "required": [
+        "latest",
+        "is_updating",
+        "updates"
+      ],
+      "additionalProperties": false,
+      "description": "The latest release and the updates.",
+      "title": "FirmwareStatus"
+    },
+    "FlashLeft": {
+      "oneOf": [
+        {
+          "const": "Untouched",
+          "description": "The old firmware is whole."
+        },
+        {
+          "const": "Partial",
+          "description": "The old firmware is gone and the new one is not whole: the device waits in its bootloader."
+        },
+        {
+          "const": "Written",
+          "description": "The new image is whole."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What an update that failed left in the flash.",
+      "title": "FlashLeft"
     },
     "Found": {
       "type": "object",
@@ -23005,6 +23856,62 @@
       "description": "A lane to draw for a picture alone, with its head and the time axis.",
       "title": "LanePicture"
     },
+    "LatestFirmware": {
+      "oneOf": [
+        {
+          "const": "Unasked",
+          "description": "Nobody looked it up yet: `check` does."
+        },
+        {
+          "const": "Asked",
+          "description": "It is being looked up."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Found": {
+              "$ref": "#/$defs/FirmwareRelease"
+            }
+          },
+          "required": [
+            "Found"
+          ],
+          "additionalProperties": false,
+          "description": "It is known."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotFound": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotFound"
+          ],
+          "additionalProperties": false,
+          "description": "It could not be looked up."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What is known of the latest release.",
+      "title": "LatestFirmware"
+    },
     "LayoutError": {
       "oneOf": [
         {
@@ -23496,6 +24403,69 @@
       "additionalProperties": false,
       "description": "Where a link leads.",
       "title": "LinkInfo"
+    },
+    "LookState": {
+      "oneOf": [
+        {
+          "const": "Shows",
+          "description": "It does, or will once the lane is drawn."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Waits": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Which, in words. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Waits"
+          ],
+          "additionalProperties": false,
+          "description": "It does not, and the lane shows the plain fields: the script waits for a first Run, is gone or of an older version."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "At what, with the line where it has one. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "It failed or passed a limit, and the lane shows the plain fields until its text changes or it is chosen again."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether a look shows the items of its track.",
+      "title": "LookState"
     },
     "LookupError": {
       "oneOf": [
@@ -27519,6 +28489,10 @@
           "description": "The device's API has no stable wire version, so its items could not be read back later."
         },
         {
+          "const": "NotOnDevice",
+          "description": "The device lists it and does not have it: it answered so. Asked again once the device is connected again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -27526,6 +28500,67 @@
       ],
       "description": "Why a source cannot be recorded.",
       "title": "RecordBlock"
+    },
+    "RecordError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Capture": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "$ref": "#/$defs/CaptureError",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Capture"
+          ],
+          "additionalProperties": false,
+          "description": "The recording was refused as a whole, before a source was opened or as it was to start."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoneOpened": {
+              "type": "object",
+              "properties": {
+                "refused": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RefusedSource"
+                  },
+                  "maxItems": 64,
+                  "description": "Each of them, with why."
+                }
+              },
+              "required": [
+                "refused"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoneOpened"
+          ],
+          "additionalProperties": false,
+          "description": "None of the sources opened."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why nothing new records.",
+      "title": "RecordError"
     },
     "RecordOnto": {
       "oneOf": [
@@ -27601,6 +28636,102 @@
       "additionalProperties": false,
       "description": "What to record.",
       "title": "RecordSpec"
+    },
+    "RecordStarted": {
+      "type": "object",
+      "properties": {
+        "tape": {
+          "$ref": "#/$defs/TapeId",
+          "description": "The tape it goes onto."
+        },
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "Its run."
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefusedSource"
+          },
+          "maxItems": 64,
+          "description": "The sources that did not open and are not recorded; empty when all are."
+        }
+      },
+      "required": [
+        "tape",
+        "run",
+        "refused"
+      ],
+      "additionalProperties": false,
+      "description": "A recording that runs, and the sources asked for that are not in it.",
+      "title": "RecordStarted"
+    },
+    "Refusal": {
+      "oneOf": [
+        {
+          "const": "NotOnDevice",
+          "description": "The device lists it and does not have it. Asking again helps only once the device is connected again, such as with another firmware."
+        },
+        {
+          "const": "Busy",
+          "description": "The device is busy: asking again later may work."
+        },
+        {
+          "const": "NoAnswer",
+          "description": "The device did not answer, or is gone: asking again may work."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Other": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The reason, in a sentence. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Other"
+          ],
+          "additionalProperties": false,
+          "description": "Another reason."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a source did not open for a recording.",
+      "title": "Refusal"
+    },
+    "RefusedSource": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The source."
+        },
+        "why": {
+          "$ref": "#/$defs/Refusal",
+          "description": "Why it did not open."
+        }
+      },
+      "required": [
+        "source",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A source that did not open for a recording.",
+      "title": "RefusedSource"
     },
     "RegisterInfo": {
       "type": "object",
@@ -28885,6 +30016,10 @@
           "description": "A decoder: `start`, `feed`, `gap` and `finish` read items and write others. It has no commands."
         },
         {
+          "const": "Look",
+          "description": "A look: `show(item)` says how an item of a track is shown, `summary(items, count)` what a group of them says. It has no commands and keeps nothing between two calls. `session.looks.choose` gives it a track."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -29510,6 +30645,18 @@
           ],
           "additionalProperties": false,
           "description": "A later change of the same stands in the way, and nothing was changed: take that one back first."
+        },
+        {
+          "const": "UnknownScript",
+          "description": "The project has no script of that number: `scripts.list` names those it has."
+        },
+        {
+          "const": "NotALook",
+          "description": "The script shows no items: a look is a script made with `used_as` `Look`."
+        },
+        {
+          "const": "NoItems",
+          "description": "The track holds samples: a look shows events."
         },
         {
           "type": "string",
@@ -31529,6 +32676,65 @@
       "description": "How much data a session holds, and where (PLAT-8).",
       "title": "Storage"
     },
+    "StrayRun": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "Its run, as `session.tapes.adopt` takes it."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it was recorded from, the name its tape gets: the sound card, or the roles of the devices. At most 64 bytes of UTF-8."
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where it starts on the session's timeline; `None` where nothing tells when it was recorded."
+        },
+        "began": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ns",
+              "x-storage": "i64"
+            }
+          ],
+          "description": "When it started, after the Unix epoch in UTC; `None` where that is not known."
+        },
+        "length": {
+          "type": "string",
+          "description": "From its first item to the end of its last. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        }
+      },
+      "required": [
+        "run",
+        "name",
+        "length"
+      ],
+      "additionalProperties": false,
+      "description": "A recording the project holds that no tape lists, as a crash or a full disk leaves one (REC-24).",
+      "title": "StrayRun"
+    },
     "StretchJump": {
       "oneOf": [
         {
@@ -33266,6 +34472,44 @@
       "description": "How a track's items lie in time.",
       "title": "TrackKind"
     },
+    "TrackLookInfo": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track."
+        },
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "Its name in the project; `None` once it is gone."
+        },
+        "state": {
+          "$ref": "#/$defs/LookState",
+          "description": "Whether it shows the items."
+        }
+      },
+      "required": [
+        "track",
+        "script",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "The look chosen for a track.",
+      "title": "TrackLookInfo"
+    },
     "TrackPage": {
       "type": "object",
       "properties": {
@@ -34475,6 +35719,169 @@
       "description": "A spilled untitled project left in the untitled folder by an earlier quit or crash, offered back at start; `session.open` opens it, `session.discard_untitled` removes it unopened (PLAT-20).",
       "title": "UntitledInfo"
     },
+    "UpdateId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "An update of one or more devices, numbered by the session from 1.",
+      "title": "UpdateId"
+    },
+    "UpdateStage": {
+      "oneOf": [
+        {
+          "const": "Waiting",
+          "description": "Its turn has not come."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "At": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "$ref": "#/$defs/UpdateStep",
+                  "description": "The step."
+                },
+                "written": {
+                  "type": "string",
+                  "description": "How much of the image is in the flash. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u32"
+                },
+                "size": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                      "x-quantity": "fixed",
+                      "x-unit": "B",
+                      "x-storage": "u32"
+                    }
+                  ],
+                  "description": "The size of the image, once it is known."
+                }
+              },
+              "required": [
+                "step",
+                "written"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "At"
+          ],
+          "additionalProperties": false,
+          "description": "A step is under way."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Done": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The version the device told. At most 64 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Done"
+          ],
+          "additionalProperties": false,
+          "description": "Its new firmware runs."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "$ref": "#/$defs/UpdateStep",
+                  "description": "The step that failed."
+                },
+                "flash": {
+                  "$ref": "#/$defs/FlashLeft",
+                  "description": "What is in the flash."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why it stopped. At most 512 bytes of UTF-8."
+                },
+                "next": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "What is left and what gets the device back. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "step",
+                "flash",
+                "why",
+                "next"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "It stopped."
+        },
+        {
+          "const": "NotStarted",
+          "description": "One before it failed: it keeps its old firmware."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How far the update of a device is.",
+      "title": "UpdateStage"
+    },
+    "UpdateStep": {
+      "oneOf": [
+        {
+          "const": "Check",
+          "description": "The release is fetched, its signature, version and board are checked."
+        },
+        {
+          "const": "Restart",
+          "description": "The device restarts into its bootloader."
+        },
+        {
+          "const": "Write",
+          "description": "The image goes into the flash and is read back."
+        },
+        {
+          "const": "Back",
+          "description": "The new firmware starts and answers."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The steps of an update, in their order.",
+      "title": "UpdateStep"
+    },
     "UpdatesError": {
       "oneOf": [
         {
@@ -34617,7 +36024,7 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/EntryRef",
-          "description": "Its id, which `edit_items`, `delete_items` and a target take."
+          "description": "Its id, which `edit_items`, `delete_items`, `set_marker_kind` and a target take."
         },
         "changed": {
           "$ref": "#/$defs/EntryRef",

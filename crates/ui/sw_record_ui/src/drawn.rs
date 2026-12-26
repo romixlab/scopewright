@@ -73,6 +73,13 @@ impl View {
         !info.listens_when_asked || self.previews.contains(&Key::of(&info.source)) || records()
     }
 
+    /// Takes the ticks off the inputs that are not on their devices: they cannot be ticked until the device is
+    /// connected again.
+    pub(crate) fn untick_lacking(&mut self, shown: &Shown) {
+        let lacking = shown.lacking();
+        self.ticked.retain(|key| !lacking.contains(key));
+    }
+
     /// Takes what the read `shown` tells after `before`: a device that was disconnected in between is not listened to
     /// until its Preview is turned on again, and a program that let go of an input is no longer in the way.
     pub(crate) fn follow(&mut self, before: Option<&Shown>, shown: &Shown) {

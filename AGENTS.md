@@ -100,11 +100,9 @@ to deny: the workspace started empty, so there is no backlog.
 - Channels are bounded. UI code never blocks: device I/O runs elsewhere and is polled per frame.
 - Decoders and importers parse untrusted input: each has a fuzz target with its corpus in git.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the
-  windowing stack (winit, wgpu), on macOS alone with nusb (`io-kit-sys`, the bindings to IOKit for USB), on Linux
-  with cpal (`alsa-sys`: the system's ALSA library for sound files; a build needs ALSA's development files),
-  with the update check's TLS (`ring`, rustls' crypto in C and assembly: no pure-Rust provider is production-ready),
-  and in `sw_py` alone with pyo3 (`pyo3-ffi`, the bindings to Python's stable ABI; a build needs no Python).
-  They are listed in `spirit_level.toml`.
+  windowing stack (winit, wgpu), on macOS with nusb (`io-kit-sys`), on Linux with cpal (`alsa-sys`: ALSA for sound
+  files; a build needs its development files), with the TLS of the update check (`ring`: no pure-Rust provider is
+  production-ready), and in `sw_py` alone with pyo3 (`pyo3-ffi`). They are listed in `spirit_level.toml`.
 
 ## UI conventions
 

@@ -14,7 +14,7 @@ use sw_api::sw_data_api::{
 use sw_data::files::Elsewhere;
 use sw_script_api::{NewScriptOwned, ScriptInfoOwned, ScriptUse, Scripts as _};
 use sw_session_api::{FilePathOwned, History as _, JobId, JobStateOwned, Session as _};
-use sw_settings::DataAsk;
+use sw_settings::{AgentsSettings, DataAsk};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
@@ -193,6 +193,9 @@ async fn a_folder_is_attached_by_the_person_and_an_agent_sees_no_path() {
 #[tokio::test(start_paused = true)]
 async fn an_agent_attaches_only_after_a_yes_and_within_its_reach() {
     let bench = Bench::on_files();
+    bench
+        .commands
+        .use_agents_settings(AgentsSettings { read_anywhere: false, ..AgentsSettings::default() });
     let served = Arc::clone(&bench.served);
     let call = tokio::spawn(async move {
         let place = NewPlaceOwned {

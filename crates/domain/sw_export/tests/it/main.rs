@@ -4,6 +4,7 @@
 
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
+mod arrow;
 mod frames;
 mod items;
 mod levels;
@@ -60,6 +61,7 @@ fn origin() -> Origin {
         project: "Tones".to_owned(),
         file: Some("tones.wav".to_owned()),
         app: "0.0.0".to_owned(),
+        ..Origin::default()
     }
 }
 

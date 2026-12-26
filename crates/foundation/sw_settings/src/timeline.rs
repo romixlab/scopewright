@@ -1,6 +1,7 @@
 //! How the timeline draws its lanes where a lane sets nothing of its own (TL-304), how its lanes fold (TL-318), and the
 //! light on what the pointer is over (TL-365).
 
+use crate::MarkerKey;
 use exact_units::units::Sample;
 use exact_units::{Count, Millis};
 use schemars::JsonSchema;
@@ -32,6 +33,9 @@ pub struct TimelineSettings {
     /// The most samples an XY view draws of a run, from 1000 to 200000000. Of a longer run it draws the first and says so.
     /// Each sample takes 20 to 40 bytes of memory.
     pub xy_samples_max: XySamplesMax,
+    /// The key that places a marker: a letter, alone or with Shift or Alt, such as `"M"` (the default) or `"Shift+M"`.
+    /// Not A, C, J, K, L, N or P: the timeline has keys on them.
+    pub marker_key: MarkerKey,
 }
 
 impl Default for TimelineSettings {
@@ -45,6 +49,7 @@ impl Default for TimelineSettings {
             torch_width: TorchWidth::default(),
             card_update: CardUpdate::default(),
             xy_samples_max: XySamplesMax::default(),
+            marker_key: MarkerKey::default(),
         }
     }
 }

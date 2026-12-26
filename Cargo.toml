@@ -106,6 +106,7 @@ eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-featur
 eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The store of every tape's runs and tracks, and its time types
+eventfull_show_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # tables and grids without time: what the Data page reads, plots, compares and checks (DATA-1)
 eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -180,6 +181,7 @@ eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_arrow = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_can = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_json = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -206,10 +208,14 @@ wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-feature
 wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # User-only sockets: the MCP host, and the hub of the tests
 ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# The command API served to programs outside the app (SCR-3)
+wire_weaver_server = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# What an observed value of that API keeps
+ww_stream = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The real hub and a device in the test's process, for the tests of the hub port
 ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
-# The device side of a connection, for a test device that answers with bytes of its own
+# The device side of a connection: of the command API on its socket (SCR-3), and a test device that answers with bytes of its own
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
@@ -228,6 +234,8 @@ ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fa
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # An SPI bus: the frames its monitor saw (AI-20)
 ww_spi = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# Portwright's update code: the release, its checks and the bootloader, read at 78e487ed (DEV-4)
+portwright-core = { git = "https://github.com/vhrdtech/portwright", default-features = false }
 # Portwright's API, its types as the dongle sends them, and the mock dongle its own tests run against
 portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
 portwright_mock = { git = "https://github.com/vhrdtech/portwright", default-features = false }
@@ -288,6 +296,8 @@ png = { version = "0.18", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
 # The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
 job-limits = { version = "=0.1.0", default-features = false }
+# The version of a Portwright release (DEV-4)
+semver = { version = "1", default-features = false, features = ["std"] }
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
 # Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
@@ -296,6 +306,8 @@ calamine = { version = "0.40", default-features = false }
 tempfile = { version = "3", default-features = false }
 # The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
 arrow-array = { version = "60.3", default-features = false }
+# Reads an Arrow file back in the tests of the exports (FILE-20)
+arrow-ipc = { version = "60.3", default-features = false }
 arrow-schema = { version = "60.3", default-features = false }
 numpy = { version = "0.29", default-features = false }
 pyo3 = { version = "0.29", default-features = false }
@@ -345,6 +357,7 @@ sw_chart_tracks = { path = "crates/domain/sw_chart_tracks" }
 sw_can = { path = "crates/domain/sw_can" }
 sw_can_ui = { path = "crates/ui/sw_can_ui" }
 sw_capture = { path = "crates/domain/sw_capture" }
+sw_client = { path = "crates/foundation/sw_client" }
 sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = false }
 sw_clock = { path = "crates/domain/sw_clock" }
 sw_commands = { path = "crates/domain/sw_commands" }
@@ -398,9 +411,11 @@ sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false 
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
 sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = false }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
+sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }
+sw_looks = { path = "crates/domain/sw_looks" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
@@ -413,6 +428,7 @@ sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_farm = { path = "crates/domain/sw_portwright_farm" }
+sw_portwright_update = { path = "crates/domain/sw_portwright_update" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }

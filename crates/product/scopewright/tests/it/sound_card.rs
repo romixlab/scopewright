@@ -63,7 +63,7 @@ fn the_umc202hd_records_at_192_khz() {
         sources: Some(MaxLen::new(vec![source]).expect("one")),
         onto: RecordOntoOwned::Own { name: None },
     };
-    let tape = block_on(served.capture().record(&cx, spec)).expect("records");
+    let tape = block_on(served.capture().record(&cx, spec)).expect("records").at();
     std::thread::sleep(Duration::from_secs(seconds));
     block_on(served.capture().stop(&cx, None)).expect("stops");
 

@@ -12,12 +12,14 @@ mod ask;
 mod bulk;
 mod made;
 mod span;
+mod started;
 mod wait;
 
 pub use ask::*;
 pub use bulk::*;
 pub use made::*;
 pub use span::*;
+pub use started::*;
 pub use wait::*;
 
 #[cfg(feature = "std")]
@@ -79,9 +81,10 @@ pub const VALUE_TEXT_MAX: usize = 256;
 #[ww_trait(local = "Capture")]
 pub trait CaptureApi {
     /// Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources
-    /// join it, each on a track of its own; those it records already are left as they are.
+    /// join it, each on a track of its own; those it records already are left as they are. A source that does not open
+    /// is left out and named in the answer; it is an error when none does.
     #[effect(edit)]
-    fn record(spec: RecordSpec<'i>) -> Result<TapeRun, CaptureError>;
+    fn record(spec: RecordSpec<'i>) -> Result<RecordStarted<'i>, RecordError<'i>>;
 
     /// Stops recording `sources`, or every source with `None`; the others go on. The run ends with its last source.
     #[effect(edit)]

@@ -75,8 +75,12 @@ pub struct Process {
     pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
+    /// The firmware updates of the devices, and the app's updater (DEV-4).
+    pub(crate) firmware: Arc<sw_dfu::Desk>,
     /// The scripts of the sessions and their runs (SCR-1).
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
+    /// The scripts that show the items of tracks (SCR-12).
+    pub(crate) looks: sw_looks::Looks,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
     /// What the person drew around (PLAT-79).
@@ -174,7 +178,9 @@ impl Process {
             files: Mutex::default(),
             arranger: Mutex::default(),
             updater: Mutex::default(),
+            firmware: Arc::default(),
             scripts: common.scripts.clone(),
+            looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),

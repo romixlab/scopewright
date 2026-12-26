@@ -37,7 +37,7 @@ pub fn common(text: &str, used_as: ScriptUse, checked: &mut Checked) {
         let refused = checked.calls.drain(..).map(|call| Noted {
             severity: Severity::Error,
             at: Some(call.at),
-            message: "an analysis and a decoder have no commands".to_owned(),
+            message: "an analysis, a decoder and a look have no commands".to_owned(),
         });
         checked.findings.extend(refused);
     }

@@ -316,8 +316,20 @@ async fn every_worked_call_of_the_topics_runs() {
 async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
-        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "picture.", "scripts.", "areas.",
-        "charts.", "reports.",
+        "session.",
+        "capture.",
+        "hub.",
+        "view.",
+        "layouts.",
+        "library.",
+        "actors.",
+        "updates.",
+        "picture.",
+        "scripts.",
+        "areas.",
+        "charts.",
+        "reports.",
+        "firmware.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);
@@ -371,6 +383,16 @@ async fn the_guide_lists_its_topics_and_gives_one() {
     assert!(unknown.contains("no such topic") && unknown.contains("find: "), "{unknown}");
     let extra = bench.error("guide", json!({ "topics": "find" })).await;
     assert!(extra.contains("`topic`"), "{extra}");
+}
+
+/// An agent that reads nothing but the server's instructions knows that it can offer a bug report (PLAT-80).
+#[test]
+fn the_start_text_says_when_to_offer_a_bug_report() {
+    let offer = START.lines().find(|line| line.contains("`report`")).expect("a line on bug reports");
+    assert!(
+        offer.contains("itself misbehaves") && offer.contains("offer to open a filled-in bug report"),
+        "{offer}"
+    );
 }
 
 /// What an agent pays at the start, and per topic, stays small.

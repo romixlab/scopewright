@@ -32,6 +32,7 @@ pub(crate) fn face(face: Face) -> &'static str {
         Face::Mcp => "MCP",
         Face::Script => "a script",
         Face::Remote => "a remote client",
+        Face::Program => "a program's own connection",
         Face::Unknown(_) => "an unknown way",
     }
 }

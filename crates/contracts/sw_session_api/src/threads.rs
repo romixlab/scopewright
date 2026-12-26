@@ -4,7 +4,7 @@
 use crate::{COMMENT_MAX, ENTRIES_MAX, SessionError, TAG_MAX, TAGS_MAX, UserItemPage};
 #[cfg(feature = "std")]
 use sw_api_types::TargetOwned;
-use sw_api_types::{ACTOR_NAME_MAX, ActorId, EntryRef, Target, ThreadState, TimeRange};
+use sw_api_types::{ACTOR_NAME_MAX, ActorId, EntryRef, MarkerKind, Target, ThreadState, TimeRange};
 use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
@@ -138,6 +138,10 @@ pub trait ThreadsApi {
     /// Deletes comments, with their replies, and markers, of any actor: all of them, or none.
     #[effect(edit)]
     fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
+
+    /// Changes the kind of the marker `marker`, of any actor. `UnknownEntry` for a comment.
+    #[effect(edit)]
+    fn set_marker_kind(marker: EntryRef, kind: MarkerKind) -> Result<(), SessionError>;
 }
 
 #[cfg(feature = "local")]

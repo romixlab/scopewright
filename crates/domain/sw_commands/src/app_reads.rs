@@ -1,7 +1,7 @@
 //! What the app asks of [Commands] past the command API: the parts it hands in, what the session shown holds, and what the
 //! process does as a whole.
 
-use crate::layouts::{self, Arranger};
+use crate::layouts::Arranger;
 use crate::page_files::PageFiles;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
@@ -66,6 +66,11 @@ impl Commands {
     /// that leads takes it each frame.
     pub fn take_play(&self) -> Option<PlayAsk> {
         self.shown().view().take_play(self.now())
+    }
+
+    /// The tracks of the shown session whose sound the timeline leaves out as it plays (`view.silence`).
+    pub fn silenced(&self) -> std::collections::BTreeSet<TrackId> {
+        self.shown().view().silenced().iter().map(|track| track.track).collect()
     }
 
     /// The session this handle's caller is bound to: the one the person last attached to, made or opened in its window.
@@ -218,7 +223,7 @@ impl Commands {
         let wall_zero = sw_api_types::WallTime::new(ww_si::Nanos::new(self.process.clock.wall_zero().0));
         self.process.actors.keep_in(&folders.allowed_agents(), wall_zero);
         self.process.agents.keep_projects_in(folders.projects());
-        *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
+        *locked(&self.process.files) = Some(Arc::new(crate::layouts::Files::new(folders)));
     }
 
     /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
@@ -235,6 +240,7 @@ impl Commands {
     /// Lets the `scripts` commands check and run texts in `language`, for a person as `settings` say (SCR-1).
     pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
         self.process.scripts.use_language(language, settings);
+        self.process.looks.moved();
     }
 
     /// What this system does not close to a script, shown where one is started; `None` when there is nothing to say.
@@ -252,6 +258,11 @@ impl Commands {
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).
     pub fn use_updater(&self, updater: Arc<dyn Updater>) {
         *locked(&self.process.updater) = Some(updater);
+    }
+
+    /// Lets the `firmware` commands update devices through `updater` (DEV-4).
+    pub fn use_firmware_updater(&self, updater: Arc<dyn sw_dfu::FirmwareUpdater>) {
+        self.process.firmware.use_updater(updater);
     }
 
     /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.
@@ -308,6 +319,34 @@ impl Commands {
     /// The decoders of the items of every type the app knows, for a lane and for a question over the project.
     pub fn item_decoders(&self) -> sw_reader::Decoders {
         self.process.item_decoders()
+    }
+
+    /// [Self::item_decoders] for the lanes of the session shown: a track with a look is shown by it (SCR-12). To be asked
+    /// again at another [Self::looks_revision].
+    pub fn lane_decoders(&self) -> sw_reader::Decoders {
+        let mut decoders = self.item_decoders();
+        for (track, by) in crate::session::looks_of(&self.process, &self.shown()) {
+            decoders.show_track(track, by);
+        }
+        decoders
+    }
+
+    /// Another number once a track may be shown by another look than [Self::lane_decoders] gave.
+    pub fn looks_revision(&self) -> u64 {
+        self.process.looks.revision()
+    }
+
+    /// Runs `wake` after each answer of a look and each new [Self::looks_revision], until what it returns is dropped.
+    pub fn on_looks(&self, wake: sw_looks::Wake) -> sw_looks::Listening {
+        self.process.looks.listen(wake)
+    }
+
+    /// The looks of the project shown by name, each with whether it waits for a first Run, and which one `track` has.
+    pub fn looks_for(&self, track: TrackId) -> (Vec<sw_script_api::ScriptInfoOwned>, Option<sw_script_api::ScriptId>) {
+        let session = self.shown();
+        let scripts = self.process.scripts.of_use(session.id, sw_script_api::ScriptUse::Look);
+        let chosen = session.tapes().looks().get(&track).copied();
+        (scripts, chosen.map(sw_script_api::ScriptId))
     }
 
     /// The definitions [Self::set_known_types] gave, if any.

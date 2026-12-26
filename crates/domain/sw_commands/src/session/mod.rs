@@ -11,6 +11,7 @@ mod exports;
 pub(crate) use exports::instructions;
 mod history;
 mod jobs;
+mod looks;
 mod project;
 mod sources;
 mod tapes;
@@ -18,6 +19,7 @@ mod threads;
 
 pub use analyses::KEEP_TASK;
 pub(crate) use analyses::known as known_analyses;
+pub(crate) use looks::shown_by as looks_of;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
 
@@ -238,6 +240,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn exports(&self) -> exports::ExportsLevel<'_> {
         exports::ExportsLevel::new(self.process)
+    }
+
+    type Looks<'a>
+        = looks::LooksLevel<'a>
+    where
+        Self: 'a;
+
+    fn looks(&self) -> looks::LooksLevel<'_> {
+        looks::LooksLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {

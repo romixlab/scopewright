@@ -205,7 +205,7 @@ async fn a_grid_answers_boxes_once_it_is_whole() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_table_answers_no_box_and_this_pc_has_no_tables_yet() {
+async fn a_table_answers_no_box_and_this_pc_keeps_none_at_its_path() {
     let bench = Bench::on_files();
     let (data, cx) = (bench.served.data(), Bench::person());
     let ask = || BoxQueryOwned { at: at(), spans: MaxLen::default() };
@@ -213,7 +213,7 @@ async fn a_table_answers_no_box_and_this_pc_has_no_tables_yet() {
     assert_eq!(api_error(data.cells(&cx, ask()).await), DataError::Table { why: TableError::OtherKind });
     let pc = DataRefOwned { place: DataPlaceOwned::Pc, path: path() };
     let elsewhere = data.cells(&cx, BoxQueryOwned { at: pc, spans: MaxLen::default() }).await;
-    assert_eq!(api_error(elsewhere), DataError::Path { why: PathError::NoPlace });
+    assert_eq!(api_error(elsewhere), DataError::Path { why: PathError::NothingThere });
 }
 
 #[tokio::test(start_paused = true)]

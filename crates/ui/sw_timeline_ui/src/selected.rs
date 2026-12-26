@@ -2,7 +2,7 @@
 //! ([offer_drawing]). Its menu holds the entries of `sw_areas_ui`: beside the first drawing after a tool was taken, and
 //! on a right click. The app holds one selection at a time, over all its windows.
 
-use crate::ask::{grabbed, hand, handed, own_lanes, shown_of, tell};
+use crate::ask::{OwnLane, grabbed, hand, handed, own_lanes, shown_of, tell};
 use crate::drawn::Drawn;
 use crate::place::session_span;
 use egui::{Pos2, Rect, Ui};
@@ -249,10 +249,11 @@ pub(crate) fn prepare(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
     if sole.is_some_and(|sole| sole != mine) && is_old && !selection.is_empty() {
         drawn.view.select(Selection::default());
     }
+    let marker = crate::marks::on_selection(ctx, commands);
     let (commands, is_shown) = (commands.clone(), has_picture(ctx, drawn));
     drawn.timeline.set_comment_entries(Some(Box::new(move |selection| {
         let entries = menu::entries(&offer(&commands, selection, (&host, is_shown)));
-        entries.into_iter().map(action).collect()
+        entries.into_iter().map(action).chain([marker(selection)]).collect()
     })));
 }
 
@@ -315,7 +316,7 @@ fn has_drawn(ui: &Ui, drawn: &mut Drawn) -> bool {
     });
     if is_pressed {
         let is_on_lanes = |at: &Pos2| {
-            let is_on = |track| drawn.timeline.lane_rect(track).is_some_and(|lane: Rect| lane.contains(*at));
+            let is_on = |own: OwnLane| drawn.timeline.lane_rect(own.lane).is_some_and(|lane: Rect| lane.contains(*at));
             is_over(ui, *at) && own_lanes(&drawn.timeline).any(is_on) && grabbed(ctx, (drawn, *at)).is_none()
         };
         let press = at.filter(is_on_lanes).zip(drawn.own.before.clone());
@@ -513,8 +514,8 @@ fn outline_of(ctx: &egui::Context, drawn: &Drawn) -> Option<Outline> {
 fn selected_area(drawn: &Drawn) -> Option<Rect> {
     let (selection, area) = (drawn.view.selection(), drawn.lanes_area);
     let range = selection.range()?;
-    let lanes = own_lanes(&drawn.timeline).filter(|track| selection.covers(*track));
-    let lanes = lanes.filter_map(|track| drawn.timeline.lane_rect(track)).reduce(Rect::union)?.intersect(area);
+    let lanes = own_lanes(&drawn.timeline).filter(|own| selection.covers(own.track));
+    let lanes = lanes.filter_map(|own| drawn.timeline.lane_rect(own.lane)).reduce(Rect::union)?.intersect(area);
     let orientation = drawn.layout.arrangement.orientation;
     let len = match orientation {
         Orientation::Horizontal => area.width(),

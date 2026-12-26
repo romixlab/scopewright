@@ -16,6 +16,8 @@ test-support = []
 [dependencies]
 # the one waiting future of a run's thread, and its waker
 atomic-waker = { workspace = true }
+# how the items of a track are shown (SCR-12)
+eventfull_show_api = { workspace = true, features = ["std"] }
 futures-lite = { workspace = true }
 # the describer of a script's items registers itself (SCR-1)
 inventory = { workspace = true }

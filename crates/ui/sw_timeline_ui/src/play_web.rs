@@ -12,6 +12,14 @@ impl Playback {
 
     pub(crate) const fn stop(&mut self) {}
 
+    /// No track plays, so none is left out.
+    pub(crate) fn leave_out(&mut self, _tracks: std::collections::BTreeSet<sw_api_types::TrackId>) {}
+
+    /// Nothing plays while a card records.
+    pub(crate) const fn heard_by_a_card(&self) -> bool {
+        false
+    }
+
     /// No sound device is opened, so none fails.
     pub(crate) const fn fault(&self) -> Option<&str> {
         None

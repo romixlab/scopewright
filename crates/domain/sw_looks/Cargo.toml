@@ -1,0 +1,31 @@
+[package]
+name = "sw_looks"
+description = "The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# how items are shown, as a lane asks for it and keeps the answers
+eventfull_show_api = { workspace = true, features = ["std"] }
+eventfull_view = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true }
+sw_session_host = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+eventfull_store = { workspace = true }
+sw_can = { workspace = true }
+sw_decode_api = { workspace = true }
+sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

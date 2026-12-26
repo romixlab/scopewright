@@ -17,7 +17,7 @@ fn near(h: &View<'_>) -> usize {
 fn only_the_tiles_in_view_are_followed_closely() {
     let rack = Rack::of(20);
     // the first two rows of six
-    let mut h = rack.open(None, vec2(WINDOW.x, 330.0));
+    let mut h = rack.open(vec2(WINDOW.x, 330.0));
     rack.until(&mut h, "every dongle", |h| shows(h, "20 live"));
     rack.until(&mut h, "the tiles in view", |h| near(h) == 12);
     h.hover_at(egui::pos2(600.0, 250.0));
@@ -35,7 +35,7 @@ fn only_the_tiles_in_view_are_followed_closely() {
 #[test]
 fn one_out_of_view_still_tells_its_state() {
     let rack = Rack::of(8);
-    let mut h = rack.open(None, vec2(WINDOW.x, 200.0));
+    let mut h = rack.open(vec2(WINDOW.x, 200.0));
     rack.until(&mut h, "every dongle", |h| shows(h, "8 live"));
     rack.until(&mut h, "the tiles in view", |h| near(h) == 6);
     rack.mocks[7].with(|state| {

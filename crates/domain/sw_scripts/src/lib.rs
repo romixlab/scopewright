@@ -8,7 +8,7 @@
 //! - The person sees what a program does before its first run, and again when the list grew or an agent changed the
 //!   text ([ScriptsArea::seen]).
 //! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
-//! - An analysis and a decoder run by themselves when their input grows. One that came with a project waits until the
+//! - An analysis and a decoder run by themselves when their input grows, a look when its track is on the screen. One that came with a project waits until the
 //!   person asks to run it here; no agent and no script ends that wait. Once the app met a script from elsewhere, what
 //!   an agent writes waits too: it may be that script under another name.
 
@@ -388,7 +388,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         texts::remember(&**self.host, List::Ran, &ran).await;
     }
 
-    /// Lets the analysis or decoder `text`, which came with a project, run by itself from now on, when the person asks
+    /// Lets the analysis, decoder or look `text`, which came with a project, run by itself from now on, when the person asks
     /// to run it. Nobody else ends its wait.
     async fn allow(&self, cx: &CallContext, session: &Arc<H::Session>, text: ScriptTextOwned) -> Result<(), Error> {
         let caller = self.caller(cx)?;

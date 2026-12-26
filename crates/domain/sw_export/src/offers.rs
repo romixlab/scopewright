@@ -1,7 +1,7 @@
 //! What of a track can be exported to which format.
 
 use crate::first::{bounded, first};
-use crate::{Chosen, Modules, Opened, frames, items, levels, series, spectrogram};
+use crate::{Chosen, Modules, OpenError, Opened, frames, items, levels, series, spectrogram};
 use eventfull_export_host::api::{DataOwned, ExportErrorOwned, ShapeKind, TrackOwned};
 use eventfull_export_host::{ExportError, Source, SourceError};
 use sw_api_types::TrackId;
@@ -17,6 +17,13 @@ const NO_SERIES: &str = "A spectrum needs a series of numbers sampled at a rate,
 pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX> {
     let spectrum = sw_jobs::series::series_of(captures.store(), track).is_none().then_some(NO_SERIES);
     let samples = series::head(captures, track);
+    // A lane that is not exported as samples says so itself.
+    let runs = if samples.is_ok() {
+        series::run_heads(captures, track)
+    } else {
+        Ok(Vec::new())
+    };
+    let none = Ok(Vec::new());
     let grid = spectrogram::head(captures, track);
     let kinds = [
         (ExportKind::Spectrum, ShapeKind::Table, spectrum),
@@ -31,8 +38,8 @@ pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<
     let of = |(kind, shape, off): (ExportKind, ShapeKind, Option<&'static str>)| {
         let takes = formats.iter().filter(move |format| format.takes(shape) || format.takes(ShapeKind::Table));
         let head = match kind {
-            ExportKind::Series => samples.as_ref().ok(),
-            ExportKind::Spectrogram => grid.as_ref().ok(),
+            ExportKind::Series => samples.as_ref().ok().map(|head| (head, &runs)),
+            ExportKind::Spectrogram => grid.as_ref().ok().map(|head| (head, &none)),
             _ => None,
         };
         takes.map(move |format| {
@@ -49,11 +56,18 @@ pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<
     first(kinds.into_iter().flat_map(of))
 }
 
-/// Why `format` does not take the data of `track`; `None`: it does.
-fn unfit(format: &Chosen, track: &TrackOwned) -> Option<String> {
-    let head = Opened::of(track.name.clone(), Box::new(Head(track.clone())));
-    let (title, sources) = match head.fit(format) {
-        Ok(fits) => fits.parts(),
+/// Why `format` does not take the data of `track`, or of its `runs` where it holds them apart; `None`: it does.
+fn unfit(format: &Chosen, (track, runs): (&TrackOwned, &Result<Vec<TrackOwned>, OpenError>)) -> Option<String> {
+    let is_apart = track.shape.kind().is_some_and(|shape| format.takes_runs(shape));
+    let runs = match runs {
+        Ok(runs) => runs.clone(),
+        Err(why) if is_apart => return Some(why.to_string()),
+        Err(_) => Vec::new(),
+    };
+    let head = Opened::of(track.name.clone(), Box::new(Head(track.clone())))
+        .with_runs(move || Ok(runs.into_iter().map(|run| Box::new(Head(run)) as Box<dyn Source>).collect()));
+    let (title, sources) = match head.fit(format).and_then(Opened::parts) {
+        Ok(parts) => parts,
         Err(error) => return Some(error.to_string()),
     };
     match format.check(&title, &sources) {

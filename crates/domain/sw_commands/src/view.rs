@@ -4,7 +4,8 @@ use crate::edits;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{
-    ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
+    ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
+    ViewStateOwned,
 };
 use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
 use sw_session_api::ChangeKind;
@@ -170,5 +171,20 @@ impl sw_view_api::View for ViewArea<'_> {
             StretchJump::Unknown(_) => return Err(invalid(0, "a jump this build does not know")),
         };
         self.ask_play(cx, ask)
+    }
+
+    async fn silence(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx)?;
+        let by = self.mover(cx)?;
+        let is_new = session.view().silence(by, tracks).map_err(CallError::Api)?;
+        if is_new {
+            session.note(ChangeKind::View);
+        }
+        Ok(())
+    }
+
+    async fn silenced(&self, cx: &CallContext) -> Result<MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>, CallError<ViewError>> {
+        let session = self.process.session(cx)?;
+        Ok(session.view().silenced().clone())
     }
 }

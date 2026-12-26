@@ -49,6 +49,15 @@ impl App {
         }
     }
 
+    /// Tells the agents' host that this app has the focus, in whichever of its windows: a program that names no window gets the
+    /// app that had it last (SCR-3).
+    pub(super) fn tell_focus(&self, ctx: &egui::Context) {
+        let Some(host) = &self.agents else { return };
+        if ctx.input(|input| input.raw.viewports.values().any(|window| window.focused == Some(true))) {
+            host.note_focus();
+        }
+    }
+
     /// Tells the tiles which window their agents connect to and whether a new conversation greets. Call it whenever the
     /// agents' socket opens or closes, and when the settings change.
     pub(super) fn tell_tiles(&self) {

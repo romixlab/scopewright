@@ -5,6 +5,7 @@ mod asks;
 mod bridge;
 mod host;
 mod outside;
+mod programs;
 mod reach;
 mod sees;
 

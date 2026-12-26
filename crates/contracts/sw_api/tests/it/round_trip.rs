@@ -169,6 +169,7 @@ fn the_root_has_the_nine_areas_and_the_devices_mount() {
             "reports",
             "data",
             "charts",
+            "firmware",
             "devices",
             "devices_keys"
         ]
