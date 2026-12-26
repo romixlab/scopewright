@@ -106,6 +106,8 @@ pub(crate) struct Session {
     pub(crate) decoders: crate::decoders::Details,
     /// The questions over its project being answered (AI-36).
     pub(crate) questions: crate::asked::Questions,
+    /// The tables of its project that callers fill (DATA-4).
+    pub(crate) filled: crate::data_tables::Filled,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -216,6 +218,7 @@ impl Session {
             scripts,
             decoders: crate::decoders::Details::default(),
             questions: crate::asked::Questions::default(),
+            filled: crate::data_tables::Filled::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),

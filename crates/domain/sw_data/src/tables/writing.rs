@@ -1,0 +1,269 @@
+//! The tables and grids that callers fill, each by the one that made it.
+
+use super::grid::HeldGrid;
+use super::new::{append_error, axes, cells, columns, conditions, quantity};
+use super::{Maker, check_path, data_error, open, refused};
+use eventfull_core::ClockKey;
+use eventfull_dataset::{Columns, NewTable, OpenDataset, TableWriter};
+use eventfull_store::Store;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use sw_api_types::{ActorId, LimitError};
+use sw_data_api::{Added, DataError, NewCellsOwned, NewDatasetOwned, NewShapeOwned, PathError, TableError};
+use ww_si::Index;
+use ww_si::units::Item;
+
+/// Most tables and grids of one project that are filled at once.
+pub const TABLES_MAX: usize = 32;
+
+/// A caller as one that writes: its actor and its connection. Another connection of the same actor is another writer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriterId {
+    /// Who, for the one that is refused because of it.
+    pub actor: ActorId,
+    /// Its connection.
+    pub connection: u64,
+}
+
+/// What connections that went were filling; it ends early as this is dropped.
+#[must_use = "dropping it writes to the disk"]
+pub struct Gone(Vec<Arc<Slot>>);
+
+impl Gone {
+    /// Whether they filled nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        for slot in &self.0 {
+            // the run of a table is closed as its writer is dropped
+            *locked(&slot.now) = Filling::Over;
+        }
+    }
+}
+
+/// The tables and grids of one project that callers fill.
+///
+/// The one that made a table alone adds to it, until it finishes it or [goes](Self::take_gone). A table is at its path from the
+/// first moment and read while it grows; when its writer goes, its rows stay and it says that it ended early. A grid is at its
+/// path once it is finished; until then its cells are in memory, and they go with the writer.
+///
+/// A table that is moved while it is filled still takes rows under the path it was made at.
+pub struct Tables {
+    store: Arc<Store>,
+    /// The clock of the session's timeline.
+    session: ClockKey,
+    open: Mutex<BTreeMap<String, Arc<Slot>>>,
+}
+
+struct Slot {
+    by: WriterId,
+    now: Mutex<Filling>,
+}
+
+enum Filling {
+    /// Its making is under way.
+    Making,
+    Table(Box<TableWriter>, Columns),
+    Grid(HeldGrid),
+    /// It was finished, or its writer went.
+    Over,
+}
+
+impl Filling {
+    /// The place of the next cells: the rows of a table, the numbers of a grid.
+    fn next(&self) -> Result<Index<Item, u64>, DataError> {
+        Ok(Index::new(match self {
+            Self::Table(table, _) => table.rows().get(),
+            Self::Grid(grid) => grid.len(),
+            Self::Making => return Err(DataError::Path { why: PathError::NothingThere }),
+            Self::Over => return Err(refused(TableError::Finished)),
+        }))
+    }
+
+    /// Adds `new` at `has`, the place of the next. The place after them.
+    fn add(&mut self, has: Index<Item, u64>, new: &NewCellsOwned) -> Result<Index<Item, u64>, DataError> {
+        let rows = has.get();
+        Ok(Index::new(match (self, new) {
+            (Self::Table(table, columns), NewCellsOwned::Rows(new)) if !new.is_empty() => {
+                let cells = cells(columns, new)?;
+                table.append(cells).map_err(|error| append_error(&error, columns, rows))?.get()
+            }
+            (Self::Table(..), NewCellsOwned::Rows(_)) => rows,
+            (Self::Grid(grid), NewCellsOwned::Numbers(cells)) => {
+                grid.append(cells)?;
+                grid.len()
+            }
+            _ => return Err(refused(TableError::OtherKind)),
+        }))
+    }
+}
+
+fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().expect("a call that panicked while it wrote a table left it half done")
+}
+
+impl Tables {
+    /// The tables of the project `store`, whose session keeps its time on the clock `session`.
+    #[must_use]
+    pub fn new(store: &Arc<Store>, session: ClockKey) -> Self {
+        Self { store: Arc::clone(store), session, open: Mutex::default() }
+    }
+
+    /// Makes the empty table or grid `new`, made by `maker`; only `writer` adds to it.
+    ///
+    /// The writer may make one again that it is filling, with `replace`: the one before ends early.
+    ///
+    /// # Errors
+    ///
+    /// [PathError::Taken] for a path in use without `replace`, [TableError::OtherWriter] for one that is being filled; a
+    /// column, an axis or a condition that is refused; [LimitError::TooMany] for more than [TABLES_MAX] at once, and for a
+    /// grid of more than 2^22 cells.
+    pub fn create(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned) -> Result<(), DataError> {
+        let path = new.path.0.as_str();
+        check_path(path)?;
+        if !new.replace && self.store.path_value(path).is_some() {
+            return Err(DataError::Path { why: PathError::Taken });
+        }
+        let slot = self.take_place(writer, path, new.replace)?;
+        let made = self.make(maker, new);
+        let mut now = locked(&slot.now);
+        match made {
+            // unless the writer went meanwhile
+            Ok(made) if matches!(*now, Filling::Making) => {
+                *now = made;
+                Ok(())
+            }
+            Ok(_) => Ok(()),
+            Err(error) => {
+                *now = Filling::Over;
+                drop(now);
+                self.forget(path, &slot);
+                Err(error)
+            }
+        }
+    }
+
+    /// Adds `cells` at the end of what `writer` fills at `path`; `at` is what it believes is there.
+    ///
+    /// # Errors
+    ///
+    /// [TableError::NotNext] with what is there, [TableError::OtherWriter], [TableError::Finished] for one that is whole or
+    /// ended early, [TableError::Cell] for a cell that does not fit; nothing is added then.
+    pub fn append(&self, writer: WriterId, path: &str, at: Option<Index<Item, u64>>, new: &NewCellsOwned) -> Result<Added, DataError> {
+        let slot = self.slot(writer, path)?;
+        let mut now = locked(&slot.now);
+        let has = now.next()?;
+        if at.is_some_and(|at| at != has) {
+            return Err(refused(TableError::NotNext { now: has }));
+        }
+        Ok(Added { now: now.add(has, new)? })
+    }
+
+    /// Ends what `writer` fills at `path`: it is whole, and nothing is added after it.
+    ///
+    /// # Errors
+    ///
+    /// As [append](Self::append); [TableError::NotNext] for a grid that has not all its cells, which can still be added.
+    pub fn finish(&self, writer: WriterId, path: &str) -> Result<(), DataError> {
+        let slot = self.slot(writer, path)?;
+        let mut now = locked(&slot.now);
+        if let Filling::Grid(grid) = &*now {
+            grid.finish(&self.store)?;
+        }
+        let finished = match core::mem::replace(&mut *now, Filling::Over) {
+            Filling::Table(table, _) => table.finish().map(|_entry| ()).map_err(|error| data_error(&error)),
+            Filling::Grid(_) => Ok(()),
+            Filling::Making => Err(DataError::Path { why: PathError::NothingThere }),
+            Filling::Over => Err(refused(TableError::Finished)),
+        };
+        drop(now);
+        self.forget(path, &slot);
+        finished
+    }
+
+    /// Whether these are the tables of the project `store`.
+    #[must_use]
+    pub fn is_of(&self, store: &Arc<Store>) -> bool {
+        Arc::ptr_eq(&self.store, store)
+    }
+
+    /// Lets go of what the connections fill that are not `there` any more. Each table ends early as the answer is dropped,
+    /// which waits for the disk.
+    pub fn take_gone(&self, there: impl Fn(u64) -> bool) -> Gone {
+        let mut open = locked(&self.open);
+        Gone(open.extract_if(.., |_, slot| !there(slot.by.connection)).map(|(_, slot)| slot).collect())
+    }
+
+    /// The path for `writer` to fill; what it filled there before ends early.
+    fn take_place(&self, writer: WriterId, path: &str, replace: bool) -> Result<Arc<Slot>, DataError> {
+        let slot = Arc::new(Slot { by: writer, now: Mutex::new(Filling::Making) });
+        let before = {
+            let mut open = locked(&self.open);
+            match open.get(path) {
+                Some(other) if other.by != writer => return Err(refused(TableError::OtherWriter { by: other.by.actor })),
+                Some(_) if !replace => return Err(DataError::Path { why: PathError::Taken }),
+                None if open.len() >= TABLES_MAX => {
+                    return Err(DataError::Limit { limit: LimitError::TooMany { max: TABLES_MAX as u32 } });
+                }
+                _ => open.insert(path.to_owned(), Arc::clone(&slot)),
+            }
+        };
+        if let Some(before) = before {
+            *locked(&before.now) = Filling::Over;
+        }
+        Ok(slot)
+    }
+
+    fn make(&self, maker: Maker, new: &NewDatasetOwned) -> Result<Filling, DataError> {
+        let said = (conditions(&new.conditions)?, new.note.as_str().to_owned());
+        let path = new.path.0.as_str().to_owned();
+        match &new.shape {
+            NewShapeOwned::Table { columns: asked } => {
+                let columns = columns(asked, self.session)?;
+                let new = NewTable {
+                    path,
+                    columns: columns.clone(),
+                    conditions: said.0,
+                    note: said.1,
+                    replace: new.replace,
+                    by: maker.by,
+                    record: maker.record,
+                };
+                let table = TableWriter::create(&self.store, new).map_err(|error| append_error(&error, &columns, 0))?;
+                Ok(Filling::Table(Box::new(table), columns))
+            }
+            NewShapeOwned::Grid { axes: asked, quantity: of } => {
+                let grid = HeldGrid::new(path, axes(asked)?, quantity(of), said, new.replace, maker)?;
+                Ok(Filling::Grid(grid))
+            }
+            NewShapeOwned::Unknown(_) => Err(refused(TableError::OtherKind)),
+        }
+    }
+
+    /// What `writer` fills at `path`; else why there is nothing it may add to.
+    fn slot(&self, writer: WriterId, path: &str) -> Result<Arc<Slot>, DataError> {
+        if let Some(slot) = locked(&self.open).get(path) {
+            return if slot.by == writer {
+                Ok(Arc::clone(slot))
+            } else {
+                Err(refused(TableError::OtherWriter { by: slot.by.actor }))
+            };
+        }
+        match open(&self.store, path)? {
+            OpenDataset::Table(_) | OpenDataset::Grid(_) => Err(refused(TableError::Finished)),
+        }
+    }
+
+    /// Lets the path go, unless another took it.
+    fn forget(&self, path: &str, slot: &Arc<Slot>) {
+        let mut open = locked(&self.open);
+        if open.get(path).is_some_and(|there| Arc::ptr_eq(there, slot)) {
+            open.remove(path);
+        }
+    }
+}

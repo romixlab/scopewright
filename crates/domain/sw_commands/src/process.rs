@@ -251,6 +251,7 @@ impl Process {
                 session.publish_presence();
             }
             crate::made::end_left(&session);
+            crate::data_tables::end_left(self, &session);
         }
     }
 

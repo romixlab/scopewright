@@ -1,1 +1,56 @@
 //! Tables and grids made and added to by one writer each (DATA-4).
+//!
+//! [Tables] answers `data.create`, `data.append` and `data.finish` of one project. [StoreSink] takes a whole table in, from an
+//! import or a chain of steps. Both write through `eventfull_dataset`: a table is one run of the project with a track per
+//! column, and its description lies at the path. [open] reads one.
+//!
+//! Every call here may wait for a disk: none is made in a frame.
+
+mod error;
+mod grid;
+mod new;
+mod sink;
+mod writing;
+
+pub(crate) use error::{data_error, refused};
+pub use sink::{Place, StoreSink, StoredAt, write_table};
+pub use writing::{Gone, TABLES_MAX, Tables, WriterId};
+
+use eventfull_core::{Actor, RunRecordOwned};
+use eventfull_dataset::OpenDataset;
+use eventfull_store::Store;
+use sw_api_types::DataRoot;
+use sw_data_api::{DataError, PathError};
+
+/// Who makes a table or a grid, and what it is made from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Maker {
+    /// Whose entry it is, and whose undo.
+    pub by: Actor,
+    /// The program that makes it, its settings and what it reads: what `data.describe` tells of where a table came from.
+    pub record: RunRecordOwned,
+}
+
+/// The table or the grid at `path` of `store`, open to read. No cell is read yet.
+///
+/// # Errors
+///
+/// [PathError::NothingThere], [PathError::WrongRoot], [PathError::Malformed], and [DataError::Damaged] for a description that
+/// contradicts itself or its run.
+pub fn open(store: &Store, path: &str) -> Result<OpenDataset, DataError> {
+    check_path(path)?;
+    if store.path_value(path).is_none() {
+        return Err(DataError::Path { why: PathError::NothingThere });
+    }
+    eventfull_dataset::open(store, path).map_err(|error| data_error(&error))
+}
+
+/// Refuses a path where no table can lie.
+fn check_path(path: &str) -> Result<(), DataError> {
+    let why = match DataRoot::split(path) {
+        Some((DataRoot::Data, _)) => return Ok(()),
+        Some(_) => PathError::WrongRoot,
+        None => PathError::Malformed,
+    };
+    Err(DataError::Path { why })
+}
