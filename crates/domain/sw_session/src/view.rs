@@ -6,8 +6,8 @@
 
 use std::collections::BTreeMap;
 use sw_api_types::{
-    ActorId, ActorKind, CursorId, Cursors, LAYOUT_NAME_MAX, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
-    VisibleRangeOwned, WidgetRefOwned,
+    ActorId, ActorKind, CursorId, Cursors, LAYOUT_NAME_MAX, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange,
+    TrackRef, ViewStateOwned, VisibleRangeOwned, WidgetRefOwned,
 };
 use sw_view_api::{ActivityOwned, NOTE_MAX, PRESENCE_MAX, PresenceEntryOwned, PresenceOwned, ViewError};
 use ww_api::prelude::MaxLen;
@@ -99,6 +99,8 @@ pub struct View {
     person: Option<ActorId>,
     /// The last [PlayAsk] and when it came, until a timeline takes it.
     play: Option<(PlayAsk, SessionTime)>,
+    /// The tracks whose sound the timeline leaves out as it plays.
+    silenced: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>,
 }
 
 impl Default for View {
@@ -111,7 +113,13 @@ impl Default for View {
             layout: None,
             focus: None,
         };
-        Self { state, present: BTreeMap::new(), person: None, play: None }
+        Self {
+            state,
+            present: BTreeMap::new(),
+            person: None,
+            play: None,
+            silenced: empty(),
+        }
     }
 }
 
@@ -165,6 +173,24 @@ impl View {
         (now.raw().saturating_sub(at.raw()) <= PLAY_ASK_WAIT.get()).then_some(ask)
     }
 
+    /// Leaves the sound of `tracks` out as the timeline plays, in place of those left out before; whether that changed
+    /// anything.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn silence(&mut self, by: Mover, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<bool, ViewError> {
+        self.may_move(by)?;
+        let is_new = self.silenced != tracks;
+        self.silenced = tracks;
+        Ok(is_new)
+    }
+
+    /// The tracks whose sound the timeline leaves out as it plays.
+    pub const fn silenced(&self) -> &MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX> {
+        &self.silenced
+    }
+
     /// Shows `range`, and `tracks` top to bottom when given.
     ///
     /// # Errors
@@ -174,7 +200,7 @@ impl View {
         self.may_move(by)?;
         self.state.visible.range = range;
         if let Some(tracks) = tracks {
-            self.state.visible.tracks = MaxLen::new(tracks).map_err(|_| too_many(sw_api_types::TRACKS_SHOWN_MAX))?;
+            self.state.visible.tracks = MaxLen::new(tracks).map_err(|_| too_many(TRACKS_SHOWN_MAX))?;
         }
         Ok(())
     }

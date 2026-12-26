@@ -175,6 +175,7 @@ pub use xy::{XyViewLink, XyWanted};
 
 use process::Process;
 use state::{Common, Session};
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
@@ -367,6 +368,11 @@ impl Commands {
     /// that leads takes it each frame.
     pub fn take_play(&self) -> Option<PlayAsk> {
         self.shown().view().take_play(self.now())
+    }
+
+    /// The tracks of the shown session whose sound the timeline leaves out as it plays (`view.silence`).
+    pub fn silenced(&self) -> BTreeSet<TrackId> {
+        self.shown().view().silenced().iter().map(|track| track.track).collect()
     }
 
     /// The session this handle's caller is bound to: the one the person last attached to, made or opened in its window.

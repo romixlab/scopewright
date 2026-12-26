@@ -4,10 +4,11 @@
 use crate::Bench;
 use futures_lite::StreamExt;
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorId, CursorId, SessionTime, TargetOwned, TimeRange};
+use sw_api_types::{ActorId, CursorId, RunId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_commands::PlayAsk;
 use sw_view_api::{StretchJump, View as _, ViewError};
 use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 fn at(nanos: i64) -> SessionTime {
@@ -80,6 +81,30 @@ async fn an_agents_pointer_reaches_the_presence_stream() {
     let next = presence.next().await.expect("the presence again").expect("an item");
     let agent = next.actors.iter().find(|entry| entry.actor == Bench::agent_id()).expect("the agent is present");
     assert_eq!(agent.pointer, Some(TargetOwned::Time(at(42))));
+}
+
+/// FILE-19: the tracks left out of play are the person's choice, or a followed agent's, whole each time.
+#[tokio::test(start_paused = true)]
+async fn the_tracks_left_out_of_play_are_set_whole() {
+    let bench = Bench::new();
+    let view = bench.served.view();
+    let track = |n: u64| TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(n) };
+    let list = |tracks: &[TrackRef]| MaxLen::new(tracks.to_vec()).expect("few tracks");
+    let refused = view.silence(&Bench::agent(), list(&[track(1)])).await;
+    assert!(matches!(refused, Err(CallError::Api(ViewError::NotFollowed))), "{refused:?}");
+    assert!(bench.commands.silenced().is_empty(), "a refused call leaves none out");
+
+    view.silence(&Bench::person(), list(&[track(1), track(2)])).await.expect("set");
+    view.silence(&Bench::person(), list(&[track(2)])).await.expect("set");
+    let told = view.silenced(&Bench::agent()).await.expect("readable");
+    assert_eq!(told.as_slice(), [track(2)], "in place of those before");
+    assert_eq!(
+        bench.commands.silenced().into_iter().collect::<Vec<_>>(),
+        [track(2).track],
+        "as the timeline reads it"
+    );
+    view.silence(&Bench::person(), list(&[])).await.expect("set");
+    assert!(bench.commands.silenced().is_empty(), "every track sounds again");
 }
 
 /// TL-356: a play or a jump by recordings waits for the timeline, once; an agent's only while the person follows it.

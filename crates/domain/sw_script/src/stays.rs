@@ -146,6 +146,8 @@ pub const STAYS: &[&str] = &[
     "view.set_cursor",
     "view.show",
     "view.show_link",
+    "view.silence",
+    "view.silenced",
 ];
 
 /// Whether the command `ids` lead to in `api` stays in the demo.

@@ -92,6 +92,19 @@ pub trait ViewApi {
     /// on from there. Without an open timeline, or with none that way, nothing happens.
     #[effect(edit)]
     fn jump_stretch(to: StretchJump) -> Result<(), ViewError>;
+
+    /// Leaves the sound of these tracks out when the timeline plays, in place of those left out before; with none, every
+    /// track sounds. A track is left out in every run on its lane. The others play on at their side, and a recording goes
+    /// on whole. Heard at once while the timeline plays; not saved.
+    ///
+    /// The timeline plays what is recorded, a take that still records too, and never an input itself. What the speakers
+    /// play may come back into a recording through a microphone: nothing is stopped or muted for that, the timeline says it.
+    #[effect(edit)]
+    fn silence(tracks: MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>) -> Result<(), ViewError>;
+
+    /// The tracks [ViewApi::silence] leaves out now.
+    #[effect(read)]
+    fn silenced() -> Result<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>, ViewError>;
 }
 
 /// Where [ViewApi::jump_stretch] puts the playhead.
