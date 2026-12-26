@@ -75,8 +75,16 @@ impl TableSink for Cells {
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<Vec<Values>, SinkError> {
-        Ok(self.0)
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn list(_tables: &mut [Self]) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn kept(self) -> Vec<Values> {
+        self.0
     }
 }
 

@@ -5,7 +5,7 @@
 //!
 //! - [Importer]: starts the process. [Importer::preview] shows how a text reads, [Importer::start] takes it in.
 //! - [Import]: one table on its way, a bounded [step](Import::step) at a time, or [run](Import::run) to its end.
-//! - [TableSink]: where the table goes. One that is dropped before [TableSink::whole] leaves nothing behind.
+//! - [TableSink]: where the table goes. One that is dropped before [TableSink::list] leaves nothing behind.
 //! - [serve]: the other side, called by the worker's program once it is confined.
 //!
 //! A file of any kind is read by a module of readers (DATA-15), the app's own or a program of the person's:

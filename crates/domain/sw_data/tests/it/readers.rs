@@ -151,8 +151,16 @@ struct Shelf {
     listed: Arc<Mutex<Vec<String>>>,
     /// The bytes there is room for, of each table.
     room: Option<u64>,
-    /// The table whose end fails.
-    fails: Option<&'static str>,
+    /// The table that fails, and when.
+    fails: Option<(&'static str, When)>,
+}
+
+/// When a table fails.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum When {
+    Rest,
+    Whole,
+    Listed,
 }
 
 struct Keeps {
@@ -160,6 +168,18 @@ struct Keeps {
     name: String,
     columns: Columns,
     cells: Vec<Values>,
+    /// It, once it is whole.
+    table: Option<HeldTable>,
+}
+
+impl Keeps {
+    fn may(&self, when: When) -> Result<(), SinkError> {
+        assert!(self.shelf.listed().is_empty(), "a table is listed before all have their end");
+        if self.shelf.fails == Some((self.name.as_str(), when)) {
+            return Err(SinkError::Failed("the disk is gone".into()));
+        }
+        Ok(())
+    }
 }
 
 impl Shelf {
@@ -169,6 +189,7 @@ impl Shelf {
             name: name.to_owned(),
             columns: Columns::default(),
             cells: Vec::new(),
+            table: None,
         }
     }
 
@@ -199,17 +220,26 @@ impl TableSink for Keeps {
     }
 
     fn rest(&mut self, _rest: &RestOwned) -> Result<(), SinkError> {
-        assert!(self.shelf.listed().is_empty(), "a table is listed before all have their end");
-        if self.shelf.fails == Some(self.name.as_str()) {
-            return Err(SinkError::Failed("the disk is gone".into()));
+        self.may(When::Rest)
+    }
+
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        self.may(When::Whole)?;
+        let cells = std::mem::take(&mut self.cells);
+        self.table = Some(HeldTable::new(self.columns.clone(), Conditions::default(), cells)?);
+        Ok(())
+    }
+
+    fn list(tables: &mut [Self]) -> Result<(), SinkError> {
+        tables.iter().try_for_each(|table| table.may(When::Listed))?;
+        for table in tables {
+            table.shelf.listed.lock().unwrap().push(table.name.clone());
         }
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<HeldTable, SinkError> {
-        let table = HeldTable::new(self.columns, Conditions::default(), self.cells)?;
-        self.shelf.listed.lock().unwrap().push(self.name);
-        Ok(table)
+    fn kept(self) -> HeldTable {
+        self.table.expect("it is whole")
     }
 }
 
@@ -625,8 +655,9 @@ fn a_full_disk_and_a_table_that_cannot_end_list_no_table_of_the_file() {
     let module = program(&eventfull_table_trial::readers(), honest);
     // the first block of 1,000 counts fits, the second does not
     let full = Shelf { room: Some(12_000), ..Shelf::default() };
-    let failing = Shelf { fails: Some("short"), ..Shelf::default() };
-    for shelf in [full, failing] {
+    // the other table is complete by then
+    let failing = |when| Shelf { fails: Some(("short", when)), ..Shelf::default() };
+    for shelf in [full, failing(When::Rest), failing(When::Whole), failing(When::Listed)] {
         let taken = take((&Importer::in_place(), &module), &mut Memory::two_curves(), &[0, 1], &shelf, &go_on);
         let error = taken.expect_err("a table fails");
         let is_right = match &error {

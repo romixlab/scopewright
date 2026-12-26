@@ -154,9 +154,10 @@ impl Importer {
     /// [look](Self::look) found, each once; what comes back is in their order.
     ///
     /// `sink` makes the place each table goes to. It gets all that is known of the part, also more conditions than a table of
-    /// a project may have: nothing is dropped here, so it refuses the part or says what it leaves out. No table is [whole](TableSink::whole) before all of them have all their
-    /// rows and the file is seen unchanged. `go` is told the progress many times a second, also while the module is silent;
-    /// [ControlFlow::Break] stops it. After an error the module is ended and every sink is dropped without being whole.
+    /// a project may have: nothing is dropped here, so it refuses the part or says what it leaves out. The tables are
+    /// [listed](TableSink::list) in one commit, once all have all their rows and the file is seen unchanged. `go` is told the
+    /// progress many times a second, also while the module is silent; [ControlFlow::Break] stops it. After an error the module
+    /// is ended and every sink is dropped without being listed.
     ///
     /// It waits for the file, the module and the sinks: call it on a thread of its own.
     ///
@@ -323,17 +324,19 @@ impl<S: TableSink> Taken<S> {
         Ok(more)
     }
 
-    /// Completes every table: first what may fail, on all of them, then they are listed.
-    fn whole(mut self, rest: &RestOwned) -> Result<Vec<Imported<S::Kept>>, ImportError> {
-        for table in &mut self.0 {
-            table.sink.rest(rest)?;
+    /// Completes every table, then lists them all at once.
+    fn whole(self, rest: &RestOwned) -> Result<Vec<Imported<S::Kept>>, ImportError> {
+        let (mut sinks, mut reports) = (Vec::new(), Vec::new());
+        for Table { mut sink, rows, missing, .. } in self.0 {
+            let report = Report { rows, missing, ..Report::default() };
+            sink.rest(rest)?;
+            sink.whole(&report)?;
+            sinks.push(sink);
+            reports.push(report);
         }
-        let whole = |table: Table<S>| -> Result<_, ImportError> {
-            let report = Report { rows: table.rows, missing: table.missing, ..Report::default() };
-            let kept = table.sink.whole(&report)?;
-            Ok(Imported { kept, report })
-        };
-        self.0.into_iter().map(whole).collect()
+        S::list(&mut sinks)?;
+        let imported = |(sink, report): (S, Report)| Imported { kept: sink.kept(), report };
+        Ok(sinks.into_iter().zip(reports).map(imported).collect())
     }
 }
 

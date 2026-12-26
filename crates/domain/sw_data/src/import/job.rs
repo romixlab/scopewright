@@ -26,7 +26,7 @@ pub struct Progress {
 /// A table that is whole.
 #[derive(Debug)]
 pub struct Imported<K> {
-    /// What [TableSink::whole] gave.
+    /// What [TableSink::kept] gave.
     pub kept: K,
     /// What was read, and what of the text is not in the table. Its lines count from 1, as an editor does.
     pub report: Report,
@@ -55,7 +55,7 @@ enum Phase {
 
 /// A text on its way into a table. It holds one piece of the text and a few blocks of rows, however long the text is.
 ///
-/// Dropped, it is stopped: its process is ended, and its [TableSink] is dropped without being whole.
+/// Dropped, it is stopped: its process is ended, and its [TableSink] is dropped without being listed.
 pub struct Import<R, S> {
     talk: Talk,
     source: R,
@@ -190,9 +190,10 @@ impl<R: Read, S: TableSink> Import<R, S> {
         Ok(())
     }
 
-    fn end(self, report: &OutcomeOwned) -> Result<Imported<S::Kept>, ImportError> {
+    fn end(mut self, report: &OutcomeOwned) -> Result<Imported<S::Kept>, ImportError> {
         let report = outcome_in(report, self.progress.rows, &self.choices).map_err(ImportError::Nonsense)?;
-        let kept = self.sink.whole(&report)?;
-        Ok(Imported { kept, report })
+        self.sink.whole(&report)?;
+        S::list(core::slice::from_mut(&mut self.sink))?;
+        Ok(Imported { kept: self.sink.kept(), report })
     }
 }
