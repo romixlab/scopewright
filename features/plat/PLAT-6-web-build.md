@@ -26,6 +26,8 @@ code:
   why. The bottom bar names the one in use; a click there opens the Drawing settings.
 - The page connects to the device that served it, or to `?device=ws://...`. The device is taken from what it answers:
   the generic view (DEV-5) opens with one dedicated panel of each kind its API has, one with live values in front.
+- No hub stands between the page and its device, so the page's own connection steers the device's clock onto UTC. The
+  device's `clock.time_map` then has points to record. Native direct connections (DEV-8) steer too.
 - A device accepts the app from its own page and from the app's https site. So the start page on a device's own page
   offers no other device, only that one; from the site any device with an address can be reached.
 - The tab shows the app's icon and name, on a device's page followed by the page's own title (`sw_web/src/tab.rs`).

@@ -204,7 +204,7 @@ fn move_error(error: MoveError) -> PortError {
 
 /// Blinks the device of `key`, as last `listed`, over a connection of its own, closed right after.
 pub(super) async fn identify_closed(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> Result<(), PortError> {
-    let device = connect_as(at, key, listed, ClientConfig::traits_only).await?;
+    let device = connect_as(at, key, listed, |config| config.traits_only().clock_sync(false)).await?;
     let blinked = identify(&device).await;
     let closed = device.disconnect().asynch().await.map_err(|e| PortError::Hub(Error::unavailable(e)));
     blinked.and(closed)

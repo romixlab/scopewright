@@ -111,7 +111,9 @@ impl Mount {
             };
             runtime.block_on(async move {
                 let mock = Arc::new(MockDevice::start_with(&path, state));
-                let client = DynClient::from_config(ClientConfig::new().in_process_path(path)).connect().await;
+                // each request moves the dongle's clock on, so readings of it to steer it would too
+                let config = ClientConfig::new().in_process_path(path).clock_sync(false);
+                let client = DynClient::from_config(config).connect().await;
                 let dongle = client.map(|client| Dongle {
                     mock,
                     client,

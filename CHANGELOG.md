@@ -162,6 +162,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
 - A saved state file that was cut short no longer resets everything (PLAT-81).
+- A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
 
 ## [0.37.0-beta.2] - 2026-12-25
 
