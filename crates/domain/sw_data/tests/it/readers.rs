@@ -10,8 +10,8 @@ use core::future::pending;
 use core::ops::ControlFlow;
 use eventfull_dataset::{Columns, Conditions, HeldTable, TableSource, Values};
 use eventfull_reader_api::{
-    ASK_BYTES_MAX, FileHeadOwned, FileInfoOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, ReaderModule as Contract, ReaderModuleDyn,
-    RecognisedOwned, RequestOwned as ReadRequest, RestOwned, SignatureOwned, StepOwned, Sure,
+    ASK_BYTES_MAX, AxisOwned, AxisPlacesOwned, FileHeadOwned, FileInfoOwned, PartOwned, PartShapeOwned, QuantityOwned, ReaderInfoOwned,
+    ReaderModule as Contract, ReaderModuleDyn, RecognisedOwned, RequestOwned as ReadRequest, RestOwned, SignatureOwned, StepOwned, Sure,
 };
 use eventfull_reader_module::{Desk, Module, Reader, Work, only, value};
 use eventfull_table_api::{
@@ -24,8 +24,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use sw_data::import::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
 use sw_data::import::{
-    FIRST_ROWS_MAX, FileBytes, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report, SinkError,
-    TableSink, serve, serve_module,
+    FIRST_ROWS_MAX, FileBytes, FileChange, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report,
+    Seen, SinkError, TableSink, serve, serve_module,
 };
 use sw_link::frame;
 use sw_modules::{Listed, ReaderModule};
@@ -80,6 +80,7 @@ struct Memory {
     reads: usize,
     then: Then,
     is_same: bool,
+    mark: &'static str,
 }
 
 /// What a read gives after the good ones.
@@ -97,6 +98,7 @@ impl Memory {
             reads: usize::MAX,
             then: Then::Changed,
             is_same: true,
+            mark: "saved at noon",
         }
     }
 
@@ -121,6 +123,10 @@ impl FileBytes for Memory {
 
     fn size(&self) -> Bytes<u64> {
         Bytes::new(self.bytes.len() as u64)
+    }
+
+    fn mark(&self) -> String {
+        self.mark.to_owned()
     }
 
     fn bytes(&mut self, at: Bytes<u64>, len: Bytes<u32>) -> io::Result<Vec<u8>> {
@@ -275,7 +281,14 @@ fn unhurried() -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
-/// Takes `places` of `file` in with the reader of counts.
+/// What an honest look sees of a file of these bytes.
+fn seen(bytes: &[u8]) -> Seen {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let looked = Importer::in_place().look(&[module], &mut Memory::new(bytes.to_vec()), &counts());
+    looked.expect("a good file").seen(counts())
+}
+
+/// Takes `places` of `file` in with the reader of counts, as an honest look saw it.
 fn take(
     (importer, module): (&Importer, &ReaderModule),
     file: &mut Memory,
@@ -284,7 +297,8 @@ fn take(
     go: &dyn Fn(Progress) -> ControlFlow<()>,
 ) -> Result<Vec<Imported<HeldTable>>, ImportError> {
     let sink = |part: &PartOwned| Ok(shelf.sink(&part.name));
-    importer.read(core::slice::from_ref(module), file, &counts(), &parts(places), sink, go)
+    let seen = seen(&file.bytes);
+    importer.read(core::slice::from_ref(module), file, &seen, &parts(places), sink, go)
 }
 
 /// What is wrong with the module, once the sentence for the person names it as `label`.
@@ -683,13 +697,44 @@ fn a_file_that_changes_while_it_is_read_lists_nothing() {
             let newer = take(&mut Memory { reads, ..Memory::two_curves() });
             assert!(matches!(newer, ImportError::Source(_)), "{way}: {newer:?}");
             let short = take(&mut Memory { reads, then: Then::Short, ..Memory::two_curves() });
-            assert!(matches!(short, ImportError::Resized { had: Some(_), .. }), "{way}: {short:?}");
+            assert!(matches!(short, ImportError::Changed(FileChange::Short { .. })), "{way}: {short:?}");
         }
         let at_the_end = take(&mut Memory { is_same: false, ..Memory::two_curves() });
         assert!(matches!(at_the_end, ImportError::Source(_)), "{way}: {at_the_end:?}");
         let looked = importer.look(std::slice::from_ref(&module), &mut Memory { is_same: false, ..Memory::two_curves() }, &counts());
         assert!(matches!(looked, Err(ImportError::Source(_))), "{way}: {looked:?}");
     }
+}
+
+#[test]
+fn a_file_changed_since_the_look_is_refused_before_it_is_read() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let seen = seen(&Memory::two_curves().bytes);
+    let mut longer = Memory::two_curves();
+    longer.bytes.push(0);
+    // the same size: only the mark tells it
+    let newer = Memory { mark: "saved at one", ..Memory::two_curves() };
+    for mut file in [longer, newer] {
+        let shelf = Shelf::default();
+        let sink = |part: &PartOwned| Ok(shelf.sink(&part.name));
+        let read = Importer::in_place().read(core::slice::from_ref(&module), &mut file, &seen, &parts(&[0]), sink, &go_on);
+        let error = read.expect_err("another version");
+        assert!(matches!(error, ImportError::Changed(FileChange::SinceLook)), "{error:?}");
+        assert!(file.asked.is_empty(), "it was read");
+        assert!(shelf.listed().is_empty());
+    }
+}
+
+#[test]
+fn a_reader_that_finds_other_parts_than_were_seen_takes_nothing_in() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let file = |name: &str| Memory::new(counts_file(&[(name, &[1, 2])], b""));
+    // the version is the same, so the places alone would take in what the person did not choose
+    let (seen, mut other) = (seen(&file("a").bytes), file("b"));
+    let sink = |_: &PartOwned| -> Result<Keeps, SinkError> { panic!("a table is made") };
+    let read = Importer::in_place().read(&[module], &mut other, &seen, &parts(&[0]), sink, &go_on);
+    let fault = fault_of(read.expect_err("another part"), "Trial readers");
+    assert!(matches!(fault, ModuleFault::OtherParts), "{fault:?}");
 }
 
 #[test]
@@ -866,10 +911,66 @@ fn every_condition_of_a_part_reaches_whoever_makes_its_table() {
         given.set(part.conditions.len());
         Ok(shelf.sink(&part.name))
     };
-    let mut file = Memory::two_curves();
-    let taken = Importer::in_place().read(&[module], &mut file, &read_as, &parts(&[0]), sink, &go_on);
+    let (mut file, in_use) = (Memory::two_curves(), [module]);
+    let seen = Importer::in_place().look(&in_use, &mut file, &read_as).expect("a good file").seen(read_as);
+    let taken = Importer::in_place().read(&in_use, &mut file, &seen, &parts(&[0]), sink, &go_on);
     assert_eq!(taken.expect("a good file").len(), 1);
     assert_eq!(given.get(), usize::from(DESCRIBED));
+}
+
+/// A map of two by three counts.
+struct Maps;
+
+impl Reader for Maps {
+    fn info(&self) -> ReaderInfoOwned {
+        Takes { id: "maps", ..BY_NAME }.info()
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        None
+    }
+
+    fn read(&self, _request: ReadRequest, mut desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        Box::pin(async move {
+            let axis = |name: &str, count| AxisOwned {
+                name: name.to_owned(),
+                unit: String::new(),
+                places: AxisPlacesOwned::Regular { first: 0.0, step: 1.0, count },
+            };
+            let cells = QuantityOwned {
+                name: "counts".to_owned(),
+                unit: String::new(),
+                stored: Stored::U16,
+                complex: false,
+            };
+            let map = PartOwned {
+                name: "map".to_owned(),
+                conditions: Vec::new(),
+                shape: PartShapeOwned::Grid { axes: vec![axis("x", 2), axis("y", 3)], cells },
+            };
+            desk.choose(only(map)).await;
+            let values = ValuesOwned::U16(vec![1, 2, 3, 4, 5, 6]);
+            desk.give(0, vec![CellsOwned { missing: Vec::new(), values }]).await;
+            Ok(RestOwned::default())
+        })
+    }
+}
+
+#[test]
+fn a_grid_is_looked_at_and_never_taken_in_as_a_column() {
+    let made = || Module::new("tech.vhrd.maps", "Maps", "1.0.0", "MIT").reader(Maps);
+    let in_use = [program(&made(), move || Box::new(made()))];
+    let read_as = ReadAs {
+        reader: ReaderId { module: in_use[0].id.clone(), reader: "maps".to_owned() },
+        settings: Vec::new(),
+    };
+    let mut file = Memory::two_curves();
+    let looked = Importer::in_place().look(&in_use, &mut file, &read_as).expect("a good file");
+    assert!(looked.first[0].is_none());
+    let sink = |_: &PartOwned| -> Result<Keeps, SinkError> { panic!("a table is made") };
+    let taken = Importer::in_place().read(&in_use, &mut file, &looked.seen(read_as), &parts(&[0]), sink, &go_on);
+    let fault = fault_of(taken.expect_err("a grid"), "Maps");
+    assert!(matches!(&fault, ModuleFault::Grid { part } if part == "map"), "{fault:?}");
 }
 
 /// The ids of what is offered for a file of counts, and the place of the best.

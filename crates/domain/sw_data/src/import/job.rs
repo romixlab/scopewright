@@ -1,7 +1,7 @@
 //! One text on its way into a table.
 
 use super::convert::outcome_in;
-use super::error::{ImportError, nonsense};
+use super::error::{FileChange, ImportError, nonsense};
 use super::message::{AnswerOwned, CellsOwned, OutcomeOwned, PIECE_MAX, RequestOwned, rows, size};
 use super::sink::{TableSink, put};
 use super::talk::{Talk, values_of};
@@ -164,7 +164,7 @@ impl<R: Read, S: TableSink> Import<R, S> {
         self.source.by_ref().take(len).read_to_end(&mut piece).map_err(ImportError::Source)?;
         self.sent += size(piece.len());
         if size(piece.len()).get() != len {
-            return Err(ImportError::Resized { expected, had: Some(self.sent) });
+            return Err(ImportError::Changed(FileChange::Short { expected, had: self.sent }));
         }
         self.phase = Phase::Taking;
         self.talk.ask(RequestOwned::Piece { bytes: MaxLen::new_unchecked(piece) })
@@ -177,7 +177,7 @@ impl<R: Read, S: TableSink> Import<R, S> {
         if more.is_empty() {
             Ok(())
         } else {
-            Err(ImportError::Resized { expected: self.progress.of, had: None })
+            Err(ImportError::Changed(FileChange::Long { expected: self.progress.of }))
         }
     }
 

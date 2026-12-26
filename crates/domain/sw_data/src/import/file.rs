@@ -1,7 +1,8 @@
 //! The one file of an import, as its reader may ask for it (DATA-15).
 
-use super::error::ImportError;
+use super::error::{FileChange, ImportError};
 use super::message::size;
+use super::opened::FileVersion;
 use core::cell::Cell;
 use eventfull_reader_api::{ASK_BYTES_MAX, FileInfoOwned};
 use eventfull_table_host::{ByteSource, OwnError};
@@ -18,6 +19,10 @@ pub trait FileBytes {
 
     /// How many bytes it has.
     fn size(&self) -> Bytes<u64>;
+
+    /// What tells its version beside its size, as noted when it was opened: the time of its last change, its number on the disk.
+    /// The same file opened again has the same mark, and a changed one another. It is never shown.
+    fn mark(&self) -> String;
 
     /// The `len` bytes at `at`. They lie within its [size](Self::size): that is checked before.
     ///
@@ -39,6 +44,11 @@ pub(crate) fn info(file: &dyn FileBytes) -> FileInfoOwned {
     FileInfoOwned { name: file.name().to_owned(), size: file.size().get() }
 }
 
+/// The version of `file`.
+pub(crate) fn version(file: &dyn FileBytes) -> FileVersion {
+    FileVersion { size: file.size(), mark: file.mark() }
+}
+
 /// The file as the readers' host takes it: each question is checked against the size here once more, right at the file.
 /// An error is an [ImportError] in its box.
 pub(crate) struct Asked<'a> {
@@ -58,7 +68,7 @@ impl ByteSource for Asked<'_> {
         let came = size(bytes.len());
         if came.get() != u64::from(len) {
             let had = Bytes::new(at).saturating_add(came);
-            return Err(ImportError::Resized { expected: whole, had: Some(had) }.into());
+            return Err(ImportError::Changed(FileChange::Short { expected: whole, had }).into());
         }
         self.given.set(self.given.get().saturating_add(came));
         Ok(bytes)

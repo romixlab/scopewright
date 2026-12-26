@@ -1,13 +1,13 @@
 //! A file read by any module of readers: a look at it, and its parts taken in (DATA-15).
 
-use super::error::ImportError;
-use super::file::{Asked, FileBytes, info};
+use super::error::{FileChange, ImportError};
+use super::file::{Asked, FileBytes, info, version};
 use super::first::{Firsts, Goes};
 use super::importer::Importer;
 use super::job::{Imported, Progress};
 use super::message::rows;
 use super::module_error::{ModuleError, ModuleFault, ended, module_error, run_error};
-use super::opened::{Looked, ReadAs, ReaderId};
+use super::opened::{Looked, ReadAs, ReaderId, Seen};
 use super::sink::{SinkError, TableSink, put};
 use super::wait::{Go, NO_LIMIT, Whole, wait_for};
 use core::cell::Cell;
@@ -16,7 +16,7 @@ use core::future::Future;
 use core::ops::ControlFlow;
 use eventfull_dataset::{Columns, Values};
 use eventfull_dataset_blocks::{columns, values};
-use eventfull_reader_api::{FoundOwned, PartOwned, ReaderInfoOwned, ReaderModuleDyn, RequestOwned, RestOwned};
+use eventfull_reader_api::{FoundOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, ReaderModuleDyn, RequestOwned, RestOwned};
 use eventfull_table_api::{BlockOwned, name, sentence};
 use eventfull_table_host::{Event, Opening, Reading, RunError};
 use sw_import_csv::{CellCount, Report, RowCount};
@@ -150,8 +150,11 @@ impl Importer {
         }
     }
 
-    /// Takes the `parts` of `file` in, each a table of its own, read as `read_as` says. They are places in what
-    /// [look](Self::look) found, each once; what comes back is in their order.
+    /// Takes `parts` of `file` in, each a table of its own. They are places in the parts [seen](Looked::seen) in a
+    /// [look](Self::look), each once; what comes back is in their order.
+    ///
+    /// Only what was seen is taken in: a file of another version is refused before anything is read, and so is a grid; a module
+    /// that finds other parts now is ended before a row is taken.
     ///
     /// `sink` makes the place each table goes to. It gets all that is known of the part, also more conditions than a table of
     /// a project may have: nothing is dropped here, so it refuses the part or says what it leaves out. The tables are
@@ -164,17 +167,21 @@ impl Importer {
     /// # Errors
     ///
     /// [ImportError::Module] names the module and what is wrong with it or with the file; [ImportError::Source] and
-    /// [ImportError::Resized] are of the file, [ImportError::Sink] of a table, [ImportError::Cancelled] of `go`.
+    /// [ImportError::Changed] are of the file, [ImportError::Sink] of a table, [ImportError::Cancelled] of `go`.
     pub fn read<S: TableSink>(
         &self,
         in_use: &[ReaderModule],
         file: &mut dyn FileBytes,
-        read_as: &ReadAs,
+        seen: &Seen,
         parts: &[Index<Item, u32>],
         sink: impl FnMut(&PartOwned) -> Result<S, SinkError>,
         go: &dyn Fn(Progress) -> ControlFlow<()>,
     ) -> Result<Vec<Imported<S::Kept>>, ImportError> {
-        let (listed, info) = find(in_use, &read_as.reader)?;
+        let (listed, info) = find(in_use, &seen.read_as.reader)?;
+        let chosen = chosen(listed, &seen.parts, parts)?;
+        if version(file) != seen.version {
+            return Err(ImportError::Changed(FileChange::SinceLook));
+        }
         let (given, of) = (Cell::new(Bytes::new(0)), file.size());
         let taken_rows = Cell::new(RowCount::new(0));
         let told = || {
@@ -193,8 +200,11 @@ impl Importer {
             go: &told,
         };
         let mut asked = Asked { file, given: &given };
-        let (opening, found) = work.begin(&mut asked, read_as)?;
-        let mut taken = Taken::begin(&work, &found, parts, sink)?;
+        let (opening, found) = work.begin(&mut asked, &seen.read_as)?;
+        if found.parts != seen.parts {
+            return Err(module_error(listed, ModuleFault::OtherParts));
+        }
+        let mut taken = Taken::begin(&work, &chosen, sink)?;
         let mut reading = work.wait(opening.read(&taken.rising()))?;
         let rest = loop {
             match work.wait(reading.step(&mut asked))? {
@@ -233,7 +243,7 @@ fn look_at(work: &Work<'_>, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<L
     }
     asked.file.unchanged().map_err(ImportError::Source)?;
     let first = firsts.tables().map_err(|error| work.broke(error))?;
-    Ok(Looked { found, first })
+    Ok(Looked { found, first, version: version(&*asked.file) })
 }
 
 /// Takes the first rows of parts until all have them, or one has far more.
@@ -256,6 +266,29 @@ fn first_rows(work: &Work<'_>, mut reading: Reading<'_>, asked: &mut Asked<'_>, 
     }
 }
 
+/// The parts at `places` in those `seen`, each with its place, in the order they were asked for.
+fn chosen<'a>(listed: &ReaderModule, seen: &'a [PartOwned], places: &[Index<Item, u32>]) -> Result<Vec<(u16, &'a PartOwned)>, ImportError> {
+    let asked = |why: &str| module_error(listed, ModuleFault::Asked(why.to_owned()));
+    if places.is_empty() {
+        return Err(asked("no part of the file is chosen"));
+    }
+    let mut chosen: Vec<(u16, &PartOwned)> = Vec::new();
+    for place in places {
+        let at = u16::try_from(place.get()).ok();
+        let part = at.and_then(|at| Some((at, seen.get(usize::from(at))?)));
+        let (at, part) = part.ok_or_else(|| asked("the file does not have such a part"))?;
+        if chosen.iter().any(|(other, _)| *other == at) {
+            return Err(asked("a part of the file is chosen twice"));
+        }
+        if !matches!(part.shape, PartShapeOwned::Table { .. }) {
+            // its cells alone would be a column that lost its axes
+            return Err(module_error(listed, ModuleFault::Grid { part: name(&part.name) }));
+        }
+        chosen.push((at, part));
+    }
+    Ok(chosen)
+}
+
 /// A part on its way into a table.
 struct Table<S> {
     /// Its place in what was found.
@@ -270,25 +303,14 @@ struct Table<S> {
 struct Taken<S>(Vec<Table<S>>);
 
 impl<S: TableSink> Taken<S> {
-    /// Makes the tables of `parts`, without rows.
+    /// Makes the tables of the parts `chosen`, without rows.
     fn begin(
         work: &Work<'_>,
-        found: &FoundOwned,
-        parts: &[Index<Item, u32>],
+        chosen: &[(u16, &PartOwned)],
         mut sink: impl FnMut(&PartOwned) -> Result<S, SinkError>,
     ) -> Result<Self, ImportError> {
-        let asked = |why: &str| module_error(work.listed, ModuleFault::Asked(why.to_owned()));
-        if parts.is_empty() {
-            return Err(asked("no part of the file is chosen"));
-        }
         let mut tables: Vec<Table<S>> = Vec::new();
-        for part in parts {
-            let at = u16::try_from(part.get()).ok();
-            let found = at.and_then(|at| Some((at, found.parts.get(usize::from(at))?)));
-            let (at, part) = found.ok_or_else(|| asked("the file does not have such a part"))?;
-            if tables.iter().any(|table| table.at == at) {
-                return Err(asked("a part of the file is chosen twice"));
-            }
+        for (at, part) in chosen.iter().copied() {
             let columns = columns(&part.columns()).map_err(|error| work.broke(error))?;
             let mut sink = sink(part)?;
             sink.begin(&columns)?;

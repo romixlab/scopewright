@@ -8,7 +8,7 @@ use eventfull_dataset::{Cell, Columns, Conditions, HeldTable, Role, TableSource,
 use std::io::{self, Cursor, Read, Write};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use sw_data::import::message::{AnswerOwned, CellsOwned, OutcomeOwned, PIECE_MAX, RequestOwned, VERSION};
-use sw_data::import::{ImportError, Imported, Importer, Report, SinkError, Step, TableSink, serve};
+use sw_data::import::{FileChange, ImportError, Imported, Importer, Report, SinkError, Step, TableSink, serve};
 use sw_data_api::{CsvChoicesOwned, CsvKind, CsvSeparator, GuessOf};
 use sw_import_csv::{BLOCK_CELLS_MAX, CsvError};
 use sw_link::frame;
@@ -525,9 +525,12 @@ fn a_file_that_changed_while_it_was_read_makes_no_table() {
         error
     };
     let shorter = start(TEXT.len() + 3);
-    assert!(matches!(shorter, ImportError::Resized { had: Some(had), .. } if had == len_of(TEXT)), "{shorter:?}");
+    assert!(
+        matches!(shorter, ImportError::Changed(FileChange::Short { had, .. }) if had == len_of(TEXT)),
+        "{shorter:?}"
+    );
     let longer = start(TEXT.len() - 3);
-    assert!(matches!(longer, ImportError::Resized { had: None, .. }), "{longer:?}");
+    assert!(matches!(longer, ImportError::Changed(FileChange::Long { .. })), "{longer:?}");
 }
 
 /// Fails once all of it was read, as a source does that sees a newer date of its file.

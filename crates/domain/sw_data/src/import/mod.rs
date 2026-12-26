@@ -44,12 +44,12 @@ mod together;
 mod wait;
 
 pub use desk::serve;
-pub use error::ImportError;
+pub use error::{FileChange, ImportError};
 pub use file::FileBytes;
 pub use importer::{Importer, preview};
 pub use job::{Import, Imported, Progress, Step};
 pub use module_error::{ModuleError, ModuleFault};
-pub use opened::{FIRST_ROWS_MAX, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
+pub use opened::{FIRST_ROWS_MAX, FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer, Seen};
 #[cfg(feature = "test-support")]
 pub use readers_desk::serve_module;
 pub use sink::{SinkError, TableSink};
