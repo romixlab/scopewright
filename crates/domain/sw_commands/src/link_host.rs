@@ -78,7 +78,7 @@ impl LinkHost for Process {
 
     fn knows_role(&self, role: &str) -> bool {
         let is_mounted = self.devices.index_of(role).is_some();
-        is_mounted || crate::hub::named(self).iter().any(|named| named.role == role)
+        is_mounted || sw_recording::hub::named(self).iter().any(|named| named.role == role)
     }
 
     fn reveal_timeline(&self, session: SessionId) {

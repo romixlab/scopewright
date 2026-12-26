@@ -6,9 +6,7 @@
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::gate::Bindings;
-use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
-use crate::lines::Lines;
 use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
@@ -18,6 +16,8 @@ use sw_api_types::{ActorKind, SessionId};
 use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
+use sw_recording::hub::Bench;
+use sw_recording::lines::Lines;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
 use sw_session_host::ProjectSettings;
 use sw_session_host::lock::locked;
@@ -93,9 +93,9 @@ pub struct Process {
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
     /// What is remembered of each device over restarts and projects (REC-22).
-    pub(crate) keeper: crate::keeper::Keeper,
+    pub(crate) keeper: sw_recording::keeper::Keeper,
     /// What the inputs keep beside their devices (REC-15, REC-19).
-    pub(crate) inputs: crate::sources::Inputs,
+    pub(crate) inputs: sw_recording::sources::Inputs,
     /// The named presets of the analyses' settings, from the app's settings (TL-15).
     pub(crate) analysis_presets: Mutex<Vec<AnalysisPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
@@ -171,8 +171,8 @@ impl Process {
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
-            keeper: crate::keeper::Keeper::new(common.tasks.clone()),
-            inputs: crate::sources::Inputs::default(),
+            keeper: sw_recording::keeper::Keeper::new(common.tasks.clone()),
+            inputs: sw_recording::sources::Inputs::default(),
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),

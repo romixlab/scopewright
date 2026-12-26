@@ -2,9 +2,9 @@
 //! own name, any other device by its role.
 
 use crate::process::Process;
-use crate::sources::SOUND_SOURCE;
 use std::collections::BTreeMap;
 use sw_devices::SOUND_KEY_PREFIX;
+use sw_recording::sources::SOUND_SOURCE;
 use sw_session_api::{SOURCE_NAME_MAX, SourceInfoOwned};
 use ww_api::prelude::MaxLen;
 
@@ -17,7 +17,7 @@ struct Called {
 /// Names each of `sources` whose device has a name. A sound card has one input, which is called as the card is; the
 /// others keep their path after the device's name.
 pub(crate) fn name(process: &Process, sources: &mut [SourceInfoOwned]) {
-    let called = called(crate::hub::devices(process));
+    let called = called(sw_recording::hub::devices(process));
     for source in sources {
         let Some(device) = called.get(source.source.role.0.as_str()) else {
             continue;
@@ -33,7 +33,7 @@ pub(crate) fn name(process: &Process, sources: &mut [SourceInfoOwned]) {
 }
 
 /// The devices with a name, by role; two of one name have their role behind it.
-fn called(devices: Vec<crate::hub::Listed>) -> BTreeMap<String, Called> {
+fn called(devices: Vec<sw_recording::hub::Listed>) -> BTreeMap<String, Called> {
     let named = devices.into_iter().filter_map(|(found, label, role, _)| {
         let is_card = found.key.starts_with(SOUND_KEY_PREFIX);
         let name = label.or_else(|| (is_card && !found.product.is_empty()).then_some(found.product))?;

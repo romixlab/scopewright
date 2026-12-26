@@ -5,6 +5,7 @@ use eventfull_core::ItemRef;
 use eventfull_time::{Clock, FloatSecs};
 use eventfull_view::{Highlight, Selection, Shared, ViewLink, Window};
 use std::sync::Arc;
+use sw_api_types::TrackId;
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_chart_tracks::{Figure, Marked, Spec, start_of};
 use sw_timeline_ui::view_context;
@@ -28,8 +29,10 @@ pub(crate) struct Link {
     skim: Option<Tick>,
     /// The item this chart told as hovered.
     told: Option<ItemRef>,
-    /// The chart with its rings, of which figure and items.
-    drawn: Option<(Arc<Figure>, Vec<ItemRef>, Arc<Marked>)>,
+    /// The row of a waterfall pointed at last: its spectrum stays while the pointer reads it.
+    row: Option<usize>,
+    /// The chart with its rings and the spectrum of a row, of which figure, items and row.
+    drawn: Option<(Arc<Figure>, (Vec<ItemRef>, Option<usize>), Arc<Marked>)>,
 }
 
 impl Link {
@@ -37,8 +40,8 @@ impl Link {
     /// to show; what is selected as the tile opens changes no saved chart.
     pub(crate) fn look(&mut self, ctx: &egui::Context, captures: &Captures, spec: &Spec) -> Option<TickSpan> {
         if !spec.linked {
-            let drawn = self.drawn.take();
-            *self = Self { drawn, ..Self::default() };
+            let (drawn, row) = (self.drawn.take(), self.row);
+            *self = Self { drawn, row, ..Self::default() };
             return None;
         }
         let context = view_context(ctx, captures.clock().key());
@@ -75,25 +78,35 @@ impl Link {
         Some(at.0.saturating_sub(origin.0) as f64 / TICKS_A_SECOND)
     }
 
-    /// `figure` with the marks of the items to ring ringed; made anew only when one of the two changed.
+    /// `figure` with the marks of the items to ring ringed, and the spectrum of the row pointed at here or, by its time,
+    /// in another view; made anew only when one of them changed.
     pub(crate) fn marked(&mut self, figure: &Arc<Figure>) -> Arc<Marked> {
-        if let Some((of, items, marked)) = &self.drawn
+        self.row = self.skim.and_then(|at| figure.row_at(at)).or(self.row);
+        if let Some((of, (items, row), marked)) = &self.drawn
             && Arc::ptr_eq(of, figure)
             && *items == self.ringed
+            && *row == self.row
         {
             return Arc::clone(marked);
         }
-        let marked = Arc::new(figure.marked(&self.ringed));
-        self.drawn = Some((Arc::clone(figure), self.ringed.clone(), Arc::clone(&marked)));
+        let marked = Arc::new(figure.marked_with(&self.ringed, self.row));
+        self.drawn = Some((Arc::clone(figure), (self.ringed.clone(), self.row), Arc::clone(&marked)));
         marked
     }
 
     /// Tells the other views what is `read` on the chart: the first item of its mark, and its time where time runs
     /// across.
     pub(crate) fn point(&mut self, chart: (&Figure, &Marked), read: Option<&Hit>, is_on_time: bool) {
+        let row = read.and_then(|hit| {
+            let (at, row) = chart.1.own(hit);
+            chart.0.row_of(at, row?)
+        });
+        self.row = row.or(self.row);
         let Some(view) = &mut self.view else { return };
         let item = read.and_then(|hit| first(chart, hit)).map(|(item, _)| item);
-        let at = read.filter(|_| is_on_time).and_then(|hit| time_of(chart.0, hit));
+        // a distribution beside the first pane has no time across
+        let on_time = read.filter(|hit| is_on_time && hit.pane == 0).and_then(|hit| time_of(chart.0, hit));
+        let at = on_time.or_else(|| Some(read.and_then(|hit| moment(chart, hit))?.1.start()));
         if item != self.told {
             view.set_hover(item);
             self.told = item;
@@ -105,27 +118,32 @@ impl Link {
         }
     }
 
-    /// Selects the items of the mark at `hit` on the timeline, and moves its window to the first where that does not
+    /// Selects the items of the mark at `hit` on the timeline, or the stretch of samples it is of, and moves its window to the first where that does not
     /// show.
     pub(crate) fn select(&mut self, captures: &Captures, (figure, marked): (&Figure, &Marked), hit: &Hit) {
         let Some(view) = &mut self.view else { return };
         let (at, Some(row)) = marked.own(hit) else { return };
         let items = figure.items(at, row);
-        let Some(first) = items.first().copied() else { return };
-        let start = start_of(captures, first);
+        let start = match (items.first(), figure.moment(at, row)) {
+            (Some(first), _) => start_of(captures, *first),
+            (None, Some((_, span))) => Some(span.start()),
+            (None, None) => return,
+        };
         let clock = captures.clock();
         view.push(|shared| {
-            if items.len() <= SELECTED_MAX {
-                shared.selection = Selection::new(items.iter().copied(), None);
-            } else {
-                let ordinals = items.iter().filter(|item| item.track == first.track).map(|item| item.ordinal);
-                shared.highlight = Some(Highlight::new((first.run, first.track), ordinals.collect()));
+            match (items.first(), figure.moment(at, row)) {
+                (Some(first), _) if items.len() > SELECTED_MAX => {
+                    let ordinals = items.iter().filter(|item| item.track == first.track).map(|item| item.ordinal);
+                    shared.highlight = Some(Highlight::new((first.run, first.track), ordinals.collect()));
+                }
+                (None, Some((track, span))) => shared.selection = Selection::range_on(span, [track]),
+                _ => shared.selection = Selection::new(items.iter().copied(), None),
             }
             if let (Some(window), Some(start)) = (shared.window, start) {
                 shared.window = Some(showing(window, clock, start));
             }
         });
-        // a push of its own is not told back
+        // a push of its own is not told back: a stretch selected from the chart is not the chart's next span
         let shared = view.context().get().1;
         self.span = shared.selection.range();
         self.ringed = shared.selection.items().to_vec();
@@ -149,6 +167,12 @@ fn first((figure, marked): (&Figure, &Marked), hit: &Hit) -> Option<(ItemRef, us
     figure.first(at, row?)
 }
 
+/// The track and the stretch of samples of the mark at `hit`.
+fn moment((figure, marked): (&Figure, &Marked), hit: &Hit) -> Option<(TrackId, TickSpan)> {
+    let (at, row) = marked.own(hit);
+    figure.moment(at, row?)
+}
+
 /// The session time under `hit` on a chart with time across.
 fn time_of(figure: &Figure, hit: &Hit) -> Option<Tick> {
     #[expect(clippy::cast_possible_truncation, reason = "a time on the axis lies within the recording")]
@@ -162,7 +186,10 @@ pub(crate) fn card(chart: (&Figure, &Marked), hit: &Hit, (card, is_linked): (&mu
     if let Some(layer) = chart.0.chart.panes.get(pane).and_then(|pane| pane.layers.get(layer)) {
         card.title.clone_from(&layer.name);
     }
-    card.click = first(chart, hit).filter(|_| is_linked).map(|(_, items)| match items {
+    let items = first(chart, hit).map(|(_, items)| items);
+    let samples = moment(chart, hit).map(|_| 0);
+    card.click = items.or(samples).filter(|_| is_linked).map(|items| match items {
+        0 => "Select its samples on the timeline".to_owned(),
         1 => "Select its item on the timeline".to_owned(),
         2..=SELECTED_MAX => format!("Select its {items} items on the timeline"),
         _ => format!("Highlight its {items} items on the timeline"),

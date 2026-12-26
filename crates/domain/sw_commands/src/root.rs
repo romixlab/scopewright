@@ -5,7 +5,6 @@ use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::data::DataArea;
-use crate::hub::HubArea;
 use crate::layouts::LayoutsArea;
 use crate::library::LibraryArea;
 use crate::pictures::PictureArea;
@@ -14,6 +13,7 @@ use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
 use std::sync::Arc;
+use sw_recording::hub::HubArea;
 use sw_scripts::ScriptsArea;
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::slot::{MountBackend, SlotView};
@@ -24,7 +24,7 @@ use ww_keyed::KeyEvent;
 impl sw_api::Scopewright for Commands {
     type Session<'a> = SessionArea<'a>;
     type Capture<'a> = CaptureArea<'a>;
-    type Hub<'a> = HubArea<'a>;
+    type Hub<'a> = HubArea<'a, crate::process::Process>;
     type View<'a> = ViewArea<'a>;
     type Layouts<'a> = LayoutsArea<'a>;
     type Library<'a> = LibraryArea<'a>;
@@ -45,7 +45,7 @@ impl sw_api::Scopewright for Commands {
         CaptureArea::new(&self.process)
     }
 
-    fn hub(&self) -> HubArea<'_> {
+    fn hub(&self) -> HubArea<'_, crate::process::Process> {
         HubArea::new(&self.process)
     }
 

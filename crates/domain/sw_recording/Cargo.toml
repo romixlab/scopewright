@@ -1,0 +1,53 @@
+[package]
+name = "sw_recording"
+description = "The devices under the roles and what is recorded of them: the hub area, sources, inputs and their readings, recordings, sound takes, and going on once a device is back"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# what a sound card tells about itself, and what a running take holds (REC-17, REC-23)
+eventfull_audio_in = { workspace = true }
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+# what is not listed, not opened and not kept, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_actors = { workspace = true }
+# the channels of a converter, read as streams (ADC-1)
+sw_adc = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_devices = { workspace = true }
+sw_devices_api = { workspace = true, features = ["local"] }
+# the analyses that follow a recording, and the job a stream that gave up leaves (TL-4)
+sw_jobs = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_track_reads = { workspace = true }
+# the line each port was set to (UART-2)
+sw_uart = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_uart = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# a sound card's takes, recorded onto runs of their own (DEV-19)
+eventfull_audio_record = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_sound = { workspace = true }
+sw_sound_take = { workspace = true }
+
+[dev-dependencies]
+# the API of a device in the tests: the app's own
+sw_api = { workspace = true }
+
+[lints]
+workspace = true
