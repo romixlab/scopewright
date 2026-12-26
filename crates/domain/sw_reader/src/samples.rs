@@ -7,7 +7,7 @@
 
 use crate::series::by_scalar;
 use core::ops::Range;
-use eventfull_core::{RunId, TrackId};
+use eventfull_core::{ChainRef, RunId, TrackId};
 use eventfull_store::{ChainReader, Damage, HeldRun, ProjectPieces, Store, StoreError};
 use rayon::prelude::*;
 use sw_capture::{Tick, TickSpan, Ticks};
@@ -30,6 +30,8 @@ pub enum SamplesError {
     Store(StoreError),
     /// The track is no series of numbers on one axis of time.
     NotNumbers,
+    /// The file the project keeps the track's samples in is not there.
+    NoFile,
     /// A chunk with samples of the range is damaged.
     Damaged(Damage),
     /// The file does not hold these samples: they were pruned, or their chunk is not there yet.
@@ -58,6 +60,7 @@ impl core::fmt::Display for SamplesError {
         match self {
             SamplesError::Store(_) => f.write_str("the store could not read the samples"),
             SamplesError::NotNumbers => f.write_str("the track is no series of numbers"),
+            SamplesError::NoFile => f.write_str("the file with the track's samples is not beside the project"),
             SamplesError::Damaged(at) => write!(f, "the samples in the {} bytes from byte {} of a piece are damaged", at.len, at.offset),
             SamplesError::NotHeld(range) => write!(f, "the file does not hold samples {} to {}", range.start, range.end),
             SamplesError::TooManyPieces { max } => write!(f, "the samples lie in more than {max} stretches: take a shorter span"),
@@ -171,7 +174,8 @@ impl SampleReader {
     ///
     /// # Errors
     ///
-    /// [SamplesError::NotNumbers] for a track of anything else, [SamplesError::Store] when the run does not read.
+    /// [SamplesError::NotNumbers] for a track of anything else, [SamplesError::NoFile] when its samples lie in a file that
+    /// is not there, [SamplesError::Store] when the run or that file does not read.
     pub fn open(store: &Store, run: RunId, track: TrackId) -> Result<Self, SamplesError> {
         let described = store.described(run)?;
         let def = described.track_by_id(track).filter(|def| is_numbers(def)).ok_or(SamplesError::NotNumbers)?.clone();
@@ -180,7 +184,18 @@ impl SampleReader {
         };
         let channels = usize::try_from(grid.channels.0).ok().ok_or(SamplesError::NotNumbers)?;
         let element = *element;
-        let held = store.read_run(run)?;
+        let mut held = store.read_run(run)?;
+        // without its own chain the track would read from the run's, as if it held nothing
+        if held.missing.contains(&ChainRef::Stream(track)) {
+            return Err(SamplesError::NoFile);
+        }
+        let failed = held
+            .failed
+            .iter()
+            .position(|(chain, _)| [ChainRef::Stream(track), ChainRef::Shared].contains(chain));
+        if let Some(at) = failed {
+            return Err(SamplesError::Store(held.failed.swap_remove(at).1));
+        }
         let (timeline, damage) = chain(&held, track).series_timeline(track)?;
         Ok(Self { held, track, def, element, channels, timeline, damage })
     }

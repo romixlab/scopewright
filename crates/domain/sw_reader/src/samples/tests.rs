@@ -188,3 +188,32 @@ fn a_point_reads_at_most_the_samples_it_may() {
     assert_eq!(all.reads(&piece, 1_000..1_090).collect::<Vec<_>>(), vec![1_000..1_090]);
     assert_eq!([axis.point(0), axis.point(49), axis.point(50), axis.point(500)], [0, 0, 1, 1]);
 }
+
+#[test]
+fn a_project_without_its_folder_of_files_says_so() {
+    let root = tempfile::tempdir().expect("scratch");
+    let path = root.path().join("alone.wwt");
+    let clock = SessionClock::new([5; 16], Tick(0));
+    let captures = Captures::open(&path, 0, clock).expect("a project");
+    let shape = SeriesTrack {
+        label: "ADC",
+        dimensions: &[],
+        channels: NonZeroU16::MIN,
+        element: Element::I16,
+        rate: NonZeroU32::new(RATE).expect("a rate"),
+        scale: Magnitude::ONE,
+    };
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let (track, mut series) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+    series.push_samples(&[1_i16, 2, 3]).expect("written");
+    drop(series);
+    capture.close().expect("closed");
+    captures.close().expect("closed");
+    drop(captures);
+
+    std::fs::remove_dir_all(sw_capture::project_file::files_dir(&path)).expect("its samples lie beside it");
+    let alone = Captures::open_still(&path, clock).expect("the project itself reads");
+    let opened = SampleReader::open(alone.store(), run, track);
+    assert!(matches!(opened, Err(SamplesError::NoFile)), "{opened:?}");
+}

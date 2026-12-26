@@ -125,6 +125,7 @@ fn not_laid(error: SamplesError) -> OpenError {
         SamplesError::Store(error) => OpenError::Store(error),
         SamplesError::Damaged(damage) => OpenError::Store(StoreError::Damaged(damage)),
         SamplesError::TooManyPieces { .. } => OpenError::Refused(ExportRefused::Unfit),
+        SamplesError::NoFile => OpenError::Samples(error),
         _ => OpenError::NotSeries,
     }
 }

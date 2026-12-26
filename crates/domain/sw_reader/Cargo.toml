@@ -35,6 +35,7 @@ ww_tape = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # the item type the tests' tracks name
 sw_items = { workspace = true, features = ["std"] }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -8820,6 +8820,7 @@ dependencies = [
  "sw_capture",
  "sw_describe",
  "sw_items",
+ "tempfile",
  "ww_api",
  "ww_json",
  "ww_quantity",
