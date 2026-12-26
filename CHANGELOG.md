@@ -8,6 +8,36 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Firmware panel and the farm write Portwright's latest release over USB; the app needs no other program (DEV-4).
+- `firmware.status`, `check`, `uses` and `update` do the same for agents; an update asks the person each time (DEV-4).
+- An update says first what the dongle records and drives, and after a failure what gets it back (DEV-4).
+- A script can say how a track's items look: label, colour, row, value and card (SCR-12).
+- A lane's menu, under Look, chooses the script that shows it, or the plain fields (SCR-12).
+- `session.looks.choose`, `clear` and `list` do the same for agents and tell a look's error (SCR-12).
+- The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
+- The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
+- The Data page attaches a folder or another project's data, to read and copy from (DATA-8).
+- The person renames, moves and removes what this PC keeps; a removal asks first, as nothing brings it back (DATA-8).
+- What this PC keeps, and what is attached, opens in a tile without being copied into the project (DATA-8).
+- `data.places`, `attach`, `detach`, `keep_on_pc` and `take_from_pc` do the same for agents and scripts (DATA-8).
+- The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
+- "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
+- Export as Arrow: samples as stored with scale and unit, events with typed columns, runs and gaps told (FILE-20).
+- `scopewright export` writes a track of a project file or an open project to a file or a pipe (FILE-21).
+- A Python package reads projects without the app: samples as numpy arrays, events and tables as Arrow, files (SCR-11).
+- The timeline's menus or the key M place a marker: pick its kind, type its name in place (TL-377).
+- A marker's own menu renames it, changes its kind or removes it; one undo takes each back (TL-377).
+- The setting `timeline.marker_key` names the key that places a marker (TL-377).
+- `session.threads.set_marker_kind` changes the kind of a marker and keeps its name, place and author (TL-377).
+- The Record panel lists recordings a crash or a full disk left on no tape; a button gives one (REC-24).
+- `session.tapes.on_no_tape` lists recordings on no tape; `session.tapes.adopt` puts one on a tape of its source (REC-24).
+- A sound take plays while it still records: play waits at the newest sample and goes on behind it (TL-376).
+- The timeline says when sound plays while a sound card records, which a microphone may hear (TL-376).
+- Play sounds every channel track of a recording together, each on its side (FILE-19).
+- `view.silence` leaves tracks out of the timeline's sound; `view.silenced` lists them (FILE-19).
+- Programs outside the app call its commands over a socket of each window, `api_N.sock`, and ask like agents (SCR-3).
+- `sw_client` connects a Rust program to the running app: calls, live tracks, the window by project or last focus (SCR-3).
+- The Record panel shows an input its device does not have as not on this device, until connected again (REC-1).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
@@ -101,8 +131,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts of an older project run only once brought in; each then asks as new (SCR-1).
 - Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
 - Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
+- **Breaking:** `capture.record` answers `RecordStarted` with the sources refused; its error is `RecordError` (REC-1).
 - An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
 - An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
@@ -127,6 +159,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- One input that does not open no longer stops a recording; the notice names it in plain words (REC-1).
+- Recorded ADC channels show their values with their unit, not as bytes, in older projects too (ADC-1).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).

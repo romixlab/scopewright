@@ -11,7 +11,7 @@ use crate::{FaceError, Root, catalogue, describe, marks};
 use core::future::Future;
 use core::num::NonZeroUsize;
 use core::pin::pin;
-use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::AtomicBool;
 use core::time::Duration;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, DiscoverResult, Implementation, InitializeRequestParams,
@@ -24,16 +24,16 @@ use rmcp::{ErrorData, ServerHandler, ServiceExt as _};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::sync::Arc;
-use sw_actors::{Actors, Connection, JoinError, Joining, Tile, clipped};
+use sw_actors::{Actors, JoinError};
 use sw_agent::{Agents, Seat};
 use sw_api::sw_actors_api::ApprovalFilter;
-use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
-use sw_commands::Commands;
+use sw_api_types::{Face, SessionSpan};
+use sw_commands::{Commands, Joined, Newcomer, ProgramError, Programs};
 use sw_session_host::Clock;
 use sw_settings::{McpSettings, ReplySize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::OnceCell;
-use wire_weaver::{CallContext, ConnectionId, SpanId, TraceContext, TraceFlags, TraceId};
+use wire_weaver::CallContext;
 use ww_si::{Nanos, Secs};
 
 /// How often a call that waits sends a progress notification, so the client keeps it open.
@@ -45,17 +45,11 @@ pub const OPEN_WAIT_MAX: Secs<u32> = Secs::new(30);
 /// Most bytes of one message from a client: a longer one is thrown away as it arrives, and answered with an error.
 const MESSAGE_MAX: usize = 1024 * 1024;
 
-/// The first connection number the face gives a session; those below are the host's.
-const CONNECTION_FIRST: u32 = 1 << 16;
-
-/// Most connection numbers a session tries before it gives up joining.
-const JOIN_TRIES_MAX: u32 = 8;
-
 /// The name of an agent whose client names none the actors take.
 const NAME_UNNAMED: &str = "mcp-client";
 
-/// Room left in an actor's name for the `#N` the actors add.
-const NAME_NUMBER_ROOM: usize = 8;
+/// Ends the trace ids of the calls that come over MCP.
+const TRACE_TAG: [u8; 4] = *b"mcp1";
 
 /// The MCP face over a command API: serves one session per byte stream.
 #[derive(Clone)]
@@ -69,7 +63,7 @@ struct Shared {
     commands: Commands,
     actors: Arc<Actors>,
     clock: Arc<dyn Clock>,
-    next_connection: AtomicU32,
+    programs: Programs,
     settings: McpSettings,
 }
 
@@ -117,7 +111,7 @@ impl McpFace {
             commands: commands.clone(),
             actors: commands.actors().clone(),
             clock: commands.clock().clone(),
-            next_connection: AtomicU32::new(CONNECTION_FIRST),
+            programs: Programs::new(commands),
             settings,
         };
         Self { shared: Arc::new(shared) }
@@ -126,6 +120,11 @@ impl McpFace {
     /// The programs in the app's tiles, by whose tokens a host knows them.
     pub fn agents(&self) -> &Agents {
         self.shared.commands.agents()
+    }
+
+    /// How its clients join the app, for a host that serves another protocol beside it.
+    pub fn programs(&self) -> &Programs {
+        &self.shared.programs
     }
 
     /// Serves one MCP session over `stream` until the client closes it; its actor leaves then, and the approvals
@@ -155,12 +154,11 @@ impl McpFace {
     {
         let (read, write) = tokio::io::split(stream);
         let transport = AsyncRwTransport::new_server(read, write).with_max_line_length(MESSAGE_MAX);
-        let joined = Arc::new(Joined { actors: self.shared.actors.clone(), on: OnceCell::new() });
+        let joined = Arc::new(OnceCell::new());
         let session = Session {
             shared: self.shared.clone(),
             seat,
             joined: joined.clone(),
-            calls: AtomicU64::new(0),
             running: Running::default(),
             greeted: AtomicBool::new(false),
         };
@@ -169,28 +167,10 @@ impl McpFace {
             .map_err(|_| ServeError::Silent)?
             .map_err(|error| ServeError::Initialize(Box::new(error)))?;
         let quit = running.waiting().await;
-        joined.leave();
-        quit.map(drop).map_err(ServeError::Session)
-    }
-}
-
-/// The actor a session joined as, which leaves when the session ends.
-struct Joined {
-    actors: Arc<Actors>,
-    on: OnceCell<(Connection, ActorId)>,
-}
-
-impl Joined {
-    fn leave(&self) {
-        if let Some((connection, _)) = self.on.get() {
-            self.actors.leave(*connection);
+        if let Some(joined) = joined.get() {
+            joined.leave();
         }
-    }
-}
-
-impl Drop for Joined {
-    fn drop(&mut self) {
-        self.leave();
+        quit.map(drop).map_err(ServeError::Session)
     }
 }
 
@@ -199,9 +179,8 @@ struct Session {
     shared: Arc<Shared>,
     /// The tile the client runs in.
     seat: Option<Seat>,
-    joined: Arc<Joined>,
-    /// Calls made so far, which number each call's trace.
-    calls: AtomicU64,
+    /// The actor it joined as, which leaves when the session ends.
+    joined: Arc<OnceCell<Joined>>,
     /// The calls on their way.
     running: Running,
     /// An answer told what is open.
@@ -211,109 +190,54 @@ struct Session {
 impl Session {
     /// The session's actor. The first request joins it, named by its `client`: `initialize` up to MCP 2025-11-25; since
     /// 2026-07-28 there is none, and `server/discover` or a call comes first.
-    async fn actor(&self, client: Option<Implementation>) -> Result<(Connection, ActorId), ErrorData> {
+    async fn actor(&self, client: Option<Implementation>) -> Result<&Joined, ErrorData> {
         let client = client.unwrap_or_else(|| Implementation::new(NAME_UNNAMED, ""));
-        self.joined.on.get_or_try_init(|| async { self.join(&client) }).await.copied()
+        self.joined.get_or_try_init(|| async { self.join(&client) }).await
     }
 
     /// Joins the actors as an agent named after its tile, else after `client`, on a fresh connection.
-    fn join(&self, client: &Implementation) -> Result<(Connection, ActorId), ErrorData> {
-        let name = clipped(&printable(&client.name), ACTOR_NAME_MAX - NAME_NUMBER_ROOM);
-        let name = if name.is_empty() { NAME_UNNAMED.to_owned() } else { name };
-        let text = clipped(&printable(&format!("{} {}", client.name, client.version)), CLIENT_MAX);
-        let joining = Joining {
-            name: self.seat.as_ref().map_or(&name, |seat| &seat.name),
-            kind: ActorKind::Agent,
+    fn join(&self, client: &Implementation) -> Result<Joined, ErrorData> {
+        let newcomer = Newcomer {
+            name: &client.name,
+            unnamed: NAME_UNNAMED,
+            client: &format!("{} {}", client.name, client.version),
             face: Face::Mcp,
-            client: Some(&text),
+            trace_tag: TRACE_TAG,
         };
-        let mut last = JoinError::ConnectionInUse;
-        for _try in 0..JOIN_TRIES_MAX {
-            let connection = Connection(self.shared.next_connection.fetch_add(1, Ordering::Relaxed));
-            match self.enter(connection, &joining) {
-                Ok(actor) => return self.seated(connection).map(|()| (connection, actor)),
-                Err(JoinError::ConnectionInUse) => last = JoinError::ConnectionInUse,
-                Err(error) => return Err(ErrorData::invalid_request(format!("could not join the session: {error}"), None)),
-            }
-        }
-        Err(ErrorData::internal_error(format!("could not join the session: {last}"), None))
-    }
-
-    /// Joins the actors on `connection`, under the tile's name as given or `joining`'s with a number.
-    fn enter(&self, connection: Connection, joining: &Joining<'_>) -> Result<ActorId, JoinError> {
-        let (actors, now) = (&self.shared.actors, self.shared.clock.now());
-        match &self.seat {
-            Some(seat) => {
-                let tile = match &seat.host {
-                    Some(pc) => Tile::far(seat.tile.0, &pc.address),
-                    None => Tile::here(seat.tile.0),
-                };
-                // the app started this program itself; a command the person typed may be any
-                let tile = if seat.preset.is_connected() {
-                    tile.running(seat.preset.name())
-                } else {
-                    tile
-                };
-                actors.join_named(connection, (joining, tile), now)
-            }
-            None => actors.join(connection, joining, now),
-        }
-    }
-
-    /// Gives `connection` the default project of the client's tile, if it runs in one.
-    fn seated(&self, connection: Connection) -> Result<(), ErrorData> {
-        let Some(seat) = &self.seat else { return Ok(()) };
-        self.shared.commands.take_seat(ConnectionId(connection.0), seat).map_err(|error| {
-            self.shared.actors.leave(connection);
-            ErrorData::invalid_request(format!("could not join the session: {error}"), None)
+        self.shared.programs.join(&newcomer, self.seat.as_ref()).map_err(|error| match error {
+            ProgramError::Join(JoinError::ConnectionInUse) => ErrorData::internal_error(error.to_string(), None),
+            _ => ErrorData::invalid_request(error.to_string(), None),
         })
     }
 
-    /// A context for one call: the session's connection and a fresh trace, which the gate keys the call's approval by.
-    fn context(&self, connection: Connection) -> CallContext {
-        let call = self.calls.fetch_add(1, Ordering::Relaxed) + 1;
-        let mut trace_id = [0; 16];
-        trace_id[..4].copy_from_slice(&connection.0.to_le_bytes());
-        trace_id[4..12].copy_from_slice(&call.to_le_bytes());
-        trace_id[12..].copy_from_slice(b"mcp1");
-        let trace = TraceContext {
-            trace_id: TraceId(trace_id),
-            parent_id: SpanId(call.to_le_bytes()),
-            flags: TraceFlags::SAMPLED,
-        };
-        let mut cx = CallContext::local().with_connection(ConnectionId(connection.0));
-        cx.trace = Some(trace);
-        cx
-    }
-
-    /// The projects the calls on `connection` go to.
-    fn projects(&self, connection: Connection) -> Projects<'_> {
+    /// The projects the calls of `joined` go to.
+    fn projects(&self, joined: &Joined) -> Projects<'_> {
         Projects {
             commands: &self.shared.commands,
-            connection: ConnectionId(connection.0),
+            connection: joined.connection_id(),
             greeted: &self.greeted,
         }
     }
 
     /// What the tool `name` answers with: JSON, a picture beside it, or a topic of the guide; then the project the call was for.
-    async fn run(&self, connection: Connection, name: &str, args: &JsonObject) -> Result<Vec<ContentBlock>, FaceError> {
+    async fn run(&self, joined: &Joined, name: &str, args: &JsonObject) -> Result<Vec<ContentBlock>, FaceError> {
         if name == "guide" {
             return Ok(vec![ContentBlock::text(guide(args)?)]);
         }
-        let projects = self.projects(connection);
+        let projects = self.projects(joined);
         // a batch names the project of each of its calls itself, and the commands are the same in all
         let is_for_one = !matches!(name, "batch" | "list" | "describe");
         let none = JsonObject::new();
-        let fixed = projects.fix(&self.context(connection), if is_for_one { args } else { &none })?;
-        let mut content = self.answered((connection, &fixed.cx), &projects, name, args).await?;
+        let fixed = projects.fix(&joined.context(), if is_for_one { args } else { &none })?;
+        let mut content = self.answered((joined, &fixed.cx), &projects, name, args).await?;
         content.extend(projects.note(fixed.project.as_ref().filter(|_| is_for_one)));
         Ok(content)
     }
 
-    /// What the tool `name` answers the call of `cx` with, one on `connection`.
+    /// What the tool `name` answers the call of `cx` with, one of `joined`.
     async fn answered(
         &self,
-        (connection, cx): (Connection, &CallContext),
+        (joined, cx): (&Joined, &CallContext),
         projects: &Projects<'_>,
         name: &str,
         args: &JsonObject,
@@ -325,7 +249,7 @@ impl Session {
             "describe" => json(describe::describe(root, cx, args, limits).await),
             "query" => call(root, cx, Tool::Query, args, limits.reply_max).await,
             "execute" => call(root, cx, Tool::Execute, args, limits.reply_max).await,
-            "batch" => json(calls::batch(root, args, limits, projects, || self.context(connection)).await),
+            "batch" => json(calls::batch(root, args, limits, projects, || joined.context()).await),
             "follow" => json(streams::follow(root, cx, self.shared.clock.as_ref(), args, limits.reply_max).await),
             "send" => json(streams::send(root, cx, args, limits).await),
             _ => Err(FaceError::Request(
@@ -359,10 +283,10 @@ impl Session {
 
     /// What the session's call waits for, in words.
     fn waiting_on(&self) -> String {
-        let Some((_, actor)) = self.joined.on.get() else {
+        let Some(joined) = self.joined.get() else {
             return String::from("running");
         };
-        let filter = ApprovalFilter { actor: Some(*actor), pending: true };
+        let filter = ApprovalFilter { actor: Some(joined.actor()), pending: true };
         match self.shared.actors.approvals(filter, self.shared.clock.now()).first() {
             Some(approval) => format!("waiting for approval #{} in the Agents panel", approval.id.0),
             None => String::from("running"),
@@ -373,11 +297,6 @@ impl Session {
 /// `answer` as a tool's content.
 fn json(answer: Result<Value, FaceError>) -> Result<Vec<ContentBlock>, FaceError> {
     answer.map(|json| Reply::of(json).into_content())
-}
-
-/// `text` without control characters, so a client's name cannot fake lines in a panel.
-fn printable(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// The `list` tool: a page of the commands under `prefix`.
@@ -452,18 +371,18 @@ impl ServerHandler for Session {
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
-        let (connection, actor) = self.actor(context.client_info()).await?;
+        let joined = self.actor(context.client_info()).await?;
         let args = request.arguments.unwrap_or_default();
         let token = context.meta.get_progress_token();
         let caller = Caller {
             commands: &self.shared.commands,
-            connection,
-            actor,
+            connection: joined.connection(),
+            actor: joined.actor(),
             seat: self.seat.as_ref(),
         };
         let _shown = self.running.begin(caller, &request.name, &args);
         let call = marks::tool_call(&request.name, &args);
-        let work = self.with_progress(self.run(connection, &request.name, &args), token, &context);
+        let work = self.with_progress(self.run(joined, &request.name, &args), token, &context);
         // A cancelled request drops the call and its span: an approval it waits for is withdrawn and nothing runs.
         let outcome = tokio::select! {
             outcome = call.in_future_with(work, |call, outcome| {

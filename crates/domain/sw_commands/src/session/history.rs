@@ -43,6 +43,8 @@ impl<'a> HistoryLevel<'a> {
             crate::data_settings::follow(self.process, &session);
         }
         sw_scripts::project_changed(&**self.process, &session, me.id);
+        // the entry may have chosen a look
+        self.process.looks.moved();
         Ok(())
     }
 }

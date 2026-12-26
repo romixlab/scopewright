@@ -48,8 +48,9 @@ const ACTING: Effects = Effects::ACTUATE
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
-/// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), or takes the guard off a device (SCR-10).
-const PERSON_ONLY: [(&str, &str); 8] = [
+/// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
+/// (DATA-8), or takes the guard off a device (SCR-10).
+const PERSON_ONLY: [(&str, &str); 10] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
@@ -57,6 +58,8 @@ const PERSON_ONLY: [(&str, &str); 8] = [
     ("reports", "send"),
     ("reports", "open"),
     ("data", "open_outside"),
+    ("data", "rename_on_pc"),
+    ("data", "remove_on_pc"),
     ("scripts", "leave_unguarded"),
 ];
 
@@ -231,7 +234,7 @@ impl Asked {
             payload,
             bound: bound || sending::is_checked(&path),
             instructions,
-            says: shown.says,
+            says: crate::firmware::says(process, (&path, args), shown.says),
             role,
             path,
             declared,

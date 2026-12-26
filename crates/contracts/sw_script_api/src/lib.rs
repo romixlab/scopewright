@@ -137,6 +137,8 @@ pub enum ScriptsError {
     Unseen,
     /// Only a program is run: an analysis and a decoder run on the tracks they are given.
     NotAProgram,
+    /// The script is from an older version of the app: bring it in with `data.bring_in_old` first.
+    Old,
     /// The outputs of this run do not go on without a host: `guarded` of the run, or its output, says why.
     NotLeft,
 }

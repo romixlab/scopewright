@@ -16,7 +16,7 @@ mod words;
 mod written;
 
 use crate::engine::{engine, place, read};
-use crate::{analyse, decode};
+use crate::{analyse, decode, functions, look};
 use scan::Scan;
 use sw_script::{Checked, Limits, Noted, Table, check as checks};
 use sw_script_api::{ScriptUse, Severity, TextPlace};
@@ -34,11 +34,12 @@ pub fn check(text: &str, used_as: ScriptUse, table: &Table) -> Checked {
     };
     let needed = match used_as {
         ScriptUse::Analysis => Some((analyse::ANALYSE, "an analysis has a function `analyse(input, settings)`")),
-        ScriptUse::Decoder => Some((decode::FEED, "a decoder has a function `feed(chunk, out)`")),
+        ScriptUse::Decoder => Some((decode::FEED, decode::NO_FEED)),
+        ScriptUse::Look => Some((look::SHOW, look::NO_SHOW)),
         _ => None,
     };
     if let Some((name, message)) = needed
-        && !decode::functions(&ast).iter().any(|function| function == name)
+        && !functions::names(&ast).iter().any(|function| function == name)
     {
         checked.findings.push(error_at(None, message.to_owned()));
     }

@@ -1,7 +1,7 @@
 //! The markers' lane: a chip per marker with its shape, kind, name and author, a count chip for what the rows cannot
 //! hold, and a line at each marker's time over the lanes it is on.
 
-use super::{Go, Mark, Shared, glyph_rect, group_label, lock, look, tooltip};
+use super::{Go, Mark, Shared, glyph_rect, group_label, lock, look, menu, tooltip};
 use egui::{Align2, Painter, Rect, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::cut;
@@ -127,6 +127,7 @@ impl MarksLane {
         }
         let (shown, _) = cut::fit(painter, &text, &font, rest.width() - CHIP_PAD_PX);
         painter.text(rest.left_center(), Align2::LEFT_CENTER, shown, font, theme.colors.ink);
+        menu::of_marks(&response, &marks, &self.left);
         if response.on_hover_ui(|ui| tooltip(ui, theme, &marks)).clicked() {
             lock(&self.left).go = Go::to(&marks);
         }
@@ -228,7 +229,7 @@ impl LaneView for MarksLane {
         let mut card = Card::new(ui, theme);
         card.text(&format!("{} markers, {} not on this timeline", self.all.len() + self.unplaced, self.unplaced));
         card.text(
-            "Each with its kind, name and author; a robot is an agent. The ruler and the overview show them too. A click goes there.",
+            "Each with its kind, name and author; a robot is an agent. The ruler and the overview show them too. A click goes there, a right click changes one.",
         );
         card.line("disc: Note   pennant: Flag   ribbon: Bookmark   triangle: Issue");
     }

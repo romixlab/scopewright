@@ -5,6 +5,7 @@ use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::data::DataArea;
+use crate::firmware::FirmwareArea;
 use crate::layouts::LayoutsArea;
 use crate::library::LibraryArea;
 use crate::pictures::PictureArea;
@@ -36,6 +37,7 @@ impl sw_api::Scopewright for Commands {
     type Reports<'a> = ReportsArea<'a>;
     type Data<'a> = DataArea<'a>;
     type Charts<'a> = sw_charts::ChartsArea<crate::charts::ChartsHost>;
+    type Firmware<'a> = FirmwareArea<'a>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -91,6 +93,10 @@ impl sw_api::Scopewright for Commands {
 
     fn charts(&self) -> Self::Charts<'_> {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
+    }
+
+    fn firmware(&self) -> FirmwareArea<'_> {
+        FirmwareArea::new(self)
     }
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {

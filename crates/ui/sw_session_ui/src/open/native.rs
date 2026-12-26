@@ -23,7 +23,7 @@ impl Picker for Dialog {
                 None => dialog,
             };
             let picked = match kind {
-                PickKind::Project | PickKind::Data => dialog.pick_file().await.into_iter().collect(),
+                PickKind::Project | PickKind::Data | PickKind::File => dialog.pick_file().await.into_iter().collect(),
                 PickKind::Audio => dialog.pick_files().await.unwrap_or_default(),
             };
             picked.iter().map(|handle| handle.path().to_path_buf()).collect()
@@ -66,6 +66,7 @@ fn spec(kind: PickKind) -> (&'static str, &'static str, &'static [&'static str])
         PickKind::Project => ("Open a project or a bug report", "Projects and reports", &["wwt", "zip"]),
         PickKind::Audio => ("Import an audio file", "Sound files", &["wav", "flac"]),
         PickKind::Data => ("Import a data file", "Tables", &["csv", "tsv", "tab", "txt", "dat", "asc", "ngs"]),
+        PickKind::File => ("Keep a file in the project", "All files", &["*"]),
     }
 }
 

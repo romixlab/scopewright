@@ -33,6 +33,7 @@ pub mod language;
 pub mod library;
 pub mod limits;
 mod lock;
+pub mod look;
 pub mod names;
 pub mod output;
 pub mod run;
@@ -58,6 +59,7 @@ pub use guard::{Guard, GuardEnd, GuardWrite, Guards, NotHeld, RefusedValue, Take
 pub use host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
 pub use limits::{Limits, Steps};
+pub use look::Look;
 pub use names::{Callable, Names};
 pub use run::{AtEnd, NewRun, RunOf, Runs, StartError, Started, Time};
 pub use run_host::RunHost;

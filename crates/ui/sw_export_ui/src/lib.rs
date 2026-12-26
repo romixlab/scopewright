@@ -27,5 +27,5 @@ pub use model::copy;
 pub use photo::{Photo, PhotoSize};
 pub use picture::DrawsPicture;
 pub use request::{ExportRequest, ExportSource, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};
-pub use saving::{SavePicker, file_name, set_picker};
+pub use saving::{SavePicker, file_name, picker, set_picker};
 pub use window::ExportWindow;

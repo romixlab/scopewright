@@ -34,6 +34,11 @@ coverage:
     target/coverage-tools/bin/eventfull-coverage target/coverage/lcov.info > target/coverage/summary.md
     cat target/coverage/summary.md
 
+# uv builds the package with maturin and brings Python; the tests read projects sw_py_testkit writes for them
+# Test the Python package (SCR-11): pytest over the built module
+test-py *args:
+    uv run --locked --project crates/faces/sw_py pytest crates/faces/sw_py/tests {{ args }}
+
 # Checks only, never edits (`cargo fmt --all` fixes formatting, `spl check --fix` the exact spirit_level fixes)
 lint:
     spl check

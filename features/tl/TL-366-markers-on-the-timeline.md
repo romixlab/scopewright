@@ -24,4 +24,4 @@ related: [AI-5]
 - A marker on a time draws a line over all lanes; one on a track, a stretch or an item draws on that track's lane alone.
 - Markers without room for a chip or a shape each stand as one with their count, whose tooltip lists them. A click on it
   zooms until they part; a click on a single one puts the playhead on it.
-- Markers are put by command only. The window has no control for it yet (P2482#24dec-2053).
+- A person places and changes markers in the window too (TL-377 place-a-marker).

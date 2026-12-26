@@ -10,7 +10,7 @@ use ww_si::Millis;
 #[test]
 fn a_cut_of_several_asks_first_and_names_each() {
     let rack = Rack::of(3);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the button", |h| has(h, "Cut 3"));
     click(&mut h, "Cut 3");
     h.step();
@@ -30,7 +30,7 @@ fn a_cut_of_several_asks_first_and_names_each() {
 #[test]
 fn escape_enter_and_cancel_send_nothing() {
     let rack = Rack::of(2);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the button", |h| has(h, "Cycle 2"));
     for answer in [Some(Key::Escape), Some(Key::Enter), None] {
         click(&mut h, "Cycle 2");
@@ -50,7 +50,7 @@ fn escape_enter_and_cancel_send_nothing() {
 fn one_that_refuses_is_told_with_its_reason() {
     let rack = Rack::of(3);
     rack.mocks[1].answer("plug.vbus_cycle", &Err::<VbusState, _>(PowerError::CycleRunning));
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the button", |h| has(h, "Cycle 3"));
     click(&mut h, "Cycle 3");
     click(&mut h, "Cycle");
@@ -69,7 +69,7 @@ fn one_that_refuses_is_told_with_its_reason() {
 #[test]
 fn a_cut_is_done_only_once_the_dongle_says_so() {
     let rack = Rack::of(2);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the button", |h| has(h, "Cut 2"));
     click(&mut h, "Cut 2");
     click(&mut h, "Cut");
@@ -90,7 +90,7 @@ fn a_cut_is_done_only_once_the_dongle_says_so() {
 #[test]
 fn the_question_keeps_its_dongles_while_others_come_and_go() {
     let mut rack = Rack::of(3);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the button", |h| has(h, "Cut 3"));
     click(&mut h, "Cut 3");
     h.step();
@@ -108,7 +108,7 @@ fn the_question_keeps_its_dongles_while_others_come_and_go() {
 #[test]
 fn the_buttons_reach_the_picked_ones() {
     let rack = Rack::of(3);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     for name in ["pw0", "pw2"] {
         pick(&mut h, name);
     }
@@ -124,7 +124,7 @@ fn the_buttons_reach_the_picked_ones() {
 #[test]
 fn one_picked_dongle_is_cycled_at_once() {
     let rack = Rack::of(2);
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     pick(&mut h, "pw1");
     rack.until(&mut h, "the button", |h| has(h, "Cycle 1"));
     click(&mut h, "Cycle 1");
@@ -138,7 +138,7 @@ fn one_dongle_that_is_not_picked_or_not_shown_is_asked_about() {
     for (is_picked, filter) in [(false, None), (false, Some("trouble")), (true, Some("trouble"))] {
         for (act, button, title) in [("Cut", "Cut 1", "Cut 1 dongle?"), ("Cycle", "Cycle 1", "Cycle 1 dongle?")] {
             let rack = Rack::of(1);
-            let mut h = rack.live(None);
+            let mut h = rack.live();
             if is_picked {
                 pick(&mut h, "pw0");
             }
@@ -162,7 +162,7 @@ fn one_dongle_that_is_not_picked_or_not_shown_is_asked_about() {
 fn a_button_that_reaches_none_says_why() {
     let mut rack = Rack::empty();
     rack.add(sw_mock_portwright::mock::MockState::default());
-    let mut h = rack.live(None);
+    let mut h = rack.live();
     rack.until(&mut h, "the switch", |h| shows(h, "VBUS of pw0") && !is_off(h, "VBUS of pw0"));
     for label in ["Cut 0", "Cycle 0", "Update 0"] {
         assert!(is_off(&h, label), "{label}");

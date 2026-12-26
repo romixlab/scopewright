@@ -69,7 +69,7 @@
       }
     },
     "sw_items::project_script::ProjectScript": {
-      "description": "A script of a project: its text and what it is for. A user item of the project without anchors, one per script.",
+      "description": "A script of a project of an older version: a user item of the project without anchors, one per script. It is read and never written.",
       "value": {
         "$ref": "#/$defs/ProjectScript"
       }
@@ -102,6 +102,12 @@
       "description": "A setting a project brings with it. The value at the path `settings/<key>` of the project.",
       "value": {
         "$ref": "#/$defs/ProjectSetting"
+      }
+    },
+    "sw_items::project_script::StoredScript": {
+      "description": "A script of a project: its text and what it is for. The value at the path `scripts/<name>` of the project.",
+      "value": {
+        "$ref": "#/$defs/StoredScript"
       }
     }
   },
@@ -2704,7 +2710,7 @@
       ],
       "additionalProperties": false,
       "title": "ProjectScript",
-      "description": "One script, as the project stores it. Since w1.16."
+      "description": "One script, as an older version stored it in a user item. Since w1.16."
     },
     "ScriptPurpose": {
       "oneOf": [
@@ -3109,6 +3115,41 @@
       "additionalProperties": false,
       "description": "A setting of a project. Since w1.18.",
       "title": "ProjectSetting"
+    },
+    "StoredScript": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number in the project, which its analyses and decoders name. A rename keeps it."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptPurpose",
+          "description": "What it is for."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The revision of its text."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "Its text. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "id",
+        "used_as",
+        "revision",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "One script, as the project stores it at its path. Since w1.18.",
+      "title": "StoredScript"
     }
   }
 }

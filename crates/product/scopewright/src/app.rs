@@ -493,12 +493,15 @@ impl WindowApp for App {
         self.take_news(&ctx);
         self.look.frame(&ctx);
         crate::puck::frame(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.tell_focus(&ctx);
         let shown = self.values.now();
         sw_timeline_ui::allow_demo(&ctx, shown.start.demo_loop);
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, shown.timeline);
         sw_timeline_ui::give_spotlight(&ctx, shown.timeline);
         sw_timeline_ui::give_xy_samples_max(&ctx, shown.timeline);
+        sw_timeline_ui::give_marker_key(&ctx, shown.timeline);
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);

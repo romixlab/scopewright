@@ -177,6 +177,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-21 One panel in place of two](features/rec/REC-21-one-record-panel.md): The Record panel replaces the Sources panel and the audio panel on the Devices page.
 - ✅ [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
 - ✅ [REC-23 Sound cards beside other programs](features/rec/REC-23-beside-other-programs.md): Preview shares a sound card with other programs; a card's recordings are exclusive unless a person sets them to Shared.
+- ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording that a crash or a full disk left on no tape is one line in the Record panel, with a button that puts it on a tape of its own.
 
 ## Power (`PWR`)
 
@@ -293,6 +294,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-367 Long XY paths](features/tl/TL-367-long-xy-paths.md): An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.
 - ✅ [TL-368 Views of removed tracks](features/tl/TL-368-views-of-removed-tracks.md): An XY view, spectrum, table or histogram whose tracks left the project says so, offers Remove, and shows them again once they are back.
 - 🚧 [TL-375 Charts of recorded tracks](features/tl/TL-375-charts-of-tracks.md): A tile draws messages, bus load, timing and spectrum of a lane, linked with the timeline, or a network from its Touchstone file.
+- ✅ [TL-376 Play a take while it records](features/tl/TL-376-play-a-take-while-it-records.md): Play sounds a take behind its own recording, waits at the newest sample without a click, and goes on as more is recorded.
+- ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
 
 ## Decoding (`DEC`)
 
@@ -332,6 +335,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 - ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
+- ✅ [FILE-19 Channel tracks play together](features/file/FILE-19-channel-tracks-play-together.md): A recording whose channels have a track each plays as one sound, each channel on its side; tracks can be left out by command.
+- 🧪 [FILE-20 Export as Arrow](features/file/FILE-20-arrow-export.md): Samples and events are written as an Arrow file with stored numbers, scale, unit, runs and gaps, for Polars and pandas.
+- 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project's file, or of a project open in the app, as a file of other programs or to a pipe.
 
 ## Data of a project (`DATA`)
 
@@ -342,7 +348,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
 - 🚧 [DATA-6 Import of tables](features/data/DATA-6-import-tables.md): A CSV file becomes a table. How to read it is guessed with reasons, shown, corrected and then done.
 - 📋 [DATA-7 Selection to table](features/data/DATA-7-selection-to-table.md): What is selected on the timeline becomes a table that names its run and span.
-- 📋 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
+- 🚧 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
 - 🚧 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
 - 🚧 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
 - 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
@@ -363,12 +369,14 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Scripting (`SCR`)
 
 - 🚧 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Rhai scripts in the app and a command line drive Scopewright through the command API.
-- 📋 [SCR-3 Python and Rust clients](features/scr/SCR-3-python-and-rust-clients.md): A Python package and a Rust crate drive a running Scopewright over one connection that stays open. `later`
+- 🚧 [SCR-3 Python and Rust clients](features/scr/SCR-3-python-and-rust-clients.md): A Python package and a Rust crate drive a running Scopewright over one connection that stays open.
 - 🚧 [SCR-4 Analyses as scripts](features/scr/SCR-4-analyses-as-scripts.md): An analysis written in Rhai stands in the Analyse menu beside the built-in ones and writes tracks like them.
 - 📋 [SCR-5 Scripts converted to Rust or Python](features/scr/SCR-5-scripts-converted-to-rust-or-python.md): A script that keeps to a subset of Rhai is converted to Rust or Python automatically. `later`
 - 📋 [SCR-8 Undo of made tracks after a save](features/scr/SCR-8-undo-of-made-tracks-after-a-save.md): Tracks that a script or an agent made can be undone after the project was saved.
 - ✅ [SCR-9 Safe values of a script](features/scr/SCR-9-safe-values-of-a-script.md): A script declares safe values as data, and the app sets those it wrote however the script ends.
 - ✅ [SCR-10 The device guards the outputs of a script](features/scr/SCR-10-device-guards-outputs.md): The app holds the levels a script writes, so the device sets the script's safe values itself when the app dies.
+- 🧪 [SCR-11 Python reads projects without the app](features/scr/SCR-11-python-reads-projects.md): The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
+- 🚧 [SCR-12 Looks as scripts](features/scr/SCR-12-looks-as-scripts.md): A script of the project says how the items of a track are shown, in its lane and in the card over an item.
 
 ## Dropped and superseded
 

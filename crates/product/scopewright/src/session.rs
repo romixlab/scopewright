@@ -264,7 +264,7 @@ impl Session {
     /// On Windows the search of the LAN waits for the first `hub.discover`: it is the app's only socket on the network,
     /// and the firewall asks the person about it then, not at start. The sound cards' capture endpoints are listed
     /// beside the hub's devices (DEV-19), as `with_sound` sets up, and the demo's pretend dongle while the
-    /// person has the demo open (PLAT-10).
+    /// person has the demo open (PLAT-10). A Portwright found gets its firmware updates from here on (DEV-4).
     ///
     /// # Errors
     ///
@@ -276,6 +276,8 @@ impl Session {
         let hub = self.with_sound(Arc::new(WwHub::new(HubAt::User(lan))?));
         self.commands
             .use_hub(Arc::new(sw_devices::DemoPort::new(hub, Arc::new(sw_demo_dongle::DemoPortwright))));
+        let updater = sw_portwright_update::PortwrightUpdater::new(env!("CARGO_PKG_VERSION"));
+        self.commands.use_firmware_updater(Arc::new(updater));
         Ok(())
     }
 

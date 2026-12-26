@@ -31,7 +31,7 @@ pub use kind::ChartKind;
 pub use network::{
     Circle, LISTED_MAX, NetworkEnd, NetworkProblem, NetworkSettings, NetworkView, PATH_BYTES_MAX, Sweep, VIEWS, chart_of_file,
 };
-pub use offers::{CHART_VIEW, ChartOffer, clocks_of, holds_samples, lane_of, lanes_of, offers_of, shows};
+pub use offers::{CHART_VIEW, ChartOffer, clocks_of, holds_items, holds_samples, lane_of, lanes_of, offers_of, shows};
 pub use preset::Preset;
 pub use radio::{MASK_POINTS_MAX, MODULATIONS, MaskReference, Modulation, POINTS, RadioSettings};
 pub use spec::{Fields, From, SPEC_JSON_MAX, Settings, Spec, TRACKS_MAX, VERSION};

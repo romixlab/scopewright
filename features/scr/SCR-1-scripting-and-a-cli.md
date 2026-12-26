@@ -17,6 +17,8 @@ code:
   - crates/domain/sw_scripts/src/lib.rs
   - crates/domain/sw_scripts/src/ending.rs
   - crates/domain/sw_scripts/src/drafts.rs
+  - crates/domain/sw_scripts/src/names.rs
+  - crates/domain/sw_session/src/old_scripts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/scopewright/src/script_cli.rs
 tests:
@@ -29,6 +31,7 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_script_rhai/tests/it/ends.rs
   - crates/tests/sw_commands_tests/tests/it/script_ends.rs
+  - crates/tests/sw_commands_tests/tests/it/old_scripts.rs
   - crates/tests/sw_commands_tests/tests/it/made/mod.rs
   - crates/tests/sw_commands_tests/tests/it/made/lanes.rs
   - crates/tests/sw_commands_tests/tests/it/made/samples.rs
@@ -61,6 +64,14 @@ to it as to an agent. Its actor is a tool.
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
 - Scripts live in the project, on its Data page (DATA-1), with copies kept on this PC (DATA-8).
+- A script lies at the path `scripts/<name>` of the project, and a `/` in the name makes a folder. The Data page renames,
+  moves and removes it as any entry, and one undo takes that back. A script that runs is not removed.
+- Scripts of an older version stay where they are: listed and read, never run, edited or removed. Run says why. A save
+  keeps them.
+- "Bring them in" on the Data page, or `data.bring_in_old`, puts them at their paths in one step with undo. A name that a
+  path cannot have is changed, a taken one gets a number. Each keeps its number, so its analyses find it.
+- A script brought in has no rights from before: it asks as a new one. Removing it makes the old one show again.
+- One step brings in at most 2 MiB of texts; the line above the list stays while some are left.
 - On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
   its scripts.
 

@@ -27,6 +27,8 @@ ww_firmware_info = { workspace = true, features = ["std"] }
 ww_board_info = { workspace = true, features = ["std"] }
 ww_counters = { workspace = true, features = ["std"] }
 ww_user_info = { workspace = true, features = ["std"] }
+# which mode of a pin drives a level
+ww_gpio = { workspace = true, features = ["std"] }
 # how the plug's UART starts
 ww_uart = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }

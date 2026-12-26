@@ -249,10 +249,11 @@ pub(crate) fn prepare(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
     if sole.is_some_and(|sole| sole != mine) && is_old && !selection.is_empty() {
         drawn.view.select(Selection::default());
     }
+    let marker = crate::marks::on_selection(ctx, commands);
     let (commands, is_shown) = (commands.clone(), has_picture(ctx, drawn));
     drawn.timeline.set_comment_entries(Some(Box::new(move |selection| {
         let entries = menu::entries(&offer(&commands, selection, (&host, is_shown)));
-        entries.into_iter().map(action).collect()
+        entries.into_iter().map(action).chain([marker(selection)]).collect()
     })));
 }
 

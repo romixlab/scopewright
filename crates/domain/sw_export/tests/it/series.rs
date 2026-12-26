@@ -19,7 +19,7 @@ const RATE: u32 = 1_000;
 const PERIOD_NS: i64 = 1_000_000;
 
 /// A series track of `channels` values of `element` at `rate`, each stored number worth `scale`.
-fn shape(channels: u16, element: Element, rate: u32, scale: Magnitude) -> SeriesTrack<'static> {
+pub(crate) fn shape(channels: u16, element: Element, rate: u32, scale: Magnitude) -> SeriesTrack<'static> {
     SeriesTrack {
         label: "ADC",
         dimensions: &[],
@@ -30,12 +30,12 @@ fn shape(channels: u16, element: Element, rate: u32, scale: Magnitude) -> Series
     }
 }
 
-fn session() -> Captures {
+pub(crate) fn session() -> Captures {
     Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory")
 }
 
 /// Records a run of `shape` whose stretches of values start at the given ticks.
-fn record<T>(captures: &Captures, shape: &SeriesTrack<'_>, stretches: &[(i64, &[T])]) -> TrackRef
+pub(crate) fn record<T>(captures: &Captures, shape: &SeriesTrack<'_>, stretches: &[(i64, &[T])]) -> TrackRef
 where
     T: ww_tape::samples::Sample + Send + Sync + 'static,
 {
@@ -58,7 +58,7 @@ where
 }
 
 /// What asks for `channels` of `track` from `span.0` to `span.1`, in nanoseconds.
-fn asked(track: TrackRef, span: Option<(i64, i64)>, channels: &[u16]) -> ExportWhatOwned {
+pub(crate) fn asked(track: TrackRef, span: Option<(i64, i64)>, channels: &[u16]) -> ExportWhatOwned {
     let at = |ns: i64| SessionTime::new(Nanos::new(ns));
     let channels = channels.iter().map(|channel| Index::new(*channel)).collect();
     ExportWhatOwned::Series(SeriesExportOwned {

@@ -6,10 +6,12 @@ use egui::{Key, Rect, Theme, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::{Harness, Node, SnapshotResults};
 use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_data_api::{EntryKindOwned, OldItems};
 use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE};
 use sw_settings::project_keys;
 use ve_widget::WidgetInfo;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
 
 /// What the Inspector's place says while nothing is picked.
 const PICK: &str = "Pick an entry to see where it came from";
@@ -278,19 +280,17 @@ fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
         ("Paste", "cannot keep what the clipboard holds"),
-        ("Keep a file", "an agent can put a file into the project"),
         ("From selection", "select a span on the timeline first"),
         ("Make a table from a selection", "select a span on the timeline first"),
         ("Put in example data", "cannot keep the example"),
-        ("Attach a place", "only this project and this PC"),
+        ("Let go", "Pick an attached place first"),
         ("In files", "the text inside files is not"),
-        ("Add a picture", "an agent can put a file into the project"),
-        ("Add a file", "an agent can put a file into the project"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),
         ("Open outside", "Pick an entry in the list first"),
         ("Keep on this PC", "Pick an entry in the list first"),
+        ("Put into the project", "Pick an entry in the list first"),
         ("Remove", "Pick an entry in the list first"),
         ("Rename or move", "Pick an entry in the list first"),
         ("Write a note", "Pick an entry in the list first"),
@@ -317,6 +317,28 @@ fn the_bar_and_the_first_start_ask_for_a_file_to_import() {
     for label in ["Import", "Import a table"] {
         click(&mut h, label);
         assert_eq!(h.state_mut().take_wish(), Some(DataWish::Import), "{label}");
+    }
+}
+
+#[test]
+fn a_file_is_kept_from_the_bar_the_starts_and_two_groups() {
+    let mut h = panel();
+    for label in ["Keep a file", "Add a picture", "Add a file"] {
+        h.get_all_by_label(label).last().expect("the control").click();
+        h.run_steps(6);
+        assert_eq!(h.state_mut().take_wish(), Some(DataWish::KeepFile), "{label}");
+    }
+}
+
+/// A script and a table do not leave for another program, a file does.
+#[test]
+fn only_a_file_is_taken_out_or_opened_outside() {
+    let mut h = full();
+    click(&mut h, "limits.pdf, 302.7 KiB");
+    assert!(!is_off(&h.get_by_label("Take out")) && !is_off(&h.get_by_label("Open outside")));
+    for line in ["burn-in, program", "sweeps/efficiency, 401 rows, stale"] {
+        click(&mut h, line);
+        assert!(is_off(&h.get_by_label("Take out")) && is_off(&h.get_by_label("Open outside")), "{line}");
     }
 }
 
@@ -357,5 +379,40 @@ fn page_snapshots() {
             h.snapshot_options(format!("data_page_{what}_{name}"), &sw_ui_testkit::snapshot_options());
             results.extend_harness(&mut h);
         }
+    }
+}
+
+/// The line above the list with what an older version kept.
+#[test]
+fn what_an_older_version_kept_is_said_above_the_list() {
+    for (scripts, has_export_settings, says) in [
+        (1, false, "1 script from an older version. They do not run from there."),
+        (3, false, "3 scripts from an older version. They do not run from there."),
+        (0, true, "Export settings from an older version. They do not hold from there."),
+        (2, true, "2 scripts and export settings from an older version. They do not run or hold from there."),
+    ] {
+        let old = OldItems { scripts: Count::new(scripts), has_export_settings };
+        let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers_with(made::entries(), old), made::details()));
+        h.get_by_label(says);
+        assert!(!is_off(&h.get_by_label("Bring them in")));
+        click(&mut h, "burn-in, program");
+        assert!(!is_off(&h.get_by_label("Remove")), "a script at its path is an entry like another");
+    }
+}
+
+#[test]
+fn a_script_of_an_older_version_says_what_to_do_first() {
+    let mut entries = made::entries();
+    for entry in &mut entries {
+        if let EntryKindOwned::Script { is_old, .. } = &mut entry.kind {
+            *is_old = true;
+        }
+    }
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(entries, 0), made::details()));
+    click(&mut h, "burn-in, program, older version");
+    assert!(!is_off(&h.get_by_label("Open")), "it can be read");
+    for label in ["Rename or move", "Remove", "Write a note"] {
+        assert!(is_off(&h.get_by_label(label)), "{label} is on");
+        assert!(says(&mut h, label, "press Bring them in"), "{label}");
     }
 }

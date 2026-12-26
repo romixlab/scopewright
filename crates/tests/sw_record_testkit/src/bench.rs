@@ -70,7 +70,7 @@ pub struct Bench {
     pub power: Arc<FakePortwright>,
     /// The device whose UARTs and I2C buses a test feeds.
     pub bus: Arc<FakePortwright>,
-    _root: tempfile::TempDir,
+    pub(crate) root: tempfile::TempDir,
 }
 
 impl Default for Bench {
@@ -145,7 +145,7 @@ impl Bench {
             let key = DeviceKeyOwned(MaxLen::new(format!("{SOUND_KEY_PREFIX}{id}")).expect("short"));
             block_on(api.hub().bind(&api.cx(), role(&format!("audio{at}")), key)).expect("the card is found");
         }
-        let bench = Self { api, commands, tasks, sound, port, power, bus, _root: root };
+        let bench = Self { api, commands, tasks, sound, port, power, bus, root };
         bench.connect(SOUND);
         bench
     }
@@ -211,7 +211,7 @@ impl Bench {
     pub fn record(&self, sources: Vec<SourceRefOwned>) -> TapeRun {
         let sources = Some(MaxLen::new(sources).expect("few sources"));
         let spec = RecordSpecOwned { sources, onto: RecordOntoOwned::Gathering };
-        block_on(self.api.capture().record(&self.api.cx(), spec)).expect("records")
+        block_on(self.api.capture().record(&self.api.cx(), spec)).expect("records").at()
     }
 
     /// Stops every source.

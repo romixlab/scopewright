@@ -78,6 +78,12 @@ pub fn holds_samples(store: &Store, track: TrackId) -> bool {
     def.is_some_and(|def| matches!(def.kind, TrackKindOwned::Series(_)))
 }
 
+/// Whether the lane of `track` holds items, each with its own bytes; `None` for a lane `store` lacks.
+pub fn holds_items(store: &Store, track: TrackId) -> Option<bool> {
+    let def = def_of(store, lane_of(store, track)?)?;
+    Some(matches!(def.kind, TrackKindOwned::Events(_)))
+}
+
 /// Whether `track` of `store`, read by `fields`, has a chart of `kind`.
 ///
 /// # Errors

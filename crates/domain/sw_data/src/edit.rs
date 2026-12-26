@@ -13,6 +13,7 @@ use eventfull_store::{CallMadeError, Store};
 use std::collections::BTreeSet;
 use sw_api_types::DataRoot;
 use sw_data_api::{DataError, EntryChangeOwned, LimitOwned, PathError, TableError};
+use sw_items::project_script::SCRIPT_NAME_MAX;
 
 /// Changes the path, the note, the conditions and the limits of the entry at `path`, as `change` says, by one entry of `by`.
 /// A folder has a path alone: all in it moves with it. It answers `None` where nothing is to change.
@@ -20,8 +21,8 @@ use sw_data_api::{DataError, EntryChangeOwned, LimitOwned, PathError, TableError
 /// # Errors
 ///
 /// Nothing is changed then: [PathError::NothingThere], [PathError::Taken] for a new path in use, [PathError::WrongRoot] for one
-/// of another root, [PathError::Malformed] for one with a name no entry may have, [PathError::TooMany] for a folder of more
-/// than one entry of the project holds; [TableError::OtherKind] for what the entry cannot say, [TableError::Condition] and
+/// of another root, [PathError::Malformed] for one with a name no entry may have, or longer than a
+/// script's, [PathError::TooMany] for a folder of more than one entry of the project holds; [TableError::OtherKind] for what the entry cannot say, [TableError::Condition] and
 /// [TableError::Limit]. A setting takes no change here: its path is its key.
 pub fn set(store: &Store, by: Actor, path: &str, change: &EntryChangeOwned) -> Result<Option<EntryRef>, DataError> {
     if root_of(path)? == DataRoot::Settings {
@@ -187,7 +188,7 @@ fn edits(model: &ProjectModel, values: Vec<(String, PathValueOwned)>, (from, to)
         if is_moved && model.state.paths.contains_key(&path) {
             return Err(why(PathError::Taken));
         }
-        if DataRoot::split(&path).is_none() {
+        if DataRoot::split(&path).is_none_or(|(root, name)| root == DataRoot::Scripts && name.len() > SCRIPT_NAME_MAX) {
             // a folder with a longer name may make a path too long
             return Err(why(PathError::Malformed));
         }

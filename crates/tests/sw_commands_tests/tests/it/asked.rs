@@ -29,7 +29,7 @@ async fn asked(bench: &Bench, question: &str) -> Result<Value, AskErrorOwned> {
     }
 }
 
-async fn answer(bench: &Bench, question: &Value) -> Value {
+pub(crate) async fn answer(bench: &Bench, question: &Value) -> Value {
     asked(bench, &question.to_string()).await.unwrap_or_else(|error| panic!("{question}: {error}"))
 }
 

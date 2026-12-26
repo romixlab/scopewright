@@ -76,7 +76,7 @@ pub fn complete(text: &str, at: TextPlace, used_as: ScriptUse, table: &Table) ->
     let Some(cursor) = cursor(text, at) else {
         return Offered { from: at, entries: Vec::new(), more: Count::new(0) };
     };
-    // an analysis and a decoder have no commands
+    // an analysis, a decoder and a look have no commands
     let has_commands = used_as == ScriptUse::Program;
     let is_key = cursor.is_start && cursor.frames.last().is_some_and(|frame| frame.open == Open::Map && frame.key.is_none());
     let mut found = if cursor.is_start && has_commands {

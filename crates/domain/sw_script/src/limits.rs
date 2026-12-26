@@ -100,4 +100,29 @@ impl Limits {
         const STEPS_MAX: Steps = Steps::new(100_000_000);
         Self { steps_max: self.steps_max.min(STEPS_MAX), ..self }
     }
+
+    /// The limits of a look for one item (SCR-12): a lane that comes into view asks for hundreds at once, and the person
+    /// waits. Its values are small as those of [Self::of_settings], but for the bytes of an item.
+    #[must_use]
+    pub fn of_a_look(self) -> Self {
+        const STEPS_MAX: Steps = Steps::new(50_000);
+        const MEMORY_MAX: Count<Byte, u64> = Count::new(64_000_000);
+        // the bytes of the largest item, and the items of a group, are one list each
+        let list_max = u32::try_from(eventfull_show_api::ITEM_BYTES_MAX).unwrap_or(u32::MAX);
+        Self {
+            steps_max: self.steps_max.min(STEPS_MAX),
+            text_max: self.text_max.min(Count::new(65_536)),
+            list_max: self.list_max.min(Count::new(list_max)),
+            map_max: self.map_max.min(Count::new(1_000)),
+            memory_max: self.memory_max.min(MEMORY_MAX),
+            ..self
+        }
+    }
+
+    /// The limits of a look for the summary of a group: it goes over hundreds of items.
+    #[must_use]
+    pub fn of_a_summary(self) -> Self {
+        const STEPS_MAX: Steps = Steps::new(500_000);
+        Self { steps_max: self.steps_max.min(STEPS_MAX), ..self.of_a_look() }
+    }
 }

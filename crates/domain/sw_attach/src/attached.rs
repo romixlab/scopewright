@@ -410,7 +410,7 @@ fn refusal(error: DecodeError) -> CallError<SessionError> {
 fn unready(why: Unready) -> CallError<SessionError> {
     match why {
         Unready::Gone => CallError::Api(SessionError::UnknownDecoder),
-        Unready::Waits | Unready::NoLanguage => Error::unavailable(why.to_string()).into(),
+        Unready::Waits | Unready::Old | Unready::NoLanguage => Error::unavailable(why.to_string()).into(),
         Unready::Faulty(why) | Unready::Failed(why) => invalid(0, &why),
     }
 }
@@ -446,7 +446,7 @@ mod tests {
     fn a_script_that_decodes_nothing_says_why() {
         let gone = unready(Unready::Gone);
         assert!(matches!(gone, CallError::Api(SessionError::UnknownDecoder)), "{gone:?}");
-        for why in [Unready::Waits, Unready::NoLanguage] {
+        for why in [Unready::Waits, Unready::Old, Unready::NoLanguage] {
             let said = unready(why);
             assert!(matches!(said, CallError::Unavailable(_)), "{said:?}");
         }
