@@ -231,6 +231,8 @@ fn fault(error: &StepError, question: &Question) -> Fault {
         return Fault::of_step(&format!("The step made nothing: {error}."));
     };
     match refusal {
+        // the form has no place for a group that did not go in
+        JobErrorOwned::Setting { group, reason, .. } if !question.settings.iter().any(|set| set.group == *group) => Fault::of_step(reason),
         JobErrorOwned::Setting { group, field, reason } => Fault {
             about: About::Setting { group: group.clone(), field: field.clone() },
             text: words::said(reason),
@@ -260,7 +262,7 @@ mod tests {
         let columns = [(1, 0), (3, 1)].map(|(column, need)| (ColumnIndex::new(column), need));
         Question {
             given: vec![Given { input: 2, columns: columns.to_vec() }],
-            settings: Vec::new(),
+            settings: vec![GroupValueOwned { group: "g".into(), value: Vec::new() }],
             rows: RowCount::new(5),
         }
     }
@@ -286,6 +288,12 @@ mod tests {
         assert_eq!(unfit.about, About::Step, "a table that did not go in");
         let setting = refused(JobErrorOwned::Setting { group: "g".into(), field: "f".into(), reason: "No.".into() });
         assert_eq!(setting.about, About::Setting { group: "g".into(), field: "f".into() });
+    }
+
+    #[test]
+    fn a_refusal_of_a_group_that_did_not_go_in_is_one_of_the_step() {
+        let setting = refused(JobErrorOwned::Setting { group: "x".into(), field: "f".into(), reason: "No.".into() });
+        assert_eq!(setting, Fault::of_step("No."));
     }
 
     #[test]
