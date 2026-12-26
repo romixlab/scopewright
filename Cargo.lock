@@ -7465,6 +7465,7 @@ name = "sw_client"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api",
+ "ww_local_socket",
 ]
 
 [[package]]
@@ -9118,6 +9119,7 @@ dependencies = [
  "sw_actors",
  "sw_agent",
  "sw_api",
+ "sw_client",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",

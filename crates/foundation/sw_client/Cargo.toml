@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 sw_api = { workspace = true, features = ["std"] }
+# Sockets only this user opens
+ww_local_socket = { workspace = true, features = ["socket"] }
 
 [lints]
 workspace = true

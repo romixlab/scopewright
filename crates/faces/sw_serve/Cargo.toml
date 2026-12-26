@@ -16,6 +16,8 @@ if-addrs = { workspace = true }
 logweaver_marks = { workspace = true }
 # the token a tile's agent brings, read from the bridge's environment and looked up by the host (AI-27)
 sw_agent = { workspace = true }
+# where each window listens
+sw_client = { workspace = true }
 sw_commands = { workspace = true }
 sw_link = { workspace = true }
 sw_mcp = { workspace = true }

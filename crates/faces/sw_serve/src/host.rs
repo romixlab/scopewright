@@ -3,13 +3,13 @@
 use crate::greeting::{self, Greeting};
 use crate::marks;
 use crate::outside::{OUTSIDE_SESSIONS_MAX, Outside, OutsideDoor};
-use crate::window::Window;
 use core::time::Duration;
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use sw_agent::Agents;
+use sw_client::Window;
 use sw_mcp::McpFace;
 use tokio::io::AsyncReadExt as _;
 use tokio::runtime::{Builder, Runtime};

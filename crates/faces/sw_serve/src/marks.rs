@@ -1,8 +1,8 @@
 //! What the host leaves in the app's own log (PLAT-15): who connected, who was turned away, how a session ended.
 
-use crate::window::Window;
 use core::net::{IpAddr, SocketAddr};
 use logweaver_marks::Text;
+use sw_client::Window;
 use sw_mcp::ServeError;
 use ww_local_socket::Peer;
 

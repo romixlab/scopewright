@@ -338,6 +338,7 @@ sw_chart_tracks = { path = "crates/domain/sw_chart_tracks" }
 sw_can = { path = "crates/domain/sw_can" }
 sw_can_ui = { path = "crates/ui/sw_can_ui" }
 sw_capture = { path = "crates/domain/sw_capture" }
+sw_client = { path = "crates/foundation/sw_client" }
 sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = false }
 sw_clock = { path = "crates/domain/sw_clock" }
 sw_commands = { path = "crates/domain/sw_commands" }

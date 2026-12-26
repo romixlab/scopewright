@@ -2,12 +2,12 @@
 
 use crate::greeting;
 use crate::handshake::{self, MeetError};
-use crate::window::{Window, socket_dir};
 use std::ffi::OsString;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
 use sw_agent::{ADDRESS_VARIABLE, TILE_VARIABLE, Token, WINDOW_VARIABLE};
+use sw_client::{Window, socket_dir};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, copy};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -201,7 +201,6 @@ impl core::error::Error for BridgeError {
 #[cfg(test)]
 mod tests {
     use super::{BridgeError, addressed, value};
-    use crate::window::Window;
     use sw_agent::{TILE_VARIABLE, Token, WINDOW_VARIABLE};
 
     /// Where a bridge started with these values of its two variables goes, and as whose agent.
