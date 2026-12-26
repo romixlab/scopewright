@@ -312,13 +312,36 @@ async fn a_chart_of_a_file_elsewhere_asks_for_that_file() {
     let args = json!({ "chart": chart(table.to_str().expect("UTF-8")) });
     let (client, _host, _shown, _door) = far(&bench).await;
     let call = ask(&client, "query", "charts.read", args.clone());
-    let ((is_error, told), question) = tokio::join!(call, answers(&bench, AnswerOwned::Once));
+    let (answer, question) = tokio::join!(call, answers(&bench, AnswerOwned::Once));
     assert_eq!(question.reads.as_ref().map(|file| file.as_str()), table.to_str());
-    assert!(!is_error, "{told}");
+    ok(answer);
     // once was for that call
     let call = ask(&client, "query", "charts.read", args);
     let ((is_error, told), _question) = tokio::join!(call, answers(&bench, no()));
     assert!(is_error, "{told}");
+}
+
+/// One yes covers a file for the whole call, also where the chart uses it more than once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chart_that_uses_a_file_elsewhere_twice_asks_once() {
+    let (bench, file) = bench();
+    let table = file.with_file_name("iv.csv");
+    std::fs::write(&table, "I (mA),U (V)\n1,0.5\n2,1.1\n3,1.4\n4,2.0\n").expect("written");
+    let name = table.to_str().expect("UTF-8");
+    let mut twice = chart(name);
+    twice["input"]["y"] = json!({ "csv": name, "column": "U" });
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let call = ask(&client, "query", "charts.read", json!({ "chart": twice }));
+    let (answer, question) = tokio::join!(call, answers(&bench, AnswerOwned::Once));
+    assert_eq!(question.reads.as_ref().map(|file| file.as_str()), Some(name));
+    ok(answer);
+    assert_eq!(bench.waiting(), 0);
+}
+
+/// The call was made and its command refused nothing: that is told apart, in the answer itself.
+fn ok((is_error, text): (bool, String)) {
+    let answer = serde_json::from_str::<Value>(&text).unwrap_or_default();
+    assert!(!is_error && answer.get("Ok").is_some(), "{text}");
 }
 
 /// The description of the Smith chart of the network in `file`.
@@ -336,15 +359,15 @@ async fn an_open_chart_of_a_file_elsewhere_is_changed_after_a_yes() {
     let chart = network(load.to_str().expect("UTF-8"));
     let (client, _host, _shown, _door) = far(&bench).await;
     let open = ask(&client, "execute", "charts.open", json!({ "chart": chart, "place": null }));
-    let ((is_error, told), question) = tokio::join!(open, answers(&bench, AnswerOwned::Once));
-    assert!(!is_error, "{told}");
+    let (answer, question) = tokio::join!(open, answers(&bench, AnswerOwned::Once));
+    ok(answer);
     assert_eq!(question.reads.as_ref().map(|file| file.as_str()), load.to_str());
     // what the window does as it draws the tile
     let (tile, left) = bench.commands.chart_board().open_bare();
     tile.show(sw_chart_board::Shown { chart: left, read: None, problem: None });
     let set = ask(&client, "execute", "charts.set", json!({ "number": tile.number().0, "chart": chart }));
-    let ((is_error, told), _question) = tokio::join!(set, answers(&bench, AnswerOwned::Once));
-    assert!(!is_error, "{told}");
+    let (answer, _question) = tokio::join!(set, answers(&bench, AnswerOwned::Once));
+    ok(answer);
 }
 
 /// The person is told how large the file is before it is taken in; the agent learns that from no approval.

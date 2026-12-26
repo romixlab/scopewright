@@ -8,6 +8,10 @@ use crate::{DocError, Figure};
 use eventfull_dataset::TableSource;
 use serde_json::Map;
 #[cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -134,10 +138,18 @@ impl<H: ChartHost> ChartsArea<H> {
 /// the project that caller is on.
 #[cfg(not(target_arch = "wasm32"))]
 fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, DocError> {
+    // a chart may use one file more than once, which the caller was asked about once
+    let found = RefCell::new(BTreeMap::<String, PathBuf>::new());
     let find = |name: &str| {
+        if let Some(file) = found.borrow().get(name) {
+            return Ok(file.clone());
+        }
         let named = NamedFile { path: name, extension: crate::TABLE_EXTENSION, arg: 0 };
-        host.file(&cx, Access::Read, named)
-            .map_err(|refused| crate::FileError(format!("the caller may not read this file: {refused}")))
+        let file = host
+            .file(&cx, Access::Read, named)
+            .map_err(|refused| crate::FileError(format!("the caller may not read this file: {refused}")))?;
+        found.borrow_mut().insert(name.to_owned(), file.clone());
+        Ok(file)
     };
     let files = crate::Files(find);
     Figure::read(json, &Tables { find: |path: &str| table(host, &cx, path), files })
