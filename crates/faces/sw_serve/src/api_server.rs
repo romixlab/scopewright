@@ -119,7 +119,8 @@ impl WireWeaverSharedApiBackend for Program {
         scratch: &'a mut [u8],
     ) -> Result<&'a [u8], ShrinkWrapError> {
         let origin = self.caller.context(origin);
-        self.server.process_shared_bytes(&origin, out, medium, data, scratch).await
+        // the generated type has a method of this name of its own
+        WireWeaverSharedApiBackend::process_shared_bytes(&self.server, &origin, out, medium, data, scratch).await
     }
 }
 

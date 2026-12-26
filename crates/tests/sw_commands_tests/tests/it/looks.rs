@@ -184,7 +184,7 @@ async fn a_chosen_look_shows_the_lane_and_one_undo_takes_the_choice_back() {
     assert_eq!(lab.label(lane), "fix");
     let one = lab.one().await;
     assert_eq!((one.track, one.script, one.state), (lane.track, script, LookStateOwned::Shows));
-    assert_eq!(one.name.as_ref().map(MaxLen::as_str), Some("gps"));
+    assert_eq!(one.name.as_ref().map(|name| name.as_str()), Some("gps"));
     let (offered, chosen) = lab.bench.commands.looks_for(lane.track);
     assert_eq!((offered.len(), chosen), (1, Some(script)), "its menu ticks it");
 

@@ -19,6 +19,7 @@ use sw_api::sw_view_api::View as _;
 use sw_api_types::{TrackId, TrackRef};
 use sw_sound::SoundShape;
 use sw_timeline_ui::TimelinePanel;
+use ve_widget::Widget as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 

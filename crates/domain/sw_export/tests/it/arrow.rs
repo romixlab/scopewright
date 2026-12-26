@@ -273,7 +273,11 @@ fn numbers_of_two_scales_are_refused_never_written_as_floats() {
     let of = |id: &str| {
         let id = format!("{}/{id}", sw_export::BUILT_IN);
         let offer = listed.iter().find(|offer| offer.kind == ExportKind::Series && offer.format.as_str() == id);
-        offer.unwrap_or_else(|| panic!("{id} among {listed:?}")).off.as_deref().map(str::to_owned)
+        offer
+            .unwrap_or_else(|| panic!("{id} among {listed:?}"))
+            .off
+            .as_ref()
+            .map(|why| why.as_str().to_owned())
     };
     assert!(of("arrow").is_some_and(|why| why.contains("one exact scale")));
     assert_eq!(of("csv"), None, "a table has the values");

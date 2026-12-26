@@ -30,6 +30,8 @@ wire_weaver = { workspace = true, features = ["std"] }
 wire_weaver_client = { workspace = true, features = ["in_process", "local_socket"] }
 # the connections of the command API: their limits, streams and link setup
 wire_weaver_server = { workspace = true, features = ["local_socket"] }
+# Named by the generated server
+ww_api = { workspace = true, features = ["std"] }
 ww_device = { workspace = true }
 ww_keyed = { workspace = true, features = ["std"] }
 # Sockets only this user opens, with the peer checked at accept
@@ -55,7 +57,6 @@ sw_settings = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
-ww_api = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 
 [lints]

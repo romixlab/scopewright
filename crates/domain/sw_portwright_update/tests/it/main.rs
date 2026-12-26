@@ -98,7 +98,7 @@ impl Bench {
 }
 
 /// The variant as the mock keeps it.
-type MockVariant = portwright_core::api::FirmwareVariant;
+type MockVariant = portwright_core::FirmwareVariant;
 
 /// The failure of a refused update, which left the board as it was.
 fn refused(bench: &Bench) -> Failure {
