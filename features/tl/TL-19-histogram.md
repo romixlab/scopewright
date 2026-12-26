@@ -20,3 +20,5 @@ highlights their events on the timeline.
   the one chosen and the axes (`sw_timeline_ui/src/histogram.rs`). Tests: `sw_timeline_ui/tests/it/views.rs` on a
   bursts lane and a UART's `rx` lane.
 - Done: the store wakes the histogram's own window as events are sealed; at rest it asks for no frame (`live.rs`).
+- Done: fine lines between the numbers of the axes, whose button the layout keeps; a card for the bar under the pointer;
+  the value axis zooms and moves by the timeline's wheel preset.

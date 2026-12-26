@@ -14,12 +14,14 @@ mod zoom;
 use self::cut::{CutPlot, Line};
 use self::draw::{ColourScale, Drawing, Parts, Pen};
 use self::picture::{Look, Picture};
+use crate::fonts;
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
 use egui::{Label, PointerButton, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
 use eventfull_dataset::{Axis, GridSource, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, CellPlaces, HeldPlace, Map, MapAxis, MapData, MapSpec};
 use eventfull_dataset_view::{Place, Size, ValueRange, ViewError};
+use eventfull_timeline::input::{ChartTurn, input_map};
 use eventfull_view::heatmap::ColourMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,10 +31,12 @@ use ve_theme::{ActionButton, EmptyState, Tokens, Tone, UiExt as _};
 
 /// The share of the height that the plot of a cut has.
 const CUT_SHARE: f32 = 0.4;
-/// How far the wheel turns, in points, for a zoom by e; the same as egui's own zoom.
-const WHEEL_ZOOM: f64 = 200.0;
+
 /// What the line beneath the map says while the pointer is elsewhere.
-const HINT: &str = "Point at a cell to read it. Click to cut, scroll to zoom, drag to move, double-click to show all.";
+fn hint(ctx: &egui::Context) -> String {
+    let zoom = input_map(ctx).wheel.zoom().name();
+    format!("Point at a cell to read it. Click to cut, {zoom} and the wheel to zoom, drag to move, double-click to show all.")
+}
 
 /// One of the two ways an axis is drawn.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -268,6 +272,7 @@ impl MapView {
             notice(ui, Tone::Crit, "The range of this map or of its colours is no range of numbers.");
             return;
         }
+        fonts::add_raised_minus(ui.ctx());
         let t = Tokens::of_ui(ui);
         let pen = Pen::of(ui, &t);
         let room = vec2(width, ui.available_height()).max(Vec2::ZERO);
@@ -370,7 +375,7 @@ impl MapView {
         });
         match pointed {
             Some(cell) => ui.add(Label::new(cell).truncate()),
-            None => ui.add(Label::new(egui::RichText::new(HINT).weak()).truncate()),
+            None => ui.add(Label::new(egui::RichText::new(hint(ui.ctx())).weak()).truncate()),
         };
     }
 
@@ -388,13 +393,18 @@ impl MapView {
             spec.up_range = zoom::moved(up, whole.1, f64::from(-by.y));
         }
         if let Some(pos) = response.hover_pos() {
-            let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
-            let by = (f64::from(scroll) / WHEEL_ZOOM).exp() * f64::from(pinch);
-            if by.is_finite() && by > 0.0 && by != 1.0 {
-                spec.across_range = zoom::zoomed(across, whole.0, f64::from(pos.x - area.left()), by);
-                spec.up_range = zoom::zoomed(up, whole.1, f64::from(area.bottom() - pos.y), by);
-                // the wheel is spent: what the map lies in does not scroll with it
-                ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
+            // a plain turn scrolls what the map lies in until a part of the height is shown
+            let turn = ChartTurn::take(ui, response.id.with("wheel"), spec.up_range.is_some());
+            if turn.zoom.is_finite() && turn.zoom > 0.0 && turn.zoom != 1.0 {
+                spec.across_range = zoom::zoomed(across, whole.0, f64::from(pos.x - area.left()), turn.zoom);
+                spec.up_range = zoom::zoomed(up, whole.1, f64::from(area.bottom() - pos.y), turn.zoom);
+            } else {
+                if turn.across_px != 0.0 {
+                    spec.across_range = zoom::moved(across, whole.0, f64::from(-turn.across_px));
+                }
+                if turn.down_px != 0.0 {
+                    spec.up_range = zoom::moved(up, whole.1, f64::from(turn.down_px));
+                }
             }
         }
         if response.double_clicked() || response.triple_clicked() {

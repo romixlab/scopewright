@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
+- Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
+- A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
 - Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
@@ -47,6 +50,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
+- Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
+- A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
 - An agent on another PC exports with the formats of the app alone, starting no program of this PC (FILE-15).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
