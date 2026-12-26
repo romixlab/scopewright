@@ -4,12 +4,32 @@ use crate::end::{Death, End, death};
 use crate::group::Group;
 use std::collections::VecDeque;
 use std::io::{self, Read as _};
-use std::path::Path;
-use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::process::{Child, ChildStderr as Errors, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ww_si::{Bytes, Millis};
+#[cfg(windows)]
+use {eventfull_module_host::Contained as Child, std::io::PipeReader as Errors};
+
+/// The end of a program's input that the host writes to.
+#[cfg(unix)]
+pub type Input = std::process::ChildStdin;
+/// The end of a program's input that the host writes to.
+#[cfg(windows)]
+pub type Input = std::io::PipeWriter;
+/// The end of a program's output that the host reads.
+#[cfg(unix)]
+pub type Output = std::process::ChildStdout;
+/// The end of a program's output that the host reads.
+#[cfg(windows)]
+pub type Output = std::io::PipeReader;
+
+/// The app container of the programs started here. There is one for all, so that the rule on their files is written once.
+#[cfg(windows)]
+const CONTAINER: &str = "scopewright-worker";
 
 /// The last bytes of a program's standard error that are kept: enough for why it ended.
 const SAID_MAX: usize = 4_096;
@@ -55,7 +75,12 @@ impl Drop for Running {
     }
 }
 
-/// Starts `program` with `args` and an empty environment. On Unix nothing else this process has open passes to it.
+/// Starts `program` with `args` and an empty environment. Nothing else this process has open passes to it.
+///
+/// On Windows it runs in an app container without files and network and in its job from its first instruction; where the
+/// system refuses either, it does not start. `program` and the libraries beside it are opened to that container for good. All
+/// programs started here share it, so they are one to the system: they could reach each other. What it takes to run is there,
+/// and of its environment only where the system is and the container's own folders.
 ///
 /// It gets at most `memory` where the host holds the limit (Windows and macOS); on Linux the program limits itself ([crate::Confined::limit_memory]). One argument more, the last, is the
 /// number of this process, for [crate::confine].
@@ -63,17 +88,17 @@ impl Drop for Running {
 /// # Errors
 ///
 /// The system's error when it does not start.
-pub fn start(program: &Path, args: &[&str], memory: Bytes<u64>) -> io::Result<(Running, ChildStdin, ChildStdout)> {
-    let mut command = Command::new(program);
-    command.args(args).arg(std::process::id().to_string()).env_clear();
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+pub fn start(program: &Path, args: &[&str], memory: Bytes<u64>) -> io::Result<(Running, Input, Output)> {
+    let host = std::process::id().to_string();
+    let args = args.iter().map(|&arg| arg.to_owned()).chain([host]).collect();
+    let order = Order { program: program.to_owned(), args, memory };
     let said = Said::default();
     let (tell, told) = sync_channel(1);
     let (closed, said_all) = sync_channel(1);
     let (held, let_go) = channel();
     let keeper = Keeper { tell, said: Arc::clone(&said), closed, let_go };
     let thread = std::thread::Builder::new().name("process".to_owned());
-    thread.spawn(move || keeper.keep(command, memory))?;
+    thread.spawn(move || keeper.keep(&order))?;
     let gone = |_| io::Error::other("the thread that starts the program is gone");
     let (child, group) = told.recv().map_err(gone)??;
     let group = Arc::new(group);
@@ -96,12 +121,35 @@ pub fn start(program: &Path, args: &[&str], memory: Bytes<u64>) -> io::Result<(R
 
 #[cfg(target_os = "macos")]
 fn watched(group: &Arc<Group>, max: Bytes<u64>) -> io::Result<Watched> {
-    let is_full = Arc::default();
+    let is_full = Arc::<std::sync::atomic::AtomicBool>::default();
     let (held, over) = channel();
     let (watched, told) = (Arc::clone(group), Arc::clone(&is_full));
     let thread = std::thread::Builder::new().name("process-size".to_owned());
-    thread.spawn(move || crate::watch::watch(&watched, max, &told, &over))?;
+    thread.spawn(move || {
+        let runs = || {
+            watched
+                .leader()
+                .filter(|_| !watched.is_over())
+                .map(|leader| leader.as_raw_nonzero().get().cast_unsigned())
+        };
+        if eventfull_module_host::grows_past(max, runs, &over) {
+            told.store(true, std::sync::atomic::Ordering::Release);
+            watched.kill();
+        }
+    })?;
     Ok(Watched { is_full, _held: held })
+}
+
+/// What to start.
+struct Order {
+    program: PathBuf,
+    args: Vec<String>,
+    /// Held by the host on Windows and macOS.
+    #[cfg_attr(
+        unix,
+        expect(dead_code, reason = "Linux limits the program from within, macOS by a look at its size")
+    )]
+    memory: Bytes<u64>,
 }
 
 /// The thread of a program. It starts the program, reads its standard error, and stays until the program is let go: a
@@ -114,8 +162,8 @@ struct Keeper {
 }
 
 impl Keeper {
-    fn keep(self, mut command: Command, memory: Bytes<u64>) {
-        let started = spawn(&mut command, memory).map(|(mut child, group)| (child.stderr.take(), (child, group)));
+    fn keep(self, order: &Order) {
+        let started = spawn(order).map(|(mut child, group)| (child.stderr.take(), (child, group)));
         let errors = match started {
             Ok((errors, started)) => {
                 self.tell.send(Ok(started)).ok();
@@ -135,23 +183,41 @@ impl Keeper {
     }
 }
 
+/// Starts the program in the app container and in a job of its own that holds its memory.
 #[cfg(windows)]
-fn spawn(command: &mut Command, memory: Bytes<u64>) -> io::Result<(Child, Group)> {
-    use std::os::windows::process::CommandExt as _;
-    /// `CREATE_NO_WINDOW`: no console window opens for the program.
-    const NO_WINDOW: u32 = 0x0800_0000;
-    // Windows programs look their system folder up in the environment
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        command.env("SystemRoot", root);
-    }
-    command.creation_flags(NO_WINDOW);
-    let (child, job) = job_limits::Limits::new().process_memory(memory.get()).spawn(command)?;
+fn spawn(order: &Order) -> io::Result<(Child, Group)> {
+    use eventfull_module_host::{ContainedCommand, Container};
+    // every container may go into the system's folder, and the program needs none
+    let system = std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("Windows does not say where it is"))?;
+    let mut confinement = crate::open::nothing();
+    confinement.memory = Some(order.memory);
+    confinement.read = with_libraries(&order.program)?;
+    let container = Container::lasting(CONTAINER)?;
+    let command = ContainedCommand::new(container, &order.program, &confinement, Path::new(&system))?;
+    let (child, job) = command.args(&order.args).spawn()?;
     Ok((child, Group::of(job)))
 }
 
-#[cfg(not(windows))]
-fn spawn(command: &mut Command, _memory: Bytes<u64>) -> io::Result<(Child, Group)> {
-    crate::group::apart(command);
+/// `program` and the libraries beside it, which the system looks for there first.
+#[cfg(windows)]
+fn with_libraries(program: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut files = vec![program.to_owned()];
+    let folder = program.parent().ok_or_else(|| io::Error::other("the program has no folder"))?;
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("dll")) {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+#[cfg(unix)]
+fn spawn(order: &Order) -> io::Result<(Child, Group)> {
+    let mut command = Command::new(&order.program);
+    command.args(&order.args).env_clear();
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    crate::group::apart(&mut command);
     crate::inherited::close_for_programs();
     let child = command.spawn()?;
     let group = Group::of(&child);
@@ -195,7 +261,7 @@ impl Running {
 }
 
 /// Keeps the last [SAID_MAX] bytes of `errors` in `said`, read to its end so that the program never waits on it.
-fn keep_last(mut errors: ChildStderr, said: &Said) {
+fn keep_last(mut errors: Errors, said: &Said) {
     let mut chunk = [0; 1_024];
     loop {
         match errors.read(&mut chunk) {

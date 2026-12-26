@@ -294,6 +294,11 @@ pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
         PermissionKindOwned::Memory(_) => "More memory than a module program gets by itself",
         PermissionKindOwned::TemporaryFiles(_) => "Files in a folder of its own, removed when it ends. Its exports need no permission",
         PermissionKindOwned::Gpu => "It can slow or stop what is on the screen, and a fault of the driver is a way out of all limits",
+        PermissionKindOwned::Network if cfg!(windows) => {
+            "It reaches the internet and the devices of your local network, some of which ask for no password. It can send away all \
+             it is given: what you export, the files it reads, the tables it works on. A preview already tells it the names of the \
+             columns; it learns the title and the origin only when an export starts"
+        }
         PermissionKindOwned::Network => {
             "It reaches the internet, the devices of your local network and the programs of this PC, some of which ask for no \
              password. It can send away all it is given: what you export, the files it reads, the tables it works on. A preview \
@@ -312,12 +317,18 @@ fn left(part: OpenPart) -> &'static str {
         OpenPart::WriteFiles => "It can change and delete your files.",
         OpenPart::FileDetails => "It can see which files you have, their sizes and times, not what is in them.",
         OpenPart::FileModes => "It can change the permissions and times of your files.",
+        // Windows lets no confined program reach the programs of its own PC
+        OpenPart::Tcp if cfg!(windows) => "It can connect to the internet and the devices of your local network. Some ask for no password.",
+        OpenPart::Udp if cfg!(windows) => "It can send and receive single packets (UDP), on the internet and your local network.",
         OpenPart::Tcp => {
             "It can connect to the internet, the devices of your local network and the programs of this PC. Some ask for no \
              password, and some start programs without these limits."
         }
         OpenPart::Udp => "It can send and receive single packets (UDP), on the internet, your local network and this PC.",
         OpenPart::OtherNetwork => "It can use other network protocols, some of which reach the same servers.",
+        OpenPart::LocalSockets if cfg!(windows) => {
+            "It can reach some services of Windows and of other programs, those that answer every confined program."
+        }
         OpenPart::LocalSockets => "It can reach services of your desktop, some of which start programs without these limits.",
         OpenPart::Signals => "It can end your other programs.",
         OpenPart::Scheduling => "It can change how much of the PC's time your other programs get.",
@@ -330,8 +341,12 @@ fn left(part: OpenPart) -> &'static str {
         OpenPart::Devices => "It can use devices of this PC.",
         OpenPart::Memory => "It can use memory without a limit; with the graphics processor, the memory it shares with it.",
         OpenPart::Detached => "It can start programs that run on after it.",
+        OpenPart::Disk if cfg!(windows) => "It can fill the disk with files of its own, which go when it ends.",
         OpenPart::Disk => "It can fill the disk for a moment: it is ended once it wrote more than you allow.",
+        OpenPart::OutlivesApp if cfg!(target_os = "linux") => "It can run on after a crash of Scopewright, until Scopewright starts again.",
         OpenPart::OutlivesApp => "It can run on after a crash of Scopewright.",
+        OpenPart::PlainDrives => "It can read and change files on drives without permissions, such as most USB sticks and memory cards.",
+        OpenPart::Desktop => "It can use what your programs share, such as the clipboard and what is on the screen.",
         _ => "Something else that this version of Scopewright has no words for.",
     }
 }

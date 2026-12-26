@@ -15,7 +15,12 @@ const MEMORY: Bytes<u64> = Bytes::new(128 << 20);
 
 /// What the program writes when told `what`, and why it ends.
 fn run(what: &str) -> (String, Death) {
-    let (running, input, mut output) = start(Path::new(PROGRAM), &[what], MEMORY).expect("it starts");
+    run_at(&[what])
+}
+
+/// [run] with more than one argument.
+fn run_at(args: &[&str]) -> (String, Death) {
+    let (running, input, mut output) = start(Path::new(PROGRAM), args, MEMORY).expect("it starts");
     let mut written = String::new();
     output.read_to_string(&mut written).expect("it writes text");
     drop(input);
@@ -53,9 +58,18 @@ fn the_program_ends_when_its_host_lets_go() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn the_program_sees_no_file_no_network_and_no_environment() {
-    assert_eq!(run("look").0, "Itself false Some(PermissionDenied) 0");
+    let file = tempfile::NamedTempFile::new().expect("a file of the person");
+    let path = file.path().to_str().expect("a path that is text");
+    let held = if cfg!(windows) { "Host" } else { "Itself" };
+    let said = run_at(&["look", path]).0;
+    let network = said.strip_prefix(&format!("{held} false Some(")).and_then(|rest| rest.strip_suffix(") 0"));
+    // nobody listens there, which a program outside its walls is told; Windows has an error of its own or none in time
+    assert!(network.is_some_and(|error| error != "ConnectionRefused"), "{said}");
+    if cfg!(target_os = "linux") {
+        assert_eq!(network, Some("PermissionDenied"));
+    }
 }
 
 #[test]
@@ -77,7 +91,7 @@ fn the_program_reaches_no_other_program() {
 
 /// A shell of the system, which confines nothing: it stands for a program that could start others.
 #[cfg(unix)]
-fn shell(text: &str) -> (Running, std::process::ChildStdin, std::process::ChildStdout) {
+fn shell(text: &str) -> (Running, sw_process::Input, sw_process::Output) {
     start(Path::new("/bin/sh"), &["-c", text], MEMORY).expect("it starts")
 }
 

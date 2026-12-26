@@ -99,6 +99,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- On Windows a module program can be allowed without accepting that it reaches all files (DATA-14).
 - An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
 - An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
@@ -123,6 +124,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- On Windows scripts, imports, script decoders and module programs run without files, network or other programs (SCR-1).
+- Scopewright says what Windows still leaves open to a script or a module program (SCR-1).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).

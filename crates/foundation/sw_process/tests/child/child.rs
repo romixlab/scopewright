@@ -21,7 +21,6 @@ fn main() {
     }
 }
 
-#[cfg_attr(not(target_os = "linux"), expect(unused_variables, reason = "Linux alone looks at a socket"))]
 fn act(what: &str, at: &str, held: sw_process::MemoryHeld) {
     match what {
         "fill" => {
@@ -46,9 +45,12 @@ fn act(what: &str, at: &str, held: sw_process::MemoryHeld) {
             }
         }
         "look" => {
-            let file = std::fs::read("/etc/hostname").or_else(|_| std::fs::read("/etc/passwd")).is_ok();
+            let file = std::fs::read(at).is_ok();
             let net = std::net::TcpStream::connect(("127.0.0.1", 9)).err().map(|error| error.kind());
-            let vars = std::env::vars_os().count();
+            // Windows tells every program where the system is, and a container its own folders
+            let known = ["SystemRoot", "LOCALAPPDATA", "TEMP", "TMP"];
+            let is_known = |name: &std::ffi::OsStr| cfg!(windows) && known.iter().any(|known| name.eq_ignore_ascii_case(known));
+            let vars = std::env::vars_os().filter(|(name, _)| !is_known(name)).count();
             write!(std::io::stdout(), "{held:?} {file} {net:?} {vars}").ok();
         }
         #[cfg(target_os = "linux")]

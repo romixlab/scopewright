@@ -69,8 +69,13 @@ the rights of each call as before and trusts nothing the process says: frames, q
 
 - The language is the first wall: it has no word for a file, the network or another program. The process is the second.
 - Linux closes files, network, other programs and more memory to the process. An older kernel closes less.
-- The process gets nothing the app has open but its own input, output and standard error, on Linux and macOS.
-- Windows and macOS do not close files, network and other programs to it, so there the first wall holds alone.
+- Windows starts the process in an app container without rights and in its job, both there before its first instruction. That
+  closes the person's files, the network and other programs. Open stay drives without permissions, the clipboard and the
+  screen, and services that answer every container. Where Windows refuses the container, the process does not start.
+- All these processes share one container on Windows, which stays on the PC with a rule on the worker's files.
+- The process gets nothing the app has open but its own input, output and standard error.
+- macOS does not close files, network and other programs to it, so there the first wall holds alone. Apple's calls for it are
+  deprecated or need the program signed for them.
 - What stays open is written beside Run in the script's tile, and is the first line a run prints.
 - The system holds the process to the script's memory limit on Linux and Windows. On macOS the app looks at the
   process's size five times a second and ends it past the limit. Once a second the size counts memory the system

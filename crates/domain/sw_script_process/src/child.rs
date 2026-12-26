@@ -6,12 +6,11 @@ use crate::serve::{SCRIPT_ARG, STACK_SIZE};
 use core::fmt;
 use std::io::{BufReader, BufWriter};
 use std::path::Path;
-use std::process::{ChildStdin, ChildStdout};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::time::{Duration, Instant};
 use sw_link::frame::{self, FRAME_MAX};
 use sw_link::script::{AnswerOwned, FromScriptOwned, PurposeOwned, TEXT_MAX, ToScriptOwned, VERSION};
-use sw_process::Running;
+use sw_process::{Input, Output, Running};
 use sw_script::{Fault, FaultKind, Limits};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Millis};
@@ -165,7 +164,7 @@ pub(crate) fn garbled(why: impl fmt::Display) -> Fault {
 }
 
 /// Writes each message until the process or the app's side is gone; the process sees its input closed then.
-fn write(input: ChildStdin, messages: &Receiver<Vec<u8>>) {
+fn write(input: Input, messages: &Receiver<Vec<u8>>) {
     let mut input = BufWriter::new(input);
     for message in messages {
         if frame::write(&mut input, &message).is_err() {
@@ -175,7 +174,7 @@ fn write(input: ChildStdin, messages: &Receiver<Vec<u8>>) {
 }
 
 /// Reads each message until the script ended or the process is gone.
-fn read(output: ChildStdout, say: &SyncSender<Heard>, on_gone: impl FnOnce()) {
+fn read(output: Output, say: &SyncSender<Heard>, on_gone: impl FnOnce()) {
     let mut output = BufReader::new(output);
     loop {
         let heard = match frame::read(&mut output) {
