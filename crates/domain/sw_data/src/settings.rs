@@ -81,7 +81,7 @@ pub fn put(store: &Store, by: Actor, key: &str, value: &str) -> Result<EntryRef,
 ///
 /// [PathError::NothingThere](sw_data_api::PathError::NothingThere) for a key the project does not set.
 pub fn remove(store: &Store, by: Actor, key: &str) -> Result<Option<EntryRef>, DataError> {
-    edit::remove(store, by, [path_of(key).as_str()])
+    edit::remove(store, by, [path_of(key).as_str()], None)
 }
 
 /// The path of `key`.
