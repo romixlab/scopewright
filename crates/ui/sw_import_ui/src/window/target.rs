@@ -223,11 +223,8 @@ impl Target {
             let note = ui.add_enabled(is_table, note);
             ui.ctx().accesskit_node_builder(note.id, |node| node.set_label("Note of the entry"));
             self.is_changed |= note.changed();
-            if is_table {
-                Tip::new("Note").text("Kept with the entry. Enter begins a new line").show(note);
-            } else {
-                note.on_disabled_hover_text("A file has no note in this version: a table has one");
-            }
+            let off = (!is_table).then_some("A file has no note in this version: a table has one");
+            Tip::new("Note").text("Kept with the entry. Enter begins a new line").off_because(off).show(note);
         });
         if let Err(why) = self.note(DataRoot::Data) {
             notice(ui, Tone::Warn, format!("{why}."));
