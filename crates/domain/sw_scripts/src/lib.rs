@@ -293,12 +293,7 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         let session = self.here(cx).await?;
         let project = session.key();
         let Read { text, far, .. } = self.text(&session, spec.script)?;
-        if text.info.is_old {
-            return Err(CallError::Api(ScriptsError::Old));
-        }
-        if text.info.revision != spec.revision {
-            return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
-        }
+        check_is(&text.info, spec.revision).map_err(CallError::Api)?;
         let (table, checked) = self.checked(cx, &language, &text).await?;
         if let Some(error) = check::first_error(&checked) {
             return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
@@ -393,6 +388,17 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
             Ok((ScriptConnection { host: Arc::clone(self.host), caller: connection }, actor))
         })
     }
+}
+
+/// Refuses to run a script of an older version, and one that is not at `revision` any more.
+fn check_is(info: &ScriptInfoOwned, revision: ScriptRevision) -> Result<(), ScriptsError> {
+    if info.is_old {
+        return Err(ScriptsError::Old);
+    }
+    if info.revision != revision {
+        return Err(ScriptsError::Changed { now: info.revision });
+    }
+    Ok(())
 }
 
 impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
