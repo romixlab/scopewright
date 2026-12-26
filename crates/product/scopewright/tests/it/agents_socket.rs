@@ -140,6 +140,39 @@ fn scopewright_mcp_carries_an_agents_stdio_to_the_window() {
     assert!(bridge.wait().expect("it ends").success(), "the agent closed stdin: a good end");
 }
 
+/// `scopewright mcp` to the window whose sockets lie under `runtime`.
+fn mcp(runtime: &std::path::Path) -> Command {
+    let mut bridge = Command::new(env!("CARGO_BIN_EXE_scopewright"));
+    bridge.arg("mcp").env("WW_RUNTIME_DIR", runtime).stderr(Stdio::piped());
+    bridge
+}
+
+/// How `scopewright mcp` ends where nobody is at one of its ends: never with 0 and no word (AI-12).
+#[test]
+fn scopewright_mcp_with_a_closed_end_says_so() {
+    let runtime = tempfile::tempdir().expect("a scratch folder");
+    let mut h = app();
+    std::fs::create_dir(runtime.path().join("ww")).expect("a folder");
+    let dir = runtime.path().join("ww").join("scopewright");
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(dir));
+
+    let ran = mcp(runtime.path()).stdin(Stdio::null()).output().expect("the program starts");
+    let error = String::from_utf8_lossy(&ran.stderr);
+    assert!(!ran.status.success(), "{error}");
+    assert!(error.contains("stdin ended before the agent sent anything"), "{error}");
+
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let mut bridge = mcp(runtime.path()).stdin(Stdio::piped()).stdout(writer).spawn().expect("the program starts");
+    let mut stdin = bridge.stdin.take().expect("its stdin");
+    writeln!(stdin, "{INITIALIZE}").expect("sent");
+    let ran = bridge.wait_with_output().expect("it ends");
+    let error = String::from_utf8_lossy(&ran.stderr);
+    assert!(!ran.status.success(), "the answer had nowhere to go: {error}");
+    assert!(error.contains("the connection to Scopewright was lost"), "{error}");
+    drop(stdin);
+}
+
 #[test]
 fn scopewright_mcp_without_a_running_window_says_so() {
     let runtime = tempfile::tempdir().expect("a scratch folder");

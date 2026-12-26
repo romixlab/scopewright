@@ -65,6 +65,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `scopewright mcp` ends with an error when stdin closes before the agent spoke or the connection is lost (AI-12).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
 - Module programs: Forget follows the list, and a change that failed stays told (DATA-14).
