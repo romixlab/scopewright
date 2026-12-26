@@ -71,6 +71,40 @@ enum Refused {
     NotServed,
 }
 
+/// What a request wants of its device, of what is served.
+enum Wanted {
+    /// This of the item at the path.
+    Item(Vec<u32>, PathOp),
+    /// The device's model.
+    Model,
+}
+
+impl Wanted {
+    /// What a request of `kind` for the item at `path` wants; `None` for a kind that is not served.
+    fn of(kind: &RequestKind<'_>, path: Vec<u32>) -> Option<Self> {
+        let op = match kind {
+            RequestKind::Call { args } => PathOp::Call(args.to_vec()),
+            RequestKind::Read => PathOp::Read,
+            RequestKind::Write { data } => PathOp::Write(data.to_vec()),
+            RequestKind::Introspect if path.is_empty() => return Some(Self::Model),
+            _ => return None,
+        };
+        Some(Self::Item(path, op))
+    }
+
+    /// Asks the device at `index` for it, through the gate, as `cx`.
+    async fn answered(self, served: &Served, cx: &CallContext, index: u32) -> Result<Answered, Error> {
+        let slot = served.devices(cx, index).await?;
+        match self {
+            Self::Item(path, op) => slot.request(cx, &path, op).await?.into_bytes().map(Answered::Value),
+            Self::Model => match slot.api(cx).await? {
+                Some(model) => model.to_ww_bytes_owned().map(Answered::Model).map_err(Error::internal),
+                None => Ok(Answered::Model(Vec::new())),
+            },
+        }
+    }
+}
+
 /// The requests of one program to devices, each in a task of its own that ends with the connection.
 pub(crate) struct Requests {
     served: Arc<Served>,
@@ -93,27 +127,14 @@ impl Requests {
     fn start(&mut self, cx: CallContext, index: u32, request: &MountRequest<'_, '_>) {
         let asked = Asked { seq: cx.seq, route: Route::reply_to(&cx) };
         let path: Vec<u32> = request.path.iter().map(|id| id.get().0).collect();
-        let op = match &request.request.kind {
-            RequestKind::Call { args } => Some(PathOp::Call(args.to_vec())),
-            RequestKind::Read => Some(PathOp::Read),
-            RequestKind::Write { data } => Some(PathOp::Write(data.to_vec())),
-            RequestKind::Introspect if path.is_empty() => None,
-            _ => return self.done.push(Done { asked, how: Err(Refused::NotServed) }),
+        let Some(wanted) = Wanted::of(&request.request.kind, path) else {
+            return self.done.push(Done { asked, how: Err(Refused::NotServed) });
         };
         if self.running.len() >= REQUESTS_MAX {
             return self.done.push(Done { asked, how: Err(Refused::TooMany) });
         }
         let served = self.served.clone();
-        let task = self.running.spawn(async move {
-            let slot = served.devices(&cx, index).await?;
-            match op {
-                Some(op) => slot.request(&cx, &path, op).await?.into_bytes().map(Answered::Value),
-                None => match slot.api(&cx).await? {
-                    Some(model) => model.to_ww_bytes_owned().map(Answered::Model).map_err(Error::internal),
-                    None => Ok(Answered::Model(Vec::new())),
-                },
-            }
-        });
+        let task = self.running.spawn(async move { wanted.answered(&served, &cx, index).await });
         self.asked.insert(task.id(), (asked, task));
     }
 
