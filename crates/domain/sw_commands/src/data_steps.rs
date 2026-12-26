@@ -8,6 +8,7 @@ mod given;
 mod made;
 mod options;
 mod places;
+mod room;
 mod text;
 mod tries;
 

@@ -324,6 +324,8 @@ async fn why_a_step_makes_nothing_is_answered_clean() {
     }
     let refused = why(hostile(Does::MakesTooMuch, |_| {})).await;
     assert!(refused["Step"]["says_reason"].as_str().is_some_and(|why| why.contains("1000000 rows")), "{refused}");
+    let refused = why(hostile(Does::MakesLongTexts, |_| {})).await;
+    assert!(refused["Step"]["says_reason"].as_str().is_some_and(|why| why.contains("64 MiB")), "{refused}");
     let refused = why(broken()).await;
     assert!(refused["NotStarted"]["says_reason"].as_str().is_some_and(|why| why.contains("SYSTEM")), "{refused}");
 }

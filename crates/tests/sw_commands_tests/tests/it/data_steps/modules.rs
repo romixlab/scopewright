@@ -48,6 +48,8 @@ pub enum Does {
     BlamesAField,
     /// It makes more rows than a try takes.
     MakesTooMuch,
+    /// It makes few rows of long texts, more bytes together than a try takes.
+    MakesLongTexts,
 }
 
 fn info(id: &str, text: &str, settings: &[&str]) -> StepInfoOwned {
@@ -75,16 +77,16 @@ impl Step for Hostile {
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {
-        let (column, rows) = if self.0 == Does::MakesTooMuch {
-            (column(request, VALUES)?.clone(), Rows::Own { rows: None })
-        } else {
-            let texts = ColumnOwned {
-                name: POSES.into(),
-                unit: String::new(),
-                role: Role::Label,
-                kind: KindOwned::Text,
-            };
-            (texts, Rows::Of { table: 0 })
+        let texts = ColumnOwned {
+            name: POSES.into(),
+            unit: String::new(),
+            role: Role::Label,
+            kind: KindOwned::Text,
+        };
+        let (column, rows) = match self.0 {
+            Does::MakesTooMuch => (column(request, VALUES)?.clone(), Rows::Own { rows: None }),
+            Does::MakesLongTexts => (texts, Rows::Own { rows: None }),
+            _ => (texts, Rows::Of { table: 0 }),
         };
         let table = OutputOwned {
             name: POSES.into(),
@@ -114,6 +116,14 @@ impl Step for Hostile {
                 }
                 Does::MakesTooMuch => {
                     desk.give(0, vec![CellsOwned::numbers(vec![1.0; 1_000_001])]).await;
+                    return Ok(FindingsOwned::default());
+                }
+                Does::MakesLongTexts => {
+                    let long = "x".repeat(1000);
+                    for _ in 0..100 {
+                        let texts = CellsOwned::texts((0..1000).map(|_| Some(long.as_str()))).expect("they fit in a block");
+                        desk.give(0, vec![texts]).await;
+                    }
                     return Ok(FindingsOwned::default());
                 }
                 Does::Finds | Does::TalksOn => {}

@@ -370,7 +370,8 @@ pub enum StepsError<'i> {
     UnknownTry,
     /// The try was stopped.
     Stopped,
-    /// As many jobs or tries as a session holds are running: wait for one to end.
+    /// As many jobs or tries run as the session or this caller may have, or their results take all the memory there is for
+    /// them: wait for one to end.
     Busy,
 }
 ww_api::api_error!(StepsError<'i>);
@@ -420,7 +421,8 @@ pub trait StepsApi {
     fn settings(of: StepRef<'i>, from: Option<Index<Item, u32>>) -> Result<StepSettingPage<'i>, StepsError<'i>>;
 
     /// Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at
-    /// once, anything else runs as a job. With a program that has the network it counts as outbound too.
+    /// once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound
+    /// too. A caller on another PC starts no program.
     #[effect(read)]
     fn try_step(new: NewTry<'i>) -> Result<TryAnswer<'i>, StepsError<'i>>;
 

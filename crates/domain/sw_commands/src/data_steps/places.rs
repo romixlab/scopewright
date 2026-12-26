@@ -1,6 +1,7 @@
 //! The tries that run or wait to be read, and who may begin one more.
 
 use super::Reply;
+use super::room::Memory;
 use crate::state::Session;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
@@ -90,9 +91,15 @@ impl Try {
 #[derive(Default)]
 pub(crate) struct Tries {
     all: Mutex<VecDeque<Try>>,
+    memory: Arc<Memory>,
 }
 
 impl Tries {
+    /// The memory their results take while they run.
+    pub(super) fn memory(&self) -> Arc<Memory> {
+        Arc::clone(&self.memory)
+    }
+
     /// Adds `new`, in the place of one that ended where all are taken; `false` where none may go for it.
     pub(super) fn enter(&self, new: Try) -> bool {
         let mut all = locked(&self.all);
