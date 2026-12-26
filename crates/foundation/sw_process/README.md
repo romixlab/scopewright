@@ -4,10 +4,11 @@ Starts a program of ours over its standard input and output, limits its memory, 
 
 Layer `foundation`. The host calls `start` and gets a `Running`: its input, its output and, at the end, why it ended.
 The program calls `confine` first and `Confined::limit_memory` once its threads are there. This crate knows neither
-scripts nor messages, so eventfull's module host can take its place.
+scripts nor messages. The walls are those of eventfull's module host, `eventfull_module_host`, on every system.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Memory | `RLIMIT_DATA` and `RLIMIT_AS`, set by the program on itself | a job object, set by the host | no limit: the system documents none |
-| Files and network | Landlock, as far as the kernel has it | not confined | not confined |
+| Memory | `RLIMIT_DATA` and `RLIMIT_AS`, set by the program on itself | a job object, set by the host | the host looks at its size and ends one past the limit |
+| Files and network | Landlock, as far as the kernel has it | an app container without capabilities | not closed: Apple's calls for it are deprecated |
+| Other programs | a filter of system calls | the same container | not closed |
 | Ends with its host | its input ends | the job closes, and its input ends | its input ends |

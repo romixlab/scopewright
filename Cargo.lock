@@ -4282,16 +4282,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "job-limits"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fc300030cd4885a4c095dfc35f188455f081029985a0cda9b302f83bf9fe9b9"
-dependencies = [
- "rustix 1.1.6",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "jobserver"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9331,7 +9321,6 @@ version = "0.37.0-beta.2"
 dependencies = [
  "close_fds",
  "eventfull_module_host",
- "job-limits",
  "rustix 1.1.6",
  "tempfile",
  "ww_si",

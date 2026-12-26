@@ -64,7 +64,8 @@ pub struct Confined {
 
 /// Takes files, network, other programs and core dumps from this process, as far as the system can.
 ///
-/// [stays_open](crate::stays_open) says what it cannot. Threads started later are confined too, those that run already
+/// On Windows [start](crate::start) did that before the program ran, so nothing is left to do here.
+/// [stays_open](crate::stays_open) says what the system cannot. Threads started later are confined too, those that run already
 /// are not, so call it first. From here on the process also ends with its host.
 ///
 /// # Errors
