@@ -5,7 +5,7 @@ use crate::finder::Place;
 use egui::Ui;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned};
-use sw_api::sw_data_api::{Data as _, DataError, NewPlaceOwned, PathError, TakeOutOwned};
+use sw_api::sw_data_api::{Data as _, DataError, DiskError, NewPlaceOwned, PathError, TakeOutOwned};
 use sw_api::sw_session_api::{FilePathOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _};
 use sw_export_ui::SavePicker;
 use sw_panels::{Api, Failed};
@@ -89,7 +89,10 @@ impl Copy {
         };
         match started {
             Ok(job) => Ok(Done::Goes(copy, job)),
-            Err(CallError::Api(DataError::Path { why: PathError::Taken })) if !replace => Ok(Done::IsThere(copy)),
+            // a project says that a path is taken, a disk that a file is there
+            Err(CallError::Api(DataError::Path { why: PathError::Taken } | DataError::Disk { why: DiskError::Exists })) if !replace => {
+                Ok(Done::IsThere(copy))
+            }
             Err(why) => Err(why.into()),
         }
     }
