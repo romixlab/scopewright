@@ -7,7 +7,7 @@ use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_attach::{Asked, At, SessionHost, Texts};
-use sw_recording::sources::{SOUND_SOURCE, keep_within, sound_of, source_info, streaming};
+use sw_recording::sources::{SOUND_SOURCE, keep_within, listed, sound_of, streaming};
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
     SourceInfoOwned, TakeLayoutOwned,
@@ -46,9 +46,9 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         let mut sources: Vec<_> = devices
             .iter()
             .flat_map(|device| {
-                let input = device.sound.as_deref();
-                let takes = input.map(|input| sw_recording::take_layout::source(&**self.area.process, &device.role, input));
-                device.streams.iter().map(move |stream| source_info(&device.role, stream, takes.clone()))
+                let (process, input) = (&**self.area.process, device.sound.as_deref());
+                let takes = input.map(|input| sw_recording::take_layout::source(process, &device.role, input));
+                device.streams.iter().map(move |stream| listed(process, device, stream, takes.clone()))
             })
             .collect();
         sources.extend(sw_recording::sources::closed_sound(self.area.process, cx).await);

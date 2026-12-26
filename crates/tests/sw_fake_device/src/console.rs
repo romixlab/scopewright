@@ -62,7 +62,9 @@ impl FakeConsole {
     /// The error its streams answer now, if any.
     fn opens(&self) -> Result<(), Error> {
         let refusal = *self.refusal.lock().unwrap_or_else(PoisonError::into_inner);
-        refusal.map_or(Ok(()), |kind| Err(Error::new(kind, format!("Remote device returned {kind:?} at item site 2 (handler)"))))
+        refusal.map_or(Ok(()), |kind| {
+            Err(Error::new(kind, format!("Remote device returned {kind:?} at item site 2 (handler)")))
+        })
     }
 
     /// How many follow its level now.

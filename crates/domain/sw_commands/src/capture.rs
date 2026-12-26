@@ -8,9 +8,9 @@ use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
     Appended, AskErrorOwned, CaptureError, CaptureState, EVENT_FIELDS_MAX, FieldInfoOwned, FoundOwned, ItemDetailOwned, ItemPageOwned,
     ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_NUMBERS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX,
-    MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec,
-    SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned,
-    WaitedOwned,
+    MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned,
+    SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned,
+    TrackTick, WaitSpecOwned, WaitedOwned,
 };
 use sw_session_api::SessionError;
 use sw_session_host::calls::connection;
@@ -35,11 +35,7 @@ impl<'a> CaptureArea<'a> {
 }
 
 impl sw_capture_api::Capture for CaptureArea<'_> {
-    async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeRun> {
-        // a sound card listed but not open yet is opened for its recording
-        for source in spec.sources.iter().flat_map(|sources| sources.as_slice()) {
-            sw_recording::sources::connect_closed(self.process, cx, &source.role).await?;
-        }
+    async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Result<RecordStartedOwned, CallError<RecordErrorOwned>> {
         crate::record_host::record(self.process, cx, spec).await
     }
 

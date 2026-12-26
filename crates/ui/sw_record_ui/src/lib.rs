@@ -22,6 +22,7 @@ mod offer;
 mod panel;
 mod parts;
 mod preview;
+mod refusals;
 mod row;
 mod setup;
 mod ticks;

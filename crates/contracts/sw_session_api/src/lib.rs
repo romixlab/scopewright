@@ -502,6 +502,8 @@ pub enum RecordBlock {
     Arguments,
     /// The device's API has no stable wire version, so its items could not be read back later.
     WireLine,
+    /// The device lists it and does not have it: it answered so. Asked again once the device is connected again.
+    NotOnDevice,
 }
 
 /// A decoder's parameters: the bytes of its own parameters type and that type's hash.

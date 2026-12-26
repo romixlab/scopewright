@@ -6,6 +6,7 @@ use crate::follow::Follow;
 use crate::laid::{Laid, Slot};
 use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
+use crate::refusals::{self, Answer};
 use crate::ticks::{Kept, Ticks};
 use crate::verdict::Heard;
 use crate::{empty, header, list, missing, model, wide};
@@ -77,12 +78,14 @@ pub struct RecordPanel {
     way: Option<Way>,
 }
 
-/// A command that failed.
+/// A command that failed, whole or in part.
 struct Failure {
     /// The command in words.
     what: String,
     /// The line that tells it.
     text: String,
+    /// [Tone::Warn] where a part of it was done.
+    tone: Tone,
     /// Whether it was not drawn yet: it scrolls into view once.
     is_new: bool,
 }
@@ -251,7 +254,9 @@ impl RecordPanel {
             return BTreeSet::new();
         };
         let waits = |info: &InputInfoOwned| self.is_stale && info.listens_when_asked;
-        let heard = shown.inputs.iter().filter(|(_, info)| self.view.hears(shown, info) && !waits(info));
+        let lacking = shown.lacking();
+        let is_heard = |key: &Key, info| self.view.hears(shown, info) && !waits(info) && !lacking.contains(key);
+        let heard = shown.inputs.iter().filter(|(key, info)| is_heard(key, info));
         heard.map(|(key, _)| key.clone()).collect()
     }
 
@@ -301,20 +306,15 @@ impl RecordPanel {
                 self.view.follow(self.shown.as_ref(), &shown);
                 self.is_stale = false;
                 self.ticks.read(&shown, &mut self.view.ticked);
+                self.view.untick_lacking(&shown);
                 self.shown = Some(shown);
             }
-            Ok(Done::Sent { what, laid, records, result }) => {
-                let next = laid.and_then(|slot| self.laid.answered(&slot, result.is_ok()));
+            Ok(Done::Sent { what, laid, records, answer }) => {
+                let next = laid.and_then(|slot| self.laid.answered(&slot, answer == Answer::Done));
                 if let Some(at) = self.under_way.iter().position(|command| command.what == what) {
                     self.under_way.remove(at);
                 }
-                match result {
-                    Ok(()) => self.failures.retain(|failure| failure.what != what),
-                    Err(error) => {
-                        self.take_refusal(records);
-                        self.fail(&what, format!("{what} failed: {error}"));
-                    }
-                }
+                self.answered(&what, records, answer);
                 if let Some(ask) = next {
                     self.send(ask);
                 }
@@ -333,13 +333,34 @@ impl RecordPanel {
         }
     }
 
-    /// Shows `text` for the command `what`, in place of what it failed with before.
+    /// Tells what the command `what` came to; it was to record `records`, where that was one input alone.
+    fn answered(&mut self, what: &str, records: Option<Key>, answer: Answer) {
+        let shown = self.shown.as_ref();
+        let text = match answer {
+            Answer::Done => return self.failures.retain(|failure| failure.what != what),
+            Answer::Part { asked, refused } => {
+                let text = refusals::partly(shown, asked, &refused);
+                return self.tell(what, Tone::Warn, text);
+            }
+            Answer::NoneOpened(refused) => refusals::none_opened(what, shown, &refused),
+            Answer::Failed(error) => format!("{what} failed: {error}"),
+        };
+        self.take_refusal(records);
+        self.fail(what, text);
+    }
+
+    /// Shows `text` for the command `what`, which failed.
     fn fail(&mut self, what: &str, text: String) {
+        self.tell(what, Tone::Crit, text);
+    }
+
+    /// Shows `text` for the command `what`, in place of what it failed with before.
+    fn tell(&mut self, what: &str, tone: Tone, text: String) {
         self.failures.retain(|failure| failure.what != what);
         if self.failures.len() == FAILURES_MAX {
             self.failures.remove(0);
         }
-        self.failures.push(Failure { what: what.to_owned(), text, is_new: true });
+        self.failures.push(Failure { what: what.to_owned(), text, tone, is_new: true });
     }
 
     /// Notes that a recording of `input` alone was refused. While another program has it, that program was asked and did
@@ -367,7 +388,7 @@ impl Notices<'_> {
             if std::mem::take(&mut failure.is_new) {
                 ui.scroll_to_cursor(Some(Align::Min));
             }
-            ve_theme::props::notice(ui, Tone::Crit, failure.text.as_str());
+            ve_theme::props::notice(ui, failure.tone, failure.text.as_str());
             !ui.push_id(&failure.what, |ui| ui.add(ActionButton::new(DISMISS, DISMISS_TIP)).clicked()).inner
         });
         for (tone, text) in &self.lines {

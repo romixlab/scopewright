@@ -141,9 +141,8 @@ struct Gone {
 ///
 /// # Errors
 ///
-/// [Error::unavailable] with the reason: no format set, a notice that keeps the recording from starting, or the
-/// device's refusal.
-pub(crate) fn open<H: RecordHost>(process: &Arc<H>, role: &str, input: &Arc<dyn SoundInput>) -> Result<Opened<H>, Error> {
+/// No format set, a notice that keeps the recording from starting, or the device's refusal.
+pub(crate) fn open<H: RecordHost>(process: &Arc<H>, role: &str, input: &Arc<dyn SoundInput>) -> Result<Opened<H>, SoundError> {
     let card = Card {
         process: Arc::downgrade(process),
         role: role.to_owned(),
@@ -151,10 +150,8 @@ pub(crate) fn open<H: RecordHost>(process: &Arc<H>, role: &str, input: &Arc<dyn 
         input: Arc::clone(input),
         layout: crate::take_layout::of(&**process, role),
     };
-    match card.input.open() {
-        Ok(opened) => Ok(Opened { card, opened }),
-        Err(error) => Err(refused(role, &error)),
-    }
+    let opened = card.input.open()?;
+    Ok(Opened { card, opened })
 }
 
 /// The person's name of the device under `role`, else its product; the role for a device without either.
@@ -165,26 +162,20 @@ fn device_name<H: RecordHost>(process: &H, role: &str) -> String {
 }
 
 /// `role`'s input not opened, because of `error`.
-fn refused(role: &str, error: &SoundError) -> Error {
+pub(crate) fn refused(role: &str, error: &dyn core::fmt::Display) -> Error {
     Error::unavailable(format!("{role} is not recorded: {error}"))
 }
 
 /// Begins a take of each of `opened` in `session`, its run to join `tape` once it ends. The takes run until [stop];
-/// one that does not begin ends the call, the others begun are stopped.
-///
-/// # Errors
-///
-/// [Error::unavailable] when a take does not begin: its device refused to start, or no thread was left for it.
-pub(crate) fn begin<H: RecordHost>(session: &Arc<H::Session>, tape: TapeId, opened: Vec<Opened<H>>) -> Result<(), Error> {
+/// gives the roles of those that did not begin, with why: the device refused to start, or no thread was left for it.
+pub(crate) fn begin<H: RecordHost>(session: &Arc<H::Session>, tape: TapeId, opened: Vec<Opened<H>>) -> Vec<(String, SoundTakeError)> {
     let mut begun = Vec::with_capacity(opened.len());
+    let mut refused = Vec::new();
     for opened in opened {
         let card = opened.card.clone();
         match take(session, tape, opened) {
             Ok((take, gone)) => begun.push((card, take, gone)),
-            Err(error) => {
-                stop_all(begun.into_iter().map(|(card, take, _)| (card.role, take)));
-                return Err(Error::unavailable(format!("{} is not recorded: {error}", card.role)));
-            }
+            Err(error) => refused.push((card.role, error)),
         }
     }
     for (card, take, gone) in begun {
@@ -199,7 +190,7 @@ pub(crate) fn begin<H: RecordHost>(session: &Arc<H::Session>, tape: TapeId, open
         });
         keeper.keep(session, gone, ended);
     }
-    Ok(())
+    refused
 }
 
 /// Begins the take of `opened`, placed where the session's clock stands as it starts, and tells once its device went.

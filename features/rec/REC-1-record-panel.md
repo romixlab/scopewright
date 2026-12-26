@@ -10,12 +10,15 @@ code:
   - crates/ui/sw_record_ui/src/header.rs
   - crates/ui/sw_record_ui/src/model.rs
   - crates/ui/sw_record_ui/src/missing.rs
+  - crates/ui/sw_record_ui/src/refusals.rs
+  - crates/domain/sw_recording/src/sources/lacking.rs
   - crates/ui/sw_panels/src/unknown.rs
   - crates/domain/sw_commands/src/disk.rs
 tests:
   - crates/ui/sw_record_ui/tests/it/list.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
   - crates/ui/sw_record_ui/tests/it/missing.rs
+  - crates/ui/sw_record_ui/tests/it/refused.rs
 related: [REC-2, REC-13, DEV-19, DEV-20]
 ---
 
@@ -23,7 +26,9 @@ related: [REC-2, REC-13, DEV-19, DEV-20]
 - Several inputs have a tick each and one Record button that starts the ticked ones together. A round button on each input starts or stops that input at any time.
 - One input has no ticks and one Record button. Ticks and round buttons come with the second input.
 - A row shows the input's name, its state in a word, its rate and bits, its level per channel with a tick beside each, and the length and size during and after a recording.
-- The states are: live, recording, not listening, held, waiting for it, not connected.
+- The states are: live, recording, not listening, held, waiting for it, not connected, not on this device.
+- When some of the ticked inputs do not open, the others record. A notice says how many record and names each other one with the reason; when none opens it says so.
+- An input that its device lists and does not have cannot be ticked until the device is connected again. A busy input, or one that did not answer, keeps its tick.
 - Inputs are grouped by device, with the device's name as the heading. With one input it is the name's tooltip.
 - Devices fold and stay folded. A ticked input stays visible under a folded device.
 - A fold "Settings and states" at the end of each device holds its settings and states as sources.

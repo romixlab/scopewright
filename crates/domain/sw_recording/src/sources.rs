@@ -11,11 +11,15 @@ mod closed;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use closed::away_sound;
-pub(crate) use closed::{ClosedCard, Opening, closed_cards};
-pub use closed::{closed_sound, connect_closed};
+pub use closed::closed_sound;
+pub(crate) use closed::{ClosedCard, Opening, closed_cards, connect_closed};
 
+mod lacking;
 mod missing;
 
+use lacking::Lacking;
+pub use lacking::listed;
+pub(crate) use lacking::opened;
 pub use missing::missing;
 
 use crate::host::RecordHost;
@@ -262,7 +266,7 @@ pub(crate) fn readings_of<H: RecordHost>(process: &H, device: &Streaming, stream
 /// readers and its recording share one stream of the device.
 pub(crate) fn stream_readings<H: RecordHost>(process: &H, device: &Streaming, stream: &DeviceStream) -> Arc<StreamReadings> {
     let source = source_ref(&device.role, stream);
-    let connection = device.mount.backend().map(|backend| Arc::downgrade(&backend));
+    let connection = device.connection();
     let mut streams = locked(&process.inputs().streams);
     // what an earlier connection gave ends with it
     streams.retain(|shared| shared.connection.strong_count() > 0);
@@ -307,6 +311,8 @@ pub struct Inputs {
     waits: Arc<Mutex<Waits>>,
     /// The closed sound cards being opened.
     opening: Opening,
+    /// The inputs that are not on their devices.
+    lacking: Lacking,
 }
 
 /// The readings of a stream over one connection of its device.

@@ -4293,7 +4293,7 @@
       }
     },
     "capture.record": {
-      "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are.",
+      "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [
         "edit"
       ],
@@ -4315,7 +4315,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "$ref": "#/$defs/TapeRun"
+                "$ref": "#/$defs/RecordStarted"
               }
             },
             "required": [
@@ -4327,7 +4327,7 @@
             "type": "object",
             "properties": {
               "Err": {
-                "$ref": "#/$defs/CaptureError"
+                "$ref": "#/$defs/RecordError"
               }
             },
             "required": [
@@ -25974,6 +25974,10 @@
           "description": "The device's API has no stable wire version, so its items could not be read back later."
         },
         {
+          "const": "NotOnDevice",
+          "description": "The device lists it and does not have it: it answered so. Asked again once the device is connected again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -25981,6 +25985,67 @@
       ],
       "description": "Why a source cannot be recorded.",
       "title": "RecordBlock"
+    },
+    "RecordError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Capture": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "$ref": "#/$defs/CaptureError",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Capture"
+          ],
+          "additionalProperties": false,
+          "description": "The recording was refused as a whole, before a source was opened or as it was to start."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoneOpened": {
+              "type": "object",
+              "properties": {
+                "refused": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RefusedSource"
+                  },
+                  "maxItems": 64,
+                  "description": "Each of them, with why."
+                }
+              },
+              "required": [
+                "refused"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoneOpened"
+          ],
+          "additionalProperties": false,
+          "description": "None of the sources opened."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why nothing new records.",
+      "title": "RecordError"
     },
     "RecordOnto": {
       "oneOf": [
@@ -26056,6 +26121,102 @@
       "additionalProperties": false,
       "description": "What to record.",
       "title": "RecordSpec"
+    },
+    "RecordStarted": {
+      "type": "object",
+      "properties": {
+        "tape": {
+          "$ref": "#/$defs/TapeId",
+          "description": "The tape it goes onto."
+        },
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "Its run."
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefusedSource"
+          },
+          "maxItems": 64,
+          "description": "The sources that did not open and are not recorded; empty when all are."
+        }
+      },
+      "required": [
+        "tape",
+        "run",
+        "refused"
+      ],
+      "additionalProperties": false,
+      "description": "A recording that runs, and the sources asked for that are not in it.",
+      "title": "RecordStarted"
+    },
+    "Refusal": {
+      "oneOf": [
+        {
+          "const": "NotOnDevice",
+          "description": "The device lists it and does not have it. Asking again helps only once the device is connected again, such as with another firmware."
+        },
+        {
+          "const": "Busy",
+          "description": "The device is busy: asking again later may work."
+        },
+        {
+          "const": "NoAnswer",
+          "description": "The device did not answer, or is gone: asking again may work."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Other": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The reason, in a sentence. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Other"
+          ],
+          "additionalProperties": false,
+          "description": "Another reason."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a source did not open for a recording.",
+      "title": "Refusal"
+    },
+    "RefusedSource": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The source."
+        },
+        "why": {
+          "$ref": "#/$defs/Refusal",
+          "description": "Why it did not open."
+        }
+      },
+      "required": [
+        "source",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A source that did not open for a recording.",
+      "title": "RefusedSource"
     },
     "RegisterInfo": {
       "type": "object",
