@@ -12,7 +12,7 @@ use crate::state::Session;
 use core::cell::Cell;
 use core::ops::ControlFlow;
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
-use eventfull_step_api::StepInfoOwned;
+use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use eventfull_table_api::JobErrorOwned;
 use futures_channel::oneshot::{self, Receiver, Sender};
 use std::sync::{Arc, Weak};
@@ -24,7 +24,9 @@ use sw_jobs::{Ended, Stop};
 use sw_modules::{StartedBy, StepModule, Stopping};
 use sw_session_api::{ChangeKind, JobId};
 use wire_weaver::call::{CallError, Error};
-use ww_si::Permille;
+use ww_si::prefix::Milli;
+use ww_si::units::Ratio;
+use ww_si::{Fixed, Range};
 
 /// The name of a try's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-try-step";
@@ -46,7 +48,10 @@ const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
 const BROKE_OFF: &str = "the step broke off by a fault of its own, not of the table";
 
 /// Hears how far a step is, and in which phase.
-type Tell<'a> = &'a dyn Fn(Permille<u16>, &'static str);
+type Tell<'a> = &'a dyn Fn(Done, &'static str);
+
+/// How much of a step's work is done, in thousandths: 0 to 1000.
+type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 
 /// A step to run.
 pub(super) struct Work {
@@ -67,9 +72,9 @@ impl Work {
         !self.module.is_program && self.given.cells() <= AT_ONCE_CELLS_MAX
     }
 
-    /// Runs the step, until `stopping` says to stop; `tell` hears how far it is.
-    fn run(self, room: &Room, stopping: &Stopping, tell: Tell<'_>) -> Outcome {
-        tell(Permille::new(0), if self.module.is_program { STARTING } else { WORKING });
+    /// The module of the step, ready to run it: a program is started for this alone.
+    fn started(&self, stopping: &Stopping, tell: Tell<'_>) -> Result<Box<dyn StepModuleDyn>, StepsErrorOwned> {
+        tell(Done::bounded(0), if self.module.is_program { STARTING } else { WORKING });
         let module = self.module.start_for(self.by, Arc::clone(stopping));
         let module = module.map_err(|error| {
             if stopping() {
@@ -78,7 +83,13 @@ impl Work {
                 StepsErrorOwned::NotStarted { says_reason: said(&error.to_string()) }
             }
         })?;
-        tell(Permille::new(0), WORKING);
+        tell(Done::bounded(0), WORKING);
+        Ok(module)
+    }
+
+    /// Runs the step, until `stopping` says to stop; `tell` hears how far it is.
+    fn run(self, room: &Room, stopping: &Stopping, tell: Tell<'_>) -> Outcome {
+        let module = self.started(stopping, tell)?;
         let is_too_much = Cell::new(false);
         let pace = |progress: Progress| {
             is_too_much.set(progress.rows_out > ROWS_OUT_MAX);
@@ -106,9 +117,9 @@ impl Work {
 }
 
 /// How much of its work the module says is done.
-fn permille(progress: Progress) -> Permille<u16> {
+fn permille(progress: Progress) -> Done {
     let done = progress.done.map_or(0, |done| done.get() / 1_000).min(1_000);
-    Permille::new(u16::try_from(done).unwrap_or(1_000))
+    Done::try_new(u16::try_from(done).unwrap_or(1_000)).unwrap_or(Done::bounded(1_000))
 }
 
 /// Why a step made nothing that made more than `most`.
@@ -239,9 +250,9 @@ fn run_as_job(
     work: impl FnOnce(&Stopping, Tell<'_>) -> Outcome,
 ) {
     let told = Cell::new(None);
-    let tell = |done: Permille<u16>, phase: &'static str| {
+    let tell = |done: Done, phase: &'static str| {
         if told.replace(Some((done, phase))) != Some((done, phase)) {
-            session.work.jobs().progress(job, done, phase);
+            session.work.jobs().progress(job, done.unbounded(), phase);
             session.note(ChangeKind::Jobs);
         }
     };

@@ -66,7 +66,7 @@ async fn settings_count_and_a_wrong_one_is_named() {
         // the step refuses the value, its type does, no such field, no such group
         (json!({BASELINE: {"stiffness": -1.0}}), BASELINE, "stiffness"),
         (json!({BASELINE: {"degree": 99}}), BASELINE, "degree"),
-        (json!({BASELINE: {"stifness": 1.0}}), BASELINE, "stifness"),
+        (json!({BASELINE: {"hardness": 1.0}}), BASELINE, "hardness"),
         (json!({"org.example.other": {"a": 1}}), "org.example.other", ""),
     ] {
         let refused = tried(settings.clone()).await;

@@ -19,11 +19,11 @@ const KEPT: &str = "nothing: a try adds no table and no step to the project";
 
 /// The parts of the room of an answer that notes, figures, bands and marks may take, in twelfths. The tables have the rest,
 /// and each has what those before it left.
-const NOTES_PART: usize = 3;
-const FIGURES_PART: usize = 2;
-const BANDS_PART: usize = 2;
-const MARKS_PART: usize = 1;
-const PARTS: usize = 12;
+const NOTES_PART: u64 = 3;
+const FIGURES_PART: u64 = 2;
+const BANDS_PART: u64 = 2;
+const MARKS_PART: u64 = 1;
+const PARTS: u64 = 12;
 
 /// What `step` made of the tables `given`, with the first `rows` rows of each table.
 ///
@@ -32,7 +32,7 @@ const PARTS: usize = 12;
 /// A table that cannot be read.
 pub(super) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
     let FindingsOwned { bands, marks, figures, notes } = &made.findings;
-    let share = |parts: usize| ITEMS_BYTES_MAX / PARTS * parts;
+    let share = |parts: u64| ITEMS_BYTES_MAX / PARTS * parts;
     let mut room = Room::new(share(NOTES_PART));
     let (notes, notes_left) = room.first(notes.iter().map(note));
     room.add(share(FIGURES_PART));
