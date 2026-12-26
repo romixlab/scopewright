@@ -795,12 +795,18 @@ fn a_program_with_the_network_sees_no_file_before_the_person_chose_it() {
         starts.store(true, Ordering::Relaxed);
         honest()
     });
+    let without = Importer::in_place()
+        .offers(core::slice::from_ref(&module), &Memory::two_curves().head())
+        .expect("a head");
+    assert!(!without.readers[0].has_network);
+    started.store(false, Ordering::Relaxed);
     let in_use = [module.with_network(true)];
     let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
     // a window looks with the best by itself, which would give it the file
     assert_eq!(offered.best, None);
     assert_eq!(offered.readers.len(), 1);
     assert_eq!(offered.readers[0].sure, Sure::Perhaps);
+    assert!(offered.readers[0].has_network, "the window cannot warn");
     assert!(!started.load(Ordering::Relaxed), "it was asked");
 }
 

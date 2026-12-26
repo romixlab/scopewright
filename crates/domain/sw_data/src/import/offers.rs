@@ -110,18 +110,14 @@ impl Importer {
         if let Err(breach) = head.check() {
             return Err(ImportError::Source(io::Error::new(io::ErrorKind::InvalidInput, breach.to_string())));
         }
-        let of_module = |module: &ReaderModule| {
-            let has_network = module.has_network;
-            self.offers_of(module, head).into_iter().map(move |(rank, offer)| (rank, offer, has_network))
-        };
-        let mut ranked: Vec<_> = in_use.iter().flat_map(of_module).collect();
+        let mut ranked: Vec<_> = in_use.iter().flat_map(|module| self.offers_of(module, head)).collect();
         // those of one rank stay in the order of the modules, the app's own first
-        ranked.sort_by_key(|(rank, ..)| Reverse(*rank));
-        let fits = |at: usize| ranked.get(at).map_or(Fits::Not, |(rank, ..)| rank.fits);
-        let has_network = ranked.first().is_some_and(|(.., has_network)| *has_network);
+        ranked.sort_by_key(|(rank, _)| Reverse(*rank));
+        let fits = |at: usize| ranked.get(at).map_or(Fits::Not, |(rank, _)| rank.fits);
+        let has_network = ranked.first().is_some_and(|(_, offer)| offer.has_network);
         let best = (fits(0) > fits(1) && !has_network).then(|| Index::new(0));
         Ok(Offered {
-            readers: ranked.into_iter().map(|(_, offer, _)| offer).collect(),
+            readers: ranked.into_iter().map(|(_, offer)| offer).collect(),
             best,
         })
     }
@@ -160,6 +156,7 @@ fn offer_of(module: &ReaderModule, info: &ReaderInfoOwned, (sure, reason): (Sure
         info: info.clone(),
         module_label: name_of(module),
         is_program: module.is_program,
+        has_network: module.is_program && module.has_network,
         groups: info.settings.iter().filter_map(group).collect(),
         sure,
         reason,

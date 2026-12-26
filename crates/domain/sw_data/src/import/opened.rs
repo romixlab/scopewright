@@ -29,6 +29,9 @@ pub struct ReaderOffer {
     pub module_label: String,
     /// Whether the module is a program the person allowed. Its texts come from outside then.
     pub is_program: bool,
+    /// Whether the person gave that program the network: a file it reads may leave this PC. It was not asked then, so
+    /// [sure](Self::sure) and [reason](Self::reason) are what the app sees by itself.
+    pub has_network: bool,
     /// The settings groups it uses, in its order.
     pub groups: Vec<SettingsGroupOwned>,
     /// How sure it is that the file is its own.
