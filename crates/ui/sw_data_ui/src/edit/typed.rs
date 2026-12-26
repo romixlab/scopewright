@@ -2,15 +2,17 @@
 
 use super::{line, name, path_under, text};
 use egui::{TextEdit, Ui};
+use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataRoot};
 use sw_api::sw_data_api::{
-    CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DATA_NAME_MAX, Data as _, DataCellOwned, NewCellsOwned, NewColumnOwned,
-    NewDatasetOwned, NewRowOwned, NewShapeOwned, ROWS_PAGE_MAX, UNIT_MAX,
+    CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DATA_NAME_MAX, Data as _, DataCellOwned, DataError, NewCellsOwned, NewColumnOwned,
+    NewDatasetOwned, NewRowOwned, NewShapeOwned, ROWS_PAGE_MAX, TableError, UNIT_MAX,
 };
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tip, UiExt as _};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// Most columns typed here; a wider table is imported.
@@ -178,22 +180,53 @@ fn row_of(cells: &[&str], columns: &[NewColumnOwned]) -> Result<NewRowOwned, Str
 }
 
 impl Made {
-    /// Makes the table and its rows in the project of `api`; answers its path.
+    /// Makes the table and its rows in the project of `api`; answers its path. Where the rows are refused, the table begun
+    /// for them goes again, so that the form can be saved once more.
     pub(super) fn make(self, api: &Api) -> Promise<Option<DataPathOwned>, Failed> {
         let Self { new, rows } = self;
         sw_panels::run(api, Spec::command("data.create"), move |caller| {
             let (new, rows) = (new.clone(), rows.clone());
             async move {
-                let (data, cx, path) = (caller.data(), caller.cx(), new.path.clone());
-                data.create(&cx, new).await?;
-                if !rows.is_empty() {
-                    let rows = MaxLen::new(rows).expect("read takes no more than ROWS_PAGE_MAX");
-                    data.append(&cx, path.clone(), None, NewCellsOwned::Rows(rows)).await?;
+                let path = new.path.clone();
+                caller.data().create(&caller.cx(), new).await?;
+                match fill(&caller, &path, rows).await {
+                    Ok(()) => Ok(Some(path)),
+                    Err(why) if is_of_another(&why) => Err(why.into()),
+                    Err(why) => Err(take_back(&caller, path, why.into()).await),
                 }
-                data.finish(&cx, path.clone()).await?;
-                Ok(Some(path))
             }
         })
+    }
+}
+
+/// Puts `rows` into the table begun at `path` and ends it.
+async fn fill(caller: &Caller, path: &DataPathOwned, rows: Vec<NewRowOwned>) -> Result<(), CallError<DataError>> {
+    let (data, cx) = (caller.data(), caller.cx());
+    if !rows.is_empty() {
+        let rows = MaxLen::new(rows).expect("read takes no more than ROWS_PAGE_MAX");
+        data.append(&cx, path.clone(), None, NewCellsOwned::Rows(rows)).await?;
+    }
+    data.finish(&cx, path.clone()).await
+}
+
+/// Whether `why` says that what lies at the path is not the table begun: somebody took its place, or it is gone.
+fn is_of_another(why: &CallError<DataError>) -> bool {
+    use TableError::{Finished, OtherWriter};
+    matches!(
+        why,
+        CallError::Api(DataError::Path { .. } | DataError::Table { why: Finished | OtherWriter { .. } })
+    )
+}
+
+/// Removes the table begun at `path`, which failed by `why`. Answers what to tell.
+async fn take_back(caller: &Caller, path: DataPathOwned, why: Failed) -> Failed {
+    let (data, cx) = (caller.data(), caller.cx());
+    // a table being filled holds its path also once it is removed, so it ends first; one whose end failed has ended
+    let _ended = data.finish(&cx, path.clone()).await;
+    let paths = MaxLen::new(vec![path]).expect("one path is within PATHS_MAX");
+    match data.remove(&cx, paths).await {
+        Ok(()) => why,
+        Err(left) => Failed::new(format!("{why}. The table begun is still in the list: {left}")),
     }
 }
 

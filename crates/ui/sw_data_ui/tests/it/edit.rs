@@ -1,16 +1,22 @@
 //! What a person changes at the page, over the real commands: a table and a note typed in, a name, a note, a removal.
 
-use crate::bench::{PAGE, api_on};
+use crate::bench::{PAGE, api_in, api_on};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
 use sw_commands::SettledTasks;
-use sw_data_ui::DataPanel;
+use sw_data_ui::{Api, DataPanel};
+use ve_basics::calls::im_promise::Manual;
+use ww_si::Count;
 
 /// The page of a new session, whose work has ended by the next frame.
 fn page() -> Harness<'static, DataPanel> {
     let tasks = Arc::new(SettledTasks::new());
     let (api, manual) = api_on(tasks.clone());
+    page_of(api, manual, tasks)
+}
+
+fn page_of(api: Api, manual: Manual, tasks: Arc<SettledTasks>) -> Harness<'static, DataPanel> {
     let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), DataPanel::ui, DataPanel::new(api));
     ve_theme::setup(&h.ctx);
     h.run_steps(6);
@@ -40,16 +46,20 @@ fn is_off(h: &Harness<'_, DataPanel>, label: &str) -> bool {
 /// The table `gain` typed in: a load in A and a gain in dB, two rows.
 fn with_table() -> Harness<'static, DataPanel> {
     let mut h = page();
-    click(&mut h, "Add a table");
-    assert!(is_off(&h, "Save"), "nothing is typed");
-    enter(&mut h, "Name of the table", "gain");
-    enter(&mut h, "Name of column 1", "load");
-    enter(&mut h, "Unit of column 1", "A");
-    enter(&mut h, "Name of column 2", "gain");
-    enter(&mut h, "Unit of column 2", "dB");
-    enter(&mut h, "Rows", "0.5;20\n1.5;18");
+    type_table(&mut h);
     click(&mut h, "Save");
     h
+}
+
+fn type_table(h: &mut Harness<'_, DataPanel>) {
+    click(h, "Add a table");
+    assert!(is_off(h, "Save"), "nothing is typed");
+    enter(h, "Name of the table", "gain");
+    enter(h, "Name of column 1", "load");
+    enter(h, "Unit of column 1", "A");
+    enter(h, "Name of column 2", "gain");
+    enter(h, "Unit of column 2", "dB");
+    enter(h, "Rows", "0.5;20\n1.5;18");
 }
 
 #[test]
@@ -58,6 +68,24 @@ fn a_table_typed_in_is_listed_and_picked() {
     h.get_by_label("gain, 2 rows");
     assert_eq!(h.state().picked(), Some("data/gain"));
     h.get_by_label("18 to 20 dB");
+    assert!(h.query_by_label("Save").is_none(), "the form is closed");
+}
+
+/// A table whose rows find no room leaves nothing behind, so the form is saved once there is room.
+#[test]
+fn a_table_refused_for_its_rows_can_be_saved_again() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let tasks = Arc::new(SettledTasks::new());
+    let (api, manual, commands) = api_in(folder.path(), tasks.clone());
+    let mut h = page_of(api, manual, tasks);
+    type_table(&mut h);
+    commands.answer_disk_left(Count::new(0));
+    click(&mut h, "Save");
+    h.get_by_label_contains("The drive would keep less than");
+    assert_eq!(h.state().entries(), 0, "the table begun is gone");
+    commands.answer_disk_left(Count::new(u64::MAX));
+    click(&mut h, "Save");
+    h.get_by_label("gain, 2 rows");
     assert!(h.query_by_label("Save").is_none(), "the form is closed");
 }
 
