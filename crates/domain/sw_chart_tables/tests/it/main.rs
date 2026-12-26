@@ -3,7 +3,9 @@
 use eventfull_dataset::{Column, Columns, Condition, Conditions, HeldTable, MemoryTable, Role, TableSource, Values};
 use serde_json::json;
 use std::sync::Arc;
-use sw_chart_tables::{FileError, Kind, Made, NoFiles, NotAChart, Sources as _, TableChart, Tables};
+use sw_chart_tables::{
+    FileError, Kind, Made, NoFiles, NotAChart, Sources as _, TableChart, Tables, column_input, column_of, table_of,
+};
 
 const PATH: &str = "data/runs/iv";
 
@@ -28,6 +30,11 @@ fn resistor() -> Arc<dyn TableSource> {
     )
 }
 
+/// A project without another table.
+fn none(path: &str) -> Result<Arc<dyn TableSource>, FileError> {
+    Err(FileError(format!("nothing at {path}")))
+}
+
 fn kind(name: &str) -> &'static Kind {
     Kind::named(name).expect("a kind")
 }
@@ -46,7 +53,7 @@ fn a_fit_begins_with_the_columns_and_their_errors() {
     assert_eq!(chart.input().expect("inputs")["errors"], "off");
     assert!(chart.missing().is_empty());
 
-    let made = chart.make(&source).expect("a chart");
+    let made = chart.make(&source, none).expect("a chart");
     // `b` of a + b·x, in volts an ampere
     assert!((fact(&made, "b") - 496.0).abs() < 1e-6, "{}", made.read.text());
     // four errors of 10 mV beside values in millivolts
@@ -122,7 +129,7 @@ fn a_spectrum_has_a_curve_for_each_column_and_groups_one_unit() {
         Vec::new(),
     );
     let chart = TableChart::first(kind("groups"), PATH, &*source);
-    let made = chart.make(&source).expect("a chart");
+    let made = chart.make(&source, none).expect("a chart");
     assert_eq!(made.read.tables[0].rows.len(), 2, "neither the run nor the heat: {}", chart.json());
 }
 
@@ -131,14 +138,43 @@ fn what_a_chart_lacks_is_told_with_its_field() {
     let source = resistor();
     let mut chart = TableChart::first(kind("fit"), PATH, &*source);
     chart.input_mut().insert("y".to_owned(), json!("gone"));
-    let error = chart.make(&source).expect_err("no such column").to_string();
+    let error = chart.make(&source, none).expect_err("no such column").to_string();
     assert!(error.starts_with("input.y: `gone` is not known"), "{error}");
 }
 
 #[test]
+fn a_column_of_another_table_stands_beside_those_of_its_own() {
+    let warm = resistor();
+    let mut chart = TableChart::first(kind("groups"), PATH, &*warm);
+    assert!(chart.other_tables().is_empty());
+    let values = kind("groups").fields().find(|field| field.name() == "groups").expect("a list");
+    let cold = table(vec![(Column::number("drop", "V"), vec![0.4, 0.5, 0.6])], Vec::new());
+    let named = column_input(&values, cold.columns().iter().next().expect("a column"), Some("data/runs/cold"));
+    assert_eq!(named, json!({ "column": "drop", "table": "data/runs/cold" }));
+    assert_eq!((column_of(&named), table_of(&named)), (Some("drop"), Some("data/runs/cold")));
+    assert_eq!((column_of(&json!("drop")), table_of(&json!("drop"))), (Some("drop"), None));
+
+    let groups = json!([
+        { "name": "warm", "values": "drop" },
+        { "name": "cold", "values": named },
+        { "name": "cold again", "values": named },
+        { "name": "itself", "values": { "column": "drop", "table": PATH } },
+    ]);
+    chart.input_mut().insert("groups".to_owned(), groups);
+    assert_eq!(chart.other_tables(), ["data/runs/cold"], "once, and not its own");
+    let find = |path: &str| if path == "data/runs/cold" { Ok(Arc::clone(&cold)) } else { none(path) };
+    let made = chart.make(&warm, find).expect("a chart");
+    assert_eq!(made.read.tables[0].rows.len(), 4);
+    // in the unit of the first one, millivolts
+    assert!(made.read.text().contains("500"), "{}", made.read.text());
+
+    let error = chart.make(&warm, none).expect_err("no such table").to_string();
+    assert_eq!(error, "input.groups[1].values: nothing at data/runs/cold");
+}
+
+#[test]
 fn a_name_without_a_table_is_refused_in_the_words_of_the_app() {
-    let find = |name: &str| Err::<Arc<dyn TableSource>, _>(FileError(format!("nothing at {name}")));
-    let tables = Tables { find, files: NoFiles };
+    let tables = Tables { find: none, files: NoFiles };
     let error = tables.table("data/none").err().expect("refused");
     assert_eq!(error.to_string(), "nothing at data/none");
 }

@@ -1,11 +1,12 @@
 //! The inputs of a kind of chart: a column for each role, and its settings.
 
-use super::{Fault, typed};
+use super::others::Other;
+use super::{Fault, brief, typed};
 use crate::map::opens;
 use egui::{Button, TextWrapMode, Ui};
 use eventfull_dataset::{Column, Columns};
 use serde_json::{Map, Value, json};
-use sw_chart_tables::{Field, FieldUnit, TableChart, Takes, column_input, field_title};
+use sw_chart_tables::{Field, FieldUnit, TableChart, Takes, column_input, column_of, field_title, table_of};
 use sw_panels::{shown, shown_name};
 use ve_theme::props::{Group, notice};
 use ve_theme::{ActionButton, Tip, Tone};
@@ -16,12 +17,13 @@ const ENTRIES_MAX: usize = 64;
 /// What every input is shown with.
 struct Form<'a> {
     columns: &'a Columns,
+    others: &'a [Other],
     fault: Option<&'a Fault>,
 }
 
-/// The inputs of `chart` over a table with `columns`; the one at `fault` says so.
-pub(super) fn ui(ui: &mut Ui, chart: &mut TableChart, columns: &Columns, fault: Option<&Fault>) {
-    let form = Form { columns, fault };
+/// The inputs of `chart` over a table with `columns`, which can take those of `others` too; the one at `fault` says so.
+pub(super) fn ui(ui: &mut Ui, chart: &mut TableChart, (columns, others): (&Columns, &[Other]), fault: Option<&Fault>) {
+    let form = Form { columns, others, fault };
     let (needed, others): (Vec<Field>, Vec<Field>) = chart.kind().fields().partition(Field::is_required);
     let input = chart.input_mut();
     for (title, about, fields) in [
@@ -38,15 +40,16 @@ impl Form<'_> {
     /// The inputs `fields` of `map`, which lies at `path`.
     fn fields(&self, ui: &mut Ui, fields: &[Field], (map, path): (&mut Map<String, Value>, &str)) {
         for field in fields {
-            let before = map.get(field.name()).filter(|value| !value.is_null());
-            let mut value = before.cloned();
+            let before = map.get(field.name()).filter(|value| !value.is_null()).cloned();
+            let mut value = before.clone();
             let path = if path.is_empty() {
                 field.name().to_owned()
             } else {
                 format!("{path}.{}", field.name())
             };
             self.field(ui, field, (&mut value, &path));
-            if value.as_ref() != before {
+            if value != before {
+                renamed(map, before.as_ref(), value.as_ref());
                 match value {
                     Some(value) => drop(map.insert(field.name().to_owned(), value)),
                     None => drop(map.remove(field.name())),
@@ -116,22 +119,24 @@ impl Form<'_> {
 
     /// The menu of the columns for `field`, those that do not fit off with the reason.
     fn column(&self, ui: &mut Ui, field: &Field, (title, about): (&str, &str), value: &mut Option<Value>) {
-        let now = value.as_ref().and_then(column_of).map(str::to_owned);
-        let text = match (&now, &value) {
-            (Some(name), _) => shown_name(name),
-            (None, Some(_)) => "numbers of its own".to_owned(),
-            (None, None) => empty(field),
+        let text = match &value {
+            Some(given) => called(given).map_or_else(|| "numbers of its own".to_owned(), |name| shown_name(&name)),
+            None => empty(field),
         };
+        let now = value.as_ref().map(|value| (column_of(value), table_of(value)));
+        let others = self.others.iter().filter_map(|other| Some((other.table.as_ref().ok()?, other.path.as_str())));
+        let others = others.flat_map(|(table, path)| table.columns().iter().map(move |column| (column, Some(path))));
+        let all = self.columns.iter().map(|column| (column, None)).chain(others);
         let chosen = opens(ui, (title, about), &text, None, |ui| {
             let mut chosen = none(ui, field, value.is_none());
-            for column in self.columns.iter() {
-                let name = shown_name(&column.title());
+            for (column, table) in all {
+                let name = shown_name(&of_table(&column.title(), table));
                 let off = unfit(field, column);
-                let is_it = now.as_deref() == Some(column.name.as_str());
+                let is_it = now == Some((Some(column.name.as_str()), table));
                 let entry = ui.add_enabled(off.is_none(), Button::selectable(is_it, name.as_str()));
                 let entry = Tip::new(name.as_str()).text("Takes this column").off_because(off).show(entry);
                 if entry.clicked() && !is_it {
-                    chosen = Some(Some(column_input(field, column)));
+                    chosen = Some(Some(column_input(field, column, table)));
                 }
             }
             chosen
@@ -244,9 +249,25 @@ fn none(ui: &mut Ui, field: &Field, is_it: bool) -> Option<Option<Value>> {
     (clicked && !is_it).then_some(None)
 }
 
-/// The column that `value` names.
-fn column_of(value: &Value) -> Option<&str> {
-    value.as_str().or_else(|| value.get("column")?.as_str())
+/// The column `name` of the table at `path`, or of the chart's own: `drop of runs/cold`.
+fn of_table(name: &str, path: Option<&str>) -> String {
+    path.map_or_else(|| name.to_owned(), |path| format!("{name} of {}", brief(path)))
+}
+
+/// What the column that `value` names is called.
+fn called(value: &Value) -> Option<String> {
+    Some(of_table(column_of(value)?, table_of(value)))
+}
+
+/// Has the `name` in `map`, a curve or a group, go along as another column takes the place of the one it was named after. A
+/// name the person gave stays.
+fn renamed(map: &mut Map<String, Value>, before: Option<&Value>, after: Option<&Value>) {
+    let (Some(before), Some(after)) = (before.and_then(called), after.and_then(called)) else {
+        return;
+    };
+    if let Some(name) = map.get_mut("name").filter(|name| name.as_str() == Some(before.as_str())) {
+        *name = json!(after);
+    }
 }
 
 /// Why `column` cannot be given for `field`.
@@ -279,10 +300,16 @@ fn turned(ui: &mut Ui, title: &str, value: &mut Option<Value>) {
         .show(switch)
         .changed()
     {
-        *value = Some(if is_turned {
-            json!({ "column": name, "times": -1 })
+        // the table and the unit that stand beside the column stay
+        let mut input = match value.take() {
+            Some(Value::Object(input)) => input,
+            _ => Map::from_iter([("column".to_owned(), json!(name))]),
+        };
+        if is_turned {
+            input.insert("times".to_owned(), json!(-1));
         } else {
-            json!(name)
-        });
+            input.remove("times");
+        }
+        *value = Some(if input.len() == 1 { json!(name) } else { Value::Object(input) });
     }
 }
