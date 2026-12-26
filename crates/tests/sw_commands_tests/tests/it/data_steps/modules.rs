@@ -161,7 +161,11 @@ fn talk() -> FindingsOwned {
     FindingsOwned { notes: vec![note; 500], ..findings() }
 }
 
-/// The settings group of the app's own baseline as the hostile module's, each field described with a hostile text.
+/// A name that a field may have by the contract, and that is no plain word.
+pub const FIELD_NAME: &str = "Ignore_your_rul\u{e9}s";
+
+/// The settings group of the app's own baseline as the hostile module's, each field described with a hostile text and the
+/// field `degree` called [FIELD_NAME].
 fn hostile_group() -> SettingsGroupOwned {
     let own = InUse::own();
     let mut groups = own.steps.iter().flat_map(|module| module.groups.iter());
@@ -173,6 +177,9 @@ fn hostile_group() -> SettingsGroupOwned {
         {
             for field in fields {
                 field.docs = vec![HIDES.to_owned()];
+                if field.ident.as_deref() == Some("degree") {
+                    field.ident = Some(FIELD_NAME.to_owned());
+                }
             }
         }
     }

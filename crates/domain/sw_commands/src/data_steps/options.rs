@@ -1,10 +1,10 @@
 //! The settings of a step: their fields as a command lists them, and those a try gives.
 
-use super::text::{count, plain_json, said, short};
+use super::text::{count, is_field, plain_json, said, short};
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_module_host::{GroupModel, GroupTexts, Layer, LayerText, Source};
 use serde_json::Value;
-use sw_data_api::{STEP_CHOICES_MAX, STEP_FIELD_MAX, SettingTakesOwned, StepSettingOwned, StepsErrorOwned};
+use sw_data_api::{STEP_CHOICES_MAX, SettingTakesOwned, StepSettingOwned, StepsErrorOwned};
 use sw_tree::form::Hint;
 use sw_tree::{Field, Group};
 use ww_api::prelude::MaxLen;
@@ -16,7 +16,8 @@ pub(super) fn unusable(group: &str, field: &str, why: &str) -> StepsErrorOwned {
     StepsErrorOwned::Setting { group: said(group), field: said(field), says_reason: said(why) }
 }
 
-/// The fields of `groups`, group by group, a struct within a group as its own fields.
+/// The fields of `groups`, group by group, a struct within a group as its own fields. One whose name is no plain word is left
+/// out.
 pub(super) fn rows(groups: &[&SettingsGroupOwned]) -> Result<Vec<StepSettingOwned>, StepsErrorOwned> {
     let mut rows = Vec::new();
     for described in groups {
@@ -62,8 +63,8 @@ impl Fields<'_> {
                 self.add(inner, &path, default);
                 continue;
             }
-            if path.len() > STEP_FIELD_MAX {
-                // its default holds, as no try can name it
+            if !is_field(&path) {
+                // its default holds, and nobody reads the name as a word of the app
                 continue;
             }
             let inner = match field {

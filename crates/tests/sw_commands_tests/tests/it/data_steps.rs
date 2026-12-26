@@ -7,7 +7,7 @@ mod reach;
 mod tries;
 
 use crate::Bench;
-use modules::{Does, HIDES, HOSTILE, HOSTILE_GROUP, WORDS, broken, hostile, many};
+use modules::{Does, FIELD_NAME, HIDES, HOSTILE, HOSTILE_GROUP, WORDS, broken, hostile, many};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_api::ScopewrightByPath;
@@ -232,7 +232,13 @@ async fn what_a_module_says_of_itself_is_listed_clean() {
 
     let settings = agent(&bench, "settings", json!({"of": pose["step"], "from": null})).await;
     is_told_clean(&settings);
-    assert_eq!(settings["Ok"]["settings"][0]["group"], HOSTILE_GROUP);
+    let fields = settings["Ok"]["settings"].as_array().expect("a list");
+    assert_eq!(fields[0]["group"], HOSTILE_GROUP);
+    let has = |name: &str| fields.iter().any(|field| field["field"] == name);
+    assert!(
+        has("stiffness") && !has("degree") && !has(FIELD_NAME),
+        "one whose name is no plain word is left out: {settings}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
