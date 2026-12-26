@@ -282,7 +282,7 @@ eventfull_step_module = { git = "https://github.com/vhrdtech/eventfull", role = 
 eventfull_table_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_table_client = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_table_host = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
-eventfull_table_program = { git = "https://github.com/vhrdtech/eventfull", role = "product" }
+eventfull_table_program = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_table_trial = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
 eventfull_table_testkit = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
 shrink_wrap = { git = "https://github.com/romixlab/shrink_wrap", role = "contracts" }
