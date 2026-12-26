@@ -5,6 +5,7 @@ use eventfull_store::Store;
 use std::io;
 use std::sync::Arc;
 use sw_api_types::ActorId;
+use sw_data::disk::Weighs;
 use sw_data::tables::Maker;
 use sw_jobs::Work;
 use sw_session_api::ChangeKind;
@@ -30,6 +31,12 @@ pub trait ImportHost: Send + Sync + 'static {
 
     /// How much more the disk of the project may take, now; `None` where only the store bounds it. It may wait for the disk.
     fn room(&self) -> Option<Bytes<u64>>;
+
+    /// What the person is told before `size` more bytes are taken in, now. It may wait for the disk.
+    fn weighs(&self, size: Bytes<u64>) -> Weighs;
+
+    /// Lets the imports of this host have the room that is otherwise kept free: the person said so.
+    fn let_fill(&self);
 
     /// Counts what was listed at `path` as an unsaved change of the project, and tells who follows its data.
     fn listed(&self, path: &str);

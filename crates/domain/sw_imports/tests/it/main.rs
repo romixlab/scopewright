@@ -9,7 +9,7 @@ use eventfull_dataset::{OpenDataset, TableSource as _};
 use eventfull_reader_api::ReaderModuleDyn;
 use eventfull_reader_module::value;
 use eventfull_table_trial::{CountsSettings, counts_file, readers};
-use host::{ANNE, Session};
+use host::{ANNE, KEPT_FREE, Session};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -339,6 +339,29 @@ fn a_disk_without_room_lists_nothing() {
     assert!(matches!(taken, Err(ImportError::Sink(_))), "{taken:?}");
     why(&state(&session));
     nothing_listed(&session);
+}
+
+/// The room that is kept free is given by the person alone, for the imports they were asked about.
+#[test]
+fn a_file_has_the_room_kept_free_once_the_person_said_so() {
+    let session = Session::new();
+    let imports = imports(&session);
+    let at = written(&session, &two_tables());
+    let size = Bytes::new(fs::metadata(&at).expect("it is there").len());
+    session.leave_room(Some(Bytes::new(0)));
+    let weighs = came(imports.weigh(vec![From::Disk(at.clone()), From::Disk(session.root().join("none"))])).expect("weighed");
+    assert_eq!((weighs.size, weighs.free), (size, Some(KEPT_FREE)));
+    assert!(weighs.asks() && weighs.fills() && !weighs.is_large(), "{weighs:?}");
+    assert_eq!(weighs.lacks(), None, "it fits on the drive");
+    let file = came(imports.pick_to_keep(From::Disk(at))).expect("a file");
+    assert!(file.offered().readers.is_empty(), "no reader is asked for a file that is kept");
+    let mut new = new_text("files/run.cnt");
+    new.becomes = ImportAsOwned::File;
+    let full = came(file.keep(&new).expect("begun"));
+    assert!(matches!(full, Err(ImportError::Sink(SinkError::Full { .. }))), "{full:?}");
+    nothing_listed(&session);
+    file.let_fill();
+    assert_eq!(came(file.keep(&new).expect("begun")).expect("kept"), ["files/run.cnt"]);
 }
 
 #[test]

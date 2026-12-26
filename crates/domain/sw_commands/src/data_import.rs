@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
+use sw_data::disk::Weighs;
 use sw_data::import::FileBytes as _;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
@@ -118,6 +119,20 @@ impl ImportHost for InSession {
         };
         let free = crate::data_tables::free(&self.session)?;
         Some(Bytes::new(free.get().saturating_sub(keep.get())))
+    }
+
+    fn weighs(&self, size: Bytes<u64>) -> Weighs {
+        let data = locked(&self.process.settings).settings_of(self.session.id).data;
+        Weighs {
+            size,
+            free: crate::data_tables::free(&self.session),
+            ask_above: data.ask_above,
+            keep_free: data.keep_free,
+        }
+    }
+
+    fn let_fill(&self) {
+        self.may_fill.store(true, Ordering::Relaxed);
     }
 
     fn listed(&self, path: &str) {
