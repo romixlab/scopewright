@@ -10,11 +10,9 @@ mod recording;
 
 use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recording};
 use self::recording::{Kept, Running, recording_of, running_in};
-use super::Reply;
+use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::HubArea;
-use crate::process::Process;
 use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, streaming_under};
-use crate::state::Session;
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Weak};
@@ -43,14 +41,17 @@ const RECORDINGS: &str = "sw-inputs-recordings";
 /// How often a reader reads again what a running recording holds, and looks for a device that left.
 const LOOK_AGAIN: Nanos<i64> = Nanos::new(1_000_000_000);
 
-/// The `inputs` level of `session`, as [Commands](crate::Commands) serves it.
-pub struct InputsLevel<'a> {
+/// What a command of the level answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// The `inputs` level of `session`, as the app `H` serves it.
+pub struct InputsLevel<'a, H> {
     /// The process whose devices are the inputs.
-    process: &'a Arc<Process>,
+    process: &'a Arc<H>,
 }
 
-impl<'a> InputsLevel<'a> {
-    pub(super) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: RecordHost> InputsLevel<'a, H> {
+    pub fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 
@@ -101,17 +102,17 @@ struct Input {
 }
 
 /// The connection of the device under `role` now; `None` while there is none.
-fn connection(process: &Process, role: &str) -> Option<Weak<dyn MountBackend>> {
-    let slots = process.devices.mounted();
+fn connection<H: RecordHost>(process: &H, role: &str) -> Option<Weak<dyn MountBackend>> {
+    let slots = process.devices().mounted();
     let (_, slot) = slots.iter().find(|(mounted, _)| mounted == role)?;
     slot.backend().map(|backend| Arc::downgrade(&backend))
 }
 
 /// The input `source`; `None` while its device is away or does not answer.
-async fn input(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned) -> Reply<Option<Input>> {
+async fn input<H: RecordHost>(process: &Arc<H>, cx: &CallContext, source: &SourceRefOwned) -> Reply<Option<Input>> {
     // taken first: a device that is swapped meanwhile is looked for again
-    let connection = connection(process, source.role.0.as_str());
-    let devices = streaming_under(process, cx, source.role.0.as_str()).await;
+    let connection = connection(&**process, source.role.0.as_str());
+    let devices = streaming_under(&**process, cx, source.role.0.as_str()).await;
     if devices.is_empty() {
         bound_key(process, cx, source).await?;
         return Ok(None);
@@ -120,7 +121,7 @@ async fn input(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned
         let Some(stream) = device.streams.iter().find(|stream| source_ref(&device.role, stream) == *source) else {
             continue;
         };
-        let readings = readings_of(process, device, stream).ok_or(CallError::Api(SessionError::NoReading))?;
+        let readings = readings_of(&**process, device, stream).ok_or(CallError::Api(SessionError::NoReading))?;
         let kept = device.sound.as_ref().map_or(Kept::Tracks, |sound| Kept::Takes(Some(Arc::clone(sound))));
         return Ok(Some(Input { readings, kept, connection }));
     }
@@ -128,18 +129,18 @@ async fn input(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned
 }
 
 /// The key of the device of `source`, also while it is away or not open.
-async fn bound_key(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned) -> Reply<String> {
+async fn bound_key<H: RecordHost>(process: &Arc<H>, cx: &CallContext, source: &SourceRefOwned) -> Reply<String> {
     let role = source.role.0.as_str();
-    if process.devices.key_of(role).is_some() {
-        return Ok(device_key(process, role));
+    if process.devices().key_of(role).is_some() {
+        return Ok(device_key(&**process, role));
     }
     // a hub that does not answer knows no more than the slots do
     let bindings = HubArea::new(process).roles(cx).await.map(MaxLen::into_inner).unwrap_or_default();
     let binding = bindings.into_iter().find(|binding| binding.role == source.role);
-    let known = binding.is_some() || process.devices.mounted().iter().any(|(mounted, _)| mounted == role);
+    let known = binding.is_some() || process.devices().mounted().iter().any(|(mounted, _)| mounted == role);
     match binding.and_then(|binding| binding.device) {
         Some(key) => Ok(key.0.into_inner()),
-        None if known => Ok(device_key(process, role)),
+        None if known => Ok(device_key(&**process, role)),
         None => Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownRole })),
     }
 }
@@ -164,32 +165,32 @@ fn refused(error: ReadingsError) -> CallError<SessionError> {
 }
 
 /// The session that records `source` now.
-fn recording_session(process: &Process, source: &SourceRefOwned) -> Option<Arc<Session>> {
-    process.sessions().into_iter().find(|session| crate::record::recorded(session).contains(source))
+fn recording_session<H: RecordHost>(process: &H, source: &SourceRefOwned) -> Option<Arc<H::Session>> {
+    process.sessions().into_iter().find(|session| crate::record::recorded(&**session).contains(source))
 }
 
-impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
+impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<InputInfoOwned>, SOURCES_MAX>> {
         let process = self.process;
         let mut told = open_inputs(process, cx).await;
         for card in closed_cards(process, cx).await {
             if told.iter().all(|(info, _)| info.source.role.0.as_str() != card.role) {
-                told.push(closed_card(process, &card));
+                told.push(closed_card(&**process, &card));
             }
         }
-        for away in process.inputs.away() {
+        for away in process.inputs().away() {
             match told.iter_mut().find(|(info, _)| info.source == away.info.source) {
                 Some((info, _)) => info.state = InputState::Waiting,
-                None => told.push(waiting_input(process, away)),
+                None => told.push(waiting_input(&**process, away)),
             }
         }
         if told.len() > SOURCES_MAX {
             return Err(too_many(SOURCES_MAX));
         }
-        let (owner, own) = (Arc::clone(process), process.session(cx)?);
-        let tasks = Arc::clone(&own.tasks);
+        let (owner, own) = (Arc::clone(process), process.session_of(cx)?);
+        let tasks = Arc::clone(own.tasks());
         let told = blocking(&*tasks, RECORDINGS, move || {
-            told.into_iter().map(|one| with_recording(&owner, &own, one)).collect::<Vec<_>>()
+            told.into_iter().map(|one| with_recording(&*owner, &own, one)).collect::<Vec<_>>()
         })
         .await?;
         Ok(MaxLen::new(told).expect("checked against SOURCES_MAX"))
@@ -223,7 +224,7 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
     }
 
     async fn set_format(&self, cx: &CallContext, source: SourceRefOwned, format: InputFormat) -> Reply<()> {
-        if recording_session(self.process, &source).is_some() {
+        if recording_session(&**self.process, &source).is_some() {
             return Err(CallError::Api(SessionError::Records));
         }
         let input = self.connected(cx, &source).await?.ok_or_else(|| Error::unavailable(AWAY))?;
@@ -236,7 +237,7 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         if matches!(mode, InputMode::Unknown(_)) {
             return Err(invalid(1, "this build does not know this mode"));
         }
-        if recording_session(self.process, &source).is_some() {
+        if recording_session(&**self.process, &source).is_some() {
             return Err(CallError::Api(SessionError::Records));
         }
         let input = self.connected(cx, &source).await?.ok_or_else(|| Error::unavailable(AWAY))?;
@@ -259,11 +260,11 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         }
         let process = self.process;
         let key = bound_key(process, cx, &source).await?;
-        if !process.inputs.set_when_back(&key, then) {
+        if !process.inputs().set_when_back(&key, then) {
             return Err(too_many(WHEN_BACK_MAX));
         }
         if then == WhenBack::Wait {
-            process.inputs.stop_waiting(|waiting| waiting.role == source.role);
+            process.inputs().stop_waiting(|waiting| waiting.role == source.role);
         }
         process.note(ChangeKind::Sources);
         Ok(())
@@ -281,9 +282,9 @@ fn stands(state: InputState, records: bool, waits: bool) -> InputState {
 }
 
 /// One source of a reader: its readings while its device is there, and readings that say so while it is not.
-struct Follower {
+struct Follower<H> {
     /// Weak: a reader does not keep the process.
-    process: Weak<Process>,
+    process: Weak<H>,
     cx: CallContext,
     source: SourceRefOwned,
     /// An input is taken from another program only until it is first read.
@@ -303,11 +304,11 @@ struct Follower {
     recording: Option<(SessionTime, Option<Running>, InputRecording)>,
 }
 
-impl Follower {
-    fn new(process: &Arc<Process>, mut cx: CallContext, source: SourceRefOwned, ask: Ask) -> Self {
+impl<H: RecordHost> Follower<H> {
+    fn new(process: &Arc<H>, mut cx: CallContext, source: SourceRefOwned, ask: Ask) -> Self {
         // the readings go on past the time the call had
         cx.deadline = None;
-        let now = process.clock.now();
+        let now = process.clock().now();
         Self {
             process: Arc::downgrade(process),
             cx,
@@ -325,13 +326,13 @@ impl Follower {
 
     /// Reads its device from now on, a found card that is closed connected first. The only place that connects one: a
     /// card somebody disconnects later stays closed, however often its reader looks for it.
-    async fn begin(&mut self, process: &Arc<Process>, cx: &CallContext) -> Reply<()> {
+    async fn begin(&mut self, process: &Arc<H>, cx: &CallContext) -> Reply<()> {
         connect_closed(process, cx, &self.source.role).await?;
         self.start(process, cx).await
     }
 
     /// Reads its device from now on; does nothing while it is away.
-    async fn start(&mut self, process: &Arc<Process>, cx: &CallContext) -> Reply<()> {
+    async fn start(&mut self, process: &Arc<H>, cx: &CallContext) -> Reply<()> {
         match input(process, cx, &self.source).await? {
             Some(input) => self.join(input).await.map_err(refused),
             None => Ok(()),
@@ -385,7 +386,7 @@ impl Follower {
         let Some(process) = self.process.upgrade() else {
             return false;
         };
-        let now = connection(&process, self.source.role.0.as_str());
+        let now = connection(&*process, self.source.role.0.as_str());
         matches!((&self.connection, &now), (Some(read), Some(now)) if Weak::ptr_eq(read, now))
     }
 
@@ -396,10 +397,10 @@ impl Follower {
         let (process, now) = loop {
             let look = self.looked.raw().saturating_add(LOOK_AGAIN.get());
             // the process is not kept over the wait
-            let wait = self.process.upgrade()?.clock.sleep_until(SessionTime::new(Nanos::new(due.min(look))));
+            let wait = self.process.upgrade()?.clock().sleep_until(SessionTime::new(Nanos::new(due.min(look))));
             wait.await;
             let process = self.process.upgrade()?;
-            let now = process.clock.now();
+            let now = process.clock().now();
             if now.raw() >= look {
                 self.looked = now;
                 let cx = self.cx;
@@ -412,7 +413,7 @@ impl Follower {
                 break (process, now);
             }
         };
-        let is_there = connection(&process, self.source.role.0.as_str()).is_some();
+        let is_there = connection(&*process, self.source.role.0.as_str()).is_some();
         let reading = SourceReadingOwned {
             source: self.source.clone(),
             state: if is_there { InputState::Closed } else { InputState::Absent },
@@ -429,8 +430,8 @@ impl Follower {
     async fn complete(&mut self, reading: SourceReadingOwned) -> Option<SourceReadingOwned> {
         let process = self.process.upgrade()?;
         self.told = reading.at;
-        let session = recording_session(&process, &self.source);
-        let state = stands(reading.state, session.is_some(), process.inputs.waiting().contains(&self.source));
+        let session = recording_session(&*process, &self.source);
+        let state = stands(reading.state, session.is_some(), process.inputs().waiting().contains(&self.source));
         let recording = match session {
             Some(session) => self.running(session, reading.at).await,
             None => {
@@ -443,8 +444,8 @@ impl Follower {
 
     /// The recording of the source that runs in `session`, as it is `at` a time: read from the store about once a
     /// second, only its length moves in between.
-    async fn running(&mut self, session: Arc<Session>, at: SessionTime) -> Option<InputRecording> {
-        let runs = running_in(&session, &self.kept);
+    async fn running(&mut self, session: Arc<H::Session>, at: SessionTime) -> Option<InputRecording> {
+        let runs = running_in(&*session, &self.kept);
         let before = self.recording.filter(|(_, which, _)| *which == runs);
         if let Some((read, _, known)) = before {
             let since_read = at.raw().saturating_sub(read.raw()).max(0);
@@ -456,8 +457,8 @@ impl Follower {
             }
         }
         let (source, kept) = (self.source.clone(), self.kept.clone());
-        let tasks = Arc::clone(&session.tasks);
-        let read = blocking(&*tasks, RECORDINGS, move || recording_of(&session, &source, &kept, true)).await;
+        let tasks = Arc::clone(session.tasks());
+        let read = blocking(&*tasks, RECORDINGS, move || recording_of(&*session, &source, &kept, true)).await;
         // the readings go on without it when the host has no thread to read it
         let mut recording = read.ok().flatten()?;
         if let Some((.., before)) = before

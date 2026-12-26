@@ -5,7 +5,7 @@ status: done
 summary: The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 related: [TL-296]
 code:
-  - crates/domain/sw_commands/src/sound_take.rs
+  - crates/domain/sw_recording/src/sound_take.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
 ---

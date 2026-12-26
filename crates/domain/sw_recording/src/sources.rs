@@ -11,15 +11,15 @@ mod closed;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use closed::away_sound;
-pub(crate) use closed::{ClosedCard, Opening, closed_cards, closed_sound, connect_closed};
+pub(crate) use closed::{ClosedCard, Opening, closed_cards};
+pub use closed::{closed_sound, connect_closed};
 
 mod missing;
 
-pub(crate) use missing::missing;
+pub use missing::missing;
 
-use crate::locked;
+use crate::host::RecordHost;
 use crate::marks;
-use crate::process::Process;
 use crate::waiting::Lanes;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
@@ -39,6 +39,7 @@ use sw_session_api::{
     ChangeKind, InputFormat, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack,
 };
 use sw_session_host::host::Clock;
+use sw_session_host::lock::locked;
 use sw_session_host::mounts::Presences;
 use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
@@ -48,13 +49,13 @@ use wire_weaver::slot::{MountBackend, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
-use ww_si::{Micros, Nanos};
+use ww_si::{Count, Micros, Nanos};
 
 /// A device under a role with its streams, or its converter with the channels. A role with both is there twice.
-pub(crate) struct Streaming {
-    pub(crate) role: String,
+pub struct Streaming {
+    pub role: String,
     /// What answers at the paths of `streams` and `clock`.
-    pub(crate) device: Arc<dyn ByPath>,
+    pub device: Arc<dyn ByPath>,
     /// The slot of the device, which tells when it leaves and comes back.
     pub(crate) mount: Arc<MountCell>,
     /// The hash of the API the device itself serves: for a converter another than `hash`.
@@ -62,27 +63,27 @@ pub(crate) struct Streaming {
     pub(crate) api: Arc<ApiBundleOwned>,
     /// The hash of `api`; empty when the device tells none.
     pub(crate) hash: Vec<u8>,
-    pub(crate) streams: Vec<DeviceStream>,
+    pub streams: Vec<DeviceStream>,
     /// The path of the method that tells the device's time.
     pub(crate) clock: Option<Vec<u32>>,
     /// The endpoint of a sound card's input: its one stream is [SOUND_SOURCE].
-    pub(crate) sound: Option<Arc<dyn SoundInput>>,
+    pub sound: Option<Arc<dyn SoundInput>>,
 }
 
 /// The one source of a sound card's input: its samples.
-pub(crate) const SOUND_SOURCE: &str = "samples";
+pub const SOUND_SOURCE: &str = "samples";
 
 /// The devices under a role that tell their streams; one that does not is logged and left out, so it hides no other.
-pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Streaming> {
+pub async fn streaming<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<Streaming> {
     let mut all = Vec::new();
-    for (role, device) in process.devices.mounted() {
+    for (role, device) in process.devices().mounted() {
         all.extend(served_by(process, cx, role, device).await);
     }
     all
 }
 
 /// The device under `role` as [streaming] gives it, no other device asked; empty while nothing is there.
-pub(crate) async fn streaming_under(process: &Process, cx: &CallContext, role: &str) -> Vec<Streaming> {
+pub(crate) async fn streaming_under<H: RecordHost>(process: &H, cx: &CallContext, role: &str) -> Vec<Streaming> {
     match slot_of(process, role) {
         Some(device) => served_by(process, cx, role.to_owned(), device).await,
         None => Vec::new(),
@@ -90,14 +91,14 @@ pub(crate) async fn streaming_under(process: &Process, cx: &CallContext, role: &
 }
 
 /// The slot of `role`; `None` before its first device.
-fn slot_of(process: &Process, role: &str) -> Option<Arc<MountCell>> {
-    let mut slots = process.devices.mounted().into_iter();
+fn slot_of<H: RecordHost>(process: &H, role: &str) -> Option<Arc<MountCell>> {
+    let mut slots = process.devices().mounted().into_iter();
     slots.find_map(|(mounted, device)| (mounted == role).then_some(device))
 }
 
 /// The device in the slot `device` of `role` with its streams, and its converter with the channels. Empty for a device
 /// that does not tell them, which is logged, and for an empty slot.
-async fn served_by(process: &Process, cx: &CallContext, role: String, device: Arc<MountCell>) -> Vec<Streaming> {
+async fn served_by<H: RecordHost>(process: &H, cx: &CallContext, role: String, device: Arc<MountCell>) -> Vec<Streaming> {
     let Some(hash) = api_hash(&device) else { return Vec::new() };
     let sound = sound_of(process, &role);
     let DeviceStreams { api, streams, left_out, gaps, clock } = match device_streams(&*device, cx).await {
@@ -124,8 +125,8 @@ async fn served_by(process: &Process, cx: &CallContext, role: String, device: Ar
 
 /// The channels of the converter of `device`, under `role`; `None` for a device without one, or whose converter does
 /// not tell its channels, which is logged.
-async fn channels(
-    process: &Process,
+async fn channels<H: RecordHost>(
+    process: &H,
     cx: &CallContext,
     role: &str,
     mount: Arc<MountCell>,
@@ -133,7 +134,7 @@ async fn channels(
     api: &ApiBundleOwned,
     clock: Option<Vec<u32>>,
 ) -> Option<Streaming> {
-    let timer = Arc::new(SessionTimer(process.clock.clone()));
+    let timer = Arc::new(SessionTimer(process.clock().clone()));
     let converter = match Converter::of(mount.clone(), api, cx, timer).await {
         Ok(converter) => converter?.read_every(channel_period(process)),
         Err(e) => {
@@ -158,8 +159,8 @@ async fn channels(
 }
 
 /// How often the settings have a converter's channel read while it records.
-fn channel_period(process: &Process) -> Micros<u32> {
-    let every = locked(&process.tape_settings).adc_read_every;
+fn channel_period<H: RecordHost>(process: &H) -> Micros<u32> {
+    let every = process.adc_read_every();
     Micros::new(every.get().saturating_mul(1_000))
 }
 
@@ -219,9 +220,9 @@ impl<D: ByPath> ByPath for Filled<D> {
 }
 
 /// The sound card's input under `role`, while the hub's port has it open.
-pub(crate) fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
-    let key = process.devices.key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
-    let hub = sw_session_host::lock::locked(&process.hub).clone()?;
+pub fn sound_of<H: RecordHost>(process: &H, role: &str) -> Option<Arc<dyn SoundInput>> {
+    let key = process.devices().key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
+    let hub = locked(process.hub()).clone()?;
     hub.sound(&key)
 }
 
@@ -246,12 +247,12 @@ fn is_input(stream: &DeviceStream) -> bool {
 
 /// What `stream` of `device` tells as an input and its levels; `None` for one that is no input. A sound card reads
 /// itself, any other stream is read through [stream_readings].
-pub(crate) fn readings_of(process: &Process, device: &Streaming, stream: &DeviceStream) -> Option<Arc<dyn InputReadings>> {
+pub(crate) fn readings_of<H: RecordHost>(process: &H, device: &Streaming, stream: &DeviceStream) -> Option<Arc<dyn InputReadings>> {
     if !is_input(stream) {
         return None;
     }
     if let Some(sound) = &device.sound {
-        let clock = Arc::clone(&process.clock);
+        let clock = Arc::clone(process.clock());
         return Some(Arc::clone(sound).readings(source_ref(&device.role, stream), Arc::new(move || clock.now())));
     }
     Some(stream_readings(process, device, stream))
@@ -259,10 +260,10 @@ pub(crate) fn readings_of(process: &Process, device: &Streaming, stream: &Device
 
 /// The readings of `stream` of `device`, the same for every caller while the device stays connected, so that its
 /// readers and its recording share one stream of the device.
-pub(crate) fn stream_readings(process: &Process, device: &Streaming, stream: &DeviceStream) -> Arc<StreamReadings> {
+pub(crate) fn stream_readings<H: RecordHost>(process: &H, device: &Streaming, stream: &DeviceStream) -> Arc<StreamReadings> {
     let source = source_ref(&device.role, stream);
     let connection = device.mount.backend().map(|backend| Arc::downgrade(&backend));
-    let mut streams = locked(&process.inputs.streams);
+    let mut streams = locked(&process.inputs().streams);
     // what an earlier connection gave ends with it
     streams.retain(|shared| shared.connection.strong_count() > 0);
     let same = |shared: &&SharedStream| {
@@ -272,7 +273,7 @@ pub(crate) fn stream_readings(process: &Process, device: &Streaming, stream: &De
     if let Some(shared) = streams.iter().find(same) {
         return Arc::clone(&shared.readings);
     }
-    let clock = Arc::new(SessionTimer(Arc::clone(&process.clock)));
+    let clock = Arc::new(SessionTimer(Arc::clone(process.clock())));
     let (from, api) = (Arc::clone(&device.device), Arc::clone(&device.api));
     let readings = Arc::new(StreamReadings::new(source.clone(), from, api, stream.clone(), clock));
     // a device that left meanwhile has no connection to share a stream of
@@ -295,7 +296,7 @@ pub(crate) const WHEN_BACK_MAX: usize = 256;
 
 /// What the process keeps of its inputs beside their devices.
 #[derive(Default)]
-pub(crate) struct Inputs {
+pub struct Inputs {
     /// The streams read or recorded, one per source.
     streams: Mutex<Vec<SharedStream>>,
     /// The key of the device last seen under each role, at most one per slot.
@@ -325,9 +326,9 @@ struct Waits {
 
 /// A source whose recording waits, as it is told while its device tells nothing.
 #[derive(Clone)]
-pub(crate) struct Away {
+pub struct Away {
     /// The source, by [away].
-    pub(crate) info: SourceInfoOwned,
+    pub info: SourceInfoOwned,
     /// What a sound card records at.
     pub(crate) format: Option<InputFormat>,
     /// The lanes it goes on on.
@@ -344,9 +345,9 @@ struct Waiting {
 
 /// The key the choices of the device under `role` are kept by: the hub's, which follows it to another role. An empty
 /// role answers with the device last there; a device not from the hub is known by its role.
-pub(crate) fn device_key(process: &Process, role: &str) -> String {
-    let mut keys = locked(&process.inputs.keys);
-    if let Some(key) = process.devices.key_of(role) {
+pub(crate) fn device_key<H: RecordHost>(process: &H, role: &str) -> String {
+    let mut keys = locked(&process.inputs().keys);
+    if let Some(key) = process.devices().key_of(role) {
         if keys.get(role) != Some(&key) {
             keys.insert(role.to_owned(), key.clone());
         }
@@ -394,7 +395,7 @@ impl Inputs {
     }
 
     /// The same sources, as they are told while their device is away.
-    pub(crate) fn away(&self) -> Vec<Away> {
+    pub fn away(&self) -> Vec<Away> {
         locked(&self.waits).waiting.iter().map(|wait| wait.away.clone()).collect()
     }
 
@@ -434,16 +435,16 @@ const FOLLOWER: &str = "sw-sources";
 
 /// Notes from now on when the sources are others, as the devices under the roles come and go. Once per process, and
 /// nothing before its first device.
-pub(crate) fn follow(process: &Arc<Process>) {
-    let Some(arrivals) = process.devices.arrivals() else { return };
+pub fn follow<H: RecordHost>(process: &Arc<H>) {
+    let Some(arrivals) = process.devices().arrivals() else { return };
     let work = noted(Arc::downgrade(process), arrivals);
-    if let Err(error) = process.tasks.spawn(FOLLOWER, Box::pin(work)) {
+    if let Err(error) = process.tasks().spawn(FOLLOWER, Box::pin(work)) {
         marks::sources_not_followed(&error);
     }
 }
 
 /// Notes each change of the sources until the session ends.
-async fn noted(process: Weak<Process>, mut arrivals: Receiver<Presences>) {
+async fn noted<H: RecordHost>(process: Weak<H>, mut arrivals: Receiver<Presences>) {
     let mut roles = Vec::new();
     while poll_fn(|cx| poll_moved(&mut arrivals, &mut roles, cx)).await.is_some() {
         let Some(live) = process.upgrade() else { return };
@@ -489,7 +490,7 @@ fn served(presence: MountPresenceOwned) -> Option<Vec<u8>> {
 
 /// `stream` of the device under `role`, as `session.sources.list` lists it, `takes` telling how its
 /// channels are recorded.
-pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
+pub fn source_info(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
     let name = clipped(&format!("{role} {}", stream.name), SOURCE_NAME_MAX);
     SourceInfoOwned {
         source: source_ref(role, stream),
@@ -506,7 +507,7 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<Sourc
 }
 
 /// `stream` of the device under `role`, which is away or not open: not live.
-pub(crate) fn away(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
+pub fn away(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
     SourceInfoOwned { live: false, ..source_info(role, stream, takes) }
 }
 
@@ -514,6 +515,26 @@ fn block(blocked: Blocked) -> RecordBlock {
     match blocked {
         Blocked::Arguments => RecordBlock::Arguments,
         Blocked::WireLine => RecordBlock::WireLine,
+    }
+}
+
+/// Leaves the last observable properties of `devices` out past `max` sources, so that they hide no stream; a stream is
+/// never left out.
+pub fn keep_within(devices: &mut [Streaming], max: usize) {
+    let is_property = |stream: &DeviceStream| matches!(stream.feed, Feed::Property { .. });
+    let streams = devices.iter().flat_map(|device| &device.streams).filter(|stream| !is_property(stream)).count();
+    let mut room = max.saturating_sub(streams);
+    for device in devices {
+        let listed = device.streams.len();
+        device.streams.retain(|stream| {
+            let kept = !is_property(stream) || room > 0;
+            room -= usize::from(kept && is_property(stream));
+            kept
+        });
+        let left_out = listed - device.streams.len();
+        if left_out > 0 {
+            marks::properties_left_out(&device.role, Count::new(left_out as u64));
+        }
     }
 }
 

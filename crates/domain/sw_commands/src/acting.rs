@@ -5,10 +5,8 @@
 
 use crate::gate::{Binding, BindingKey, Leave, device_path};
 use crate::held::DEVICE_MOVED;
-use crate::lines::{configure_of, configured};
 use crate::marks;
 use crate::process::Process;
-use crate::sources::sound_of;
 use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, denied};
 use futures_lite::future::or;
@@ -16,6 +14,8 @@ use std::sync::{Arc, Weak};
 use sw_actors::{ProjectKey, clipped};
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
 use sw_i2c::{Answered, BusCall};
+use sw_recording::lines::{configure_of, configured};
+use sw_recording::sources::sound_of;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
@@ -74,7 +74,7 @@ impl ByPath for Acting {
         let binding = binding.filter(|binding| binding.acting);
         let line = configure_of(api.as_deref(), path);
         let writes = matches!(op, PathOp::Write(_));
-        let sets_card = writes && sound_of(&process, &self.role).is_some();
+        let sets_card = writes && sound_of(&*process, &self.role).is_some();
         let changes = changed_by(&op, api.as_deref(), path);
         let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(&op));
         Box::pin(async move {

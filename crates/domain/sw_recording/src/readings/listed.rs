@@ -3,9 +3,8 @@
 
 use super::recording::{Kept, recording_of};
 use super::{recording_session, stands};
-use crate::process::Process;
+use crate::host::RecordHost;
 use crate::sources::{Away, ClosedCard, SOUND_SOURCE, device_key, readings_of, samples, streaming};
-use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
 use sw_devices::sharing;
@@ -15,12 +14,12 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// What the inputs of the open devices tell. One that does not answer is logged and left out, so it hides no other.
-pub(super) async fn open_inputs(process: &Arc<Process>, cx: &CallContext) -> Vec<(InputInfoOwned, Kept)> {
+pub(super) async fn open_inputs<H: RecordHost>(process: &Arc<H>, cx: &CallContext) -> Vec<(InputInfoOwned, Kept)> {
     let mut told = Vec::new();
-    for device in streaming(process, cx).await {
-        let when_back = process.inputs.when_back(&device_key(process, &device.role));
+    for device in streaming(&**process, cx).await {
+        let when_back = process.inputs().when_back(&device_key(&**process, &device.role));
         for stream in &device.streams {
-            let Some(readings) = readings_of(process, &device, stream) else {
+            let Some(readings) = readings_of(&**process, &device, stream) else {
                 continue;
             };
             let kept = device.sound.as_ref().map_or(Kept::Tracks, |sound| Kept::Takes(Some(Arc::clone(sound))));
@@ -63,8 +62,8 @@ fn silent(source: SourceRefOwned, (state, scale): (InputState, InputScaleOwned),
 }
 
 /// How the recordings of the sound card of `key` use it, as it was kept.
-fn kept_mode(process: &Process, key: &str) -> InputMode {
-    if process.keeper.of(key).is_shared {
+fn kept_mode<H: RecordHost>(process: &H, key: &str) -> InputMode {
+    if process.keeper().of(key).is_shared {
         InputMode::Shared
     } else {
         InputMode::Exclusive
@@ -72,9 +71,9 @@ fn kept_mode(process: &Process, key: &str) -> InputMode {
 }
 
 /// The input of a sound card that is found but not open: its rates are told once it is, or once it is asked.
-pub(super) fn closed_card(process: &Process, card: &ClosedCard) -> (InputInfoOwned, Kept) {
+pub(super) fn closed_card<H: RecordHost>(process: &H, card: &ClosedCard) -> (InputInfoOwned, Kept) {
     let stands = (InputState::Closed, InputScaleOwned::FullScale);
-    let info = silent(source_ref(&card.role, &samples()), stands, process.inputs.when_back(&card.key));
+    let info = silent(source_ref(&card.role, &samples()), stands, process.inputs().when_back(&card.key));
     // what the system's sound settings apply is asked of a connected card
     let sharing = card.endpoint.as_ref().and_then(|endpoint| sharing(endpoint, None));
     let is_only = sharing.as_ref().is_some_and(|sharing| sharing.is_only);
@@ -93,7 +92,7 @@ pub(super) fn closed_card(process: &Process, card: &ClosedCard) -> (InputInfoOwn
 }
 
 /// The input `away`, whose recording waits for its device.
-pub(super) fn waiting_input(process: &Process, away: Away) -> (InputInfoOwned, Kept) {
+pub(super) fn waiting_input<H: RecordHost>(process: &H, away: Away) -> (InputInfoOwned, Kept) {
     let source = away.info.source;
     let is_card = source.path.as_str() == SOUND_SOURCE;
     let (scale, kept) = if is_card {
@@ -102,7 +101,7 @@ pub(super) fn waiting_input(process: &Process, away: Away) -> (InputInfoOwned, K
         (InputScaleOwned::Open, Kept::Tracks)
     };
     let key = device_key(process, source.role.0.as_str());
-    let info = silent(source, (InputState::Waiting, scale), process.inputs.when_back(&key));
+    let info = silent(source, (InputState::Waiting, scale), process.inputs().when_back(&key));
     let info = InputInfoOwned {
         format: away.format,
         listens_when_asked: is_card,
@@ -113,9 +112,9 @@ pub(super) fn waiting_input(process: &Process, away: Away) -> (InputInfoOwned, K
 }
 
 /// `info` with its recording: the one that runs in any session, or the last one of `own`. Reads the store.
-pub(super) fn with_recording(process: &Process, own: &Arc<Session>, (info, kept): (InputInfoOwned, Kept)) -> InputInfoOwned {
+pub(super) fn with_recording<H: RecordHost>(process: &H, own: &Arc<H::Session>, (info, kept): (InputInfoOwned, Kept)) -> InputInfoOwned {
     let records = recording_session(process, &info.source);
     let state = stands(info.state, records.is_some(), false);
-    let recording = recording_of(records.as_ref().unwrap_or(own), &info.source, &kept, records.is_some());
+    let recording = recording_of(&**records.as_ref().unwrap_or(own), &info.source, &kept, records.is_some());
     InputInfoOwned { state, recording, ..info }
 }

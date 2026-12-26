@@ -2,7 +2,7 @@
 //! of its own; the same card goes on those it had (REC-19).
 
 use super::marks;
-use crate::process::Process;
+use crate::host::RecordHost;
 use eventfull_audio_in::{EndpointOwned, SourceOwned};
 use eventfull_audio_record::{RecordError, begun_by, endpoint_of_tracks};
 use sw_api_types::RunId;
@@ -29,8 +29,8 @@ pub(super) struct Tracks {
 /// # Errors
 ///
 /// The store does not read.
-pub(super) fn of(
-    process: Option<&Process>,
+pub(super) fn of<H: RecordHost>(
+    process: Option<&H>,
     store: &Store,
     (source, number, last): (&SourceOwned, Count<Item, u32>, Option<RunId>),
     layout: &TakeLayoutOwned,
@@ -61,10 +61,10 @@ pub(super) fn of(
 
 /// Whether `now` is the card that was `was` on another port: of the same model and serial number, and `was` is gone. Of
 /// two alike that are there at once neither is the other.
-fn is_same(process: &Process, was: &EndpointOwned, now: &EndpointOwned) -> bool {
+fn is_same<H: RecordHost>(process: &H, was: &EndpointOwned, now: &EndpointOwned) -> bool {
     let alike = match (&was.usb, &now.usb) {
         (Some(was), Some(now)) => (was.id, &was.serial) == (now.id, &now.serial),
         _ => was.device == now.device,
     };
-    alike && !locked(&process.roles).is_present(&format!("{SOUND_KEY_PREFIX}{}", was.id))
+    alike && !locked(process.bench()).is_present(&format!("{SOUND_KEY_PREFIX}{}", was.id))
 }

@@ -7473,8 +7473,6 @@ dependencies = [
 name = "sw_commands"
 version = "0.37.0-beta.2"
 dependencies = [
- "eventfull_audio_in",
- "eventfull_audio_record",
  "eventfull_dataset",
  "eventfull_module_host",
  "eventfull_query",
@@ -7523,6 +7521,7 @@ dependencies = [
  "sw_paths",
  "sw_picture_api",
  "sw_reader",
+ "sw_recording",
  "sw_regmap",
  "sw_report_api",
  "sw_script",
@@ -7533,7 +7532,6 @@ dependencies = [
  "sw_session_host",
  "sw_settings",
  "sw_sound",
- "sw_sound_take",
  "sw_spi",
  "sw_step_tries",
  "sw_tiling",
@@ -7552,7 +7550,6 @@ dependencies = [
  "ww_si",
  "ww_snapshots",
  "ww_tape",
- "ww_uart",
 ]
 
 [[package]]
@@ -8861,6 +8858,39 @@ dependencies = [
  "ve_theme",
  "wire_weaver",
  "ww_api",
+ "ww_si",
+ "ww_uart",
+]
+
+[[package]]
+name = "sw_recording"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_audio_in",
+ "eventfull_audio_record",
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "sw_actors",
+ "sw_adc",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_devices",
+ "sw_devices_api",
+ "sw_items",
+ "sw_jobs",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_sound",
+ "sw_sound_take",
+ "sw_track_reads",
+ "sw_uart",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
  "ww_si",
  "ww_uart",
 ]

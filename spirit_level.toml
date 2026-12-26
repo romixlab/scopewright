@@ -182,7 +182,7 @@ level = "deny"
 # cc771d19 (crates/domain/sw_sound/tests/it/spectrogram.rs); f4f30ece14fb (pushed) lets the bundle find its wasm by
 # its own URL, which only a browser shows: the tests of the dongle's page do, in sw_web_cli/tests/it/browsers.rs
 # four fixes of the Record wave (pushed) have their tests in other commits or without a new #[test]: 443fe2cd's is the
-# table of `stands` in sw_commands/src/session/readings.rs, b12e14fa's sw_audio_in_ui/tests/it/set_up.rs (the answer on
+# table of `stands` in sw_recording/src/readings.rs, b12e14fa's sw_audio_in_ui/tests/it/set_up.rs (the answer on
 # the knob taken back), c61e2469's every_channel_is_recorded (sw_devices/src/sound/format.rs) and f6360056's
 # the_highest_peak_counts_until_its_window_is_over (sw_record_ui/src/verdict.rs)
 # twenty fixes of the script wave (pushed) add no test of their own:

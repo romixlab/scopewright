@@ -20,7 +20,7 @@ type PortKey = (String, Vec<u32>);
 
 /// The line of each port the session set, by role and item path.
 #[derive(Debug, Default)]
-pub(crate) struct Lines(Mutex<BTreeMap<PortKey, UartConfig>>);
+pub struct Lines(Mutex<BTreeMap<PortKey, UartConfig>>);
 
 impl Lines {
     fn set(&self, port: PortKey, config: UartConfig) {
@@ -36,7 +36,7 @@ impl Lines {
 }
 
 /// The port whose `configure` is at `path` of `api`, if it is one.
-pub(crate) fn configure_of(api: Option<&ApiBundleOwned>, path: &[u32]) -> Option<Vec<u32>> {
+pub fn configure_of(api: Option<&ApiBundleOwned>, path: &[u32]) -> Option<Vec<u32>> {
     match method_at(api?, path)? {
         (Method::Configure, port) => Some(port.to_vec()),
         _ => None,
@@ -44,7 +44,7 @@ pub(crate) fn configure_of(api: Option<&ApiBundleOwned>, path: &[u32]) -> Option
 }
 
 /// Keeps the line that a `configure` of the port `port` of the device under `role` answered with.
-pub(crate) fn configured(lines: &Lines, role: &str, port: Vec<u32>, answer: &Result<PathAnswer, Error>) {
+pub fn configured(lines: &Lines, role: &str, port: Vec<u32>, answer: &Result<PathAnswer, Error>) {
     let Ok(PathAnswer::Bytes(bytes)) = answer else { return };
     if let Ok(config) = sw_uart::port::answer::<UartConfig>(bytes) {
         lines.set((role.to_owned(), port), config);
