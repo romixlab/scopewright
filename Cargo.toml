@@ -295,9 +295,11 @@ ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", default-feature
 # The evolution test of the crates of stored types: their source against their API snapshots
 wire_weaver_evolution = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The scripts' language and its bytecode (SCR-1). Without files, modules, new syntax or a clock of its own; `unchecked`
-# would take its limits away. `internals` gives the parsed text to the check. About 90 s of CPU to build
+# would take its limits away. `internals` gives the parsed text to the check. `compact_str` keeps smartstring
+# out: its `Add` for `String` breaks `text + &more` in every crate above. About 90 s of CPU to build
 rhai = { version = "=1.27.0", default-features = false, features = [
     "std",
+    "compact_str",
     "sync",
     "grain",
     "internals",
