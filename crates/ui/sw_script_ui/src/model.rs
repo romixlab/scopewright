@@ -104,11 +104,13 @@ pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Resul
         table: by_path(&commands).table().await?,
     };
     let listed = known.script.and_then(|script| read.scripts.iter().find(|info| info.script == script));
-    if let Some((script, revision)) = listed.map(|info| (info.script, info.revision)) {
+    if let Some((script, revision, is_old)) = listed.map(|info| (info.script, info.revision, info.is_old)) {
         if known.revision != Some(revision) {
             read.text = Some(api.scripts().get(&cx, script).await?);
         }
-        read.report = Some(api.scripts().check(&cx, script).await?);
+        if !is_old {
+            read.report = Some(api.scripts().check(&cx, script).await?);
+        }
         let mut runs = api.scripts().runs(&cx).await?.into_inner();
         runs.retain(|run| run.script == script);
         read.left = left::of(&runs);

@@ -31,6 +31,7 @@ mod made;
 mod made_series;
 mod made_values;
 mod making;
+mod old_scripts;
 pub mod recipes;
 mod record;
 mod run;

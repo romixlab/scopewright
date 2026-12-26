@@ -1,6 +1,6 @@
 //! What the Data page asks of the app: the tiles of other crates it opens beside its list (DATA-1).
 
-use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_script_api::ScriptId;
 use sw_data_ui::EntryWidget;
 use sw_script_ui::ScriptWidget;
@@ -18,6 +18,13 @@ pub(crate) fn open_script(shell: &mut Shell, script: Option<ScriptId>) {
 /// Opens the tile of the entry at `path` of the project beside the list.
 pub(crate) fn open_entry(shell: &mut Shell, path: &DataPathOwned) {
     open(shell, Box::new(EntryWidget::of(path)));
+}
+
+/// Opens the tile of the entry `at` of this PC or of a place attached, beside the list.
+pub(crate) fn open_elsewhere(shell: &mut Shell, at: &DataRefOwned) {
+    if let Some(tile) = EntryWidget::in_place(at) {
+        open(shell, Box::new(tile));
+    }
 }
 
 /// Whether `widget` is a tile the page opened, or one like it: any but the page itself.

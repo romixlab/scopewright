@@ -246,6 +246,7 @@ fn begin<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, ((lane,
     }
     let source = session.script(on.settings.script).map_err(|why| match why {
         NoScript::Unknown => settings_refused("the project has no such script"),
+        NoScript::Old => settings_refused("the script is from an older version of the app: bring it in on the Data page first"),
         NoScript::NoLanguage(why) => Error::unavailable(why).into(),
     })?;
     let values = if source.waits || asks == Asks::InJob {

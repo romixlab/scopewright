@@ -30,7 +30,7 @@ pub use open::Dialog;
 pub use open::{
     ANCHOR_FIELD, ANCHOR_THEM, DONT_IMPORT, DONT_OPEN, Dialogs, DropAt, EACH_FILE, Files, Folders, IMPORT, IMPORT_AUDIO, IMPORT_CSV,
     IMPORT_DATA, IMPORT_LOG, IMPORT_PCAP, KEEP, KEEP_APART, KEEP_IN_RAM, NEW_TRACK, NO_CSV, NO_DIALOG, NO_LOG, NO_PCAP, ONTO, OPEN, PLACED,
-    PickKind, Picker, Place, SPILL_FIRST, START, TIME_FIELD, UNDATED, actions as open_actions, opens,
+    PickKind, PickedData, Picker, Place, SPILL_FIRST, START, TIME_FIELD, UNDATED, actions as open_actions, opens,
 };
 pub use projects::{DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, OPEN_FOLDER, Projects, RECENT, actions as project_actions};
 pub use recover::{Recoverer, UNTITLED};

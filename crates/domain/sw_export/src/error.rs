@@ -19,6 +19,8 @@ pub enum OpenError {
     Lane(CaptureError),
     /// The spectrum was not computed.
     Spectrum(SoundError),
+    /// The samples of the track were not read.
+    Samples(sw_reader::SamplesError),
     /// The samples do not make a table.
     Table(SamplesError),
     /// The levels of a spectrogram do not make a table.
@@ -33,6 +35,7 @@ impl core::fmt::Display for OpenError {
             Self::Store(e) => write!(f, "the track was not read: {e}"),
             Self::Lane(e) => write!(f, "the track was not read: {e}"),
             Self::Spectrum(e) => write!(f, "the spectrum was not computed: {e}"),
+            Self::Samples(e) => write!(f, "the track was not read: {e}"),
             Self::Table(e) => write!(f, "the samples make no table: {e}"),
             Self::Grid(e) => write!(f, "the spectrogram makes no table: {e}"),
         }
@@ -45,6 +48,7 @@ impl core::error::Error for OpenError {
             Self::Store(e) => Some(e),
             Self::Lane(e) => Some(e),
             Self::Spectrum(e) => Some(e),
+            Self::Samples(e) => Some(e),
             Self::Table(e) => Some(e),
             Self::Grid(e) => Some(e),
             Self::Refused(_) | Self::NotSeries => None,

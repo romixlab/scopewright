@@ -11987,6 +11987,108 @@
         ]
       }
     },
+    "data.rename_on_pc": {
+      "description": "Gives an entry of This PC another path, for every project. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "to": {
+            "$ref": "#/$defs/DataPath"
+          }
+        },
+        "required": [
+          "path",
+          "to"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.remove_on_pc": {
+      "description": "Removes entries of This PC, for every project. Undo does not take that back. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/DataPath"
+            },
+            "maxItems": 1024
+          }
+        },
+        "required": [
+          "paths"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "data.steps.list": {
       "description": "The steps in use, a page at a time; `from` is the `next` of the page before.",
       "effects": [
@@ -18252,12 +18354,17 @@
                 "revision": {
                   "$ref": "#/$defs/ScriptRevision",
                   "description": "Its text's revision."
+                },
+                "is_old": {
+                  "type": "boolean",
+                  "description": "Whether it is still in the way of an older version, so it does not run: `data.bring_in_old` puts it at this path."
                 }
               },
               "required": [
                 "script",
                 "used_as",
-                "revision"
+                "revision",
+                "is_old"
               ],
               "additionalProperties": false
             }
@@ -26973,6 +27080,10 @@
         "waits": {
           "type": "boolean",
           "description": "Whether it waits for a first Run: it came with a project and no one here wrote or ran it."
+        },
+        "is_old": {
+          "type": "boolean",
+          "description": "Whether it is still in the way of an older version: it is read, and it does not run nor change before `data.bring_in_old`. Its name is the one it gets then."
         }
       },
       "required": [
@@ -26980,7 +27091,8 @@
         "name",
         "used_as",
         "revision",
-        "waits"
+        "waits",
+        "is_old"
       ],
       "additionalProperties": false,
       "description": "A script as a list shows it.",
@@ -27583,6 +27695,10 @@
         {
           "const": "NotAProgram",
           "description": "Only a program is run: an analysis and a decoder run on the tracks they are given."
+        },
+        {
+          "const": "Old",
+          "description": "The script is from an older version of the app: bring it in with `data.bring_in_old` first."
         },
         {
           "type": "string",

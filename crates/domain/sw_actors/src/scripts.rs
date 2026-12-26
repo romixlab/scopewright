@@ -4,7 +4,7 @@
 //! An agent's script has the agent's rules and grants, and stops with it: once the agent is stopped or gone, what was
 //! granted to its script ends too, and the script may only read and take back what it did ([Actors::cleans_up]). A
 //! person's script does what the person may do from a panel, without a question for the commands the person saw listed
-//! ([Trust]). No script ever makes a permanent change.
+//! ([Trust]). No script ever makes a permanent change or weakens a protection.
 
 use crate::policy::{self, Decided, Device};
 use crate::registry::{Connection, JoinError, Joining, Registry};
@@ -80,7 +80,7 @@ struct Ended {
 
 /// How the policy rules a script's call.
 pub(crate) struct Ruled {
-    /// The decision, permanent changes refused.
+    /// The decision, permanent changes and weaker protections refused.
     pub(crate) decided: Decided,
     /// Whose grants cover it besides the script's own.
     pub(crate) of: ActorId,
@@ -170,7 +170,7 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
             takes_back: false,
         });
     };
-    let decided = if effects.contains(Effects::PERMANENT) {
+    let decided = if policy::is_by_hand(effects) {
         refused
     } else if starter.kind == ActorKind::Person {
         let own = policy::decide(&state.rules, starter, device, effects);
@@ -315,7 +315,7 @@ impl Actors {
         state.registry.on(of).is_some_and(|starter| {
             let effects = policy::counted_for(starter.kind, effects);
             let decision = policy::decide(&state.rules, starter, device, effects).decision;
-            !effects.contains(Effects::PERMANENT) && matches!(decision, Decision::Allow | Decision::Ask)
+            !policy::is_by_hand(effects) && matches!(decision, Decision::Allow | Decision::Ask)
         })
     }
 

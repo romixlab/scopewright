@@ -19,6 +19,6 @@ related: [AI-1]
 - Done: a file above `data.ask_above`, with what the agent has open, or into `data.keep_free`, asks once when its size is said.
 - Done: a yes to replace, change or take out holds for what lay there as it was asked.
 - Done: the app's own folders and any `scopewright.toml` are never a target; none is read among the projects.
-- Done: `data.open_outside` is refused to agents.
+- Done: `data.open_outside`, `data.rename_on_pc` and `data.remove_on_pc` are refused to agents.
 - Left: the maker of an entry. Until it is known, each entry counts as a person's when `remove` is on.
 - Left: the commands answer once the project's store holds data.

@@ -79,7 +79,9 @@ async fn every_effect_the_person_is_asked_about_holds_on_an_asking_caller() {
         held.await.ok();
     }
     assert_eq!(bench.device.store().calls(), StoreCalls::default(), "none ran");
-    assert_eq!(PERSON_ASKED, Effects::DESTRUCTIVE | Effects::PERMANENT | Effects::RESET | Effects::PERSIST);
+    let held = Effects::DESTRUCTIVE | Effects::PERMANENT | Effects::RESET | Effects::PERSIST;
+    // the fake store has no command that weakens a protection: the policy's own tests cover it
+    assert_eq!(PERSON_ASKED, held | Effects::UNPROTECT);
 }
 
 #[tokio::test(start_paused = true)]

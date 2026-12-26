@@ -66,6 +66,23 @@ pub fn is_set(store: &Store, key: &str) -> bool {
 /// [SettingError::WrongValue] for one longer than a project keeps, [PathError::Changed](sw_data_api::PathError::Changed) where
 /// something else is set than was `seen`; else what the store says.
 pub fn put(store: &Store, by: Actor, (key, seen): (&str, Option<Mark>), value: &str) -> Result<EntryRef, DataError> {
+    let edit = putting(key, value)?;
+    let made = store.call_made_as(by, |model, _| {
+        Lying::check(model, &[&path_of(key)], seen)?;
+        Ok(CallOwned::EditPaths(EditPathsOwned { edits: vec![edit] }))
+    });
+    made.map_err(|error| match error {
+        CallMadeError::Maker(error) => error,
+        CallMadeError::Store(error) => store_error(&error),
+    })
+}
+
+/// The edit that sets `key` to `value`, checked by the caller, for an entry that does more than this.
+///
+/// # Errors
+///
+/// [SettingError::WrongValue] for one longer than a project keeps.
+pub fn putting(key: &str, value: &str) -> Result<PathEditOwned, DataError> {
     let wrong = DataError::Setting { why: SettingError::WrongValue };
     let value = MaxLen::new(value.to_owned()).map_err(|_long| wrong)?;
     let value = ProjectSettingOwned { value }.to_ww_bytes_owned().map_err(|_unwritten| wrong)?;
@@ -75,16 +92,7 @@ pub fn put(store: &Store, by: Actor, (key, seen): (&str, Option<Mark>), value: &
         runs: Vec::new(),
         blobs: Vec::new(),
     };
-    let path = path_of(key);
-    let made = store.call_made_as(by, |model, _| {
-        Lying::check(model, &[&path], seen)?;
-        let put = PutPathOwned { path, value, moved_from: None };
-        Ok(CallOwned::EditPaths(EditPathsOwned { edits: vec![PathEditOwned::Put(put)] }))
-    });
-    made.map_err(|error| match error {
-        CallMadeError::Maker(error) => error,
-        CallMadeError::Store(error) => store_error(&error),
-    })
+    Ok(PathEditOwned::Put(PutPathOwned { path: path_of(key), value, moved_from: None }))
 }
 
 /// Takes `key` out of the project, by one entry of `by`.

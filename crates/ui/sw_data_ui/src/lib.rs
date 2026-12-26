@@ -18,7 +18,6 @@ mod limits;
 mod list;
 mod map;
 mod moment;
-mod on_pc;
 mod open;
 mod page;
 mod picked;
@@ -35,7 +34,7 @@ mod ways;
 mod wish;
 
 pub use empty::EMPTY_TITLE;
-pub use entry::{EntryPanel, EntryWidget, InFront};
+pub use entry::{EntryPanel, EntryWidget, FindElsewhere, InFront};
 pub use family::FamilyView;
 pub use limits::{Checked, lines as limit_lines};
 pub use map::MapView;

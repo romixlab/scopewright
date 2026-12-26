@@ -11,6 +11,7 @@ mod limits;
 mod made;
 mod map;
 mod page;
+mod places;
 mod plot;
 mod settings;
 mod step;

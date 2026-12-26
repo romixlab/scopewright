@@ -142,6 +142,7 @@ fn chip_words(function: Option<SbuFunction>) -> (&'static str, &'static str) {
         Some(SbuFunction::Gpio) => ("GPIO", "holds"),
         // the hub has the lines then, the microcontroller let them go
         Some(SbuFunction::Usb) => ("USB", "on the hub"),
+        Some(SbuFunction::Can) => ("CAN", "holds"),
         Some(SbuFunction::Unknown(_)) => ("other", "holds"),
     }
 }

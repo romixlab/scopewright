@@ -73,7 +73,7 @@ enum Act {
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 35] = [
+const COMMANDS: [(&str, Act); 37] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
@@ -113,6 +113,8 @@ const COMMANDS: [(&str, Act); 35] = [
     ("steps.tried", Act::Plain),
     // A person alone may call it: the gate refuses everyone else.
     ("open_outside", Act::Plain),
+    ("rename_on_pc", Act::Plain),
+    ("remove_on_pc", Act::Plain),
 ];
 
 /// What `command` does; `None` for one nobody decided on.

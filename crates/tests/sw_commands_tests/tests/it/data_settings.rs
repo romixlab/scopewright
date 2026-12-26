@@ -51,15 +51,17 @@ fn other() -> bool {
 }
 
 /// What the older version kept as the export settings of the project in front.
-fn keep_as_before(bench: &Bench, groups: &str) {
-    use sw_api_types::eventfull_core::{NewItemOwned, PutItemsOwned, TypedItemOwned, UserItemOwned};
-    use sw_capture::CallOwned;
+pub(crate) fn keep_as_before(bench: &Bench, groups: &str) {
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
     let groups = sw_items::export::ExportGroupsOwned { groups: MaxLen::new(groups.to_owned()).expect("short") };
-    let payload = TypedItemOwned {
-        ty: sw_items::type_ref_owned(sw_items::export::EXPORT_GROUPS_PATH),
-        value: groups.to_ww_bytes_owned().expect("it writes"),
-    };
+    keep_item(bench, sw_items::export::EXPORT_GROUPS_PATH, groups.to_ww_bytes_owned().expect("it writes"));
+}
+
+/// Puts an item about the whole project in front, of the type at `path`, past the commands.
+pub(crate) fn keep_item(bench: &Bench, path: &'static str, value: Vec<u8>) {
+    use sw_api_types::eventfull_core::{NewItemOwned, PutItemsOwned, TypedItemOwned, UserItemOwned};
+    use sw_capture::CallOwned;
+    let payload = TypedItemOwned { ty: sw_items::type_ref_owned(path), value };
     let made = bench.commands.captures().store().call_made_as(SOMEBODY, |_, at| {
         let item = UserItemOwned {
             id: at.item_id(0).ok_or("no id")?,

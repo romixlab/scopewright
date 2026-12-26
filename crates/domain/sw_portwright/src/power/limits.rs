@@ -2,7 +2,7 @@
 
 use crate::send::{self, NotSendable};
 use portwright_api::VbusMode;
-use ww_si::{Ampere, Volt, Watt};
+use ww_si::{Ampere, Millis, Volt, Watt};
 
 /// What a dragged voltage limit can be: the least, the most and its step, in volts.
 const VOLTAGE: (f64, f64, f64) = (4.0, 21.0, 0.1);
@@ -22,12 +22,19 @@ pub struct Limits {
     pub current: Option<Ampere>,
     /// The highest power; `None` while it is not guarded.
     pub power: Option<Watt>,
+    /// How long after each switch-on the current and the power are not judged; no control here changes it.
+    pub trip_delay: Millis<u32>,
 }
 
 impl Default for Limits {
     /// Plain USB: 5.5 V and nothing else.
     fn default() -> Self {
-        Self { voltage: Volt::milli(5_500), current: None, power: None }
+        Self {
+            voltage: Volt::milli(5_500),
+            current: None,
+            power: None,
+            trip_delay: Millis::new(0),
+        }
     }
 }
 
@@ -35,11 +42,12 @@ impl Limits {
     /// The limits `mode` says; `None` for one that says none, as `ForceOff`.
     pub fn of(mode: &VbusMode) -> Option<Self> {
         match mode {
-            VbusMode::ForceOn { max_voltage } => Some(Self { voltage: *max_voltage, current: None, power: None }),
-            VbusMode::Auto { max_voltage, max_current, max_power } => Some(Self {
+            VbusMode::ForceOn { max_voltage } => Some(Self { voltage: *max_voltage, ..Self::default() }),
+            VbusMode::Auto { max_voltage, max_current, max_power, trip_delay } => Some(Self {
                 voltage: *max_voltage,
                 current: Some(*max_current),
                 power: Some(*max_power),
+                trip_delay: *trip_delay,
             }),
             _ => None,
         }
@@ -61,6 +69,7 @@ impl Limits {
             max_voltage,
             max_current: send::amps(Ampere::base(max_current))?,
             max_power: send::watts(Watt::base(max_power))?,
+            trip_delay: self.trip_delay,
         })
     }
 
@@ -71,7 +80,7 @@ impl Limits {
             Some(current) if self.is_following() => Some(product(voltage, current)?),
             _ => self.power,
         };
-        Ok(Self { voltage, current: self.current, power })
+        Ok(Self { voltage, power, ..self })
     }
 
     /// These limits with the current `wanted`, and the power that goes with it unless it was set by itself.
@@ -83,7 +92,7 @@ impl Limits {
         } else {
             self.power
         };
-        Ok(Self { voltage: self.voltage, current: Some(current), power })
+        Ok(Self { current: Some(current), power, ..self })
     }
 
     /// These limits with the power `wanted`. The dongle guards power only together with the current, so that one is
@@ -94,11 +103,7 @@ impl Limits {
             Some(current) => current,
             None => send::amps(Ampere::base(CURRENT.1))?,
         };
-        Ok(Self {
-            voltage: self.voltage,
-            current: Some(current),
-            power: Some(power),
-        })
+        Ok(Self { current: Some(current), power: Some(power), ..self })
     }
 
     /// Whether the power limit is the voltage limit times the current limit.
@@ -138,6 +143,20 @@ mod tests {
     fn a_mode_says_the_limits_it_was_made_of() {
         assert_eq!(Limits::of(&guarded().mode().expect("it fits")), Some(guarded()));
         assert_eq!(Limits::of(&Limits::default().mode().expect("it fits")), Some(Limits::default()));
+    }
+
+    #[test]
+    fn a_dragged_limit_keeps_the_trip_delay() {
+        let delayed = Limits { trip_delay: Millis::new(50), ..guarded() };
+        assert_eq!(Limits::of(&delayed.mode().expect("it fits")), Some(delayed));
+        let dragged = [
+            delayed.with_voltage(Volt::milli(9_000)),
+            delayed.with_current(Ampere::milli(1_000)),
+            delayed.with_power(Watt::milli(5_000)),
+        ];
+        for limits in dragged {
+            assert_eq!(limits.expect("it fits").trip_delay, Millis::new(50));
+        }
     }
 
     #[test]
