@@ -6,7 +6,7 @@ use crate::map::opens;
 use egui::{Button, TextWrapMode, Ui};
 use eventfull_dataset::{Column, Columns};
 use serde_json::{Map, Value, json};
-use sw_chart_tables::{Field, FieldUnit, TableChart, Takes, column_input, column_of, field_title, table_of};
+use sw_chart_tables::{Field, FieldChoice, FieldUnit, TableChart, Takes, column_input, column_of, field_title, table_of};
 use sw_panels::{shown, shown_name};
 use ve_theme::props::{Group, notice};
 use ve_theme::{ActionButton, Tip, Tone};
@@ -71,23 +71,7 @@ impl Form<'_> {
                     }
                 });
             }
-            Takes::Choice(choices) => {
-                let now = value.as_ref().and_then(Value::as_str).map(shown_name);
-                let text = now.clone().unwrap_or_else(|| empty(field));
-                let chosen = opens(ui, (&title, &about), &text, None, |ui| {
-                    let mut chosen = none(ui, field, value.is_none());
-                    for choice in &choices {
-                        let entry = ui.add(Button::selectable(now.as_deref() == Some(choice.name), choice.name));
-                        if Tip::new(choice.name).text(choice.text).show(entry).clicked() {
-                            chosen = Some(Some(json!(choice.name)));
-                        }
-                    }
-                    chosen
-                });
-                if let Some(chosen) = chosen {
-                    *value = chosen;
-                }
-            }
+            Takes::Choice(choices) => choice(ui, field, (&title, &about), (value, &choices)),
             Takes::Flag => {
                 let usual = field.default().and_then(|value| value.as_bool()).unwrap_or(false);
                 let mut is_on = value.as_ref().and_then(Value::as_bool).unwrap_or(usual);
@@ -244,6 +228,25 @@ fn empty(field: &Field) -> String {
         (None, Some(words)) => words.to_owned(),
         (None, None) if field.is_required() => "to be given".to_owned(),
         (None, None) => "none".to_owned(),
+    }
+}
+
+/// The menu of `choices` for `field`.
+fn choice(ui: &mut Ui, field: &Field, (title, about): (&str, &str), (value, choices): (&mut Option<Value>, &[FieldChoice])) {
+    let now = value.as_ref().and_then(Value::as_str).map(shown_name);
+    let text = now.clone().unwrap_or_else(|| empty(field));
+    let chosen = opens(ui, (title, about), &text, None, |ui| {
+        let mut chosen = none(ui, field, value.is_none());
+        for choice in choices {
+            let entry = ui.add(Button::selectable(now.as_deref() == Some(choice.name), choice.name));
+            if Tip::new(choice.name).text(choice.text).show(entry).clicked() {
+                chosen = Some(Some(json!(choice.name)));
+            }
+        }
+        chosen
+    });
+    if let Some(chosen) = chosen {
+        *value = chosen;
     }
 }
 

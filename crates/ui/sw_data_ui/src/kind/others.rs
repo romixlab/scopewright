@@ -69,6 +69,28 @@ fn tables_of(store: &Store) -> (Vec<String>, bool) {
     (page.paths.into_iter().filter(is_table).collect(), page.more)
 }
 
+/// The entries of the menu for those of `paths` that are free to take, the ones in `folder` first; the one that was clicked.
+fn entries(ui: &mut Ui, (paths, has_more): &(Vec<String>, bool), is_free: impl Fn(&String) -> bool, folder: &str) -> Option<String> {
+    let is_beside = |path: &&String| path.rsplit_once('/').is_some_and(|(its, _)| its == folder);
+    let free = paths.iter().filter(|path| is_free(path));
+    let (beside, others): (Vec<&String>, Vec<&String>) = free.partition(is_beside);
+    if beside.is_empty() && others.is_empty() {
+        hint(ui, "The project has no other table.");
+    }
+    let mut chosen = None;
+    for path in beside.into_iter().chain(others) {
+        let name = shown_name(brief(path));
+        let entry = ui.add(Button::selectable(false, name.as_str()));
+        if Tip::new(name.as_str()).text("Its columns join the menus of the inputs").show(entry).clicked() {
+            chosen = Some(path.clone());
+        }
+    }
+    if *has_more {
+        hint(ui, format!("These are of the first {LISTED_MAX} entries. Open the table and add this one there."));
+    }
+    chosen
+}
+
 impl Others {
     pub(super) fn new(reader: &Reader, project: Option<Weak<Store>>) -> Self {
         Self {
@@ -160,35 +182,12 @@ impl Others {
         let (mut is_open, listed, asked) = (false, self.listed.as_ref(), &self.asked);
         let chosen = opens_to(ui, (ADD, ABOUT), ("choose", off), height_points, |ui| {
             is_open = true;
-            let (paths, has_more) = match listed {
-                None => {
-                    hint(ui, "Reading\u{2026}");
-                    return None;
-                }
-                Some(Err(why)) => {
-                    notice(ui, Tone::Crit, shown(why));
-                    return None;
-                }
-                Some(Ok((paths, has_more))) => (paths, *has_more),
-            };
-            let is_free = |path: &&String| *path != own && !asked.contains(path);
-            let is_beside = |path: &&String| path.rsplit_once('/').is_some_and(|(its, _)| its == folder);
-            let (beside, others): (Vec<&String>, Vec<&String>) = paths.iter().filter(is_free).partition(is_beside);
-            if beside.is_empty() && others.is_empty() {
-                hint(ui, "The project has no other table.");
+            match listed {
+                None => drop(hint(ui, "Reading\u{2026}")),
+                Some(Err(why)) => drop(notice(ui, Tone::Crit, shown(why))),
+                Some(Ok(listed)) => return entries(ui, listed, |path| path != own && !asked.contains(path), folder),
             }
-            let mut chosen = None;
-            for path in beside.into_iter().chain(others) {
-                let name = shown_name(brief(path));
-                let entry = ui.add(Button::selectable(false, name.as_str()));
-                if Tip::new(name.as_str()).text("Its columns join the menus of the inputs").show(entry).clicked() {
-                    chosen = Some(path.clone());
-                }
-            }
-            if has_more {
-                hint(ui, format!("These are of the first {LISTED_MAX} entries. Open the table and add this one there."));
-            }
-            chosen
+            None
         });
         if is_open && !self.is_menu_open {
             let project = self.project.clone();
