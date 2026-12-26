@@ -1,19 +1,323 @@
-//! The page's list.
+//! The page: empty, with its first entry, with each group, by the keyboard, and what each action that is off says.
 
-use crate::bench::panel;
-use egui_kittest::kittest::Queryable as _;
-use sw_data_ui::{DATA_TITLE, EMPTY_TITLE};
+use crate::bench::{PAGE, panel, settled};
+use crate::made::{self, SCRIPT};
+use egui::{Key, Rect, Theme, vec2};
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::{Harness, Node, SnapshotResults};
+use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE};
+use sw_settings::project_keys;
 use ve_widget::WidgetInfo;
 
-#[test]
-fn the_menu_offers_the_list() {
-    assert!(inventory::iter::<WidgetInfo>().any(|widget| widget.base_title == DATA_TITLE));
+/// What the Inspector's place says while nothing is picked.
+const PICK: &str = "Pick an entry to see where it came from";
+const GROUPS: [&str; 6] = ["Tables", "Pictures", "Files", "Scripts", "Notes", "Settings"];
+
+fn full() -> Harness<'static, DataPanel> {
+    settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 0)))
+}
+
+fn click(h: &mut Harness<'_, DataPanel>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(6);
+}
+
+fn press(h: &mut Harness<'_, DataPanel>, key: Key) {
+    h.key_press(key);
+    h.run_steps(4);
+}
+
+/// The place of each part that must not move as entries come.
+fn fixed(h: &Harness<'_, DataPanel>) -> Vec<Rect> {
+    [
+        "New",
+        "Import",
+        "Paste",
+        "Keep a file",
+        "From selection",
+        "This project",
+        "This PC",
+        "Conditions",
+        "Versions",
+    ]
+    .map(|label| h.get_all_by_label(label).next().expect("the part").rect())
+    .into()
+}
+
+fn is_off(node: &Node<'_>) -> bool {
+    node.accesskit_node().is_disabled()
+}
+
+/// Whether the card of the control `label` says `why` under the pointer.
+fn says(h: &mut Harness<'_, DataPanel>, label: &str, why: &str) -> bool {
+    h.get_all_by_label(label).next().expect("the control").hover();
+    // the card waits a moment before it shows
+    h.run_steps(60);
+    let is_said = h.query_by_label_contains(why).is_some();
+    h.hover_at(egui::pos2(1.0, 1.0));
+    h.run_steps(60);
+    is_said
 }
 
 #[test]
-fn a_project_without_entries_says_so_and_names_a_way_in() {
+fn the_menu_offers_the_page() {
+    assert!(inventory::iter::<WidgetInfo>().any(|widget| widget.base_title == DATA_TITLE));
+}
+
+/// An empty project shows the whole page: the bar, both places, every group with 0, the four starts, the Inspector's
+/// headings.
+#[test]
+fn an_empty_project_shows_the_whole_page() {
     let h = panel();
-    h.get_by_label(EMPTY_TITLE);
-    h.get_by_label_contains("Drop a file");
     assert_eq!(h.state().entries(), 0);
+    for label in ["New", "Import", "Paste", "Keep a file", "From selection", "This project", "This PC"] {
+        assert!(h.query_all_by_label(label).next().is_some(), "{label}");
+    }
+    for group in GROUPS {
+        h.get_by_label(&format!("{group}, 0"));
+    }
+    h.get_by_label(EMPTY_TITLE);
+    h.get_by_label_contains("dropped on this page");
+    h.get_by_label_contains("Scripts work: New, then Script");
+    for start in ["Import a table", "Make a table from a selection", "Put in example data"] {
+        h.get_by_label(start);
+    }
+    h.get_by_label(PICK);
+    for heading in ["Conditions", "Columns", "Where it came from", "Versions", "Notes"] {
+        assert!(h.query_all_by_label(heading).next().is_some(), "{heading}");
+    }
+}
+
+/// The group Settings starts folded; open, it names each key a project may set.
+#[test]
+fn the_settings_name_the_keys_a_project_may_set() {
+    let mut h = panel();
+    assert!(h.query_by_label("timeline.fold_lanes").is_none(), "folded at first");
+    click(&mut h, "Settings, 0");
+    for key in project_keys::all() {
+        h.get_by_label(key);
+    }
+}
+
+#[test]
+fn the_first_entry_takes_the_starts_away_and_moves_nothing() {
+    let empty = panel();
+    let first = made::entry("data/efficiency", made::table(1), 90);
+    let one = settled(PAGE, |api| DataPanel::reading(api, made::answers(vec![first], 0)));
+    one.get_by_label("Tables, 1");
+    one.get_by_label("efficiency, 1 row");
+    assert!(one.query_by_label(EMPTY_TITLE).is_none());
+    assert!(one.query_by_label("Put in example data").is_none());
+    for (before, after) in fixed(&empty).into_iter().zip(fixed(&one)) {
+        assert_eq!(before, after);
+    }
+    let height = |h: &Harness<'_, DataPanel>, label: &str| h.get_by_label(label).rect().top();
+    assert_eq!(height(&empty, "Pictures, 0"), height(&one, "Pictures, 0"), "the line took the place of the hint");
+}
+
+/// Each entry stands in its group with its fact, and what is wrong with it stands beside in a word.
+#[test]
+fn each_group_lists_its_entries_with_their_marks() {
+    let mut h = full();
+    for (group, count) in GROUPS.into_iter().zip([3, 1, 1, 1, 1, 1]) {
+        h.get_by_label(&format!("{group}, {count}"));
+    }
+    for line in [
+        "sweeps/efficiency, 401 rows, stale",
+        "sweeps/gain, 12 rows, being written",
+        "ripple, 64 rows, damaged",
+        "burn-in, program",
+    ] {
+        h.get_by_label(line);
+    }
+    h.get_by_label_contains("photos/setup.jpg, 2");
+    assert!(
+        h.query_by_label_contains("setup.jpg")
+            .is_some_and(|line| { line.accesskit_node().label().is_some_and(|said| said.ends_with("from outside")) })
+    );
+    click(&mut h, "Settings, 1");
+    h.get_by_label_contains("timeline.fold_lanes, ");
+    click(&mut h, "Tables, 3");
+    assert!(h.query_by_label_contains("sweeps/gain").is_none(), "the group is folded");
+}
+
+#[test]
+fn the_list_groups_by_folder_and_by_maker() {
+    let mut h = full();
+    h.get_by_label_contains("By kind").click();
+    h.run_steps(4);
+    assert!(is_off(&h.get_by_label("Condition")), "conditions are not read yet");
+    click(&mut h, "Folder");
+    h.get_by_label("sweeps, 2");
+    h.get_by_label("photos, 1");
+    h.get_by_label("Not in a folder, 5");
+    h.get_by_label("gain, 12 rows, being written");
+    h.get_by_label_contains("By folder").click();
+    h.run_steps(4);
+    click(&mut h, "Maker");
+    h.get_by_label("roman, 7");
+    h.get_by_label("Maker not known, 1");
+}
+
+#[test]
+fn the_list_sorts_by_size() {
+    let mut h = full();
+    let top = |h: &Harness<'_, DataPanel>, name: &str| h.get_by_label_contains(name).rect().top();
+    assert!(top(&h, "ripple, ") < top(&h, "sweeps/efficiency, "), "by name");
+    h.get_by_label_contains("Name \u{e136}").click();
+    h.run_steps(4);
+    click(&mut h, "Largest");
+    assert!(top(&h, "sweeps/efficiency, ") < top(&h, "ripple, "), "by size");
+}
+
+#[test]
+fn a_search_narrows_the_list_and_escape_clears_it() {
+    let mut h = full();
+    let field = h.get_by_role(egui::accesskit::Role::TextInput);
+    field.click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("gain".to_owned()));
+    h.run_steps(6);
+    assert_eq!(h.state().entries(), 1);
+    h.get_by_label("Tables, 1");
+    h.get_by_label("Pictures, 0");
+    assert!(h.query_by_label(EMPTY_TITLE).is_none(), "a search that finds little is no empty project");
+    h.get_all_by_label("Nothing here fits the search").next().expect("said in a group");
+    press(&mut h, Key::Escape);
+    h.run_steps(4);
+    assert_eq!(h.state().entries(), 8);
+}
+
+#[test]
+fn this_pc_is_a_list_of_its_own() {
+    let mut h = full();
+    click(&mut h, "This PC");
+    assert_eq!(h.state().entries(), 0);
+    h.get_by_label("Tables, 0");
+    assert!(h.query_by_label(EMPTY_TITLE).is_none(), "the project is not empty");
+    click(&mut h, "This project");
+    assert_eq!(h.state().entries(), 8);
+}
+
+/// The arrows, Home and End move the pick through the open groups; Enter opens a script.
+#[test]
+fn the_keyboard_walks_the_list_and_opens() {
+    let mut h = full();
+    h.get_by_role(egui::accesskit::Role::TextInput).click();
+    h.run_steps(2);
+    press(&mut h, Key::ArrowDown);
+    assert_eq!(
+        h.state().picked(),
+        Some("data/ripple"),
+        "the arrow down leaves the search field for the first entry"
+    );
+    press(&mut h, Key::ArrowDown);
+    assert_eq!(h.state().picked(), Some("data/sweeps/efficiency"));
+    press(&mut h, Key::ArrowUp);
+    assert_eq!(h.state().picked(), Some("data/ripple"));
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state_mut().take_wish(), None, "no tile shows a table yet");
+    press(&mut h, Key::End);
+    assert_eq!(h.state().picked(), Some("files/first run.md"), "the last open group is Notes");
+    press(&mut h, Key::ArrowUp);
+    assert_eq!(h.state().picked(), Some("scripts/burn-in"));
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
+    press(&mut h, Key::Home);
+    assert_eq!(h.state().picked(), Some("data/ripple"));
+}
+
+#[test]
+fn the_inspector_shows_the_entry_picked() {
+    let mut h = full();
+    click(&mut h, "sweeps/efficiency, 401 rows, stale");
+    assert!(h.query_by_label(PICK).is_none());
+    h.get_by_label("roman");
+    h.get_by_label("stale");
+    assert!(is_off(&h.get_by_label("Open")), "a table opens in no tile yet");
+    click(&mut h, "burn-in, program");
+    click(&mut h, "Open");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
+}
+
+/// Every action that cannot run stays in sight, off, and its card says why in words.
+#[test]
+fn each_action_that_is_off_says_why() {
+    let mut h = panel();
+    for (label, why) in [
+        ("Import", "the import cannot keep the table"),
+        ("Paste", "cannot keep what the clipboard holds"),
+        ("Keep a file", "cannot keep a file"),
+        ("From selection", "select a span on the timeline first"),
+        ("Import a table", "cannot keep the table"),
+        ("Make a table from a selection", "select a span on the timeline first"),
+        ("Put in example data", "cannot keep the example"),
+        ("Attach a place", "only this project and this PC"),
+        ("In files", "the text inside files is not"),
+        ("Add a table", "does not list it"),
+        ("Add a picture", "cannot keep a file"),
+        ("Add a file", "cannot keep a file"),
+        ("Add a note", "cannot keep a note"),
+        ("Add a setting", "cannot hold settings"),
+        ("Open", "Pick an entry in the list first"),
+        ("Run a step", "Pick an entry in the list first"),
+        ("Take out", "Pick an entry in the list first"),
+        ("Open outside", "Pick an entry in the list first"),
+        ("Keep on this PC", "Pick an entry in the list first"),
+        ("Remove", "Pick an entry in the list first"),
+    ] {
+        assert!(h.get_all_by_label(label).all(|node| is_off(&node)), "{label} is on");
+        assert!(says(&mut h, label, why), "{label} does not say: {why}");
+    }
+}
+
+#[test]
+fn the_menu_new_and_the_groups_plus_start_a_script() {
+    let mut h = panel();
+    click(&mut h, "New");
+    for label in ["Table", "Note", "Folder"] {
+        assert!(is_off(&h.get_by_label(label)), "{label}");
+    }
+    click(&mut h, "Script");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(None)));
+    click(&mut h, "Add a script");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(None)));
+}
+
+/// Entries that were not read are said, with the button that reads them.
+#[test]
+fn a_list_cut_short_says_so() {
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 7)));
+    h.get_by_label("7 entries are not read yet");
+    click(&mut h, "Show more");
+    assert_eq!(h.state().entries(), 8);
+}
+
+/// Beside a tile the page is narrow: the list stays whole, and an empty project still has its starts.
+#[test]
+fn a_narrow_page_keeps_the_list_and_the_starts() {
+    let h = settled(vec2(400.0, 700.0), DataPanel::new);
+    h.get_by_label("Tables, 0");
+    h.get_by_label(EMPTY_TITLE);
+    let h = settled(vec2(400.0, 700.0), |api| DataPanel::reading(api, made::answers(made::entries(), 0)));
+    h.get_by_label("Tables, 3");
+    h.get_by_label(PICK);
+}
+
+#[test]
+fn page_snapshots() {
+    let mut results = SnapshotResults::new();
+    for (theme, name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        for (mut h, what) in [(panel(), "empty"), (full(), "full")] {
+            h.ctx.set_theme(theme);
+            h.run_steps(4);
+            if what == "full" {
+                click(&mut h, "sweeps/efficiency, 401 rows, stale");
+            }
+            h.hover_at(egui::pos2(1.0, 1.0));
+            h.run_steps(4);
+            h.snapshot_options(format!("data_page_{what}_{name}"), &sw_ui_testkit::snapshot_options());
+            results.extend_harness(&mut h);
+        }
+    }
 }

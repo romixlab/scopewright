@@ -419,6 +419,7 @@ impl Window {
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let devices = self.follow_record(ui.ctx());
+        self.follow_data(ui.ctx());
         if let Some(page) = picked(&out).or(connect).or(devices) {
             self.show_page(page);
             // This frame's centre still shows the page left.
@@ -530,6 +531,17 @@ impl Window {
             sw_timeline_ui::Start::Connect => return Some(Page::Devices),
         }
         None
+    }
+
+    /// Does what the Data page asked for.
+    fn follow_data(&mut self, ctx: &egui::Context) {
+        let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
+            return;
+        };
+        if let Err(why) = crate::data_page::follow(&mut self.shell, &wish) {
+            self.warn(why.to_owned());
+        }
+        ctx.request_repaint();
     }
 
     /// Save, Save as and Open, each off with its reason when it cannot run.

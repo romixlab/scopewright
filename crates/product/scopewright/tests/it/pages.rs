@@ -131,6 +131,25 @@ fn the_data_page_opens_its_list_again() {
     assert_alone(&h, Page::Data);
 }
 
+/// New and the group's "+" on the Data page open a script tile beside the list; the script made there is listed and opens
+/// again from its line.
+#[test]
+fn a_script_is_made_and_opened_from_the_data_page() {
+    let mut h = app();
+    h.state_mut().app_mut().show_page(Page::Data);
+    h.run_steps(4);
+    h.get_by_label("Add a script").click();
+    until(&mut h, "the script tile", |h| h.query_by_label("New program").is_some());
+    h.get_by_label("Scripts, 0");
+    h.get_by_label("New program").click();
+    until(&mut h, "the script in the list", |h| h.query_by_label("Scripts, 1").is_some());
+    let line = h.get_by_label_contains(", program");
+    line.click();
+    until(&mut h, "the entry picked", |h| h.query_by_label("Take out").is_some());
+    let open = h.get_by_label("Open");
+    assert!(!open.accesskit_node().is_disabled(), "a script opens in its tile");
+}
+
 /// A file dropped on the Data page goes to the project's data, which says why it is not kept; the timeline stays empty.
 #[test]
 fn a_file_dropped_on_the_data_page_goes_to_the_projects_data() {
