@@ -3,9 +3,7 @@
 use eventfull_dataset::{Column, Columns, Condition, Conditions, HeldTable, MemoryTable, Role, TableSource, Values};
 use serde_json::json;
 use std::sync::Arc;
-use sw_chart_tables::{
-    FileError, Kind, Made, NoFiles, NotAChart, Sources as _, TableChart, Tables, column_input, column_of, table_of,
-};
+use sw_chart_tables::{FileError, Kind, Made, NoFiles, NotAChart, Sources as _, TableChart, Tables, column_input, column_of, table_of};
 
 const PATH: &str = "data/runs/iv";
 
@@ -162,7 +160,13 @@ fn a_column_of_another_table_stands_beside_those_of_its_own() {
     ]);
     chart.input_mut().insert("groups".to_owned(), groups);
     assert_eq!(chart.other_tables(), ["data/runs/cold"], "once, and not its own");
-    let find = |path: &str| if path == "data/runs/cold" { Ok(Arc::clone(&cold)) } else { none(path) };
+    let find = |path: &str| {
+        if path == "data/runs/cold" {
+            Ok(Arc::clone(&cold))
+        } else {
+            none(path)
+        }
+    };
     let made = chart.make(&warm, find).expect("a chart");
     assert_eq!(made.read.tables[0].rows.len(), 4);
     // in the unit of the first one, millivolts

@@ -143,7 +143,7 @@ async fn a_description_reaches_the_files_its_caller_may_read() {
 }
 
 /// Makes the table `path` of the project: currents in mA, voltages in V.
-async fn make_table(bench: &Bench, path: &str) {
+pub(crate) async fn make_table(bench: &Bench, path: &str) {
     let (data, cx, path) = (bench.served.data(), Bench::person(), DataPathOwned(text(path)));
     let column = |name: &str, unit: &str, role| NewColumnOwned {
         name: ColumnNameOwned(text(name)),

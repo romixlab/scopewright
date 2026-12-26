@@ -7,7 +7,9 @@ use super::brief;
 use crate::map::opens_to;
 use crate::reading::{Reader, Reading};
 use egui::{Button, Ui};
-use eventfull_dataset::{DatasetOwned, TableSource, described};
+use eventfull_core::PathContentOwned;
+use eventfull_dataset::TableSource;
+use eventfull_dataset::stored::DatasetOwned;
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
 use sw_api::sw_api_types::DataRoot;
@@ -60,9 +62,9 @@ pub(super) fn find(project: Option<&Weak<Store>>, path: &str) -> Result<Arc<dyn 
 /// The tables of `store` by path, at most [LISTED_MAX], and whether there are more entries.
 fn tables_of(store: &Store) -> (Vec<String>, bool) {
     let page = store.paths_below(DataRoot::Data.prefix(), None, Count::new(LISTED_MAX));
-    let is_table = |path: &String| {
-        let value = store.path_value(path);
-        value.is_some_and(|value| matches!(described(&value), Ok(DatasetOwned::Table(_))))
+    let is_table = |path: &String| match store.path_value(path).map(|value| value.content) {
+        Some(PathContentOwned::Typed(item)) => matches!(DatasetOwned::from_item(&item), Ok(DatasetOwned::Table(_))),
+        _ => false,
     };
     (page.paths.into_iter().filter(is_table).collect(), page.more)
 }
@@ -132,7 +134,9 @@ impl Others {
                 let name = shown_name(brief(&other.path));
                 ui.horizontal_wrapped(|ui| {
                     ui.label(name.as_str());
-                    let off = used.contains(&other.path.as_str()).then_some("An input takes a column of it. Choose another one there first.");
+                    let off = used
+                        .contains(&other.path.as_str())
+                        .then_some("An input takes a column of it. Choose another one there first.");
                     let remove = ActionButton::new(format!("Remove {name}"), "Takes its columns out of the menus; the table stays.");
                     if ui.add(remove.disabled_because(off)).clicked() {
                         self.added.retain(|added| *added != other.path);

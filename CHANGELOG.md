@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
+- A chart of a table takes columns of other tables too, to compare runs (DATA-21).
+- `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
 - `charts.read` and `charts.draw` take a table of the project: `"data":{"table":"data/..."}` (AI-43).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).

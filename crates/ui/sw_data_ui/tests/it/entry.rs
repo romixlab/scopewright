@@ -3,19 +3,23 @@
 use crate::bench::{PAGE, api};
 use crate::tiles::at;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_core::{Actor, ActorId, PathEditOwned, ProducerOwned, RemovePathOwned, RunRecordOwned};
 use eventfull_dataset::{
     Axis, CellBox, Column, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, TableWriter, Unit, Values, write_grid,
 };
 use eventfull_store::{Store, StoreOptions};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use sw_chart_board::{Board, TableSpec};
+use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data_ui::{EntryPanel, InFront, Reader};
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
+const COLD: &str = "data/runs/cold";
 
 /// A project, and how often a window was told that another one is in front.
 struct Project {
@@ -59,9 +63,14 @@ impl Project {
 
     /// A table of a level and a column named `second`, being written, with `count` rows.
     fn begin(&self, second: &str, count: u32) -> TableWriter {
+        self.begin_at(GAIN, second, count)
+    }
+
+    /// [Self::begin] at `path`.
+    fn begin_at(&self, path: &str, second: &str, count: u32) -> TableWriter {
         let columns = Columns::new(vec![Column::number("level", "V"), Column::number(second, "dB")]).expect("two columns");
         let new = NewTable {
-            path: GAIN.to_owned(),
+            path: path.to_owned(),
             replace: true,
             columns,
             conditions: Conditions::default(),
@@ -76,6 +85,11 @@ impl Project {
 
     /// The tile of the entry at `path`.
     fn tile(&self, path: &str) -> Harness<'static, EntryPanel> {
+        self.tile_on(path, &Arc::new(Board::default().beside()))
+    }
+
+    /// The tile of the entry at `path`, whose charts commands reach on `board`.
+    fn tile_on(&self, path: &str, board: &Arc<Board<TableSpec>>) -> Harness<'static, EntryPanel> {
         let (api, manual) = api();
         let tasks = Arc::new(SettledTasks::new());
         let reader = Reader::new(api.runtime().clone(), tasks.clone());
@@ -85,7 +99,12 @@ impl Project {
             moves: Box::new(move || moves.load(Ordering::Relaxed)),
         };
         let panel = EntryPanel::new(api, reader, in_front, at(path).path);
-        let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), |panel: &mut EntryPanel, ui| panel.ui(ui), panel);
+        let board = Arc::clone(board);
+        let frame = move |panel: &mut EntryPanel, ui: &mut egui::Ui| {
+            panel.follow(&board);
+            panel.ui(ui);
+        };
+        let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), frame, panel);
         ve_theme::setup(&h.ctx);
         h.run_steps(8);
         h
@@ -95,6 +114,13 @@ impl Project {
     fn changed(&self, h: &mut Harness<'static, EntryPanel>) {
         self.moves.fetch_add(1, Ordering::Relaxed);
         h.run_steps(8);
+    }
+
+    /// A fit of the table at [GAIN], with `y` as what it is of.
+    fn fit(&self, y: Value) -> TableSpec {
+        let chart = json!({ "chart": 1, "kind": "fit", "data": { "table": GAIN }, "input": { "x": "level", "y": y } });
+        let chart = TableChart::read(&chart.to_string()).expect("a chart");
+        TableSpec { project: self.store.project().id(), chart }
     }
 
     fn remove(&self) {
@@ -154,6 +180,85 @@ fn the_chart_of_a_table_stays_as_its_table_is_replaced_and_goes() {
     project.changed(&mut h);
     h.get_by_label("Fit of gain");
     assert_eq!(h.state().chart(), saved);
+}
+
+#[test]
+fn a_command_leaves_a_chart_for_a_new_tile_and_sets_an_open_one() {
+    let project = Project::new();
+    project.begin("gain", 5).finish().expect("whole");
+    project.begin_at(COLD, "gain", 5).finish().expect("whole");
+    let board: Arc<Board<TableSpec>> = Arc::new(Board::default().beside());
+    let left = project.fit(json!("gain"));
+    let number = board.leave(left.clone());
+    let elsewhere = project.tile_on(COLD, &board);
+    assert_eq!(elsewhere.state().chart(), "", "it is of another table");
+
+    let mut h = project.tile_on(GAIN, &board);
+    h.get_by_label("Fit of gain");
+    assert_eq!(h.state().chart(), left.chart.json());
+    let tile = board.tiles().into_iter().find(|tile| tile.number() == number).expect("it took the number");
+    let shown = tile.shown();
+    assert_eq!((shown.chart, shown.problem), (Some(left), None));
+    assert!(shown.read.is_some_and(|read| read["tables"].is_array()));
+
+    let wrong = project.fit(json!("loss"));
+    board.set(number, wrong.clone()).expect("it is open");
+    h.run_steps(8);
+    let shown = tile.shown();
+    assert_eq!((shown.chart, shown.read), (Some(wrong), None));
+    assert!(shown.problem.is_some_and(|why| why.starts_with("y: ")), "the input at fault is named");
+
+    let cold = project.fit(json!({ "column": "gain", "table": COLD }));
+    board.set(number, cold).expect("it is open");
+    h.run_steps(8);
+    assert_eq!(tile.shown().problem, None);
+    assert!(tile.shown().read.is_some());
+
+    h.get_by_label("Chart").click();
+    h.run_steps(4);
+    h.get_by_label("Plot of columns").click();
+    h.run_steps(8);
+    assert_eq!(tile.shown().chart, None, "the plot is no chart that a command has");
+    drop(h);
+    drop(tile);
+    assert!(board.tiles().iter().all(|tile| tile.number() != number));
+}
+
+#[test]
+fn columns_of_another_table_join_the_menus_and_go_with_it() {
+    let project = Project::new();
+    project.begin("gain", 5).finish().expect("whole");
+    project.begin_at(COLD, "gain", 5).finish().expect("whole");
+    let mut h = project.tile(GAIN);
+    let press = |h: &mut Harness<'static, EntryPanel>, name: &str| {
+        // the inputs scroll, and what is below the edge is pressed too
+        h.get_by_label(name).click_accesskit();
+        h.run_steps(8);
+    };
+    press(&mut h, "Chart");
+    press(&mut h, "Fit");
+    let x_and_y = |h: &Harness<'static, EntryPanel>| {
+        let chart: Value = serde_json::from_str(h.state().chart()).expect("a document");
+        (chart["input"]["x"].clone(), chart["input"]["y"].clone())
+    };
+    press(&mut h, "Add a table");
+    press(&mut h, "runs/cold");
+    press(&mut h, "Y");
+    press(&mut h, "gain (dB) of runs/cold");
+    assert_eq!(x_and_y(&h), (json!("level"), json!({ "column": "gain", "table": COLD })));
+    assert!(h.query_by_label_contains("No chart.").is_none());
+    assert!(h.get_by_label("Remove runs/cold").accesskit_node().is_disabled(), "an input takes a column of it");
+
+    // the other table is replaced by one without the column
+    project.begin_at(COLD, "loss", 5).finish().expect("whole");
+    project.changed(&mut h);
+    assert!(h.query_all_by_label_contains("No chart.").next().is_some());
+
+    press(&mut h, "Y");
+    press(&mut h, "gain (dB)");
+    assert_eq!(x_and_y(&h).1, json!("gain"));
+    press(&mut h, "Remove runs/cold");
+    assert!(h.query_by_label("Remove runs/cold").is_none());
 }
 
 #[test]

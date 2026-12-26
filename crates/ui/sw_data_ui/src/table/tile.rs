@@ -109,7 +109,12 @@ impl TableTile {
             return;
         }
         match TableChart::read(json) {
-            Ok(chart) => self.show(chart),
+            Ok(chart) => {
+                self.show(chart);
+                if self.folded == Folded::Plot {
+                    self.folded = Folded::Nothing;
+                }
+            }
             Err(error) => self.unread = Some(Unread { json: json.to_owned(), why: error.to_string() }),
         }
     }

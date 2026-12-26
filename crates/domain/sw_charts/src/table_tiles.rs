@@ -46,7 +46,9 @@ async fn described(host: &impl ChartHost, cx: &CallContext, json: &str) -> Reply
         NotAChart::Document(error) => CallError::Api(not_a_chart(&error)),
         error @ (NotAChart::TooLong | NotAChart::Json(_)) => wrong("", &error.to_string()),
     })?;
-    let path = chart.table().ok_or_else(|| wrong(TABLE, "the path of a table belongs here, such as data/bench/iv"))?;
+    let path = chart
+        .table()
+        .ok_or_else(|| wrong(TABLE, "the path of a table belongs here, such as data/bench/iv"))?;
     let path = MaxLen::new(path.to_owned()).map_err(|_too_long| wrong(TABLE, "a path of the project is not that long"))?;
     let place = host.charts().place(CHARTS_MAX).ok_or(CallError::Api(ChartErrorOwned::Busy))?;
     let store = host.store(cx)?;
@@ -80,7 +82,10 @@ pub(crate) async fn set(host: &impl ChartHost, cx: &CallContext, (number, chart)
     let (spec, _) = described(host, cx, &chart.json).await?;
     if spec.chart.table() != shown.chart.table() {
         let table = shown.chart.table().unwrap_or_default();
-        return Err(wrong(TABLE, &format!("chart {} is in the tile of {table}: charts.open opens one of another table", number.0)));
+        return Err(wrong(
+            TABLE,
+            &format!("chart {} is in the tile of {table}: charts.open opens one of another table", number.0),
+        ));
     }
     host.table_board().set(number, spec).map_err(|_not_open| not_open())
 }

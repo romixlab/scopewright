@@ -1,9 +1,9 @@
 //! What a chart of a table shows: a document whose columns lie in the table.
 
-use crate::{Tables, stored};
 use crate::names::{Likeness, likeness, plain};
 use crate::offers::{WAVENUMBERS, is_across};
 use crate::roles::{chosen, is_column, needed, numbers};
+use crate::{Tables, stored};
 use eventfull_dataset::{Column, ConditionValue, Conditions, Role, TableSource};
 use eventfull_store::Store;
 use serde_json::{Map, Value, json};
@@ -188,13 +188,7 @@ impl TableChart {
         others: impl Fn(&str) -> Result<Arc<dyn TableSource>, FileError>,
     ) -> Result<Made, DocError> {
         let own = self.table();
-        self.made_of(|path: &str| {
-            if Some(path) == own {
-                Ok(Arc::clone(source))
-            } else {
-                others(path)
-            }
-        })
+        self.made_of(|path: &str| if Some(path) == own { Ok(Arc::clone(source)) } else { others(path) })
     }
 
     /// Makes the chart from the tables of `store`. It reads the disk and computes, so not in a frame.
