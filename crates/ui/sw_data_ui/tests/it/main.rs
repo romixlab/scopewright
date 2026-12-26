@@ -11,6 +11,7 @@ mod map;
 mod page;
 mod plot;
 mod step;
+mod step_tile;
 mod table;
 mod tiles;
 mod viewers;

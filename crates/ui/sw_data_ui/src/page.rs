@@ -323,7 +323,10 @@ impl DataPanel {
         self.wish = match act {
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
-            Act::Step => self.picked.clone().map(DataWish::Step),
+            Act::Step => self
+                .entry_picked()
+                .filter(|entry| act.off_for(Some(entry)).is_none())
+                .map(|entry| DataWish::Step(entry.path.clone())),
             Act::Open => self
                 .entry_picked()
                 .filter(|entry| act.off_for(Some(entry)).is_none())

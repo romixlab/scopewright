@@ -159,8 +159,8 @@ const WORDS: [Words; 18] = [
         act: Act::Step,
         label: "Run a step",
         icon: ph::PLUS,
-        help: "Runs a step on the entry, such as a fit or a filter, and keeps its result",
-        off: Some("Not built yet: no view of this version runs a step on a table of the project"),
+        help: "Tries a step on the table, such as a fit or a filter, and keeps its result beside it",
+        off: None,
     },
     Words {
         act: Act::TakeOut,
@@ -257,6 +257,13 @@ impl Act {
                 (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
                 (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. }, _) => None,
                 _ => Some("Not built yet: only tables and scripts open in a tile in this version"),
+            };
+        }
+        if self == Self::Step {
+            return match (&entry.kind, &entry.state) {
+                (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+                (EntryKindOwned::Table { .. }, _) => None,
+                _ => Some("A step runs on a table, and this entry is none"),
             };
         }
         self.words().off

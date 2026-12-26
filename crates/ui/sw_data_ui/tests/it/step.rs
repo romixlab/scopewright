@@ -527,6 +527,7 @@ fn the_caller_is_asked_to_keep_and_to_close() {
     assert_eq!((made.by.module.as_str(), made.by.entry.as_str()), ("org.example.steps", "take-two"));
     assert_eq!(made.inputs[0].columns, [("shift".to_owned(), 0), ("counts".to_owned(), 1)]);
     assert_eq!(made.made.tables[0].name, "Less two");
+    assert_eq!(made.settings, "", "nothing was set");
 }
 
 #[test]

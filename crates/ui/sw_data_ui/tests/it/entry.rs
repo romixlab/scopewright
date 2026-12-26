@@ -28,7 +28,7 @@ fn by() -> Actor {
     Actor { id: ActorId(1), session: 0 }
 }
 
-fn record() -> RunRecordOwned {
+pub(crate) fn record() -> RunRecordOwned {
     RunRecordOwned {
         producer: ProducerOwned {
             id: "test".into(),

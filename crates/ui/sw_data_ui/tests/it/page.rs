@@ -254,6 +254,8 @@ fn the_inspector_shows_the_entry_picked() {
     assert!(h.query_by_label(PICK).is_none());
     h.get_by_label("roman");
     h.get_by_label("stale");
+    click(&mut h, "Run a step");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(path("data/sweeps/efficiency"))));
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("data/sweeps/efficiency"))));
     click(&mut h, "limits.pdf, 302.7 KiB");

@@ -7,7 +7,7 @@ use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::SessionTime;
 use sw_commands::Commands;
 use sw_data_ui::{Api, DataPanel};
-use sw_session_host::{Clock, Threads};
+use sw_session_host::{Clock, Tasks, Threads};
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
@@ -31,11 +31,16 @@ impl Clock for StillClock {
 
 /// The command API of a new session of the person "roman", on a runtime that runs when it is settled.
 pub(crate) fn api() -> (Api, Manual) {
-    let clock: Arc<dyn Clock> = Arc::new(StillClock);
-    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    let commands = commands(Arc::new(Threads));
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
     (commands.caller().promises(runtime), manual)
+}
+
+/// The commands of a new session of the person "roman", whose work runs on `tasks`.
+pub(crate) fn commands(tasks: Arc<dyn Tasks>) -> Commands {
+    let clock: Arc<dyn Clock> = Arc::new(StillClock);
+    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+    Commands::new(Arc::new(actors), clock, tasks, [7; 16])
 }
 
 /// The width and height of the page beside the rail of a small window.
