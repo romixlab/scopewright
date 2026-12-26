@@ -1,30 +1,23 @@
 //! A step tried: at once or as a job, on tables that fit, with settings that count.
 
 use super::modules::{HOSTILE, WATCHED, failing, hostile, watched};
+use super::places::join_other;
 use super::{BASELINE, Does, OWN, agent, asked, asked_past_the_gate, bench_on, bench_with, number, table, trying};
 use crate::{Bench, TokioTasks};
 use futures_lite::future::block_on;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock};
-use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, Steps as _, StepsErrorOwned, TryAnswerOwned};
-use sw_api_types::{ActorKind, Face};
 use sw_session_api::{JobId, JobStateOwned, Jobs as _, Session as _};
 use sw_session_host::HeldTasks;
+use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
-use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
 use ww_si::Permille;
 
 /// The name of the work that runs a step.
-const TASK: &str = "sw-try-step";
-/// The most tries running or kept that one agent has.
-const TRIES_OF_ONE_MAX: usize = 4;
-/// The most tries running or kept in all.
-const TRIES_MAX: usize = 16;
-/// The connection of another agent.
-const OTHER: Connection = Connection(2);
+pub const TASK: &str = "sw-try-step";
 
 #[tokio::test(start_paused = true)]
 async fn a_short_try_is_answered_at_once_and_keeps_nothing() {
@@ -154,26 +147,8 @@ async fn the_cells_of_all_tables_have_one_limit() {
     assert_eq!(number(&refused["Err"]["Table"]["table"]), 1, "the second is over it: {refused}");
 }
 
-/// Joins another agent on [OTHER].
-fn join_other(bench: &Bench) -> CallContext {
-    join(bench, OTHER, "other")
-}
-
-/// Joins the agent `name` on `connection`.
-fn join(bench: &Bench, connection: Connection, name: &str) -> CallContext {
-    let joining = Joining {
-        name,
-        kind: ActorKind::Agent,
-        face: Face::Mcp,
-        client: None,
-    };
-    let now = bench.commands.clock().now();
-    bench.commands.actors().join(connection, &joining, now).expect("it joins");
-    CallContext::local().with_connection(ConnectionId(connection.0))
-}
-
 /// The job of a try that runs.
-fn job_of(answer: &Value) -> JobId {
+pub fn job_of(answer: &Value) -> JobId {
     let job = &answer["Ok"]["Working"]["job"];
     serde_json::from_value::<u32>(job.clone()).map(JobId).unwrap_or_else(|_| panic!("no job: {answer}"))
 }
@@ -284,105 +259,6 @@ async fn a_job_that_failed_says_so_in_the_words_of_the_app() {
         panic!("it fails")
     };
     assert!(error.contains("data.steps.tried") && !error.contains("Ignore"), "{}", error.as_str());
-}
-
-#[tokio::test(start_paused = true)]
-async fn tries_that_wait_have_a_limit() {
-    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
-    let bench = bench_on(tasks.clone(), vec![watched(|_| {})]);
-    let begin = async || agent(&bench, "try_step", trying(WATCHED, "rest", table(5), &Value::Null)).await;
-    let mut jobs = Vec::new();
-    let refused = loop {
-        let answer = begin().await;
-        if answer.get("Err").is_some() {
-            break answer;
-        }
-        jobs.push(job_of(&answer));
-        assert!(jobs.len() < 100, "no limit");
-    };
-    assert_eq!(refused["Err"], json!("Busy"));
-    // the piece held last is that of the last try
-    tasks.take().expect("a step waits to run").await;
-    assert_eq!(bench.ended(*jobs.last().expect("some run")).await, JobStateOwned::Done);
-    assert!(begin().await["Ok"]["Working"].is_object(), "one that ended makes room");
-}
-
-/// The try that began first may end last: its result is the newest, and others make room.
-#[tokio::test(start_paused = true)]
-async fn the_result_that_came_first_makes_room() {
-    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
-    let bench = bench_on(tasks.clone(), vec![watched(|_| {})]);
-    let begin = async || job_of(&agent(&bench, "try_step", trying(WATCHED, "rest", table(5), &Value::Null)).await);
-    let slow = begin().await;
-    let slow_work = tasks.take().expect("the step waits to run");
-    let mut quick = Vec::new();
-    for _ in 1..TRIES_OF_ONE_MAX {
-        quick.push(begin().await);
-        tasks.take().expect("the step waits to run").await;
-    }
-    slow_work.await;
-    begin().await;
-    let tried = async |job: JobId| bench.served.data().steps().tried(&Bench::agent(), job).await;
-    assert!(matches!(tried(slow).await, Ok(TryAnswerOwned::Made(_))), "it ended a moment ago");
-    assert!(
-        matches!(tried(quick[0]).await, Err(CallError::Api(StepsErrorOwned::UnknownTry))),
-        "this one ended first"
-    );
-}
-
-/// How a try that rests begins for `cx`: a job, or why not.
-async fn begins(bench: &Bench, cx: CallContext) -> Value {
-    let args = trying(WATCHED, "rest", table(5), &Value::Null);
-    asked(bench.commands.clone(), cx, "try_step", args).await.expect("it reaches the command")
-}
-
-/// One agent takes no place of another, and all agents together none of those kept for the person.
-#[tokio::test(start_paused = true)]
-async fn each_agent_has_a_share_of_the_tries_and_the_person_a_part() {
-    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
-    let bench = bench_on(tasks, vec![watched(|_| {})]);
-    let agents = [
-        Bench::agent(),
-        join_other(&bench),
-        join(&bench, Connection(3), "third"),
-        join(&bench, Connection(4), "fourth"),
-    ];
-    let mut run = 0;
-    for (at, cx) in agents.into_iter().enumerate() {
-        let mut own = 0;
-        while begins(&bench, cx).await["Ok"]["Working"].is_object() {
-            own += 1;
-            assert!(own <= TRIES_OF_ONE_MAX, "agent {at} has more than its share");
-        }
-        run += own;
-        assert!(at == 3 || own == TRIES_OF_ONE_MAX, "agent {at} has its share: {own}");
-    }
-    assert!(run < TRIES_MAX, "a part is left");
-    for _ in run..TRIES_MAX {
-        assert!(begins(&bench, Bench::person()).await["Ok"]["Working"].is_object(), "it is the person's");
-    }
-    assert_eq!(begins(&bench, Bench::person()).await["Err"], json!("Busy"));
-}
-
-/// Whoever begins many tries loses its own answers for them, not those of others.
-#[tokio::test(start_paused = true)]
-async fn the_answers_of_others_stay() {
-    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
-    let bench = bench_on(tasks.clone(), vec![watched(|_| {})]);
-    let other = join_other(&bench);
-    let mut kept = Vec::new();
-    for cx in [other, Bench::person()] {
-        kept.push((cx, job_of(&begins(&bench, cx).await)));
-        tasks.take().expect("the step waits to run").await;
-    }
-    for _ in 0..2 * TRIES_MAX {
-        job_of(&begins(&bench, Bench::agent()).await);
-        tasks.take().expect("the step waits to run").await;
-    }
-    for (cx, job) in kept {
-        let told = bench.served.data().steps().tried(&cx, job).await;
-        assert!(matches!(told, Ok(TryAnswerOwned::Made(_))), "{told:?}");
-    }
 }
 
 /// A table that is not what the step takes is named with what is wrong, and no program starts for it.

@@ -3,6 +3,7 @@
 //! The texts of a module and of a table reach the caller clean, cut and under `says_` alone, and no command allows a module.
 
 mod modules;
+mod places;
 mod reach;
 mod tries;
 

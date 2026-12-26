@@ -231,6 +231,7 @@ impl Process {
         self.follow_works();
         locked(&self.tabs).follow(&self.actors.connections());
         self.end_scripts();
+        self.tries.end_those(|actor| !self.actors.goes_on(actor));
         self.follow_presence();
     }
 

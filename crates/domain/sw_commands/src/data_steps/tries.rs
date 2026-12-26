@@ -14,6 +14,7 @@ use eventfull_step_api::StepInfoOwned;
 use eventfull_table_api::JobErrorOwned;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
+use sw_actors::Refusal;
 use sw_data::steps::{Progress, RunError, StepError};
 use sw_data_api::{StepRefOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_jobs::{Ended, Stop};
@@ -150,6 +151,12 @@ fn start(process: &Arc<Process>, session: &Arc<Session>, caller: Caller, work: W
     if !process.tries.enter(Try::new(session, job, caller)) {
         drop_job(session, job);
         return Err(CallError::Api(StepsErrorOwned::Busy));
+    }
+    // it has its place, so a stop from here on finds it: `Tries::end_those`
+    if !process.actors.goes_on(caller.id) {
+        process.tries.forget(session, job);
+        drop_job(session, job);
+        return Err(Error::denied(Refusal::Stopped.to_string()).into());
     }
     let (kept, task) = (Arc::downgrade(process), Arc::clone(session));
     let begun = session.tasks.blocking(TASK, Box::new(move || run_as_job(&kept, &task, (job, stop), work)));

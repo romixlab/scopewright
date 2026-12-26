@@ -99,6 +99,16 @@ impl Tries {
         }
     }
 
+    /// Asks each try to stop whose caller `is_over`: that was stopped or left.
+    pub(crate) fn end_those(&self, is_over: impl Fn(ActorId) -> bool) {
+        let begun = |one: &Try| Some((one.session.upgrade()?, one.job, one.caller.id));
+        // the callers and the jobs are looked at under no lock of the tries
+        let running: Vec<_> = locked(&self.all).iter().filter(|one| one.outcome.is_none()).filter_map(begun).collect();
+        for (session, job, _) in running.into_iter().filter(|(.., caller)| is_over(*caller)) {
+            session.work.jobs().cancel(job);
+        }
+    }
+
     /// Where the try `job` of `session` stands.
     pub(super) fn found(&self, session: &Session, job: JobId) -> Result<TryAnswerOwned, StepsErrorOwned> {
         let outcome = locked(&self.all).iter().find(|one| one.is(session, job)).map(|one| one.outcome.clone());

@@ -414,3 +414,27 @@ fn an_ended_run_has_no_rights_left() {
     actors.leave(SCRIPT);
     assert!(!allowed(&actors.rule(&cycle(SCRIPT), at(2))), "its name is kept, its trust is not");
 }
+
+#[test]
+fn work_goes_on_until_its_actor_or_whoever_started_it_is_stopped_or_leaves() {
+    let id = |actors: &Actors, connection| actors.me(connection).expect("it is here").id;
+    let both = |actors: &Actors, script, agent| (actors.goes_on(script), actors.goes_on(agent));
+    for leaves in [false, true] {
+        let actors = bench();
+        script(&actors, AGENT, Trust::Every);
+        let (run, starter) = (id(&actors, SCRIPT), id(&actors, AGENT));
+        assert_eq!(both(&actors, run, starter), (true, true));
+        if leaves {
+            actors.leave(AGENT);
+        } else {
+            actors.stop(Connection::LOCAL, Some(starter)).expect("stopped");
+        }
+        assert_eq!(both(&actors, run, starter), (false, false), "leaves: {leaves}");
+    }
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    let (run, person) = (id(&actors, SCRIPT), id(&actors, Connection::LOCAL));
+    assert_eq!(both(&actors, run, person), (true, true));
+    actors.leave(SCRIPT);
+    assert_eq!(both(&actors, run, person), (false, true), "the run is over");
+}
