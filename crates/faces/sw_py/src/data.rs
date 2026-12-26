@@ -5,6 +5,7 @@ use crate::samples::filled;
 use crate::told::{self, Note, released, to_py};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
+use pyo3::{PyClass, PyClassInitializer};
 use sw_project_reader::{Condition, ConditionValue, EntryKind, ProjectError, ReadPart};
 
 /// What a project keeps by path.
@@ -70,10 +71,24 @@ fn conditions<'py>(py: Python<'py>, conditions: Vec<Condition>) -> PyResult<Boun
 
 /// The array of one row of `len` numbers that `fill` fills.
 fn row<'py>(py: Python<'py>, len: usize, fill: impl FnOnce(&mut [f64]) -> Result<(), ProjectError> + Send) -> PyResult<Bound<'py, PyAny>> {
-    filled::<f64>(py, (None, len, "float64"), |rows| match rows {
+    filled::<f64>(py, (None, len), |rows| match rows {
         [row] => fill(row),
         _ => Ok(()),
     })
+}
+
+/// `value` as an object of any class.
+fn object<T: PyClass + Into<PyClassInitializer<T>>>(py: Python<'_>, value: T) -> PyResult<Py<PyAny>> {
+    Ok(Py::new(py, value)?.into_any())
+}
+
+impl Data {
+    /// The table at `path`, a warning for each of its notes.
+    fn table(&self, py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
+        let of = released(py, || self.of.table(path))?;
+        told::warn(py, of.notes())?;
+        object(py, Table { of })
+    }
 }
 
 #[pymethods]
@@ -91,23 +106,12 @@ impl Data {
     }
 
     fn __getitem__(&self, py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
-        let entry = released(py, || self.of.entry(path))?;
-        Ok(match entry.kind {
-            EntryKind::Table => {
-                let of = released(py, || self.of.table(path))?;
-                told::warn(py, of.notes())?;
-                Table { of }.into_pyobject(py)?.into_any().unbind()
-            }
-            EntryKind::Grid => {
-                let of = released(py, || self.of.grid(path))?;
-                Grid { of }.into_pyobject(py)?.into_any().unbind()
-            }
-            EntryKind::Picture | EntryKind::File => {
-                let of = released(py, || self.of.file(path))?;
-                File { of }.into_pyobject(py)?.into_any().unbind()
-            }
-            EntryKind::Unreadable(why) => return Err(to_py(py, &ProjectError::Damaged(format!("{path:?} does not read: {why}")))),
-        })
+        match released(py, || self.of.entry(path))?.kind {
+            EntryKind::Table => self.table(py, path),
+            EntryKind::Grid => object(py, Grid { of: released(py, || self.of.grid(path))? }),
+            EntryKind::Picture | EntryKind::File => object(py, File { of: released(py, || self.of.file(path))? }),
+            EntryKind::Unreadable(why) => Err(to_py(py, &ProjectError::Damaged(format!("{path:?} does not read: {why}")))),
+        }
     }
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {

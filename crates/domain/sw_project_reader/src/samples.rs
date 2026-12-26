@@ -33,13 +33,10 @@ pub struct Samples {
 /// Lays out `lanes` of the samples of `track` in `span`; every lane without any.
 pub(crate) fn lay_out(track: &Track, span: Span, lanes: Option<&[usize]>) -> Result<Samples, ProjectError> {
     let reader = track.reader()?;
-    let (shift, origin) = (track.shift()?, track.run.origin()?);
+    let (shift, origin) = track.place()?;
     let ticks = span.ticks(origin)?;
     let all = lane_names(&reader);
-    let lanes = lanes.map_or_else(|| (0..reader.lanes()).collect(), <[usize]>::to_vec);
-    if let Some(lane) = lanes.iter().find(|lane| **lane >= all.len()) {
-        return Err(SamplesError::NoLane { lane: *lane, lanes: all.len() }.into());
-    }
+    let lanes = picked(lanes, all.len())?;
     let unfinished = track.unfinished(span, held_to(&reader, shift)?, origin)?;
     let pieces = reader.pieces(ticks, shift)?;
     let count = pieces.iter().fold(0_u64, |sum, piece| sum.saturating_add(piece.len));
@@ -61,6 +58,15 @@ pub(crate) fn lay_out(track: &Track, span: Span, lanes: Option<&[usize]>) -> Res
         gaps,
         notes,
     })
+}
+
+/// The numbers `lanes` of a sample that has `all` of them; every one without any.
+fn picked(lanes: Option<&[usize]>, all: usize) -> Result<Vec<usize>, SamplesError> {
+    let lanes = lanes.map_or_else(|| (0..all).collect(), <[usize]>::to_vec);
+    match lanes.iter().find(|lane| **lane >= all) {
+        Some(lane) => Err(SamplesError::NoLane { lane: *lane, lanes: all }),
+        None => Ok(lanes),
+    }
 }
 
 impl Samples {

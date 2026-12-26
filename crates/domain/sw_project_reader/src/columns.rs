@@ -171,29 +171,36 @@ impl FieldCells {
     ///
     /// [ProjectError::Damaged] for a cell that is not of the column's type, [ProjectError::TooMuch] as [Room::take].
     pub(crate) fn push(&mut self, cell: FieldCell, room: &mut Room) -> Result<(), ProjectError> {
+        if let FieldCell::Int(value) = cell {
+            return self.push_whole(value, room);
+        }
+        room.take(bytes_of(&cell))?;
         match (&mut self.values, cell) {
             (values, FieldCell::Empty) => of_any!(values, cells => cells.push(None)),
             (Values::Bool(cells), FieldCell::Bool(value)) => cells.push(Some(value)),
-            (Values::I64(cells), FieldCell::Int(value)) => cells.push(Some(i64::try_from(value).ok().ok_or_else(|| wrong(&self.of))?)),
-            (Values::U64(cells), FieldCell::Int(value)) => cells.push(Some(u64::try_from(value).ok().ok_or_else(|| wrong(&self.of))?)),
             (Values::F32(cells), FieldCell::F32(value)) => cells.push(Some(value)),
             (Values::F64(cells), FieldCell::F64(value)) => cells.push(Some(value)),
-            (Values::Text(cells), FieldCell::Int(value)) => {
-                let digits = value.to_string();
-                room.take(digits.len())?;
-                cells.push(Some(digits.into()));
-            }
-            (Values::Text(cells), FieldCell::Text(text)) => {
-                room.take(text.len())?;
-                cells.push(Some(text.into()));
-            }
-            (Values::Bytes(cells), FieldCell::Bytes(bytes)) => {
-                room.take(bytes.len())?;
-                cells.push(Some(bytes));
-            }
+            (Values::Text(cells), FieldCell::Text(text)) => cells.push(Some(text.into())),
+            (Values::Bytes(cells), FieldCell::Bytes(bytes)) => cells.push(Some(bytes)),
             _ => return Err(wrong(&self.of)),
         }
         Ok(())
+    }
+
+    /// Adds the whole number `value`: as a number of the column's width, or by its digits.
+    fn push_whole(&mut self, value: i128, room: &mut Room) -> Result<(), ProjectError> {
+        let is_held = match &mut self.values {
+            Values::I64(cells) => push_fitting(cells, value),
+            Values::U64(cells) => push_fitting(cells, value),
+            Values::Text(cells) => {
+                let digits = value.to_string();
+                room.take(digits.len())?;
+                cells.push(Some(digits.into()));
+                true
+            }
+            _ => false,
+        };
+        is_held.then_some(()).ok_or_else(|| wrong(&self.of))
     }
 
     /// The column, named `name`.
@@ -209,6 +216,20 @@ impl FieldCells {
     /// The name of its field.
     pub(crate) fn name(&self) -> &str {
         &self.of.name
+    }
+}
+
+/// Adds `value` to `cells`; false when it does not fit their type.
+fn push_fitting<T: TryFrom<i128>>(cells: &mut Vec<Option<T>>, value: i128) -> bool {
+    T::try_from(value).map(|value| cells.push(Some(value))).is_ok()
+}
+
+/// How many bytes `cell` holds of those [Room] counts.
+fn bytes_of(cell: &FieldCell) -> usize {
+    match cell {
+        FieldCell::Text(text) => text.len(),
+        FieldCell::Bytes(bytes) => bytes.len(),
+        _ => 0,
     }
 }
 

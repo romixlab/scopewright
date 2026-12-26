@@ -23,22 +23,30 @@ fn open(py: Python<'_>, path: PathBuf) -> PyResult<project::Project> {
 
 /// The extension module behind the package.
 #[pymodule]
-fn _scopewright(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add("__version__", env!("CARGO_PKG_VERSION"))?;
-    module.add_function(wrap_pyfunction!(open, module)?)?;
-    module.add_class::<project::Project>()?;
-    module.add_class::<project::Run>()?;
-    module.add_class::<track::Track>()?;
-    module.add_class::<samples::Samples>()?;
-    module.add_class::<overview::Overview>()?;
-    module.add_class::<events::Events>()?;
-    module.add_class::<columns::Columns>()?;
-    module.add_class::<told::Gap>()?;
-    module.add_class::<told::Note>()?;
-    module.add_class::<data::Data>()?;
-    module.add_class::<data::Entry>()?;
-    module.add_class::<data::Table>()?;
-    module.add_class::<data::Grid>()?;
-    module.add_class::<data::GridAxis>()?;
-    module.add_class::<data::File>()
+mod _scopewright {
+    use pyo3::prelude::*;
+
+    #[pymodule_export]
+    use crate::columns::Columns;
+    #[pymodule_export]
+    use crate::data::{Data, Entry, File, Grid, GridAxis, Table};
+    #[pymodule_export]
+    use crate::events::Events;
+    #[pymodule_export]
+    use crate::open;
+    #[pymodule_export]
+    use crate::overview::Overview;
+    #[pymodule_export]
+    use crate::project::{Project, Run};
+    #[pymodule_export]
+    use crate::samples::Samples;
+    #[pymodule_export]
+    use crate::told::{Gap, Note};
+    #[pymodule_export]
+    use crate::track::Track;
+
+    #[pymodule_init]
+    fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add("__version__", env!("CARGO_PKG_VERSION"))
+    }
 }

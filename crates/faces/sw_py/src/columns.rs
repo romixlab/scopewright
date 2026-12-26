@@ -58,52 +58,46 @@ pub(crate) fn units<'py>(py: Python<'py>, of: &sw_project_reader::Columns) -> Py
 /// booleans with a missing one come as a masked array.
 fn array<'py>(py: Python<'py>, column: &Column) -> PyResult<Bound<'py, PyAny>> {
     match &column.values {
-        Values::Bool(cells) => masked(py, cells, "bool"),
-        Values::I64(cells) => masked(py, cells, "int64"),
-        Values::U64(cells) => masked(py, cells, "uint64"),
-        Values::F32(cells) => plain(py, cells, ("float32", f32::NAN)),
-        Values::F64(cells) => plain(py, cells, ("float64", f64::NAN)),
-        Values::Duration(cells) => plain(py, cells, ("int64", NOT_A_TIME))?.call_method1("view", ("timedelta64[ns]",)),
-        Values::Moment(cells) => plain(py, cells, ("int64", NOT_A_TIME))?.call_method1("view", ("datetime64[ns]",)),
-        Values::Text(cells) => objects(PyList::new(py, cells.iter().map(|cell| cell.as_deref()))?),
-        Values::Bytes(cells) => {
-            let cells = cells.iter().map(|cell| cell.as_deref().map(|bytes| PyBytes::new(py, bytes)));
-            objects(PyList::new(py, cells)?)
-        }
+        Values::Bool(cells) => masked(py, cells),
+        Values::I64(cells) => masked(py, cells),
+        Values::U64(cells) => masked(py, cells),
+        Values::F32(cells) => plain(py, cells, f32::NAN),
+        Values::F64(cells) => plain(py, cells, f64::NAN),
+        Values::Duration(cells) => times(py, cells, "timedelta64[ns]"),
+        Values::Moment(cells) => times(py, cells, "datetime64[ns]"),
+        Values::Text(cells) => objects(py, cells.iter().map(|cell| cell.as_deref())),
+        Values::Bytes(cells) => objects(py, cells.iter().map(|cell| cell.as_deref().map(|bytes| PyBytes::new(py, bytes)))),
     }
 }
 
 /// An array of `cells`, `missing` where there is none.
-fn plain<'py, T: Element + Copy + Send + Sync>(
-    py: Python<'py>,
-    cells: &[Option<T>],
-    (dtype, missing): (&str, T),
-) -> PyResult<Bound<'py, PyAny>> {
-    filled::<T>(py, (None, cells.len(), dtype), |rows| {
+fn plain<'py, T: Element + Copy + Send + Sync>(py: Python<'py>, cells: &[Option<T>], missing: T) -> PyResult<Bound<'py, PyAny>> {
+    filled::<T>(py, (None, cells.len()), |rows| {
         let numbers = rows.iter_mut().flat_map(|row| row.iter_mut());
         numbers.zip(cells).for_each(|(number, cell)| *number = cell.unwrap_or(missing));
         Ok(())
     })
 }
 
+/// An array of the times `cells`, of numpy's type `dtype`, NaT where one is missing.
+fn times<'py>(py: Python<'py>, cells: &[Option<i64>], dtype: &str) -> PyResult<Bound<'py, PyAny>> {
+    plain(py, cells, NOT_A_TIME)?.call_method1("view", (dtype,))
+}
+
 /// An array of `cells`, masked where one is missing.
-fn masked<'py, T: Element + Copy + Default + Send + Sync>(
-    py: Python<'py>,
-    cells: &[Option<T>],
-    dtype: &str,
-) -> PyResult<Bound<'py, PyAny>> {
-    let numbers = plain(py, cells, (dtype, T::default()))?;
+fn masked<'py, T: Element + Copy + Default + Send + Sync>(py: Python<'py>, cells: &[Option<T>]) -> PyResult<Bound<'py, PyAny>> {
+    let numbers = plain(py, cells, T::default())?;
     if cells.iter().all(Option::is_some) {
         return Ok(numbers);
     }
     let missing: Vec<Option<bool>> = cells.iter().map(|cell| Some(cell.is_none())).collect();
-    let mask = plain(py, &missing, ("bool", true))?;
+    let mask = plain(py, &missing, true)?;
     py.import("numpy.ma")?.call_method1("masked_array", (numbers, mask))
 }
 
-/// An array of the objects of `cells`.
-fn objects<'py>(cells: Bound<'py, PyList>) -> PyResult<Bound<'py, PyAny>> {
-    let py = cells.py();
+/// An array of the objects `cells`.
+fn objects<'py, T: IntoPyObject<'py>>(py: Python<'py>, cells: impl ExactSizeIterator<Item = T>) -> PyResult<Bound<'py, PyAny>> {
+    let cells = PyList::new(py, cells)?;
     // filled as a whole: numpy never looks into the objects for a shape
     let array = py.import("numpy")?.call_method1("empty", (cells.len(), "object"))?;
     array.set_item(py.Ellipsis(), cells)?;
