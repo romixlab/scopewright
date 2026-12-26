@@ -4,9 +4,10 @@ use crate::ReceivedOwned;
 use crate::feed::{fed, room};
 use crate::local::Console;
 use futures_lite::{StreamExt as _, stream};
+use std::sync::{Mutex, PoisonError};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
-use wire_weaver::call::{Error, ItemStream, item_stream};
+use wire_weaver::call::{Error, ErrorKind, ItemStream, item_stream};
 use wire_weaver::stream::{Cursor, Positioned, Run, Session};
 use ww_si::{Overflow, Prefix, Rounding, Second, Timed};
 
@@ -23,6 +24,8 @@ pub struct FakeConsole {
     received: watch::Sender<Vec<ReceivedOwned>>,
     level: watch::Sender<Vec<Timed<bool>>>,
     bytes: watch::Sender<Vec<Positioned<u8>>>,
+    /// What its streams answer in place of opening.
+    refusal: Mutex<Option<ErrorKind>>,
 }
 
 impl FakeConsole {
@@ -48,6 +51,18 @@ impl FakeConsole {
             room(fed);
             fed.push(level);
         });
+    }
+
+    /// Has its streams answer an error of `kind` from now on, in the words a client gives a device's answer; `None` has
+    /// them open again.
+    pub fn refuse(&self, kind: Option<ErrorKind>) {
+        *self.refusal.lock().unwrap_or_else(PoisonError::into_inner) = kind;
+    }
+
+    /// The error its streams answer now, if any.
+    fn opens(&self) -> Result<(), Error> {
+        let refusal = *self.refusal.lock().unwrap_or_else(PoisonError::into_inner);
+        refusal.map_or(Ok(()), |kind| Err(Error::new(kind, format!("Remote device returned {kind:?} at item site 2 (handler)"))))
     }
 
     /// How many follow its level now.
@@ -91,14 +106,17 @@ impl FakeConsole {
 
 impl Console for &FakeConsole {
     async fn received(&self, _cx: &CallContext) -> Result<ItemStream<ReceivedOwned>, Error> {
+        self.opens()?;
         Ok(fed(&self.received))
     }
 
     async fn level(&self, _cx: &CallContext) -> Result<ItemStream<Timed<bool>>, Error> {
+        self.opens()?;
         Ok(fed(&self.level))
     }
 
     async fn bytes(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<u8>>, Error> {
+        self.opens()?;
         Ok(self.bytes_from(0))
     }
 
