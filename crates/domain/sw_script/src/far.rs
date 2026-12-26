@@ -2,18 +2,22 @@
 //! file as the agent does. The app keeps them apart from every project, as a project may go to other people.
 
 use crate::known::TextHash;
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use sw_actors::FarText;
 
-/// Most texts remembered; the oldest goes first.
-pub const FAR_MAX: usize = 8192;
+/// Most texts remembered. Each revision is one, as an older one may lie in a copy of the project or in the library.
+pub const FAR_MAX: usize = 32_768;
+/// The line that says that a text found no room.
+const FULL: &str = "full";
 
 /// The texts, each by its hash.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FarTexts {
-    texts: VecDeque<(TextHash, FarText)>,
+    texts: BTreeMap<TextHash, FarText>,
     /// The list could not be read whole, so any text it does not name may be one.
     is_unread: bool,
+    /// A text found no room, so any text the list does not name may be that one.
+    is_full: bool,
 }
 
 impl FarTexts {
@@ -29,30 +33,48 @@ impl FarTexts {
         self.is_unread
     }
 
-    /// Who wrote any of the text of `hash`.
+    /// Whether it holds nothing: no text, and none that found no room.
     #[must_use]
-    pub fn of(&self, hash: TextHash) -> FarText {
-        let named = self.texts.iter().find(|(text, _)| *text == hash).map(|(_, far)| far.clone());
-        let unnamed = if self.is_unread { FarText::Unknown } else { FarText::Absent };
-        named.unwrap_or(unnamed)
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
     }
 
-    /// Notes that `far` wrote any of the text of `hash`, besides who is noted for it.
+    /// Who wrote any of the text of `hash`. Not known for a text that is not named once one found no room.
+    #[must_use]
+    pub fn of(&self, hash: TextHash) -> FarText {
+        let unnamed = if self.is_unread || self.is_full {
+            FarText::Unknown
+        } else {
+            FarText::Absent
+        };
+        self.texts.get(&hash).cloned().unwrap_or(unnamed)
+    }
+
+    /// Notes that `far` wrote any of the text of `hash`, besides who is noted for it. A full list takes no other text, and
+    /// from then on each it does not name counts as one of an agent that is not known.
     pub fn add(&mut self, hash: TextHash, far: FarText) {
         if !far.is_far() {
             return;
         }
-        let had = self.texts.iter().position(|(text, _)| *text == hash).and_then(|at| self.texts.remove(at));
-        let far = had.map_or(FarText::Absent, |(_, had)| had).with(far);
-        while self.texts.len() >= FAR_MAX {
-            self.texts.pop_front();
+        if let Some(had) = self.texts.get_mut(&hash) {
+            *had = core::mem::take(had).with(far);
+        } else if self.texts.len() < FAR_MAX {
+            self.texts.insert(hash, far);
+        } else {
+            self.is_full = true;
         }
-        self.texts.push_back((hash, far));
+    }
+
+    /// Takes out what `kept`, which lies on the disk by now, says too.
+    pub fn forget(&mut self, kept: &Self) {
+        self.texts.retain(|hash, far| kept.texts.get(hash) != Some(far));
+        self.is_full &= !kept.is_full;
     }
 
     /// Adds all that `read`, a list from the disk, holds.
     pub fn join(&mut self, read: Self) {
         self.is_unread |= read.is_unread;
+        self.is_full |= read.is_full;
         read.texts.into_iter().for_each(|(hash, far)| self.add(hash, far));
     }
 
@@ -61,6 +83,10 @@ impl FarTexts {
     pub fn parse(text: &str) -> Self {
         let mut texts = Self::default();
         for line in text.lines() {
+            if line == FULL {
+                texts.is_full = true;
+                continue;
+            }
             match read(line) {
                 Some((hash, far)) => texts.add(hash, far),
                 None => texts.is_unread = true,
@@ -69,7 +95,8 @@ impl FarTexts {
         texts
     }
 
-    /// One line per text, the oldest first: 64 hex digits, then the PC and the program of the agent, where it is one.
+    /// One line per text: 64 hex digits, then the PC and the program of the agent, where it is one. A last line `full` once
+    /// a text found no room.
     #[must_use]
     pub fn to_text(&self) -> String {
         let mut text = String::new();
@@ -84,6 +111,10 @@ impl FarTexts {
                     text.push_str(name);
                 });
             }
+            text.push('\n');
+        }
+        if self.is_full {
+            text.push_str(FULL);
             text.push('\n');
         }
         text
@@ -151,10 +182,35 @@ mod tests {
     }
 
     #[test]
-    fn the_oldest_goes_first() {
+    fn a_full_list_makes_every_text_it_does_not_name_one_that_asks() {
+        let numbered = |number: usize| TextHash::of(&number.to_string());
         let mut texts = FarTexts::default();
-        (0..=FAR_MAX).for_each(|number| texts.add(TextHash::of(&number.to_string()), FarText::Unknown));
-        assert_eq!(texts.of(TextHash::of("0")), FarText::Absent);
-        assert_eq!(texts.of(TextHash::of("1")), FarText::Unknown);
+        (0..FAR_MAX).for_each(|number| texts.add(numbered(number), claude("ann@build")));
+        assert_eq!(texts.of(TextHash::of("own")), FarText::Absent, "each found room");
+        texts.add(numbered(0), claude("ann@build"));
+        assert_eq!(texts.of(TextHash::of("own")), FarText::Absent, "one it names takes no room");
+        texts.add(numbered(FAR_MAX), claude("ann@build"));
+        let mut joined = FarTexts::default();
+        joined.join(texts.clone());
+        for full in [&texts, &FarTexts::parse(&texts.to_text()), &joined] {
+            assert_eq!(full.of(numbered(0)), claude("ann@build"), "the first is still named");
+            assert_eq!([full.of(numbered(FAR_MAX)), full.of(TextHash::of("own"))], [FarText::Unknown, FarText::Unknown]);
+            assert!(!full.is_unread(), "it goes on being written");
+        }
+    }
+
+    #[test]
+    fn what_lies_on_the_disk_is_forgotten_alone() {
+        let [one, two] = ["one", "two"].map(TextHash::of);
+        let mut unsaved = FarTexts::default();
+        unsaved.add(one, claude("ann@build"));
+        unsaved.add(two, claude("ann@build"));
+        let kept = unsaved.clone();
+        unsaved.add(two, claude("ann@lab"));
+        unsaved.forget(&kept);
+        assert_eq!([unsaved.of(one), unsaved.of(two)], [FarText::Absent, FarText::Unknown]);
+        assert!(!unsaved.is_empty());
+        unsaved.forget(&unsaved.clone());
+        assert!(unsaved.is_empty());
     }
 }

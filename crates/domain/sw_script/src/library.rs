@@ -12,12 +12,11 @@
 //! No project holds any of it and no agent writes the lists: `sw_commands` decides what is added.
 
 use crate::far::FarTexts;
-use crate::known::{Known, TextHash};
+use crate::known::Known;
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use sw_actors::FarText;
 use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX};
 
 /// The file extension of a script.
@@ -29,7 +28,7 @@ const LIST_BYTES_MAX: u64 = 1 << 20;
 /// The list of [FarTexts], and the file that is locked while it changes.
 const FAR: (&str, &str) = ("far-scripts.txt", "far-scripts.lock");
 /// Longest such list read: more than [crate::far::FAR_MAX] lines with the longest names.
-const FAR_BYTES_MAX: u64 = 4 << 20;
+const FAR_BYTES_MAX: u64 = 16 << 20;
 
 /// Held while a list is read and written again, so two runs that end together both stay in it.
 // spirit-level: allow(static-interior-mutability) a lock of files of this PC that any [Library] may write; it holds no state
@@ -222,8 +221,9 @@ impl Library {
     ///
     /// # Errors
     ///
-    /// When the file cannot be read whole or written; it is then as it was.
-    pub fn remember_far(&self, texts: &[(TextHash, FarText)]) -> io::Result<()> {
+    /// When the file cannot be read whole or written; it is then as it was. [io::ErrorKind::InvalidData] for a damaged one,
+    /// which makes every text one that asks.
+    pub fn remember_far(&self, texts: &FarTexts) -> io::Result<()> {
         fs::create_dir_all(&self.folder)?;
         let turn = fs::File::create(self.folder.join(FAR.1))?;
         // held until the file closes
@@ -232,7 +232,7 @@ impl Library {
         if all.is_unread() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "the list of the scripts of other PCs is damaged"));
         }
-        texts.iter().for_each(|(hash, far)| all.add(*hash, far.clone()));
+        all.join(texts.clone());
         write(&self.folder, &self.folder.join(FAR.0), &all.to_text())
     }
 
@@ -291,6 +291,8 @@ fn aside(folder: &Path, text: &str) -> io::Result<tempfile::NamedTempFile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::known::TextHash;
+    use sw_actors::FarText;
 
     fn library() -> (tempfile::TempDir, Library) {
         let root = tempfile::tempdir().expect("a scratch folder");
@@ -352,12 +354,18 @@ mod tests {
         let (_root, library) = library();
         let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
         let [one, two] = ["one", "two"].map(TextHash::of);
-        library.remember_far(&[(one, far.clone())]).expect("written");
-        library.remember_far(&[(two, FarText::Unknown)]).expect("written");
+        let only = |hash: TextHash, far: FarText| {
+            let mut texts = FarTexts::default();
+            texts.add(hash, far);
+            texts
+        };
+        library.remember_far(&only(one, far.clone())).expect("written");
+        library.remember_far(&only(two, FarText::Unknown)).expect("written");
         let read = library.far().expect("read");
         assert_eq!([read.of(one), read.of(two)], [far, FarText::Unknown]);
         fs::write(library.folder.join(FAR.0), "damaged").expect("written");
         assert!(library.far().expect("read").is_unread());
-        library.remember_far(&[(two, FarText::Unknown)]).expect_err("a damaged list is not written over");
+        let error = library.remember_far(&only(two, FarText::Unknown)).expect_err("a damaged list is not written over");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     }
 }

@@ -73,19 +73,19 @@ pub(crate) async fn put(process: &Process, cx: &CallContext, part: NewPartOwned)
 
 /// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings and its scripts in use
 /// as they are now.
-pub(crate) fn edited(process: &Process, session: &Arc<Session>, made: EntryRef) {
+pub(crate) async fn edited(process: &Process, session: &Arc<Session>, made: EntryRef) {
     if let EntryRef::Project(entry) = made {
         session.change_tapes(|tapes| tapes.note_unsaved(entry));
     }
     session.note(ChangeKind::Data);
-    follow(process, session, made);
+    follow(process, session, made).await;
 }
 
 /// Has the settings and the scripts of `session` in use as they are after the entry `made`.
-pub(crate) fn follow(process: &Process, session: &Arc<Session>, made: EntryRef) {
+pub(crate) async fn follow(process: &Process, session: &Arc<Session>, made: EntryRef) {
     crate::data_settings::follow(process, session);
     let by = store(session).project().actor_of(made);
-    sw_scripts::project_changed(process, session, by.unwrap_or(ActorId(0)));
+    sw_scripts::project_changed(process, session, by.unwrap_or(ActorId(0))).await;
 }
 
 /// Refuses to take a script away that runs, at one of `paths` or in a folder of that name.
@@ -104,7 +104,7 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned
     let work = move || sw_data::edit::set(&store, by, path.0.as_str(), &change);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(process, &session, made);
+        edited(process, &session, made).await;
     }
     Ok(())
 }
@@ -129,7 +129,7 @@ pub(crate) async fn remove(process: &Process, cx: &CallContext, paths: Vec<DataP
     let work = move || sw_data::edit::remove(&store, by, paths.iter().map(|path| path.0.as_str()), seen);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(process, &session, made);
+        edited(process, &session, made).await;
     }
     Ok(())
 }

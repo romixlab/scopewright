@@ -137,8 +137,8 @@ pub(crate) fn names_one_device(key: &str) -> bool {
 }
 
 /// The commands no yes is kept for, and that no kept one covers: a picture of what is marked private or of the whole window,
-/// and another release in the place of this one.
-const GUARDED: [&str; 3] = ["picture.private_tile", "picture.window", "updates.switch"];
+/// another release in the place of this one, and another firmware in a device.
+const GUARDED: [&str; 4] = ["firmware.update", "picture.private_tile", "picture.window", "updates.switch"];
 
 /// Whether a yes to the command of the app at `path` is never kept, whatever its effects are.
 pub fn is_guarded(path: &str) -> bool {

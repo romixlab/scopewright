@@ -137,7 +137,7 @@ async fn write(
     let store = Arc::clone(session.tapes().captures().store());
     let made = blocking(&*session.tasks, TABLE_TASK, move || edit(&store, by)).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(process, &session, made);
+        edited(process, &session, made).await;
     }
     Ok(())
 }

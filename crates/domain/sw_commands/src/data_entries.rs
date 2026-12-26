@@ -101,6 +101,6 @@ pub(crate) async fn go_back(process: &Process, cx: &CallContext, path: DataPathO
     blocking(&*session.tasks, TABLE_TASK, edit).await?.map_err(CallError::Api)?;
     changed(&session, path.0.as_str());
     crate::data_settings::follow(process, &session);
-    sw_scripts::project_changed(process, &session, me.id);
+    sw_scripts::project_changed(process, &session, me.id).await;
     Ok(())
 }

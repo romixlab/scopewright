@@ -136,7 +136,7 @@ async fn a_picture_of_the_window_and_another_release_ask_whatever_is_kept() {
 
 /// The commands with an effect on the disk or out of this PC that a kept yes may cover. A new one goes in here, or into the
 /// list of `sw_actors::is_guarded`, on purpose.
-const COVERED: [&str; 33] = [
+const COVERED: [&str; 34] = [
     "actors.set_policy",
     "areas.give",
     "charts.draw",
@@ -147,6 +147,7 @@ const COVERED: [&str; 33] = [
     "data.remove_on_pc",
     "data.rename_on_pc",
     "data.take_out",
+    "firmware.check",
     "hub.discover",
     "layouts.delete",
     "layouts.export",
@@ -191,6 +192,6 @@ fn every_command_that_saves_or_sends_is_decided_for_kept_yeses() {
     let (api, mut found) = (sw_commands::api(), BTreeSet::new());
     reaching(&api.root, "", &api, &mut found);
     let (guarded, covered): (BTreeSet<_>, BTreeSet<_>) = found.into_iter().partition(|path| is_guarded(path));
-    assert_eq!(guarded.len(), 3, "{guarded:?}");
+    assert_eq!(guarded.len(), 4, "{guarded:?}");
     assert_eq!(covered, COVERED.map(str::to_owned).into(), "a new command is decided on purpose");
 }

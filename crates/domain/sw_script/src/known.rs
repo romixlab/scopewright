@@ -12,7 +12,7 @@ pub const KNOWN_MAX: usize = 4096;
 type Hash = [u8; 32];
 
 /// The hash of one text, for a caller that asks about the same text again and again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TextHash(Hash);
 
 impl TextHash {
