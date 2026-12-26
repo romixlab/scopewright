@@ -2,7 +2,7 @@
 
 use crate::agreed::{Agreed, agree};
 use crate::judge::{One, Own, ProgramRow, rows};
-use crate::places::{Places, lock_list, make_private, read_list, write_list};
+use crate::places::{Places, lock_list, read_list, write_list};
 use crate::seen::{Marks, Seen};
 use crate::served::Usable;
 use crate::start::{Host, Launch, Process, with_causes};
@@ -379,7 +379,9 @@ impl Programs {
         }
         self.in_background(move |busy| {
             let work = places.work();
-            let cleared = make_private(&places.own).and_then(|()| make_private(&work)).and_then(|()| clear_work(&work));
+            let cleared = sw_paths::make_private(&places.own)
+                .and_then(|()| sw_paths::make_private(&work))
+                .and_then(|()| clear_work(&work));
             let is_changed = busy.look();
             if let Err(error) = cleared {
                 let notice = format!("What earlier programs left is not removed: {error}");

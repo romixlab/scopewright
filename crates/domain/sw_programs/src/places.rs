@@ -2,10 +2,9 @@
 
 use core::time::Duration;
 use eventfull_module_host::{AllowList, KeptList, ModuleFolder, Place, path_text};
-use std::fs::{File, TryLockError};
-use std::io::{self, Read as _, Write as _};
+use std::fs::File;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 use sw_paths::Folders;
 
 /// The folder of modules, beside the app and in the person's folder.
@@ -21,8 +20,6 @@ const LOCK: &str = "allowed.lock";
 const WORK: &str = "running";
 /// The most bytes of the list's file that are read.
 const LIST_BYTES_MAX: u64 = 4 << 20;
-/// Time between two tries to get the turn to change the list.
-const TURN_EVERY: Duration = Duration::from_millis(20);
 
 /// The folders of the programs, and of what is kept of them.
 #[derive(Clone)]
@@ -98,65 +95,23 @@ pub(crate) fn read_list(places: &Places) -> Result<KeptList, String> {
     AllowList::parse(&text).map_err(|e| not_read(e.to_string()))
 }
 
-/// Waits up to `wait_max` for the turn to change the list, which ends when the answer is dropped: another Scopewright of
-/// this person takes turns too, so none writes over what the other just changed. An error where the turn does not come, or
-/// the disk gives none.
+/// Waits up to `wait_max` for the turn to change the list, which ends when the answer is dropped. An error where the turn
+/// does not come, or the disk gives none.
 pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File> {
-    make_private(&places.own)?;
-    let mut options = File::options();
-    options.write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let file = options.open(places.own.join(LOCK))?;
-    let begun = Instant::now();
-    loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(file),
-            Err(TryLockError::WouldBlock) if begun.elapsed() < wait_max => std::thread::sleep(TURN_EVERY),
-            Err(TryLockError::WouldBlock) => {
-                let why = "another Scopewright holds the list of allowed programs, close it";
-                return Err(io::Error::new(io::ErrorKind::TimedOut, why));
-            }
-            Err(TryLockError::Error(error)) => return Err(error),
-        }
-    }
+    sw_paths::take_turn(&places.own.join(LOCK), wait_max).map_err(|error| match error.kind() {
+        io::ErrorKind::TimedOut => io::Error::new(error.kind(), "another Scopewright holds the list of allowed programs, close it"),
+        _ => error,
+    })
 }
 
 /// Writes `list` whole or not at all, in a file only this person opens.
 pub(crate) fn write_list(places: &Places, list: &AllowList) -> io::Result<()> {
-    make_private(&places.own)?;
-    let new = places.own.join(format!(".{LIST}.{}.new", std::process::id()));
-    let written = write_new(&new, &list.to_text()).and_then(|()| std::fs::rename(&new, places.list()));
-    if written.is_err() {
-        // the error of the write is the one to tell
-        std::fs::remove_file(&new).ok();
-    }
-    written
-}
-
-/// Writes `text` to `file`, on the disk when this returns.
-fn write_new(file: &Path, text: &str) -> io::Result<()> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut open = options.open(file)?;
-    open.write_all(text.as_bytes())?;
-    open.sync_all()
-}
-
-/// Makes `folder`, and lets no other person into it.
-pub(crate) fn make_private(folder: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(folder)?;
-    #[cfg(unix)]
-    std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-    Ok(())
+    sw_paths::write_private(&places.list(), &list.to_text())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Places, closed, lock_list, read_list, write_list};
-    use core::time::Duration;
+    use super::{Places, closed, read_list, write_list};
     use eventfull_module_host::AllowList;
     use sw_paths::Folders;
 
@@ -169,28 +124,6 @@ mod tests {
         assert!(read_list(&places).is_ok());
         std::fs::write(places.list(), "not a hash\n").expect("written over");
         assert!(read_list(&places).is_err_and(|why| why.contains("line 1")), "names the line");
-    }
-
-    #[test]
-    fn one_at_a_time_changes_the_list() {
-        let root = tempfile::tempdir().expect("a scratch folder");
-        let places = Places::of(&Folders::under(root.path().to_owned()));
-        let turn = lock_list(&places, Duration::ZERO).expect("the first");
-        let late = lock_list(&places, Duration::ZERO).expect_err("taken");
-        assert_eq!(late.kind(), std::io::ErrorKind::TimedOut, "it does not wait for ever");
-        drop(turn);
-        lock_list(&places, Duration::ZERO).expect("free again");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_list_is_for_this_person_alone() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let root = tempfile::tempdir().expect("a scratch folder");
-        let places = Places::of(&Folders::under(root.path().to_owned()));
-        write_list(&places, &AllowList::default()).expect("written");
-        let mode = |path: &std::path::Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
-        assert_eq!((mode(&places.own), mode(&places.list())), (0o700, 0o600));
     }
 
     #[test]

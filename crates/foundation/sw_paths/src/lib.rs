@@ -2,13 +2,17 @@
 //!
 //! [Folders] names the folders of the app under one root. The binary chooses the root, one per release channel;
 //! a test chooses a scratch folder. [Folders] touches no disk; [migrate_projects] moves the projects out of the data
-//! folder once.
+//! folder once, and [write_private] writes a file only the person's user opens.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod migrate;
+#[cfg(not(target_arch = "wasm32"))]
+mod private;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use migrate::{Moved, migrate_projects};
+#[cfg(not(target_arch = "wasm32"))]
+pub use private::{make_private, take_turn, write_private};
 
 use std::path::{Path, PathBuf};
 
