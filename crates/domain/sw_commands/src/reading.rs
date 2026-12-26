@@ -28,7 +28,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::prefix::Milli;
 use ww_si::units::Ratio;
 use ww_si::units::Sample;
-use ww_si::{Count, Fixed, Permille, Range};
+use ww_si::{Count, Fixed, Range};
 
 /// The name of a read's task.
 pub const TASK: &str = "sw-sound-read";
@@ -127,7 +127,7 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
         end(session, job, Ended::Failed(&error.to_string()));
         return false;
     }
-    progress(session, job, Permille::new(0), READING);
+    progress(session, job, Done::bounded(0), READING);
     true
 }
 
@@ -213,7 +213,7 @@ impl Progress<'_> {
         let done = permille(self.before + written, self.total);
         if self.told != Some(done) {
             self.told = Some(done);
-            progress(self.session, self.job, done.unbounded(), READING);
+            progress(self.session, self.job, done, READING);
         }
         ControlFlow::Continue(())
     }
@@ -258,8 +258,8 @@ fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> D
 }
 
 /// Notes that job `job` got `done` of its work, in `phase`.
-fn progress(session: &Session, job: JobId, done: Permille<u16>, phase: &str) {
-    session.work.jobs().progress(job, done, phase);
+fn progress(session: &Session, job: JobId, done: Done, phase: &str) {
+    session.work.jobs().progress(job, done.unbounded(), phase);
     session.note(ChangeKind::Jobs);
 }
 
