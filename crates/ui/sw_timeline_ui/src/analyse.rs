@@ -32,7 +32,7 @@ use crate::names::{lane_name, lane_name_in};
 use crate::place::session_span;
 use crate::spans::{respan_command, span_command, told};
 use crate::{bursts, operators, rate, scripted};
-use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
+use eventfull_timeline::widget::{LaneActionChosen, LaneActions, LaneInput, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
@@ -153,7 +153,13 @@ impl Analyses {
         Box::new(move |lane| {
             let selection = *selection.lock().unwrap_or_else(PoisonError::into_inner);
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
-            crate::lane_entries::drawn(sw_jobs::offers::of(&commands.captures(), lane.track, (&known, selection)))
+            let captures = commands.captures();
+            let holds = if sw_chart_tracks::holds_samples(captures.store(), lane.track) {
+                LaneInput::Samples
+            } else {
+                LaneInput::Events
+            };
+            crate::lane_entries::drawn(sw_jobs::offers::of(&captures, lane.track, (&known, selection)), holds)
         })
     }
 

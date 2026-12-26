@@ -281,7 +281,11 @@ impl PlotView {
         }
         // the chart has its own ring at the mark that is read
         let others = marked.into_iter().filter(|(curve, _)| near.is_none_or(|near| near.curve != *curve));
-        let strokes = [Stroke::new(3.5, tokens.colors.bg), Stroke::new(1.5, tokens.colors.text)];
+        let stroke = &tokens.stroke;
+        let strokes = [
+            Stroke::new(stroke.medium + stroke.thick, tokens.colors.bg),
+            Stroke::new(stroke.medium, tokens.colors.text),
+        ];
         rings((&laid.painter, laid.marks.rect), others.map(|(_, at)| at), POINTED_RING, &strokes);
         let legend = scene.tables.legend(table).map_or_else(String::new, |legend| format!("{legend}, "));
         let values = pin.map_or_else(String::new, |pin| format!(": {}", pin.text()));

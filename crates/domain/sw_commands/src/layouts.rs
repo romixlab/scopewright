@@ -13,7 +13,6 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
-use crate::hub;
 use crate::process::Process;
 use crate::state::Session;
 use crate::tiling::{self, TilesLevel};
@@ -34,6 +33,7 @@ use sw_layouts_api::{
     XyTube,
 };
 use sw_paths::Folders;
+use sw_recording::hub;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
@@ -217,7 +217,7 @@ impl<'a> LayoutsArea<'a> {
         let files = self.files()?;
         self.take_arrangement().await?;
         let mut layout = self.current().layout().clone();
-        layout.roles = hub::named(self.process).into_iter().map(named_role).collect();
+        layout.roles = hub::named(&**self.process).into_iter().map(named_role).collect();
         let stored = if add {
             files.shelf.add(&name, &layout)
         } else {
@@ -298,7 +298,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
-        hub::want(self.process, &wanted).map_err(roles_error)?;
+        hub::want(&**self.process, &wanted).map_err(roles_error)?;
         hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;
         let shell = layout.shell.clone();
         self.current().loaded(name, layout);

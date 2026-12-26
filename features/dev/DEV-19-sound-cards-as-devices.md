@@ -5,7 +5,7 @@ status: wip
 summary: Each sound card capture endpoint is listed beside the hub's devices, so the generic view and agents read and set it like a device.
 code:
   - crates/domain/sw_devices/src/sound.rs
-  - crates/domain/sw_commands/src/sound_take.rs
+  - crates/domain/sw_recording/src/sound_take.rs
   - crates/domain/sw_sound_take/src/lib.rs
   - crates/domain/sw_sound/src/card.rs
   - crates/product/scopewright/src/session.rs
@@ -36,7 +36,7 @@ PipeWire through the device reservation while a take runs. It records from the R
   the server's metered open, so every client reads its levels, counters and clock fit; each open
   endpoint's server probes again as the system tells changes (eventfull AUD-8). Not on Linux: ALSA opens the card to
   probe it, so there it is probed on an exclusive Preview, Record, Show rates or "ask again" alone (REC-13).
-- The take: `sw_commands/src/sound_take.rs`, `sw_sound_take/src/lib.rs`; its sound item `sw_sound/src/card.rs`.
+- The take: `sw_recording/src/sound_take.rs`, `sw_sound_take/src/lib.rs`; its sound item `sw_sound/src/card.rs`.
 - Tests: `sw_devices/tests/it/sound.rs`, `sw_sound_take/tests/it/main.rs`, `sw_commands_tests/tests/it/sound_card.rs` on
   eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
 - The backend: `eventfull_audio_wasapi` on Windows, `eventfull_audio_alsa` on Linux, in `with_sound`

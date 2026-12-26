@@ -9,11 +9,13 @@ code:
   - crates/ui/sw_data_ui/src/page.rs
   - crates/ui/sw_data_ui/src/entry.rs
   - crates/ui/sw_data_ui/src/inspect
+  - crates/ui/sw_data_ui/src/edit.rs
 tests:
   - crates/domain/sw_entries/tests/it
   - crates/ui/sw_data_ui/tests/it/page.rs
   - crates/ui/sw_data_ui/tests/it/entry.rs
   - crates/ui/sw_data_ui/tests/it/inspect.rs
+  - crates/ui/sw_data_ui/tests/it/edit.rs
 related: [PLAT-12]
 ---
 
@@ -29,8 +31,10 @@ The project's tables, grids and scripts are listed as they are written, with row
 A search looks through paths, column names, units, conditions and notes. A damaged entry says why and the others stay. New,
 a double click or Enter opens a script beside the list; a table opens as its plot over its rows, a grid as its map. The tile
 keeps the path: it takes in new rows, and shows what took the entry's place. Import takes a file in as a table (DATA-6), and the
-page picks it. Files, notes and settings are not kept yet, so their actions are off, and a file dropped on the page is refused
-with the reason. A project, a sound or a bug report dropped there opens as on any page.
+page picks it. A file opens in its viewer; the address of a link in a note is shown and never opened. New makes a table or a
+note from what is typed in. An entry is renamed, moved into a folder by a / in its name, given a note or removed, each undone
+in one step. A folder is there while an entry lies in it. Settings are not kept yet, so their actions are off, and a file
+dropped on the page is refused with the reason. A project, a sound or a bug report dropped there opens as on any page.
 
 At the right stand the conditions of the entry picked, its columns with unit and range, where it came from, its versions and its
 note. A version before the current one has Go back, a new change that undo takes back. The ranges are read once: a table that

@@ -41,7 +41,7 @@ pub fn script(info: &ScriptInfoOwned, size: Count<Byte, u64>, by_name: Option<&s
         size,
         state: EntryStateOwned::Whole,
         is_stale: false,
-        is_from_outside: info.changed_by.is_none(),
+        is_from_outside: Some(info.changed_by.is_none()),
         by: info.changed_by.unwrap_or(ActorId(0)),
         by_name: by_name.map(short),
         // TODO(DATA-1): a script tells no time of its last change yet.

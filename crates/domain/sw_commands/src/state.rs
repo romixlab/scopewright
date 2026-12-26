@@ -125,7 +125,7 @@ pub struct Session {
     pub(crate) saving: crate::spilling::Moving,
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) takes: crate::sound_take::Takes,
+    pub(crate) takes: sw_recording::sound_take::Takes,
     /// What the file system of its data last told of the space left (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
@@ -236,7 +236,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             saving: crate::spilling::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            takes: crate::sound_take::Takes::default(),
+            takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]
             disk: Mutex::default(),
             record,

@@ -5,7 +5,7 @@ status: wip
 summary: A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
 code:
   - crates/domain/sw_capture/src/record/kept.rs
-  - crates/domain/sw_commands/src/record/reopen.rs
+  - crates/domain/sw_recording/src/record/reopen.rs
 tests:
   - crates/domain/sw_capture/src/record/tests.rs
   - crates/tests/sw_commands_tests/tests/it/reconnect.rs

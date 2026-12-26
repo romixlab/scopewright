@@ -84,7 +84,7 @@ fn an_empty_project_shows_the_whole_page() {
     }
     h.get_by_label(EMPTY_TITLE);
     h.get_by_label_contains("dropped on this page");
-    h.get_by_label_contains("Scripts work too: New, then Script");
+    h.get_by_label_contains("A table, a note or a script is written here");
     for start in ["Import a table", "Make a table from a selection", "Put in example data"] {
         h.get_by_label(start);
     }
@@ -257,7 +257,9 @@ fn the_inspector_shows_the_entry_picked() {
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("data/sweeps/efficiency"))));
     click(&mut h, "limits.pdf, 302.7 KiB");
-    assert!(is_off(&h.get_by_label("Open")), "a file opens in no tile yet");
+    assert!(is_off(&h.get_by_label("Write a note")), "a file has no note beside it");
+    click(&mut h, "Open");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("files/limits.pdf"))));
     click(&mut h, "burn-in, program");
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
@@ -269,16 +271,14 @@ fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
         ("Paste", "cannot keep what the clipboard holds"),
-        ("Keep a file", "cannot keep a file"),
+        ("Keep a file", "an agent can put a file into the project"),
         ("From selection", "select a span on the timeline first"),
         ("Make a table from a selection", "select a span on the timeline first"),
         ("Put in example data", "cannot keep the example"),
         ("Attach a place", "only this project and this PC"),
         ("In files", "the text inside files is not"),
-        ("Add a table", "import a file, or let a script"),
-        ("Add a picture", "cannot keep a file"),
-        ("Add a file", "cannot keep a file"),
-        ("Add a note", "cannot keep a note"),
+        ("Add a picture", "an agent can put a file into the project"),
+        ("Add a file", "an agent can put a file into the project"),
         ("Add a setting", "cannot hold settings"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
@@ -286,6 +286,8 @@ fn each_action_that_is_off_says_why() {
         ("Open outside", "Pick an entry in the list first"),
         ("Keep on this PC", "Pick an entry in the list first"),
         ("Remove", "Pick an entry in the list first"),
+        ("Rename or move", "Pick an entry in the list first"),
+        ("Write a note", "Pick an entry in the list first"),
     ] {
         assert!(h.get_all_by_label(label).all(|node| is_off(&node)), "{label} is on");
         assert!(says(&mut h, label, why), "{label} does not say: {why}");
@@ -296,9 +298,7 @@ fn each_action_that_is_off_says_why() {
 fn the_menu_new_and_the_groups_plus_start_a_script() {
     let mut h = panel();
     click(&mut h, "New");
-    for label in ["Table", "Note", "Folder"] {
-        assert!(is_off(&h.get_by_label(label)), "{label}");
-    }
+    assert!(is_off(&h.get_by_label("Folder")), "a folder is there with its first entry");
     click(&mut h, "Script");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(None)));
     click(&mut h, "Add a script");

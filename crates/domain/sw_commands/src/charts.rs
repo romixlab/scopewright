@@ -32,7 +32,12 @@ impl sw_charts::ChartHost for ChartsHost {
     ) -> crate::project::Reply<std::path::PathBuf> {
         let folders = sw_session_host::lock::locked(&self.0.folders).clone();
         let folders = folders.ok_or_else(|| wire_weaver::call::Error::unavailable("no folder for charts"))?;
-        let named = crate::project::Named { path, extension, arg };
+        // a chart keeps the whole path of its file: a caller kept to the projects folder reaches it by its name in there
+        let within = match access {
+            sw_actors::Access::Read => name_within(&folders.projects(), path),
+            sw_actors::Access::Write => None,
+        };
+        let named = crate::project::Named { path: within.as_deref().unwrap_or(path), extension, arg };
         let file = crate::project::file_named(&folders, &self.0.actors, (cx, access), named)?;
         // a person's relative path begins there as an agent's does
         let file = folders.projects().join(file);
@@ -54,4 +59,13 @@ impl sw_charts::ChartHost for ChartsHost {
     fn layouts(&self) -> impl Layouts + Send + Sync {
         LayoutsArea::new(&self.0)
     }
+}
+
+/// The name in `folder` of the file at the whole path `path`; `None` for one that is not written as lying there.
+#[cfg(not(target_arch = "wasm32"))]
+fn name_within(folder: &std::path::Path, path: &str) -> Option<String> {
+    let real = folder.canonicalize().ok()?;
+    let path = std::path::Path::new(path);
+    let name = path.strip_prefix(folder).or_else(|_| path.strip_prefix(real)).ok()?;
+    name.to_str().map(str::to_owned)
 }

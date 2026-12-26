@@ -3,12 +3,13 @@
 use egui::{Pos2, vec2};
 use egui_kittest::Harness;
 use eventfull_view::Shared;
+use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
-use sw_capture::{Capture, EventsTrack, Tick, TrackHints};
+use sw_capture::{Capture, EventsTrack, SeriesTrack, Tick, TrackHints};
 use sw_chart_ui::ChartWidget;
 use sw_commands::{Commands, SettledTasks};
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
@@ -20,8 +21,9 @@ use ww_api::prelude::{MaxLen, U7, U11};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, FrameOwned, RxFrameOwned};
 use ww_i2c::I2cAddress;
-use ww_si::Nanos;
+use ww_si::{Magnitude, Nanos};
 use ww_snapshots::Resolver;
+use ww_tape::Element;
 
 /// The size of the window.
 pub(crate) const SIZE: egui::Vec2 = vec2(760.0, 520.0);
@@ -52,7 +54,8 @@ pub(crate) struct Bench {
     pub(crate) commands: Commands,
     tasks: Arc<SettledTasks>,
     capture: Capture,
-    writer: EventsWriter,
+    /// `None` for a lane of samples, which is written at once.
+    writer: Option<EventsWriter>,
     track: TrackId,
 }
 
@@ -65,13 +68,21 @@ pub(crate) struct Window {
 impl Bench {
     /// A session that records a track of `shape`.
     pub(crate) fn new(shape: &EventsTrack<'_>) -> Self {
+        Self::made(|capture| {
+            let (track, writer) = capture.add_events(shape, TrackHints::default()).expect("a track");
+            (track, Some(writer))
+        })
+    }
+
+    /// A session that records the track `add` adds.
+    fn made(add: impl FnOnce(&mut Capture) -> (TrackId, Option<EventsWriter>)) -> Self {
         let clock = Arc::new(Held);
         let actors = sw_actors::Actors::new("Ann", sw_actors::Settings::default(), clock.now()).expect("one joins");
         let tasks = Arc::new(SettledTasks::new());
         let commands = Commands::new(Arc::new(actors), clock, tasks.clone(), [7; 16]);
         commands.set_snapshots(&SNAPSHOTS);
         let mut capture = commands.captures().begin(1).expect("a run");
-        let (track, writer) = capture.add_events(shape, TrackHints::default()).expect("a track");
+        let (track, writer) = add(&mut capture);
         Self { commands, tasks, capture, writer, track }
     }
 
@@ -96,12 +107,56 @@ impl Bench {
         bench
     }
 
+    /// A session with 3000 bits of data from 0 to 3.3, 1 µs each in 20 samples, whose edges wander by some nanoseconds;
+    /// one bit dips in its middle.
+    pub(crate) fn data() -> Self {
+        let shape = SeriesTrack {
+            label: "TX",
+            dimensions: &[],
+            channels: NonZeroU16::MIN,
+            element: Element::F32,
+            rate: NonZeroU32::new(20_000_000).expect("a rate"),
+            scale: Magnitude::ONE,
+        };
+        Self::made(|capture| {
+            let (track, mut series) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+            series.push_samples(&data_samples()).expect("written");
+            series.seal().expect("what was written is final");
+            (track, None)
+        })
+    }
+
+    /// A session with 4000 symbols of QPSK as I and Q on two channels, 1 µs a sample, Q a tenth larger than I, and a little
+    /// noise; the signal stands 100 kHz above the middle for its last quarter.
+    pub(crate) fn iq() -> Self {
+        Self::noisy_iq(0.0)
+    }
+
+    /// As [Self::iq], with even noise from end to end `noise` wide on the signal of the last quarter.
+    pub(crate) fn noisy_iq(noise: f64) -> Self {
+        let shape = SeriesTrack {
+            label: "IQ",
+            dimensions: &[],
+            channels: NonZeroU16::new(2).expect("two"),
+            element: Element::F32,
+            rate: NonZeroU32::new(1_000_000).expect("a rate"),
+            scale: Magnitude::ONE,
+        };
+        Self::made(|capture| {
+            let (track, mut series) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+            series.push_samples(&iq_samples(noise)).expect("written");
+            series.seal().expect("what was written is final");
+            (track, None)
+        })
+    }
+
     /// Adds items as `[start, end]` in microseconds and bytes, and seals them.
     pub(crate) fn push(&mut self, items: impl IntoIterator<Item = ([i64; 2], Vec<u8>)>) {
+        let writer = self.writer.as_mut().expect("a lane of items");
         for ([start, end], payload) in items {
-            self.writer.push(Tick(start * 1_000), Tick(end * 1_000), 0, &payload).expect("the item is written");
+            writer.push(Tick(start * 1_000), Tick(end * 1_000), 0, &payload).expect("the item is written");
         }
-        self.writer.seal().expect("what was written is final");
+        writer.seal().expect("what was written is final");
     }
 
     pub(crate) fn track(&self) -> TrackRef {
@@ -140,6 +195,63 @@ impl Bench {
     pub(crate) fn context(&self, h: &Harness<'_, Window>) -> eventfull_view::ViewContext {
         sw_timeline_ui::view_context(&h.ctx, self.commands.captures().clock().key())
     }
+}
+
+/// The bit of [Bench::data] that dips.
+pub(crate) const DIPPED: usize = 1_505;
+
+fn data_samples() -> Vec<f32> {
+    const BITS: usize = 3_000;
+    let mut random = 5_u64;
+    let mut next = || {
+        // xorshift64
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        random
+    };
+    let bits: Vec<bool> = (0..BITS).map(|n| n.abs_diff(DIPPED) < 2 || (n > 0 && next() >> 63 == 1)).collect();
+    // the edge at the start of each bit, in samples: twelve even numbers make an about normal one, 10 ns wide
+    let edges: Vec<f64> = (0..BITS)
+        .map(|n| (0..12).map(|_| (next() >> 11) as f64 / (1_u64 << 53) as f64).sum::<f64>() * 0.2 - 1.2 + n as f64 * 20.0)
+        .collect();
+    let level = |n: usize| if bits[n] { 3.3 } else { 0.0 };
+    let value = |sample: usize| {
+        if (DIPPED * 20 + 9..DIPPED * 20 + 12).contains(&sample) {
+            return 1.6;
+        }
+        let near = (sample + 10) / 20;
+        // four samples from one level to the other
+        let way = |edge: f64| ((sample as f64 - edge) / 4.0 + 0.5).clamp(0.0, 1.0);
+        match near {
+            0 => level(0),
+            n if n >= BITS => level(BITS - 1),
+            n => level(n - 1) + (level(n) - level(n - 1)) * way(edges[n]),
+        }
+    };
+    (0..BITS * 20).map(|sample| value(sample) as f32).collect()
+}
+
+fn iq_samples(wide: f64) -> Vec<f32> {
+    let mut random = 7_u64;
+    let mut next = || {
+        // xorshift64
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        (random >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    let sample = |n: u32| {
+        let mut part = || if next() < 0.5 { -0.7 } else { 0.7 } + 0.08 * (next() - 0.5);
+        let (i, q) = (part(), 1.1 * part());
+        if n < 3_000 {
+            return [i as f32, q as f32];
+        }
+        let (sin, cos) = (std::f64::consts::TAU * 0.1 * f64::from(n)).sin_cos();
+        let mut noise = || wide * (next() - 0.5);
+        [(cos + noise()) as f32, (sin + noise()) as f32]
+    };
+    (0..4_000).flat_map(sample).collect()
 }
 
 /// Steps until the chart is computed.

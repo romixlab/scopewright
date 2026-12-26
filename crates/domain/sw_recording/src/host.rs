@@ -1,0 +1,106 @@
+//! What the devices and their recordings need of the app that serves them.
+
+use crate::hub::Bench;
+use crate::keeper::Keeper;
+use crate::lines::Lines;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::sound_take::Takes;
+use crate::sources::Inputs;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use sw_actors::{Actors, ProjectKey};
+use sw_api_types::SessionId;
+use sw_devices::HubPort;
+use sw_session::Tapes;
+use sw_session_api::ChangeKind;
+use sw_session_host::mounts::Devices;
+use sw_session_host::recorders::Recorders;
+use sw_session_host::{Clock, Tasks};
+use wire_weaver::CallContext;
+use wire_weaver::call::Error;
+use wire_weaver::slot::MountBackend;
+use ww_si::Millis;
+
+/// A session that records.
+pub trait RecordedSession: sw_jobs::Host {
+    /// Its number, never given twice.
+    fn id(&self) -> SessionId;
+
+    /// Its clock.
+    fn clock(&self) -> &Arc<dyn Clock>;
+
+    /// Where its work runs.
+    fn tasks(&self) -> &Arc<dyn Tasks>;
+
+    /// The flag that tells, without a lock, whether a recording runs.
+    fn recording(&self) -> &Arc<AtomicBool>;
+
+    /// Runs `change` on the tapes, and notes what it changed of them.
+    fn change_tapes<T>(&self, change: impl FnOnce(&mut Tapes) -> T) -> T;
+
+    /// Checks that it still holds `project`. Takes no lock, as the caller may hold the tapes.
+    ///
+    /// # Errors
+    ///
+    /// When the project closed.
+    fn still_holds(&self, project: ProjectKey) -> Result<(), Error>;
+
+    /// The sound cards' takes of the recording running (DEV-19).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn takes(&self) -> &Takes;
+}
+
+/// What the devices and their recordings need of the app that serves them.
+pub trait RecordHost: Send + Sync + 'static {
+    /// The app's sessions.
+    type Session: RecordedSession;
+
+    /// Who calls, and which roles there are to grant.
+    fn actors(&self) -> &Arc<Actors>;
+
+    /// The app's clock.
+    fn clock(&self) -> &Arc<dyn Clock>;
+
+    /// Where work runs that belongs to no session.
+    fn tasks(&self) -> &Arc<dyn Tasks>;
+
+    /// The devices mounted under the roles.
+    fn devices(&self) -> &Devices;
+
+    /// The WireWeaver hub, once the app gave one.
+    fn hub(&self) -> &Mutex<Option<Arc<dyn HubPort>>>;
+
+    /// The roles, the project's labels of devices, and the devices last found.
+    fn bench(&self) -> &Mutex<Bench>;
+
+    /// What the inputs keep beside their devices (REC-15, REC-19).
+    fn inputs(&self) -> &Inputs;
+
+    /// What is remembered of each device over restarts and projects (REC-22).
+    fn keeper(&self) -> &Keeper;
+
+    /// The streams each session records.
+    fn recorders(&self) -> &Mutex<Recorders>;
+
+    /// The line each UART port was last set to.
+    fn lines(&self) -> &Arc<Lines>;
+
+    /// The time between two reads of a converter's channels (ADC-1).
+    fn adc_read_every(&self) -> Millis<u32>;
+
+    /// The open sessions, oldest first.
+    fn sessions(&self) -> Vec<Arc<Self::Session>>;
+
+    /// The session the caller of `cx` acts on.
+    ///
+    /// # Errors
+    ///
+    /// When the caller has none.
+    fn session_of(&self, cx: &CallContext) -> Result<Arc<Self::Session>, Error>;
+
+    /// Notes that `what` changed, in the feed of every session.
+    fn note(&self, what: ChangeKind);
+
+    /// `backend`, the device of `key`, as the app mounts it under `role`: its calls leave their acts.
+    fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, role: &str, key: &str) -> Arc<dyn MountBackend>;
+}
