@@ -1,9 +1,12 @@
 //! A project open to read, and its runs.
 
 use crate::named::only;
-use crate::{Entry, File, Grid, Note, NoteKind, ProjectError, Table, Track, data};
+use crate::{Entry, File, Grid, Lost, Named, Note, NoteKind, ProjectError, Table, Track, data};
+use eventfull_core::ChainRef;
 use eventfull_store::describe::track_def_id;
 use eventfull_store::{Described, Store};
+#[cfg(not(target_arch = "wasm32"))]
+use eventfull_store::{ReadMode, RunReader};
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use sw_api_types::RunId;
@@ -11,6 +14,8 @@ use sw_capture::{Captures, Placement, StoreNote, Tick, is_estimated};
 use sw_describe::Describers;
 use sw_session::Tapes;
 use ww_si::Nanos;
+#[cfg(not(target_arch = "wasm32"))]
+use ww_tape::piece::ChainEnd;
 
 /// What a run that does not say what it holds is called.
 const UNREAD: &str = "unreadable run";
@@ -89,7 +94,7 @@ impl Shared {
 
 impl Project {
     /// Opens the project at `path` to read it as it is now. Its index is read, no data; nothing is written or locked, and
-    /// a program that writes it goes on.
+    /// a program that writes it goes on. A file whose end was not written, or not copied, is told in [Self::notes].
     ///
     /// # Errors
     ///
@@ -100,7 +105,9 @@ impl Project {
         // a clock whose tick 0 is that of UTC, so the time of a run is the time of the day too
         let clock = sw_capture::SessionClock::new([0; 16], Tick(0));
         let captures = Captures::open_still(path, clock)?;
-        Self::of(&Tapes::stored(captures, [0; 16])?)
+        let mut project = Self::of(&Tapes::stored(captures, [0; 16])?)?;
+        project.notes.extend(cut_off(path)?);
+        Ok(project)
     }
 
     /// The project of `tapes` as it is now, which nothing is written into.
@@ -254,18 +261,44 @@ impl Run {
         Ok(described.tracks.values().filter(|def| !own.contains(&track_def_id(def))).map(track).collect())
     }
 
+    /// What [Self::tracks] leaves out: the tracks in files that are not beside the project or do not read.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::tracks].
+    pub fn notes(&self) -> Result<Vec<Note>, ProjectError> {
+        let text = self.lost()?.text();
+        let note = |text| Note::new(NoteKind::Damage, format!("{text}: the run {:?} does not list them", self.name()));
+        Ok(text.map(note).into_iter().collect())
+    }
+
+    /// The files of tracks whose definitions do not read.
+    fn lost(&self) -> Result<Lost, ProjectError> {
+        let store = self.shared.store();
+        let (held, described) = (store.read_run(self.id())?, store.described(self.id())?);
+        let is_lost = |chain: &ChainRef| matches!(chain, ChainRef::Stream(track) if described.track_by_id(*track).is_none());
+        Ok(Lost {
+            missing: held.missing.iter().filter(|chain| is_lost(chain)).count(),
+            damaged: held.failed.iter().filter(|(chain, _)| is_lost(chain)).count(),
+        })
+    }
+
     /// The track named `name`.
     ///
     /// # Errors
     ///
-    /// [ProjectError::Name] when none or several have the name, else as [Self::tracks].
+    /// [ProjectError::Name] when none or several have the name, and what files of the run do not read; else as
+    /// [Self::tracks].
     pub fn track(&self, name: &str) -> Result<Track, ProjectError> {
         let all = self.tracks()?.into_iter().enumerate().collect();
         let told = |(at, track): &(usize, Track)| {
             let dimensions: Vec<String> = track.dimensions().map(|(name, value)| format!("{name} {value}")).collect();
             format!("tracks[{at}] ({})", dimensions.join(", "))
         };
-        Ok(only(("track", name), all, |(_, track)| track.name(), told)?.1)
+        match only(("track", name), all, |(_, track)| track.name(), told) {
+            Ok((_, track)) => Ok(track),
+            Err(named) => Err(Named { lost: self.lost()?, ..named }.into()),
+        }
     }
 
     /// Where its times are counted from, on the clock of the project: its start, else its first sample or event.
@@ -339,6 +372,22 @@ fn on_no_tape(store: &Store, on_tapes: &BTreeSet<RunId>) -> Vec<Facts> {
 
 fn is_backfill(run: &Described) -> bool {
     run.notes.iter().any(|note| matches!(note, StoreNote::Backfill { .. }))
+}
+
+/// The note of a project file at `path` that does not end as its writer ends one; none for a whole file.
+#[cfg(not(target_arch = "wasm32"))]
+fn cut_off(path: &std::path::Path) -> Result<Option<Note>, ProjectError> {
+    // no run has this id: only how the file ends is read, by the index the store reads too
+    let no_run = RunId { record: [0; 16], nonce: 0 };
+    let file = RunReader::open(path, no_run, ReadMode::Prefix)?;
+    let text = match file.events.end() {
+        ChainEnd::Closed { .. } => return Ok(None),
+        ChainEnd::TailCut => "the project goes on in a file that is not here",
+        ChainEnd::Unclosed => {
+            "the file has no end: it is still written, was not copied whole or its writer stopped, and lacks what came after"
+        }
+    };
+    Ok(Some(Note::new(NoteKind::Unfinished, text)))
 }
 
 /// What of the project's own file did not read when it was opened.

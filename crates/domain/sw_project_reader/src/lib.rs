@@ -24,7 +24,7 @@ pub use error::{ErrorKind, ProjectError};
 pub use eventfull_dataset::{Condition, ConditionValue, ReadPart};
 pub use events::{EVENTS_MAX, Events, LATE_MAX};
 pub use grid::{GRID_READ_MAX, Grid, GridAxis, GridQuantity};
-pub use named::Named;
+pub use named::{Lost, Named};
 pub use notes::{Gap, Note, NoteKind};
 pub use overview::{Overview, POINTS_MAX};
 pub use project::{Project, Run, RunKind};

@@ -74,6 +74,9 @@ impl ProjectError {
             Self::Unfinished(_) => ErrorKind::Unfinished,
             Self::Events(ReadError::TooManyLate { .. }) | Self::TooMuch { .. } => ErrorKind::TooMuch,
             Self::Refused(_) => ErrorKind::Refused,
+            // the name may be that of a track in a file that does not read
+            Self::Name(named) if named.count == 0 && named.lost.missing > 0 => ErrorKind::Io(io::ErrorKind::NotFound),
+            Self::Name(named) if named.count == 0 && named.lost.damaged > 0 => ErrorKind::Damaged,
             Self::Name(named) if named.count == 0 => ErrorKind::Unknown,
             Self::Name(_) => ErrorKind::Ambiguous,
         }

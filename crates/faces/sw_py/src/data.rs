@@ -174,6 +174,7 @@ impl Grid {
             name: name.to_owned(),
             count: 0,
             others: all.iter().map(|quantity| format!("{:?}", quantity.name)).collect(),
+            lost: sw_project_reader::Lost::default(),
         };
         Ok(at.ok_or_else(nothing)?)
     }

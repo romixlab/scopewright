@@ -32,7 +32,8 @@ def open(path: str | os.PathLike[str]) -> Project:
 
     The samples of a project lie in the folder `<name>.files` beside it: copy both.
 
-    Raises MissingFileError, FileReadError or DamagedError. Warns with DamageWarning when a part does not read.
+    Raises MissingFileError, FileReadError or DamagedError. Warns with DamageWarning when a part does not read,
+    and with UnfinishedWarning when the file has no end: it is still written, or was not copied whole.
     """
 
 @final
@@ -77,9 +78,17 @@ class Run:
         """When its time 0 was, in nanoseconds since 1 Jan 1970 UTC; None when the project does not know."""
     @property
     def tracks(self) -> list[Track]:
-        """Its tracks, in the order of the file."""
+        """Its tracks, in the order of the file.
+
+        Warns with DamageWarning when tracks lie in files that are not beside the project or do not read: it lists the
+        others.
+        """
     def __getitem__(self, name: str) -> Track:
-        """The track named `name`. Raises UnknownNameError, or AmbiguousNameError when several have the name."""
+        """The track named `name`.
+
+        Raises UnknownNameError, or AmbiguousNameError when several have the name; for a name that may be in a file of
+        the run that does not read, MissingFileError or DamagedError.
+        """
     def __iter__(self) -> Iterator[Track]: ...
 
 @final

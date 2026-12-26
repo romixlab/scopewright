@@ -223,7 +223,8 @@ fn gaps(pieces: &[SamplePiece], (span, ticks): (Span, TickSpan), (period, len): 
     gaps
 }
 
-/// Fails for samples that lie between `pieces`, or could, and have no place in time; a note for those nothing places.
+/// Fails for samples that lie between `pieces`, or could, and have no place in time; a note for those nothing places, and
+/// for other parts of the file that do not read.
 fn damage(reader: &SampleReader, pieces: &[SamplePiece]) -> Result<Vec<Note>, ProjectError> {
     let first = pieces.iter().map(|piece| piece.first).min();
     let end = pieces.iter().map(|piece| piece.samples().end).max();
@@ -235,6 +236,7 @@ fn damage(reader: &SampleReader, pieces: &[SamplePiece]) -> Result<Vec<Note>, Pr
             (None, _) => unplaced += 1,
         }
     }
+    unplaced += reader.file_damage().iter().filter(|damage| !reader.damage().contains(damage)).count();
     let note = || Note::new(NoteKind::Damage, format!("{unplaced} damaged parts of the track: samples of this span may be lost"));
     Ok((unplaced > 0).then(note).into_iter().collect())
 }

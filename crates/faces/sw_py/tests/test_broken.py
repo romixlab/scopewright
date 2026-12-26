@@ -23,8 +23,11 @@ def test_a_file_that_is_no_project(tmp_path):
 
 def test_a_project_without_its_samples(made):
     project = sw.open(made / "alone" / "made.wwt")
+    run = project["first.csv"]
     with pytest.raises(sw.MissingFileError):
-        project["first.csv"]["ADC"].samples()
+        run["ADC"]
+    with pytest.warns(sw.DamageWarning, match="not beside the project"):
+        assert [track.name for track in run.tracks] == ["CAN"]
 
 
 def told_of(track):
@@ -50,7 +53,9 @@ def test_a_project_cut_short(made):
 
 
 def test_a_run_still_written(made):
-    [run] = [run for run in sw.open(made / "written" / "made.wwt") if not run.finished]
+    with pytest.warns(sw.UnfinishedWarning):
+        project = sw.open(made / "written" / "made.wwt")
+    [run] = [run for run in project if not run.finished]
     with pytest.warns(sw.UnfinishedWarning):
         samples = run["ADC"].samples()
     assert len(samples.raw) == 10_000
