@@ -1,10 +1,13 @@
 //! What a call asks for, as an export of the track is asked and as a table's run keeps it.
 
+use eventfull_time::Ticks;
 use sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackRef};
+use sw_capture::Captures;
 use sw_data_api::{DeriveWhatOwned, NewDerivedOwned};
 use sw_items::derived_table::{DerivedTableOwned, DerivedWhatOwned, DerivedWindow};
 use sw_session_api::{ExportWhatOwned, ItemsExport, SeriesExportOwned, SpectrumExportOwned, SpectrumWindow};
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 /// The rows that `new` is made of, as the export of its track gives them; `None` for what a later version asks.
 pub(crate) fn exported(new: &NewDerivedOwned) -> Option<ExportWhatOwned> {
@@ -61,10 +64,25 @@ fn text<const FROM: usize, const TO: usize>(text: &MaxLen<String, FROM>) -> Opti
     MaxLen::new(text.as_str().to_owned()).ok()
 }
 
-/// What makes the table that `made` tells of once more, from what its track holds now, in the place of the one at `path`;
-/// `None` for one that a later version made.
+/// The span of the table that `made` tells of, in the time of the session of `captures`: each session counts from a zero of its
+/// own, and the table may be of an earlier one.
 #[must_use]
-pub fn again(made: &DerivedTableOwned, path: DataPathOwned) -> Option<NewDerivedOwned> {
+pub fn span_now(captures: &Captures, made: &DerivedTableOwned) -> TimeRange {
+    let lane = captures.store().timeline().and_then(|timeline| timeline.track(made.track)).ok();
+    let shift = lane.and_then(|lane| lane.clock).and_then(|clock| captures.placement().shift(clock));
+    // a track that is gone, or has no place on the session's clock, leaves the times as they were
+    let Ticks(shift) = shift.unwrap_or(Ticks(made.shift.get()));
+    let moved = |at: Nanos<i64>| {
+        let on_track = at.get().saturating_sub(made.shift.get());
+        SessionTime::new(Nanos::new(on_track.saturating_add(shift)))
+    };
+    TimeRange { start: moved(made.start), end: moved(made.end) }
+}
+
+/// What makes the table that `made` tells of once more, from what its track holds now in `captures`, in the place of the one at
+/// `path`; `None` for one that a later version made.
+#[must_use]
+pub fn again(captures: &Captures, made: &DerivedTableOwned, path: DataPathOwned) -> Option<NewDerivedOwned> {
     let what = match &made.what {
         DerivedWhatOwned::Events { fields } => DeriveWhatOwned::Events {
             fields: MaxLen::new(fields.iter().map(text).collect::<Option<_>>()?).ok()?,
@@ -77,10 +95,7 @@ pub fn again(made: &DerivedTableOwned, path: DataPathOwned) -> Option<NewDerived
         DerivedWhatOwned::Spectrum { size, window } => DeriveWhatOwned::Spectrum { size: *size, window: asked_window(*window)? },
         DerivedWhatOwned::Unknown(_) => return None,
     };
-    let range = (!made.is_whole).then(|| TimeRange {
-        start: SessionTime::new(made.start),
-        end: SessionTime::new(made.end),
-    });
+    let range = (!made.is_whole).then(|| span_now(captures, made));
     Some(NewDerivedOwned {
         path,
         track: TrackRef { run: made.run, track: made.track },

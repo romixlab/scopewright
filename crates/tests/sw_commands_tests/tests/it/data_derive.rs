@@ -242,6 +242,62 @@ async fn a_track_that_shows_another_recording_makes_its_table_stale_until_it_is_
     assert_eq!(versions.versions.len(), 2, "the old one lies beneath");
 }
 
+/// A session counts its time from a zero of its own: the span of a table, its rows' moments and what makes it again follow.
+#[tokio::test(start_paused = true)]
+async fn a_table_names_the_same_moments_after_its_project_is_opened_on_another_day() {
+    const LATER: i64 = 3_600_000_000_000;
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("kept.wwt");
+    let first = bench();
+    let track = series(&first, 0, &[5, 6, 7, 8]);
+    made(
+        &first,
+        NewDerivedOwned {
+            range: Some(range(PERIOD, 3 * PERIOD)),
+            ..new(track, DeriveWhatOwned::Samples)
+        },
+    )
+    .await;
+    let person = Bench::person();
+    first.served.session().project().save_as(&person, crate::project::at(&file)).await.expect("saved");
+    let clock = first.commands.captures().session().key();
+    drop(first);
+
+    let bench = Bench::on_files_at([8; 16], Tick(crate::WALL_ZERO.0 + LATER));
+    bench.served.session().open(&person, crate::project::at(&file)).await.expect("opened");
+    let span = range(PERIOD - LATER, 3 * PERIOD - LATER);
+    let entry = detail(&bench).await;
+    assert_eq!(entry.origin, OriginOwned::Derived { range: span });
+    assert_eq!(entry.stale, None, "the same recording shows");
+    assert_eq!(bench.commands.derived_again(&at("made")).expect("made from a track").range, Some(span));
+
+    // the times of the rows are on the clock of the session that made them
+    bench.commands.show_moments(clock, (Tick(PERIOD), Tick(PERIOD))).expect("placed");
+    let view = bench.served.view().get(&person).await.expect("readable");
+    assert_eq!(view.cursors.playhead, Some(time(PERIOD - LATER)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_moments_of_rows_wait_for_the_timeline_and_leave_it_where_it_is() {
+    let bench = bench();
+    let (person, session) = (Bench::person(), bench.commands.focused());
+    let clock = bench.commands.captures().session().key();
+    let shown = range(0, 10 * PERIOD);
+    bench.served.view().show(&person, shown, None).await.expect("shown");
+    bench.commands.show_moments(clock, (Tick(PERIOD), Tick(PERIOD))).expect("placed");
+    let view = bench.served.view().get(&person).await.expect("readable");
+    assert_eq!((view.cursors.playhead, view.visible.range), (Some(time(PERIOD)), shown), "it was in sight");
+    assert_eq!(bench.commands.take_timeline_reveals(), [], "the table stays in front");
+    tokio::time::advance(core::time::Duration::from_secs(60)).await;
+    let followed = bench.commands.take_followed(session, &view).expect("it waits for the timeline");
+    assert_eq!(followed.playhead, Some(time(PERIOD)));
+
+    bench.commands.show_moments(clock, (Tick(4 * PERIOD), Tick(2 * PERIOD))).expect("placed");
+    let view = bench.served.view().get(&person).await.expect("readable");
+    assert_eq!(view.selection.range, Some(range(2 * PERIOD, 4 * PERIOD)), "several rows are a stretch");
+    assert_eq!(view.cursors.playhead, Some(time(PERIOD)));
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_agent_makes_a_table_and_what_cannot_be_made_is_refused_before_a_job() {
     let bench = bench();
@@ -258,10 +314,13 @@ async fn an_agent_makes_a_table_and_what_cannot_be_made_is_refused_before_a_job(
     assert_eq!(refusal(events), DataError::WrongTrack);
     let bins = |bins: u32| DeriveWhatOwned::Histogram { field: None, bins: Count::new(bins) };
     let none = derive(&bench, &agent, free(bins(0))).await.expect_err("no bin");
-    assert_eq!(none.kind(), ErrorKind::InvalidArgument);
+    assert_eq!(none.kind(), Some(ErrorKind::Common));
     let many = refusal(derive(&bench, &agent, free(bins(u32::MAX))).await);
     assert!(matches!(many, DataError::Limit { limit: LimitError::TooMany { .. } }), "{many:?}");
-    let nowhere = TrackRef { run: sw_api::sw_api_types::RunId { record: [9; 16], nonce: 1 }, ..track };
+    let nowhere = TrackRef {
+        run: sw_api::sw_api_types::RunId { record: [9; 16], nonce: 1 },
+        ..track
+    };
     let unknown = derive(&bench, &agent, NewDerivedOwned { track: nowhere, ..free(DeriveWhatOwned::Samples) }).await;
     assert_eq!(refusal(unknown), DataError::Lookup { lookup: LookupError::UnknownTrack });
 }

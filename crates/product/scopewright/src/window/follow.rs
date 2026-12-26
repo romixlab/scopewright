@@ -4,9 +4,12 @@ use super::{Asked, Window};
 use crate::pages::Page;
 use crate::{edit, project_settings, record, tiler};
 use eframe::egui;
-use sw_data_ui::DataWish;
+use sw_data_ui::{DataWish, TimelineWish};
 use ve_basics::actions::Fired;
 use ve_dash::BarOutput;
+
+/// How a span of the timeline becomes a table.
+const FROM_SELECTION: &str = "Drag along a lane, right-click what is selected and choose Make a table";
 
 impl Window {
     /// Opens the import window of each file picked for the project's data, and shows the one of the project in front.
@@ -135,6 +138,27 @@ impl Window {
         None
     }
 
+    /// Shows on the timeline what a table of the project leads to.
+    fn follow_to_timeline(&mut self, ctx: &egui::Context, wish: TimelineWish) {
+        match wish {
+            TimelineWish::Moments(times) => {
+                if let Err(why) = self.commands.show_moments(times.clock, (times.first, times.last)) {
+                    self.warn(format!("The timeline stays where it is: {why}"));
+                }
+            }
+            TimelineWish::Span(range) => {
+                self.show_page(Page::Timeline);
+                if let Err(why) = self.commands.show_span(range) {
+                    self.warn(format!("The span is not shown: {why}"));
+                }
+            }
+            TimelineWish::Selection => {
+                self.show_page(Page::Timeline);
+                sw_panels::notice::raise(ctx, "Select a span", FROM_SELECTION);
+            }
+        }
+    }
+
     /// Does what the Data page asked for.
     pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
         let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
@@ -148,6 +172,7 @@ impl Window {
                     self.warn(why);
                 }
             }
+            DataWish::OnTimeline(wish) => self.follow_to_timeline(ctx, wish),
             DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
             DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),

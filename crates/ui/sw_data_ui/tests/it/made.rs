@@ -2,7 +2,7 @@
 
 use eventfull_core::ProjectRef;
 use std::sync::Arc;
-use sw_api::sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, EntryRef, ProjectId};
+use sw_api::sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, EntryRef, ProjectId, TimeRange};
 use sw_api::sw_data_api::{
     CellKindOwned, ColumnInfoOwned, ColumnNameOwned, ColumnRoleOwned, ConditionOwned, ConditionSaysOwned, EntryDetailOwned, EntryInfoOwned,
     EntryKindOwned, EntryPageOwned, EntrySort, EntryStateOwned, LimitOwned, NewColumnOwned, OldItems, OriginOwned, VersionInfoOwned,
@@ -168,5 +168,18 @@ pub(crate) fn details() -> ReadDetail {
         ];
         let versions = vec![version(3, VersionWhatOwned::Described, 2), version(2, VersionWhatOwned::Put, 1)];
         Box::pin(async move { Ok(Detail { entry, columns, versions, versions_left: Count::new(0) }) })
+    })
+}
+
+/// [details] of a table made from `range` of a track.
+pub(crate) fn derived(range: TimeRange) -> ReadDetail {
+    let details = details();
+    Arc::new(move |api, asked| {
+        let read = details(api, asked);
+        Box::pin(async move {
+            let mut detail = read.await?;
+            detail.entry.origin = OriginOwned::Derived { range };
+            Ok(detail)
+        })
     })
 }

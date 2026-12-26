@@ -4,9 +4,10 @@ use crate::bench::{PAGE, api};
 use crate::tiles::at;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use eventfull_core::{Actor, ActorId, PathEditOwned, ProducerOwned, RemovePathOwned, RunRecordOwned};
+use eventfull_core::{Actor, ActorId, ClockKey, PathEditOwned, ProducerOwned, RemovePathOwned, RunRecordOwned, Tick};
 use eventfull_dataset::{
-    Axis, CellBox, Column, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, TableWriter, Unit, Values, write_grid,
+    Axis, CellBox, Column, ColumnKind, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, RowIndex, TableWriter, Unit, Values,
+    write_grid,
 };
 use eventfull_store::{Store, StoreOptions};
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ use sw_chart_board::{Board, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data::files::{Elsewhere, FileWriter, TextFile};
-use sw_data_ui::{EntryPanel, FindElsewhere, InFront, Reader};
+use sw_data_ui::{EntryPanel, FindElsewhere, InFront, Picked, Reader, RowTimes};
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
@@ -173,6 +174,40 @@ fn a_table_is_shown_as_it_grows_is_replaced_and_goes() {
     project.begin("gain", 1).finish().expect("whole");
     project.changed(&mut h);
     assert!(counts(&h, "1 row"));
+}
+
+/// Rows of a table with a time column lead to the timeline (DATA-7).
+#[test]
+fn the_rows_picked_say_when_they_are_and_those_without_a_time_do_not() {
+    let project = Project::new();
+    let clock = ClockKey(7);
+    let columns = vec![Column::new("time", ColumnKind::Time(clock)), Column::number("level", "V")];
+    let new = NewTable {
+        path: GAIN.to_owned(),
+        replace: true,
+        columns: Columns::new(columns).expect("two columns"),
+        conditions: Conditions::default(),
+        note: String::new(),
+        by: by(),
+        record: record(),
+    };
+    let mut writer = TableWriter::create(&project.store, new).expect("made");
+    let times = Values::Times(vec![Some(Tick(100)), Some(Tick(200)), Some(Tick(300)), None]);
+    writer.append(vec![times, Values::Numbers(vec![1.0, 2.0, 3.0, 4.0])]).expect("rows");
+    writer.finish().expect("whole");
+    let mut h = project.tile(GAIN);
+    let pick = |h: &mut Harness<'static, EntryPanel>, (first, end): (u64, u64)| {
+        let mut picked = Picked::default();
+        picked.add_rows(RowIndex::new(first)..RowIndex::new(end));
+        picked.give(&h.ctx, &at(GAIN));
+        h.run_steps(8);
+        h.state_mut().take_times()
+    };
+    let when = |first, last| Some(RowTimes { clock, first: Tick(first), last: Tick(last) });
+    assert_eq!(pick(&mut h, (1, 2)), when(200, 200));
+    assert_eq!(pick(&mut h, (1, 2)), None, "the same rows lead there once");
+    assert_eq!(pick(&mut h, (0, 3)), when(100, 300));
+    assert_eq!(pick(&mut h, (3, 4)), None, "that row has no time");
 }
 
 /// The chart that the layout keeps with the tile (DATA-21).

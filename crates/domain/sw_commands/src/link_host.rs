@@ -7,13 +7,14 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
 use sw_agent::{Preset, TellError, TileId};
 use sw_api_types::{
-    LimitError, ProjectId, RoleOwned, SessionId, SourceRefOwned, TargetOwned, TimeRange, TrackId, ViewStateOwned, WidgetRefOwned,
-    WidgetSourceOwned,
+    LimitError, ProjectId, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TimeRange, TrackId, ViewStateOwned,
+    WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_areas::Areas;
+use sw_capture::{ClockKey, Tick};
 use sw_layouts::{LayoutsError, Source};
 use sw_links::{Followed, HandOver, HandOverError, LinkCard, LinkHost, LinkedSession, Links};
-use sw_session::View;
+use sw_session::{Mover, View};
 use sw_session_api::ChangeKind;
 use sw_session_host::Tasks;
 use sw_session_host::calls::wrong_state;
@@ -22,6 +23,7 @@ use sw_view_api::{LinkId, LinkInfoOwned, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 impl LinkedSession for Session {
     fn id(&self) -> SessionId {
@@ -192,6 +194,40 @@ impl Commands {
     /// `known` says. However many `tracks` there are, `known` is asked for the first 64 at most.
     pub fn handed(&self, tracks: &[TrackId], known: impl Fn(TrackId) -> String, span: Option<TimeRange>) -> Option<HandOver> {
         sw_links::handed(&*self.shown(), tracks, known, span)
+    }
+
+    /// Selects `range` on the timeline of the project shown, shows it and brings the timeline to the front.
+    ///
+    /// # Errors
+    ///
+    /// In words, when the project closed meanwhile.
+    pub fn show_span(&self, range: TimeRange) -> Result<(), String> {
+        let shown = sw_links::show_target(&*self.process, self.focused(), self.person_here()?, &TargetOwned::Range(range));
+        shown.map_err(|error| error.to_string())
+    }
+
+    /// Who acts through these commands, as a view knows them.
+    fn person_here(&self) -> Result<Mover, String> {
+        let me = self.process.actors.me(self.caller).map_err(|error| error.to_string())?;
+        Ok(Mover { actor: me.id, kind: me.kind })
+    }
+
+    /// Moves the timeline of the project shown to the time from `first` to `last` on `clock`, such as those of the rows picked in a
+    /// table: the playhead goes to one moment, a stretch is selected. The timeline is not brought to the front.
+    ///
+    /// # Errors
+    ///
+    /// In words, when the project does not know where the clock lies in its time.
+    pub fn show_moments(&self, clock: ClockKey, (first, last): (Tick, Tick)) -> Result<(), String> {
+        let session = self.shown();
+        let captures = session.tapes().captures().clone();
+        let on_session = |at: Tick| {
+            let placed = captures.on_session((clock, at)).map_err(|error| error.to_string())?;
+            let Tick(at) = placed.ok_or("the project does not know when the clock of these times ran")?;
+            Ok::<_, String>(SessionTime::new(Nanos::new(at)))
+        };
+        let (start, end) = (on_session(first.min(last))?, on_session(last.max(first))?);
+        sw_links::point_out(&*self.process, &*session, self.person_here()?, TimeRange { start, end }).map_err(|error| error.to_string())
     }
 
     /// Puts `what` with a link to it on the prompt of the agent in `tile`; the person presses Enter.

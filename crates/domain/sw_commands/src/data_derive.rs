@@ -7,10 +7,12 @@ use crate::data_shown::{self, DERIVING};
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::DataPathOwned;
-use sw_data_api::{DataError, NewDerivedOwned};
+use sw_capture::Captures;
+use sw_data_api::{DataError, EntryDetailOwned, NewDerivedOwned, OriginOwned};
 use sw_derived::{Asked, Refusal};
 use sw_export::Origin;
 use sw_imports::ImportHost;
+use sw_items::derived_table::DerivedTableOwned;
 use sw_session_api::JobId;
 use sw_session_host::calls::invalid;
 use sw_session_host::lock::locked;
@@ -53,13 +55,33 @@ fn refused(refusal: Refusal) -> CallError<DataError> {
     }
 }
 
+/// How the table at `path` was made from a track; `None` for another entry.
+fn made_at(captures: &Captures, path: &DataPathOwned) -> Option<DerivedTableOwned> {
+    let run = sw_data::tables::run_at(captures.store(), path.0.as_str())?;
+    sw_data::derive::made_from(captures.store(), run)
+}
+
+/// `entry` with the span it was made from in the time of the session of `captures`.
+pub(crate) fn placed(captures: &Captures, mut entry: EntryDetailOwned) -> EntryDetailOwned {
+    if let OriginOwned::Derived { range } = &mut entry.origin
+        && let Some(made) = made_at(captures, &entry.info.path)
+    {
+        *range = sw_derived::span_now(captures, &made);
+    }
+    entry
+}
+
 impl Commands {
+    /// A path for a new table of the session shown, called about `name`; `None` where every numbered name is in use.
+    pub fn free_table_path(&self, name: &str) -> Option<DataPathOwned> {
+        sw_data::tables::free_path(self.shown().tapes().captures().store(), name)
+    }
+
     /// What `data.derive` takes to make the table at `path` of the session shown once more, from what its track holds now;
     /// `None` for one that was not made from a track. It has no note.
     pub fn derived_again(&self, path: &DataPathOwned) -> Option<NewDerivedOwned> {
         let session = self.shown();
-        let store = Arc::clone(session.tapes().captures().store());
-        let run = sw_data::tables::run_at(&store, path.0.as_str())?;
-        sw_derived::again(&sw_data::derive::made_from(&store, run)?, path.clone())
+        let captures = session.tapes().captures().clone();
+        sw_derived::again(&captures, &made_at(&captures, path)?, path.clone())
     }
 }

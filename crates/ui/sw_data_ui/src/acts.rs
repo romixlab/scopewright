@@ -134,8 +134,8 @@ const WORDS: [Words; 23] = [
         act: Act::FromSelection,
         label: "From selection",
         icon: ph::SELECTION_PLUS,
-        help: "Turns the span selected on the timeline into a table",
-        off: Some("Not built yet. Once it is, select a span on the timeline first"),
+        help: "Shows the timeline: a right-click on a span selected there offers to make a table of it",
+        off: None,
     },
     Words {
         act: Act::Example,
@@ -344,7 +344,9 @@ impl Act {
 
     /// Why a file of the project is not handed to another program: what may hold a program, a script or a shortcut never is.
     fn off_for_program(self, entry: &EntryInfoOwned) -> Option<&'static str> {
-        let EntryKindOwned::File { media_type } = &entry.kind else { return None };
+        let EntryKindOwned::File { media_type } = &entry.kind else {
+            return None;
+        };
         let path = entry.path.0.as_str();
         let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
         let is_opened = self == Self::OpenOutside;
@@ -396,6 +398,9 @@ impl Act {
         match self {
             Self::Attach | Self::Detach | Self::KeepOnPc | Self::TakeOut | Self::OpenOutside if cfg!(target_arch = "wasm32") => {
                 Some("A browser gives a page no folder of this PC. The app on this PC does it")
+            }
+            Self::FromSelection if cfg!(target_arch = "wasm32") => {
+                Some("The timeline of a web page makes no tables. The app on this PC does it")
             }
             Self::Paste if cfg!(target_arch = "wasm32") => Some("A browser gives a page the clipboard on Ctrl+V alone: press it here"),
             _ => None,

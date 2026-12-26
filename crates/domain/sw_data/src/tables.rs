@@ -18,11 +18,13 @@ pub use new::size;
 pub use sink::{Place, StoreSink, StoredAt, fill_table, write_table};
 pub use writing::{Gone, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId};
 
+use crate::names;
 use eventfull_core::{Actor, RunId, RunRecordOwned};
 use eventfull_dataset::{Conditions, OpenDataset};
 use eventfull_store::Store;
-use sw_api_types::DataRoot;
+use sw_api_types::{DataPathOwned, DataRoot};
 use sw_data_api::{ConditionOwned, DataError, PathError};
+use ww_api::prelude::MaxLen;
 
 /// Who makes a table or a grid, and what it is made from.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +48,11 @@ pub fn open(store: &Store, path: &str) -> Result<OpenDataset, DataError> {
     }
     eventfull_dataset::open(store, path).map_err(|error| data_error(&error))
 }
+
+/// Most numbers tried behind a name that is in use.
+pub const NAMES_TRIED_MAX: u32 = 1_000;
+/// Longest name [free_path] gives a table, before its number.
+const FREE_NAME_BYTES_MAX: usize = 120;
 
 /// The run with the cells of the entry at `path`; `None` where nothing lies there, or it has none.
 #[must_use]
@@ -88,6 +95,28 @@ pub fn check_new(store: &Store, path: &str, replace: bool) -> Result<(), DataErr
         return Err(DataError::Path { why: PathError::Taken });
     }
     Ok(())
+}
+
+/// A path under `data/` that nothing of `store` uses, for a new table called about `name`: what no path takes is left out of the
+/// name, and a number follows one that is in use. `None` where all numbers up to [NAMES_TRIED_MAX] are in use.
+#[must_use]
+pub fn free_path(store: &Store, name: &str) -> Option<DataPathOwned> {
+    let spaced = name.replace(['/', '\\', ':'], " ").replace(char::is_control, " ").replace(names::is_unseen, "");
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let name = words.join(" ");
+    let short = name.get(..name.floor_char_boundary(FREE_NAME_BYTES_MAX)).unwrap_or_default();
+    let short = short.trim_end_matches(['.', ' ']);
+    // a device of Windows, dots alone or nothing at all is no name
+    let base = names::check(short).map_or("table", names::SafeName::as_str);
+    (1..=NAMES_TRIED_MAX).find_map(|number| {
+        let path = if number == 1 {
+            format!("{}{base}", DataRoot::Data.prefix())
+        } else {
+            format!("{}{base} {number}", DataRoot::Data.prefix())
+        };
+        let is_free = store.path_value(&path).is_none();
+        is_free.then(|| MaxLen::new(path).ok().map(DataPathOwned)).flatten()
+    })
 }
 
 /// Refuses a path where no table can lie.

@@ -50,6 +50,7 @@ mod spectrum_chart;
 mod spectrum_export;
 mod split;
 mod spotlight;
+mod to_table;
 mod transport;
 mod two_timelines;
 mod uart;

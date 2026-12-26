@@ -96,6 +96,11 @@ impl TableTile {
         self.kind.as_ref().map(|kind| (kind.chart().clone(), kind.told()))
     }
 
+    /// The table shown.
+    pub(crate) const fn table(&self) -> &OpenTable {
+        &self.table
+    }
+
     /// The plot.
     pub fn plot(&mut self) -> &mut PlotView {
         &mut self.plot

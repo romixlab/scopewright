@@ -3,15 +3,16 @@
 use crate::acts::Act;
 use crate::edit::{Copy, Editor, Show};
 use crate::finder::{self, Look, Place};
-use crate::inspect::Inspector;
+use crate::inspect::{AskedAgain, Inspector};
 use crate::list::{self, Group};
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
 use crate::ways::{Came, Pasting};
-use crate::wish::{self, DataWish};
+use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
 use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
 use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
@@ -161,7 +162,15 @@ impl DataPanel {
 
     /// What was asked of the app since the last call.
     pub fn take_wish(&mut self) -> Option<DataWish> {
-        self.wish.take()
+        self.wish
+            .take()
+            .or_else(|| self.inspector.take_span().map(|range| DataWish::OnTimeline(TimelineWish::Span(range))))
+    }
+
+    /// The page that also makes a table once more that was made from a track: `again` gives what makes it.
+    #[must_use]
+    pub fn making_again(self, again: AskedAgain) -> Self {
+        Self { inspector: self.inspector.making_again(again), ..self }
     }
 
     /// Picks the entry at `path` of the project, and scrolls to it as soon as it is listed. What hides it goes: the other
@@ -411,6 +420,7 @@ impl DataPanel {
             Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
+            Act::FromSelection => Some(DataWish::OnTimeline(TimelineWish::Selection)),
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
@@ -511,9 +521,6 @@ fn lines(ui: &Ui, area: Rect, parts: &Parts) {
     }
 }
 
-/// The session in front in the app's window.
-type InFront = Box<dyn Fn() -> SessionId + Send>;
-
 /// The page in a tile. Its place, grouping, order and folds are saved; what it lists is read again at each start.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -522,7 +529,7 @@ pub struct DataWidget {
     #[serde(skip)]
     panel: Option<DataPanel>,
     #[serde(skip)]
-    in_front: Option<InFront>,
+    in_front: Option<SessionInFront>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
@@ -533,11 +540,14 @@ impl Widget for DataWidget {
         self.home = sw_panels::Home::of(cx);
         self.panel = sw_panels::api(cx, &self.home).map(|api| {
             let mut panel = DataPanel::new(api);
+            if let Some(commands) = sw_panels::commands(cx) {
+                panel = panel.making_again(Arc::new(move |path| commands.derived_again(path)));
+            }
             panel.look = self.look.clone();
             panel.arrange();
             panel
         });
-        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as InFront);
+        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as SessionInFront);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
