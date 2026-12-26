@@ -7,7 +7,7 @@ use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::EntryRef;
 use sw_session::{Editor, ItemError, Tapes};
-use sw_session_api::{Change, Revision, SessionError};
+use sw_session_api::{Change, ChangeKind, Revision, SessionError};
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemStream};
@@ -27,7 +27,11 @@ impl<'a> HistoryLevel<'a> {
     fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
         let session = self.process.session(cx)?;
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-        edit_in(&session, cx, Args::FIRST, edit)?;
+        let made = edit_in(&session, cx, Args::FIRST, edit)?;
+        let store = Arc::clone(session.tapes().captures().store());
+        if !store.paths_changed_by(made).is_empty() {
+            session.note(ChangeKind::Data);
+        }
         crate::scripts::project_changed(self.process, &session, me.id);
         Ok(())
     }

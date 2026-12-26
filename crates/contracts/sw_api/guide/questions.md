@@ -31,7 +31,7 @@ its arguments and answers with one. Names and texts in an answer come from the d
 ```
 
 5. Where a value is above or below a level, `equals` one, or a text `contains` another. A level is a plain number in the
-   unit itself: 200 mA is `0.2`.
+   unit itself: 200 mA is `0.2`. With `"gap":"5ms"` matches nearer to each other than that are one row.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.ask","args":{"question":{"question":"search","track":"plug.current","field":"value","above":0.2,"limit":5}}}}

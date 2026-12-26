@@ -48,6 +48,8 @@ sw_export_programs = { workspace = true }
 # steps of any module tried on a table (AI-41)
 sw_step_tries = { workspace = true }
 sw_imports = { workspace = true }
+# the entries of a project, listed (DATA-1)
+sw_entries = { workspace = true }
 # the decoders attached to the sources of a session (DEC-1)
 sw_attach = { workspace = true }
 # the clip a saved span is (SCR-1)

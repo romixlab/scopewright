@@ -5,10 +5,10 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
     AxisPlacesOwned, AxisSpan, BoxQueryOwned, CellKindOwned, ColumnNameOwned, ColumnRoleOwned, Data as _, DataCellOwned, DataError,
-    NewAxisOwned, NewCellsOwned, NewColumnOwned, NewDatasetOwned, NewRowOwned, NewShapeOwned, PathError, QuantityOwned, RowPick,
-    RowQueryOwned, TableError,
+    DiskError, EntryInfoOwned, EntryKindOwned, EntryQueryOwned, EntrySort, EntryStateOwned, NewAxisOwned, NewCellsOwned, NewColumnOwned,
+    NewDatasetOwned, NewRowOwned, NewShapeOwned, PathError, QuantityOwned, RowPick, RowQueryOwned, TableError,
 };
-use sw_session_api::Session as _;
+use sw_session_api::{History as _, Project as _, Session as _};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -59,7 +59,7 @@ fn cells(values: &[f64]) -> NewCellsOwned {
 }
 
 /// Makes the table whole with `values`, as the caller of `cx`.
-async fn fill(bench: &Bench, cx: &CallContext, replace: bool, values: &[f64]) -> Result<(), CallError<DataError>> {
+pub(crate) async fn fill(bench: &Bench, cx: &CallContext, replace: bool, values: &[f64]) -> Result<(), CallError<DataError>> {
     let data = bench.served.data();
     data.create(cx, gain(replace)).await?;
     data.append(cx, path(), Some(Index::new(0)), cells(values)).await?;
@@ -145,6 +145,38 @@ async fn a_table_made_is_an_unsaved_change() {
     assert!(session.current(&person).await.expect("the one session").unsaved);
 }
 
+/// The entries of the project, by path.
+async fn entries(bench: &Bench) -> Vec<EntryInfoOwned> {
+    let query = EntryQueryOwned {
+        place: DataPlaceOwned::Project,
+        under: None,
+        kind: None,
+        text: None,
+        sort: EntrySort::Path,
+    };
+    bench.served.data().list(&Bench::person(), query, None).await.expect("listed").entries.into_inner()
+}
+
+/// The list names a table from its first row on, who made it, and forgets it with the undo.
+#[tokio::test(start_paused = true)]
+async fn the_list_follows_a_table_from_its_making_to_its_undo() {
+    let bench = Bench::on_files();
+    let (data, agent) = (bench.served.data(), Bench::agent());
+    data.create(&agent, gain(false)).await.expect("made");
+    data.append(&agent, path(), None, cells(&[1.0, 2.0])).await.expect("added");
+    let listed = entries(&bench).await;
+    assert_eq!((listed.len(), &listed[0].path, &listed[0].state), (1, &path(), &EntryStateOwned::Growing));
+    assert!(matches!(listed[0].kind, EntryKindOwned::Table { rows, .. } if rows.get() == 2));
+    assert_eq!(listed[0].by, bench.commands.actors().me(AGENT).expect("joined").id);
+    assert!(listed[0].by_name.is_some());
+    data.finish(&agent, path()).await.expect("finished");
+    assert_eq!(entries(&bench).await[0].state, EntryStateOwned::Whole);
+    for _ in 0..2 {
+        bench.served.session().history().undo(&agent).await.expect("undone");
+    }
+    assert!(entries(&bench).await.is_empty());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_grid_answers_boxes_once_it_is_whole() {
     let bench = Bench::on_files();
@@ -182,4 +214,36 @@ async fn a_table_answers_no_box_and_this_pc_has_no_tables_yet() {
     let pc = DataRefOwned { place: DataPlaceOwned::Pc, path: path() };
     let elsewhere = data.cells(&cx, BoxQueryOwned { at: pc, spans: MaxLen::default() }).await;
     assert_eq!(api_error(elsewhere), DataError::Path { why: PathError::NoPlace });
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_in_a_file_is_saved_as_another_while_a_table_is_filled() {
+    let bench = Bench::on_files();
+    let person = Bench::person();
+    let (data, session) = (bench.served.data(), bench.served.session());
+    let project = session.project();
+    let file = |name: &str| crate::project::at(&bench.root.path().join(name));
+    project.save_as(&person, file("one.wwt")).await.expect("saved");
+    project.close(&person).await.expect("nothing to save");
+    session.open(&person, file("one.wwt")).await.expect("opened");
+    data.create(&person, gain(false)).await.expect("made");
+    data.append(&person, path(), None, cells(&[1.0, 2.0])).await.expect("added");
+    project.save_as(&person, file("two.wwt")).await.expect("saved under another name");
+    assert_eq!(read(&bench, &person).await.expect("readable"), (vec![1.0, 2.0], false), "its rows came along");
+    let more = data.append(&person, path(), None, cells(&[3.0])).await;
+    assert_eq!(api_error(more), DataError::Table { why: TableError::Finished });
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_table_on_disk_takes_no_rows_past_the_room_to_keep() {
+    let bench = Bench::on_files();
+    let (data, person) = (bench.served.data(), Bench::person());
+    data.create(&person, gain(false)).await.expect("made");
+    bench.commands.answer_disk_left(Count::new(0));
+    data.append(&person, path(), None, cells(&[1.0])).await.expect("memory takes no disk");
+    let saved = crate::project::at(&bench.root.path().join("one.wwt"));
+    bench.served.session().project().save_as(&person, saved).await.expect("saved");
+    bench.commands.answer_disk_left(Count::new(0));
+    let full = data.append(&person, path(), None, cells(&[2.0])).await;
+    assert!(matches!(api_error(full), DataError::Disk { why: DiskError::NoRoom { .. } }));
 }

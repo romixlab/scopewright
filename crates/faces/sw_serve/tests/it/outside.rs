@@ -3,7 +3,7 @@
 use crate::{Bench, me, open, until};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use sw_agent::{Opened, Preset, Program, Seat, Shown, TellError, TileId, Token};
+use sw_agent::{Opened, OtherPc, Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_serve::{BridgeError, far_bridge};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tokio::net::TcpStream;
@@ -28,7 +28,7 @@ pub(crate) fn seated(bench: &Bench, tile: u8, host: Option<&str>) -> Shown {
         session: bench.commands.focused(),
         name: "Claude@build".to_owned(),
         preset: Preset::Claude,
-        host: host.map(str::to_owned),
+        host: host.map(|pc| OtherPc { short: pc.to_owned(), address: pc.to_owned() }),
     };
     let shown = agents.sit(seat, Token::new([tile; 16])).expect("room");
     agents.started(TileId(tile.into()), Arc::new(Quiet));

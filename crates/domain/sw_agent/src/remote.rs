@@ -11,7 +11,7 @@
 use crate::command::{SERVER, claude_talk, codex_talk};
 use crate::remote_bridge::bridge;
 use crate::remote_end::{ends, keeps};
-use crate::{Command, Conversation, Preset, TILE_VARIABLE, Token, WINDOW_VARIABLE};
+use crate::{Command, Conversation, OtherPc, Preset, TILE_VARIABLE, Token, WINDOW_VARIABLE};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::Path;
@@ -113,6 +113,11 @@ impl Remote {
             return Err(RemoteError::Control);
         }
         Ok(())
+    }
+
+    /// The PC it runs on.
+    pub fn pc(&self) -> OtherPc {
+        OtherPc { short: self.short_host(), address: self.host.trim().to_owned() }
     }
 
     /// The host in the name of its agent: `build-1` of `ann@build-1.example.org`.

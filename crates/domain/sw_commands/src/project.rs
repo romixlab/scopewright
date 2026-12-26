@@ -238,7 +238,7 @@ impl Project {
     /// Whether `tapes`, the project's, hold what no named project has: changes not stored, or anything at all in a
     /// scratch file, which a close removes.
     pub(crate) fn unsaved(&self, tapes: &Tapes) -> bool {
-        tapes.unstored() || (self.scratch.is_some() && (!tapes.list().is_empty() || tapes.has_items()))
+        tapes.unstored() || (self.scratch.is_some() && tapes.holds_something())
     }
 
     /// Removes the scratch file of the untitled project and its folder of files; one that stays is logged. A file a
@@ -299,7 +299,7 @@ pub(crate) fn file_named(
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
     let refused = |why| not_named(&why, arg);
-    let reach = (actors.reach_of(caller), access);
+    let reach = (actors.reach(), access);
     let confined = |path: &str| sw_actors::confine_file(me.kind, reach, &folder, (path, extension)).map_err(refused);
     // Confined before the disk is looked at: a path refused says nothing about what lies there.
     let mut file = confined(path)?;
@@ -336,7 +336,7 @@ fn not_named(refused: &sw_actors::PathRefused, arg: u8) -> CallError<SessionErro
 pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
     let me_on = sw_session_host::calls::connection(cx);
     let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
-    let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach_of(me_on).read_anywhere;
+    let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach().read_anywhere;
     Ok(confined.then(|| folders.projects()))
 }
 

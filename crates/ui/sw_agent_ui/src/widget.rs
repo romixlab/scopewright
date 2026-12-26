@@ -258,7 +258,7 @@ impl Ready {
         let name = live.seat.name.as_str();
         for report in live.area.take_reports() {
             if let Told::Clipboard(text) = self.title.take(report) {
-                let why = copied(&text, live.seat.host.as_deref());
+                let why = copied(&text, live.seat.short_host());
                 self.ctx.copy_text(text);
                 sw_panels::notice::raise(&self.ctx, format!("{} copied text", shown_name(name)), why);
             }

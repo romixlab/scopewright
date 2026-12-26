@@ -15,17 +15,16 @@
 mod drafts;
 mod ending;
 mod listing;
-mod output;
 mod running;
 mod safe;
 mod texts;
 
-pub use drafts::ScriptDraft;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use ending::at_quit;
 pub use ending::{ScriptsEnd, StaysOn};
 pub(crate) use ending::{acted, closed, end_of, left_by};
 pub(crate) use running::Told;
+pub use sw_script::ScriptDraft;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use texts::opened;
 pub(crate) use texts::project_changed;
@@ -35,14 +34,15 @@ use crate::state::Session;
 use crate::working::Program;
 use crate::{Commands, Served};
 use listing::{is_new, listed, trust, writer_of};
-use output::Reader;
 use running::{ScriptConnection, ScriptTime, TakesBack};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
-use sw_script::{Api, Checked, Language, Limits, Named, NewRun, RunOf, Runs, Safe, StartError, Started, Store, Table, check, store};
+use sw_script::{
+    Api, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, Safe, StartError, Started, Store, Table, check, store,
+};
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
@@ -57,8 +57,8 @@ use texts::{List, Place, Texts, Write};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
-use ww_si::Index;
-use ww_si::units::Line;
+use ww_si::units::{Byte, Line};
+use ww_si::{Count, Index};
 
 /// The first connection number of a script: above the views' that ask (`asking`), below the tabs' (`tabs`).
 const SCRIPTS_FIRST: u32 = (1 << 14) + (1 << 13) + (1 << 12);
@@ -108,7 +108,7 @@ pub(crate) struct Scripting {
     language: Mutex<Option<(Arc<dyn Language>, ScriptsSettings)>>,
     texts: Mutex<Texts>,
     pub(crate) runs: Runs,
-    pub(crate) drafts: drafts::Drafts,
+    pub(crate) drafts: sw_script::Drafts,
     /// What the scripts of projects that closed left on, until the app takes it.
     stays_on: Mutex<Vec<StaysOn>>,
 }
@@ -204,6 +204,20 @@ impl<'a> ScriptsArea<'a> {
         let session = self.process.session(cx)?;
         texts::follow(self.process, &session);
         Ok(session)
+    }
+
+    /// The scripts of the caller's session, each with the bytes of its text: entries of the project's data (DATA-1).
+    pub(crate) async fn sized(&self, cx: &CallContext) -> Result<Vec<(ScriptInfoOwned, Count<Byte, u64>)>, Error> {
+        let session = self.read(cx).await?;
+        let mut texts = locked(&self.process.scripts.texts);
+        let (store, known) = texts.read(session.id);
+        let listed = store.list(known).into_inner().into_iter();
+        Ok(listed
+            .map(|info| {
+                let size = store.size_of(info.script);
+                (info, size)
+            })
+            .collect())
     }
 
     /// `script` of `session`.
@@ -516,9 +530,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
 
     async fn output(&self, cx: &CallContext, run: ScriptRunId, from: Index<Line, u32>, limit: u16) -> Reply<OutputPageOwned> {
         let run = self.run_of(cx, run)?;
-        let page = self.process.scripts.runs.output(run, from, limit);
-        page.map(|page| Reader::to(self.process, cx).page(page))
-            .ok_or(CallError::Api(ScriptsError::UnknownRun))
+        self.process.scripts.runs.output(run, from, limit).ok_or(CallError::Api(ScriptsError::UnknownRun))
     }
 
     async fn follow(
@@ -527,9 +539,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         run: ScriptRunId,
     ) -> Result<Result<((), ItemStream<ScriptRunEventOwned>), ScriptsError>, Error> {
         let followed = self.run_of(cx, run).ok().and_then(|run| self.process.scripts.runs.follow(run));
-        Ok(followed
-            .map(|follow| ((), Reader::to(self.process, cx).events(follow)))
-            .ok_or(ScriptsError::UnknownRun))
+        Ok(followed.map(|follow| ((), events(follow))).ok_or(ScriptsError::UnknownRun))
     }
 
     async fn leave_on(&self, cx: &CallContext, path: MaxLen<String, PATH_MAX>) -> Reply<()> {
@@ -542,6 +552,14 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         }
         Ok(())
     }
+}
+
+/// The events of `follow` as a stream.
+fn events(follow: Follow) -> ItemStream<ScriptRunEventOwned> {
+    Box::pin(futures_lite::stream::unfold(follow, |mut follow| async move {
+        let event = follow.next().await?;
+        Some((Ok(event), follow))
+    }))
 }
 
 fn known(is_known: bool) -> Reply<()> {

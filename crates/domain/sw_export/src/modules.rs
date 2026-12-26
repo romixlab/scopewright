@@ -211,12 +211,6 @@ impl Modules {
         asked.any(|known| matches!(known.served, Served::Program { has_network: true, .. }))
     }
 
-    /// Whether the format a command calls `id` is of a program.
-    pub fn is_program(&self, id: &str) -> bool {
-        let mut programs = self.known.iter().filter(|known| matches!(known.served, Served::Program { .. }));
-        programs.any(|known| known.formats.iter().any(|info| name(known, info) == id))
-    }
-
     /// Why the program at `at` of those given to [Self::with_programs] cannot be used, whatever the person allows.
     pub fn refusal(&self, at: usize) -> Option<&str> {
         let own = self.listed.iter().filter(|info| info.state == ExportModuleState::BuiltIn).count();

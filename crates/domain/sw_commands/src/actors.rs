@@ -1,18 +1,21 @@
 //! `actors`: who is connected, the policy, grants, approvals, the stop switch and the acts on the Who track.
 
 use crate::process::Process;
-use std::path::Path;
 use std::sync::Arc;
-use sw_actors::Named;
+use sw_actors::{Actors, Named};
 use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
 use sw_api_types::{
-    ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned,
-    InstructionFileOwned, PolicyOwned, TimeRange,
+    ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned, KeptGrantsOwned,
+    PolicyOwned, TimeRange,
 };
 use sw_session_host::calls::connection;
+use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+
+/// The name of the thread that reads and writes what is always allowed on this PC.
+const KEPT_TASK: &str = "sw-kept-grants";
 
 /// The `actors` area, as [Commands](crate::Commands) serves it.
 pub struct ActorsArea<'a> {
@@ -23,12 +26,26 @@ impl<'a> ActorsArea<'a> {
     pub(crate) fn new(process: &'a Arc<Process>) -> Self {
         Self { process }
     }
+
+    /// Runs `work`, which reads or writes a file, on the actors, away from the thread that serves calls.
+    async fn on_disk<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Actors) -> Result<T, ActorsError> + Send + 'static,
+    ) -> Result<T, CallError<ActorsError>> {
+        let actors = self.process.actors.clone();
+        blocking(&*self.process.tasks, KEPT_TASK, move || work(&actors)).await?.map_err(CallError::Api)
+    }
 }
 
 /// At most `MAX` of `items`, the first ones.
 fn first<T, const MAX: usize>(mut items: Vec<T>) -> MaxLen<Vec<T>, MAX> {
     items.truncate(MAX);
     MaxLen::new(items).expect("truncated to MAX")
+}
+
+/// The actor that calls, with what it is, as `actors` knows it.
+pub(crate) fn caller(actors: &Actors, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
+    actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))
 }
 
 impl sw_actors_api::Actors for ActorsArea<'_> {
@@ -68,22 +85,32 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
     }
 
     async fn revoke(&self, cx: &CallContext, grant: GrantId) -> Result<(), CallError<ActorsError>> {
-        self.process.actors.revoke(connection(cx), grant).map_err(CallError::Api)
+        let caller = connection(cx);
+        if self.process.actors.is_kept(grant) {
+            return self.on_disk(move |actors| actors.revoke(caller, grant)).await;
+        }
+        self.process.actors.revoke(caller, grant).map_err(CallError::Api)
+    }
+
+    async fn kept_grants(&self, cx: &CallContext) -> Result<KeptGrantsOwned, CallError<ActorsError>> {
+        let caller = connection(cx);
+        self.on_disk(move |actors| actors.kept_grants(caller)).await
     }
 
     async fn approvals(&self, cx: &CallContext, filter: ApprovalFilter) -> Result<MaxLen<Vec<ApprovalOwned>, APPROVALS_MAX>, Error> {
         let seen = self.process.actors.seen_by(connection(cx));
         let mut approvals = self.process.actors.approvals(filter, self.process.clock.now());
         approvals.retain(|approval| seen.has(approval.actor));
-        if crate::reaching::hides_paths(self.process, cx) {
-            approvals.iter_mut().for_each(without_places);
-        }
         Ok(first(approvals))
     }
 
     async fn answer(&self, cx: &CallContext, approval: ApprovalId, answer: AnswerOwned) -> Result<(), CallError<ActorsError>> {
         let now = self.process.clock.now();
-        self.process.actors.answer(connection(cx), approval, answer, now).map_err(CallError::Api)
+        let caller = connection(cx);
+        if answer == AnswerOwned::Always {
+            return self.on_disk(move |actors| actors.answer(caller, approval, answer, now)).await;
+        }
+        self.process.actors.answer(caller, approval, answer, now).map_err(CallError::Api)
     }
 
     async fn stop(&self, cx: &CallContext, actor: Option<ActorId>) -> Result<(), CallError<ActorsError>> {
@@ -108,34 +135,5 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
     ) -> Result<MaxLen<Vec<ActViewOwned>, ACTS_MAX>, CallError<ActorsError>> {
         let limit = usize::from(limit).min(ACTS_MAX);
         Ok(first(self.process.session(cx)?.tapes().acts(range, actor, limit)))
-    }
-}
-
-/// Leaves of the files `approval` names their names alone, for a caller on another PC.
-fn without_places(approval: &mut ApprovalOwned) {
-    approval.instructions.as_mut_slice().iter_mut().for_each(to_its_name);
-}
-
-/// Leaves of the path of `file` its name.
-fn to_its_name(file: &mut InstructionFileOwned) {
-    let name = Path::new(file.0.as_str()).file_name().map(|name| name.to_string_lossy().into_owned());
-    file.0 = MaxLen::new(name.unwrap_or_default()).unwrap_or_default();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{InstructionFileOwned, MaxLen, to_its_name};
-
-    #[test]
-    fn a_caller_on_another_pc_reads_the_name_of_a_file_alone() {
-        for (whole, told) in [
-            ("/home/person/projects/CLAUDE.md", "CLAUDE.md"),
-            ("CLAUDE.md", "CLAUDE.md"),
-            ("/", ""),
-        ] {
-            let mut file = InstructionFileOwned(MaxLen::new(whole.to_owned()).expect("short"));
-            to_its_name(&mut file);
-            assert_eq!(file.0.as_str(), told);
-        }
     }
 }

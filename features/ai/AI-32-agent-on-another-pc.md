@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_agent/src/remote_bridge.rs
   - crates/domain/sw_agent/src/remote_end.rs
   - crates/domain/sw_agent/src/life/door.rs
-  - crates/domain/sw_commands/src/reaching.rs
+  - crates/domain/sw_actors/src/seen.rs
   - crates/faces/sw_serve/src/handshake.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs
@@ -66,13 +66,13 @@ What guards the port:
 What bounds the agent there:
 
 - A script it starts sits in its tile and ends with the project it started in, also after the agent left.
-- It and its scripts read and write files only inside the app's folders, whatever `agents.*` says (AI-9). A refused path
-  has one answer, whether or not a file lies there.
-- Opening or comparing projects asks the person each time, whatever was granted (AI-3).
+- It and its scripts may do here what an agent of this PC may: the same questions (AI-3), the same settings `agents.*` and
+  `exports.*` (AI-9), the same programs (FILE-15), files of this PC by their whole path. The policy refuses it what it refuses
+  that one, and only a person grants.
+- A question names its PC. A grant for the agent of this PC does not hold for it, nor the other way round.
 - It keeps a tab on the project of the call alone, as every agent in a tile.
-- It works in every open project as an agent of this PC does (AI-27). It is told their numbers and names, never the paths of
-  their files. Of terminals, script runs, actors, grants and questions it sees its own alone. The recent and unsaved
-  projects are an empty list for it. A suggested path, the files of an export, its own questions and a script's output name a file without its place on this PC. It stops itself and its scripts alone.
+- It works in every open project as an agent of this PC does (AI-27) and sees the recent and the unsaved ones. Of
+  terminals, script runs, actors, grants and questions it sees its own alone. It stops itself and its scripts alone.
 - When its program ends, its connections, grants, waiting calls, tabs and scripts end too, as for every agent. A new agent
   under its name starts with none of them.
 

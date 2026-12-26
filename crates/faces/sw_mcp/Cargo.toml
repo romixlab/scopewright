@@ -40,13 +40,14 @@ ww_si = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 
 [dev-dependencies]
-sw_paths = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 # The tests drive the face as an agent's MCP client does, over an in-memory pipe
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 # an app's updater that counts what an agent asks of it
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_layouts = { workspace = true }
+# the folders of a session on files, which an export needs
+sw_paths = { workspace = true }
 sw_fake_device = { workspace = true }
 # the scripts the worked calls write and run
 sw_script_rhai = { workspace = true }

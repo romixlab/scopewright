@@ -13,7 +13,7 @@ use sw_api::sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api::sw_api_types::{ActorKind, AnswerOwned, ApprovalOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned, SessionId};
 use sw_api::sw_capture_api::Capture as _;
 use sw_api::sw_devices_api::{DeviceState, Hub as _};
-use sw_api::sw_session_api::{Project as _, Session as _, Tapes as _};
+use sw_api::sw_session_api::{Session as _, Tapes as _};
 use sw_commands::CountingUpdater;
 use sw_script_rhai::Rhai;
 use sw_serve::McpHost;
@@ -74,25 +74,6 @@ async fn a_grant_for_the_session_cuts_no_device_of_another_project() {
     is_asked(&bench, &client, ("hub.disconnect", json!({ "role": role.0.as_str() }))).await;
     let state = served.hub().devices(&person).await.expect("the hub runs")[0].state;
     assert_eq!(state, DeviceState::Open);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_grant_for_the_session_opens_no_other_project() {
-    let bench = on_files();
-    let projects = bench.folder.path().join("app").join("projects");
-    std::fs::create_dir_all(&projects).expect("made");
-    saved(&bench, &projects.join("private.wwt")).await;
-    let (person, served) = (CallContext::local(), bench.commands.clone().served());
-    let name = MaxLen::new("other project".to_owned()).expect("short");
-    served.session().new(&person, name).await.expect("made");
-    let first = served.session().list(&person).await.expect("listed")[0].id;
-    let (client, _host, _shown, _door) = far(&bench).await;
-    served.session().attach(&person, first).await.expect("open");
-    served.session().project().close(&person).await.expect("closed");
-    granted(&bench, &client, Effects::EDIT).await;
-    let open = served.session().list(&person).await.expect("listed").len();
-    is_asked(&bench, &client, ("session.open", json!({ "path": "private.wwt" }))).await;
-    assert_eq!(served.session().list(&person).await.expect("listed").len(), open, "none opened");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -159,7 +140,7 @@ async fn deleter(bench: &Bench) -> (Client, McpHost) {
 }
 
 /// Calls `path` with `args`, which must run without a question.
-async fn runs(bench: &Bench, client: &Client, (path, args): (&str, Value)) {
+pub(crate) async fn runs(bench: &Bench, client: &Client, (path, args): (&str, Value)) {
     let asked = until("a call waits", || bench.waiting() > 0);
     tokio::select! {
         (is_error, answer) = ask(client, "execute", path, args) => assert!(!is_error, "{path}: {answer}"),
@@ -285,7 +266,7 @@ async fn a_refused_agent_does_not_ask_again_at_once() {
     assert!(answer.contains("may ask again in"), "refused without a question: {answer}");
 
     bench.commands.actors().silence(Connection::LOCAL, agent).expect("silenced");
-    let (_, answer) = ask(&client, "execute", "session.open", json!({ "path": "private.wwt" })).await;
+    let (_, answer) = ask(&client, "execute", "layouts.load", json!({ "name": "a third" })).await;
     assert!(answer.contains("lets this actor ask nothing"), "{answer}");
     assert_eq!(bench.waiting(), 0);
     bench.commands.actors().resume(Connection::LOCAL, agent).expect("resumed");

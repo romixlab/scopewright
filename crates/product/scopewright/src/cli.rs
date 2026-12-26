@@ -23,7 +23,11 @@ const EXAMPLES: &str = "Examples:
 /// What `scopewright mcp --help` says after its options.
 const MCP_HELP: &str = "The app must be running. Each agent shows in its Agents panel. A command the policy
 does not allow outright waits there for your approval. The connection ends when the
-agent closes stdin.
+agent closes stdin. Without an agent at stdin it ends with an error.
+
+On Windows from another PC, start it through cmd, which waits for it and hands stdin on:
+  ssh pc \"cmd /c scopewright mcp\"
+PowerShell may do neither.
 
 An agent that a tile started on another PC finds the app by SCOPEWRIGHT_ADDRESS and
 SCOPEWRIGHT_TILE, which the tile set there. It proves the token to the app

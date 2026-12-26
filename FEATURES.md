@@ -115,6 +115,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-39 Commands not built are marked](features/ai/AI-39-commands-not-built.md): A command of the contract this build refuses is marked in list and in the first line of describe, with what works today.
 - ✅ [AI-40 Commands told in short](features/ai/AI-40-describe-in-short.md): Describe tells commands in short, several at once and each shared type once, the whole schema on request; an error says what it means.
 - 🚧 [AI-41 Agents and modules](features/ai/AI-41-agents-and-modules.md): An agent lists readers and steps and runs those in use. It can never allow a module.
+- ✅ [AI-42 Always on this PC](features/ai/AI-42-always-on-this-pc.md): A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
 - 🚧 [AI-43 Charts by command](features/ai/AI-43-charts-by-command.md): An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
 
 ## Devices (`DEV`)
@@ -334,7 +335,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Data of a project (`DATA`)
 
 - 🚧 [DATA-1 Data page](features/data/DATA-1-data-page.md): One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
-- 📋 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
+- 🚧 [DATA-2 Files in a project](features/data/DATA-2-project-files.md): Any file can be added to a project, kept byte for byte, and taken out again.
 - 🚧 [DATA-3 Viewers of files](features/data/DATA-3-file-viewers.md): Pictures, text and Markdown open in the app; any other file shows its bytes.
 - 🚧 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
 - 🚧 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.

@@ -168,7 +168,7 @@ impl<'a> LayoutsArea<'a> {
     fn confined(&self, (cx, access): (&CallContext, Access), files: &Files, (arg, path): (u8, &str)) -> Reply<std::path::PathBuf> {
         let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
-        let reach = (self.process.actors.reach_of(connection(cx)), access);
+        let reach = (self.process.actors.reach(), access);
         let confined = sw_actors::confine_file(me.kind, reach, &files.folders.layouts(), (path, sw_layouts::EXTENSION));
         let file = confined.map_err(|refused| {
             if refused.is_name() {

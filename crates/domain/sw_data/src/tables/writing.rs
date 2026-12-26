@@ -3,6 +3,7 @@
 use super::grid::HeldGrid;
 use super::new::{append_error, axes, cells, columns, conditions, quantity};
 use super::{Maker, check_new, data_error, open, refused};
+use crate::files::locked;
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Columns, NewTable, OpenDataset, TableWriter};
 use eventfull_store::Store;
@@ -15,6 +16,9 @@ use ww_si::units::Item;
 
 /// Most tables and grids of one project that are filled at once.
 pub const TABLES_MAX: usize = 32;
+
+/// Most of them that one connection fills.
+pub const TABLES_OF_ONE_MAX: usize = 8;
 
 /// A caller as one that writes: its actor and its connection. Another connection of the same actor is another writer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +45,7 @@ impl Drop for Gone {
     fn drop(&mut self) {
         for slot in &self.0 {
             // the run of a table is closed as its writer is dropped
-            *locked(&slot.now) = Filling::Over;
+            *filling(slot) = Filling::Over;
         }
     }
 }
@@ -103,8 +107,38 @@ impl Filling {
     }
 }
 
-fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
-    of.lock().expect("a call that panicked while it wrote a table left it half done")
+/// A table or a grid that was asked for and is right.
+enum Planned {
+    Table(NewTable),
+    Grid(HeldGrid),
+}
+
+impl Planned {
+    fn make(self, store: &Arc<Store>) -> Result<Filling, DataError> {
+        match self {
+            Self::Table(new) => {
+                let columns = new.columns.clone();
+                let table = TableWriter::create(store, new).map_err(|error| append_error(&error, &columns, 0))?;
+                Ok(Filling::Table(Box::new(table), columns))
+            }
+            Self::Grid(grid) => Ok(Filling::Grid(grid)),
+        }
+    }
+}
+
+fn too_many(max: usize) -> DataError {
+    DataError::Limit {
+        limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
+    }
+}
+
+/// How far `slot` is. A call that panicked while it wrote the table left it half done, so it is over.
+fn filling(slot: &Slot) -> MutexGuard<'_, Filling> {
+    slot.now.lock().unwrap_or_else(|poisoned| {
+        let mut now = poisoned.into_inner();
+        *now = Filling::Over;
+        now
+    })
 }
 
 impl Tables {
@@ -121,14 +155,17 @@ impl Tables {
     /// # Errors
     ///
     /// [PathError::Taken] for a path in use without `replace`, [TableError::OtherWriter] for one that is being filled; a
-    /// column, an axis or a condition that is refused; [LimitError::TooMany] for more than [TABLES_MAX] at once, and for a
+    /// column, an axis or a condition that is refused; [LimitError::TooMany] for more than [TABLES_MAX] at once or
+    /// [TABLES_OF_ONE_MAX] of one connection, [PathError::Dropping] in a session that drops its oldest, and for a
     /// grid of more than 2^22 cells.
     pub fn create(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned) -> Result<(), DataError> {
         let path = new.path.0.as_str();
         check_new(&self.store, path, new.replace)?;
+        // what is asked for is checked before anything there ends early
+        let planned = self.plan(maker, new)?;
         let slot = self.take_place(writer, path, new.replace)?;
-        let made = self.make(maker, new);
-        let mut now = locked(&slot.now);
+        let made = planned.make(&self.store);
+        let mut now = filling(&slot);
         match made {
             // unless the writer went meanwhile
             Ok(made) if matches!(*now, Filling::Making) => {
@@ -153,7 +190,7 @@ impl Tables {
     /// ended early, [TableError::Cell] for a cell that does not fit; nothing is added then.
     pub fn append(&self, writer: WriterId, path: &str, at: Option<Index<Item, u64>>, new: &NewCellsOwned) -> Result<Added, DataError> {
         let slot = self.slot(writer, path)?;
-        let mut now = locked(&slot.now);
+        let mut now = filling(&slot);
         let has = now.next()?;
         if at.is_some_and(|at| at != has) {
             return Err(refused(TableError::NotNext { now: has }));
@@ -168,7 +205,7 @@ impl Tables {
     /// As [append](Self::append); [TableError::NotNext] for a grid that has not all its cells, which can still be added.
     pub fn finish(&self, writer: WriterId, path: &str) -> Result<(), DataError> {
         let slot = self.slot(writer, path)?;
-        let mut now = locked(&slot.now);
+        let mut now = filling(&slot);
         if let Filling::Grid(grid) = &*now {
             grid.finish(&self.store)?;
         }
@@ -204,39 +241,39 @@ impl Tables {
             match open.get(path) {
                 Some(other) if other.by != writer => return Err(refused(TableError::OtherWriter { by: other.by.actor })),
                 Some(_) if !replace => return Err(DataError::Path { why: PathError::Taken }),
-                None if open.len() >= TABLES_MAX => {
-                    return Err(DataError::Limit { limit: LimitError::TooMany { max: TABLES_MAX as u32 } });
+                None if open.len() >= TABLES_MAX => return Err(too_many(TABLES_MAX)),
+                None if open.values().filter(|slot| slot.by.connection == writer.connection).count() >= TABLES_OF_ONE_MAX => {
+                    return Err(too_many(TABLES_OF_ONE_MAX));
                 }
                 _ => open.insert(path.to_owned(), Arc::clone(&slot)),
             }
         };
         if let Some(before) = before {
-            *locked(&before.now) = Filling::Over;
+            *filling(&before) = Filling::Over;
         }
         Ok(slot)
     }
 
-    fn make(&self, maker: Maker, new: &NewDatasetOwned) -> Result<Filling, DataError> {
+    /// What `new` asks for, checked; nothing is written yet.
+    fn plan(&self, maker: Maker, new: &NewDatasetOwned) -> Result<Planned, DataError> {
         let said = (conditions(&new.conditions)?, new.note.as_str().to_owned());
         let path = new.path.0.as_str().to_owned();
         match &new.shape {
             NewShapeOwned::Table { columns: asked } => {
                 let columns = columns(asked, self.session)?;
-                let new = NewTable {
+                Ok(Planned::Table(NewTable {
                     path,
-                    columns: columns.clone(),
+                    columns,
                     conditions: said.0,
                     note: said.1,
                     replace: new.replace,
                     by: maker.by,
                     record: maker.record,
-                };
-                let table = TableWriter::create(&self.store, new).map_err(|error| append_error(&error, &columns, 0))?;
-                Ok(Filling::Table(Box::new(table), columns))
+                }))
             }
             NewShapeOwned::Grid { axes: asked, quantity: of } => {
                 let grid = HeldGrid::new(path, axes(asked)?, quantity(of), said, new.replace, maker)?;
-                Ok(Filling::Grid(grid))
+                Ok(Planned::Grid(grid))
             }
             NewShapeOwned::Unknown(_) => Err(refused(TableError::OtherKind)),
         }

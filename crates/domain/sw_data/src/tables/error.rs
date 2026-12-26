@@ -1,8 +1,9 @@
 //! What a refusal of the store is to the caller of a command.
 
-use eventfull_core::Refusal;
+use eventfull_core::{BLOB_LANES_MAX, Refusal};
 use eventfull_dataset::{Columns, DatasetError, WriteError};
 use eventfull_store::{Refused, StoreError};
+use sw_api_types::LimitError;
 use sw_data_api::{DataError, DiskError, PathError, TableError};
 use ww_si::Index;
 use ww_si::units::Item;
@@ -20,6 +21,9 @@ pub(crate) fn data_error(error: &DatasetError) -> DataError {
         DatasetError::NoColumn(_) | DatasetError::NoColumnAt(_) => refused(TableError::UnknownColumn),
         DatasetError::Kind { .. } => refused(TableError::OtherKind),
         DatasetError::Axis { .. } => refused(TableError::Axis),
+        // fewer cells or shorter texts at once are read
+        DatasetError::TooMany { max, .. } => at_most(max.get()),
+        DatasetError::TooLong { max } => at_most(max.get()),
         DatasetError::Store(failure) => store_error(&failure.0),
         DatasetError::Write(WriteError::Taken { .. } | WriteError::Writing { .. }) => path(PathError::Taken),
         DatasetError::Write(WriteError::Gone { .. }) => path(PathError::NothingThere),
@@ -28,10 +32,19 @@ pub(crate) fn data_error(error: &DatasetError) -> DataError {
     }
 }
 
-fn store_error(error: &StoreError) -> DataError {
+fn at_most(max: u64) -> DataError {
+    DataError::Limit {
+        limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
+    }
+}
+
+pub(crate) fn store_error(error: &StoreError) -> DataError {
     let path = |why| DataError::Path { why };
     match error {
         StoreError::Refused(Refused::StateFull { .. } | Refused::EntryTooLong { .. }) => path(PathError::TooMany),
+        StoreError::Refused(Refused::BlobLanesHeld { .. }) => {
+            DataError::Limit { limit: LimitError::TooMany { max: u32::from(BLOB_LANES_MAX) } }
+        }
         StoreError::Refused(Refused::ReadOnly) => path(PathError::ReadOnly),
         StoreError::Project(Refusal::User(_)) => path(PathError::Malformed),
         StoreError::Damaged(_) | StoreError::Block(_) | StoreError::Describe(_) => DataError::Damaged,
