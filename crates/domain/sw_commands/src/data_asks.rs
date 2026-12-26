@@ -2,14 +2,18 @@
 //!
 //! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
 
-use crate::gate::Args;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::data_files::Goes;
+use crate::gate::{self, Args};
 use crate::process::Process;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
-use sw_api_types::{ActorKind, DataRoot};
+use sw_api_types::{ActorId, ActorKind, DataRoot};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_data_api::{DataError, DiskError, TakeOutOwned};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -69,7 +73,7 @@ pub(crate) fn ruled(process: &Process, cx: &CallContext, (path, args): (&str, &A
     let rules = *locked(&process.data_rules);
     let is_out = path == TAKING_OUT;
     let read = if is_out || rules != DataRules::default() {
-        Read::of(command, args)
+        Read::of(process, cx, (command, args))
     } else {
         Read::default()
     };
@@ -98,23 +102,39 @@ struct Read {
 }
 
 impl Read {
-    /// What `args` of the call `command` say; what cannot be read counts as a person's entry and a file on disk.
-    fn of(command: &str, args: &Args<'_>) -> Self {
+    /// What `args` of the call `command` of the caller of `cx` say; what cannot be read counts as a person's entry and a file
+    /// on disk.
+    fn of(process: &Process, cx: &CallContext, (command, args): (&str, &Args<'_>)) -> Self {
         if !NAMING.contains(&command) {
             return Self::default();
         }
         let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
         let args = args.as_ref();
         let taken = args.and_then(|args| taken(command, args));
-        // TODO(DATA-9): give the maker of each entry there, a folder as all it holds, and nothing where none is; of the
-        // project, and for `keep_on_pc` of this PC. Until then each counts as a person's.
-        let makers = taken.map_or_else(|| vec![None], |paths| paths.iter().map(|_path| None).collect());
+        let makers = taken.map_or_else(|| vec![None], |paths| makers(process, cx, (command, &paths)));
         Self {
             made_by: sw_actors::makers(makers),
             from: args.map_or(DataFrom::Unknown, |args| if command == "open" { opened(args) } else { imported(args) }),
             out: args.and_then(Out::of),
         }
     }
+}
+
+/// The kinds of those who put or changed what lies at `paths` in the project of the caller of `cx`, a folder as all it holds;
+/// none for a path where nothing lies.
+fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String])) -> Vec<Option<ActorKind>> {
+    // TODO(DATA-8): the makers of what is kept on this PC. Until then each counts as a person's.
+    let Some(session) = process.session(cx).ok().filter(|_| command != "keep_on_pc") else {
+        return paths.iter().map(|_path| None).collect();
+    };
+    let store = std::sync::Arc::clone(session.tapes().captures().store());
+    let of = |path: &String| sw_data::edit::makers(&store, path);
+    let makers: std::collections::BTreeSet<_> = paths.iter().flat_map(of).collect();
+    // an actor of another day may be anyone
+    makers
+        .into_iter()
+        .map(|by| (!gate::is_a_person(process, ActorId(by.0))).then_some(ActorKind::Agent))
+        .collect()
 }
 
 /// The commands whose arguments decide how they are ruled.
@@ -231,12 +251,21 @@ impl Out {
         let what = args.get("what")?;
         let to = text(what, "to")?;
         let entries = what.get("entries")?.as_array()?.iter();
-        let within = entries.map(|entry| {
-            let path = entry.get("path")?.as_str()?;
-            Path::new(&to).join(path.rsplit('/').next()?).to_str().map(str::to_owned)
-        });
-        let within = within.collect::<Option<_>>()?;
+        let paths = entries.map(|entry| entry.get("path")?.as_str()).collect::<Option<Vec<_>>>()?;
+        Self::new(to, paths)
+    }
+
+    /// The entries at `paths` taken out to `to`.
+    fn new<'a>(to: String, paths: impl IntoIterator<Item = &'a str>) -> Option<Self> {
+        let within = |path: &str| Path::new(&to).join(path.rsplit('/').next()?).to_str().map(str::to_owned);
+        let within = paths.into_iter().map(within).collect::<Option<_>>()?;
         Some(Self { to, within })
+    }
+
+    /// Those of its files that agents follow as instructions.
+    fn followed(self, process: &Process) -> Vec<String> {
+        let files = core::iter::once(self.to).chain(self.within);
+        files.filter(|file| follows(process, Path::new(file))).collect()
     }
 }
 
@@ -295,11 +324,38 @@ pub(crate) fn instructions(process: &Process, cx: &CallContext, args: &Args<'_>)
     }
     let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
     // Arguments that cannot be read ask by themselves, in [ruled].
-    let Some(out) = args.as_ref().and_then(Out::of) else {
-        return Vec::new();
+    args.as_ref().and_then(Out::of).map(|out| out.followed(process)).unwrap_or_default()
+}
+
+/// Where the call of [TAKING_OUT] with `what` writes for the caller of `cx`: as [ruled] and [instructions] judged it, looked
+/// at again as it runs.
+///
+/// # Errors
+///
+/// The caller may not write one of the files.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn targets(process: &Process, cx: &CallContext, what: &TakeOutOwned) -> Result<Goes, DataError> {
+    let refused = || DataError::Disk { why: DiskError::Refused };
+    let paths = what.entries.iter().map(|entry| entry.path.0.as_str());
+    let out = Out::new(what.to.0.to_string(), paths).ok_or_else(refused)?;
+    let folders = locked(&process.folders).clone().ok_or_else(refused)?;
+    if process.is_person(connection(cx)) {
+        // a relative path never means the folder the app was started in
+        let to = folders.projects().join(&out.to);
+        let within = out.within.iter().map(|file| folders.projects().join(file)).collect();
+        return Ok(Goes { to, within, instructions: Vec::new() });
+    }
+    may_write(process, &out).map_err(|_why| refused())?;
+    let reach = process.actors.reach();
+    let named = |file: &String| writable(&folders, reach, file).map_err(|_why| refused());
+    let to = named(&out.to)?;
+    // into a file nothing else goes
+    let within = if to.is_file() {
+        Vec::new()
+    } else {
+        out.within.iter().map(named).collect::<Result<_, _>>()?
     };
-    let files = core::iter::once(out.to).chain(out.within);
-    files.filter(|file| follows(process, Path::new(file))).collect()
+    Ok(Goes { to, within, instructions: out.followed(process) })
 }
 
 /// Whether agents follow `file` as instructions by its name, or by that of what a link there leads to.

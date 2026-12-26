@@ -1,0 +1,34 @@
+[package]
+name = "sw_entries"
+description = "The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+# what a description at a path says, and the rows of a table that grows
+eventfull_dataset = { workspace = true }
+# the project's store, where all of it is kept
+eventfull_store = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_data_api = { workspace = true, features = ["std"] }
+# recipes beside the tables, and which tables one would make anew (DATA-20)
+sw_recipes = { workspace = true }
+sw_session_host = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+sw_data = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_script_api = { workspace = true, features = ["std"] }
+tempfile = { workspace = true }
+ww_version = { workspace = true }
+
+[lints]
+workspace = true

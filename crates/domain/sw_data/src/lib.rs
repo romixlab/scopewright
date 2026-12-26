@@ -9,18 +9,15 @@ use ww_self as _;
 
 pub mod boxes;
 pub mod derive;
-pub mod describe;
 pub mod disk;
+pub mod edit;
 pub mod files;
 #[cfg(feature = "test-support")]
 pub mod fixtures;
 pub mod import;
-pub mod list;
 pub mod names;
 pub mod on_pc;
 pub mod rows;
-pub mod search;
 pub mod settings;
 pub mod stale;
 pub mod tables;
-pub mod versions;

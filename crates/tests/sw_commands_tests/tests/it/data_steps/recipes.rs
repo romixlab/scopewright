@@ -155,6 +155,19 @@ async fn a_recipe_runs_over_all_samples_and_stays_with_the_project() {
         assert_eq!(made["done"][2]["bands"].as_array().map(Vec::len), Some(1), "{made}");
         assert_ne!(made["done"][2]["says_version"], json!(""));
     }
+    assert_eq!(listed(&bench).await, [(results[0].clone(), false), (results[1].clone(), false), (results[2].clone(), false)]);
+    let shorter = recipe(&[step(OWN, "spikes")]);
+    assert_eq!(agent(&bench, "put", putting(&shorter, true)).await, json!({"Ok": []}));
+    assert!(listed(&bench).await.iter().all(|(_, is_stale)| *is_stale), "the recipe is another one now");
+}
+
+/// The results of the samples as the list of entries tells them: their paths, and whether each is stale.
+async fn listed(bench: &Bench) -> Vec<(String, bool)> {
+    let query = json!({"place": "Project", "under": "data/fits", "text": null, "kind": "Datasets", "sort": "Path"});
+    let answer = asked(bench.commands.clone(), Bench::agent(), "list", json!({"query": query, "after": null})).await;
+    let entries = answer.expect("listed")["Ok"]["entries"].as_array().cloned().expect("entries");
+    let told = |entry: &Value| Some((entry["path"].as_str()?.to_owned(), entry["is_stale"].as_bool()?));
+    entries.iter().map(|entry| told(entry).expect("a path and whether it is stale")).collect()
 }
 
 #[tokio::test(start_paused = true)]

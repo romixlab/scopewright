@@ -3,6 +3,7 @@
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
 use crate::actors::caller;
+use crate::data_files;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex};
@@ -26,7 +27,7 @@ use ww_si::{Bytes, Index, Nanos};
 pub(crate) const TABLE_TASK: &str = "sw-data-table";
 
 /// What a command on data answers.
-type Reply<T> = Result<T, CallError<DataError>>;
+pub(crate) type Reply<T> = Result<T, CallError<DataError>>;
 
 /// The tables that callers fill in the project of a session.
 #[derive(Default)]
@@ -62,14 +63,15 @@ impl Filled {
 }
 
 /// Whether a connection, by its number, is still there.
-fn connected(process: &Process) -> impl Fn(u64) -> bool + use<> {
+pub(crate) fn connected(process: &Process) -> impl Fn(u64) -> bool + use<> {
     let connected = process.actors.connections();
     move |connection| connected.iter().any(|c| u64::from(c.0) == connection)
 }
 
-/// Ends early the tables that connections which left were filling.
+/// Ends early the tables and gives up the files that connections which left were filling.
 pub(crate) fn end_left(process: &Process, session: &Session) {
     session.filled.keep(session, connected(process));
+    data_files::end_left(process, session);
 }
 
 /// Ends early every table that is filled in the project of `session`, which is copied to another file: a copy holds no

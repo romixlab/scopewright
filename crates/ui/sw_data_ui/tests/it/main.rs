@@ -2,6 +2,7 @@
 
 mod bench;
 mod drawn;
+mod entry;
 mod family;
 mod inspect;
 mod limits;

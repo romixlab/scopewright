@@ -72,7 +72,8 @@ pub(crate) fn at(store: &Store, path: &str) -> Result<PathValueOwned, RecipesErr
 }
 
 /// The recipe `value` is; `None` for anything else.
-pub(crate) fn recipe_of(value: &PathValueOwned) -> Option<Result<RecipeOwned, RecipesErrorOwned>> {
+#[must_use]
+pub fn recipe_of(value: &PathValueOwned) -> Option<Result<RecipeOwned, RecipesErrorOwned>> {
     let PathContentOwned::Typed(item) = &value.content else {
         return None;
     };

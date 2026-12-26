@@ -1,0 +1,175 @@
+//! What the descriptions at a project's paths say, each decoded once.
+
+use eventfull_core::{PathContentOwned, PathValueOwned, RunId};
+use eventfull_dataset::stored::{DatasetOwned, StoredConditionOwned, StoredConditionValueOwned};
+use eventfull_store::{PathWatch, Store};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use sw_api_types::ActorId;
+use sw_data_api::WallTime;
+use ww_si::units::{Item, Row};
+use ww_si::{Bytes, Count, Nanos};
+
+/// The folder of the tables and grids.
+// TODO(DATA-2): the files under `files/` are listed once a project keeps them.
+const FOLDER: &str = "data";
+/// How many paths are taken from the store at once.
+const PATHS_AT_ONCE: Count<Item, u32> = Count::new(1024);
+/// The versions of a path that are looked at: the newest says who made it and when.
+const NEWEST: Count<Item, u32> = Count::new(1);
+
+/// What a description says that its entry is.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Shape {
+    /// `rows` is `None` until whoever writes it says that it is whole.
+    Table {
+        rows: Option<Count<Row, u64>>,
+        columns: Count<Item, u32>,
+    },
+    Grid,
+    /// A recipe with so many steps, or why it does not read, and the room it takes.
+    Recipe {
+        steps: Result<Count<Item, u32>, String>,
+        size: Bytes<u64>,
+    },
+    /// It does not read, and why.
+    Damaged(String),
+}
+
+/// What the project says at one path.
+#[derive(Debug)]
+pub(crate) struct Known {
+    pub(crate) shape: Shape,
+    /// The run with its cells.
+    pub(crate) run: Option<RunId>,
+    pub(crate) by: ActorId,
+    pub(crate) changed: WallTime,
+    /// What a search looks through, in lower case: a part a line.
+    find: String,
+}
+
+impl Known {
+    /// Whether it holds `text`, given in lower case.
+    pub(crate) fn holds(&self, text: &str) -> bool {
+        self.find.contains(text)
+    }
+}
+
+/// The entries of a store by path.
+pub(crate) struct Index {
+    watch: PathWatch,
+    known: BTreeMap<Arc<str>, Arc<Known>>,
+}
+
+impl Index {
+    pub(crate) fn new(store: &Store) -> Self {
+        // from before the first look, so nothing that changes meanwhile is missed
+        let watch = store.watch_paths(FOLDER);
+        let mut index = Self { watch, known: BTreeMap::new() };
+        let mut after: Option<String> = None;
+        loop {
+            let page = store.paths_below(FOLDER, after.as_deref(), PATHS_AT_ONCE);
+            for path in &page.paths {
+                index.look_at(store, path);
+            }
+            after = page.paths.last().cloned();
+            if !page.more || after.is_none() {
+                return index;
+            }
+        }
+    }
+
+    /// Takes in what changed since the last call; whether something did.
+    pub(crate) fn follow(&mut self, store: &Store) -> bool {
+        let changes = self.watch.poll();
+        for change in &changes {
+            self.look_at(store, &change.path);
+        }
+        !changes.is_empty()
+    }
+
+    /// The entries in the order of their paths.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&Arc<str>, &Arc<Known>)> {
+        self.known.iter()
+    }
+
+    fn look_at(&mut self, store: &Store, path: &str) {
+        match store.path_value(path) {
+            Some(value) => self.known.insert(Arc::from(path), Arc::new(known(store, path, &value))),
+            None => self.known.remove(path),
+        };
+    }
+}
+
+/// What `value` says: what it is, the run with its cells, and the texts it is found by.
+fn told(value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
+    if let Some((shape, note)) = recipe(value) {
+        return (shape, None, note);
+    }
+    match described(value) {
+        Ok(DatasetOwned::Table(table)) => {
+            let columns = table.columns.iter().flat_map(|column| [column.name.as_str(), column.unit.as_str()]);
+            let texts = found_by(columns, &table.conditions, &table.note);
+            let columns = Count::new(u32::try_from(table.columns.len()).unwrap_or(u32::MAX));
+            let rows = table.rows.map(Count::new);
+            (Shape::Table { rows, columns }, Some(table.run), texts)
+        }
+        Ok(DatasetOwned::Grid(grid)) => {
+            let quantities = grid.quantities.iter().flat_map(|of| [of.name.as_str(), of.unit.as_str()]);
+            (Shape::Grid, Some(grid.run), found_by(quantities, &grid.conditions, &grid.note))
+        }
+        Ok(DatasetOwned::Unknown(_)) => (Shape::Damaged("a newer version wrote it".to_owned()), None, String::new()),
+        Err(why) => (Shape::Damaged(why), None, String::new()),
+    }
+}
+
+/// The recipe `value` is, with what it is for; `None` for anything else.
+fn recipe(value: &PathValueOwned) -> Option<(Shape, String)> {
+    let recipe = sw_recipes::recipe_of(value)?;
+    let size = match &value.content {
+        PathContentOwned::Typed(item) => Bytes::new(u64::try_from(item.value.len()).unwrap_or(u64::MAX)),
+        _ => Bytes::new(0),
+    };
+    let (steps, note) = match recipe {
+        Ok(recipe) => {
+            let steps = Count::new(u32::try_from(recipe.steps.len()).unwrap_or(u32::MAX));
+            (Ok(steps), recipe.note.into_inner())
+        }
+        Err(_) => (Err("the recipe at its path does not read".to_owned()), String::new()),
+    };
+    Some((Shape::Recipe { steps, size }, note))
+}
+
+/// What `value`, at `path` of `store`, says.
+fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
+    let (shape, run, texts) = told(value);
+    let newest = store.path_trail(path, NEWEST).steps.pop().map(|step| step.version.by);
+    Known {
+        shape,
+        run,
+        by: newest.map_or(ActorId(0), |by| by.actor),
+        changed: WallTime::new(Nanos::new(newest.map_or(0, |by| by.wall.0))),
+        find: format!("{path}\n{texts}").to_lowercase(),
+    }
+}
+
+/// The description that `value` holds, or why there is none.
+pub(crate) fn described(value: &PathValueOwned) -> Result<DatasetOwned, String> {
+    match &value.content {
+        PathContentOwned::Typed(item) => DatasetOwned::from_item(item).map_err(|error| error.to_string()),
+        _ => Err("what lies at its path describes no table and no grid".to_owned()),
+    }
+}
+
+/// The texts beside its path that an entry is found by, one a line.
+fn found_by<'a>(columns: impl Iterator<Item = &'a str>, conditions: &'a [StoredConditionOwned], note: &'a str) -> String {
+    let conditions = conditions.iter().map(|condition| match &condition.value {
+        StoredConditionValueOwned::Number(number) => format!("{} = {} {}", condition.name, number.value, number.unit),
+        StoredConditionValueOwned::Text(text) => format!("{} = {text}", condition.name),
+        StoredConditionValueOwned::Unknown(_) => condition.name.clone(),
+    });
+    let mut lines: Vec<String> = columns.filter(|text| !text.is_empty()).map(str::to_owned).collect();
+    lines.extend(conditions);
+    lines.push(note.to_owned());
+    lines.join("\n")
+}

@@ -20,7 +20,7 @@ pub use keep::{NewResult, stored};
 pub use made::{made, stale};
 pub use ready::Ready;
 pub use run::{Ran, Runs};
-pub use saved::{get, put};
+pub use saved::{get, put, recipe_of};
 
 use sw_data_api::{DataError, RecipesErrorOwned};
 

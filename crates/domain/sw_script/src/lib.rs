@@ -14,6 +14,7 @@ pub mod complete;
 pub mod control;
 pub mod decimal;
 pub mod describe;
+pub mod drafts;
 pub mod edit;
 pub mod effects;
 pub mod end;
@@ -45,6 +46,7 @@ pub use analysis::{Edge, MadeData, MadeTrack, Samples, Stats};
 pub use api::{Api, CallFailed, written_value};
 pub use clean_up::CleansUp;
 pub use control::Control;
+pub use drafts::{Drafts, ScriptDraft};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::{FakeHost, FakeSamples, fake_table};
 pub use host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};

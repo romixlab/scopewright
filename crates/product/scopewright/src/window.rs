@@ -557,6 +557,7 @@ impl Window {
         };
         match wish {
             DataWish::Import => self.files.ask_data(),
+            DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
             DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
             // TODO(DATA-1): open the view of a step.
             DataWish::Step(_) => self.warn("Running a step on an entry is not built yet".to_owned()),

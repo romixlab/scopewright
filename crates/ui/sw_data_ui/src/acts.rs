@@ -2,7 +2,7 @@
 //!
 //! [WORDS] says it all in one place, also why an action whose part is still missing is off.
 
-use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned};
+use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
 use ve_theme::ActionButton;
 use ve_theme::icons::ph;
 
@@ -69,7 +69,7 @@ const WORDS: [Words; 18] = [
         label: "Table",
         icon: ph::TABLE,
         help: "Makes an empty table with columns and units of your own",
-        off: Some("Not built yet: scripts and agents can make a table, but this page does not list it in this version"),
+        off: Some("Not built yet here: import a file, or let a script or an agent make the table"),
     },
     Words {
         act: Act::NewNote,
@@ -90,13 +90,13 @@ const WORDS: [Words; 18] = [
         label: "Folder",
         icon: ph::FOLDER_PLUS,
         help: "Makes a folder to sort entries into",
-        off: Some("Not built yet: folders come with the first entries a project can keep"),
+        off: Some("Not built yet: a table made or imported with a / in its name lies in a folder"),
     },
     Words {
         act: Act::Import,
         label: "Import",
         icon: ph::DOWNLOAD_SIMPLE,
-        help: "Reads a CSV or another file into a table, with a preview first. The list here does not show tables yet",
+        help: "Reads a CSV or another file into a table, with a preview first; the list then shows it",
         off: None,
     },
     Words {
@@ -160,7 +160,7 @@ const WORDS: [Words; 18] = [
         label: "Run a step",
         icon: ph::PLUS,
         help: "Runs a step on the entry, such as a fit or a filter, and keeps its result",
-        off: Some("Not built yet: a step needs a table, and this page does not list tables in this version"),
+        off: Some("Not built yet: no view of this version runs a step on a table of the project"),
     },
     Words {
         act: Act::TakeOut,
@@ -251,8 +251,13 @@ impl Act {
         let Some(entry) = entry else {
             return Some("Pick an entry in the list first");
         };
-        if self == Self::Open && !matches!(entry.kind, EntryKindOwned::Script { .. }) {
-            return Some("Not built yet: only scripts open in a tile in this version");
+        if self == Self::Open {
+            return match (&entry.kind, &entry.state) {
+                (EntryKindOwned::Script { .. }, _) => None,
+                (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
+                (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. }, _) => None,
+                _ => Some("Not built yet: only tables and scripts open in a tile in this version"),
+            };
         }
         self.words().off
     }
