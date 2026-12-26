@@ -8,7 +8,7 @@ use eventfull_core::RunId;
 use eventfull_store::Store;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use sw_api_types::DataPathOwned;
+use sw_api_types::{DataPathOwned, DataRoot};
 use sw_data_api::{
     DATA_REPLY_MAX, DataError, ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, EntryPageOwned, EntryQueryOwned, EntrySort,
     EntryStateOwned, KindFilter, OldItems, PathError, WallTime,
@@ -29,7 +29,23 @@ pub(crate) enum Found {
     Other(EntryInfoOwned),
 }
 
-impl Found {
+/// What a page asks of an entry before it is told.
+trait Listed {
+    fn path(&self) -> &str;
+    fn changed(&self) -> WallTime;
+}
+
+impl Listed for EntryInfoOwned {
+    fn path(&self) -> &str {
+        self.path.0.as_str()
+    }
+
+    fn changed(&self) -> WallTime {
+        self.changed
+    }
+}
+
+impl Listed for Found {
     fn path(&self) -> &str {
         match self {
             Self::Kept(path, _) => path,
@@ -61,10 +77,31 @@ pub(crate) fn page(
     others: Vec<EntryInfoOwned>,
 ) -> Result<EntryPageOwned, DataError> {
     let mut found = found(entries, store, query, others);
-    order(entries, store, query.sort, &mut found);
+    order(query.sort, &mut found, &|one| match one {
+        Found::Kept(path, known) => entries.facts(store, path, known).size,
+        Found::Other(info) => info.size,
+    });
+    let mut runs = None;
+    cut(found, query.sort, after, &mut |one| info(entries, store, one, &mut runs))
+}
+
+/// The page of `all` that `query` finds after `after`, where no store has them.
+pub(crate) fn page_of(query: &EntryQueryOwned, after: Option<&str>, all: Vec<EntryInfoOwned>) -> Result<EntryPageOwned, DataError> {
+    let mut found: Vec<EntryInfoOwned> = asked_of(query, all).collect();
+    order(query.sort, &mut found, &|one| one.size);
+    cut(found, query.sort, after, &mut |one| one)
+}
+
+/// The page of `found`, which is in the order `sort`, after the entry `after`; `info` tells each.
+fn cut<T: Listed>(
+    found: Vec<T>,
+    sort: EntrySort,
+    after: Option<&str>,
+    info: &mut dyn FnMut(T) -> EntryInfoOwned,
+) -> Result<EntryPageOwned, DataError> {
     let from = match after {
         None => 0,
-        Some(after) if matches!(query.sort, EntrySort::Newest | EntrySort::Largest) => {
+        Some(after) if matches!(sort, EntrySort::Newest | EntrySort::Largest) => {
             let at = found.iter().position(|one| one.path() == after);
             at.ok_or(DataError::Path { why: PathError::NothingThere })?.saturating_add(1)
         }
@@ -72,12 +109,11 @@ pub(crate) fn page(
     };
     let mut rest = found.into_iter().skip(from);
     let mut listed: Vec<EntryInfoOwned> = Vec::new();
-    let mut runs = None;
     let mut takes = PAGE_JSON_MAX;
     let mut is_cut = false;
     let mut left_out = 0_u64;
     for one in rest.by_ref() {
-        let info = info(entries, store, one, &mut runs);
+        let info = info(one);
         takes = takes.saturating_add(json_max(&info));
         if listed.len() == ENTRIES_PAGE_MAX || (takes > DATA_REPLY_MAX && !listed.is_empty()) {
             is_cut = true;
@@ -98,14 +134,9 @@ pub(crate) fn page(
 
 /// The entries that `query` finds, in no order.
 fn found(entries: &Entries, store: &Arc<Store>, query: &EntryQueryOwned, others: Vec<EntryInfoOwned>) -> Vec<Found> {
-    let text = query.text.as_ref().map(|text| text.to_lowercase()).filter(|text| !text.is_empty());
-    let folder = query.under.as_ref().map(|under| format!("{}/", under.0.trim_end_matches('/')));
+    let (text, folder) = (text_of(query), folder_of(query));
     let is_under = |path: &str| folder.as_ref().is_none_or(|folder| path.starts_with(folder));
-    let others = others.into_iter().filter(|other| {
-        let path = other.path.0.as_str();
-        is_under(path) && is_of(query.kind, &other.kind) && text.as_ref().is_none_or(|text| path.to_lowercase().contains(text))
-    });
-    let mut found: Vec<Found> = others.map(Found::Other).collect();
+    let mut found: Vec<Found> = asked_of(query, others).map(Found::Other).collect();
     entries.with(store, |held| {
         let kept = held.index.iter().filter(|(path, known)| {
             let is_asked = query.kind.is_none_or(|kind| known.filter() == kind);
@@ -116,10 +147,32 @@ fn found(entries: &Entries, store: &Arc<Store>, query: &EntryQueryOwned, others:
     found
 }
 
-/// Whether an entry of `kind` is among those `asked` for.
-fn is_of(asked: Option<KindFilter>, kind: &EntryKindOwned) -> bool {
+/// The text that `query` looks for, in lower case.
+fn text_of(query: &EntryQueryOwned) -> Option<String> {
+    query.text.as_ref().map(|text| text.to_lowercase()).filter(|text| !text.is_empty())
+}
+
+/// What the paths begin with that `query` looks at.
+fn folder_of(query: &EntryQueryOwned) -> Option<String> {
+    query.under.as_ref().map(|under| format!("{}/", under.0.trim_end_matches('/')))
+}
+
+/// Those of `all` that `query` finds, by their paths and kinds.
+fn asked_of(query: &EntryQueryOwned, all: Vec<EntryInfoOwned>) -> impl Iterator<Item = EntryInfoOwned> {
+    let (text, folder, kind) = (text_of(query), folder_of(query), query.kind);
+    all.into_iter().filter(move |one| {
+        let path = one.path.0.as_str();
+        let is_under = folder.as_ref().is_none_or(|folder| path.starts_with(folder));
+        is_under && is_of(kind, one) && text.as_ref().is_none_or(|text| path.to_lowercase().contains(text))
+    })
+}
+
+/// Whether `entry` is among those of the kind `asked` for.
+fn is_of(asked: Option<KindFilter>, entry: &EntryInfoOwned) -> bool {
     let Some(asked) = asked else { return true };
-    match kind {
+    match &entry.kind {
+        // a script outside a project is a file with its text
+        EntryKindOwned::File { .. } if entry.path.0.starts_with(DataRoot::Scripts.prefix()) => asked == KindFilter::Scripts,
         EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } => asked == KindFilter::Datasets,
         EntryKindOwned::File { media_type } if media_type.starts_with("image/") => asked == KindFilter::Pictures,
         EntryKindOwned::File { .. } => asked == KindFilter::Files,
@@ -129,17 +182,12 @@ fn is_of(asked: Option<KindFilter>, kind: &EntryKindOwned) -> bool {
     }
 }
 
-fn order(entries: &Entries, store: &Arc<Store>, sort: EntrySort, found: &mut [Found]) {
+fn order<T: Listed>(sort: EntrySort, found: &mut [T], size: &dyn Fn(&T) -> Bytes<u64>) {
     found.sort_by(|one, other| one.path().cmp(other.path()));
     // the paths decide between equals, as these sorts keep their order
     match sort {
         EntrySort::Newest => found.sort_by_key(|one| Reverse(one.changed())),
-        EntrySort::Largest => found.sort_by_cached_key(|one| {
-            Reverse(match one {
-                Found::Kept(path, known) => entries.facts(store, path, known).size,
-                Found::Other(info) => info.size,
-            })
-        }),
+        EntrySort::Largest => found.sort_by_cached_key(|one| Reverse(size(one))),
         EntrySort::Path | EntrySort::Unknown(_) => {}
     }
 }

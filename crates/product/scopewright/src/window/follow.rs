@@ -1,0 +1,216 @@
+//! What a window does with what the person did in it: on the bottom bar, in the menus, on the tabs, on a page, or by a drop.
+
+use super::{Asked, Window};
+use crate::pages::Page;
+use crate::{edit, project_settings, record, tiler};
+use eframe::egui;
+use sw_data_ui::DataWish;
+use ve_basics::actions::Fired;
+use ve_dash::BarOutput;
+
+impl Window {
+    /// Opens the import window of each file picked for the project's data, and shows the one of the project in front.
+    pub(super) fn follow_data(&mut self, ctx: &egui::Context) {
+        for file in self.files.take_data() {
+            if let Err(why) = self.data_imports.open(&self.commands, file) {
+                self.warn(why);
+            }
+        }
+        let notices = self.data_imports.ui(ctx, &self.commands);
+        self.tell(notices);
+    }
+
+    /// Takes the files dropped on the window: on the Data page into the project's data, but for those
+    /// that open as anywhere else: a project, a sound, a bug report.
+    pub(super) fn take_drops(&mut self, ctx: &egui::Context) {
+        if self.page() == Page::Data {
+            let dropped = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
+            let (opened, kept): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| sw_session_ui::opens(file.path()));
+            self.ways.take(kept.into_iter().map(|file| file.path().to_path_buf()));
+            ctx.input_mut(|input| input.raw.dropped_files = opened);
+        }
+        self.files.take_drops(ctx, |pos| drop_at(ctx, pos));
+    }
+
+    /// Follows a click or a choice on the bottom bar.
+    pub(super) fn follow_bar(&mut self, did: &BarOutput) {
+        if let Some(clicked) = &did.clicked {
+            if clicked == edit::WAITING {
+                self.agents.open();
+            }
+            if clicked == crate::drawing::KEY {
+                self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
+            }
+            self.files.answer(clicked);
+        }
+        if did.action.as_deref() == Some(tiler::UNDO) {
+            let refused = self.tiler.undo();
+            self.tell(refused);
+        }
+        if let Some(action) = &did.action {
+            self.agents.open_at(action);
+        }
+        let offered = did.action.as_deref() == Some(sw_session_ui::SAVE_AS);
+        if self.keeper.take_save_as() || offered {
+            self.fire(sw_session_ui::SAVE_AS);
+        }
+        // a choice of the bottom bar lists a few places: one past u8 is none of them
+        if let Some((id, index)) = &did.chosen
+            && let Ok(index) = u8::try_from(*index)
+        {
+            self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
+        }
+    }
+
+    /// Runs the actions `fired` in the menus, by a key or in the palette; the close of the project, if one asked for it.
+    pub(super) fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) -> Option<Asked> {
+        let mut closes = None;
+        for fired in fired {
+            if fired.id == record::OPEN {
+                self.record_at(ctx, None);
+                continue;
+            }
+            match sw_areas_ui::tools::fire(ctx, fired.id, sw_timeline_ui::has_timeline(ctx)) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(why) => {
+                    sw_panels::notice::raise(ctx, "The tool was not taken", why);
+                    continue;
+                }
+            }
+            if fired.id == edit::REPORT {
+                crate::report::open(ctx, None);
+                continue;
+            }
+            if self.undo.fire(ctx, fired) {
+                continue;
+            }
+            if let Some(key) = &fired.key {
+                self.projects.pick(fired.id, key);
+                continue;
+            }
+            match self.agents.fire(fired.id, &mut self.shell) {
+                Ok(true) => {
+                    // this frame drew the windows as they were
+                    ctx.request_repaint();
+                    continue;
+                }
+                Ok(false) => {}
+                Err(why) => {
+                    self.warn(format!("Settings did not open: {why}"));
+                    continue;
+                }
+            }
+            if fired.id == sw_session_ui::CLOSE {
+                sw_timeline_ui::end_demo(ctx);
+                closes = self.tabs.current().map(Asked::Close);
+                continue;
+            }
+            self.fire(fired.id);
+        }
+        closes
+    }
+
+    /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
+    pub(super) fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
+        match sw_timeline_ui::take_start(ctx, |id| id == self.commands.focused())? {
+            sw_timeline_ui::Start::OpenDevice => {
+                if let Err(why) = self.starts.open_device() {
+                    self.warn(why);
+                }
+            }
+            sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
+            sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
+            sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
+            sw_timeline_ui::Start::Record => self.record_at(ctx, None),
+            sw_timeline_ui::Start::Connect => return Some(Page::Devices),
+        }
+        None
+    }
+
+    /// Does what the Data page asked for.
+    pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
+        let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
+            return;
+        };
+        match wish {
+            DataWish::Import => self.files.ask_data(),
+            DataWish::KeepFile => self.files.ask_file(),
+            DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
+            DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
+            DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
+            // TODO(DATA-1): open the view of a step.
+            DataWish::Step(_) => self.warn("Running a step on an entry is not built yet".to_owned()),
+        }
+        ctx.request_repaint();
+    }
+
+    /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,
+    /// move one to a window of its own or back. A close or a new project ends the demo loop for the run.
+    pub(super) fn follow_tabs(&mut self, ctx: &egui::Context, did: &ve_theme::topbar::DocTabsOutput) -> Vec<Asked> {
+        let mut asked = Vec::new();
+        if let Some(key) = &did.picked {
+            match self.tabs.session_of(key) {
+                Some(id) if self.tabs.is_elsewhere(id) => asked.push(Asked::Raise(id)),
+                _ => self.tabs.pick(key),
+            }
+        }
+        if let Some(key) = &did.close {
+            sw_timeline_ui::end_demo(ctx);
+            match self.tabs.session_of(key) {
+                Some(id) => asked.push(Asked::Close(id)),
+                None => self.warn(format!("The tab {key} is gone: its session closed")),
+            }
+        }
+        if let Some(rename) = &did.rename {
+            self.tabs.rename(&rename.document, &rename.name);
+        }
+        if did.new {
+            // The empty untitled session the loop played in is the new project: no second one opens beside it.
+            let in_demo = self.tabs.current().is_some_and(|id| sw_timeline_ui::demo_plays_over(ctx, id));
+            sw_timeline_ui::end_demo(ctx);
+            if !in_demo {
+                self.tabs.open_new();
+            }
+        }
+        if let Some(pick) = &did.menu {
+            asked.extend(self.follow_tab_menu(pick));
+        }
+        asked
+    }
+
+    /// Follows entry `pick` of a project tab's menu: move the project out or back, or give it a colour.
+    fn follow_tab_menu(&mut self, pick: &ve_theme::topbar::DocMenuPick) -> Option<Asked> {
+        match (pick.entry.as_str(), self.tabs.session_of(&pick.document)) {
+            (entry, Some(id)) if entry == sw_session_ui::OWN_WINDOW.0 => Some(Asked::MoveOut(id)),
+            (entry, Some(_)) if entry == sw_session_ui::BACK.0 => Some(Asked::Back),
+            (entry, Some(id)) => {
+                if let Some(index) = sw_session_ui::colour_of(entry) {
+                    self.tabs.set_colour(id, index);
+                }
+                None
+            }
+            (_, None) => {
+                self.warn(format!("The tab {} is gone: its session closed", pick.document));
+                None
+            }
+        }
+    }
+}
+
+/// Where a file dropped at `pos` goes: onto the sound lane under it as its zone says, else from the time under it on
+/// the timeline's lanes (FILE-4).
+fn drop_at(ctx: &egui::Context, pos: egui::Pos2) -> sw_session_ui::DropAt {
+    use sw_session_ui::{DropAt, Place};
+    use sw_timeline_ui::Zone;
+    if let Some(onto) = sw_timeline_ui::onto_at(ctx, pos) {
+        let place = match onto.zone {
+            Zone::At => Place::At,
+            Zone::Append => Place::Append,
+            Zone::FileTime => Place::FileTime,
+            Zone::NewTrack => Place::NewTrack,
+        };
+        return DropAt::Onto { track: onto.track, place, at: onto.at };
+    }
+    sw_timeline_ui::time_at(ctx, pos).map_or(DropAt::Off, DropAt::Time)
+}

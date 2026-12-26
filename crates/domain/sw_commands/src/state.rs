@@ -566,6 +566,7 @@ impl Host for Session {
         // a decoder or a program has no `analyse`
         let is_analysis = found.info.used_as == sw_script_api::ScriptUse::Analysis;
         is_analysis.then_some(()).ok_or(NoScript::Unknown)?;
+        (!found.info.is_old).then_some(()).ok_or(NoScript::Old)?;
         Ok(sw_jobs::scripted::Source {
             name: found.info.name.as_str().to_owned(),
             text: found.text.into_inner(),

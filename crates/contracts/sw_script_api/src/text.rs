@@ -46,6 +46,9 @@ pub struct ScriptInfo<'i> {
     pub changed_by: Option<ActorId>,
     /// Whether it waits for a first Run: it came with a project and no one here wrote or ran it.
     pub waits: bool,
+    /// Whether it is still in the way of an older version: it is read, and it does not run nor change before
+    /// `data.bring_in_old`. Its name is the one it gets then.
+    pub is_old: bool,
 }
 
 /// A script with its text.

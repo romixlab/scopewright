@@ -2,6 +2,7 @@
 
 use crate::acts::Act;
 use crate::edit::Editor;
+use crate::finder::Place;
 use crate::inspect::Inspector;
 use crate::list::{self, Kind};
 use crate::settings::Said;
@@ -14,22 +15,31 @@ use ve_theme::{ActionButton, Tip, UiExt as _};
 /// What the place says while no entry is picked.
 pub(crate) const PICK: &str = "Pick an entry to see where it came from";
 
+/// The entry picked.
+#[derive(Clone, Copy)]
+pub(crate) struct Of<'a> {
+    pub(crate) entry: &'a EntryInfoOwned,
+    /// The place that keeps it.
+    pub(crate) place: &'a Place,
+    /// What the settings say.
+    pub(crate) said: &'a Said,
+}
+
 /// Draws the place for `picked`, of which `inspector` tells the rest, under the form of `editor`; what was clicked.
-pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, picked: Option<(&EntryInfoOwned, &Said)>) -> Option<Act> {
+pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, picked: Option<Of<'_>>) -> Option<Act> {
     ScrollArea::vertical()
         .id_salt("data.inspector")
         .auto_shrink(false)
         .show(ui, |ui| {
             editor.ui(ui);
             match picked {
-                Some((entry, said)) => about(ui, entry, said),
+                Some(of) => about(ui, of.entry, of.said),
                 None => drop(ui.muted_label(PICK)),
             }
-            let picked = picked.map(|(entry, _)| entry);
             // before the headings, whose length changes with the entry: the buttons stay in sight and in one place
             ui.section_header("Actions", "What can be done with the entry picked");
             let clicked = actions(ui, picked);
-            inspector.ui(ui, picked);
+            inspector.ui(ui, picked.map(|of| of.entry));
             clicked
         })
         .inner
@@ -43,7 +53,7 @@ fn about(ui: &mut Ui, entry: &EntryInfoOwned, said: &Said) {
         let holds = said.fact(entry).unwrap_or_else(|| list::fact(entry));
         facts.fact("Holds", holds, "Its rows, its use, its value or its size");
         if !matches!(entry.kind, EntryKindOwned::Script { .. }) {
-            facts.fact("Size", bytes_text(entry.size.get()), "What it takes in the project");
+            facts.fact("Size", bytes_text(entry.size.get()), "What it takes where it is kept");
         }
         facts.fact("Made by", list::maker(entry), "The person or the agent who changed it last");
     });
@@ -55,11 +65,12 @@ fn about(ui: &mut Ui, entry: &EntryInfoOwned, said: &Said) {
 }
 
 /// The buttons, all of them always; each off one says why.
-fn actions(ui: &mut Ui, picked: Option<&EntryInfoOwned>) -> Option<Act> {
+fn actions(ui: &mut Ui, picked: Option<Of<'_>>) -> Option<Act> {
     let mut clicked = None;
+    let place = picked.map_or(&Place::Project, |of| of.place);
     ui.horizontal_wrapped(|ui| {
         for act in Act::ENTRY {
-            let button = ActionButton::new(act.label(), act.help()).disabled_because(act.off_for(picked));
+            let button = ActionButton::new(act.label(), act.help()).disabled_because(act.off_for(picked.map(|of| of.entry), place));
             if ui.add(button).clicked() {
                 clicked = Some(act);
             }

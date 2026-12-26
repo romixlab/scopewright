@@ -1,0 +1,152 @@
+//! The places of this PC, and what is read there.
+
+use super::project;
+use crate::actors::caller;
+use crate::data_tables::{Reply, TABLE_TASK, cells_at, rows_at};
+use crate::process::Process;
+use crate::project::NO_FILES;
+use std::path::PathBuf;
+use std::sync::Arc;
+use sw_actors::Access;
+use sw_api_types::{ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime};
+use sw_data_api::{
+    BoxQueryOwned, CellBoxOwned, DataError, DiskError, EntryDetailOwned, EntryPageOwned, EntryQueryOwned, FilePartOwned, NewPlaceOwned,
+    PLACES_MAX, PartWanted, PathError, PlaceInfoOwned, RowPageOwned, RowQueryOwned, TableError,
+};
+use sw_places::{Found, Places};
+use sw_session_api::ChangeKind;
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Index, Nanos};
+
+/// The places of this PC; `None` for sessions in memory, which have no folder.
+fn of(process: &Process) -> Option<Arc<Places>> {
+    let library = locked(&process.folders).as_ref().map(|folders| folders.root().join("library"))?;
+    let mut places = locked(&process.data_places);
+    Some(Arc::clone(places.get_or_insert_with(|| Arc::new(Places::new(library)))))
+}
+
+/// [of], or why there are none.
+pub(super) fn needed(process: &Process) -> Result<Arc<Places>, Error> {
+    of(process).ok_or_else(|| Error::unavailable(NO_FILES))
+}
+
+/// Runs `work` on the places where it may wait for the disk.
+async fn on_disk<T: Send + 'static>(
+    process: &Process,
+    cx: &CallContext,
+    work: impl FnOnce(&Places) -> Result<T, DataError> + Send + 'static,
+) -> Reply<T> {
+    let (places, session) = (needed(process)?, process.session(cx)?);
+    blocking(&*session.tasks, TABLE_TASK, move || work(&places)).await?.map_err(CallError::Api)
+}
+
+pub(crate) async fn list(
+    process: &Process,
+    cx: &CallContext,
+    query: EntryQueryOwned,
+    after: Option<DataPathOwned>,
+) -> Reply<EntryPageOwned> {
+    if query.place == DataPlaceOwned::Pc && of(process).is_none() {
+        return Ok(sw_entries::nothing());
+    }
+    on_disk(process, cx, move |places| places.page(&query, after.as_ref())).await
+}
+
+pub(crate) async fn describe(
+    process: &Process,
+    cx: &CallContext,
+    at: DataRefOwned,
+    from: Option<Index<Item, u32>>,
+) -> Reply<EntryDetailOwned> {
+    on_disk(process, cx, move |places| places.describe(&at, from)).await
+}
+
+pub(crate) async fn rows(process: &Process, cx: &CallContext, query: RowQueryOwned) -> Reply<RowPageOwned> {
+    let read = move |places: &Places| {
+        let Found::Stored { project, path } = places.find(&query.at)? else {
+            return Err(DataError::Table { why: TableError::OtherKind });
+        };
+        // the time of another project leads nowhere here: it is told as its clock tells it
+        rows_at(&project.store, path.0.as_str(), &query, &|_clock, tick| Some(SessionTime::new(Nanos::new(tick.0))))
+    };
+    on_disk(process, cx, read).await
+}
+
+pub(crate) async fn cells(process: &Process, cx: &CallContext, query: BoxQueryOwned) -> Reply<CellBoxOwned> {
+    let read = move |places: &Places| {
+        let Found::Stored { project, path } = places.find(&query.at)? else {
+            return Err(DataError::Table { why: TableError::OtherKind });
+        };
+        cells_at(&project.store, path.0.as_str(), &query)
+    };
+    on_disk(process, cx, read).await
+}
+
+pub(crate) async fn read(process: &Process, cx: &CallContext, at: DataRefOwned, wanted: PartWanted) -> Reply<FilePartOwned> {
+    let reads = process.session(cx)?.moving.reads();
+    let part = move |places: &Places| {
+        let found = places.find(&at)?;
+        match (&found, found.source()) {
+            (_, Some(source)) => reads.part_of(source, &at, wanted),
+            (Found::Stored { project, path }, None) => {
+                let within = DataRefOwned { path: path.clone(), ..at };
+                reads.part(&project.store, &within, wanted)
+            }
+            _ => Err(DataError::Path { why: PathError::WrongRoot }),
+        }
+    };
+    on_disk(process, cx, part).await
+}
+
+pub(crate) async fn places(process: &Process, cx: &CallContext) -> Reply<MaxLen<Vec<PlaceInfoOwned>, PLACES_MAX>> {
+    let is_person = caller(&process.actors, cx)?.kind == ActorKind::Person;
+    if of(process).is_none() {
+        return Ok(MaxLen::new(vec![project()]).expect("one place"));
+    }
+    let list = move |places: &Places| {
+        let mut all = places.list()?.into_inner();
+        if !is_person {
+            // where a person keeps what is no matter of an agent's: it names a place
+            all.iter_mut().for_each(|place| place.path = None);
+        }
+        Ok(MaxLen::new(all).expect("as many as before"))
+    };
+    on_disk(process, cx, list).await
+}
+
+pub(crate) async fn attach(process: &Process, cx: &CallContext, place: NewPlaceOwned) -> Reply<()> {
+    let at = named(process, cx, place.path.0.as_str())?;
+    on_disk(process, cx, move |places| places.attach(&place.name, &at)).await?;
+    // the places are those of every session
+    process.note(ChangeKind::Data);
+    Ok(())
+}
+
+pub(crate) async fn detach(process: &Process, cx: &CallContext, name: String) -> Reply<()> {
+    on_disk(process, cx, move |places| places.detach(&name)).await?;
+    process.note(ChangeKind::Data);
+    Ok(())
+}
+
+/// The folder or the file at `path` for the caller of `cx`: a person's as given, another's as its reach allows a read. What is
+/// closed to every agent is attached by nobody, as each agent reads what is attached.
+fn named(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
+    let refused = || CallError::Api(DataError::Disk { why: DiskError::Refused });
+    let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(NO_FILES))?;
+    let kind = caller(&process.actors, cx)?.kind;
+    let reach = process.actors.reach();
+    let file = sw_actors::confine(kind, (reach, Access::Read), &folders.imports(), path).map_err(|why| {
+        crate::marks::path_refused(&why);
+        refused()
+    })?;
+    if sw_export_programs::closed(&folders, &file) {
+        Err(refused())
+    } else {
+        Ok(file)
+    }
+}

@@ -1,55 +1,58 @@
-//! The scripts of a project as its user items (SCR-1): `sw_items::project_script`, one item per script.
+//! The scripts of a project (SCR-1): a `sw_items::project_script::StoredScript` at each path `scripts/<name>`.
 //!
-//! A script is put, changed and deleted as an entry of whoever does it, as a comment is (`crate::items`). So its actor
-//! undoes it, the project has unsaved changes at once, and a save seals it.
+//! A script is put, renamed and removed as an entry of whoever does it, as any value at a path is. So its actor undoes it,
+//! the project has unsaved changes at once, and a save seals it. Scripts run from these paths alone: those that a project of
+//! an older version keeps in items ([crate::old_scripts]) are read beside them.
 //!
-//! No number is given twice in a project. Each item says the greatest number given when it was put, but an item goes
-//! when its script is removed or its making is undone. So [Tapes::keep_script_number] first keeps each new number in one
-//! item of the app's own, which has the number 0 and no text.
+//! No number is given twice in a project. A script goes when it is removed or its making is undone, so
+//! [Tapes::keep_script_number] first keeps each new number in an item of the app's own.
 //!
 //! A project may come from anyone. [Tapes::scripts] leaves out what it cannot take, says why, and never changes it.
 
-use crate::item::put_payload;
-use crate::items::{Editor, ItemError, Placed, is_note};
-use crate::tape_error::TapeError;
+use crate::items::{Editor, ItemError, is_note};
+use crate::old_scripts::{KEEPER, OldScripts, is_script};
 use crate::tapes::Tapes;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
-    CallOwned, DeleteItem, EditItemsOwned, EntryRef, ItemEditOwned, NewItemOwned, ProjectModel, PutItemsOwned, TypedItemOwned,
-    UserItemOwned,
+    CallOwned, EditPathsOwned, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, ProjectModel, PutPathOwned, RemovePathOwned,
+    TypedItemOwned,
 };
 use sw_api_types::{ActorId, DataRoot, LookupError};
-use sw_items::ITEMS_CRATE;
-use sw_items::project_script::{PROJECT_SCRIPT_PATH, ProjectScriptOwned, ScriptPurpose};
+use sw_items::project_script::{self, SCRIPT_NAME_MAX, STORED_SCRIPT_PATH, StoredScriptOwned};
 use ww_api::prelude::MaxLen;
-use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
+use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+use ww_si::Count;
+use ww_si::units::Item;
 
-/// Most scripts read from a project; the others stay in it, unread.
+pub use crate::old_scripts::OldScript;
+
+/// Most scripts read from a project, those of an older version with them; the others stay in it, unread.
 const PROJECT_SCRIPTS_MAX: usize = 128;
+/// Most paths below `scripts/` looked at: what a hand-made project holds there beside scripts does not hold up who opens it.
+const PATHS_READ_MAX: Count<Item, u32> = Count::new(1024);
 
-/// The number of the app's item that keeps the greatest number given. No script has it.
-const KEEPER: u32 = 0;
-
-/// A script of the project.
+/// A script at its path.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoredScript {
-    /// Its item.
-    pub item: EntryRef,
-    /// What the item holds.
-    pub script: ProjectScriptOwned,
+pub struct PathScript {
+    /// Its name, the path below `scripts/`.
+    pub name: MaxLen<String, SCRIPT_NAME_MAX>,
+    /// What lies there.
+    pub value: StoredScriptOwned,
     /// Who made the entry it is as of.
     pub changed_by: Option<ActorId>,
 }
 
-/// Why an item is left out.
+/// Why a path or an item is left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeftOut {
-    /// It does not decode: it is damaged, its text is too long, or a later version wrote it.
+    /// It does not decode: it is no script, it is damaged, or a later version wrote it.
     Unreadable,
-    /// An item before it has its number, or it has the app's own.
+    /// One before it has its number, or it has the app's own.
     SameNumber,
     /// The project has `PROJECT_SCRIPTS_MAX` before it.
     TooMany,
+    /// Its name is longer than a script's may be.
+    LongName,
 }
 
 impl core::fmt::Display for LeftOut {
@@ -58,6 +61,7 @@ impl core::fmt::Display for LeftOut {
             Self::Unreadable => "it cannot be read",
             Self::SameNumber => "another script has its number",
             Self::TooMany => "the project has too many scripts",
+            Self::LongName => "its name is too long",
         })
     }
 }
@@ -65,16 +69,18 @@ impl core::fmt::Display for LeftOut {
 /// The scripts a project holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StoredScripts {
-    /// The scripts, in the order their items were made; each number once.
-    pub scripts: Vec<StoredScript>,
-    /// The greatest number given that an item says.
+    /// The scripts, by path; each number once.
+    pub scripts: Vec<PathScript>,
+    /// Those of an older version that are not brought in, in the order their items were made.
+    pub old: Vec<OldScript>,
+    /// The greatest number given that the project says.
     pub given: u32,
-    /// The items left out, which stay in the project as they are.
-    pub left_out: Vec<(EntryRef, LeftOut)>,
+    /// The paths and items left out, which stay in the project as they are.
+    pub left_out: Vec<(String, LeftOut)>,
 }
 
 impl Tapes {
-    /// Whether the project holds a comment, a marker or a script.
+    /// Whether the project holds a comment, a marker or a script of an older version.
     pub fn has_items(&self) -> bool {
         self.captures()
             .store()
@@ -84,10 +90,10 @@ impl Tapes {
             .any(|(item, _)| is_note(&item.payload) || is_script(item))
     }
 
-    /// Whether the project holds what a person would miss: a tape, a comment, a marker, a script, or anything at a path.
+    /// Whether the project holds what a person would miss: a tape, a comment, a marker, or anything at a path.
     pub fn holds_something(&self) -> bool {
         let store = self.captures().store();
-        let one = ww_si::Count::new(1);
+        let one = Count::new(1);
         let has_path = || DataRoot::ALL.iter().any(|root| !store.paths_below(root.prefix(), None, one).paths.is_empty());
         !self.list().is_empty() || self.has_items() || has_path()
     }
@@ -97,118 +103,142 @@ impl Tapes {
         self.captures().store().project().version()
     }
 
-    /// The scripts of the project, at most `PROJECT_SCRIPTS_MAX`.
+    /// The scripts of the project, at most `PROJECT_SCRIPTS_MAX`, those of an older version last.
     pub fn scripts(&self) -> StoredScripts {
-        let project = self.captures().store().project();
+        let store = self.captures().store();
         let mut found = StoredScripts::default();
         let mut numbers = BTreeSet::new();
-        for (item, version) in project.user_items().into_iter().filter(|(item, _)| is_script(item)) {
-            let Some(script) = read(&item) else {
-                found.left_out.push((item.id, LeftOut::Unreadable));
+        for path in store.paths_below(DataRoot::Scripts.prefix(), None, PATHS_READ_MAX).paths {
+            let value = store.path_value(&path).as_ref().and_then(read);
+            let Some(value) = value else {
+                found.left_out.push((path, LeftOut::Unreadable));
                 continue;
             };
-            found.given = found.given.max(script.given).max(script.id);
-            if is_keeper(&script) {
+            found.given = found.given.max(value.id);
+            let name = path.strip_prefix(DataRoot::Scripts.prefix()).unwrap_or_default();
+            let Ok(name) = MaxLen::new(name.to_owned()) else {
+                found.left_out.push((path, LeftOut::LongName));
                 continue;
-            }
-            if script.id == KEEPER || !numbers.insert(script.id) {
-                found.left_out.push((item.id, LeftOut::SameNumber));
+            };
+            if value.id == KEEPER || !numbers.insert(value.id) {
+                found.left_out.push((path, LeftOut::SameNumber));
             } else if found.scripts.len() >= PROJECT_SCRIPTS_MAX {
-                found.left_out.push((item.id, LeftOut::TooMany));
+                found.left_out.push((path, LeftOut::TooMany));
             } else {
-                let changed_by = project.actor_of(version);
-                found.scripts.push(StoredScript { item: item.id, script, changed_by });
+                let newest = store.path_trail(&path, Count::new(1)).steps.pop();
+                let changed_by = newest.map(|step| step.version.by.actor);
+                found.scripts.push(PathScript { name, value, changed_by });
             }
         }
+        let room = PROJECT_SCRIPTS_MAX.saturating_sub(found.scripts.len());
+        let OldScripts { scripts, given, left_out } = self.old_scripts(&numbers, room);
+        found.given = found.given.max(given);
+        found.left_out.extend(left_out);
+        found.old = scripts;
         found
     }
 
-    /// Puts `script` as an entry of `by`: in place of what the item `had` holds, or as a new item.
+    /// Puts `script` at the path of `name` as an entry of `by`: a new one, or in place of the one called `had`, which moves
+    /// there when that is another name.
     ///
     /// # Errors
     ///
-    /// [ItemError::Lookup] when `had` is no script of the project, [ItemError::Encode] and [ItemError::Store] when the
-    /// project refuses it.
-    pub fn put_script(&mut self, by: Editor<'_>, had: Option<EntryRef>, script: &ProjectScriptOwned) -> Result<Placed, ItemError> {
-        let payload = payload(script).map_err(ItemError::Encode)?;
-        let entry = self.edit(by, |model, at| {
-            let Some(id) = had else {
-                let item = crate::item::item(at.item_id(0).ok_or(ItemError::ItemIds)?, payload);
-                return Ok(CallOwned::PutItems(PutItemsOwned { items: vec![NewItemOwned { item, credit: None }] }));
-            };
-            let changed = UserItemOwned { payload, ..held(model, id)?.clone() };
-            Ok(CallOwned::EditItems(EditItemsOwned { edits: vec![ItemEditOwned::Put(changed)] }))
-        })?;
-        let item = had.or_else(|| entry.item_id(0)).ok_or(ItemError::ItemIds)?;
-        Ok(Placed { item, entry })
-    }
-
-    /// Deletes the script `item` as an entry of `by`.
-    ///
-    /// # Errors
-    ///
-    /// [ItemError::Lookup] when `item` is no script of the project, [ItemError::Store] when the project refuses.
-    pub fn delete_script(&mut self, by: Editor<'_>, item: EntryRef) -> Result<EntryRef, ItemError> {
+    /// [ItemError::Lookup] when `had` is no script of the project, [ItemError::PathTaken] when something else lies at the
+    /// path, [ItemError::Encode] and [ItemError::Store] when the project refuses it.
+    pub fn put_script(&mut self, by: Editor<'_>, had: Option<&str>, name: &str, script: &StoredScriptOwned) -> Result<EntryRef, ItemError> {
+        let value = value(script)?;
         self.edit(by, |model, _| {
-            held(model, item)?;
-            Ok(CallOwned::EditItems(EditItemsOwned { edits: vec![ItemEditOwned::Delete(DeleteItem { id: item })] }))
+            if let Some(had) = had {
+                held(model, had)?;
+            }
+            let moved_from = had.filter(|had| *had != name).map(path_of);
+            if had != Some(name) {
+                check_free(model, name)?;
+            }
+            let removed = moved_from.clone().map(|path| PathEditOwned::Remove(RemovePathOwned { path }));
+            let put = PathEditOwned::Put(PutPathOwned { path: path_of(name), value, moved_from });
+            Ok(edit_paths(core::iter::once(put).chain(removed).collect()))
         })
     }
 
-    /// Keeps in the project that `given` is the greatest number given, before a script gets it. The entry is the app's
-    /// own, so nobody's undo meets it and a number stays given when its script goes.
+    /// Removes the script called `name` as an entry of `by`.
     ///
     /// # Errors
     ///
-    /// [TapeError] when the project refuses the item.
-    pub fn keep_script_number(&mut self, given: u32) -> Result<(), TapeError> {
-        let items = self.captures().store().project().user_items();
-        let mut scripts = items.iter().map(|(item, _)| item).filter(|item| is_script(item));
-        let had = scripts.find_map(|item| read(item).filter(is_keeper).map(|script| (item.id, script.given)));
-        if had.is_some_and(|(_, kept)| kept >= given) {
-            return Ok(());
-        }
-        let keeper = ProjectScriptOwned {
-            id: KEEPER,
-            given,
-            name: MaxLen::new(String::new()).expect("an empty name fits"),
-            used_as: ScriptPurpose::Program,
-            revision: 0,
-            text: MaxLen::new(String::new()).expect("an empty text fits"),
-        };
-        put_payload(self.captures(), had.map(|(item, _)| item), payload(&keeper).map_err(TapeError::Encode)?)?;
-        Ok(())
+    /// [ItemError::Lookup] when `name` is no script of the project, [ItemError::Store] when the project refuses.
+    pub fn delete_script(&mut self, by: Editor<'_>, name: &str) -> Result<EntryRef, ItemError> {
+        self.edit(by, |model, _| {
+            held(model, name)?;
+            Ok(edit_paths(vec![PathEditOwned::Remove(RemovePathOwned { path: path_of(name) })]))
+        })
+    }
+
+    /// Puts each of `scripts` at the path of its name, and `beside` with them, by one entry of `by`. The items of an older
+    /// version they may come from stay as they are.
+    ///
+    /// # Errors
+    ///
+    /// Nothing is put then: [ItemError::PathTaken] when something lies at a path, [ItemError::Encode] and
+    /// [ItemError::Store] when the project refuses.
+    pub fn bring_in(
+        &mut self,
+        by: Editor<'_>,
+        scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
+        beside: Option<PathEditOwned>,
+    ) -> Result<EntryRef, ItemError> {
+        self.edit(by, |model, _| {
+            let mut edits = Vec::with_capacity(scripts.len() + 1);
+            for (name, script) in scripts {
+                check_free(model, name)?;
+                let put = PutPathOwned { path: path_of(name), value: value(script)?, moved_from: None };
+                edits.push(PathEditOwned::Put(put));
+            }
+            edits.extend(beside);
+            Ok(edit_paths(edits))
+        })
     }
 }
 
-/// Whether `item` is of the type of a script.
-pub(crate) fn is_script(item: &UserItemOwned) -> bool {
-    let ty = &item.payload.ty;
-    ty.krate.crate_id == ITEMS_CRATE && ty.path == PROJECT_SCRIPT_PATH
+/// The path of the script called `name`.
+fn path_of(name: &str) -> String {
+    format!("{}{name}", DataRoot::Scripts.prefix())
 }
 
-/// Whether `script` is the app's own item, which holds no script. One with a text or a name came from elsewhere and is
-/// never written over.
-fn is_keeper(script: &ProjectScriptOwned) -> bool {
-    script.id == KEEPER && script.name.is_empty() && script.text.is_empty()
+fn edit_paths(edits: Vec<PathEditOwned>) -> CallOwned {
+    CallOwned::EditPaths(EditPathsOwned { edits })
 }
 
-/// The script `item` holds; `None` when this version cannot read it.
-fn read(item: &UserItemOwned) -> Option<ProjectScriptOwned> {
-    let script = ProjectScriptOwned::from_ww_bytes_owned(&item.payload.value).ok()?;
-    (!matches!(script.used_as, ScriptPurpose::Unknown(_))).then_some(script)
+/// The script that `value` holds; `None` for another value, and for one this version cannot read.
+fn read(value: &PathValueOwned) -> Option<StoredScriptOwned> {
+    let PathContentOwned::Typed(item) = &value.content else {
+        return None;
+    };
+    project_script::read(&item.ty.krate.crate_id, &item.ty.path, &item.value)
 }
 
-/// The item `id` of `model`, when it is a script.
-fn held(model: &ProjectModel, id: EntryRef) -> Result<&UserItemOwned, ItemError> {
-    let item = model.state.items.get(&id).filter(|item| is_script(item));
-    item.ok_or(ItemError::Lookup(LookupError::UnknownEntry))
+/// Refuses a `name` that is no script of `model`.
+fn held(model: &ProjectModel, name: &str) -> Result<(), ItemError> {
+    let script = model.state.paths.get(&path_of(name)).and_then(read);
+    script.map(drop).ok_or(ItemError::Lookup(LookupError::UnknownEntry))
 }
 
-/// `script` as the payload of its item.
-fn payload(script: &ProjectScriptOwned) -> Result<TypedItemOwned, ww_api::shrink_wrap::Error> {
-    let value = script.to_ww_bytes_owned()?;
-    Ok(TypedItemOwned { ty: sw_items::type_ref_owned(PROJECT_SCRIPT_PATH), value })
+/// Refuses a `name` where something lies in `model`, read as a script or not.
+fn check_free(model: &ProjectModel, name: &str) -> Result<(), ItemError> {
+    if model.state.paths.contains_key(&path_of(name)) {
+        return Err(ItemError::PathTaken);
+    }
+    Ok(())
+}
+
+/// `script` as the value of its path.
+fn value(script: &StoredScriptOwned) -> Result<PathValueOwned, ItemError> {
+    let value = script.to_ww_bytes_owned().map_err(ItemError::Encode)?;
+    let item = TypedItemOwned { ty: sw_items::type_ref_owned(STORED_SCRIPT_PATH), value };
+    Ok(PathValueOwned {
+        content: PathContentOwned::Typed(item),
+        runs: Vec::new(),
+        blobs: Vec::new(),
+    })
 }
 
 #[cfg(test)]
@@ -217,6 +247,7 @@ mod tests {
     use crate::fixtures::{at, clock, doer};
     use std::path::Path;
     use sw_capture::Captures;
+    use sw_items::project_script::ScriptPurpose;
 
     const ANNA: ActorId = ActorId(1);
     const AGENT: ActorId = ActorId(2);
@@ -236,27 +267,27 @@ mod tests {
         Editor { actor, doer: doer(name), now: at(100) }
     }
 
-    fn script(id: u32, text: &str) -> ProjectScriptOwned {
-        ProjectScriptOwned {
+    fn script(id: u32, text: &str) -> StoredScriptOwned {
+        StoredScriptOwned {
             id,
-            given: id,
-            name: MaxLen::new(format!("script {id}")).expect("short"),
             used_as: ScriptPurpose::Program,
             revision: 1,
             text: MaxLen::new(text.to_owned()).expect("short"),
         }
     }
 
-    /// Each script's number and text.
-    fn texts(tapes: &Tapes) -> Vec<(u32, String)> {
-        let scripts = tapes.scripts().scripts.into_iter();
-        scripts.map(|stored| (stored.script.id, stored.script.text.as_str().to_owned())).collect()
+    fn name(name: &str) -> MaxLen<String, SCRIPT_NAME_MAX> {
+        MaxLen::new(name.to_owned()).expect("short")
     }
 
-    /// Puts an item of a script's type that holds `value`, as another program would.
-    fn put_bytes(tapes: &Tapes, value: Vec<u8>) -> EntryRef {
-        let ty = sw_items::type_ref_owned(PROJECT_SCRIPT_PATH);
-        put_payload(tapes.captures(), None, TypedItemOwned { ty, value }).expect("put")
+    /// Each script's name and text.
+    fn texts(tapes: &Tapes) -> Vec<(String, String)> {
+        let scripts = tapes.scripts().scripts.into_iter();
+        scripts.map(|stored| (stored.name.to_string(), stored.value.text.to_string())).collect()
+    }
+
+    fn pair(name: &str, text: &str) -> (String, String) {
+        (name.to_owned(), text.to_owned())
     }
 
     #[test]
@@ -264,13 +295,13 @@ mod tests {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let path = folder.path().join("bench.wwt");
         let mut tapes = on(&path, 1);
-        let put = tapes.put_script(by(AGENT), None, &script(1, "print(1)")).expect("put");
+        tapes.put_script(by(AGENT), None, "bench/power", &script(1, "print(1)")).expect("put");
         assert!(tapes.unstored(), "a new script is an unsaved change");
         drop(tapes);
         let stored = on(&path, 2).scripts();
-        let expected = StoredScript {
-            item: put.item,
-            script: script(1, "print(1)"),
+        let expected = PathScript {
+            name: name("bench/power"),
+            value: script(1, "print(1)"),
             changed_by: Some(AGENT),
         };
         assert_eq!(stored.scripts, [expected], "the same script, with who wrote it");
@@ -280,81 +311,84 @@ mod tests {
     #[test]
     fn each_actor_undoes_its_own_edit_of_a_script() {
         let mut tapes = tapes();
-        let put = tapes.put_script(by(ANNA), None, &script(1, "a")).expect("put");
-        tapes.put_script(by(ANNA), Some(put.item), &script(1, "b")).expect("changed");
+        tapes.put_script(by(ANNA), None, "a", &script(1, "a")).expect("put");
+        tapes.put_script(by(ANNA), Some("a"), "a", &script(1, "b")).expect("changed");
         assert!(tapes.undo(by(AGENT)).is_err(), "the agent did nothing to undo");
         tapes.undo(by(ANNA)).expect("the change");
-        assert_eq!(texts(&tapes), [(1, "a".to_owned())], "the text before the change");
-        tapes.delete_script(by(ANNA), put.item).expect("deleted");
+        assert_eq!(texts(&tapes), [pair("a", "a")], "the text before the change");
+        tapes.put_script(by(ANNA), Some("a"), "b", &script(1, "a")).expect("renamed");
+        assert_eq!(texts(&tapes), [pair("b", "a")], "under its new name alone");
+        tapes.undo(by(ANNA)).expect("the rename");
+        tapes.delete_script(by(ANNA), "a").expect("deleted");
         assert!(texts(&tapes).is_empty(), "gone");
         tapes.undo(by(ANNA)).expect("the delete");
-        assert_eq!(texts(&tapes), [(1, "a".to_owned())], "back, with its number");
+        assert_eq!(texts(&tapes), [pair("a", "a")], "back, with its number");
     }
 
     #[test]
     fn a_number_stays_given_after_its_script_is_gone() {
         let mut tapes = tapes();
-        for number in [1, 2] {
+        for (number, name) in [(1, "a"), (2, "b")] {
             tapes.keep_script_number(number).expect("kept");
-            tapes.put_script(by(ANNA), None, &script(number, "a")).expect("put");
+            tapes.put_script(by(ANNA), None, name, &script(number, "x")).expect("put");
         }
-        let version = tapes.project_version();
-        tapes.keep_script_number(1).expect("kept already");
-        assert_eq!(tapes.project_version(), version, "a smaller number is not written over a greater one");
         tapes.undo(by(ANNA)).expect("the app's own item is in nobody's way");
-        assert_eq!(texts(&tapes), [(1, "a".to_owned())], "the making of the second one is undone");
+        assert_eq!(texts(&tapes), [pair("a", "x")], "the making of the second one is undone");
         assert_eq!(tapes.scripts().given, 2, "its number stays given");
-        let item = tapes.scripts().scripts[0].item;
-        tapes.delete_script(by(ANNA), item).expect("deleted");
+        tapes.delete_script(by(ANNA), "a").expect("deleted");
         assert_eq!((tapes.scripts().scripts.len(), tapes.scripts().given), (0, 2), "no script, and the number");
     }
 
     #[test]
-    fn what_cannot_be_read_stays_and_stops_nothing() {
-        let tapes = tapes();
-        let odd = put_bytes(&tapes, vec![0xff; 40]);
-        for number in 1..=200 {
-            put_bytes(&tapes, script(number, "x").to_ww_bytes_owned().expect("it encodes"));
-        }
-        let twice = put_bytes(&tapes, script(7, "another").to_ww_bytes_owned().expect("it encodes"));
-        let zeros = "\0".repeat(1000);
-        put_bytes(&tapes, script(201, &zeros).to_ww_bytes_owned().expect("it encodes"));
-        put_bytes(&tapes, vec![0; 64]);
-        let items = tapes.captures().store().project().user_items().len();
-
-        let found = tapes.scripts();
-        assert_eq!(found.scripts.len(), PROJECT_SCRIPTS_MAX, "no more than the most are read");
-        assert_eq!(found.given, 201, "a number of a script left out is given too");
-        assert!(found.left_out.contains(&(odd, LeftOut::Unreadable)), "the damaged one is named");
-        assert!(found.left_out.contains(&(twice, LeftOut::SameNumber)), "so is the second one of a number");
-        assert_eq!(found.scripts[6].script.text.as_str(), "x", "the first one of the number is read");
-        assert_eq!(tapes.captures().store().project().user_items().len(), items, "reading changes nothing");
-    }
-
-    #[test]
-    fn a_script_under_the_apps_own_number_is_never_written_over() {
+    fn a_path_in_use_is_never_written_over() {
         let mut tapes = tapes();
-        let odd = put_bytes(&tapes, script(KEEPER, "print(1)").to_ww_bytes_owned().expect("it encodes"));
-        let held = |tapes: &Tapes| {
-            let items = tapes.captures().store().project().user_items();
-            items.iter().find(|(item, _)| item.id == odd).map(|(item, _)| item.payload.value.clone())
-        };
-        let before = held(&tapes);
-        assert!(before.is_some(), "it is there");
-        tapes.keep_script_number(5).expect("kept");
-        assert_eq!(held(&tapes), before, "it stays as it is");
-        let found = tapes.scripts();
-        assert_eq!((found.scripts.len(), found.given), (0, 5), "the number is kept beside it");
-        assert_eq!(found.left_out, [(odd, LeftOut::SameNumber)], "and it is told");
-    }
-
-    #[test]
-    fn a_comment_is_no_script_to_change() {
-        let mut tapes = tapes();
-        let comment = tapes.comment(by(ANNA), &[], "a note", Vec::new()).expect("put");
+        tapes.put_script(by(ANNA), None, "a", &script(1, "a")).expect("put");
+        tapes.put_script(by(ANNA), None, "b", &script(2, "b")).expect("put");
         for refused in [
-            tapes.put_script(by(ANNA), Some(comment.item), &script(1, "a")).map(drop),
-            tapes.delete_script(by(ANNA), comment.item).map(drop),
+            tapes.put_script(by(ANNA), None, "a", &script(3, "c")),
+            tapes.put_script(by(ANNA), Some("a"), "b", &script(1, "a")),
+            tapes.bring_in(by(ANNA), &[(name("c"), script(3, "c")), (name("b"), script(4, "d"))], None),
+        ] {
+            assert!(matches!(refused, Err(ItemError::PathTaken)), "refused: {refused:?}");
+        }
+        assert_eq!(texts(&tapes), [pair("a", "a"), pair("b", "b")]);
+    }
+
+    #[test]
+    fn a_second_script_of_a_number_and_another_value_are_left_out() {
+        let mut tapes = tapes();
+        for (name, number) in [("a", 1), ("b", 1), ("c", KEEPER)] {
+            tapes.put_script(by(ANNA), None, name, &script(number, "x")).expect("put");
+        }
+        let long = "n".repeat(SCRIPT_NAME_MAX + 1);
+        tapes.put_script(by(ANNA), None, &long, &script(2, "x")).expect("the project takes the path");
+        let odd = PathValueOwned {
+            content: PathContentOwned::Typed(TypedItemOwned {
+                ty: sw_items::type_ref_owned(STORED_SCRIPT_PATH),
+                value: vec![0xff; 40],
+            }),
+            runs: Vec::new(),
+            blobs: Vec::new(),
+        };
+        let odd = PathEditOwned::Put(PutPathOwned { path: path_of("d"), value: odd, moved_from: None });
+        tapes.bring_in(by(ANNA), &[], Some(odd)).expect("put");
+        let found = tapes.scripts();
+        assert_eq!(texts(&tapes), [pair("a", "x")], "the first one of the number");
+        let left_out = [
+            (path_of("b"), LeftOut::SameNumber),
+            (path_of("c"), LeftOut::SameNumber),
+            (path_of("d"), LeftOut::Unreadable),
+            (path_of(&long), LeftOut::LongName),
+        ];
+        assert_eq!(found.left_out, left_out);
+    }
+
+    #[test]
+    fn what_is_no_script_is_not_changed() {
+        let mut tapes = tapes();
+        for refused in [
+            tapes.put_script(by(ANNA), Some("a"), "a", &script(1, "a")),
+            tapes.delete_script(by(ANNA), "a"),
         ] {
             assert!(matches!(refused, Err(ItemError::Lookup(_))), "refused: {refused:?}");
         }

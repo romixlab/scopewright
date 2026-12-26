@@ -3,12 +3,14 @@
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
 use crate::actors::caller;
-use crate::data_files;
 use crate::process::Process;
 use crate::state::Session;
+use crate::{data_files, data_places};
+use eventfull_dataset::OpenDataset;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
 use sw_capture::Actor;
+use sw_capture::eventfull_store::Store;
 use sw_data::tables::{Maker, Tables, WriterId};
 use sw_data_api::{
     Added, BoxQueryOwned, CellBoxOwned, DataError, NewCellsOwned, NewDatasetOwned, PathError, RowPageOwned, RowQueryOwned, TableError,
@@ -176,30 +178,26 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
     Ok(())
 }
 
-/// Refuses a place whose entries this version does not read.
+/// Refuses another place than the project, for a command that works in the project alone.
 pub(crate) fn check_place(at: &DataRefOwned) -> Reply<()> {
-    match at.place {
-        DataPlaceOwned::Project => Ok(()),
-        // TODO(DATA-8): read the tables of this PC and of the projects attached.
-        DataPlaceOwned::Pc | DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => {
-            Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
-        }
+    if at.place == DataPlaceOwned::Project {
+        Ok(())
+    } else {
+        Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
     }
 }
 
 pub(crate) async fn rows(process: &Process, cx: &CallContext, query: RowQueryOwned) -> Reply<RowPageOwned> {
-    use eventfull_dataset::OpenDataset;
-    check_place(&query.at)?;
+    if query.at.place != DataPlaceOwned::Project {
+        return data_places::rows(process, cx, query).await;
+    }
     let session = process.session(cx)?;
     let (store, placement) = {
         let tapes = session.tapes();
         (Arc::clone(tapes.captures().store()), tapes.captures().placement())
     };
     let read = move || {
-        let OpenDataset::Table(table) = sw_data::tables::open(&store, query.at.path.0.as_str())? else {
-            return Err(DataError::Table { why: TableError::OtherKind });
-        };
-        sw_data::rows::page(&*table, &query, &|clock, tick| {
+        rows_at(&store, query.at.path.0.as_str(), &query, &|clock, tick| {
             let shift = placement.shift(clock)?;
             Some(SessionTime::new(Nanos::new(tick.0.checked_add(shift.0)?)))
         })
@@ -208,17 +206,33 @@ pub(crate) async fn rows(process: &Process, cx: &CallContext, query: RowQueryOwn
 }
 
 pub(crate) async fn cells(process: &Process, cx: &CallContext, query: BoxQueryOwned) -> Reply<CellBoxOwned> {
-    use eventfull_dataset::OpenDataset;
-    check_place(&query.at)?;
+    if query.at.place != DataPlaceOwned::Project {
+        return data_places::cells(process, cx, query).await;
+    }
     let session = process.session(cx)?;
     let store = Arc::clone(session.tapes().captures().store());
-    let read = move || match sw_data::tables::open(&store, query.at.path.0.as_str())? {
-        // a grid that callers make has one quantity; of another the first is answered
-        OpenDataset::Grid(quantities) => {
-            let first = quantities.first().ok_or(DataError::Damaged)?;
-            sw_data::boxes::answer(first, &query)
-        }
-        OpenDataset::Table(_) => Err(DataError::Table { why: TableError::OtherKind }),
-    };
+    let read = move || cells_at(&store, query.at.path.0.as_str(), &query);
     blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
+}
+
+/// The rows of the table at `at` of `store` that `query` asks for.
+pub(crate) fn rows_at(
+    store: &Arc<Store>,
+    at: &str,
+    query: &RowQueryOwned,
+    time: sw_data::rows::TimeOf<'_>,
+) -> Result<RowPageOwned, DataError> {
+    match sw_data::tables::open(store, at)? {
+        OpenDataset::Table(table) => sw_data::rows::page(&*table, query, time),
+        OpenDataset::Grid(_) => Err(DataError::Table { why: TableError::OtherKind }),
+    }
+}
+
+/// The cells of the grid at `at` of `store` that `query` asks for.
+pub(crate) fn cells_at(store: &Arc<Store>, at: &str, query: &BoxQueryOwned) -> Result<CellBoxOwned, DataError> {
+    match sw_data::tables::open(store, at)? {
+        // a grid that callers make has one quantity; of another the first is answered
+        OpenDataset::Grid(quantities) => sw_data::boxes::answer(quantities.first().ok_or(DataError::Damaged)?, query),
+        OpenDataset::Table(_) => Err(DataError::Table { why: TableError::OtherKind }),
+    }
 }

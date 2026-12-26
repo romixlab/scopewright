@@ -318,7 +318,11 @@ fn operator(settings: &OperatorSettingsOwned) -> Said {
 /// A script lane's settings in words: the script's name, and what replaces its own settings.
 fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
     let found = known.analysis_scripts.iter().find(|script| script.script == settings.script);
-    let brief = found.map_or_else(|| "a removed script".to_owned(), |script| script.name.as_str().to_owned());
+    let brief = match found {
+        None => "a removed script".to_owned(),
+        Some(script) if script.is_old => format!("{}, a script from an older version", script.name.as_str()),
+        Some(script) => script.name.as_str().to_owned(),
+    };
     let given = settings.settings.as_str();
     let given = if given.is_empty() { "its own" } else { given };
     let mut words: String = given.chars().take(GIVEN_MAX).collect();
@@ -335,7 +339,7 @@ fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
 mod tests {
     use super::*;
     use sw_api_types::{RunId, SessionTime};
-    use sw_script_api::{ScriptId, ScriptRevision};
+    use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptUse};
     use sw_session_api::{BurstsInfo, JobId, ScriptedInfoOwned};
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Nanos};
@@ -432,7 +436,7 @@ mod tests {
             output: on(nonce, 2),
             more: MaxLen::new(more.iter().map(|track| on(nonce, *track)).collect()).expect("few"),
         };
-        let known = Known {
+        let mut known = Known {
             scripted: vec![part(3, &[4]), part(4, &[4, 5])],
             ..Known::default()
         };
@@ -440,5 +444,17 @@ mod tests {
         let tracks: Vec<TrackId> = heads.iter().map(|head| head.track).collect();
         assert_eq!(tracks, [TrackId(2), TrackId(4), TrackId(5)], "one each");
         assert!(heads.iter().all(|head| head.text == "a removed script" && !head.rows.is_empty()), "{heads:?}");
+
+        known.analysis_scripts = vec![ScriptInfoOwned {
+            script: ScriptId(1),
+            name: MaxLen::new("level".to_owned()).expect("short"),
+            used_as: ScriptUse::Analysis,
+            revision: ScriptRevision(1),
+            changed_by: None,
+            waits: true,
+            is_old: true,
+        }];
+        let heads = of(&known, None);
+        assert!(heads.iter().all(|head| head.text == "level, a script from an older version"), "{heads:?}");
     }
 }

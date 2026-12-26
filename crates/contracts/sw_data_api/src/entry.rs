@@ -71,6 +71,8 @@ pub enum EntryKind<'i> {
         used_as: ScriptUse,
         /// Its text's revision.
         revision: ScriptRevision,
+        /// Whether it is still in the way of an older version, so it does not run: `data.bring_in_old` puts it at this path.
+        is_old: bool,
     },
     /// A setting of the project; `data.settings` has its value.
     Setting,

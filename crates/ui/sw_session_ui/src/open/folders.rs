@@ -33,7 +33,7 @@ impl Folders {
         match kind {
             PickKind::Project => last.project.clone(),
             PickKind::Audio => last.audio.clone(),
-            PickKind::Data => last.data.clone(),
+            PickKind::Data | PickKind::File => last.data.clone(),
         }
     }
 
@@ -46,7 +46,7 @@ impl Folders {
         let slot = match kind {
             PickKind::Project => &mut last.project,
             PickKind::Audio => &mut last.audio,
-            PickKind::Data => &mut last.data,
+            PickKind::Data | PickKind::File => &mut last.data,
         };
         *slot = Some(folder.to_path_buf());
     }

@@ -8,6 +8,7 @@ Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is
 
 - `act`, the item type of the Who track (AI-8): one act as a span, one track per actor. The command API's `ActView`
   stays on the design line; the session converts between the two.
+- `project_script`, the value at `scripts/<name>` of a project (SCR-1): a script's number, use, revision and text.
 - `project_setting`, the value at `settings/<key>` of a project (DATA-11): a setting it brings with it, as TOML.
 - `table_source`, the application item of a table's run (DATA-1): the name of the file it was read from.
 - `tape`, a user item of the project per tape (PLAT-8): its run, name and span.

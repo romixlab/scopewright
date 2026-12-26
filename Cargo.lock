@@ -7542,6 +7542,7 @@ dependencies = [
  "sw_links",
  "sw_modules",
  "sw_paths",
+ "sw_places",
  "sw_picture_api",
  "sw_reader",
  "sw_recording",
@@ -7741,6 +7742,7 @@ dependencies = [
  "sw_chart_tables",
  "sw_commands",
  "sw_data",
+ "sw_export_ui",
  "sw_module_form",
  "sw_modules",
  "sw_panels",
@@ -8673,6 +8675,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_places"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_store",
+ "eventfull_time",
+ "serde",
+ "serde_json",
+ "sw_api_types",
+ "sw_data",
+ "sw_data_api",
+ "sw_entries",
+ "sw_items",
+ "sw_paths",
+ "sw_script",
+ "sw_script_api",
+ "sw_session_api",
+ "sw_session_host",
+ "tempfile",
+ "ww_api",
+ "ww_si",
+ "ww_version",
+]
+
+[[package]]
 name = "sw_portwright"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -9095,6 +9123,7 @@ dependencies = [
  "sw_actors",
  "sw_api_types",
  "sw_attach",
+ "sw_data",
  "sw_items",
  "sw_script",
  "sw_script_api",

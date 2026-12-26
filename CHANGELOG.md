@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
+- The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
+- The Data page attaches a folder or another project's data, to read and copy from (DATA-8).
+- `data.places`, `attach`, `detach`, `keep_on_pc` and `take_from_pc` do the same for agents and scripts (DATA-8).
+- The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
+- "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
@@ -99,6 +105,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts of an older project are read and do not run until they are brought in; each then asks as new (SCR-1).
 - An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
 - An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).

@@ -26,6 +26,8 @@ pub struct Source {
 pub enum NoScript {
     /// The project has no such script, or it is no analysis.
     Unknown,
+    /// It is one of an older version, not brought in yet.
+    Old,
     /// This app runs no scripts, for the reason given.
     NoLanguage(&'static str),
 }

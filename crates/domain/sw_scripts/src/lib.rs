@@ -17,8 +17,10 @@ mod ending;
 mod host;
 mod listing;
 mod marks;
+mod names;
 mod running;
 mod safe;
+mod taken;
 mod texts;
 
 pub use drafts::keep_draft;
@@ -28,6 +30,7 @@ pub use ending::{ScriptsEnd, StaysOn, acted, closed, end_all, end_of, left_by, l
 pub use host::{ScriptHost, ScriptedSession};
 pub use running::Told;
 pub use sw_script::ScriptDraft;
+pub use taken::Taken;
 #[cfg(not(target_arch = "wasm32"))]
 pub use texts::opened;
 pub use texts::project_changed;
@@ -37,6 +40,7 @@ use running::{ScriptConnection, ScriptTime, TakesBack};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey, Trust};
+use sw_api_types::eventfull_core::PathEditOwned;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
 use sw_script::{Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, Safe, StartError, Started, Store, Table, check, store};
 use sw_script_api::{
@@ -53,7 +57,7 @@ use texts::{List, Place, Texts, Write};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
-use ww_si::units::{Byte, Line};
+use ww_si::units::{Byte, Item, Line};
 use ww_si::{Count, Index};
 
 /// The first connection number of a script: above the views' that ask (`asking`), below the tabs' (`tabs`).
@@ -64,8 +68,9 @@ const SCRIPTS_NUMBERS: u32 = 64;
 /// What a run is called whose script has a blank name: one of a project from elsewhere.
 const NAMELESS: &str = "script";
 
-/// Why a script gets no blank name.
-const BLANK_NAME: &str = "a script's name is not blank";
+/// Most bytes of the texts of an older version that one entry brings in: a project takes entries of 3 MiB. It is far more than
+/// one script has.
+const BROUGHT_IN_MAX: usize = 2 << 20;
 
 /// Why a session without a language refuses the commands.
 pub const NO_LANGUAGE: &str = if cfg!(target_arch = "wasm32") {
@@ -211,6 +216,34 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
             .collect())
     }
 
+    /// Puts scripts of an older version at their paths, and `beside` with them, in one entry of the caller of `cx`. They keep
+    /// their numbers and get no rights: each waits, or shows what it does, as a script that came with a project. It answers
+    /// how many it put: as many as one entry holds, the rest at the next call.
+    ///
+    /// # Errors
+    ///
+    /// Nothing is put then: what the project refused.
+    pub async fn bring_in_old(&self, cx: &CallContext, beside: Option<PathEditOwned>) -> Reply<Count<Item, u32>> {
+        let session = self.read(cx).await?;
+        let plan = |store: &Store| {
+            let mut left = BROUGHT_IN_MAX;
+            let mut scripts = store.old();
+            scripts.retain(|(_, script)| {
+                left = left.saturating_sub(script.text.len());
+                left > 0
+            });
+            Ok(Write::BringIn(scripts, beside.clone()))
+        };
+        if beside.is_none() && locked(&self.host.scripting().texts).read(session.id()).0.old().is_empty() {
+            return Ok(Count::new(0));
+        }
+        let (write, _) = texts::change(&**self.host, cx, &session, plan)?;
+        let Write::BringIn(scripts, _) = write else {
+            return Err(Error::internal("scripts were to be brought in and something else was written").into());
+        };
+        Ok(Count::new(u32::try_from(scripts.len()).unwrap_or(u32::MAX)))
+    }
+
     /// `script` of `session`.
     fn text(&self, session: &H::Session, script: ScriptId) -> Reply<Read> {
         let mut texts = locked(&self.host.scripting().texts);
@@ -233,9 +266,9 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         let (Write::Text(put) | Write::Name(put)) = write else {
             return Err(Error::internal("a text was planned and something else written").into());
         };
-        let made = (ScriptId(put.script.id), ScriptRevision(put.script.revision));
+        let made = (ScriptId(put.value.id), ScriptRevision(put.value.revision));
         if is_learned {
-            texts::remember(&**self.host, List::Known, &[put.script.text.into_inner()]).await;
+            texts::remember(&**self.host, List::Known, &[put.value.text.into_inner()]).await;
         }
         Ok(made)
     }
@@ -286,6 +319,9 @@ impl<'a, H: ScriptHost> ScriptsArea<'a, H> {
         let session = self.here(cx).await?;
         let project = session.key();
         let Read { text, .. } = self.text(&session, spec.script)?;
+        if text.info.is_old {
+            return Err(CallError::Api(ScriptsError::Old));
+        }
         if text.info.revision != spec.revision {
             return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
         }
@@ -393,9 +429,7 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
 
     async fn create(&self, cx: &CallContext, script: NewScriptOwned) -> Reply<ScriptId> {
         let purpose = store::purpose(script.used_as).ok_or_else(|| invalid(0, "this version does not know this use of a script"))?;
-        if script.name.trim().is_empty() {
-            return Err(invalid(0, BLANK_NAME));
-        }
+        names::check(&script.name).map_err(|why| invalid(0, &why))?;
         let plan = |store: &Store| store.created(script.name.clone(), purpose, script.text.clone());
         self.write_text(cx, plan).await.map(|(script, _)| script)
     }
@@ -406,9 +440,7 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
     }
 
     async fn rename(&self, cx: &CallContext, script: ScriptId, name: MaxLen<String, SCRIPT_NAME_MAX>) -> Reply<()> {
-        if name.trim().is_empty() {
-            return Err(invalid(1, BLANK_NAME));
-        }
+        names::check(&name).map_err(|why| invalid(1, &why))?;
         let session = self.here(cx).await?;
         texts::change(&**self.host, cx, &session, |store| store.renamed(script, name.clone()).map(Write::Name)).map(drop)
     }
@@ -419,13 +451,16 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
         if runs.iter().any(|run| run.script == script && run.ended.is_none()) {
             return Err(CallError::Api(ScriptsError::Runs));
         }
-        texts::change(&**self.host, cx, &session, |store| store.item(script).map(Write::Remove)).map(drop)
+        texts::change(&**self.host, cx, &session, |store| store.to_remove(script).map(Write::Remove)).map(drop)
     }
 
     async fn check(&self, cx: &CallContext, script: ScriptId) -> Reply<CheckReportOwned> {
         let (language, _) = self.language()?;
         let session = self.here(cx).await?;
         let Read { text, lines, by_agents } = self.text(&session, script)?;
+        if text.info.is_old {
+            return Err(CallError::Api(ScriptsError::Old));
+        }
         let (_, mut checked) = self.checked(cx, &language, &text).await?;
         check::by_agents(&mut checked, by_agents);
         let (listed, place) = (listed(&checked.calls), Place::of(&*session));
