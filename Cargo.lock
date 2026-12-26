@@ -8808,6 +8808,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_project_reader"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_store",
+ "sw_api_types",
+ "sw_capture",
+ "sw_describe",
+ "sw_describers",
+ "sw_py_testkit",
+ "sw_reader",
+ "sw_session",
+ "sw_sound",
+ "tempfile",
+ "ww_quantity",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
+name = "sw_py_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "sw_api_types",
+ "sw_can",
+ "sw_capture",
+ "sw_data",
+ "sw_session",
+ "ww_api",
+ "ww_can_bus",
+ "ww_si",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
 name = "sw_reader"
 version = "0.37.0-beta.2"
 dependencies = [

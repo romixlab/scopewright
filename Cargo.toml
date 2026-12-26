@@ -402,6 +402,7 @@ sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_describe = { path = "crates/foundation/sw_describe" }
 sw_describers = { path = "crates/domain/sw_describers" }
+sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
@@ -441,6 +442,7 @@ sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
 sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
+sw_py_testkit = { path = "crates/tests/sw_py_testkit" }
 sw_panel_testkit = { path = "crates/tests/sw_panel_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_web_testkit = { path = "crates/tests/sw_web_testkit" }
