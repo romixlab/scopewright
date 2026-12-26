@@ -76,6 +76,15 @@ impl Agreed {
         work == Work::Export || self.works.iter().any(|(first, works)| is_of(first) && works.contains(&work))
     }
 
+    /// Whether the person allowed `file` or another version of it, and was never asked about `work`.
+    pub(crate) fn is_new(&self, file: &ModuleFile, work: Work) -> bool {
+        match self.list.standing(file) {
+            Standing::Allowed(_) | Standing::Lacking { .. } => !self.is_asked(file, work),
+            Standing::Changed { .. } => !self.is_known(&file.shape.module, work),
+            Standing::New | Standing::Overlapping { .. } => false,
+        }
+    }
+
     /// How `file` stands for `work`: new where the person was never asked about that.
     pub(crate) fn standing(&self, file: &ModuleFile, work: Work) -> Standing {
         match self.list.standing(file) {

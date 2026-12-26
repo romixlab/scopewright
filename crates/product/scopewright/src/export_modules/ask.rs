@@ -102,9 +102,9 @@ impl Asking {
         *row == self.row
     }
 
-    /// The program, what the person allows it and what for.
-    pub(super) fn answered(self) -> (ModuleFile, Grants, Vec<Work>) {
-        (self.file, self.grants, self.row.serves())
+    /// The program as the person was asked about it, and what they allow it.
+    pub(super) fn answered(self) -> (ProgramRow, Grants) {
+        (self.row, self.grants)
     }
 
     fn look_what_is_open(&mut self) {
