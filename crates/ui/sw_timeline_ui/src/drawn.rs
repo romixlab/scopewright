@@ -78,7 +78,7 @@ pub(crate) struct Drawn {
     /// The lanes given a state in the last frame.
     pub(crate) marked: Vec<LaneTrack>,
     /// The project's markers (TL-366).
-    marks: crate::marks::Marks,
+    pub(crate) marks: crate::marks::Marks,
     /// What the menu of the selection and a drawing on the lanes keep (PLAT-79).
     pub(crate) own: crate::selected::Own,
 }
@@ -113,7 +113,8 @@ impl Drawn {
         timeline.set_id(id);
         timeline.set_play_clock(Arc::clone(&clock));
         timeline.set_decoders(Arc::new(commands.item_decoders()));
-        timeline.set_lane_actions(actions);
+        let marks = crate::marks::Marks::default();
+        timeline.set_lane_actions(Some(marks.on_lanes(actions)));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
         let named = commands.clone();
@@ -148,7 +149,7 @@ impl Drawn {
             facts: Facts::new(Arc::clone(commands.describers())),
             drawn: false,
             marked: Vec::new(),
-            marks: crate::marks::Marks::default(),
+            marks,
             own: crate::selected::Own::default(),
         };
         if places.put(&mut drawn, glide::recorded(commands))? && commands.records() {
@@ -212,6 +213,9 @@ impl Drawn {
         };
         let rect = ui.available_rect_before_wrap();
         crate::selected::prepare(ui, commands, self);
+        let session = crate::marks::Session { commands, captures: &self.captures };
+        let orientation = self.layout.arrangement.orientation;
+        self.marks.before(ui, session, (&self.timeline, &self.view, self.lanes_area, orientation));
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,
@@ -241,8 +245,11 @@ impl Drawn {
         drawing.end(ui.ctx());
         let picked = response.selection_action;
         let picked = crate::selected::follow(ui, commands, self, picked);
+        let session = crate::marks::Session { commands, captures: &self.captures };
+        let on_lane = response.lane_action.or(switched);
+        let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
-        Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
+        Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
     }
 
     /// Draws the marks on the `ruler`, and the pin at the time a comment on an area is placed at.
@@ -250,6 +257,7 @@ impl Drawn {
         let orientation = self.layout.arrangement.orientation;
         self.marks.show(ui, theme, &mut self.view, (ruler, orientation))?;
         let places = crate::marks::Places { lanes: self.lanes_area, ruler, orientation };
+        self.marks.edit(ui, theme, &self.view, &places);
         crate::marks::show_pin(ui, theme, (&self.view, commands.focused()), &places)
     }
 

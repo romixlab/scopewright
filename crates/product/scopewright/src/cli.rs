@@ -519,6 +519,7 @@ mod tests {
             "timeline.torch_width",
             "timeline.card_update",
             "timeline.xy_samples_max",
+            "timeline.marker_key",
             "exports.groups",
             "exports.answer_max",
             "record.default_rate",

@@ -11,6 +11,7 @@ mod bursts;
 mod calls;
 mod data;
 mod exports;
+mod marker_key;
 mod mcp;
 pub mod project_keys;
 mod projects;
@@ -28,6 +29,7 @@ pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
 pub use data::{DataAsk, DataAsks, DataSettings, PathsMax};
 pub use exports::ExportsSettings;
+pub use marker_key::MarkerKey;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use record::{RecordRate, RecordSettings};
@@ -185,6 +187,7 @@ mod tests {
             "timeline.torch_width",
             "timeline.card_update",
             "timeline.xy_samples_max",
+            "timeline.marker_key",
             "exports.groups",
             "exports.answer_max",
             "record.default_rate",

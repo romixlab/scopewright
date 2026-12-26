@@ -103,6 +103,7 @@ const KEYS: &[(&str, Side)] = &[
     ("timeline.torch_width", Out),
     ("timeline.card_update", Out),
     ("timeline.xy_samples_max", Out),
+    ("timeline.marker_key", Out),
     ("exports.groups", In(|to, from| merge_groups(&mut to.exports.groups, from.exports.groups))),
     ("exports.answer_max", Out),
     ("record.default_rate", Out),
