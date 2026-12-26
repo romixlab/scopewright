@@ -12,6 +12,7 @@ use crate::tiling;
 use crate::working as works;
 use core::cell::OnceCell;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{ArgsShown, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, clipped, counted};
@@ -99,7 +100,7 @@ impl Authorize for Gate {
 impl Gate {
     /// The verdict on the call of `cx` to `resource` with `args`.
     fn ruled(&self, cx: &CallContext, (resource, args): (&Resource<'_>, &Args<'_>)) -> Verdict {
-        let (asked, session) = match Asked::of(&self.process, cx, (resource, args)) {
+        let (mut asked, session) = match Asked::of(&self.process, cx, (resource, args)) {
             Ok(asked) => asked,
             Err(refused) => return Verdict::Deny(Denied::because(refused.to_string())),
         };
@@ -107,6 +108,10 @@ impl Gate {
         if asked.changes_read_only(session.as_deref()) {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
         }
+        let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
+        let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
+        asked.payload.extend_from_slice(crate::data_steps::mark(&asked.path, effects));
+        asked.key.module = crate::data_steps::module_of(&asked.path, || args.full());
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked
@@ -117,7 +122,7 @@ impl Gate {
             args,
             project: asked.project.map(|key| Named { key, name: &asked.name }),
             once: asked.once,
-            effects: self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()),
+            effects,
             rights: asked.rights,
             instructions: &asked.instructions,
         };
@@ -162,10 +167,10 @@ pub(crate) struct Asked {
     /// A device call that acts on hardware: it gets an act.
     acting: bool,
     key: BindingKey,
-    /// The bytes a device call carries, which its device must get.
+    /// The bytes a device call carries, which its device must get; for a try of a step its [mark](crate::data_steps::mark).
     payload: Vec<u8>,
     /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
-    /// [reaching::checked], one that writes `instructions` for [reaching::allowed].
+    /// [reaching::checked], one that writes `instructions` for [reaching::allowed], a try of a step for `data.steps` itself.
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
@@ -178,7 +183,7 @@ impl Asked {
     /// # Errors
     ///
     /// The project it names closed, or it needs one, names none and its caller's default closed; or [data_asks::ruled]
-    /// refuses it.
+    /// or [refused_far](crate::session::refused_far) refuses it.
     fn of(
         process: &Arc<Process>,
         cx: &CallContext,
@@ -190,6 +195,9 @@ impl Asked {
         // Whatever the call reads of its project from here on, up to the command, is of this one.
         let (project, session) = project_of(process, cx, is_free)?.unzip();
         let cx = &works::fixed_to(cx, project);
+        if let Some(why) = crate::session::refused_far(process, cx, &path, || args.whole()) {
+            return Err(Error::denied(why.to_string()));
+        }
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let mut declared = declared(resource);
         if is_on_a_persons_run {
@@ -213,7 +221,7 @@ impl Asked {
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
-            bound,
+            bound: bound || path == crate::data_steps::TRYING,
             instructions,
             role,
             path,
@@ -362,16 +370,23 @@ impl Binding {
     }
 }
 
-/// Which call a binding is for: the connection, the caller's trace, what it does and the path.
+/// Which call a binding is for: the connection, the caller's trace, what it does, the path and, for a try, the module.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BindingKey {
     connection: u32,
     trace: Option<[u8; 16]>,
     access: Access,
     path: String,
+    /// The module whose step the call tries, so that no try finds the leave of one of another module.
+    module: Option<String>,
 }
 
 impl BindingKey {
+    /// The same for a try of a step of `module`.
+    pub(crate) fn with_module(self, module: &str) -> Self {
+        Self { module: Some(module.to_owned()), ..self }
+    }
+
     pub(crate) fn of(cx: &CallContext, access: Access, path: &str) -> Self {
         let trace = cx.trace.map(|trace| trace.trace_id.0);
         Self {
@@ -379,6 +394,7 @@ impl BindingKey {
             trace,
             access,
             path: path.to_owned(),
+            module: None,
         }
     }
 }
@@ -629,6 +645,12 @@ impl<'r> Args<'r> {
     pub(crate) fn whole(&self) -> Option<&str> {
         let read = self.read();
         (read.hidden == Bytes::new(0)).then_some(read.text.as_str())
+    }
+
+    /// Their text, however long; `None` where they cannot be read.
+    fn full(&self) -> Option<Cow<'_, str>> {
+        let long = || self.resource.payload_text(usize::MAX).ok().flatten().map(|shown| Cow::Owned(shown.text));
+        self.whole().map(Cow::Borrowed).or_else(long)
     }
 }
 

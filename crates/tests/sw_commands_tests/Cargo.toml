@@ -16,19 +16,36 @@ path = "tests/bad_export/bin.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "sw_test_steps"
+path = "tests/it/export_modules/programs/steps.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "sw_test_readers"
+path = "tests/it/export_modules/programs/readers.rs"
+test = false
+doc = false
+
 # the program's alone; a browser starts no programs
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eventfull_export_module = { workspace = true }
 eventfull_export_program = { workspace = true }
 eventfull_module_host = { workspace = true }
+eventfull_reader_module = { workspace = true }
+eventfull_step_module = { workspace = true }
+eventfull_table_program = { workspace = true }
 
 [dev-dependencies]
+eventfull_module_api = { workspace = true, features = ["std"] }
 # a sound card that a test feeds
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 eventfull_audio_record = { workspace = true }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
 eventfull_query = { workspace = true }
+eventfull_table_testkit = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 inventory = { workspace = true }
@@ -66,6 +83,7 @@ sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }
 # a dongle with a converter and pins
 sw_mock_portwright = { workspace = true }
+sw_modules = { workspace = true }
 sw_paths = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
 sw_reader = { workspace = true }
@@ -87,6 +105,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
 ww_gpio = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std", "expr"] }

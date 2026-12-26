@@ -12,9 +12,18 @@ publish = false
 [features]
 # SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
-test-support = ["sw_tiling/test-support"]
+test-support = ["sw_tiling/test-support", "sw_export_programs/test-support"]
 
 [dependencies]
+# the steps and readers of modules, tried by an agent on numbers of its own (AI-41)
+eventfull_dataset = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_module_host = { workspace = true }
+eventfull_reader_api = { workspace = true }
+eventfull_step_api = { workspace = true }
+eventfull_table_api = { workspace = true, features = ["std"] }
+sw_tree = { workspace = true }
+ww_json = { workspace = true }
 # what a sound card tells about itself, and what a running take holds (REC-17, REC-23)
 eventfull_audio_in = { workspace = true }
 # the questions over a project, and their JSON (AI-36)
@@ -43,6 +52,9 @@ sw_decode = { workspace = true }
 # the session's data written to files of other programs (FILE-15)
 sw_export = { workspace = true }
 sw_export_programs = { workspace = true }
+# steps of any module tried on a table (AI-41)
+sw_data = { workspace = true }
+sw_modules = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
@@ -99,7 +111,6 @@ ww_uart = { workspace = true, features = ["std"] }
 # a sound card's take: its run read back for its span (DEV-19)
 eventfull_audio_record = { workspace = true }
 # what starts an export program confined, given by the app (FILE-15)
-eventfull_module_host = { workspace = true }
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
 # a sound card's stream recorded onto a run of its own (DEV-19)

@@ -1,0 +1,26 @@
+[package]
+name = "sw_labspec_reader"
+description = "The reader of LabSpec files as a module program: the same reader the app has, in a process of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_table_program = { workspace = true }
+sw_readers = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# a program installed and called as an app does
+eventfull_program_testkit = { workspace = true }
+eventfull_reader_module = { workspace = true }
+eventfull_table_client = { workspace = true }
+eventfull_table_testkit = { workspace = true }
+# the settings of a request as wire types, for the made files of sw_readers' tests
+shrink_wrap = { workspace = true, features = ["std"] }

@@ -975,7 +975,7 @@
       }
     },
     "session.jobs.cancel": {
-      "description": "Cancels a job; a dropped connection never does.",
+      "description": "Cancels a job; a dropped connection never does. A person cancels any, an agent or a script its own and its scripts' alone.",
       "effects": [
         "edit"
       ],
@@ -4048,7 +4048,7 @@
       }
     },
     "session.exports.preview": {
-      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.",
+      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself. An agent on another PC starts no program of this one: a format of one is denied, here and in `targets` and `start`.",
       "effects": [
         "read"
       ],
@@ -11947,6 +11947,265 @@
         ]
       }
     },
+    "data.steps.list": {
+      "description": "The steps in use, a page at a time; `from` is the `next` of the page before.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+                "x-quantity": "count",
+                "x-unit": "item"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/StepPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/StepsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.steps.readers": {
+      "description": "The readers in use, a page at a time; `from` is the `next` of the page before.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+                "x-quantity": "count",
+                "x-unit": "item"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ReaderPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/StepsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.steps.settings": {
+      "description": "The settings of a step or a reader, a page at a time; `from` is the `next` of the page before.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "of": {
+            "$ref": "#/$defs/StepRef"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+                "x-quantity": "count",
+                "x-unit": "item"
+              }
+            ]
+          }
+        },
+        "required": [
+          "of"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/StepSettingPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/StepsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.steps.try_step": {
+      "description": "Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound too. A caller on another PC starts no program.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "new": {
+            "$ref": "#/$defs/NewTry"
+          }
+        },
+        "required": [
+          "new"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TryAnswer"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/StepsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.steps.tried": {
+      "description": "The result of a try that ran as `job`, or why it made nothing. Only its caller and the person read it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/$defs/JobId"
+          }
+        },
+        "required": [
+          "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TryAnswer"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/StepsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -14984,6 +15243,30 @@
       "maxLength": 255,
       "description": "The name of a column: `load current`. No two of a table have the same. At most 255 bytes of UTF-8.",
       "title": "ColumnName"
+    },
+    "ColumnPlace": {
+      "type": "object",
+      "properties": {
+        "table": {
+          "type": "string",
+          "description": "The table: of those that went in, or of those that came out, as the field that holds this says. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "column": {
+          "type": "string",
+          "description": "The column of all that went in from that table, or of all that came out in it. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        }
+      },
+      "required": [
+        "table",
+        "column"
+      ],
+      "additionalProperties": false,
+      "description": "A column by its table and its place there, 0 the first.",
+      "title": "ColumnPlace"
     },
     "ColumnRole": {
       "oneOf": [
@@ -22929,6 +23212,44 @@
       "description": "Tracks to make at once, on a run of their own.",
       "title": "NewTracks"
     },
+    "NewTry": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/StepRef",
+          "description": "The step."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryInput"
+          },
+          "maxItems": 8,
+          "description": "The tables that go in."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Its settings, a JSON object by group and field: `{\"org.example.steps.fit\": {\"rounds\": 5}}`. Empty, or a field left out: the default. At most 32768 bytes of UTF-8."
+        },
+        "rows": {
+          "type": "string",
+          "description": "How many first rows of each table to answer, at most [TRY_ROWS_SHOWN_MAX]. A quantity of Row, written as text with its unit: `5 row`, in whole row (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as row.",
+          "x-quantity": "fixed",
+          "x-unit": "row",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "step",
+        "inputs",
+        "settings",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "description": "A step to try.",
+      "title": "NewTry"
+    },
     "NewestRelease": {
       "type": "object",
       "properties": {
@@ -24570,6 +24891,117 @@
       "additionalProperties": false,
       "description": "How the rate of an events track is counted.  While the track still grows, a window is counted once its events are stored for good, so the result ends some windows before the track does. The end of the recording, or of the script that fills the track, counts the rest.",
       "title": "RateSettings"
+    },
+    "ReaderEntry": {
+      "type": "object",
+      "properties": {
+        "reader": {
+          "$ref": "#/$defs/StepRef",
+          "description": "Its module and its id."
+        },
+        "module": {
+          "$ref": "#/$defs/StepModuleInfo",
+          "description": "Its module."
+        },
+        "says_label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What its module calls it. At most 120 bytes of UTF-8."
+        },
+        "says_about": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "What it reads, as its module says. At most 600 bytes of UTF-8."
+        },
+        "says_extensions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "At most 32 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "The extensions of its files, without the dot."
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          },
+          "maxItems": 64,
+          "description": "The settings groups it reads: `data.steps.settings` gives their fields."
+        }
+      },
+      "required": [
+        "reader",
+        "module",
+        "says_label",
+        "says_about",
+        "says_extensions",
+        "groups"
+      ],
+      "additionalProperties": false,
+      "description": "A reader in use: it makes tables of files.",
+      "title": "ReaderEntry"
+    },
+    "ReaderPage": {
+      "type": "object",
+      "properties": {
+        "readers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReaderEntry"
+          },
+          "maxItems": 32,
+          "description": "The readers, the app's own first."
+        },
+        "waiting": {
+          "type": "string",
+          "description": "As [StepPage::waiting]. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "unfit": {
+          "type": "string",
+          "description": "As [StepPage::unfit]. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many readers come after this page. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "What `from` takes for them; `None` after the last."
+        }
+      },
+      "required": [
+        "readers",
+        "waiting",
+        "unfit",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "One page of readers.",
+      "title": "ReaderPage"
     },
     "RecentKind": {
       "oneOf": [
@@ -26759,6 +27191,88 @@
       "description": "One page of the project's settings.",
       "title": "SettingPage"
     },
+    "SettingTakes": {
+      "oneOf": [
+        {
+          "const": "Switch",
+          "description": "`true` or `false`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Choice": {
+              "type": "object",
+              "properties": {
+                "says_choices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "At most 128 bytes of UTF-8."
+                  },
+                  "maxItems": 64,
+                  "description": "The names."
+                },
+                "left_out": {
+                  "type": "string",
+                  "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "says_choices",
+                "left_out"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Choice"
+          ],
+          "additionalProperties": false,
+          "description": "One of these names. One with fields of its own is an object of one key, its name."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Value": {
+              "type": "object",
+              "properties": {
+                "says_unit": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The unit it is in, written with the number as the default has it; empty for none. At most 64 bytes of UTF-8."
+                },
+                "says_range": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "description": "The values it takes: `1 to 5000 ms`; empty where its type sets no limit. At most 255 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_unit",
+                "says_range"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Value"
+          ],
+          "additionalProperties": false,
+          "description": "A number, a quantity, a text or a list, written as the default is."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a setting takes.",
+      "title": "SettingTakes"
+    },
     "SettingUse": {
       "oneOf": [
         {
@@ -27831,6 +28345,572 @@
       ],
       "description": "A version one side speaks, as its layer counts versions.",
       "title": "SpokenVersion"
+    },
+    "StepEntry": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/StepRef",
+          "description": "What a try names it by."
+        },
+        "module": {
+          "$ref": "#/$defs/StepModuleInfo",
+          "description": "Its module."
+        },
+        "says_label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What its module calls it. At most 120 bytes of UTF-8."
+        },
+        "says_about": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "What it does, as its module says. At most 600 bytes of UTF-8."
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          },
+          "maxItems": 64,
+          "description": "The settings groups it reads: `data.steps.settings` gives their fields."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepInput"
+          },
+          "maxItems": 16,
+          "description": "The tables it takes, in the order a try names them by, 0 the first."
+        }
+      },
+      "required": [
+        "step",
+        "module",
+        "says_label",
+        "says_about",
+        "groups",
+        "inputs"
+      ],
+      "additionalProperties": false,
+      "description": "A step in use.",
+      "title": "StepEntry"
+    },
+    "StepInput": {
+      "type": "object",
+      "properties": {
+        "says_label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What it is to the step. At most 120 bytes of UTF-8."
+        },
+        "least": {
+          "type": "string",
+          "description": "The fewest such tables; 0: the step works without. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u16"
+        },
+        "most": {
+          "type": "string",
+          "description": "The most such tables. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u16"
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepNeed"
+          },
+          "maxItems": 64,
+          "description": "The columns it needs of each, in the order a try names them by, 0 the first."
+        }
+      },
+      "required": [
+        "says_label",
+        "least",
+        "most",
+        "needs"
+      ],
+      "additionalProperties": false,
+      "description": "A table a step takes: the one it works on, a reference.",
+      "title": "StepInput"
+    },
+    "StepKind": {
+      "oneOf": [
+        {
+          "const": "Number",
+          "description": "Numbers."
+        },
+        {
+          "const": "Date",
+          "description": "Moments of the calendar."
+        },
+        {
+          "const": "Text",
+          "description": "Texts or choices."
+        },
+        {
+          "const": "Other",
+          "description": "Something this version does not know: the step cannot be tried."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the cells of a needed column are.",
+      "title": "StepKind"
+    },
+    "StepModuleInfo": {
+      "type": "object",
+      "properties": {
+        "says_label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What it calls itself. At most 120 bytes of UTF-8."
+        },
+        "says_version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its version. At most 64 bytes of UTF-8."
+        },
+        "is_program": {
+          "type": "boolean",
+          "description": "It is a program the person allowed, not a part of the app."
+        },
+        "has_network": {
+          "type": "boolean",
+          "description": "The person gave it the network: what it is sent may leave this PC, so a try with it counts as outbound."
+        }
+      },
+      "required": [
+        "says_label",
+        "says_version",
+        "is_program",
+        "has_network"
+      ],
+      "additionalProperties": false,
+      "description": "The module of a step or a reader.",
+      "title": "StepModuleInfo"
+    },
+    "StepNeed": {
+      "type": "object",
+      "properties": {
+        "says_label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What they are to the step: `Axis across`. At most 120 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/StepKind",
+          "description": "What their cells are."
+        },
+        "role": {
+          "$ref": "#/$defs/StepRole",
+          "description": "The role that suits best."
+        },
+        "least": {
+          "type": "string",
+          "description": "The fewest columns. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u16"
+        },
+        "most": {
+          "type": "string",
+          "description": "The most columns. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "says_label",
+        "kind",
+        "role",
+        "least",
+        "most"
+      ],
+      "additionalProperties": false,
+      "description": "Columns a step needs of a table.",
+      "title": "StepNeed"
+    },
+    "StepPage": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepEntry"
+          },
+          "maxItems": 32,
+          "description": "The steps, the app's own first."
+        },
+        "waiting": {
+          "type": "string",
+          "description": "How many programs of steps or readers wait for the person to allow them in the Settings window. Nothing else is told of them. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "unfit": {
+          "type": "string",
+          "description": "How many more are not listed, as their module gives them no plain id or describes them with more than a page holds. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many steps come after this page. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "What `from` takes for them; `None` after the last."
+        }
+      },
+      "required": [
+        "steps",
+        "waiting",
+        "unfit",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "One page of steps.",
+      "title": "StepPage"
+    },
+    "StepRef": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The id of its module: `tech.vhrd.scopewright-steps`. At most 128 bytes of UTF-8."
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its id in the module: `baseline`. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "module",
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "A step or a reader of a module.",
+      "title": "StepRef"
+    },
+    "StepRole": {
+      "oneOf": [
+        {
+          "const": "Any",
+          "description": "Any."
+        },
+        {
+          "const": "Independent",
+          "description": "What was set."
+        },
+        {
+          "const": "Measured",
+          "description": "What was measured."
+        },
+        {
+          "const": "ErrorOf",
+          "description": "How far another column may be off."
+        },
+        {
+          "const": "Label",
+          "description": "Names of rows."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The role of the columns that suit a need best. Any other may go in too.",
+      "title": "StepRole"
+    },
+    "StepSetting": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its settings group. At most 128 bytes of UTF-8."
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its name; within another setting both, with a dot: `limits.rows` is `{\"limits\": {\"rows\": …}}`. At most 1024 bytes of UTF-8."
+        },
+        "says_about": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "What it does, as its module says. At most 600 bytes of UTF-8."
+        },
+        "takes": {
+          "$ref": "#/$defs/SettingTakes",
+          "description": "What it takes."
+        },
+        "is_optional": {
+          "type": "boolean",
+          "description": "It takes `null` too, for none."
+        },
+        "says_default": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "At most 1024 bytes of UTF-8."
+            }
+          ],
+          "description": "Its default as JSON; `None` for one too long to show."
+        }
+      },
+      "required": [
+        "group",
+        "field",
+        "says_about",
+        "takes",
+        "is_optional"
+      ],
+      "additionalProperties": false,
+      "description": "A setting of a step or a reader.",
+      "title": "StepSetting"
+    },
+    "StepSettingPage": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepSetting"
+          },
+          "maxItems": 64,
+          "description": "The settings, group by group."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many come after this page. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "What `from` takes for them; `None` after the last."
+        }
+      },
+      "required": [
+        "settings",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "One page of settings.",
+      "title": "StepSettingPage"
+    },
+    "StepsError": {
+      "oneOf": [
+        {
+          "const": "NoSuchStep",
+          "description": "No step or reader in use is called that: `data.steps.list` and `data.steps.readers` name them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Settings": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "What is wrong. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Settings"
+          ],
+          "additionalProperties": false,
+          "description": "The settings are no JSON object of settings groups with their fields."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Setting": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Its group. At most 128 bytes of UTF-8."
+                },
+                "field": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Its name; empty for the whole group. At most 1024 bytes of UTF-8."
+                },
+                "says_reason": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why. It may hold words of the module. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "group",
+                "field",
+                "says_reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Setting"
+          ],
+          "additionalProperties": false,
+          "description": "A setting cannot be used."
+        },
+        {
+          "const": "KeptTable",
+          "description": "A table of the project cannot be tried by this version: give its cells with the call."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Table": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string",
+                  "description": "Which of them, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "item"
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "table",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Table"
+          ],
+          "additionalProperties": false,
+          "description": "A table given cannot go in."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Step": {
+              "type": "object",
+              "properties": {
+                "says_reason": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why, as its module says. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Step"
+          ],
+          "additionalProperties": false,
+          "description": "The step does not work on this, or failed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotStarted": {
+              "type": "object",
+              "properties": {
+                "says_reason": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why. It may hold words of the program. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotStarted"
+          ],
+          "additionalProperties": false,
+          "description": "The program of the step did not start."
+        },
+        {
+          "const": "UnknownTry",
+          "description": "The caller has no such try, or it ended so long ago that its answer is gone."
+        },
+        {
+          "const": "Stopped",
+          "description": "The try was stopped."
+        },
+        {
+          "const": "Busy",
+          "description": "As many jobs or tries run as the session or this caller may have, or their results take all the memory there is for them: wait for one to end."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a command on steps was refused.",
+      "title": "StepsError"
     },
     "StoppedTape": {
       "type": "object",
@@ -29931,6 +31011,842 @@
       "additionalProperties": false,
       "description": "How a track grew.",
       "title": "TrackTick"
+    },
+    "TryAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Working": {
+              "type": "object",
+              "properties": {
+                "job": {
+                  "$ref": "#/$defs/JobId",
+                  "description": "The job."
+                },
+                "done": {
+                  "type": "string",
+                  "description": "How much of it is done. A quantity of Ratio, written as text with its unit: `5 ‰`, in whole ‰ (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ‰.",
+                  "x-quantity": "fixed",
+                  "x-unit": "‰",
+                  "x-storage": "u16"
+                }
+              },
+              "required": [
+                "job",
+                "done"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Working"
+          ],
+          "additionalProperties": false,
+          "description": "It runs as a job: `data.steps.tried` answers its result, `session.jobs.cancel` stops it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Made": {
+              "$ref": "#/$defs/TryResult"
+            }
+          },
+          "required": [
+            "Made"
+          ],
+          "additionalProperties": false,
+          "description": "It is made."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a try stands.",
+      "title": "TryAnswer"
+    },
+    "TryBand": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name; empty for none. At most 255 bytes of UTF-8."
+        },
+        "of": {
+          "$ref": "#/$defs/ColumnPlace",
+          "description": "The column it is a band of, among those that went in."
+        },
+        "place": {
+          "$ref": "#/$defs/TryMeasure",
+          "description": "Where its middle is, in the unit of the column across."
+        },
+        "width": {
+          "$ref": "#/$defs/TryMeasure",
+          "description": "Its full width at half its height, in the same unit."
+        },
+        "height": {
+          "$ref": "#/$defs/TryMeasure",
+          "description": "Its height, in the unit of the column it is of."
+        },
+        "area": {
+          "$ref": "#/$defs/TryMeasure",
+          "description": "Its area, in the product of both units."
+        }
+      },
+      "required": [
+        "says_name",
+        "of",
+        "place",
+        "width",
+        "height",
+        "area"
+      ],
+      "additionalProperties": false,
+      "description": "A band a step found: a peak with its width.",
+      "title": "TryBand"
+    },
+    "TryCell": {
+      "oneOf": [
+        {
+          "const": "Missing",
+          "description": "Nothing there."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Number": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          },
+          "required": [
+            "Number"
+          ],
+          "additionalProperties": false,
+          "description": "A number in the column's unit."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Says": {
+              "type": "string",
+              "maxLength": 255,
+              "description": "At most 255 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Says"
+          ],
+          "additionalProperties": false,
+          "description": "A text of the step or of the table that went in, cut where it is long."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Date": {
+              "type": "string",
+              "description": "A position in UnixEpoch, written as text with its symbol (`25 s UTC`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "UnixEpoch",
+              "x-unit": "s UTC"
+            }
+          },
+          "required": [
+            "Date"
+          ],
+          "additionalProperties": false,
+          "description": "A moment of the calendar."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A cell that came out.",
+      "title": "TryCell"
+    },
+    "TryColumn": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "$ref": "#/$defs/ColumnName",
+          "description": "The column."
+        },
+        "need": {
+          "type": "string",
+          "description": "The need of the step's input it is for, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        }
+      },
+      "required": [
+        "column",
+        "need"
+      ],
+      "additionalProperties": false,
+      "description": "A column of a table that goes in.",
+      "title": "TryColumn"
+    },
+    "TryColumnMade": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What the step calls it. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The unit of its numbers; empty for none. At most 64 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/StepKind",
+          "description": "What its cells are."
+        },
+        "is": {
+          "$ref": "#/$defs/TryRelation",
+          "description": "What it is to a column that went in."
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "kind",
+        "is"
+      ],
+      "additionalProperties": false,
+      "description": "A column that came out.",
+      "title": "TryColumnMade"
+    },
+    "TryFigure": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its unit; empty for none. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "$ref": "#/$defs/TryPlace",
+          "description": "What it is about."
+        },
+        "number": {
+          "$ref": "#/$defs/TryMeasure",
+          "description": "The number."
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "about",
+        "number"
+      ],
+      "additionalProperties": false,
+      "description": "A single number with a name.",
+      "title": "TryFigure"
+    },
+    "TryInput": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "string",
+          "description": "Which input of the step it is, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "table": {
+          "$ref": "#/$defs/TryTable",
+          "description": "The table."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryColumn"
+          },
+          "maxItems": 64,
+          "description": "The columns that go in. The step gets no other."
+        }
+      },
+      "required": [
+        "input",
+        "table",
+        "columns"
+      ],
+      "additionalProperties": false,
+      "description": "A table and what it is to the step.",
+      "title": "TryInput"
+    },
+    "TryLeftOut": {
+      "type": "object",
+      "properties": {
+        "notes": {
+          "type": "string",
+          "description": "Notes. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "figures": {
+          "type": "string",
+          "description": "Figures. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "bands": {
+          "type": "string",
+          "description": "Bands. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "marks": {
+          "type": "string",
+          "description": "Marks. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "tables": {
+          "type": "string",
+          "description": "Tables. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "notes",
+        "figures",
+        "bands",
+        "marks",
+        "tables"
+      ],
+      "additionalProperties": false,
+      "description": "How much of what a try found is not in its answer.",
+      "title": "TryLeftOut"
+    },
+    "TryLevel": {
+      "oneOf": [
+        {
+          "const": "Told",
+          "description": "Worth knowing."
+        },
+        {
+          "const": "Doubtful",
+          "description": "The numbers are there, and need a look before anyone relies on them."
+        },
+        {
+          "const": "Failed",
+          "description": "What was asked for could not be done there. The rest holds."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How serious a note is.",
+      "title": "TryLevel"
+    },
+    "TryMark": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What it is. At most 255 bytes of UTF-8."
+        },
+        "across": {
+          "$ref": "#/$defs/ColumnPlace",
+          "description": "The column across it lies on, among those that went in."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "Where it is or begins, in the unit of that column. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "Where it ends; `None` for a place."
+        }
+      },
+      "required": [
+        "says_name",
+        "across",
+        "from"
+      ],
+      "additionalProperties": false,
+      "description": "A place or a stretch a step found: a spike.",
+      "title": "TryMark"
+    },
+    "TryMeasure": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "One standard deviation; `None` for none."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A number with its error.",
+      "title": "TryMeasure"
+    },
+    "TryNote": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/TryLevel",
+          "description": "How serious it is."
+        },
+        "about": {
+          "$ref": "#/$defs/TryPlace",
+          "description": "What it is about."
+        },
+        "says_text": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The sentence. At most 1000 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "level",
+        "about",
+        "says_text"
+      ],
+      "additionalProperties": false,
+      "description": "A sentence of the step on its result.",
+      "title": "TryNote"
+    },
+    "TryPlace": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "All of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Table": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          },
+          "required": [
+            "Table"
+          ],
+          "additionalProperties": false,
+          "description": "A table that came out, 0 the first."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Column": {
+              "$ref": "#/$defs/ColumnPlace"
+            }
+          },
+          "required": [
+            "Column"
+          ],
+          "additionalProperties": false,
+          "description": "A column that came out."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Band": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          },
+          "required": [
+            "Band"
+          ],
+          "additionalProperties": false,
+          "description": "A band, 0 the first."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a figure or a note is about.",
+      "title": "TryPlace"
+    },
+    "TryRelation": {
+      "oneOf": [
+        {
+          "const": "New",
+          "description": "A result of its own."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Replaces": {
+              "$ref": "#/$defs/ColumnPlace"
+            }
+          },
+          "required": [
+            "Replaces"
+          ],
+          "additionalProperties": false,
+          "description": "The result in the place of that one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TakenFrom": {
+              "$ref": "#/$defs/ColumnPlace"
+            }
+          },
+          "required": [
+            "TakenFrom"
+          ],
+          "additionalProperties": false,
+          "description": "A part the step took away from that one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Over": {
+              "$ref": "#/$defs/ColumnPlace"
+            }
+          },
+          "required": [
+            "Over"
+          ],
+          "additionalProperties": false,
+          "description": "It lies over that one, in its unit: a fitted curve."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a column that came out is to one that went in.",
+      "title": "TryRelation"
+    },
+    "TryResult": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/StepRef",
+          "description": "The step."
+        },
+        "kept": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What is kept of it in the project: nothing. At most 128 bytes of UTF-8."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryNote"
+          },
+          "maxItems": 100,
+          "description": "What the step says of its result."
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryFigure"
+          },
+          "maxItems": 100,
+          "description": "The numbers it found."
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryBand"
+          },
+          "maxItems": 100,
+          "description": "The bands it found."
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryMark"
+          },
+          "maxItems": 100,
+          "description": "The places it found."
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryTableMade"
+          },
+          "maxItems": 8,
+          "description": "The tables that came out."
+        },
+        "left_out": {
+          "$ref": "#/$defs/TryLeftOut",
+          "description": "What this answer leaves out."
+        }
+      },
+      "required": [
+        "step",
+        "kept",
+        "notes",
+        "figures",
+        "bands",
+        "marks",
+        "tables",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What a step made of the tables of a try.",
+      "title": "TryResult"
+    },
+    "TryRow": {
+      "type": "object",
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryCell"
+          },
+          "maxItems": 64,
+          "description": "Its cells, one for each column shown."
+        }
+      },
+      "required": [
+        "cells"
+      ],
+      "additionalProperties": false,
+      "description": "A row that came out.",
+      "title": "TryRow"
+    },
+    "TryTable": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Given": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "description": "What the step is told it is called. At most 255 bytes of UTF-8."
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/NewColumn"
+                  },
+                  "maxItems": 64,
+                  "description": "Its columns, at least one. Moments of the session's timeline go into no step."
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/NewRow"
+                  },
+                  "maxItems": 10000,
+                  "description": "Its rows, at least one."
+                },
+                "conditions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Condition"
+                  },
+                  "maxItems": 32,
+                  "description": "What holds for the whole of it."
+                }
+              },
+              "required": [
+                "name",
+                "columns",
+                "rows",
+                "conditions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Given"
+          ],
+          "additionalProperties": false,
+          "description": "This one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Kept": {
+              "$ref": "#/$defs/DataRef"
+            }
+          },
+          "required": [
+            "Kept"
+          ],
+          "additionalProperties": false,
+          "description": "A table of the project. This version refuses it: [StepsError::KeptTable]."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A table that goes into a try.",
+      "title": "TryTable"
+    },
+    "TryTableMade": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What the step calls it. At most 255 bytes of UTF-8."
+        },
+        "rows_of": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "The table that went in whose rows it has, row for row; `None`: rows of its own."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryColumnMade"
+          },
+          "maxItems": 64,
+          "description": "Its columns."
+        },
+        "columns_left_out": {
+          "type": "string",
+          "description": "How many more columns it has. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryRow"
+          },
+          "maxItems": 200,
+          "description": "Its first rows."
+        },
+        "rows_left_out": {
+          "type": "string",
+          "description": "How many more rows it has. A quantity of Row, written as text with its unit: `5 row`, in whole row (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as row.",
+          "x-quantity": "fixed",
+          "x-unit": "row",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "says_name",
+        "columns",
+        "columns_left_out",
+        "rows",
+        "rows_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "A table that came out.",
+      "title": "TryTableMade"
     },
     "TypeCount": {
       "type": "object",

@@ -32,8 +32,16 @@ impl TableSink for Rows {
         Ok(())
     }
 
-    fn whole(self, _report: &Report) -> Result<usize, SinkError> {
-        Ok(self.0)
+    fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn list(_tables: &mut [Self]) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn kept(self) -> usize {
+        self.0
     }
 }
 
@@ -80,7 +88,7 @@ fn a_program_that_is_not_there_does_not_start() {
 }
 
 #[cfg(target_os = "linux")]
-mod killed {
+pub(crate) mod killed {
     use super::*;
     use std::io::{self, Read};
     use std::path::Path;
@@ -99,41 +107,66 @@ mod killed {
     }
 
     /// The number of the process that was started as `program`.
-    fn process_of(program: &Path) -> u32 {
+    fn process_of(program: &Path) -> Option<u32> {
         let entries = std::fs::read_dir("/proc").expect("Linux tells the processes");
         let pids = entries.flatten().filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok());
         let is_it = |pid: &u32| {
             let line = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
             line.split(|byte| *byte == 0).next() == Some(program.as_os_str().as_encoded_bytes())
         };
-        pids.into_iter().find(is_it).expect("the process runs")
+        pids.into_iter().find(is_it)
+    }
+
+    /// A second name of a program, which finds its process among those of other tests. Dropped, the name goes.
+    pub(crate) struct Named(pub(crate) PathBuf);
+
+    impl Named {
+        /// `program` with `name` in its second name; no other test of this process has it.
+        pub(crate) fn new(program: &Path, name: &str) -> Self {
+            let named = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}_{}", std::process::id()));
+            std::os::unix::fs::symlink(program, &named).expect("a second name of the program");
+            Self(named)
+        }
+
+        /// Whether a process of it runs.
+        pub(crate) fn runs(&self) -> bool {
+            process_of(&self.0).is_some()
+        }
+
+        /// Sees that its process is confined, where the system can do that, and kills it.
+        pub(crate) fn kill(&self) {
+            let pid = process_of(&self.0).expect("the process runs");
+            if sw_process::stays_open().is_empty() {
+                let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
+                assert!(status.lines().any(|line| line == "Seccomp:\t2"), "it is not confined: {status}");
+            }
+            let killed = Command::new("kill").args(["-9", &pid.to_string()]).status().expect("kill runs");
+            assert!(killed.success());
+        }
+    }
+
+    impl Drop for Named {
+        fn drop(&mut self) {
+            std::fs::remove_file(&self.0).ok();
+        }
     }
 
     #[test]
     fn a_confined_process_killed_in_the_middle_leaves_no_table() {
-        // a name of its own finds this process among those of other tests
-        let program = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("import_{}", std::process::id()));
-        std::os::unix::fs::symlink(PROGRAM, &program).expect("a second name of the program");
+        let program = Named::new(Path::new(PROGRAM), "import");
         let preview = Importer::new(PathBuf::from(PROGRAM)).preview(b"a,b\n1,2\n1,2\n", true, None);
         let choices = preview.expect("a table").choices;
-        let import = Importer::new(program.clone())
+        let import = Importer::new(program.0.clone())
             .start(Endless(0), Bytes::new(1 << 40), choices, Rows::default())
             .expect("it starts");
         let mut is_killed = false;
         let ended = import.run(|progress| {
             if progress.rows.get() > 0 && !is_killed {
-                let pid = process_of(&program);
-                if sw_process::stays_open().is_empty() {
-                    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
-                    assert!(status.lines().any(|line| line == "Seccomp:\t2"), "it is not confined: {status}");
-                }
-                let killed = Command::new("kill").args(["-9", &pid.to_string()]).status().expect("kill runs");
-                assert!(killed.success());
+                program.kill();
                 is_killed = true;
             }
             ControlFlow::Continue(())
         });
-        std::fs::remove_file(&program).expect("the second name goes");
         let error = ended.expect_err("its reader is gone");
         assert!(is_killed, "it ended before: {error}");
         assert!(matches!(error, ImportError::Gone { .. }), "{error:?}");

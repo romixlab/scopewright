@@ -65,9 +65,17 @@ enum AtEnd {
 #[derive(Default)]
 pub(crate) struct Scripts {
     running: Vec<Behalf>,
-    /// The names of the runs that ended, the oldest first. An actor's id is made of its name, so a run that gets the
-    /// name of an ended one has its id too.
-    ended: VecDeque<(ActorId, String)>,
+    /// The runs that ended, the oldest first. An actor's id is made of its name, so a run that gets the name of an ended
+    /// one has its id too.
+    ended: VecDeque<Ended>,
+}
+
+/// What is kept of a run that ended.
+struct Ended {
+    script: ActorId,
+    name: String,
+    /// Whoever started it.
+    of: ActorId,
 }
 
 /// How the policy rules a script's call.
@@ -83,17 +91,17 @@ pub(crate) struct Ruled {
 }
 
 impl Scripts {
-    /// Forgets the run `script`, which left, but for its name. An actor that is no script is passed over.
+    /// Forgets the run `script`, which left, but for its name and whoever started it. An actor that is no script is passed over.
     pub(crate) fn ended(&mut self, script: ActorId) {
         let Some(at) = self.running.iter().position(|behalf| behalf.script == script) else {
             return;
         };
         let ended = self.running.swap_remove(at);
-        self.ended.retain(|(id, _)| *id != script);
+        self.ended.retain(|kept| kept.script != script);
         while self.ended.len() >= ENDED_MAX {
             self.ended.pop_front();
         }
-        self.ended.push_back((script, ended.name));
+        self.ended.push_back(Ended { script, name: ended.name, of: ended.of });
     }
 
     /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
@@ -132,6 +140,12 @@ impl Scripts {
     /// Whether `script` runs for an agent on another PC.
     pub(crate) fn is_far(&self, script: ActorId) -> bool {
         self.of(script).is_some_and(|behalf| behalf.is_far)
+    }
+
+    /// Whose work `actor` does or did: that of whoever started it for a script, also once its run ended, else its own.
+    fn works_for(&self, actor: ActorId) -> ActorId {
+        let ended = || self.ended.iter().find(|kept| kept.script == actor).map(|kept| kept.of);
+        self.starter_of(actor).or_else(ended).unwrap_or(actor)
     }
 
     fn of(&self, script: ActorId) -> Option<&Behalf> {
@@ -307,9 +321,31 @@ impl Actors {
         state.scripts.to_end(&state.registry)
     }
 
+    /// Whether work that `actor` began may go on: neither it nor whoever started it, for a script, is stopped, and none of
+    /// them left that is no person. Each change of it is told as [Moved::Actors](crate::Moved::Actors).
+    pub fn goes_on(&self, actor: ActorId) -> bool {
+        let state = self.lock();
+        let is_here = |actor: ActorId| {
+            let info = state.registry.get(actor).filter(|info| !info.stopped);
+            info.is_some_and(|info| info.kind == ActorKind::Person || state.registry.is_connected(actor))
+        };
+        let of = state.scripts.of(actor);
+        is_here(actor) && of.is_none_or(|behalf| !behalf.is_left && is_here(behalf.of))
+    }
+
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.
     pub fn acts_for(&self, actor: ActorId) -> Option<ActorId> {
         self.lock().scripts.of(actor).map(|behalf| behalf.of)
+    }
+
+    /// Whether the caller on `connection` may stop work that `actor` began: a person any, everyone else their own, that of
+    /// their scripts and, for a script, that of whoever started it. A caller that is not known may stop none.
+    pub fn may_stop_work(&self, connection: Connection, actor: ActorId) -> bool {
+        let state = self.lock();
+        state
+            .registry
+            .on(connection)
+            .is_some_and(|caller| caller.kind == ActorKind::Person || state.scripts.works_for(caller.id) == state.scripts.works_for(actor))
     }
 
     /// The name of `actor`: one that is here, one that left, or a script whose run ended. Its acts are named by it
@@ -317,7 +353,7 @@ impl Actors {
     pub fn name_of(&self, actor: ActorId) -> Option<String> {
         let state = self.lock();
         let known = state.registry.get(actor).map(|info| info.name.as_str().to_owned());
-        known.or_else(|| state.scripts.ended.iter().find(|(id, _)| *id == actor).map(|(_, name)| name.clone()))
+        known.or_else(|| state.scripts.ended.iter().find(|kept| kept.script == actor).map(|kept| kept.name.clone()))
     }
 }
 
@@ -366,7 +402,7 @@ mod tests {
             scripts.ended(id);
         }
         assert_eq!(scripts.ended.len(), ENDED_MAX, "the oldest went");
-        assert_eq!(scripts.ended.front().map(|(id, _)| *id), Some(ActorId(1)), "and only that one");
+        assert_eq!(scripts.ended.front().map(|kept| kept.script), Some(ActorId(1)), "and only that one");
         assert!(scripts.running.is_empty(), "none runs");
     }
 

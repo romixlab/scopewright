@@ -1,12 +1,12 @@
 //! One text on its way into a table.
 
 use super::convert::outcome_in;
-use super::error::{ImportError, nonsense};
+use super::error::{FileChange, ImportError, nonsense};
 use super::message::{AnswerOwned, CellsOwned, OutcomeOwned, PIECE_MAX, RequestOwned, rows, size};
-use super::sink::{SinkError, TableSink};
+use super::sink::{TableSink, put};
 use super::talk::{Talk, values_of};
 use core::ops::ControlFlow;
-use eventfull_dataset::{Columns, Values};
+use eventfull_dataset::Columns;
 use std::io::Read;
 use sw_import_csv::{Choices, Kind, Report, RowCount};
 use ww_api::prelude::*;
@@ -26,7 +26,7 @@ pub struct Progress {
 /// A table that is whole.
 #[derive(Debug)]
 pub struct Imported<K> {
-    /// What [TableSink::whole] gave.
+    /// What [TableSink::kept] gave.
     pub kept: K,
     /// What was read, and what of the text is not in the table. Its lines count from 1, as an editor does.
     pub report: Report,
@@ -55,7 +55,7 @@ enum Phase {
 
 /// A text on its way into a table. It holds one piece of the text and a few blocks of rows, however long the text is.
 ///
-/// Dropped, it is stopped: its process is ended, and its [TableSink] is dropped without being whole.
+/// Dropped, it is stopped: its process is ended, and its [TableSink] is dropped without being listed.
 pub struct Import<R, S> {
     talk: Talk,
     source: R,
@@ -164,7 +164,7 @@ impl<R: Read, S: TableSink> Import<R, S> {
         self.source.by_ref().take(len).read_to_end(&mut piece).map_err(ImportError::Source)?;
         self.sent += size(piece.len());
         if size(piece.len()).get() != len {
-            return Err(ImportError::Shorter { expected, had: self.sent });
+            return Err(ImportError::Changed(FileChange::Short { expected, had: self.sent }));
         }
         self.phase = Phase::Taking;
         self.talk.ask(RequestOwned::Piece { bytes: MaxLen::new_unchecked(piece) })
@@ -177,7 +177,7 @@ impl<R: Read, S: TableSink> Import<R, S> {
         if more.is_empty() {
             Ok(())
         } else {
-            Err(ImportError::Longer { expected: self.progress.of })
+            Err(ImportError::Changed(FileChange::Long { expected: self.progress.of }))
         }
     }
 
@@ -185,29 +185,15 @@ impl<R: Read, S: TableSink> Import<R, S> {
     fn take(&mut self, cells: CellsOwned) -> Result<(), ImportError> {
         let len = rows(usize::try_from(cells.rows.get()).unwrap_or(usize::MAX));
         let values = values_of(cells, &self.kinds, self.progress.rows, self.sent)?;
-        let needs = values
-            .iter()
-            .fold(Bytes::new(0), |all: Bytes<u64>, values| all.saturating_add(size_of_values(values)));
-        if let Some(room) = self.sink.room()?.filter(|room| *room < needs) {
-            return Err(SinkError::Full { needs, room }.into());
-        }
-        self.sink.append(values)?;
+        put(&mut self.sink, values)?;
         self.progress.rows += len;
         Ok(())
     }
 
-    fn end(self, report: &OutcomeOwned) -> Result<Imported<S::Kept>, ImportError> {
+    fn end(mut self, report: &OutcomeOwned) -> Result<Imported<S::Kept>, ImportError> {
         let report = outcome_in(report, self.progress.rows, &self.choices).map_err(ImportError::Nonsense)?;
-        let kept = self.sink.whole(&report)?;
-        Ok(Imported { kept, report })
+        self.sink.whole(&report)?;
+        S::list(core::slice::from_mut(&mut self.sink))?;
+        Ok(Imported { kept: self.sink.kept(), report })
     }
-}
-
-/// What cells take in a table that is not packed: 8 bytes each, and the bytes of a text.
-fn size_of_values(values: &Values) -> Bytes<u64> {
-    let texts: usize = match values {
-        Values::Texts(texts) => texts.iter().flatten().map(|text| text.len()).sum(),
-        _ => 0,
-    };
-    size(values.len().saturating_mul(8).saturating_add(texts))
 }

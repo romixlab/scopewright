@@ -1,12 +1,14 @@
 //! The Data page, headless through `egui_kittest`, over the real command API behind its gate.
 
 mod bench;
+mod drawn;
 mod family;
 mod inspect;
 mod limits;
 mod map;
 mod page;
 mod plot;
+mod step;
 mod table;
 mod tiles;
 mod viewers;

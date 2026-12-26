@@ -1,0 +1,31 @@
+[package]
+name = "sw_module_form"
+description = "The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+# a group's model, and the fields set merged over the module's own into the bytes a module takes
+eventfull_module_host = { workspace = true }
+serde_json = { workspace = true }
+sw_tree = { workspace = true }
+sw_tree_ui = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
+ww_json = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# without fonts a text field has no characters to select
+egui = { workspace = true, features = ["default_fonts"] }
+egui_kittest = { workspace = true }
+sw_steps = { workspace = true }
+
+[lints]
+workspace = true

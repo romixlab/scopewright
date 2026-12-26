@@ -537,7 +537,8 @@ impl Widget for TimelinePanel {
         ask::dragged(ui, &commands, drawn);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);
-        drawn.kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
+        let names = drawn.captures.store().clock_names();
+        drawn.kept.frame(ui.ctx(), self.api.as_ref(), (&drawn.layout, &names));
         // a recording's lanes grow also in a view that let go of the live edge
         if now.records || drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));

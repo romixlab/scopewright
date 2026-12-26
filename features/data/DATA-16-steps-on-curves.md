@@ -1,0 +1,20 @@
+---
+id: DATA-16
+title: Steps on curves
+status: wip
+summary: Spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands as steps on a table.
+code:
+  - crates/domain/sw_steps/src
+  - crates/domain/sw_data/src/steps
+tests:
+  - crates/domain/sw_steps/tests/it
+related: [DATA-14, DATA-17]
+---
+
+A step takes a table and settings and gives new tables. The table that went in is never changed.
+
+- Done: a step of any module runs on tables in memory, tells how far it is, and can be stopped (`steps::run`).
+- Done: the baseline by four methods, with regions left out. It says whether it settled.
+- Done: spikes, cut, resample, smooth, ripple, normalise, find bands and fit bands, each with units, ranges and a sentence on
+  when it misleads. A fit that finds no band is refused, with the way out in the reason.
+- Left: bands of a fit tied to each other.

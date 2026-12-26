@@ -22,6 +22,7 @@ mod compare;
 mod counting_updater;
 mod data;
 mod data_asks;
+mod data_steps;
 mod decoders;
 mod demo;
 mod demo_dongle;
@@ -30,7 +31,6 @@ mod devices;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
-#[cfg(not(target_arch = "wasm32"))]
 mod export_programs;
 mod extent;
 mod extract;

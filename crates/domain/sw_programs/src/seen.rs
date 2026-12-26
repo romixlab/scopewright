@@ -1,6 +1,6 @@
 //! What the last look for programs saw of the folders, so that another one soon after need not read every program again.
 
-use super::places::Places;
+use crate::places::Places;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -24,11 +24,11 @@ struct Mark {
 
 /// The folders as a look finds them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Marks(Vec<Mark>);
+pub(crate) struct Marks(Vec<Mark>);
 
 impl Marks {
     /// Of the folders of `places` and the list of what the person allowed; `None` where there is too much to mark.
-    pub(super) fn of(places: &Places) -> Option<Self> {
+    pub(crate) fn of(places: &Places) -> Option<Self> {
         let mut marks = vec![mark(places.list())];
         for folder in places.modules() {
             marks.push(mark(folder.path.clone()));
@@ -64,14 +64,14 @@ fn mark(path: PathBuf) -> Mark {
 
 /// What a look saw, and when it ended.
 #[derive(Debug, Clone)]
-pub(super) struct Seen {
-    pub(super) marks: Marks,
-    pub(super) at: SessionTime,
+pub(crate) struct Seen {
+    pub(crate) marks: Marks,
+    pub(crate) at: SessionTime,
 }
 
 impl Seen {
     /// Whether the look still answers at `now`, where the folders are as `marks` say.
-    pub(super) fn holds(&self, marks: &Marks, now: SessionTime) -> bool {
+    pub(crate) fn holds(&self, marks: &Marks, now: SessionTime) -> bool {
         let age = now.raw().saturating_sub(self.at.raw());
         (0..KEPT.get()).contains(&age) && self.marks == *marks
     }

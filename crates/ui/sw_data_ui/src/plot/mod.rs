@@ -4,9 +4,11 @@
 //! so a zoom moves what is there at once and the points between come when they are read.
 
 mod convert;
+mod drawn;
 mod edit;
 mod hands;
 mod menu;
+mod notes;
 mod paint;
 mod pins;
 mod pointed;
@@ -16,16 +18,18 @@ mod words;
 mod zoom;
 
 pub use convert::{plot_from_kept, plot_to_keep};
+pub use drawn::{Drawn, DrawnOn};
 pub use pointed::{point_at_row, pointed_row};
 
 use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
+use drawn::{Drawing, Layer};
 use edit::{AxisName, Change};
 use egui::{Popup, Rect, Sense, Ui, vec2};
 use eventfull_dataset::{RowCount, RowIndex, RowSet, TableState};
-use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Side, Size};
+use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Size};
 use hands::{Dragged, Parts};
 use paint::{Canvas, PICKED_RING, POINTED_RING};
 use pins::{Pin, Pins};
@@ -44,8 +48,6 @@ const REACH: f64 = 12.0;
 const MARKED_MAX: u64 = 512;
 /// The curves a legend names before the rest goes under a fold.
 const LEGEND: usize = 8;
-/// The notes under the plot before the rest goes under a fold.
-const NOTES: usize = 3;
 /// The least width and height of the plot with its labels, in points.
 const LEAST: egui::Vec2 = vec2(120.0, 80.0);
 /// The height of a plot in a place without an end of its own, in points.
@@ -114,6 +116,8 @@ pub struct PlotView {
     pointed: Pins,
     picked: Pins,
     dragged: Option<Dragged>,
+    /// What a person draws on the axis across; `None` where nothing is to be drawn.
+    drawing: Option<Drawing>,
     /// The room the labels took in the last frame, and how many lines the notes.
     gutters: Gutters,
     notes: usize,
@@ -139,6 +143,7 @@ impl PlotView {
             pointed: Pins::new(reader.clone()),
             picked: Pins::new(reader),
             dragged: None,
+            drawing: None,
             gutters: Gutters::default(),
             notes: 0,
         }
@@ -239,6 +244,7 @@ impl PlotView {
         }
         let mut changes = Vec::new();
         self.head(ui, &spec, &mut changes);
+        self.draw_bar(ui);
         if self.tables.all().all(|table| table.source.row_count().get() == 0) {
             let is_growing = self.table.source.state() == TableState::Growing;
             ui.label(if is_growing { words::NO_ROWS_YET } else { words::NO_ROWS });
@@ -373,6 +379,7 @@ impl PlotView {
         }
         let dropped = parts.dropped(ui, (&self.table.at, self.table.source.columns()), spec, changes);
 
+        self.draw_hands(ui, &parts.area, &scene);
         let gutters = ticks::draw(ui, &tokens, room, area, &scene);
         if gutters != self.gutters {
             self.gutters = gutters;
@@ -380,6 +387,7 @@ impl PlotView {
         }
         let canvas = Canvas::new(ui.painter(), area, &scene, &tokens);
         canvas.grid();
+        self.paint_drawn(ui, area, Layer::Under);
         canvas.curves();
         limits::lines(ui.painter(), area, &scene.plot, self.table.source.columns(), &self.table.limits);
         let picked = self.mark_picked(ui, &scene, &canvas);
@@ -387,9 +395,10 @@ impl PlotView {
         if let Some(dragged) = parts.box_shown(ui, self.dragged) {
             canvas.picking(dragged);
         }
+        self.paint_drawn(ui, area, Layer::Over);
         let boxing = self.dragged.map(|_| "Drag a box over points. Their rows are picked when you let go.".to_owned());
-        let hint = || "Point at a curve to see its row. Shift and drag picks rows.".to_owned();
-        ui.label(dropped.or(boxing).or(pointed).or(picked).unwrap_or_else(hint));
+        let hint = || format!("Point at a curve to see its row. Shift and drag picks rows.{}", self.drawn_hint());
+        ui.label(dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked).unwrap_or_else(hint));
         self.notes_of(&scene)
     }
 
@@ -500,65 +509,6 @@ impl PlotView {
             }
             Some(Err(why)) => self.reads.failed = Some(why),
             None => {}
-        }
-    }
-
-    /// What the plot does not show, in sentences.
-    fn notes_of(&self, scene: &Scene) -> Vec<String> {
-        let plot = &scene.plot;
-        let rows = scene.tables.all().map(|table| table.source.row_count().get()).fold(0, u64::saturating_add);
-        let mut notes = Vec::new();
-        if rows == 1 {
-            notes.push(words::ONE_ROW.to_owned());
-        }
-        let curves = |side: Side| scene.spec.curves.iter().filter(|curve| curve.side == side).count() as u64;
-        let axes = [
-            (Some(&plot.left), rows.saturating_mul(curves(Side::Left))),
-            (plot.right.as_ref(), rows.saturating_mul(curves(Side::Right))),
-            (Some(&plot.bottom), rows),
-        ];
-        for (axis, cells) in axes {
-            let Some(axis) = axis else {
-                continue;
-            };
-            notes.extend(words::all_missing(axis, cells));
-            notes.extend(words::left_out(axis));
-        }
-        notes.extend(self.left_out.iter().cloned());
-        notes
-    }
-
-    /// The lines under the plot: a read that failed, then `notes`.
-    fn notes_ui(&mut self, ui: &mut Ui, notes: Vec<String>) {
-        let failed = self.reads.failed.clone();
-        self.notes_changed(ui, usize::from(failed.is_some()) + notes.len().min(NOTES + 1));
-        if let Some(why) = failed {
-            ui.horizontal(|ui| {
-                ui.label(format!("The table can't be read: {why}."));
-                let button = Tip::new("Read again").text("Reads the points of the plot once more.").show(ui.button("Read again"));
-                if button.clicked() {
-                    self.reads.again();
-                }
-            });
-        }
-        let rest = notes.len().saturating_sub(NOTES);
-        for note in notes.iter().take(NOTES) {
-            ui.label(note);
-        }
-        if rest > 0 {
-            ve_basics::fold_rest(ui, "plot-notes", format!("{rest} more notes"), |ui| {
-                for note in notes.iter().skip(NOTES) {
-                    ui.label(note);
-                }
-            });
-        }
-    }
-
-    /// Keeps room for `lines` notes from the next frame on.
-    fn notes_changed(&mut self, ui: &Ui, lines: usize) {
-        if self.notes != lines {
-            self.notes = lines;
-            ui.ctx().request_repaint();
         }
     }
 }

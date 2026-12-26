@@ -14,7 +14,7 @@ pub trait JobsApi {
     #[effect(read)]
     fn one(job: JobId) -> Result<JobInfo<'i>, SessionError>;
 
-    /// Cancels a job; a dropped connection never does.
+    /// Cancels a job; a dropped connection never does. A person cancels any, an agent or a script its own and its scripts' alone.
     #[effect(edit)]
     fn cancel(job: JobId) -> Result<(), SessionError>;
 }

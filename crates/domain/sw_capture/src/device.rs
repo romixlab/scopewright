@@ -91,6 +91,11 @@ impl core::fmt::Debug for Extent {
     }
 }
 
+/// The hash that names the API bundle `bytes` in a run.
+pub fn bundle_hash(bytes: &[u8]) -> Vec<u8> {
+    ww_self::hash::api_hash(bytes).to_vec()
+}
+
 impl DeviceSource {
     /// The source of the track `def` of a run that names the device's API by hash, as it was recorded: `api` is the one
     /// the run carries. `None` for a track of no device, or one whose API has nothing to record there.
@@ -182,16 +187,11 @@ impl DeviceSource {
         })
     }
 
-    /// The device's API as a run carries it, and the hash that names it there: the device's, or its own where the
-    /// device tells none.
+    /// The device's API as a run carries it, and the hash of those bytes, which names it there: another than the
+    /// device's where the API was completed since the device told it.
     pub(crate) fn bundle(&self) -> Result<(Vec<u8>, Vec<u8>), DeviceTrackError> {
         let bytes = self.api.to_ww_bytes_owned().map_err(DeviceTrackError::Bundle)?;
-        let hash = if self.hash.is_empty() {
-            ww_self::hash::api_hash(&bytes).to_vec()
-        } else {
-            self.hash.clone()
-        };
-        Ok((hash, bytes))
+        Ok((bundle_hash(&bytes), bytes))
     }
 
     /// The definition of its track, number `number` of a run, on clock `clock` of the run, its API named by `hash`.

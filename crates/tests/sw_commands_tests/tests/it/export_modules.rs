@@ -4,7 +4,9 @@
 //! The programs are real processes, so these tests run in real time. None decides by it: each waits for a state.
 
 mod agreed;
+mod kept;
 mod named;
+mod served;
 
 use crate::project::{at, reach};
 use crate::sound::{clip, path};
@@ -16,7 +18,7 @@ use std::time::{Duration, Instant};
 use sw_actors::{Connection, Joining, Tile, Trust};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, TapeRun};
-use sw_export_programs::ExportProgramRow;
+use sw_export_programs::ProgramRow;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
     EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportTargetOwned, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _,
@@ -36,7 +38,7 @@ const MODULE: &str = "tech.vhrd.bad-export";
 /// The name of the work that writes an export.
 const EXPORT_TASK: &str = "sw-export";
 /// The name of the work that looks for programs and changes what is allowed.
-const PROGRAMS_TASK: &str = "sw-export-programs";
+const PROGRAMS_TASK: &str = "sw-programs";
 /// As good as never: a test that waits this long has failed.
 const NEVER: Duration = Duration::from_secs(60);
 /// Longer than [NEVER]: a program that ends within it was not ended by the limit of an answer.
@@ -79,17 +81,23 @@ async fn installed() -> (Bench, ExportWhatOwned) {
 /// A bench on `tasks` with the program in the person's folder, and the look for it asked for.
 fn installed_on(tasks: Arc<dyn Tasks>) -> Bench {
     let bench = Bench::on_files_on(tasks);
-    let folder = module_folder(&bench);
-    std::fs::create_dir_all(&folder).expect("a folder of the scratch folder");
-    let program = folder.join(format!("export_bad{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(PROGRAM, &program).expect("the program installed");
-    let shaped = std::process::Command::new(&program).arg("--shape").status().expect("it runs");
-    assert!(shaped.success(), "the program writes its shape file");
+    install(&bench, "bad", PROGRAM);
     bench
         .commands
         .use_export_settings(&ExportsSettings { answer_max: NO_LIMIT, ..ExportsSettings::default() });
     bench.commands.use_export_programs(Relay { program: PROGRAM.into(), command: "relay".into() });
     bench
+}
+
+/// Puts `program` into the folder `name` of the person's modules, with its shape file. Where it lies then.
+fn install(bench: &Bench, name: &str, program: &str) -> PathBuf {
+    let folder = bench.root.path().join("modules").join(name);
+    std::fs::create_dir_all(&folder).expect("a folder of the scratch folder");
+    let installed = folder.join(format!("export_{name}{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(program, &installed).expect("the program installed");
+    let shaped = std::process::Command::new(&installed).arg("--shape").status().expect("it runs");
+    assert!(shaped.success(), "the program writes its shape file");
+    installed
 }
 
 /// [installed], and allowed by the person, also where this system protects nothing.
@@ -100,8 +108,7 @@ async fn allowed() -> (Bench, ExportWhatOwned) {
 /// [installed], and allowed by the person with `grants`.
 async fn allowed_with(grants: Grants) -> (Bench, ExportWhatOwned) {
     let (bench, what) = installed().await;
-    let (file, _) = row(&bench).module.expect("it reads");
-    bench.commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), row(&bench), grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert!(matches!(standing, Standing::Allowed(_)), "{standing:?}");
     (bench, what)
@@ -113,8 +120,8 @@ fn module_folder(bench: &Bench) -> PathBuf {
 }
 
 /// The one program found.
-fn row(bench: &Bench) -> ExportProgramRow {
-    let shown = bench.commands.export_modules().programs();
+fn row(bench: &Bench) -> ProgramRow {
+    let shown = bench.commands.module_programs().programs();
     assert_eq!(shown.notice, None);
     let [row] = &*shown.programs else {
         panic!("one program: {:?}", shown.programs)
@@ -294,7 +301,7 @@ async fn a_changed_file_makes_an_allowed_program_new_again() {
     bytes.push(0);
     std::fs::remove_file(&program).expect("removed");
     std::fs::write(&program, bytes).expect("another program");
-    bench.commands.export_modules().look_again();
+    bench.commands.module_programs().look_again();
     let (_, standing) = row(&bench).module.expect("it reads");
     assert!(matches!(standing, Standing::Changed { .. }), "{standing:?}");
     let refused = start(&bench, &what, "honest", &bench.root.path().join("out")).await;
@@ -304,7 +311,7 @@ async fn a_changed_file_makes_an_allowed_program_new_again() {
 #[tokio::test]
 async fn a_forgotten_program_is_new() {
     let (bench, _) = allowed().await;
-    bench.commands.export_modules().forget(MODULE.to_owned());
+    bench.commands.module_programs().forget(MODULE.to_owned());
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New);
 }
@@ -317,17 +324,17 @@ async fn a_change_during_a_look_is_made_after_it() {
     let held = Arc::new(HeldTasks::new(PROGRAMS_TASK, rest));
     let bench = installed_on(held.clone());
     held.take().expect("the first look").await;
-    let (file, _) = row(&bench).module.expect("it reads");
+    let asked = row(&bench);
 
-    bench.commands.export_modules().look_again();
+    bench.commands.module_programs().look_again();
     let grants = Grants { unprotected: true, ..Grants::default() };
-    bench.commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New, "the look still runs");
     held.take().expect("the second look").await;
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::Allowed(grants));
-    assert!(!held.has_held() && !bench.commands.export_modules().programs().is_looking, "nothing is left to do");
+    assert!(!held.has_held() && !bench.commands.module_programs().programs().is_looking, "nothing is left to do");
 }
 
 #[tokio::test]

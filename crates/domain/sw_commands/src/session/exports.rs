@@ -6,6 +6,7 @@ use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use sw_actors::FarRefusal;
 use sw_api_types::{ActorKind, TrackId};
 use sw_export::api::ExportErrorOwned;
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
@@ -57,9 +58,14 @@ impl<'a> ExportsLevel<'a> {
         Ok(chosen.written_by(&self.app_version()))
     }
 
-    /// The format commands call `id`, with `settings` over those of `session`'s project and the program.
-    fn format(&self, session: &Session, id: &str, settings: &str) -> Reply<Chosen> {
-        self.how(session, settings, |layers| self.in_use().choose(id, layers))
+    /// The format commands call `id`, with `settings` over those of `session`'s project and the program, for the caller of
+    /// `cx`. One on another PC gets none of a program.
+    fn format(&self, cx: &CallContext, session: &Session, (id, settings): (&str, &str)) -> Reply<Chosen> {
+        let format = self.how(session, settings, |layers| self.in_use().choose(id, layers))?;
+        if format.program().is_some() && self.area.process.actors.is_far(connection(cx)) {
+            return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
+        }
+        Ok(format)
     }
 
     /// Who the caller of `cx` starts a program as. One that is not known is no person.
@@ -125,7 +131,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         settings: Settings,
     ) -> Reply<ExportPreviewOwned> {
         let session = self.area.session(cx)?;
-        let mut format = self.format(&session, &format, &settings)?;
+        let mut format = self.format(cx, &session, (&format, &settings))?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what, self.app_version());
         let describers = Arc::clone(&session.describers);
@@ -172,7 +178,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.area.session(cx)?;
-            let mut format = self.format(&session, &format, &settings)?;
+            let mut format = self.format(cx, &session, (&format, &settings))?;
             let path = job::file(self.area.process, cx, job::PATH, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
             let origin = origin(&session, &what, self.app_version());
@@ -207,7 +213,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.area.session(cx)?;
-            let format = self.format(&session, &format, &settings)?;
+            let format = self.format(cx, &session, (&format, &settings))?;
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
             let named: Vec<&str> = files.iter().map(|target| target.path.0.as_str()).collect();
             let to = job::files(self.area.process, cx, (&path.0, &named), format.extension())?;
@@ -224,6 +230,18 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
+}
+
+/// Why the call at `path` with `args` is refused whatever the policy says: its caller is on another PC and it would start a
+/// program of this one, so nobody is asked for it. `args` not known whole are left to the command, which refuses the same.
+pub(crate) fn refused_far<'a>(
+    process: &Process,
+    cx: &CallContext,
+    path: &str,
+    args: impl FnOnce() -> Option<&'a str>,
+) -> Option<FarRefusal> {
+    let starts = process.actors.is_far(connection(cx)) && process.export_modules.starts(path, args);
+    starts.then_some(FarRefusal::StartsAProgram)
 }
 
 /// The files that the call `start` of the caller of `cx` with the JSON text `args` writes and that agents follow as
@@ -243,7 +261,7 @@ pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, args: &str)
     let Ok(session) = level.area.session(cx) else {
         return Vec::new();
     };
-    let Ok(format) = level.format(&session, id, settings) else {
+    let Ok(format) = level.format(cx, &session, (id, settings)) else {
         return Vec::new();
     };
     job::files(process, cx, (path, &files), format.extension()).map_or_else(|_refused| Vec::new(), |to| to.instructions)

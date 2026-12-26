@@ -17,6 +17,7 @@ mod grid;
 mod import;
 mod plot;
 mod settings;
+pub mod steps;
 mod table;
 
 pub use derive::*;
@@ -27,6 +28,7 @@ pub use grid::*;
 pub use import::*;
 pub use plot::*;
 pub use settings::*;
+pub use steps::*;
 pub use table::*;
 
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPath, DataPlace, DataRef, EntryRef, TileNumber};
@@ -176,6 +178,9 @@ pub trait DataApi {
     /// Opens a copy of a file in another program of this PC. Persons alone may call it.
     #[effect(outbound)]
     fn open_outside(at: DataRef<'i>) -> Result<(), DataError>;
+
+    /// The steps and readers in use, and a step tried on a table (AI-41).
+    ww_impl!(steps: StepsApi);
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.

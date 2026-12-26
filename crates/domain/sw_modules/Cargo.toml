@@ -1,0 +1,23 @@
+[package]
+name = "sw_modules"
+description = "The modules in use, of every contract: what each offers, and how one is started, the app's own or a program"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# what a module of any contract says about itself
+eventfull_module_api = { workspace = true, features = ["std"] }
+# the contracts whose modules are listed, and the app's own of each
+eventfull_reader_api = { workspace = true, features = ["local"] }
+eventfull_step_api = { workspace = true, features = ["local"] }
+sw_readers = { workspace = true }
+sw_steps = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

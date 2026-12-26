@@ -5,9 +5,13 @@ use super::Reply;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_session_api::{JOBS_MAX, JobId, JobInfoOwned, SessionError};
+use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+
+/// Why a job goes on that its caller may not stop.
+const NOT_YOURS: &str = "another began this job: an agent or a script cancels its own, a person any";
 
 /// The `jobs` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct JobsLevel<'a> {
@@ -34,6 +38,11 @@ impl sw_session_api::jobs::Jobs for JobsLevel<'_> {
 
     async fn cancel(&self, cx: &CallContext, job: JobId) -> Reply<()> {
         let session = self.process.session(cx)?;
+        let actor = session.work.jobs().get(job).map(|job| job.actor);
+        let actor = actor.ok_or(CallError::Api(SessionError::UnknownJob))?;
+        if !self.process.actors.may_stop_work(connection(cx), actor) {
+            return Err(Error::denied(NOT_YOURS.to_owned()).into());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if crate::saving::uncancellable(&session, job) {
             return Err(crate::saving::busy());

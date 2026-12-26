@@ -408,9 +408,58 @@ fn an_ended_run_keeps_its_name() {
 }
 
 #[test]
+fn an_agent_stops_its_own_work_and_its_scripts_alone() {
+    let actors = bench();
+    let person = actors.me(Connection::LOCAL).expect("it is here").id;
+    script(&actors, AGENT, Trust::Every);
+    let run = actors.me(SCRIPT).expect("it is here").id;
+    let of_agent = |actors: &Actors| [agent().id, run, person].map(|actor| actors.may_stop_work(AGENT, actor));
+    assert_eq!(of_agent(&actors), [true, true, false]);
+    assert!(actors.may_stop_work(SCRIPT, agent().id), "a script works for its agent");
+    assert!(!actors.may_stop_work(SCRIPT, person));
+    assert!(
+        [agent().id, run, person].into_iter().all(|actor| actors.may_stop_work(Connection::LOCAL, actor)),
+        "a person any"
+    );
+
+    actors.leave(SCRIPT);
+    assert_eq!(of_agent(&actors), [true, true, false], "what an ended run began is still its agent's");
+    assert!(!actors.may_stop_work(SCRIPT, run), "nobody is there");
+
+    script(&actors, Connection::LOCAL, Trust::Every);
+    let persons = actors.me(SCRIPT).expect("it is here").id;
+    assert!(!actors.may_stop_work(AGENT, persons), "a person's script is not the agent's");
+    assert!(!actors.may_stop_work(SCRIPT, agent().id));
+}
+
+#[test]
 fn an_ended_run_has_no_rights_left() {
     let actors = bench();
     script(&actors, Connection::LOCAL, Trust::Every);
     actors.leave(SCRIPT);
     assert!(!allowed(&actors.rule(&cycle(SCRIPT), at(2))), "its name is kept, its trust is not");
+}
+
+#[test]
+fn work_goes_on_until_its_actor_or_whoever_started_it_is_stopped_or_leaves() {
+    let id = |actors: &Actors, connection| actors.me(connection).expect("it is here").id;
+    let both = |actors: &Actors, script, agent| (actors.goes_on(script), actors.goes_on(agent));
+    for leaves in [false, true] {
+        let actors = bench();
+        script(&actors, AGENT, Trust::Every);
+        let (run, starter) = (id(&actors, SCRIPT), id(&actors, AGENT));
+        assert_eq!(both(&actors, run, starter), (true, true));
+        if leaves {
+            actors.leave(AGENT);
+        } else {
+            actors.stop(Connection::LOCAL, Some(starter)).expect("stopped");
+        }
+        assert_eq!(both(&actors, run, starter), (false, false), "leaves: {leaves}");
+    }
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    let (run, person) = (id(&actors, SCRIPT), id(&actors, Connection::LOCAL));
+    assert_eq!(both(&actors, run, person), (true, true));
+    actors.leave(SCRIPT);
+    assert_eq!(both(&actors, run, person), (false, true), "the run is over");
 }

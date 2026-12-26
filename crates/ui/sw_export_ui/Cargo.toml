@@ -20,16 +20,14 @@ serde_json = { workspace = true }
 # the command API's local traits: the window calls `session.exports` through the gate, as an agent would
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
-sw_panels = { workspace = true }
 # the form of a settings group
-sw_tree = { workspace = true }
-sw_tree_ui = { workspace = true }
+sw_module_form = { workspace = true }
+sw_panels = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 # the errors of a call through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
-ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 
 # the system's dialog that asks where a file goes; the web build has no path to give

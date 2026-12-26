@@ -1,15 +1,20 @@
-//! The Settings window's page of export programs (FILE-15): it lists them, starts none, and only a click on the
+//! The Settings window's page of module programs (DATA-14, FILE-15): it lists them, starts none, and only a click on the
 //! question's button allows one, with what the person switched on.
 
 use crate::keep::until;
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
+use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_export_module::api::{FilePlanOwned, FormatInfoOwned, Preview, RequestOwned, ShapeKind, Takes, VerdictOwned};
 use eventfull_export_module::{Files, Format, Module, Result as Answered, Writer, failed};
-use eventfull_module_api::{NeedsOwned, PermissionKindOwned, PermissionOwned};
-use eventfull_module_host::{Grants, Relay, Standing, closes_files};
+use eventfull_module_api::{DeviceKind, DeviceOwned, NeedsOwned, PermissionKindOwned, PermissionOwned, ShapeOwned};
+use eventfull_module_host::{Grants, Relay, Standing, closes_files, read_module};
+use eventfull_reader_module::Reader;
+use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned as ReadRequest, RestOwned, Sure};
+use eventfull_step_module::api::{FindingsOwned, InputInfoOwned, PlanOwned, RequestOwned as StepRequest, RoleNeeded, StepInfoOwned};
+use eventfull_step_module::{Result as Worked, Step, Work, failed as not_worked, need};
 use std::path::{Path, PathBuf};
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned as _;
 
@@ -46,8 +51,62 @@ impl Format for Tones {
     }
 }
 
-/// The shape file of a program that can't work without the network and would like the graphics processor.
-fn shape() -> Vec<u8> {
+/// A step that is only listed.
+struct Quieter;
+
+impl Step for Quieter {
+    fn info(&self) -> StepInfoOwned {
+        StepInfoOwned {
+            id: "quieter".into(),
+            label: "Quieter".into(),
+            about: "Never run.".into(),
+            menu: "Test".into(),
+            settings: vec![],
+            inputs: vec![InputInfoOwned {
+                label: "Curve".into(),
+                tables_min: 1,
+                tables_max: 1,
+                needs: vec![need("Level", RoleNeeded::Measured)],
+            }],
+            drawn: vec![],
+        }
+    }
+
+    fn check(&self, _request: &StepRequest) -> Worked<PlanOwned> {
+        Err(not_worked("it is only listed"))
+    }
+
+    fn run(&self, _request: StepRequest, _desk: eventfull_step_module::Desk) -> Work<Worked<FindingsOwned>> {
+        Box::pin(async { Err(not_worked("it is only listed")) })
+    }
+}
+
+/// A reader that is only listed.
+struct Recorded;
+
+impl Reader for Recorded {
+    fn info(&self) -> ReaderInfoOwned {
+        ReaderInfoOwned {
+            id: "recorded".into(),
+            label: "Recorded tones".into(),
+            about: "Never read.".into(),
+            extensions: vec!["tones".into()],
+            signatures: vec![],
+            settings: vec![],
+        }
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        None
+    }
+
+    fn read(&self, _request: ReadRequest, _desk: eventfull_reader_module::Desk) -> Work<Worked<RestOwned>> {
+        Box::pin(async { Err(not_worked("it is only listed")) })
+    }
+}
+
+/// What the shape file says of a program that can't work without the network and would like the graphics processor.
+fn shape() -> ShapeOwned {
     let asks = |kind, required, reason: &str| PermissionOwned { kind, required, reason: reason.to_owned() };
     let permissions = vec![
         asks(PermissionKindOwned::Network, true, "Sends the tones to a server."),
@@ -56,18 +115,33 @@ fn shape() -> Vec<u8> {
     let module = Module::new(MODULE, "Test tones", "1.2.0", "MIT")
         .needs(NeedsOwned { threads: None, permissions })
         .format(Tones);
-    module.shape().expect("it describes itself").to_ww_bytes_owned().expect("it has a wire form")
+    module.shape().expect("it describes itself")
+}
+
+/// The same program, which reads files and works on tables too.
+fn shape_of_all() -> ShapeOwned {
+    let mut shape = shape();
+    let steps = eventfull_step_module::Module::new(MODULE, "Test tones", "1.2.0", "MIT").step(Quieter);
+    let readers = eventfull_reader_module::Module::new(MODULE, "Test tones", "1.2.0", "MIT").reader(Recorded);
+    shape.serves.extend(steps.shape().expect("it describes itself").serves);
+    shape.serves.extend(readers.shape().expect("it describes itself").serves);
+    shape
 }
 
 /// Puts the program into the person's folder under `root`. Its file is no program: to start it would fail.
 fn install(root: &Path) -> PathBuf {
+    install_with(root, &shape())
+}
+
+/// [install] with a shape file that says `shape`.
+fn install_with(root: &Path, shape: &ShapeOwned) -> PathBuf {
     let folder = root.join("modules").join("tones");
     std::fs::create_dir_all(&folder).expect("a scratch folder");
     let program = folder.join(format!("export_tones{}", std::env::consts::EXE_SUFFIX));
     std::fs::write(&program, "no program").expect("written");
     let mut shape_file = program.clone().into_os_string();
     shape_file.push(".shape");
-    std::fs::write(shape_file, shape()).expect("written");
+    std::fs::write(shape_file, shape.to_ww_bytes_owned().expect("it has a wire form")).expect("written");
     program
 }
 
@@ -93,7 +167,7 @@ fn page(root: &Path) -> (Harness<'static, Settled>, TestSession) {
 
 /// How the one program stands.
 fn standing(session: &TestSession) -> Standing {
-    let shown = session.commands().export_modules().programs();
+    let shown = session.commands().module_programs().programs();
     let [row] = &*shown.programs else {
         panic!("one program: {:?}", shown.programs)
     };
@@ -125,7 +199,7 @@ fn accept_the_unprotected(h: &mut Harness<'static, Settled>) {
 fn a_page_without_programs_says_so() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (h, _session) = page(root.path());
-    h.get_by_label("No export programs are installed.");
+    h.get_by_label("No module programs are installed.");
 }
 
 #[test]
@@ -202,6 +276,115 @@ fn a_program_that_lost_what_it_needs_is_not_started() {
     until(&mut h, "it is new", |h| h.query_by_label("New, not started").is_some());
 }
 
+/// What the program is used for, by name.
+fn used_for(session: &TestSession) -> Vec<String> {
+    let shown = session.commands().module_programs().programs();
+    let row = shown.programs.first().expect("the program");
+    let works = row.works.iter().map(|work| work.work).filter(|work| row.is_in_use(*work));
+    works.map(|work| format!("{work:?}")).collect()
+}
+
+#[test]
+fn the_question_says_all_a_program_does_and_whose_words_it_shows() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install_with(root.path(), &shape_of_all());
+    let (mut h, session) = page(root.path());
+    for does in ["Writes export formats", "Reads files", "Works on tables"] {
+        h.get_by_label(does);
+    }
+    click(&mut h, "Allow…");
+    h.get_by_label(&format!("Allow {MODULE}?"));
+    h.get_by_label("It calls itself “Test tones”, version 1.2.0, and lies in your Scopewright folder.");
+    h.get_by_label_contains("are the program's own words");
+    h.get_by_label("The program says: “Sends the tones to a server.”");
+    for does in ["• Writes export formats", "• Reads files", "• Works on tables"] {
+        h.get_by_label_contains(does);
+    }
+    click(&mut h, NETWORK);
+    accept_the_unprotected(&mut h);
+    click(&mut h, "Allow");
+    until(&mut h, "it is allowed", |h| h.query_by_label("Allowed").is_some());
+    assert_eq!(used_for(&session), ["Export", "Read", "Step"], "one click for all the question named");
+}
+
+/// An older Scopewright allowed these very files, and asked about exports alone.
+#[test]
+fn a_program_allowed_before_is_asked_about_what_it_does_beside_exports() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let program = install_with(root.path(), &shape_of_all());
+    let file = read_module(&program).expect("its files read");
+    let list = format!("{}  {MODULE}\n  network granted\n  gpu refused\n  unprotected granted\n", file.hash);
+    let own = root.path().join("export_modules");
+    std::fs::create_dir_all(&own).expect("a scratch folder");
+    std::fs::write(own.join("allowed.txt"), list).expect("written");
+
+    let (mut h, session) = page(root.path());
+    h.get_by_label("Allowed");
+    assert_eq!(h.get_all_by_label("New, not used").count(), 2, "files and tables");
+    assert_eq!(used_for(&session), ["Export"], "what was allowed goes on without a question");
+    let before = standing(&session);
+
+    click(&mut h, "Allow…");
+    assert!(!is_disabled(&h, "Allow"), "what it had is switched on");
+    click(&mut h, "Cancel");
+    assert_eq!(used_for(&session), ["Export"], "a question alone allows nothing");
+    click(&mut h, "Allow…");
+    click(&mut h, "Allow");
+    until(&mut h, "it is asked about all", |h| h.query_all_by_label("New, not used").next().is_none());
+    assert_eq!(used_for(&session), ["Export", "Read", "Step"]);
+    assert_eq!(standing(&session), before, "with the same grants");
+}
+
+/// The list of what is allowed can't leave exports out, so the question names them also where they are of no use now.
+#[test]
+fn the_question_names_what_can_not_be_used_now() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let mut shape = shape_of_all();
+    // the first is that of exports: its formats no longer read
+    shape.serves[0].about.clear();
+    install_with(root.path(), &shape);
+    let (mut h, session) = page(root.path());
+    h.get_by_label("Not usable for this");
+    click(&mut h, "Allow…");
+    h.get_by_label_contains("• Writes export formats");
+    h.get_by_label("Not usable now");
+    click(&mut h, NETWORK);
+    accept_the_unprotected(&mut h);
+    click(&mut h, "Allow");
+    until(&mut h, "it is allowed", |h| h.query_by_label("Allowed").is_some());
+    assert_eq!(used_for(&session), ["Read", "Step"]);
+}
+
+#[test]
+fn a_program_whose_id_begins_like_one_of_the_app_is_told_apart() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let shape = ShapeOwned {
+        module: "tech.vhrd.scopewright-readers.tones".into(),
+        ..shape_of_all()
+    };
+    install_with(root.path(), &shape);
+    let (mut h, _session) = page(root.path());
+    click(&mut h, "Allow…");
+    h.get_by_label_contains("That says nothing of who made it.");
+}
+
+/// The page was that of export programs alone: its old words still find it.
+#[test]
+fn the_search_finds_the_page_by_old_and_new_words() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _session) = page(root.path());
+    for word in ["export programs", "plugin", "network", "module programs", "reader", "table"] {
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::F);
+        h.run_steps(4);
+        let focused = h.get_all_by_role(Role::TextInput).find(|field| field.is_focused());
+        focused.expect("the search has the focus").type_text(word);
+        h.run_steps(4);
+        assert!(h.query_by_label("Look again").is_some(), "{word}");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+    }
+}
+
 /// The files with Rust code of `folder` and all in it, without those of tests.
 fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).expect("a folder of the repository") {
@@ -234,5 +417,160 @@ fn the_persons_act_is_made_by_the_button_alone() {
         panic!("one place: {made:#?}")
     };
     assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
-    assert_eq!(line, "commands.export_modules().allow(PersonsAct::by_the_person(), file, grants);");
+    assert_eq!(line, "commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);");
+}
+
+/// The list and the folders are reached from the page alone. A command, a script or a setting that did would be another way
+/// in, for whoever calls it.
+#[test]
+fn the_list_of_programs_is_reached_from_the_page_alone() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    sources(&crates, &mut files);
+    let reaches = |file: &PathBuf| {
+        let text = std::fs::read_to_string(file).expect("a source file is text");
+        text.contains(".module_programs()")
+    };
+    files.retain(reaches);
+    let [file] = files.as_slice() else {
+        panic!("one place: {files:#?}")
+    };
+    assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
+}
+
+/// Has the person allow the program with the network, by clicks.
+fn allow_with_network(h: &mut Harness<'static, Settled>) {
+    click(h, "Allow…");
+    click(h, NETWORK);
+    accept_the_unprotected(h);
+    click(h, "Allow");
+    until(h, "it is allowed", |h| h.query_by_label("Allowed").is_some());
+}
+
+/// The question began with what the program had then: an answer to it would give back what was taken since.
+#[test]
+fn a_question_goes_once_the_program_stands_otherwise() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, session) = page(root.path());
+    allow_with_network(&mut h);
+    click(&mut h, "Change…");
+    assert!(h.query_by_label("Allow").is_some(), "the person is asked");
+    h.get_all_by_label("Take back").next().expect("a button for the network").click();
+    until(&mut h, "it is not started any more", |h| h.query_by_label("Not started").is_some());
+    assert!(h.query_by_label("Allow").is_none(), "the old question is gone");
+    assert!(matches!(standing(&session), Standing::Lacking { .. }));
+}
+
+/// Another Scopewright of the person took the network back while the question was open here, and no look came since.
+#[test]
+fn an_answer_gives_back_nothing_another_app_took() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, session) = page(root.path());
+    allow_with_network(&mut h);
+    click(&mut h, "Change…");
+    let list = root.path().join("export_modules/allowed.txt");
+    let before = std::fs::read_to_string(&list).expect("the list");
+    let taken = before.replace("network granted", "network refused");
+    assert_ne!(taken, before);
+    std::fs::write(&list, &taken).expect("written by the other app");
+
+    click(&mut h, "Allow");
+    let why = "is no longer what it was when you were asked";
+    until(&mut h, "the person is told", |h| h.query_by_label_contains(why).is_some());
+    assert_eq!(std::fs::read_to_string(&list).expect("the list"), taken, "nothing is written");
+    assert!(matches!(standing(&session), Standing::Lacking { .. }));
+    h.get_by_label("Not started");
+    click(&mut h, "Allow…");
+    assert!(is_disabled(&h, "Allow"), "asked anew, the network is off");
+}
+
+#[test]
+fn the_question_marks_what_no_allowed_version_did() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, _session) = page(root.path());
+    allow_with_network(&mut h);
+    install_with(root.path(), &shape_of_all());
+    click(&mut h, "Look again");
+    until(&mut h, "it is new again", |h| h.query_by_label("Changed, not started").is_some());
+    click(&mut h, "Allow…");
+    assert_eq!(
+        h.get_all_by_label("New").count(),
+        2,
+        "files and tables; it wrote formats and asked for the same before"
+    );
+}
+
+#[test]
+fn the_page_says_what_the_list_still_allows_and_forgets_it() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let mut shape = shape_of_all();
+    // the first is that of exports: its formats no longer read
+    shape.serves[0].about.clear();
+    let file = read_module(&install_with(root.path(), &shape)).expect("its files read");
+    let list = format!("{}  {MODULE}\n  network granted\n  gpu refused\n  unprotected granted\n", file.hash);
+    let own = root.path().join("export_modules");
+    std::fs::create_dir_all(&own).expect("a scratch folder");
+    std::fs::write(own.join("allowed.txt"), list).expect("written");
+
+    let (mut h, _session) = page(root.path());
+    let still = "The list still allows its exports";
+    h.get_by_label("New, not started");
+    h.get_by_label_contains(still);
+    assert!(!is_disabled(&h, "Forget"));
+    click(&mut h, "Forget");
+    until(&mut h, "the list has nothing of it", |h| h.query_by_label_contains(still).is_none());
+    assert!(is_disabled(&h, "Forget"));
+    let kept = std::fs::read_to_string(own.join("allowed.txt")).expect("the list");
+    assert!(!kept.contains(MODULE), "{kept}");
+}
+
+#[test]
+fn the_page_says_why_a_program_that_needs_a_device_can_not_be_allowed() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let mut shape = shape_of_all();
+    let device = DeviceOwned { kind: DeviceKind::Serial, label: "A meter".into() };
+    shape.needs.permissions.push(PermissionOwned {
+        kind: PermissionKindOwned::Device(device),
+        required: true,
+        reason: "Reads the meter.".into(),
+    });
+    install_with(root.path(), &shape);
+    let (h, _session) = page(root.path());
+    h.get_by_label("Not usable");
+    h.get_by_label_contains("It asks for a device of this PC");
+    assert!(is_disabled(&h, "Allow…"));
+}
+
+/// The notice comes once the wait for the other Scopewright ends, and stays through a look the person did not ask for.
+#[test]
+fn a_notice_of_a_change_stays_until_the_next_click() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, session) = page(root.path());
+    allow_with_network(&mut h);
+    let lock = std::fs::File::options().write(true).open(root.path().join("export_modules/allowed.lock"));
+    let lock = lock.expect("made by the first change");
+    lock.try_lock().expect("free");
+    h.get_all_by_label("Take back").next().expect("a button for the network").click();
+    until(&mut h, "the notice", |h| h.query_by_label_contains("Taken back, but").is_some());
+    drop(lock);
+
+    session.commands().module_programs().look_again();
+    until(&mut h, "the look ends", |_| !session.commands().module_programs().programs().is_looking);
+    h.run_steps(4);
+    h.get_by_label_contains("Taken back, but");
+    click(&mut h, "Look again");
+    until(&mut h, "it was read", |h| h.query_by_label_contains("Taken back, but").is_none());
+}
+
+/// Scopewright answers for its own commands alone, and the page says no more than that.
+#[test]
+fn the_page_says_who_can_change_the_list() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (h, _session) = page(root.path());
+    h.get_by_label_contains("No command of Scopewright changes this list");
+    h.get_by_label_contains("A program that runs as you, such as an agent with a terminal, can change");
 }

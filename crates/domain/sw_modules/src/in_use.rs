@@ -1,0 +1,47 @@
+//! The modules in use: the app's own, then the programs the person allowed.
+
+use crate::Listed;
+use eventfull_reader_api::{ReaderInfoOwned, ReaderModuleDyn};
+use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
+use ww_si::Count;
+use ww_si::units::Item;
+
+/// A module of steps in use.
+pub type StepModule = Listed<dyn StepModuleDyn, StepInfoOwned>;
+/// A module of readers in use.
+pub type ReaderModule = Listed<dyn ReaderModuleDyn, ReaderInfoOwned>;
+
+/// The modules of steps and readers in use.
+#[derive(Clone)]
+pub struct InUse {
+    /// Those of steps, the app's own first.
+    pub steps: Vec<StepModule>,
+    /// Those of readers, the app's own first.
+    pub readers: Vec<ReaderModule>,
+    /// The programs of steps or readers that wait for the person to allow them.
+    pub waiting: Count<Item, u32>,
+}
+
+impl InUse {
+    /// The app's own modules alone.
+    ///
+    /// # Panics
+    ///
+    /// When the app's own modules do not describe themselves, which their tests exclude.
+    pub fn own() -> Self {
+        let (steps, readers) = (sw_steps::built_in(), sw_readers::built_in());
+        let step_shape = steps.shape().expect("the app's own steps describe themselves, as their tests hold");
+        let reader_shape = readers.shape().expect("the app's own readers describe themselves, as their tests hold");
+        let steps = Listed::own(step_shape, steps.steps().steps.clone(), || -> Box<dyn StepModuleDyn> {
+            Box::new(sw_steps::built_in())
+        });
+        let readers = Listed::own(reader_shape, readers.readers().readers.clone(), || -> Box<dyn ReaderModuleDyn> {
+            Box::new(sw_readers::built_in())
+        });
+        Self {
+            steps: vec![steps],
+            readers: vec![readers],
+            waiting: Count::new(0),
+        }
+    }
+}

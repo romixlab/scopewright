@@ -26,11 +26,11 @@ use crate::who::Doer;
 use note::Note;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
-    ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned,
-    NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
+    ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, ClockRef, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind,
+    MarkerOwned, NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
-use sw_capture::{Actor, ClockKey};
+use sw_capture::Actor;
 
 /// Who edits the project, and when.
 #[derive(Clone, Copy, Debug)]
@@ -96,7 +96,7 @@ impl Tapes {
         let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
         let on = |child: &Child| child.on.as_ref().map(|target| self.spot(target, by.now)).transpose();
         let seats = children.iter().map(on).collect::<Result<Vec<_>, _>>()?;
-        let clock = self.captures().session().key();
+        let clock = self.captures().saved_clock();
         let entry = self.edit(by, |model, at| {
             let (anchors, parent) = place::anchored(model, &spots, &note, (by.now, clock))?;
             let root = user_item((at, 0), anchors, parent, payload)?;
@@ -245,7 +245,7 @@ impl Tapes {
     fn put(&mut self, by: Editor<'_>, targets: &[TargetOwned], note: &Note) -> Result<Placed, ItemError> {
         let payload = note.payload()?;
         let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
-        let clock = self.captures().session().key();
+        let clock = self.captures().saved_clock();
         let entry = self.edit(by, |model, at| {
             let (anchors, parent) = place::anchored(model, &spots, note, (by.now, clock))?;
             new_item(at, anchors, parent, payload)
@@ -293,7 +293,7 @@ fn under<'a>(
     model: &ProjectModel,
     (at, parent): (EntryRef, EntryRef),
     seated: impl Iterator<Item = (&'a Child, &'a Option<place::Spot>)>,
-    now: (SessionTime, ClockKey),
+    now: (SessionTime, ClockRef),
 ) -> Result<Vec<UserItemOwned>, ItemError> {
     let item = |(k, (child, seat)): (usize, (&Child, &Option<place::Spot>))| {
         let anchor = seat.as_ref().map(|seat| seat.anchor(model, now)).transpose()?;

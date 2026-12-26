@@ -1,10 +1,9 @@
 # sw_export_programs
 
-The export modules in use and the export programs of this PC (FILE-15): the folders they lie in, which the person
-allowed, the start and end of one for an export.
+The export modules in use (FILE-15): the app's own formats, and those of the programs the person allowed.
 
-Layer `domain`, builds for wasm32, where only the app's own module is in use. `ExportModules` holds the modules;
-`use_programs` gives it the folders and what it needs of the process. Only the app's window allows a program, by a
-`PersonsAct`; no command does. `closed` says whether a path lies in one of the folders, for the commands that take paths.
+Layer `domain`, builds for wasm32, where only the app's own module is in use. `ExportModules` holds the modules. The
+programs themselves belong to `sw_programs`, for every contract: their folders, the list of what the person allowed, the
+looks and the starts. `ExportModules::programs` gives them; this crate reads their formats and starts one for an export.
 
 `sw_commands` serves `session.exports` over it. The tests that start a real program are there, as they need a session.

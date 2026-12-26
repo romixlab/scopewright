@@ -334,7 +334,14 @@ mod tests {
         let level = area.get_as_level(&api).expect("an area's level is in the bundle");
         assert!(!level.items.is_empty());
         for item in &level.items {
-            assert!(sw_actors::is_decided(&item.ident), "data.{} needs a line in sw_actors::data", item.ident);
+            let area = item.get_as_level(&api);
+            let names = area.map_or_else(
+                |_| vec![item.ident.to_string()],
+                |area| area.items.iter().map(|inner| format!("{}.{}", item.ident, inner.ident)).collect(),
+            );
+            for name in names {
+                assert!(sw_actors::is_decided(&name), "data.{name} needs a line in sw_actors::data");
+            }
         }
         for command in NAMING {
             assert!(level.items.iter().any(|item| item.ident.as_str() == command), "data.{command} is gone");

@@ -8,6 +8,8 @@ use sw_data_api::{CONDITIONS_MAX, ConditionOwned, ConditionSaysOwned, DATA_NAME_
 use ve_theme::props::{PropertyRow, hint, notice};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Widths of fields, in points.
 const PATH_WIDTH: f32 = 420.0;
@@ -93,12 +95,22 @@ impl Target {
         }
     }
 
+    /// The name offered for a table; empty where the name it came with is refused.
+    pub const fn table_name(&self) -> &String {
+        &self.table
+    }
+
     pub const fn is_changed(&self) -> bool {
         self.is_changed
     }
 
     pub const fn is_replacing(&self) -> bool {
         self.is_replacing
+    }
+
+    /// How many conditions the person added, also those not typed to the end.
+    pub fn condition_count(&self) -> Count<Item, u64> {
+        Count::new(u64::try_from(self.conditions.len()).unwrap_or(u64::MAX))
     }
 
     const fn typed(&self, root: DataRoot) -> &String {
@@ -110,18 +122,7 @@ impl Target {
 
     /// Its path under `root`; the error is a sentence without its full stop.
     pub fn path(&self, root: DataRoot) -> Result<DataPathOwned, String> {
-        let typed = self.typed(root);
-        if typed.trim().is_empty() {
-            return Err("It has no name yet. Type one".to_owned());
-        }
-        for part in typed.split('/') {
-            check(part).map_err(|why| format!("\"{}\" can't be a part of its name: {why}", sw_panels::shown_name(part)))?;
-        }
-        let path = format!("{}{typed}", root.prefix());
-        if DataRoot::split(&path).is_none() {
-            return Err(format!("Its name is too long: with its folders it has at most {DATA_PATH_MAX} bytes"));
-        }
-        MaxLen::new(path).map(DataPathOwned).map_err(|why| format!("Its name is too long: {why}"))
+        path_of(root, self.typed(root))
     }
 
     /// What holds for the whole table; the error is a sentence without its full stop.
@@ -171,11 +172,7 @@ impl Target {
                 if let Some(typed) = field.show(ui, self.typed(root)) {
                     self.rename(root, typed);
                 }
-                let replace = ui.check(&mut self.is_replacing, "Replace");
-                self.is_changed |= replace.changed();
-                Tip::new("Replace")
-                    .text("Takes the place of what has this name. That stays as an older version. Off, a name in use is refused")
-                    .show(replace);
+                self.replace_ui(ui);
             });
         });
         if let Err(why) = self.path(root) {
@@ -183,6 +180,15 @@ impl Target {
             let own = own.map(|own| format!("{own} ")).unwrap_or_default();
             notice(ui, Tone::Warn, format!("{own}{why}."));
         }
+    }
+
+    /// Draws the choice to take the place of what has the name.
+    pub fn replace_ui(&mut self, ui: &mut Ui) {
+        let replace = ui.check(&mut self.is_replacing, "Replace");
+        self.is_changed |= replace.changed();
+        Tip::new("Replace")
+            .text("Takes the place of what has this name. That stays as an older version. Off, a name in use is refused")
+            .show(replace);
     }
 
     /// Takes a name typed; one typed for a table is offered for the file too, until that has its own, and the other way.
@@ -246,6 +252,21 @@ impl Target {
             notice(ui, Tone::Warn, format!("{why}."));
         }
     }
+}
+
+/// The path under `root` of the name `typed`; the error is a sentence without its full stop.
+pub(super) fn path_of(root: DataRoot, typed: &str) -> Result<DataPathOwned, String> {
+    if typed.trim().is_empty() {
+        return Err("It has no name yet. Type one".to_owned());
+    }
+    for part in typed.split('/') {
+        check(part).map_err(|why| format!("\"{}\" can't be a part of its name: {why}", sw_panels::shown_name(part)))?;
+    }
+    let path = format!("{}{typed}", root.prefix());
+    if DataRoot::split(&path).is_none() {
+        return Err(format!("Its name is too long: with its folders it has at most {DATA_PATH_MAX} bytes"));
+    }
+    MaxLen::new(path).map(DataPathOwned).map_err(|why| format!("Its name is too long: {why}"))
 }
 
 /// One condition; answers whether it was changed and whether it goes.

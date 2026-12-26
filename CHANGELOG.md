@@ -8,6 +8,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Agents list steps and readers and try a step on a table, keeping nothing (AI-41).
+- A step can be tried on a table: its settings, result, rest, bands and figures beside the table's plot (DATA-17).
+- Places, regions and bands are drawn in a plot by handles, fields or keys, with their own undo (DATA-18).
+- Numbers in a module's settings have a slider that the result follows (DATA-19).
+- The import can read a file with any reader; one that fails or hangs ends that import alone (DATA-15).
+- Nine steps on curves: spikes, cut, resample, smooth, baseline, ripple, normalise, find and fit bands (DATA-16).
+- CSV files are read behind the contract of a reader; every guess is a setting and a note (DATA-15).
+- LabSpec .ngs files have a reader: settings become conditions, history becomes notes (DATA-13).
+- The settings of any module are one form, with units, ranges and a reset per value (DATA-19).
+- A step of a module runs on a table in memory, with progress and a stop (DATA-16).
 - A table of any length shows its rows; rows are picked, copied and followed as they come (DATA-4).
 - Tables plot any column against others: zoom, log axes, a second axis, error bars, rows picked by a box (DATA-5).
 - A grid shows as a map of colours with a scale, zoom and cuts plotted beneath it (DATA-10).
@@ -29,16 +39,26 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
+- An agent on another PC exports with the formats of the app alone and starts no program of this PC (FILE-15).
+- The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
+- Older versions do not open a project this version has written to; projects of older versions still open (PLAT-46).
 - The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
 
 ### Fixed
 
+- A units line cell of empty brackets no longer fails a CSV file (DATA-15).
+- A module program that is not used no longer blocks another one with the same id (DATA-14).
+- Module programs: Forget follows the list, and a change that failed stays told (DATA-14).
+- Module programs: an answer to an outdated question no longer restores what another Scopewright took back (DATA-14).
 - A lane whose device is unplugged says "waiting", for which device and since when, a sound card's too (TL-362).
 - A click on a timeline's header or tab makes it the one that takes the keys and the transport (TL-316).
 - Results of several inputs say which input each is of, in their lanes, menus and the XY view (TL-262).
 - An agent tile's name from a project file shows its control characters and is cut at 64 characters (AI-25).
+- A comment, marker or folded group stays with its recording when another recording's clock has the same key (TL-11).
+- A comment on a recording taken again meanwhile is refused with the reason in plain words (TL-11).
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).

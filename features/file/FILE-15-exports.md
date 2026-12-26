@@ -10,6 +10,7 @@ code:
   - crates/domain/sw_commands/src/session/exports.rs
   - crates/domain/sw_commands/src/export_programs.rs
   - crates/domain/sw_export_programs/src
+  - crates/domain/sw_programs/src
   - crates/domain/sw_tree/src/form.rs
   - crates/domain/sw_tree/src/form
   - crates/product/scopewright/src/export_modules
@@ -53,8 +54,11 @@ its own, and commands call a format `module/format`.
 - Done: the window shows the settings of any module from its type: unit, range, default and the layer in force, with an
   error at its field (`sw_tree/src/form.rs`, `sw_export_ui/src/settings`).
 - Done: a program in a folder of `modules` adds formats. The Settings window lists the programs and what each asks for;
-  none starts before the person allows it there, and no agent, script or command can allow, add or reach one
-  (`sw_export_programs/src`, `scopewright/src/export_modules`).
+  none starts before the person allows it there. No command of Scopewright allows, adds or reaches one, so no agent and no
+  script can through Scopewright; a program that runs as the person, such as an agent with a terminal, can
+  (`sw_programs/src`, `sw_export_programs/src`, `scopewright/src/export_modules`).
+- Done: an agent on another PC exports with the formats of the app alone: it starts no program of this PC, and nobody is
+  asked for it (`sw_commands/src/session/exports.rs`).
 - Done: a program that fails, floods or does not answer within `exports.answer_max` ends its own export only.
 - Left: a table of the project as a source of its own (DATA-4).
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).

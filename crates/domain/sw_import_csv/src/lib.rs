@@ -1,7 +1,7 @@
 //! CSV and other separated text into columns of numbers, dates and text (FILE-1, DATA-6).
 //!
 //! It opens no file and starts no thread: bytes come in, in pieces of any size, and blocks of columns go out. So the
-//! import runs in a process that has no files, and a window previews what it already holds.
+//! import runs in a process of its own, on Linux without files, and a window previews what it already holds.
 //!
 //! ```
 //! # fn main() -> Result<(), sw_import_csv::CsvError> {
@@ -33,6 +33,7 @@
 //! ```
 
 mod choices;
+mod clean;
 mod date;
 mod encoding;
 mod error;
@@ -47,11 +48,15 @@ use sw_capture as _;
 use sw_items as _;
 
 pub use choices::{
-    COLUMNS_MAX, Choices, ColumnChoice, DateForm, Decimal, Dialect, Encoding, Kind, Layout, LineNumber, NAME_BYTES_MAX, Quote, Role,
-    Separator, UNIT_BYTES_MAX, UtcOffset,
+    COLUMNS_MAX, ChoicePart, Choices, ColumnChoice, Contradiction, DateForm, Decimal, Dialect, Encoding, Kind, Layout, LineNumber,
+    NAME_BYTES_MAX, Quote, Role, Separator, UNIT_BYTES_MAX, UtcOffset,
 };
+pub use clean::clean_names;
 pub use error::CsvError;
-pub use guess::{ColumnWhy, Guessed, Reason, SAMPLE_BYTES_MAX, Sample, Sureness, TimeColumn, Why, guess, guess_columns};
+pub use guess::{
+    ColumnWhy, Given, Guessed, Part, Reason, SAMPLE_BYTES_MAX, SAMPLE_LINES_MAX, Sample, Sureness, TimeColumn, Why, guess, guess_columns,
+    guess_with,
+};
 pub use preview::{PREVIEW_ROWS_MAX, Preview, PreviewCell, PreviewRow, preview};
 pub use read::{
     BLOCK_CELLS_MAX, Block, CellCount, Cells, ColumnIndex, FileCell, FileColumn, REFUSED_KEPT_MAX, Reader, RefusedCell, Report, RowCount,

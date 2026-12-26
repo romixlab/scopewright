@@ -1,9 +1,10 @@
-//! The question whether to allow an export program, asked under it on its page: what it asks for, what this system
+//! The question whether to allow a module program, asked under it on its page: what it does, what it asks for, what this system
 //! leaves open to it whatever is answered, and two buttons.
 
 use eventfull_module_api::{PermissionKindOwned, PermissionOwned};
-use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Standing, closes_files, stays_open};
+use eventfull_module_host::{Confinement, Grants, ModuleFile, OpenPart, Place, Standing, closes_files, stays_open};
 use std::path::PathBuf;
+use sw_export_programs::{ProgramRow, Work, WorkRow};
 use ve_theme::props::Switch;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Bytes;
@@ -28,6 +29,9 @@ const MEMORY: Bytes<u64> = Bytes::new(1 << 30);
 /// A question to the person about one program, half answered.
 pub(super) struct Asking {
     file: ModuleFile,
+    /// The program as it was listed when the person was asked. The answer is about all it does, also what something
+    /// stands in the way of.
+    row: ProgramRow,
     /// What it asks for: what no allowed version asked for first.
     asks: Vec<Ask>,
     /// The allowed programs whose id this one's looks like.
@@ -59,8 +63,10 @@ pub(super) enum Answer {
 }
 
 impl Asking {
-    /// The question about `file`, which stands so. Everything is off, but what an allowed program has already.
-    pub(super) fn new(file: ModuleFile, standing: &Standing) -> Self {
+    /// The question about the program of `row`; `None` where its files do not read. Everything is off, but what an allowed
+    /// program has already.
+    pub(super) fn new(row: &ProgramRow) -> Option<Self> {
+        let (file, standing) = row.module.as_ref().ok()?;
         let (new, like): (&[PermissionKindOwned], &[String]) = match standing {
             Standing::Changed { new, overlapping } => (new, overlapping),
             Standing::Overlapping { allowed } => (&[], allowed),
@@ -83,20 +89,22 @@ impl Asking {
             grants,
             open: Vec::new(),
             is_closed: closes_files(),
-            file,
+            row: row.clone(),
+            file: file.clone(),
         };
         asking.look_what_is_open();
-        asking
+        Some(asking)
     }
 
-    /// The program it is about.
-    pub(super) const fn file(&self) -> &ModuleFile {
-        &self.file
+    /// Whether it is about the program of `row` as it is listed now: these very files, all they do and how they stand. What the
+    /// person took back since must not come back with an answer to the question before.
+    pub(super) fn is_about(&self, row: &ProgramRow) -> bool {
+        *row == self.row
     }
 
-    /// The program and what the person allows it.
-    pub(super) fn answered(self) -> (ModuleFile, Grants) {
-        (self.file, self.grants)
+    /// The program as the person was asked about it, and what they allow it.
+    pub(super) fn answered(self) -> (ProgramRow, Grants) {
+        (self.row, self.grants)
     }
 
     fn look_what_is_open(&mut self) {
@@ -118,6 +126,7 @@ impl Asking {
             Tip::new("Id")
                 .text("The program's id. Compare it with what the place you got the program from says")
                 .show(ui.strong(format!("Allow {}?", self.file.shape.module)));
+            self.what(ui);
             self.who(ui);
             let before = self.grants;
             self.permissions(ui);
@@ -137,6 +146,27 @@ impl Asking {
         .inner
     }
 
+    /// What the program calls itself, where it lies, and what it does.
+    fn what(&self, ui: &mut egui::Ui) {
+        let shape = &self.file.shape;
+        let facts = format!("It calls itself “{}”, version {}, and lies {}.", shape.label, shape.version, lies(self.row.place));
+        ui.label(facts);
+        ui.muted_label("The name, the version and the reasons below are the program's own words. Nobody checked them.");
+        ui.section_header("It does", "You allow all of this together");
+        for WorkRow { work, is_new, refusal, .. } in &self.row.works {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("• {}: {}", does(*work), gets(*work)));
+                if *is_new {
+                    ui.badge("New", Tone::Accent, "You were not asked about this when you allowed a program of this id");
+                }
+                if let Some(why) = refusal {
+                    ui.badge("Not usable now", Tone::Off, "Your answer holds for it too, once Scopewright can use it");
+                    ui.muted_label(why);
+                }
+            });
+        }
+    }
+
     /// What is known of who made the program.
     fn who(&self, ui: &mut egui::Ui) {
         ui.label("Scopewright can't tell who made this program. Allow it only when you know where it comes from.");
@@ -144,6 +174,12 @@ impl Asking {
             ui.horizontal_wrapped(|ui| {
                 ui.badge("Another program", Tone::Warn, "Its id looks like that of a program you allowed");
                 ui.label(format!("You allowed {allowed}. This is another program, whatever its name says."));
+            });
+        }
+        if self.row.is_like_own {
+            ui.horizontal_wrapped(|ui| {
+                ui.badge("Another program", Tone::Warn, "Its id begins like that of a module of Scopewright");
+                ui.label("Its id begins like that of a module of Scopewright. That says nothing of who made it.");
             });
         }
         if self.is_changed {
@@ -154,7 +190,7 @@ impl Asking {
     /// What the program asks for, each with its switch.
     fn permissions(&mut self, ui: &mut egui::Ui) {
         if self.asks.is_empty() {
-            ui.label("It asks for nothing beyond what every export program gets.");
+            ui.label("It asks for nothing beyond what every module program gets.");
             return;
         }
         ui.section_header("It asks for", "Each is off until you switch it on");
@@ -163,7 +199,7 @@ impl Asking {
             let mut is_on = self.grants.covers(kind);
             ui.horizontal_wrapped(|ui| {
                 let never = match kind {
-                    PermissionKindOwned::Device(_) => Some("Scopewright gives no device to an export program"),
+                    PermissionKindOwned::Device(_) => Some("Scopewright gives no device to a module program"),
                     PermissionKindOwned::Newer(_) => Some("This version of Scopewright does not know it"),
                     _ => None,
                 };
@@ -203,6 +239,32 @@ impl Asking {
     }
 }
 
+/// What a program does by `work`, in a few words.
+pub(super) const fn does(work: Work) -> &'static str {
+    match work {
+        Work::Export => "Writes export formats",
+        Work::Read => "Reads files",
+        Work::Step => "Works on tables",
+    }
+}
+
+/// What a program is given for `work`.
+pub(super) const fn gets(work: Work) -> &'static str {
+    match work {
+        Work::Export => "it gets the data you export with it",
+        Work::Read => "it gets what is in a file you open, also to tell whether it knows the file",
+        Work::Step => "it gets the tables it is run on",
+    }
+}
+
+/// Where a program of the folder of `place` lies.
+pub(super) const fn lies(place: Place) -> &'static str {
+    match place {
+        Place::App => "beside Scopewright",
+        Place::Person => "in your Scopewright folder",
+    }
+}
+
 /// Gives `grants` what `kind` asks for, or takes it away.
 fn set(grants: &mut Grants, kind: &PermissionKindOwned, is_on: bool) {
     match kind {
@@ -229,13 +291,13 @@ pub(super) fn asked(kind: &PermissionKindOwned) -> String {
 /// What allowing `kind` means.
 pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
     match kind {
-        PermissionKindOwned::Memory(_) => "More memory than an export program gets by itself",
+        PermissionKindOwned::Memory(_) => "More memory than a module program gets by itself",
         PermissionKindOwned::TemporaryFiles(_) => "Files in a folder of its own, removed when it ends. Its exports need no permission",
         PermissionKindOwned::Gpu => "It can slow or stop what is on the screen, and a fault of the driver is a way out of all limits",
         PermissionKindOwned::Network => {
             "It reaches the internet, the devices of your local network and the programs of this PC, some of which ask for no \
-             password. It can send away what you export. A preview already tells it the names of the columns; it learns the title \
-             and the origin only when an export starts"
+             password. It can send away all it is given: what you export, the files it reads, the tables it works on. A preview \
+             already tells it the names of the columns; it learns the title and the origin only when an export starts"
         }
         PermissionKindOwned::Device(_) => "A device of this PC",
         PermissionKindOwned::Newer(_) => "A newer Scopewright may know it",

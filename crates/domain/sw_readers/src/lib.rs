@@ -1,0 +1,31 @@
+//! The readers of files that come with the app (DATA-15), behind the contract a module has: the app runs its own and those
+//! of a module alike.
+
+mod csv;
+mod labspec;
+
+use eventfull_reader_module::{Group as _, Module};
+
+/// The id of the module, which its settings groups start with.
+pub const MODULE: &str = "tech.vhrd.scopewright-readers";
+
+pub use csv::{
+    CsvColumn, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvLine, CsvQuote, CsvRole, CsvRoleOwned, CsvSeparator, CsvSettings,
+    CsvSettingsOwned,
+};
+pub use labspec::{LabspecSettings, TextCodePage};
+
+/// The app's own readers.
+pub fn built_in() -> Module {
+    labspec::add(csv::add(empty(MODULE, "Files")))
+}
+
+/// The reader of LabSpec files alone, for a program of its own. Its id is that of its settings group, which is the same as in
+/// the app: a program never has the id of a module of the app.
+pub fn labspec_alone() -> Module {
+    labspec::add(empty(LabspecSettings::ID, "LabSpec files"))
+}
+
+fn empty(id: &str, label: &str) -> Module {
+    Module::new(id, label, env!("CARGO_PKG_VERSION"), "MIT OR Apache-2.0")
+}
