@@ -12,6 +12,7 @@ use sw_api::sw_script_api::ScriptUse;
 use ve_basics::trim::bytes_text;
 use ve_theme::icons::ph;
 use ve_theme::{Tokens, Tone, UiExt as _};
+use ww_si::Count;
 
 /// Most groups whose fold is remembered.
 const TURNED_MAX: usize = 256;
@@ -269,7 +270,7 @@ pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'
         let head = row::Head {
             title: &group.title,
             kind: group.kind,
-            count: group.lines.len(),
+            count: Count::new(group.lines.len() as u64),
             is_open,
         };
         let (turned, added) = row::head(ui, &head, plus);
