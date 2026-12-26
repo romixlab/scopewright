@@ -1,6 +1,6 @@
 //! The map tile.
 
-use crate::tiles::{at, shown};
+use crate::tiles::{at, ink, inked, palette, shapes, shown};
 use egui::accesskit::Role;
 use egui::epaint::Shape;
 use egui::{Color32, Key, Pos2, Rect, Theme, pos2, vec2};
@@ -36,8 +36,9 @@ fn even(name: &str, first: f64, count: u32) -> Axis {
     Axis::regular(name, "", first, 1.0, count).expect("an even axis")
 }
 
+/// Where the cells lie: between the axes.
 fn area(h: &Tile) -> Rect {
-    h.get_by_label_contains("Map of ").rect()
+    h.get_by_label("Cells").rect()
 }
 
 /// The place at the shares `across` from the left and `up` from the foot of the map.
@@ -90,36 +91,22 @@ fn has(h: &Tile, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
-/// Each shape of the last frame, those within others too.
-fn each_shape(h: &Tile, mut take: impl FnMut(&Shape)) {
-    fn walk(shape: &Shape, take: &mut dyn FnMut(&Shape)) {
-        if let Shape::Vec(shapes) = shape {
-            shapes.iter().for_each(|shape| walk(shape, take));
-        } else {
-            take(shape);
-        }
-    }
-    h.output().shapes.iter().for_each(|clipped| walk(&clipped.shape, &mut take));
+/// The colours of the foot and of the head of the scale, as the window shows them.
+fn scale_ends(h: &mut Tile) -> [Color32; 2] {
+    let scale = h.get_by_label_contains("Colours: ").rect().shrink(1.5);
+    let per_point = h.ctx.pixels_per_point();
+    let picture = h.render().expect("a picture");
+    [scale.center_bottom(), scale.center_top()].map(|at| {
+        let [red, green, blue, _] = picture.get_pixel((at.x * per_point) as u32, (at.y * per_point) as u32).0;
+        Color32::from_rgb(red, green, blue)
+    })
 }
 
-/// The colours the scale is drawn in, from its foot.
-fn scale_colours(h: &Tile) -> Vec<Color32> {
-    let scale = h.get_by_label_contains("Colours: ").rect();
-    let mut colours = Vec::new();
-    each_shape(h, |shape| {
-        if let Shape::Mesh(mesh) = shape
-            && scale.expand(1.0).contains_rect(mesh.calc_bounds())
-        {
-            colours.extend(mesh.vertices.iter().map(|vertex| vertex.color));
-        }
-    });
-    colours
-}
-
-/// The colour of the lowest step of the scale.
-fn lowest_of(map: ColourMap) -> Color32 {
-    let [r, g, b] = map.colour(0.5 / 64.0).expect("a colour");
-    Color32::from_rgb(r, g, b)
+/// Whether the scale is drawn in `map`, from its least colour to its greatest.
+fn is_scale_of(h: &mut Tile, map: ColourMap) -> bool {
+    let want = [0.0, 1.0].map(|share| ink(map.colour(share).expect("a colour")));
+    let near = |a: Color32, b: Color32| a.to_array().iter().zip(b.to_array()).all(|(a, b)| a.abs_diff(b) < 12);
+    scale_ends(h).into_iter().zip(want).all(|(is, want)| near(is, want))
 }
 
 #[test]
@@ -181,9 +168,7 @@ fn a_block_of_cells_says_its_least_and_its_greatest() {
 fn the_shapes_do_not_grow_with_the_cells() {
     let shapes = |side: u32| {
         let h = tile(level(vec![even("row", 0.0, side), even("column", 0.0, side)], f64::from));
-        let mut count = 0;
-        each_shape(&h, |_| count += 1);
-        count
+        shapes(&h).len()
     };
     let (few, many) = (shapes(10), shapes(300));
     assert!(many < few + 100, "{few} shapes for 100 cells, {many} for 90 000");
@@ -229,13 +214,13 @@ fn the_colours_go_with_the_theme_until_one_is_chosen() {
     let mut h = tile(MemoryGrid::efficiency());
     h.ctx.set_theme(Theme::Dark);
     h.run_steps(SETTLED);
-    assert!(scale_colours(&h).contains(&lowest_of(ColourMap::Magma)));
+    assert!(is_scale_of(&mut h, ColourMap::Magma));
     h.ctx.set_theme(Theme::Light);
     h.run_steps(SETTLED);
-    assert!(scale_colours(&h).contains(&lowest_of(ColourMap::RedPurple)));
+    assert!(is_scale_of(&mut h, ColourMap::RedPurple));
     choose(&mut h, "Colours", "cividis");
     assert_eq!(h.get_by_label("Colours").value().as_deref(), Some("cividis"));
-    assert!(scale_colours(&h).contains(&lowest_of(ColourMap::Cividis)));
+    assert!(is_scale_of(&mut h, ColourMap::Cividis));
 }
 
 /// `temperature` at 25, 60 and 85 °C, `row` and `column`; a cell counts up from 0.
@@ -368,15 +353,15 @@ fn a_click_cuts_through_the_map_and_plots_the_cut_beneath() {
         let accent = ve_theme::Tokens::of(&h.ctx, h.ctx.theme()).colors.accent;
         let area = area(h);
         let mut ends = Vec::new();
-        each_shape(h, |shape| {
+        for shape in shapes(h) {
             if let Shape::LineSegment { points, stroke } = shape
                 && stroke.color == accent
                 && area.expand(1.0).contains(points[0])
                 && area.expand(1.0).contains(points[1])
             {
-                ends.push(*points);
+                ends.push(points);
             }
-        });
+        }
         ends
     };
     assert!(lines(&h).is_empty());
@@ -544,4 +529,49 @@ fn a_name_that_would_turn_the_text_is_written_out() {
     let foot = on_map(&h, 0.1, 0.1);
     point(&mut h, foot);
     h.get_by_label("0 V at \\u{202e}column 0, row 0");
+}
+
+#[test]
+fn a_button_draws_lines_of_equal_value_and_the_cells_are_read_all_the_same() {
+    // a hill: its lines are rings
+    let hill = |at: u32| 1600.0 - (f64::from(at % 40) - 20.0).powi(2) - (f64::from(at / 40) - 20.0).powi(2);
+    let mut h = tile(level(vec![even("row", 0.0, 40), even("column", 0.0, 40)], hill));
+    let corners = |h: &Tile| inked(h, area(h), ink(palette(h).outline)).len();
+    let before = corners(&h);
+    h.get_by_label("Contour lines").click();
+    h.run_steps(SETTLED);
+    assert!(corners(&h) > before + 100, "{} corners, {before} without lines", corners(&h));
+    h.snapshot_options("data_map_contours", &sw_ui_testkit::snapshot_options());
+    let foot = on_map(&h, 0.01, 0.01);
+    point(&mut h, foot);
+    h.get_by_label("800 V at column 0, row 0");
+    h.get_by_label("Contour lines").click();
+    h.run_steps(SETTLED);
+    assert_eq!(corners(&h), before);
+}
+
+#[test]
+fn a_box_with_shift_zooms_to_it() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let (from, to) = (on_map(&h, 0.25, 0.25), on_map(&h, 0.75, 0.5));
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT));
+    h.hover_at(from);
+    for (at, pressed) in [(from, true), (to, false)] {
+        h.hover_at(at);
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::SHIFT,
+        });
+        h.step();
+    }
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.run_steps(SETTLED);
+    let (across, up) = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
+    // 13 cells of 1 V from 7.5 V
+    assert!((up.lo - 10.75).abs() < 0.2 && (up.hi - 14.0).abs() < 0.2, "{up:?}");
+    assert!(across.lo > 0.5 && across.hi < 2.5, "{across:?}");
+    assert!(!has(&h, "Cut along load current at"), "it cuts nothing");
 }

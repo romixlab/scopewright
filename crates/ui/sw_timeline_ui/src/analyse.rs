@@ -37,7 +37,8 @@ use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
 use sw_api::sw_api_types::WidgetSourceOwned;
-use sw_api::sw_capture_api::{Capture as _, CaptureState};
+use sw_api::sw_capture_api::{Capture as _, CaptureState, JsonTextOwned};
+use sw_api::sw_charts_api::Charts as _;
 use sw_api::sw_script_api::{ScriptUse, Scripts as _};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
@@ -393,6 +394,11 @@ impl Analyses {
                 let pair = sw_jobs::xy::pair_of(store, track, id)?;
                 Some(opened(api, sw_jobs::xy::XY_VIEW, WidgetSourceOwned::Pair(pair), "XY view"))
             }
+            id if id.starts_with(sw_jobs::charts::PREFIX) => {
+                let chart = sw_jobs::charts::chosen(store, track, id)?;
+                let what = chart.title().to_owned();
+                Some((what.clone(), Box::pin(open_chart(api, chart, what))))
+            }
             _ => self.of_result(api, chosen),
         }
     }
@@ -612,6 +618,18 @@ async fn open(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: 
     let result = match MaxLen::new(kind.to_owned()) {
         Ok(kind) => {
             let opened = api.layouts().open_widget(&api.cx(), kind, Some(source), None, None, None).await;
+            opened.map(drop).map_err(|e| e.to_string())
+        }
+        Err(e) => Err(e.to_string()),
+    };
+    Done::Sent { what, result }
+}
+
+/// Opens `chart` in the layout.
+async fn open_chart(api: Caller, chart: sw_chart_tracks::Spec, what: String) -> Done {
+    let result = match MaxLen::new(chart.json().to_string()) {
+        Ok(json) => {
+            let opened = api.charts().open(&api.cx(), JsonTextOwned { json }, None).await;
             opened.map(drop).map_err(|e| e.to_string())
         }
         Err(e) => Err(e.to_string()),

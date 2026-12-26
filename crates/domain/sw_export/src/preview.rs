@@ -160,7 +160,7 @@ fn told(loss: &LossOwned, track: &TrackOwned) -> String {
     let at = usize::from(part);
     let name = match &track.shape {
         ShapeOwned::Table { columns, .. } => columns.get(at).map(|column| &column.name),
-        ShapeOwned::Samples { channels, .. } => channels.get(at).map(|channel| &channel.name),
+        ShapeOwned::Samples { channels, .. } | ShapeOwned::SampleBlocks { channels, .. } => channels.get(at).map(|channel| &channel.name),
         ShapeOwned::CanFrames { buses, .. } => buses.get(at),
         ShapeOwned::Levels { signals, .. } => signals.get(at),
         ShapeOwned::Grid { cell, .. } => Some(&cell.name),

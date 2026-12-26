@@ -4,7 +4,7 @@
 use super::item::Kind;
 use super::place::{self, Handle, KNOB, Part, RAIL, Shade};
 use super::state::Drawing;
-use egui::{Align2, Painter, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
+use egui::{Painter, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use ve_theme::Tokens;
 
 /// The dashes of a middle and of a height that is found by itself: their length and the gap, in points.
@@ -19,24 +19,25 @@ pub(super) fn ring(painter: &Painter, rect: Rect, tokens: &Tokens) {
 }
 
 impl Drawing {
-    /// The shades and their lines, for under the curves.
-    pub(super) fn paint_under(&self, painter: &Painter, area: Rect, tokens: &Tokens) {
+    /// The shades and their lines, for under the curves; `painter` only lays out their words.
+    pub(super) fn shades(&self, painter: &Painter, area: Rect, tokens: &Tokens) -> Vec<Shape> {
+        let mut shapes = Vec::new();
         let Some(shown) = self.shown.as_ref().filter(|_| self.refusal().is_none()) else {
-            return;
+            return shapes;
         };
-        let painter = painter.with_clip_rect(area);
         for shade in place::shades(&self.value, &shown.axes) {
             let is_chosen = self.chosen == Some(shade.at);
-            fill(&painter, area, &shade, is_chosen, tokens);
-            lines(&painter, area, &shade, is_chosen, tokens);
+            shapes.push(fill(area, &shade, is_chosen, tokens));
+            lines(&mut shapes, area, &shade, is_chosen, tokens);
             if self.kind() == Kind::Band && shade.height.is_none() {
-                by_itself(&painter, area, &shade, is_chosen, tokens);
+                by_itself((painter, &mut shapes), area, &shade, is_chosen, tokens);
             }
         }
+        shapes
     }
 
     /// The handles, for over the curves.
-    pub(super) fn paint_over(&self, painter: &Painter, area: Rect, tokens: &Tokens) {
+    pub(super) fn paint_handles(&self, painter: &Painter, area: Rect, tokens: &Tokens) {
         let Some(shown) = self.shown.as_ref().filter(|_| self.refusal().is_none()) else {
             return;
         };
@@ -62,15 +63,15 @@ impl Drawing {
 }
 
 /// The ground of an item: over the whole height, or up to the height of a band.
-fn fill(painter: &Painter, area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) {
+fn fill(area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) -> Shape {
     let top = area.top() + shade.height.unwrap_or(0.0);
     let x = area.left() + shade.left..=area.left() + shade.right;
     let ground = if is_chosen { tokens.colors.selection } else { tokens.colors.wash };
-    painter.rect_filled(Rect::from_x_y_ranges(x, top..=area.bottom()), 0.0, ground.gamma_multiply(SHADE));
+    Shape::rect_filled(Rect::from_x_y_ranges(x, top..=area.bottom()), 0.0, ground.gamma_multiply(SHADE))
 }
 
 /// The edges, the place or the middle, and the height.
-fn lines(painter: &Painter, area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) {
+fn lines(shapes: &mut Vec<Shape>, area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) {
     let ink = if is_chosen {
         tokens.colors.focus
     } else {
@@ -79,29 +80,30 @@ fn lines(painter: &Painter, area: Rect, shade: &Shade, is_chosen: bool, tokens: 
     let stroke = Stroke::new(tokens.stroke.medium, ink);
     let is_place = shade.left == shade.right;
     for x in shade.lines.into_iter().flatten() {
-        painter.vline(area.left() + x, area.y_range(), stroke);
+        shapes.push(Shape::vline(area.left() + x, area.y_range(), stroke));
     }
     if let Some(x) = shade.middle.filter(|_| !is_place) {
         let x = area.left() + x;
         let ends = [pos2(x, area.top()), pos2(x, area.bottom())];
-        painter.extend(Shape::dashed_line(&ends, stroke, DASH.0, DASH.1));
+        shapes.extend(Shape::dashed_line(&ends, stroke, DASH.0, DASH.1));
     }
     if let Some(y) = shade.height {
-        painter.hline(area.left() + shade.left..=area.left() + shade.right, area.top() + y, stroke);
+        shapes.push(Shape::hline(area.left() + shade.left..=area.left() + shade.right, area.top() + y, stroke));
     }
 }
 
 /// That the height of a band is found by itself: a dashed line under the handles, with words where it is chosen.
-fn by_itself(painter: &Painter, area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) {
+fn by_itself((painter, shapes): (&Painter, &mut Vec<Shape>), area: Rect, shade: &Shade, is_chosen: bool, tokens: &Tokens) {
     let y = area.top() + RAIL + KNOB;
     let from = pos2(area.left() + shade.left, y);
     let ends = [from, pos2(area.left() + shade.right, y)];
     let stroke = Stroke::new(tokens.stroke.thin, tokens.colors.text_muted);
-    painter.extend(Shape::dashed_line(&ends, stroke, DASH.0, DASH.1));
+    shapes.extend(Shape::dashed_line(&ends, stroke, DASH.0, DASH.1));
     if is_chosen {
         let font = tokens.type_scale.small.font_id();
         let below = from + vec2(tokens.space.xs, tokens.space.xs);
-        painter.text(below, Align2::LEFT_TOP, "height found by itself", font, tokens.colors.text_muted);
+        let words = painter.layout_no_wrap("height found by itself".to_owned(), font, tokens.colors.text_muted);
+        shapes.push(Shape::galley(below, words, tokens.colors.text_muted));
     }
 }
 

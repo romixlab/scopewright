@@ -10,6 +10,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The Data page renames, moves, notes and removes entries, and makes a table or a note from what is typed (DATA-1).
 - The Data page and `data.list` show the files a project keeps; a double click opens one in its viewer (DATA-1, DATA-2).
+- The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
+- Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
+- Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
+- A spectrum can be compared with a kept trace; its 0 dB reference is a choice (TL-291).
+- The frequency under the pointer is marked on spectrogram and spectrum alike (TL-291).
+- A histogram shows the mean, the standard deviation and named percentiles over its bars (TL-19).
+- A histogram can stand beside the trace of its values, on one value axis (TL-19).
+- Events another view points at, selects or marks light their bars in a histogram (TL-19).
+- A map has lines of equal value at a button, and Shift and a drag zoom to a box (DATA-10).
+- In plots and maps the arrow keys read the marks; P pins a card (DATA-5, DATA-10).
+- A chart tile: message ladder, answer times and bus load of a lane, linked to the timeline (TL-375).
+- Analyse ▸ Charts on a lane opens them; `charts.open`, `charts.set` and `charts.tiles` do the same for agents (TL-375).
+- Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
+- `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).
 - The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
 - `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
@@ -17,7 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
 - Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
 - Commands that take a bare track id take the whole track reference from an agent too (AI-40).
-- A double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
+- Double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
 - The Data page lists the project's tables and grids as they are written, and picks an imported one (DATA-1).
 - `data.list` finds tables, grids and scripts by path, column, unit, condition and note, sorted and paged (DATA-1).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
@@ -71,6 +85,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
+- A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
+- Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
@@ -87,6 +103,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The scripts' help gives whole examples for deeply nested arguments, such as those of `data.steps.try_step` (SCR-1).
+- Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).
 - An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).
 - A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
 - Saving a project under another name ends a table being filled, with the rows it has (DATA-4).

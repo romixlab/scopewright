@@ -59,7 +59,7 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"uart-terminal","source":{"Device":{"role":"pw0","path":"uart[0]"}}}}}
 ```
 
-   Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`; for a pair of series, `xy-view`. For a device:
+   Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
    `device-api` (all of its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.

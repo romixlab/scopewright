@@ -1,0 +1,27 @@
+//! Charts of recorded tracks (TL-375): which chart fits a track, the saved description of one, its reading and
+//! computing off the UI thread.
+//!
+//! - [Spec]: what a chart shows, the JSON document a tile saves and an agent writes;
+//! - [Preset]: who sends, who gets and what a message is called, for the app's own items;
+//! - [Job]: reads the tracks of a [Spec] a step at a time and computes its [Figure];
+//! - [Figure]: the chart, the items its marks lead to, and what was read of it;
+//! - [offers_of]: the charts a track has, and why it lacks the others.
+
+mod error;
+mod figure;
+mod job;
+mod kind;
+mod offers;
+mod pairing;
+mod preset;
+mod protocol;
+mod spec;
+mod words;
+
+pub use error::{NoChart, SpecError};
+pub use figure::{Figure, Lead, Marked};
+pub use job::{Asked, Job, Progress, READ_A_STEP, start_of};
+pub use kind::ChartKind;
+pub use offers::{CHART_VIEW, ChartOffer, lane_of, lanes_of, offers_of, shows};
+pub use preset::Preset;
+pub use spec::{Fields, From, SPEC_JSON_MAX, Settings, Spec, TRACKS_MAX, VERSION};

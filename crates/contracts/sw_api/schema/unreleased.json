@@ -12246,6 +12246,355 @@
         ]
       }
     },
+    "charts.kinds": {
+      "description": "The kinds of charts and the question each answers.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ChartKind"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.describe": {
+      "description": "What the description of a chart of `kind` may say: its fields with their units and defaults, and an example.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.read": {
+      "description": "What is read from the numbers of a chart, without drawing it: `read` has values such as margins, peaks and a fit, `assumed` what the description left open, `caption` what to put under it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          }
+        },
+        "required": [
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.draw": {
+      "description": "Draws a chart to the file `path`: .svg, .pdf or .png, without an extension an SVG. An agent's file lies in the projects folder. A file already there is not replaced. Answers as `read`, with the whole `path`.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.open": {
+      "description": "Opens a chart of recorded tracks in the app. `chart` names a kind, `message_ladder`, `answer_times` or `bus_load`, its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the session. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WidgetPlace"
+              }
+            ]
+          }
+        },
+        "required": [
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OpenedChart"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.set": {
+      "description": "Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          }
+        },
+        "required": [
+          "number",
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.tiles": {
+      "description": "The open charts of the project: `tiles`, each with its `number`, its `chart` and the `problem` that leaves it without one. For one `number` also `read`, the values read from it; `null` while it is being computed.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -15019,6 +15368,151 @@
       ],
       "description": "What one channel gave over a reading's time.",
       "title": "ChannelReading"
+    },
+    "ChartError": {
+      "oneOf": [
+        {
+          "const": "UnknownKind",
+          "description": "No kind has that name: `charts.kinds` lists them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotAChart": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The field at fault, as `input.curves[2].y`, entries from 0; empty for the whole of it. At most 256 bytes of UTF-8."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. It may quote the description and the files it names. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "field",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotAChart"
+          ],
+          "additionalProperties": false,
+          "description": "The description makes no chart."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotDrawn": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotDrawn"
+          ],
+          "additionalProperties": false,
+          "description": "The picture cannot be made in this format or size."
+        },
+        {
+          "const": "UnknownFormat",
+          "description": "The file's extension is not .svg, .pdf or .png."
+        },
+        {
+          "const": "PathRefused",
+          "description": "The path is not one the caller may write."
+        },
+        {
+          "const": "NotWritten",
+          "description": "The file was not written: it is there already, or the disk refused it."
+        },
+        {
+          "const": "TooLong",
+          "description": "What was read does not fit an answer: give fewer curves or groups."
+        },
+        {
+          "const": "Busy",
+          "description": "As many charts as the app makes at once are being made: ask again."
+        },
+        {
+          "const": "NotOpen",
+          "description": "No chart of that number is open for the project: `charts.tiles` lists them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotOpened": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotOpened"
+          ],
+          "additionalProperties": false,
+          "description": "The chart did not open."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why there is no chart.",
+      "title": "ChartError"
+    },
+    "ChartKind": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, the `kind` of a description. At most 64 bytes of UTF-8."
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The field of use it belongs to. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The question it answers. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "group",
+        "about"
+      ],
+      "additionalProperties": false,
+      "description": "A kind of chart.",
+      "title": "ChartKind"
     },
     "CheckReport": {
       "type": "object",
@@ -23726,6 +24220,28 @@
       "additionalProperties": false,
       "description": "A track of the session a file can be placed onto, as `open_file_onto` takes it (FILE-5).",
       "title": "OntoTrack"
+    },
+    "OpenedChart": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number, for `charts.set` and `charts.tiles`: its own until the app closes."
+        },
+        "opened": {
+          "$ref": "#/$defs/OpenedWidget",
+          "description": "The widget it is in and its tile."
+        }
+      },
+      "required": [
+        "number",
+        "opened"
+      ],
+      "additionalProperties": false,
+      "description": "A chart just opened.",
+      "title": "OpenedChart"
     },
     "OpenedFile": {
       "type": "object",

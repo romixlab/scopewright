@@ -12,6 +12,7 @@
 
 mod analysis;
 pub mod bursts;
+pub mod charts;
 mod describe;
 pub mod fields;
 pub mod filter;

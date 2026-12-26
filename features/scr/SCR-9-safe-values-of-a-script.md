@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_script/src/safe.rs
   - crates/domain/sw_script/src/run_host.rs
   - crates/domain/sw_script_rhai/src/walk/safe.rs
-  - crates/domain/sw_commands/src/scripts/safe.rs
+  - crates/domain/sw_scripts/src/safe.rs
   - crates/domain/sw_actors/src/scripts.rs
   - crates/ui/sw_script_ui/src/ask.rs
 tests:

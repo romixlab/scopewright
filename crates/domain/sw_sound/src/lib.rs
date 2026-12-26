@@ -23,7 +23,8 @@
 //! files on one track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7).
 //!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
-//! grows (TL-10). [spectrum()] computes the spectrum of a span of such a track with the same engine (TL-291).
+//! grows (TL-10). [spectrum()] computes the spectrum of a span of such a track with the same engine, and [Tones] finds what
+//! stands out of it: tones, harmonics and the noise floor (TL-291).
 
 mod bext;
 mod card;
@@ -34,6 +35,7 @@ mod made;
 mod source;
 mod spectrogram;
 mod spectrum;
+mod tones;
 mod track;
 mod widen;
 mod write;
@@ -53,7 +55,8 @@ pub use made::{MadeSource, header_made, made};
 pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram, is_spectrogram};
 pub use spectrum::{
-    FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, spectrum,
+    FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, newest, spectrum,
 };
+pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks};
 pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};

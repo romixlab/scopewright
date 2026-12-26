@@ -5,8 +5,8 @@ status: done
 summary: An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
 code:
   - crates/contracts/sw_capture_api/src/lib.rs
-  - crates/domain/sw_commands/src/found.rs
-  - crates/domain/sw_commands/src/links/led.rs
+  - crates/domain/sw_links/src/found.rs
+  - crates/domain/sw_links/src/led.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/finding.rs
 ---

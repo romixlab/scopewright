@@ -34,39 +34,56 @@ pub(crate) fn retry(ctx: &egui::Context) {
 /// Draws the window of a tile as its runs grow: at the display's rate while data comes, and not at all while none does,
 /// as after a recording, whose run stays open until a save.
 #[derive(Default)]
-pub(crate) struct Growth(Option<(WindowId, Subscription)>);
+pub struct Growth {
+    subscribed: Option<(WindowId, Subscription)>,
+    /// Whether the store changed between the last two looks.
+    grew: bool,
+}
 
 impl Growth {
     /// Whether one of `runs` in the store of `captures` is still written. The next change of the store after this wakes
     /// the window of `ctx` then.
     ///
     /// Call it in each frame before the read: what comes between the two is read in the frame it wakes.
-    pub(crate) fn follow(&mut self, ctx: &egui::Context, captures: &Captures, runs: &[RunId]) -> bool {
+    pub fn follow(&mut self, ctx: &egui::Context, captures: &Captures, runs: &[RunId]) -> bool {
         // a run that ended is no more among those the process writes
         let is_written = || {
             let snap = captures.store().snapshot();
             snap.is_ok_and(|snap| runs.iter().any(|run| snap.runs.contains_key(run)))
         };
         let window = WindowId::of(ctx);
-        if self.0.as_ref().is_none_or(|(woken, _)| *woken != window) {
-            self.0 = None;
+        self.grew = false;
+        if self.subscribed.as_ref().is_none_or(|(woken, _)| *woken != window) {
+            self.subscribed = None;
             if !is_written() {
                 return false;
             }
             let changes = captures.store().subscribe();
             let (wake, viewport) = (Repainter::new(ctx.clone()), ctx.viewport_id());
             changes.on_change(move || wake.repaint_of(viewport));
-            self.0 = Some((window, changes));
+            self.subscribed = Some((window, changes));
+            self.grew = true;
         }
-        if let Some((_, changes)) = &mut self.0 {
+        if let Some((_, changes)) = &mut self.subscribed {
             // looking arms the wake for the next change
-            drop(changes.take());
+            self.grew |= !changes.take().is_empty();
         }
         // after it: the end of a run from here on wakes the window too
         let live = is_written();
         if !live {
-            self.0 = None;
+            // what came last is still to be read
+            self.grew = true;
+            self.subscribed = None;
         }
         live
+    }
+
+    /// Whether anything may have come between the last look of [Self::follow] and the one before, on any run.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "the spectrum alone asks, which the web build lacks")
+    )]
+    pub(crate) fn grew(&self) -> bool {
+        self.grew
     }
 }
