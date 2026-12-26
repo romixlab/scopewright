@@ -1,6 +1,6 @@
 //! A table typed in: a name, columns with units, and rows as text.
 
-use super::{line, name, path_under, text};
+use super::{Done, Sent, line, name, path_under, text};
 use egui::{TextEdit, Ui};
 use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataRoot};
@@ -9,7 +9,7 @@ use sw_api::sw_data_api::{
     NewDatasetOwned, NewRowOwned, NewShapeOwned, ROWS_PAGE_MAX, TableError, UNIT_MAX,
 };
 use sw_panels::{Api, Failed};
-use ve_basics::calls::im_promise::{Promise, Spec};
+use ve_basics::calls::im_promise::Spec;
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tip, UiExt as _};
 use wire_weaver::call::CallError;
@@ -182,7 +182,7 @@ fn row_of(cells: &[&str], columns: &[NewColumnOwned]) -> Result<NewRowOwned, Str
 impl Made {
     /// Makes the table and its rows in the project of `api`; answers its path. Where the rows are refused, the table begun
     /// for them goes again, so that the form can be saved once more.
-    pub(super) fn make(self, api: &Api) -> Promise<Option<DataPathOwned>, Failed> {
+    pub(super) fn make(self, api: &Api) -> Sent {
         let Self { new, rows } = self;
         sw_panels::run(api, Spec::command("data.create"), move |caller| {
             let (new, rows) = (new.clone(), rows.clone());
@@ -190,7 +190,7 @@ impl Made {
                 let path = new.path.clone();
                 caller.data().create(&caller.cx(), new).await?;
                 match fill(&caller, &path, rows).await {
-                    Ok(()) => Ok(Some(path)),
+                    Ok(()) => Ok(Done::Pick(path)),
                     Err(why) if is_of_another(&why) => Err(why.into()),
                     Err(why) => Err(take_back(&caller, path, why.into()).await),
                 }

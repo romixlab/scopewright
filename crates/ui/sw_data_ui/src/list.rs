@@ -71,6 +71,8 @@ impl Kind {
             EntryKindOwned::File { media_type } if media_type.as_str().starts_with("image/") => Self::Pictures,
             EntryKindOwned::File { media_type } if media_type.as_str() == "text/markdown" => Self::Notes,
             EntryKindOwned::Script { .. } => Self::Scripts,
+            // a script of another place has no number here
+            EntryKindOwned::File { .. } if entry.path.0.starts_with(DataRoot::Scripts.prefix()) => Self::Scripts,
             EntryKindOwned::Setting => Self::Settings,
             EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => Self::Files,
         }

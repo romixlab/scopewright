@@ -1,7 +1,28 @@
 ---
 id: DATA-8
 title: This PC
-status: planned
+status: wip
 summary: Things kept on this PC, outside any project, can be used in every project and copied into one.
-related: [PLAT-12]
+code:
+  - crates/domain/sw_places
+  - crates/domain/sw_commands/src/data_places.rs
+  - crates/domain/sw_scripts/src/taken.rs
+  - crates/ui/sw_data_ui/src/edit/places.rs
+tests:
+  - crates/domain/sw_places/tests/it/main.rs
+  - crates/tests/sw_commands_tests/tests/it/data_places.rs
+  - crates/ui/sw_data_ui/tests/it/places.rs
+related: [PLAT-12, SCR-1]
 ---
+
+This PC keeps files, tables, grids and scripts in the app's folder `library`. A folder or the data of another project is
+attached under a name; it is only read. `data.places` lists all of them, and the reads of `data` take each as a place.
+
+- `data.keep_on_pc` copies entries of the project to this PC, `data.take_from_pc` copies those of a place into the project.
+  Each is a job. One of the same name stays unless the call says `replace`.
+- An entry taken in is one undo step; the limits of a table are one more.
+- A script taken in gets no rights: it asks as one that came with a project.
+- An agent reads what is attached, but not where it lies. A folder that holds what the app keeps for itself is refused.
+- The page attaches a place, lets go of it, and copies both ways. A place whose drive is not here stays listed.
+- Files in `library/files/i2c` are not written: what lies there is sent to devices.
+- Missing: an entry of another place in a tile, and renaming or removing what this PC keeps.

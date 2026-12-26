@@ -3,13 +3,19 @@
 //! A form stands over what the Inspector's place tells, never in a window over the work. It stays until it is saved or
 //! cancelled, also while another entry is picked.
 
+mod places;
 mod typed;
 
+pub(crate) use places::Copy;
+
+use crate::finder::Place;
 use crate::list;
 use egui::{Id, TextEdit, Ui};
-use sw_api::sw_api_types::{DATA_PATH_MAX, DataPathOwned, DataRoot};
+use places::{Copying, Ended};
+use sw_api::sw_api_types::{DATA_PATH_MAX, DATA_PLACE_NAME_MAX, DataPathOwned, DataRoot};
 use sw_api::sw_data_api::{Data as _, EntryChangeOwned, EntryInfoOwned, NOTE_MAX, NewPartOwned, PART_TEXT_MAX, PartContentOwned};
 use sw_api::sw_script_api::SCRIPT_NAME_MAX;
+use sw_api::sw_session_api::JobId;
 use sw_panels::{Api, Failed};
 use typed::TypedTable;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -32,6 +38,38 @@ enum Form {
     NewNote { name: String, typed: String },
     /// A table that is not there yet.
     Table(TypedTable),
+    /// A folder or a project to attach under a name.
+    Attach { name: String, path: String },
+    /// A copy of an entry whose place is taken.
+    Replace(Copy),
+}
+
+/// What a command sent came to.
+enum Done {
+    /// The project changed; there is nothing to pick.
+    Changed,
+    /// The entry to pick.
+    Pick(DataPathOwned),
+    /// This copy goes on as a job.
+    Goes(Copy, JobId),
+    /// The places changed; this one is shown now.
+    Shows(Place),
+    /// An entry lies where this copy goes.
+    IsThere(Copy),
+}
+
+/// A command on its way.
+type Sent = Promise<Done, Failed>;
+
+/// The name of a place attached.
+pub(crate) type PlaceName = MaxLen<String, DATA_PLACE_NAME_MAX>;
+
+/// What the page shows after a change.
+pub(crate) enum Show {
+    /// This entry of the project.
+    Entry(DataPathOwned),
+    /// What this place keeps.
+    Place(Place),
 }
 
 /// The form open, and the command it sent.
@@ -39,14 +77,25 @@ pub(crate) struct Editor {
     api: Api,
     form: Option<Form>,
     is_changed: bool,
-    /// Answers the entry to pick.
-    sent: Option<Promise<Option<DataPathOwned>, Failed>>,
+    sent: Option<Sent>,
     refused: Option<String>,
+    /// The copy that goes on.
+    copying: Option<Copying>,
+    /// What the last copy came to.
+    says: Option<&'static str>,
 }
 
 impl Editor {
     pub(crate) fn new(api: Api) -> Self {
-        Self { api, form: None, is_changed: false, sent: None, refused: None }
+        Self {
+            api,
+            form: None,
+            is_changed: false,
+            sent: None,
+            refused: None,
+            copying: None,
+            says: None,
+        }
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -80,7 +129,7 @@ impl Editor {
             self.refused = Some("Save or cancel what is typed here first".to_owned());
             return;
         }
-        (self.form, self.refused) = (Some(form), None);
+        (self.form, self.refused, self.says) = (Some(form), None, None);
     }
 
     fn close(&mut self) {
@@ -90,6 +139,7 @@ impl Editor {
     /// Whether a command may be sent; if not, it is said.
     fn may_send(&mut self) -> bool {
         let is_free = self.sent.is_none();
+        self.says = None;
         self.refused = (!is_free).then(|| "The last change is still on its way: try again in a moment".to_owned());
         is_free
     }
@@ -101,7 +151,7 @@ impl Editor {
         }
         self.sent = Some(sw_panels::run(&self.api, Spec::command("data.bring_in_old"), |caller| async move {
             caller.data().bring_in_old(&caller.cx()).await?;
-            Ok(None)
+            Ok(Done::Changed)
         }));
     }
 
@@ -114,13 +164,49 @@ impl Editor {
             async move {
                 let paths = MaxLen::new(vec![path]).expect("one path is within PATHS_MAX");
                 caller.data().remove(&caller.cx(), paths).await?;
-                Ok(None)
+                Ok(Done::Changed)
             }
         }));
     }
 
-    /// Takes the answer of the command sent; the entry to pick, once it is there.
-    pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<DataPathOwned> {
+    pub(crate) fn attach(&mut self) {
+        self.open(Form::Attach { name: String::new(), path: String::new() });
+    }
+
+    /// Lets go of the place attached as `name`.
+    pub(crate) fn detach(&mut self, name: PlaceName) {
+        if self.may_send() {
+            self.sent = Some(places::detach(&self.api, name));
+        }
+    }
+
+    /// Makes `copy`; where an entry lies there already, it asks first.
+    pub(crate) fn copy(&mut self, copy: &Copy) {
+        if self.copying.is_some() {
+            self.refused = Some("A copy goes on: wait for its end, or stop it".to_owned());
+        } else if self.may_send() {
+            self.sent = Some(copy.send(&self.api, false));
+        }
+    }
+
+    /// Takes the answer of the command sent and what a copy came to; what to show, once it is there.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<Show> {
+        self.poll_copy(ctx).or_else(|| self.poll_sent(ctx))
+    }
+
+    fn poll_copy(&mut self, ctx: &egui::Context) -> Option<Show> {
+        let ended = self.copying.as_mut()?.poll(&self.api, ctx)?;
+        self.copying = None;
+        match ended {
+            Ended::Made(Some(path)) => return Some(Show::Entry(path)),
+            Ended::Made(None) => self.says = Some("This PC keeps it now, for every project"),
+            Ended::Stopped => self.says = Some("The copy was stopped"),
+            Ended::Failed(why) => self.refused = Some(why),
+        }
+        None
+    }
+
+    fn poll_sent(&mut self, ctx: &egui::Context) -> Option<Show> {
         let sent = self.sent.as_mut()?;
         if sent.is_waiting() {
             ctx.request_repaint();
@@ -129,12 +215,29 @@ impl Editor {
         let answer = sent.take();
         self.sent = None;
         match answer? {
-            Ok(to_pick) => {
-                // an entry removed leaves the form of another one open
-                if to_pick.is_some() {
+            // an entry removed leaves the form of another one open
+            Ok(Done::Changed) => None,
+            Ok(Done::Pick(path)) => {
+                self.close();
+                Some(Show::Entry(path))
+            }
+            Ok(Done::Shows(place)) => {
+                if matches!(self.form, Some(Form::Attach { .. })) {
                     self.close();
                 }
-                to_pick
+                Some(Show::Place(place))
+            }
+            Ok(Done::Goes(copy, job)) => {
+                // the form of another entry stays open
+                if matches!(self.form, Some(Form::Replace(_))) {
+                    self.close();
+                }
+                self.copying = Some(Copying::new(copy, job));
+                None
+            }
+            Ok(Done::IsThere(copy)) => {
+                self.open(Form::Replace(copy));
+                None
             }
             Err(error) => {
                 self.refused = Some(error.to_string());
@@ -156,15 +259,20 @@ impl Editor {
             } else {
                 form.problem()
             };
+            let (save, does) = form.save_button();
             ui.horizontal(|ui| {
-                saves = ui
-                    .add(ActionButton::new("Save", "Changes the project; undo takes it back").disabled_because(off))
-                    .clicked();
-                cancels = ui.add(ActionButton::new("Cancel", "Closes this and keeps the project as it is")).clicked();
+                saves = ui.add(ActionButton::new(save, does).disabled_because(off)).clicked();
+                cancels = ui.add(ActionButton::new("Cancel", "Closes this and changes nothing")).clicked();
             });
         }
         if let Some(why) = &self.refused {
             ve_theme::props::notice(ui, Tone::Crit, sw_panels::shown(why));
+        }
+        if let Some(copying) = &mut self.copying {
+            copying.ui(&self.api, ui);
+        }
+        if let Some(says) = self.says {
+            ui.muted_label(says);
         }
         if saves {
             self.save();
@@ -190,6 +298,17 @@ impl Form {
             Self::Note { .. } => ("Write a note", "What the next person should know of the entry"),
             Self::NewNote { .. } => ("New note", "A text in Markdown, kept as a file of the project"),
             Self::Table(_) => ("New table", "A table typed in here: its columns, then its rows"),
+            Self::Attach { .. } => ("Attach a place", "A folder, or the data of another project, shown here to read"),
+            Self::Replace(copy) => (copy.is_there(), "The name is in use where the copy goes"),
+        }
+    }
+
+    /// The label of the button that saves, and what it does.
+    const fn save_button(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Attach { .. } => ("Attach", "Shows the place beside this PC, in every project; nothing there is changed"),
+            Self::Replace(copy) => ("Replace", copy.replaces()),
+            _ => ("Save", "Changes the project; undo takes it back"),
         }
     }
 
@@ -209,6 +328,14 @@ impl Form {
                 is_named | text(ui, "Text", "Markdown: # begins a heading, - an item of a list", typed, PART_TEXT_MAX)
             }
             Self::Table(table) => table.ui(ui),
+            Self::Attach { name, path } => {
+                let is_named = line(ui, "Name of the place", "What it is called in the list: lab drive", name);
+                is_named | line(ui, "Folder or project file", "Its whole path on this PC: /mnt/lab/measured", path)
+            }
+            Self::Replace(copy) => {
+                ui.muted_label(sw_panels::shown_name(copy.path().0.as_str()));
+                false
+            }
         }
     }
 
@@ -223,10 +350,12 @@ impl Form {
             Self::Note { typed, .. } => (typed.len() > NOTE_MAX).then(|| format!("A note has at most {NOTE_MAX} bytes")),
             Self::NewNote { name, typed } => new_note(name, typed).err(),
             Self::Table(table) => table.read().err(),
+            Self::Attach { name, path } => places::named(name, path).err(),
+            Self::Replace(_) => None,
         }
     }
 
-    fn save(&self, api: &Api) -> Result<Promise<Option<DataPathOwned>, Failed>, String> {
+    fn save(&self, api: &Api) -> Result<Sent, String> {
         let nothing = EntryChangeOwned { path: None, note: None, conditions: None, limits: None };
         let (of, change, to) = match self {
             Self::Path { of, typed } => {
@@ -239,13 +368,15 @@ impl Form {
             }
             Self::NewNote { name, typed } => return Ok(put(api, new_note(name, typed)?)),
             Self::Table(table) => return Ok(table.read()?.make(api)),
+            Self::Attach { name, path } => return Ok(places::attach(api, places::named(name, path)?)),
+            Self::Replace(copy) => return Ok(copy.send(api, true)),
         };
         let of = of.clone();
         Ok(sw_panels::run(api, Spec::command("data.set"), move |caller| {
             let (of, change, to) = (of.clone(), change.clone(), to.clone());
             async move {
                 caller.data().set(&caller.cx(), of, change).await?;
-                Ok(Some(to))
+                Ok(Done::Pick(to))
             }
         }))
     }
@@ -269,13 +400,13 @@ fn new_note(name: &str, typed: &str) -> Result<NewPartOwned, String> {
 }
 
 /// Puts `file`, which is one part, into the project of `api`; answers its path.
-fn put(api: &Api, file: NewPartOwned) -> Promise<Option<DataPathOwned>, Failed> {
+fn put(api: &Api, file: NewPartOwned) -> Sent {
     sw_panels::run(api, Spec::command("data.put_file"), move |caller| {
         let file = file.clone();
         async move {
             let path = file.path.clone();
             caller.data().put_file(&caller.cx(), file).await?;
-            Ok(Some(path))
+            Ok(Done::Pick(path))
         }
     })
 }
