@@ -59,7 +59,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
-- An agent on another PC may do what one on this PC may, with the same settings and questions (AI-32, AI-9, FILE-15).
+- An agent on another PC may do the same as one on this PC, with the same questions (AI-32, AI-9).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
 - An agent does not join under the name of a script that ended (AI-27).
 - The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
