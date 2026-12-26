@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
+- `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
 - A double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
 - The Data page lists the project's tables and grids as they are written, and picks an imported one (DATA-1).
 - `data.list` finds tables, grids and scripts by path, column, unit, condition and note, sorted and paged (DATA-1).

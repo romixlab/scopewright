@@ -9,6 +9,8 @@ mod cut;
 mod draw;
 mod picture;
 mod words;
+
+pub(crate) use words::number;
 mod zoom;
 
 use self::cut::{CutPlot, Line};

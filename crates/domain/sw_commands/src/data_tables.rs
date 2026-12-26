@@ -175,7 +175,7 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
 }
 
 /// Refuses a place whose entries this version does not read.
-fn check_place(at: &DataRefOwned) -> Reply<()> {
+pub(crate) fn check_place(at: &DataRefOwned) -> Reply<()> {
     match at.place {
         DataPlaceOwned::Project => Ok(()),
         // TODO(DATA-8): read the tables of this PC and of the projects attached.

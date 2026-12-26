@@ -246,7 +246,7 @@ impl Picked {
                     note: note.clone(),
                     replace: is_replacing,
                 };
-                Ok(sink((host, &picked.project), person, place))
+                Ok(sink((host, &picked.project), person, picked.file.name(), place))
             };
             let mut file = picked.file.clone();
             let imported = picked.imports.importer.read(&in_use, &mut file, &seen, &places, sink, go)?;

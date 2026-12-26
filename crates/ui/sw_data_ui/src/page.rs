@@ -2,8 +2,9 @@
 
 use crate::acts::Act;
 use crate::finder::{self, Look, Place};
+use crate::inspect::Inspector;
 use crate::list::{self, Group};
-use crate::reads::{self, Asked, ReadEntries, Shown};
+use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::wish::{self, DataWish};
 use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
@@ -106,19 +107,21 @@ pub struct DataPanel {
     reveals: bool,
     /// Transient: the entry picked by the app, not listed yet. The list scrolls to it once it is.
     awaited: Option<DataPathOwned>,
+    inspector: Inspector,
     wish: Option<DataWish>,
 }
 
 impl DataPanel {
     /// The page over `api`, the command API behind its gate.
     pub fn new(api: Api) -> Self {
-        Self::reading(api, reads::listed())
+        Self::reading(api, reads::listed(), reads::described())
     }
 
-    /// The page over `api`, its entries read through `read_entries`.
-    pub fn reading(api: Api, read_entries: ReadEntries) -> Self {
+    /// The page over `api`, its entries read through `read_entries` and the one picked through `read_detail`.
+    pub fn reading(api: Api, read_entries: ReadEntries, read_detail: ReadDetail) -> Self {
         Self {
             feed: following(&api),
+            inspector: Inspector::new(api.clone(), read_detail),
             api,
             read_entries,
             look: Look::default(),
@@ -188,13 +191,14 @@ impl DataPanel {
         if let Some(middle) = parts.middle {
             act = act.or(within(ui, "data.middle", middle, |ui| self.middle_ui(ui)));
         }
-        let picked = self.entry_picked();
+        let picked = self.entry_picked().cloned();
+        self.inspector.poll(ui.ctx(), picked.as_ref());
         act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
             // a narrow page has no middle: the starts stand here until there is an entry to look at
             if parts.middle.is_none() && is_empty {
                 empty::ui(ui)
             } else {
-                detail::ui(ui, picked)
+                detail::ui(ui, &mut self.inspector, picked.as_ref())
             }
         }));
         lines(ui, area, &parts);
@@ -350,7 +354,7 @@ impl DataPanel {
 
     fn poll(&mut self, ctx: &egui::Context) {
         let (api, read_entries) = (&self.api, &self.read_entries);
-        let asked = Asked::of(&self.look, &self.text, self.entries_max);
+        let asked = ListAsked::of(&self.look, &self.text, self.entries_max);
         let read = || {
             let (read_entries, asked) = (read_entries.clone(), asked.clone());
             sw_panels::run(api, Spec::read("data.list"), move |caller| reads::read(caller, read_entries.clone(), asked.clone()))
