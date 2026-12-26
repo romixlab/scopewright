@@ -8,7 +8,7 @@ use crate::settings::Layered;
 use std::collections::VecDeque;
 use sw_api::sw_api_types::{EntryRef, SessionId};
 use sw_api::sw_session_api::{History as _, Session as _, SessionError};
-use sw_commands::{Commands, EditTold, NextStep, NextSteps};
+use sw_commands::{Commands, EditTold, NextSteps};
 use sw_data_ui::{UndoEdit, UndoWay, undo_help, undo_refused, undo_title};
 use sw_panels::{Api, Failed};
 use sw_settings::EditKind;
