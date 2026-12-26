@@ -33,7 +33,7 @@ impl<'a> HistoryLevel<'a> {
     }
 
     /// Takes entries back or does them again by `edit`, and tells the scripts whose text that changed.
-    fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
+    async fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
         let session = self.process.session(cx)?;
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         let made = edit_in(&session, cx, Args::FIRST, edit)?;
@@ -42,7 +42,7 @@ impl<'a> HistoryLevel<'a> {
             session.note(ChangeKind::Data);
             crate::data_settings::follow(self.process, &session);
         }
-        sw_scripts::project_changed(&**self.process, &session, me.id);
+        sw_scripts::project_changed(&**self.process, &session, me.id).await;
         Ok(())
     }
 }
@@ -50,16 +50,16 @@ impl<'a> HistoryLevel<'a> {
 impl sw_session_api::history::History for HistoryLevel<'_> {
     async fn undo(&self, cx: &CallContext) -> Reply<()> {
         let over = self.stepped_over(cx)?;
-        self.back(cx, |tapes, by| tapes.undo_over(by, over))
+        self.back(cx, |tapes, by| tapes.undo_over(by, over)).await
     }
 
     async fn redo(&self, cx: &CallContext) -> Reply<()> {
         let over = self.stepped_over(cx)?;
-        self.back(cx, |tapes, by| tapes.redo_over(by, over))
+        self.back(cx, |tapes, by| tapes.redo_over(by, over)).await
     }
 
     async fn revert(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
-        self.back(cx, |tapes, by| tapes.revert(by, entry))
+        self.back(cx, |tapes, by| tapes.revert(by, entry)).await
     }
 
     async fn changes(

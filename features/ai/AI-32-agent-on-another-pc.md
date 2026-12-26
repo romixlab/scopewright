@@ -77,8 +77,9 @@ What bounds the agent there:
 - A missing file asks as one that is there. A list of questions shows the path to a person alone.
 - A script holds text of an agent on another PC once one wrote any of it, until its text is empty. A run of it asks in the
   same way for each file outside the folders, whoever starts it, and that agent's kept yes covers it. With text of several
-  such agents no yes is kept. Which texts these are is kept on this PC, in `library/far-scripts.txt`, also after a restart; a
-  list that does not read makes every script ask. A text changed outside the app is not known as theirs.
+  such agents no yes is kept. Which texts these are is kept on this PC, in `library/far-scripts.txt`, also after a restart. It
+  holds 32,768 texts, each revision being one. A list that does not read, or was full when one more came, makes every script
+  whose text it does not name ask. A text changed outside the app is not known as theirs.
 - A chart by command that names files (AI-43) asks for one outside the folders; one call reads no second one.
   `charts.tiles` leaves out an open chart of such a file.
 - A project that refers to one outside those folders opens for it only once a person has that one open, or keeps a yes to

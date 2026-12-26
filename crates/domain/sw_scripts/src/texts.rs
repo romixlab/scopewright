@@ -44,7 +44,7 @@ pub struct Texts {
     ran: Known,
     /// The texts that an agent on another PC wrote any of, and those of them that are not on the disk yet.
     far: FarTexts,
-    far_unsaved: Vec<(TextHash, FarText)>,
+    far_unsaved: FarTexts,
     /// Whether these were read from the disk.
     is_read: bool,
 }
@@ -156,7 +156,7 @@ impl Texts {
         let (hash, far) = (TextHash::of(text), self.far.of(TextHash::of(base)));
         if far.is_far() && !text.trim().is_empty() {
             self.far.add(hash, far.clone());
-            self.far_unsaved.push((hash, far));
+            self.far_unsaved.add(hash, far);
         }
     }
 
@@ -171,8 +171,10 @@ impl Texts {
         let store = self.stores.entry(session).or_default();
         let is_first = store.follow(stamp, given, stored);
         let new = store.note_far(&self.far);
-        new.iter().for_each(|(hash, far)| self.far.add(*hash, far.clone()));
-        self.far_unsaved.extend(new);
+        for (hash, far) in new {
+            self.far.add(hash, far.clone());
+            self.far_unsaved.add(hash, far);
+        }
         self.has_foreign = self.has_foreign || store.has_foreign(&self.known);
         is_first
     }
@@ -222,8 +224,14 @@ pub fn opened<H: ScriptHost>(host: &H, session: &H::Session) {
 }
 
 /// Follows a change of the project of `session` made past the `scripts` commands, such as an undo, and tells the
-/// analyses and decoders whose text it changed, as `actor`.
-pub fn project_changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
+/// analyses and decoders whose text it changed, as `actor`. What an agent on another PC wrote of it is on the disk then.
+pub async fn project_changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
+    changed(host, session, actor);
+    remember_far(host).await;
+}
+
+/// The same without the disk, for a change of a command that writes to it afterwards.
+fn changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
     follow(host, session);
     let (changed, is_changed) = {
         let mut texts = locked(&host.scripting().texts);
@@ -337,7 +345,7 @@ pub(super) fn change<H: ScriptHost>(
         );
         match made {
             Ok(_) => {
-                project_changed(host, session, caller.id);
+                changed(host, session, caller.id);
                 return Ok((write, learns));
             }
             Err(_) if is_stale.get() => {}
@@ -435,22 +443,34 @@ pub(super) async fn remember<H: ScriptHost>(host: &H, list: List, added: &[Strin
     }
 }
 
-/// Writes to the disk which texts an agent on another PC wrote any of, those noted since the last call. A disk that refuses
-/// is logged: this process still knows them.
+/// Writes to the disk which texts an agent on another PC wrote any of, those that are not there yet. A disk that refuses is
+/// logged, and they are written with the next call. A damaged list takes none: it makes every text one that asks.
 pub(super) async fn remember_far<H: ScriptHost>(host: &H) {
-    let new = core::mem::take(&mut locked(&host.scripting().texts).far_unsaved);
+    // they stay until they are written: the caller may go while this waits
+    let new = locked(&host.scripting().texts).far_unsaved.clone();
     if new.is_empty() {
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(library) = disk::library(host) {
-        let work = move || library.remember_far(&new);
-        match sw_session_host::host::blocking(&**host.tasks(), "far-scripts", work).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => disk::refused(&error),
-            Err(error) => disk::refused(&error),
+        let texts = new.clone();
+        let work = move || library.remember_far(&texts);
+        let is_done = match sw_session_host::host::blocking(&**host.tasks(), "far-scripts", work).await {
+            Ok(Ok(())) => true,
+            Ok(Err(error)) => {
+                disk::refused(&error);
+                error.kind() == std::io::ErrorKind::InvalidData
+            }
+            Err(error) => {
+                disk::refused(&error);
+                false
+            }
+        };
+        if !is_done {
+            return;
         }
     }
+    locked(&host.scripting().texts).far_unsaved.forget(&new);
 }
 
 /// The lists on the disk.
@@ -508,7 +528,7 @@ mod disk {
 
 #[cfg(test)]
 mod tests {
-    use super::{TextHash, Texts};
+    use super::{FarTexts, TextHash, Texts};
     use sw_actors::FarText;
 
     #[test]
@@ -518,8 +538,12 @@ mod tests {
         texts.far.add(TextHash::of("theirs"), far.clone());
         texts.is_made_from("theirs, changed", "theirs");
         texts.is_made_from("mine, changed", "mine");
-        assert_eq!(texts.far.of(TextHash::of("theirs, changed")), far);
+        assert_eq!(texts.far.of(TextHash::of("theirs, changed")), far.clone());
         assert_eq!(texts.far.of(TextHash::of("mine, changed")), FarText::Absent);
-        assert_eq!(texts.far_unsaved.len(), 1, "it is written to the disk with the next script");
+        assert_eq!(texts.far_unsaved, {
+            let mut one = FarTexts::default();
+            one.add(TextHash::of("theirs, changed"), far);
+            one
+        });
     }
 }
