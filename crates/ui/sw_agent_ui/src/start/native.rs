@@ -491,11 +491,13 @@ fn begin(commands: &Commands, order: Order, ctx: &egui::Context) -> Result<Begun
         let (command, folder) = local::command(&order, (agents, &here), talk)?;
         (command, Some(folder), None)
     };
-    let host = remote.as_ref().map(Remote::short_host);
+    let host = remote.as_ref().map(Remote::pc);
     let seat = Seat {
         tile: order.tile,
         session: order.session,
-        name: host.as_ref().map_or_else(|| preset.name().to_owned(), |host| format!("{}@{host}", preset.name())),
+        name: host
+            .as_ref()
+            .map_or_else(|| preset.name().to_owned(), |pc| format!("{}@{}", preset.name(), pc.short)),
         preset,
         host,
     };

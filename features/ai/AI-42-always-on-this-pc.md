@@ -1,0 +1,41 @@
+---
+id: AI-42
+title: Always on this PC
+status: done
+summary: A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
+code:
+  - crates/domain/sw_actors/src/kept.rs
+  - crates/domain/sw_actors/src/kept/file.rs
+  - crates/contracts/sw_api_types/src/kept.rs
+  - crates/foundation/sw_paths/src/private.rs
+  - crates/ui/sw_actors_ui/src/always.rs
+  - crates/product/scopewright/src/always.rs
+tests:
+  - crates/domain/sw_actors/src/tests/kept.rs
+  - crates/tests/sw_commands_tests/tests/it/kept_grants.rs
+  - crates/tests/sw_fake_agent/tests/it/strip.rs
+  - crates/product/scopewright/tests/it/always.rs
+related: [AI-3, AI-32]
+---
+
+A grant of AI-3 ends as its project closes, so the same questions come back each day. "Always on this PC" at a question keeps
+the yes: it holds in every project and after a restart.
+
+- It is for the agent's program (Claude, Codex or Gemini in a tile) and the PC that runs it, for the app or one device, and
+  for the effects that asked. A script counts as the agent that started it. A grant for the program on this PC does not hold
+  for the same program on another PC, nor the other way round; another PC is known by the whole address it was started at.
+- A device is known by the hub's key, and only a USB device with a serial number can have such a grant. A key that names a
+  port, a debug probe, a CAN node or a network name would pass to the next board in that place.
+- What has none, with the reason on the button: a call that asks each time, a file that agents follow as instructions, a
+  permanent change, a call that does not declare what it does, a question a rule written by a person asks, an agent in no
+  tile, and a command the person typed as a tile's program.
+- A destructive call may have one; the button names the device and the effects. No key takes the button: it needs a click.
+- Only a person gives, reads or takes back one. `actors.answer` with `Always` gives it, `actors.kept_grants` reads them,
+  `actors.revoke` takes one back. A policy that refuses, a stop and a rule written by a person go before it.
+- The list is `allowed_agents/grants.json` in the app's folder, open to the person's user alone, written whole or not at all
+  under a lock. It is read at each question it could answer, so one taken back in another window counts no more at once.
+  When a call ran on a grant is noted about once an hour, and never brings back one that was taken out.
+- A file that does not read, that other users may write, or that is of another version grants nothing. Settings, Agents says
+  why. The next "Always" puts it aside as `grants.json.broken` and begins a new list.
+- No agent, tool or script reaches the folder through a command. A program that runs as the person, such as an agent with a
+  terminal, can change the file; the settings page says so.

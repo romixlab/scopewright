@@ -6807,8 +6807,11 @@ name = "sw_actors"
 version = "0.37.0-beta.2"
 dependencies = [
  "futures-channel",
+ "serde",
+ "serde_json",
  "sw_actors_api",
  "sw_api_types",
+ "sw_paths",
  "tempfile",
  "ww_api",
  "ww_si",
@@ -6840,6 +6843,7 @@ dependencies = [
  "sw_panels",
  "sw_session_host",
  "sw_ui_testkit",
+ "tempfile",
  "typetag",
  "ve_basics",
  "ve_theme",

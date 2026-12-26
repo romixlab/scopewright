@@ -1,7 +1,7 @@
 //! What an agent or a script names the file of an export program: a file of its format, and one that agents
 //! follow as instructions only with a yes of the person (AI-9).
 
-use super::{LOOK_EVERY, NEVER, SCRIPT, allowed, allowed_with, ended, files, id, row};
+use super::{FAR, LOOK_EVERY, NEVER, SCRIPT, allowed, allowed_with, ended, files, id, row};
 use crate::project::reach;
 use crate::sound::path;
 use crate::{AGENT, Bench};
@@ -158,38 +158,19 @@ async fn a_file_agents_follow_asks_each_time_and_other_markdown_does_not() {
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
 }
 
-/// An agent on another PC gets no format of a program, before anybody is asked: not its preview, its files nor the export.
+/// An agent on another PC exports with a program as one on this PC: asked, and into the projects folder.
 #[tokio::test]
-async fn an_agent_on_another_pc_starts_no_program() {
-    for network in [false, true] {
-        let (bench, what) = allowed_with(Grants { unprotected: true, network, ..Grants::default() }).await;
-        let far = crate::ended::far(&bench);
-        let session = bench.served.session();
-        let none = || MaxLen::new(String::new()).expect("none");
-        let (format, to) = (id("honest"), path("tones"));
-        let preview = session.exports().preview(&far, what.clone(), format.clone(), none()).await.err();
-        let targets = session.exports().targets(&far, what.clone(), format.clone(), none(), to.clone()).await.err();
-        let files = MaxLen::new(Vec::new()).expect("none");
-        let start = session.exports().start(&far, what.clone(), format, none(), to, files).await.err();
-        for refused in [preview, targets, start] {
-            let Some(CallError::Denied(Some(why))) = refused else {
-                panic!("network {network}: {refused:?}")
-            };
-            assert!(why.to_string().contains("starts a program of this PC"), "{why}");
-        }
-        assert!(
-            session
-                .jobs()
-                .list(&far)
-                .await
-                .expect("readable")
-                .iter()
-                .all(|job| job.path.as_str() != "session.exports.start")
-        );
-        let filter = ApprovalFilter { actor: None, pending: false };
-        let asked = bench.served.actors().approvals(&Bench::person(), filter).await.expect("readable");
-        assert!(asked.is_empty(), "the person was asked: {asked:?}");
-    }
+async fn an_agent_on_another_pc_exports_with_a_program_once_let() {
+    let (bench, what) = allowed().await;
+    crate::ended::far(&bench);
+    let projects = bench.root.path().join("projects");
+    let call = tokio::spawn(export(&bench, FAR, &what, ("honest", "tones")));
+    let approval = asked(&bench, &call).await;
+    assert_eq!(approval.path.as_str(), "session.exports.start");
+    answer(&bench, &approval, AnswerOwned::Once).await;
+    let job = call.await.expect("no panic").expect("the person said yes");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
+    assert!(projects.join("tones.txt").is_file());
 }
 
 #[cfg(unix)]

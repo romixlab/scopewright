@@ -15,7 +15,7 @@ const WAIT_MAX: SessionSpan = Nanos::new(1_280_000_000_000);
 const REFUSED_MAX: usize = 256;
 
 /// Whose question it is; a script's is its starter's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Asker {
     /// A person: no question of theirs ever waits.
     Person,

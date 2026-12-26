@@ -13,7 +13,7 @@ use std::sync::Arc;
 use sw_across::WindowId;
 use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
-use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned};
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, KeepsOwned};
 use ve_theme::{Tip, UiExt as _, motion};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
@@ -171,6 +171,33 @@ impl Waiting {
             "Runs this call, and lets {who} make every call on {device} that asks for {effects} without asking until the \
              session ends. Calls that may cut a recording, open or delete a project, delete a tape, change what all share, or \
              write a file that agents follow still ask each time"
+        )
+    }
+
+    /// What a yes to `approval` that is kept on this PC is for, as its button says it: "Always on this PC: pw0 actuate".
+    pub fn always(approval: &ApprovalOwned) -> String {
+        match approval.grants {
+            Some(effects) => format!("Always on this PC: {} {effects}", Self::device(approval)),
+            None => "Always on this PC".to_owned(),
+        }
+    }
+
+    /// What such a yes lets which program do.
+    pub fn always_help(approval: &ApprovalOwned) -> String {
+        let program = match &approval.keeps {
+            KeepsOwned::For { program } => sw_panels::shown_name(program),
+            KeepsOwned::Not { .. } | KeepsOwned::Unknown(_) => "the agent's program".to_owned(),
+        };
+        let pc = approval.runs_on.as_ref().map_or_else(|| "this PC".to_owned(), |pc| sw_panels::shown_name(pc));
+        let (device, effects) = (Self::device(approval), approval.grants.unwrap_or(approval.effects));
+        let loses = if effects.contains(Effects::DESTRUCTIVE) {
+            ". Such calls can lose data"
+        } else {
+            ""
+        };
+        format!(
+            "Runs this call, and from now on every call on {device} that asks for {effects}, of every {program} that runs on {pc}: \
+             in every project and after a restart{loses}. What asks each time still does. Take it back in Settings, Agents"
         )
     }
 

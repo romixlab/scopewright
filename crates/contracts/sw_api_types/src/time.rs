@@ -1,6 +1,7 @@
 //! The session's time axis.
 
 use ww_api::prelude::*;
+use ww_si::origins::UnixEpoch;
 use ww_si::units::Second;
 use ww_si::{MarkerId, Nanos, Offset, Point, Reference, ReferenceHow};
 
@@ -24,6 +25,9 @@ pub type SessionTime = Point<SessionZero, Nanos<i64>>;
 
 /// A length of time on the session's timeline.
 pub type SessionSpan = Nanos<i64>;
+
+/// A moment of the calendar in UTC, as the clock of the PC that wrote it had it.
+pub type WallTime = Point<UnixEpoch, Nanos<i64>>;
 
 /// A half-open span of session time, from `start` up to `end`.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]

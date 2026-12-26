@@ -144,9 +144,9 @@ impl Registry {
 
     /// The connections of the agent called `name` in another tile than `tile`. Two running programs never share a name,
     /// so its program ended and they are about to leave.
-    pub(crate) fn ended_as(&self, name: &str, tile: Tile) -> Vec<Connection> {
+    pub(crate) fn ended_as(&self, name: &str, tile: &Tile) -> Vec<Connection> {
         let known = self.named(name, tile);
-        let ended = known.filter(|e| e.tile.is_some_and(|other| other != tile));
+        let ended = known.filter(|e| e.tile.as_ref().is_some_and(|other| other != tile));
         ended.map(|e| e.connections.clone()).unwrap_or_default()
     }
 
@@ -162,9 +162,9 @@ impl Registry {
         connected_max: usize,
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
-        let known = self.named(joining.name, tile);
-        if let Some((from, of)) = known.and_then(|e| Some((e.tile, *e.connections.first()?))) {
-            if from != Some(tile) {
+        let known = self.named(joining.name, &tile);
+        if let Some((is_same, of)) = known.and_then(|e| Some((e.tile.as_ref() == Some(&tile), *e.connections.first()?))) {
+            if !is_same {
                 return Err(JoinError::NameInUse);
             }
             return self.bind(of, connection);
@@ -173,8 +173,9 @@ impl Registry {
         if joining.name.is_empty() {
             return Err(JoinError::BadName);
         }
-        let same = actor_id(&kept_name(joining.name, Some(tile)));
-        let known = self.entries.iter().find(|e| e.info.id == same && e.tile == Some(tile));
+        let same = actor_id(&kept_name(joining.name, Some(&tile)));
+        let is_place = |e: &&Entry| e.tile.as_ref().is_some_and(|known| known.is_place_of(&tile));
+        let known = self.entries.iter().find(|e| e.info.id == same && is_place(e));
         let (stopped, silenced) = known.map(|e| (e.info.stopped, e.info.silenced)).unwrap_or_default();
         let id = self.enter(connection, (joining.name.to_owned(), Some(tile), joining), now)?;
         if stopped {
@@ -187,7 +188,7 @@ impl Registry {
     }
 
     /// The connected actor that the agent `name` of `tile` would be: of its name, or of the one a project keeps.
-    fn named(&self, name: &str, tile: Tile) -> Option<&Entry> {
+    fn named(&self, name: &str, tile: &Tile) -> Option<&Entry> {
         let id = actor_id(&kept_name(name, Some(tile)));
         self.connected().find(|e| e.info.id == id || e.info.name.as_str() == name)
     }
@@ -196,7 +197,7 @@ impl Registry {
     pub(crate) fn asker(&self, id: ActorId) -> Asker {
         match self.entries.iter().find(|e| e.info.id == id) {
             Some(Entry { info, .. }) if info.kind == ActorKind::Person => Asker::Person,
-            Some(Entry { tile: Some(tile), .. }) => Asker::Tile(id, *tile),
+            Some(Entry { tile: Some(tile), .. }) => Asker::Tile(id, tile.clone()),
             Some(_) | None => Asker::NoTile,
         }
     }
@@ -204,7 +205,7 @@ impl Registry {
     /// The name a project keeps of the actor `id`.
     pub(crate) fn kept_name(&self, id: ActorId) -> Option<String> {
         let entry = self.entries.iter().find(|e| e.info.id == id)?;
-        Some(kept_name(entry.info.name.as_str(), entry.tile))
+        Some(kept_name(entry.info.name.as_str(), entry.tile.as_ref()))
     }
 
     /// Whether one more actor may join on `connection`.
@@ -229,7 +230,7 @@ impl Registry {
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
         let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
-        let kept = kept_name(&name, tile);
+        let kept = kept_name(&name, tile.as_ref());
         let id = actor_id(&kept);
         // two names may give one id: its acts, grants and work are those of the one that had it first
         if self.kept_name(id).is_some_and(|known| known != kept) {
@@ -388,7 +389,12 @@ impl Registry {
     /// Whether the actor on `connection` is an agent whose program runs on another PC.
     pub(crate) fn is_far(&self, connection: Connection) -> bool {
         let entry = self.entries.iter().find(|e| e.connections.contains(&connection));
-        entry.and_then(|e| e.tile).is_some_and(|tile| tile.is_far)
+        entry.and_then(|e| e.tile.as_ref()).is_some_and(Tile::is_far)
+    }
+
+    /// The tile the agent `id` runs in; `None` for every other actor.
+    pub(crate) fn tile_of(&self, id: ActorId) -> Option<&Tile> {
+        self.entries.iter().find(|e| e.info.id == id)?.tile.as_ref()
     }
 
     pub(crate) fn get(&self, id: ActorId) -> Option<&ActorInfoOwned> {
@@ -541,12 +547,12 @@ mod tests {
         let mut registry = Registry::default();
         let claude = agent("Claude");
         registry.join_named(Connection(1), (&claude, TILE), 8, at(0)).expect("it joins");
-        assert!(registry.ended_as("Claude", TILE).is_empty(), "its own tile's");
-        assert_eq!(registry.ended_as("Claude", Tile::here(6)), [Connection(1)]);
+        assert!(registry.ended_as("Claude", &TILE).is_empty(), "its own tile's");
+        assert_eq!(registry.ended_as("Claude", &Tile::here(6)), [Connection(1)]);
         assert_eq!(registry.join_named(Connection(2), (&claude, Tile::here(6)), 8, at(1)), Err(JoinError::NameInUse));
 
         registry.join(Connection(3), &agent("codex"), 8, at(1)).expect("a client of no tile");
-        assert!(registry.ended_as("codex#1", TILE).is_empty(), "it did not end");
+        assert!(registry.ended_as("codex#1", &TILE).is_empty(), "it did not end");
         assert_eq!(registry.join_named(Connection(4), (&agent("codex#1"), TILE), 8, at(1)), Err(JoinError::NameInUse));
     }
 
@@ -554,7 +560,7 @@ mod tests {
     fn a_project_keeps_the_agent_of_another_pc_without_the_pc() {
         let mut registry = Registry::default();
         let there = agent("Claude@build 2");
-        let id = registry.join_named(Connection(1), (&there, Tile::far(5)), 8, at(0)).expect("it joins");
+        let id = registry.join_named(Connection(1), (&there, Tile::far(5, "build")), 8, at(0)).expect("it joins");
         assert_eq!(registry.get(id).expect("known").name.as_str(), "Claude@build 2", "the app shows the PC");
         assert_eq!(registry.kept_name(id).as_deref(), Some("Claude 2"));
         assert_eq!(id, actor_id("Claude 2"), "the id, which the project keeps too, tells no PC");

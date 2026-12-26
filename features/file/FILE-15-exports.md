@@ -58,8 +58,7 @@ its own, and commands call a format `module/format`.
   none starts before the person allows it there. No command of Scopewright allows, adds or reaches one, so no agent and no
   script can through Scopewright; a program that runs as the person, such as an agent with a terminal, can
   (`sw_programs/src`, `sw_export_programs/src`, `scopewright/src/export_modules`).
-- Done: an agent on another PC exports with the formats of the app alone: it starts no program of this PC, and nobody is
-  asked for it (`sw_commands/src/session/exports.rs`).
+- Done: an agent on another PC exports with a program of this PC as an agent here does, with the same questions (AI-32).
 - Done: a program that fails, floods or does not answer within `exports.answer_max` ends its own export only.
 - Left: a table of the project as a source of its own (DATA-4).
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).

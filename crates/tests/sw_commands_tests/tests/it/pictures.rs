@@ -156,7 +156,7 @@ async fn an_agent_of_another_pc_hears_of_the_tiles_of_every_open_project() {
         face: sw_api::sw_api_types::Face::Mcp,
         client: None,
     };
-    let own = (&joining, sw_actors::Tile::far(OWN.0));
+    let own = (&joining, sw_actors::Tile::far(OWN.0, "build"));
     let connection = sw_actors::Connection(Bench::agent().connection.0);
     bench.commands.actors().join_named(connection, own, bench.commands.now()).expect("it joins");
     let listed = bench.served.picture().tiles(&Bench::agent()).await.expect("the app answers");
@@ -222,16 +222,12 @@ async fn a_picture_is_saved_inside_the_projects_folder_alone() {
         })
     };
     let first = save("shots/peak.png".to_owned());
-    bench.approve_next().await;
     first.await.expect("the call runs").expect("written");
     let again = save("shots/peak.png".to_owned());
-    bench.approve_next().await;
     assert_eq!(refused(again.await.expect("the call runs")), Some(PictureError::NotWritten), "it is there already");
     let outside = save(bench.root.path().join("../peak.png").display().to_string());
-    bench.approve_next().await;
     assert_eq!(refused(outside.await.expect("the call runs")), Some(PictureError::PathRefused));
     let hidden = save(".kept/peak.png".to_owned());
-    bench.approve_next().await;
     let hidden = hidden.await.expect("the call runs");
     assert!(
         matches!(hidden, Err(wire_weaver::call::CallError::Common(_))),

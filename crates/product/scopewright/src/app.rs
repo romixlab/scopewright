@@ -288,6 +288,7 @@ impl App {
         let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
         commands.use_photographer(photographer);
         crate::areas::use_commands(&cc.egui_ctx, commands.clone());
+        crate::always::use_api(&cc.egui_ctx, commands.caller().promises(calls.clone()));
         let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
         commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
