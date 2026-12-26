@@ -124,6 +124,17 @@ fn a_file_is_listed_with_its_kind_and_size_and_told_without_columns() {
     assert_eq!(versions(&project, at)[0].size.get(), 11);
 }
 
+/// A project keeps no PC an entry was made on, so none is said to be from here.
+#[test]
+fn no_table_and_no_file_is_said_to_be_from_this_pc() {
+    let project = Project::new();
+    project.whole(GAIN, 1);
+    project.keep("files/run.md", b"# First run");
+    for at in [GAIN, "files/run.md"] {
+        assert_eq!(project.entry(at).is_from_outside, None, "{at}");
+    }
+}
+
 #[test]
 fn nothing_is_told_of_a_path_without_an_entry() {
     let project = Project::new();

@@ -17585,8 +17585,15 @@
           "description": "Something it was made from changed since. It is still what it was."
         },
         "is_from_outside": {
-          "type": "boolean",
-          "description": "It came with a project or a file of someone else, not from this PC."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether it came with a project or a file of someone else, not from this PC; `None` where the project does not say."
         },
         "by": {
           "$ref": "#/$defs/ActorId",
@@ -17619,7 +17626,6 @@
         "size",
         "state",
         "is_stale",
-        "is_from_outside",
         "by",
         "changed"
       ],

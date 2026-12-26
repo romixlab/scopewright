@@ -196,9 +196,8 @@ pub(crate) fn marks(entry: &EntryInfoOwned) -> Vec<Mark> {
         EntryStateOwned::Unknown(_) => Some(Mark::new("state unknown", Tone::Warn, "A later version wrote it")),
     };
     let stale = entry.is_stale.then(|| Mark::new("stale", Tone::Warn, "What it was made from changed since"));
-    let outside = entry
-        .is_from_outside
-        .then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
+    let outside =
+        (entry.is_from_outside == Some(true)).then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
     state.into_iter().chain(stale).chain(outside).collect()
 }
 
