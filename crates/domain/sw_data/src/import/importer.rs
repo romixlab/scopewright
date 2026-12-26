@@ -50,6 +50,8 @@ pub struct Importer {
     by: By,
     /// How long a process or a module may take for one answer.
     pub(crate) patience: Millis<u32>,
+    /// How long all modules together may take to say whether a file is theirs.
+    pub(crate) offers_max: Millis<u32>,
     /// For whom the programs of readers are started.
     started_by: StartedBy,
 }
@@ -65,7 +67,12 @@ pub fn preview(bytes: &[u8], is_whole: bool, choices: Option<CsvChoicesOwned>) -
 
 impl Importer {
     fn by(by: By) -> Self {
-        Self { by, patience: sw_link::ANSWER_MAX, started_by: StartedBy::Other }
+        Self {
+            by,
+            patience: sw_link::ANSWER_MAX,
+            offers_max: sw_link::ANSWER_MAX,
+            started_by: StartedBy::Other,
+        }
     }
 
     /// With the worker's program in the folder of the app's own; on the web in place.
@@ -100,6 +107,13 @@ impl Importer {
     #[must_use]
     pub fn patience(self, patience: Millis<u32>) -> Self {
         Self { patience, ..self }
+    }
+
+    /// The same, but [offers](Self::offers) has `offers_max` for all modules together.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn offers_within(self, offers_max: Millis<u32>) -> Self {
+        Self { offers_max, ..self }
     }
 
     /// The same, for `started_by`: a program of readers that the person starts by hand has a place kept for it.

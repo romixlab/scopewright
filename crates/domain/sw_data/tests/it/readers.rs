@@ -20,7 +20,8 @@ use eventfull_table_api::{
 use eventfull_table_trial::{CountsSettings, Lie, LyingReaders, counts_file, faulty_readers};
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 use sw_data::import::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
 use sw_data::import::{
     FIRST_ROWS_MAX, FileBytes, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report, SinkError,
@@ -239,6 +240,11 @@ fn go_on(_: Progress) -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
+/// Never stops the question whose a file is.
+fn unhurried() -> ControlFlow<()> {
+    ControlFlow::Continue(())
+}
+
 /// Takes `places` of `file` in with the reader of counts.
 fn take(
     (importer, module): (&Importer, &ReaderModule),
@@ -267,7 +273,7 @@ fn a_file_is_offered_looked_at_and_taken_in_whichever_way_its_reader_runs() {
     for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
         let mut file = Memory::two_curves();
         let in_use = [module];
-        let offered = importer.offers(&in_use, &file.head()).expect("a head");
+        let offered = importer.offers(&in_use, &file.head(), &unhurried).expect("a head");
         assert_eq!(offered.best, Some(Index::new(0)), "{way}");
         assert_eq!(offered.readers[0].id, counts().reader, "{way}");
         assert_eq!(offered.readers[0].sure, Sure::Sure, "{way}");
@@ -387,6 +393,7 @@ fn a_faulty_reader_in_the_worker_is_named_whatever_it_does() {
 /// A call of the contract.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Call {
+    Recognise,
     Begin,
     Take,
     Give,
@@ -427,6 +434,7 @@ impl Contract for Stalls {
     }
 
     async fn recognise(&self, cx: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
+        self.stall(Call::Recognise).await;
         Contract::recognise(&self.honest, cx, head).await
     }
 
@@ -455,20 +463,67 @@ impl Contract for Stalls {
     }
 }
 
+/// A program that never answers one call.
+struct Stalling {
+    module: ReaderModule,
+    /// Whether one was called so.
+    is_there: Arc<AtomicBool>,
+    /// How many run, and how many were started.
+    alive: Arc<AtomicUsize>,
+    started: Arc<AtomicUsize>,
+}
+
+fn stalling(at: Call) -> Stalling {
+    let (is_there, alive, started) = (Arc::<AtomicBool>::default(), Arc::<AtomicUsize>::default(), Arc::<AtomicUsize>::default());
+    let (stalled, count, starts) = (Arc::clone(&is_there), Arc::clone(&alive), Arc::clone(&started));
+    let module = program(&eventfull_table_trial::readers(), move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        starts.fetch_add(1, Ordering::Relaxed);
+        Box::new(Stalls {
+            honest: eventfull_table_trial::readers(),
+            at,
+            is_there: Arc::clone(&stalled),
+            alive: Arc::clone(&count),
+        })
+    });
+    Stalling { module, is_there, alive, started }
+}
+
+#[test]
+fn silent_programs_have_one_time_together_to_say_whether_a_file_is_theirs() {
+    let silent = stalling(Call::Recognise);
+    // more than are asked at once: each by itself could be silent for half a minute
+    let in_use: Vec<_> = (0..9).map(|_| silent.module.clone()).collect();
+    let importer = Importer::in_place().offers_within(SHORT);
+    let offered = importer.offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
+    assert_eq!(offered.readers.len(), 9);
+    for offer in &offered.readers {
+        assert_eq!(offer.sure, Sure::No);
+        assert!(offer.reason.contains("gave no answer for 40ms"), "{}", offer.reason);
+    }
+    assert!(silent.started.load(Ordering::Relaxed) < 9, "one was asked after the other");
+    assert_eq!(silent.alive.load(Ordering::Relaxed), 0, "one still runs");
+}
+
+#[test]
+fn the_question_whose_a_file_is_can_be_stopped() {
+    let Stalling { module, is_there, alive, .. } = stalling(Call::Recognise);
+    let go = || {
+        if is_there.load(Ordering::Relaxed) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
+    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head(), &go);
+    assert!(matches!(offered, Err(ImportError::Cancelled)), "{offered:?}");
+    assert_eq!(alive.load(Ordering::Relaxed), 0, "it still runs");
+}
+
 #[test]
 fn a_program_that_does_not_answer_is_stopped_or_given_up_in_every_call() {
     for at in [Call::Begin, Call::Take, Call::Give, Call::Read] {
-        let (is_there, alive) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
-        let (stalled, count) = (Arc::clone(&is_there), Arc::clone(&alive));
-        let module = program(&eventfull_table_trial::readers(), move || {
-            count.fetch_add(1, Ordering::Relaxed);
-            Box::new(Stalls {
-                honest: eventfull_table_trial::readers(),
-                at,
-                is_there: Arc::clone(&stalled),
-                alive: Arc::clone(&count),
-            })
-        });
+        let Stalling { module, is_there, alive, .. } = stalling(at);
         let shelf = Shelf::default();
         let stop = |_| {
             if is_there.load(Ordering::Relaxed) {
@@ -678,6 +733,42 @@ const SURE: Takes = Takes {
 };
 const STRANGE: Takes = Takes { id: "strange", extension: "txt", signature: b"NO", says: None };
 
+/// Knows a file only while another one is asked too.
+struct Meets(Arc<(Mutex<usize>, Condvar)>);
+
+impl Reader for Meets {
+    fn info(&self) -> ReaderInfoOwned {
+        Takes { id: "meets", ..BY_NAME }.info()
+    }
+
+    fn recognise(&self, _file: &FileHeadOwned) -> Option<(Sure, String)> {
+        let (here, comes) = &*self.0;
+        let mut here = here.lock().unwrap();
+        *here += 1;
+        comes.notify_all();
+        // the time only ends a test that fails
+        let (_here, waited) = comes.wait_timeout_while(here, Duration::from_secs(10), |here| *here < 2).unwrap();
+        Some((if waited.timed_out() { Sure::No } else { Sure::Sure }, "It was asked.".to_owned()))
+    }
+
+    fn read(&self, _request: ReadRequest, _desk: Desk) -> Work<eventfull_reader_module::Result<RestOwned>> {
+        Box::pin(async { Ok(RestOwned::default()) })
+    }
+}
+
+#[test]
+fn modules_are_asked_whose_a_file_is_at_the_same_time() {
+    let here = Arc::default();
+    let made = |here: &Arc<_>| Module::new("tech.vhrd.meets", "Meets", "1.0.0", "MIT").reader(Meets(Arc::clone(here)));
+    let like = made(&here);
+    let module = program(&like, move || Box::new(made(&here)));
+    let offered = Importer::in_place()
+        .offers(&[module.clone(), module], &Memory::two_curves().head(), &unhurried)
+        .expect("a head");
+    let sure: Vec<_> = offered.readers.iter().map(|offer| offer.sure).collect();
+    assert_eq!(sure, [Sure::Sure, Sure::Sure]);
+}
+
 /// A part with more conditions than a table of a project may have: whoever makes the tables says what becomes of them.
 struct Described;
 
@@ -748,7 +839,7 @@ fn offered(takes: Vec<Takes>) -> (Vec<String>, Option<u32>) {
     };
     let start = move || Box::new(takes.lock().unwrap().take().expect("one start")) as Boxed;
     let module = Listed::own(shape, readers, start);
-    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head()).expect("a head");
+    let offered = Importer::in_place().offers(&[module], &Memory::two_curves().head(), &unhurried).expect("a head");
     let ids = offered.readers.iter().map(|offer| offer.id.reader.clone()).collect();
     (ids, offered.best.map(Index::get))
 }
@@ -777,7 +868,7 @@ fn a_module_that_fails_keeps_no_other_from_being_offered() {
     let mut lying = program(&like, || Box::new(LyingReaders::new(Lie::NotThere)));
     lying.id = "tech.vhrd.lying".to_owned();
     let in_use = [gone, lying, program(&like, honest)];
-    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
+    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
     let ids: Vec<_> = offered.readers.iter().map(|offer| offer.id.module.as_str()).collect();
     assert_eq!(ids, [TRIAL, "tech.vhrd.gone", "tech.vhrd.lying"]);
     assert_eq!(offered.best, Some(Index::new(0)));
@@ -796,12 +887,12 @@ fn a_program_with_the_network_sees_no_file_before_the_person_chose_it() {
         honest()
     });
     let without = Importer::in_place()
-        .offers(core::slice::from_ref(&module), &Memory::two_curves().head())
+        .offers(core::slice::from_ref(&module), &Memory::two_curves().head(), &unhurried)
         .expect("a head");
     assert!(!without.readers[0].has_network);
     started.store(false, Ordering::Relaxed);
     let in_use = [module.with_network(true)];
-    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head()).expect("a head");
+    let offered = Importer::in_place().offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
     // a window looks with the best by itself, which would give it the file
     assert_eq!(offered.best, None);
     assert_eq!(offered.readers.len(), 1);
@@ -816,7 +907,7 @@ fn a_head_that_is_none_is_refused() {
     let folder = FileInfoOwned { name: "a/b.cnt".to_owned(), ..head.file.clone() };
     let short = FileHeadOwned { head: b"CNTS".to_vec(), ..head.clone() };
     for head in [FileHeadOwned { file: folder, ..head.clone() }, short] {
-        let error = Importer::in_place().offers(&[], &head).expect_err("no head");
+        let error = Importer::in_place().offers(&[], &head, &unhurried).expect_err("no head");
         assert!(matches!(error, ImportError::Source(_)), "{error:?}");
     }
 }

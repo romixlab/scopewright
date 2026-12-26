@@ -40,6 +40,7 @@ mod read;
 mod readers_desk;
 mod sink;
 mod talk;
+mod together;
 mod wait;
 
 pub use desk::serve;

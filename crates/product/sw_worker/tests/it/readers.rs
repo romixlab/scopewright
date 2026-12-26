@@ -118,7 +118,7 @@ fn a_spectrum_is_offered_looked_at_and_taken_in_by_the_program() {
         file: FileInfoOwned { name: "a.ngs".to_owned(), size: bytes.len() as u64 },
         head: bytes.clone(),
     };
-    let offered = importer.offers(&own(), &head).expect("a head");
+    let offered = importer.offers(&own(), &head, &|| ControlFlow::Continue(())).expect("a head");
     assert_eq!(offered.best, Some(Index::new(0)));
     assert_eq!(offered.readers[0].id, labspec().reader);
     assert_eq!(offered.readers[0].sure, Sure::Sure);
