@@ -17,7 +17,7 @@ use self::picture::{Look, Picture};
 use crate::fonts;
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
-use egui::{Label, PointerButton, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
+use egui::{Label, PointerButton, Pos2, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
 use eventfull_dataset::{Axis, GridSource, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, CellPlaces, HeldPlace, Map, MapAxis, MapData, MapSpec};
 use eventfull_dataset_view::{Place, Size, ValueRange, ViewError};
@@ -385,7 +385,7 @@ impl MapView {
             self.click = None;
             return;
         };
-        let (area, whole) = (response.rect, read.whole);
+        let whole = read.whole;
         let (across, up) = (&now.across.values, &now.up.values);
         if response.dragged_by(PointerButton::Primary) && response.drag_delta() != Vec2::ZERO {
             let by = response.drag_delta();
@@ -393,19 +393,7 @@ impl MapView {
             spec.up_range = zoom::moved(up, whole.1, f64::from(-by.y));
         }
         if let Some(pos) = response.hover_pos() {
-            // a plain turn scrolls what the map lies in until a part of the height is shown
-            let turn = ChartTurn::take(ui, response.id.with("wheel"), spec.up_range.is_some());
-            if turn.zoom.is_finite() && turn.zoom > 0.0 && turn.zoom != 1.0 {
-                spec.across_range = zoom::zoomed(across, whole.0, f64::from(pos.x - area.left()), turn.zoom);
-                spec.up_range = zoom::zoomed(up, whole.1, f64::from(area.bottom() - pos.y), turn.zoom);
-            } else {
-                if turn.across_px != 0.0 {
-                    spec.across_range = zoom::moved(across, whole.0, f64::from(-turn.across_px));
-                }
-                if turn.down_px != 0.0 {
-                    spec.up_range = zoom::moved(up, whole.1, f64::from(turn.down_px));
-                }
-            }
+            wheel(ui, spec, now, (response, pos), whole);
         }
         if response.double_clicked() || response.triple_clicked() {
             (spec.across_range, spec.up_range) = (None, None);
@@ -468,4 +456,23 @@ fn nearest(axis: &Axis, laid: &MapAxis, cell: &CellPlaces, at: f64) -> PlaceInde
     let places = (low.min(high)..=low.max(high)).map(PlaceIndex::new);
     let off = |place: &PlaceIndex| axis.at(*place).map_or(f64::INFINITY, |v| (v - pointed).abs());
     places.min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(cell.low)
+}
+
+/// What the wheel does over the map, the pointer at `pos`: it zooms about the pointer, or moves what is shown of `whole`.
+///
+/// A plain turn scrolls what the map lies in until a part of the height is shown.
+fn wheel(ui: &Ui, spec: &mut MapSpec, now: &Map, (response, pos): (&Response, Pos2), whole: (ValueRange, ValueRange)) {
+    let (area, across, up) = (response.rect, &now.across.values, &now.up.values);
+    let turn = ChartTurn::take(ui, response.id.with("wheel"), spec.up_range.is_some());
+    if turn.zoom.is_finite() && turn.zoom > 0.0 && turn.zoom != 1.0 {
+        spec.across_range = zoom::zoomed(across, whole.0, f64::from(pos.x - area.left()), turn.zoom);
+        spec.up_range = zoom::zoomed(up, whole.1, f64::from(area.bottom() - pos.y), turn.zoom);
+        return;
+    }
+    if turn.across_px != 0.0 {
+        spec.across_range = zoom::moved(across, whole.0, f64::from(-turn.across_px));
+    }
+    if turn.down_px != 0.0 {
+        spec.up_range = zoom::moved(up, whole.1, f64::from(turn.down_px));
+    }
 }
