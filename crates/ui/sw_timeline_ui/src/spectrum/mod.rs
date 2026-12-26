@@ -3,31 +3,43 @@
 //! split off one, an ADC. It shows the first series the selection covers, over every run its lane shows there; opened
 //! from a lane's menu, Analyse ▸ Spectrum or Analyse span ▸ Spectrum, that lane goes before the others selected. It
 //! follows the selection through the view context (module `linked`); Hold keeps the span shown, and a cleared selection
-//! leaves the last one's spectrum, its heading saying so. The FFT runs on the session's pool for blocking work, never
-//! on the UI's thread.
+//! leaves the last one's spectrum, its heading saying so. Live shows the newest samples of the series instead. The FFT,
+//! the tones and the lines are made on the session's pool for blocking work (module `compute`), never on the UI's
+//! thread; the chart core draws them (`ve_chart_ui`). The frequency under the pointer is shared with the spectrogram
+//! lanes (module `frequency`).
 
+mod chart;
+mod compute;
 mod export;
+mod look;
 mod picture;
 mod plot;
+mod readout;
+mod toolbar;
 
 use crate::kept::{REMOVED, missing_ui};
 use crate::linked::{self, Bound, Follow};
+use crate::live::Growth;
+use chart::Drawn;
+use compute::{Ask, Drawing, Job, Kept, Of, Shown};
 use eventfull_time::ClockKey;
 use eventfull_view::Shared;
 use export::Take;
+use look::Look;
+use plot::Plot;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::TrackRef;
-use sw_api_types::ww_si::Count;
-use sw_api_types::ww_si::units::Sample;
-use sw_capture::eventfull_store::{Store, StoreError};
+use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
-use sw_jobs::spectrogram::FFT_SIZES;
 pub use sw_jobs::spectrum::SPECTRUM_VIEW;
 use sw_panels::{Api, Failed, Home, WidgetKind};
-use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
+use sw_sound::Spectrum;
+use toolbar::{Act, Now};
 use ve_basics::calls::im_promise::Promise;
+use ve_chart_ui::ChartView;
 use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
@@ -38,8 +50,11 @@ const TITLE: &str = "Spectrum";
 /// The name of its computation on the session's pool.
 const TASK: &str = "sw-spectrum";
 /// What the view says of itself.
-const ABOUT: &str = "The level of a series against frequency, averaged over the timeline's selection. Drag to pan, \
-                     Ctrl and scroll to zoom, a right-drag zooms to a box, a double-click fits it all.";
+const ABOUT: &str = "The level of a series against frequency, averaged over the timeline's selection, or Live of the newest \
+                     samples. Click for cursor A, Shift and click for B. Drag a box to zoom, drag with the right or the \
+                     middle button to pan, turn the wheel with the timeline's keys or over an axis; a double-click fits \
+                     it all. With the keyboard: arrows walk along the line, N goes to the next peak, Enter sets the \
+                     cursor, P pins the card, + and - zoom, Home fits it all.";
 
 inventory::submit!(WidgetKind {
     kind: SPECTRUM_VIEW,
@@ -57,131 +72,11 @@ const INFO: WidgetInfo = WidgetInfo {
 };
 inventory::submit!(INFO);
 
-/// The FFT's size, one of [FFT_SIZES]: finer in frequency as it grows, and the span must hold one frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "u32", into = "u32")]
-pub(crate) struct FftSize(Count<Sample, u32>);
-
-impl FftSize {
-    /// Every size, in order.
-    pub(crate) fn all() -> impl Iterator<Item = Self> {
-        FFT_SIZES.into_iter().map(Self)
-    }
-
-    /// The points.
-    pub(crate) const fn points(self) -> Count<Sample, u32> {
-        self.0
-    }
-}
-
-impl Default for FftSize {
-    fn default() -> Self {
-        Self(SpectrumSettings::default().fft)
-    }
-}
-
-impl From<u32> for FftSize {
-    /// The size of `points`; the default for one not offered, as a changed layout may hold.
-    fn from(points: u32) -> Self {
-        Self::all().find(|size| size.0.get() == points).unwrap_or_default()
-    }
-}
-
-impl From<FftSize> for u32 {
-    fn from(size: FftSize) -> Self {
-        size.0.get()
-    }
-}
-
-/// The windows the view offers, as a layout saves them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Window {
-    #[default]
-    Hann,
-    BlackmanHarris,
-    Rectangular,
-}
-
-impl Window {
-    /// Every window, in order.
-    pub(crate) const ALL: [Self; 3] = [Self::Hann, Self::BlackmanHarris, Self::Rectangular];
-
-    /// The engine's window.
-    const fn kind(self) -> WindowKind {
-        match self {
-            Self::Hann => WindowKind::Hann,
-            Self::BlackmanHarris => WindowKind::BlackmanHarris,
-            Self::Rectangular => WindowKind::Rectangular,
-        }
-    }
-
-    /// Its name.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Hann => "Hann",
-            Self::BlackmanHarris => "Blackman-Harris",
-            Self::Rectangular => "Rectangular",
-        }
-    }
-
-    /// What it does.
-    pub(crate) const fn hover(self) -> &'static str {
-        match self {
-            Self::Hann => "Sidelobes at -31 dB: a fair trade of peak width against leakage",
-            Self::BlackmanHarris => "Sidelobes at -92 dB: weak tones beside strong ones, with wider peaks",
-            Self::Rectangular => "No weighing: the narrowest peaks, sidelobes at -13 dB",
-        }
-    }
-}
-
-/// How the view computes and draws: saved with the layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Look {
-    /// The FFT's size.
-    pub(crate) fft: FftSize,
-    /// The window of each frame.
-    pub(crate) window: Window,
-    /// Whether frequency runs on a log axis.
-    pub(crate) log_frequency: bool,
-    /// Whether the view keeps the span shown instead of following the timeline.
-    pub(crate) hold: bool,
-}
-
-impl Look {
-    /// The settings of its computation.
-    fn settings(self) -> SpectrumSettings {
-        SpectrumSettings {
-            fft: self.fft.points(),
-            window: self.window.kind(),
-            ..SpectrumSettings::default()
-        }
-    }
-}
-
 /// What a selection points the view at: a span of a series, over every run its lane shows there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
     track: TrackRef,
     span: TickSpan,
-}
-
-/// A spectrum asked: of what, with which settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Ask {
-    target: Target,
-    settings: SpectrumSettings,
-}
-
-/// A computation's answer, with the name of its series.
-struct Shown {
-    /// The spectrum; `None` where the span holds too little of the series for one.
-    spectrum: Option<Spectrum>,
-    name: String,
-    /// Whether the series is a sound, whose two channels are left and right.
-    sound: bool,
-    /// What it was asked of, and how it was computed.
-    ask: Ask,
 }
 
 /// The Spectrum view widget.
@@ -210,15 +105,40 @@ pub struct SpectrumWidget {
     /// Transient: what is selected now; `None` once the selection is cleared.
     #[serde(skip)]
     selected: Option<Target>,
-    /// Transient: what it computes or computed last.
+    /// Transient: what it computes or computed last, and how it draws it.
     #[serde(skip)]
-    asked: Option<Ask>,
+    asked: Option<(Ask, Drawing)>,
     /// Transient: the computation that runs.
     #[serde(skip)]
     computing: Option<Promise<Shown, Failed>>,
-    /// Transient: what it shows.
+    /// Transient: what it shows, and its number: it counts up with each.
     #[serde(skip)]
     shown: Option<Shown>,
+    #[serde(skip)]
+    number: u64,
+    /// Transient: wakes the window as the series shown live grows, and whether it grew since it was read.
+    #[serde(skip)]
+    growth: Growth,
+    #[serde(skip)]
+    grew: bool,
+    /// Transient: whether the average and the highest start anew.
+    #[serde(skip)]
+    restart: bool,
+    /// Transient: the trace compared with.
+    #[serde(skip)]
+    kept: Option<Arc<Kept>>,
+    /// Transient: the chart, and what it was made of.
+    #[serde(skip)]
+    drawn: Option<((u64, Look), Drawn)>,
+    /// Transient: the part of the chart shown and its painter.
+    #[serde(skip)]
+    view: Option<ChartView>,
+    /// Transient: the frequency of the tone under the pointer in the list, and the one read on the chart.
+    #[serde(skip)]
+    pointed: [Option<f64>; 2],
+    /// Transient: the frequency and the level the menu was opened at.
+    #[serde(skip)]
+    menu_at: Option<[f64; 2]>,
     /// Transient: why the last computation failed, until one goes through.
     #[serde(skip)]
     failed: Option<String>,
@@ -235,22 +155,31 @@ impl SpectrumWidget {
 
     /// The spectrum it shows, once computed.
     pub fn spectrum(&self) -> Option<&Spectrum> {
-        self.shown.as_ref()?.spectrum.as_ref()
+        self.shown.as_ref()?.read.as_ref().map(|read| &read.spectrum)
     }
 
     /// What the heading says of the spectrum shown: the series, what of the timeline was read, and how.
     pub fn heading(&self) -> Option<String> {
         let shown = self.shown.as_ref()?;
-        Some(heading_of(shown.spectrum.as_ref()?, &shown.name, self.source()))
+        let words = heading_of(self.spectrum()?, &shown.name, self.source());
+        Some(format!("{words}, {}", self.look.window.name()))
+    }
+
+    /// What it lists and reads in words, a line each: the tones, how clean the fundamental is, the cursors. Empty
+    /// before anything is shown.
+    pub fn readings(&self) -> Vec<String> {
+        let lines = self.shown.as_ref().and_then(|shown| shown.lines.as_ref());
+        self.spectrum().zip(lines).map_or_else(Vec::new, |of| readout::notes(of, &self.look))
     }
 
     /// What the span shown is to the timeline: its selection, or the last one once that is cleared or, held, another.
     fn source(&self) -> &'static str {
-        let shown = self.shown.as_ref().map(|shown| shown.ask.target);
-        if self.computing.is_some() || self.selected == shown {
-            "Selection"
-        } else {
-            "Last selection"
+        let shown = self.shown.as_ref().map(|shown| shown.ask.of);
+        match shown {
+            Some(Of::Newest(_)) if self.look.hold || !self.look.live => "Held",
+            Some(Of::Newest(_)) => "Newest",
+            _ if self.computing.is_some() || self.selected.map(Of::Span) == shown => "Selection",
+            _ => "Last selection",
         }
     }
 
@@ -276,14 +205,15 @@ impl SpectrumWidget {
     /// opened on, left the project. The spectrum shown is kept for its return.
     fn missing(&mut self, ctx: &egui::Context, captures: &Captures) -> Option<&'static str> {
         self.look_at_selection(ctx, captures);
-        self.ask(captures);
-        let read = self.asked.map(|asked| asked.target.track);
+        self.look_for_growth(ctx, captures);
+        self.ask(ctx, captures);
+        let read = self.asked.as_ref().map(|(ask, _)| ask.of.track());
         self.follow.look_for(ctx, captures, read.as_slice());
         if self.follow.missing().is_some() && self.seen.take().is_some() {
             // the selection may cover a series that is still there
             self.look_at_selection(ctx, captures);
-            self.ask(captures);
-            let read = self.asked.map(|asked| asked.target.track);
+            self.ask(ctx, captures);
+            let read = self.asked.as_ref().map(|(ask, _)| ask.of.track());
             self.follow.look_for(ctx, captures, read.as_slice());
             if self.follow.missing().is_some() {
                 self.seen = None;
@@ -308,35 +238,89 @@ impl SpectrumWidget {
     /// when the selection covers no other; else the first. `None` without a span, or a series.
     fn target(&self, shared: &Shared, captures: &Captures) -> Option<Target> {
         let span = shared.selection.range().filter(|span| !span.is_instant())?;
+        Some(Target { track: self.covered(shared, captures)?, span })
+    }
+
+    /// The series `shared` selects, as [Self::target] takes it.
+    fn covered(&self, shared: &Shared, captures: &Captures) -> Option<TrackRef> {
         let store = captures.store();
         let bound = self.bound.and_then(|bound| sw_jobs::series::series_of(store, bound.track().track));
         let selected = shared.selection.tracks();
         let covered = bound.filter(|bound| selected.is_none_or(|tracks| tracks.contains(&bound.track)));
-        let track = covered.or_else(|| sw_jobs::series::series_in(store, selected)).or(bound)?;
-        Some(Target { track, span })
+        // a selection on a spectrogram means the series it was computed from
+        let input = || selected?.iter().find_map(|track| sw_jobs::spectrogram::input_on(store, *track));
+        covered.or_else(|| sw_jobs::series::series_in(store, selected)).or_else(input).or(bound)
     }
 
-    /// Starts the computation of what the selection and the look ask, when that differs from what it asked last. Held
-    /// or with the selection cleared, it keeps the span it asked last and computes it again only for a change of the
-    /// look.
-    fn ask(&mut self, captures: &Captures) {
-        let last = self.asked.map(|asked| asked.target);
-        let target = if self.look.hold {
-            last.or(self.selected)
-        } else {
-            self.selected.or(last)
+    /// Notes whether the series shown live grew, and wakes the window as it does.
+    fn look_for_growth(&mut self, ctx: &egui::Context, captures: &Captures) {
+        let live = self.asked.as_ref().map(|(ask, _)| ask.of).filter(|_| self.look.live && !self.look.hold);
+        let Some(Of::Newest(track)) = live else {
+            self.growth = Growth::default();
+            return;
         };
-        let Some(target) = target else { return };
-        let ask = Ask { target, settings: self.look.settings() };
-        if self.asked == Some(ask) {
+        let runs = sw_jobs::series::runs_of(captures.store(), track.track);
+        self.growth.follow(ctx, captures, &runs);
+        self.grew |= self.growth.grew();
+    }
+
+    /// What the view is asked to show: held, what it showed last; live, the newest samples; else the selection, or the last
+    /// one once that is cleared.
+    fn wanted(&self, ctx: &egui::Context, captures: &Captures) -> Option<Of> {
+        let last = self.asked.as_ref().map(|(ask, _)| ask.of);
+        if self.look.hold && last.is_some() {
+            return last;
+        }
+        if self.look.live {
+            let shared = linked::view_context(ctx, captures.clock().key()).get().1;
+            return self.covered(&shared, captures).map(Of::Newest);
+        }
+        self.selected.map(Of::Span).or(last.filter(|last| matches!(last, Of::Span(_))))
+    }
+
+    /// How it draws, as the look says.
+    fn drawing(&self) -> Drawing {
+        Drawing {
+            reference: self.look.reference,
+            channel: self.look.channel,
+            fundamental: self.look.chosen_fundamental(),
+            limits: self.look.limits.clone(),
+            kept: self.kept.clone(),
+            average: self.look.average && self.look.live,
+            highest: self.look.highest,
+        }
+    }
+
+    /// Starts the computation of what is wanted, when that or how it is drawn differs from what was asked last, or the
+    /// series shown live grew. One that runs is let go for another spectrum; the same one drawn otherwise, or more of a
+    /// series, waits for it.
+    fn ask(&mut self, ctx: &egui::Context, captures: &Captures) {
+        let Some(of) = self.wanted(ctx, captures) else { return };
+        let ask = Ask { of, settings: self.look.settings() };
+        let drawing = self.drawing();
+        let is_same = self.asked.as_ref().is_some_and(|(asked, _)| *asked == ask);
+        let is_drawn = self.asked.as_ref().is_some_and(|(_, asked)| *asked == drawing);
+        if is_same && ((is_drawn && !self.grew && !self.restart) || self.computing.is_some()) {
             return;
         }
         let (Some(api), Some(commands)) = (&self.api, &self.commands) else {
             return;
         };
-        let name = crate::names::lane_name(captures, target.track.track);
-        self.computing = Some(compute(api, commands.clone(), captures.clone(), (ask, name)));
-        self.asked = Some(ask);
+        let shown = self.shown.as_ref().filter(|shown| shown.ask == ask);
+        let before = |shown: &Shown| Some((Arc::clone(shown.read.as_ref()?), shown.held.clone()));
+        let job = Job {
+            ask,
+            drawing: drawing.clone(),
+            name: crate::names::lane_name(captures, of.track().track),
+            before: shown.filter(|_| !self.restart).and_then(before),
+            up: shown
+                .and_then(|shown| shown.lines.as_ref())
+                .filter(|lines| lines.reference == drawing.reference)
+                .map(|lines| lines.up),
+        };
+        self.computing = Some(compute::compute(api, commands.clone(), captures.clone(), job));
+        self.asked = Some((ask, drawing));
+        (self.grew, self.restart) = (false, false);
     }
 
     /// Takes the computation's answer once it came.
@@ -346,54 +330,110 @@ impl SpectrumWidget {
             return;
         }
         match promise.take() {
-            Some(Ok(shown)) => (self.shown, self.failed) = (Some(shown), None),
+            Some(Ok(shown)) => {
+                (self.shown, self.failed) = (Some(shown), None);
+                self.number += 1;
+            }
             Some(Err(failure)) => self.failed = Some(failure.to_string()),
             None => {}
         }
         self.computing = None;
     }
 
-    fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures)) {
-        let shown = &self.shown;
+    fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures), id: egui::Id) {
         let other = crate::exporting::other_project(commands, captures);
-        let off = |take| export::off(take, shown.as_ref(), other);
-        let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), &off));
+        let shown = self.shown.as_ref();
+        let off = |take| export::off(take, shown, other);
+        let kept = self.kept.clone();
+        let now = Now {
+            computing: self.computing.is_some(),
+            off: &off,
+            kept: kept.as_ref().map(|kept| kept.name.as_str()),
+            lines: shown.and_then(|shown| shown.lines.as_ref()),
+        };
+        let log = self.look.log_frequency;
+        let mut act = toolbar::toolbar(ui, &mut self.look, now);
+        if log != self.look.log_frequency
+            && let Some(view) = &mut self.view
+        {
+            // the part shown of one scale is none of the other
+            let mut whole = view.view().clone();
+            whole.show_whole();
+            view.set_view(whole);
+        }
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The spectrum could not be computed: {failed}"));
         }
-        let sound = self.shown.as_ref().is_some_and(|shown| shown.sound);
-        let mut picture = None;
-        if let (Some(spectrum), Some(heading)) = (self.spectrum(), self.heading()) {
-            let about = "The series; the span read, in session time, cut to the samples it holds, called the last selection once that is \
-                 cleared or, on Hold, another; how much of it when it is \
-                 too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
-                 FFT the level is averaged over.";
-            Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading.as_str()));
-            let (plot, bounds) = plot::spectrum_plot(ui, (spectrum, sound), (self.look, None));
-            take = take.or(export::menu(&plot, &off));
-            if take == Some(Take::Export) {
-                picture = self.picture(commands, (plot.rect.size(), bounds));
+        let mut points = egui::Vec2::ZERO;
+        match (self.heading(), shown) {
+            (Some(heading), Some(shown)) => {
+                let about = "The series; the span read, in session time, cut to the samples it holds, called the last selection once that is \
+                     cleared or, on Hold, another, and the newest while Live; how much of it when it is \
+                     too long to read whole, in pieces spread evenly over it; the sample rate; how many frames of the \
+                     FFT the level is averaged over; and the window that weighs each.";
+                Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading.as_str()));
+                let mut plot = Plot {
+                    shown,
+                    number: self.number,
+                    look: &mut self.look,
+                    drawn: &mut self.drawn,
+                    view: self.view.get_or_insert_with(|| ChartView::new((id, "spectrum.chart"))),
+                    pointed: &mut self.pointed,
+                    menu_at: &mut self.menu_at,
+                };
+                let (size, asked) = plot.ui(ui, now, id);
+                (points, act) = (size, act.or(asked));
             }
-        } else if let Some(shown) = &self.shown {
-            let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
-            ve_theme::props::hint(ui, text);
-        } else {
-            let text = match self.bound {
-                Some(_) => "Select a span on the timeline: drag across this lane.",
-                None => "Select a span on the timeline: drag across the lane of a series, such as a sound.",
-            };
-            ve_theme::props::hint(ui, text);
+            (None, Some(shown)) => {
+                let what = if self.look.live {
+                    "There are too few samples"
+                } else {
+                    "The selection holds too little"
+                };
+                ve_theme::props::hint(ui, format!("{what} of {} for a spectrum.", shown.name));
+            }
+            _ => {
+                ve_theme::props::hint(ui, self.nothing_yet());
+            }
         }
-        if let (Some(shown), Some(api)) = (&self.shown, &self.api) {
-            if let Some(picture) = picture {
-                let request = export::request(ui.ctx(), (commands, captures), (shown, &picture));
-                self.export.open(request, picture);
-            }
-            if take == Some(Take::Copy) {
-                self.export.copy(api, export::what(shown));
-            }
+        if let Some(act) = act {
+            self.act(ui.ctx(), (commands, captures), (act, points));
+        }
+        if let Some(api) = &self.api {
             self.export.ui(ui.ctx(), (api, &self.home));
         }
+    }
+
+    /// What the view says before it shows anything.
+    fn nothing_yet(&self) -> &'static str {
+        match (self.look.live, self.bound) {
+            (true, _) => "Live shows the newest samples of a series: the project holds none yet.",
+            (false, Some(_)) => "Select a span on the timeline: drag across this lane.",
+            (false, None) => "Select a span on the timeline: drag across the lane of a series, such as a sound.",
+        }
+    }
+
+    /// Does what a control asked; `points` is how large the chart is.
+    fn act(&mut self, ctx: &egui::Context, (commands, captures): (&Commands, &Captures), (act, points): (Act, egui::Vec2)) {
+        let read = self.shown.as_ref().and_then(|shown| shown.read.clone());
+        let (Some(read), Some(api)) = (read, &self.api) else { return };
+        match act {
+            Act::Take(Take::Copy) => self.export.copy(api, export::what(&read)),
+            Act::Take(Take::Export) => {
+                if let Some(picture) = self.picture(commands, points) {
+                    let request = export::request(ctx, (commands, captures), (&read, &picture));
+                    self.export.open(request, picture);
+                }
+            }
+            Act::Keep => {
+                let name = self.shown.as_ref().map_or("", |shown| shown.name.as_str());
+                let name = format!("{name} {}", crate::names::times_words(read.spectrum.span));
+                self.kept = Some(Arc::new(Kept { name, read }));
+            }
+            Act::Drop => self.kept = None,
+            Act::Restart => self.restart = true,
+        }
+        ctx.request_repaint();
     }
 }
 
@@ -409,7 +449,7 @@ fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
         "{name} · {} {}{share} · {} Hz · {} frames of {} points",
         source,
         crate::names::times_words(spectrum.span),
-        plot::trimmed(spectrum.hertz()),
+        readout::trimmed(spectrum.hertz()),
         spectrum.frames.get(),
         spectrum.fft.get()
     )
@@ -423,27 +463,6 @@ fn share_words(spectrum: &Spectrum) -> String {
     } else {
         format!("{} %", tenths / 10)
     }
-}
-
-/// Computes the spectrum `ask` names of the series called `name` in `captures` on the pool for blocking work of
-/// `commands`, waited for on `api`'s runtime.
-fn compute(api: &Api, commands: Commands, captures: Captures, (ask, name): (Ask, String)) -> Promise<Shown, Failed> {
-    let Target { track, span } = ask.target;
-    sw_panels::spawn(api, TASK, move |_caller| async move {
-        let work = move || {
-            let parts = sw_jobs::series::shown_over(&captures, track.track, span)?;
-            let sound = sw_jobs::spectrogram::sound_of(captures.store(), track.track).is_some();
-            Ok((sound, sw_sound::spectrum(&captures, track.track, &parts, ask.settings)))
-        };
-        let read: Result<_, StoreError> = commands.blocking(TASK, work).await?;
-        let (sound, spectrum) = read.map_err(|e| Failed::new(e.to_string()))?;
-        let spectrum = match spectrum {
-            Ok(spectrum) => Some(spectrum),
-            Err(SoundError::Short { .. }) => None,
-            Err(e) => return Err(Failed::new(e.to_string())),
-        };
-        Ok(Shown { spectrum, name, sound, ask })
-    })
 }
 
 /// Whether `store` holds the series the view was opened on; an unbound view takes any.
@@ -483,11 +502,12 @@ impl Widget for SpectrumWidget {
         if moved.is_none() {
             (self.shown, self.asked, self.computing) = (None, None, None);
             (self.seen, self.selected, self.failed) = (None, None, None);
+            (self.kept, self.drawn, self.grew) = (None, None, false);
             self.export = export::Export::default();
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, id: egui::Id) {
         sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let Some(commands) = self.commands.clone() else {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this Spectrum view no command API.");
@@ -505,7 +525,7 @@ impl Widget for SpectrumWidget {
         if self.computing.is_some() {
             ui.ctx().request_repaint();
         }
-        self.body(ui, (&commands, &captures));
+        self.body(ui, (&commands, &captures), id);
         drawing.end(ui.ctx());
     }
 
@@ -525,15 +545,9 @@ impl Widget for SpectrumWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_api_types::ww_si::Count;
     use sw_api_types::ww_si::exact_units::Ratio64;
     use sw_capture::Tick;
-
-    #[test]
-    fn a_layout_keeps_an_offered_fft_size_and_another_becomes_the_default() {
-        assert_eq!(u32::from(FftSize::from(8_388_608)), 8_388_608);
-        assert_eq!(FftSize::from(5000), FftSize::default());
-        assert!(FftSize::all().any(|size| size == FftSize::default()), "the default is offered");
-    }
 
     #[test]
     fn the_heading_says_how_much_of_the_span_was_read() {
@@ -546,6 +560,7 @@ mod tests {
             held: Count::new(100),
             span: TickSpan::new(Tick(0), Tick(10_000_000_000)).expect("in order"),
             channels: Vec::new(),
+            highest: Vec::new(),
         };
         let heading = heading_of(&spectrum, "Hall", "Selection");
         assert_eq!(heading, "Hall · Selection 0.0–10.0 s · 12 % of it read · 48000 Hz · 7 frames of 4096 points");

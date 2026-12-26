@@ -100,6 +100,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_api_types`](crates/contracts/sw_api_types) | contracts | Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors |
 | [`sw_areas_api`](crates/contracts/sw_areas_api) | contracts | Area commands: what the person drew around in a window, listed, looked at, given to an agent and let go |
 | [`sw_capture_api`](crates/contracts/sw_capture_api) | contracts | Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements |
+| [`sw_charts_api`](crates/contracts/sw_charts_api) | contracts | Chart commands: a chart of numbers from its description as JSON, read or written to an SVG, PDF or PNG file |
 | [`sw_data_api`](crates/contracts/sw_data_api) | contracts | Data commands: what a project keeps beside its recordings, tables, grids, files, scripts and settings, listed, read, made and taken out |
 | [`sw_decode_api`](crates/contracts/sw_decode_api) | contracts | The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker |
 | [`sw_devices_api`](crates/contracts/sw_devices_api) | contracts | Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role |
@@ -128,6 +129,9 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
+| [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
+| [`sw_chart_tracks`](crates/domain/sw_chart_tracks) | domain | Charts of recorded tracks: which chart fits a track, the saved description of one, its reading and computing off the UI thread |
+| [`sw_charts`](crates/domain/sw_charts) | domain | A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG |
 | [`sw_clip`](crates/domain/sw_clip) | domain | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
@@ -147,6 +151,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_imports`](crates/domain/sw_imports) | domain | The imports of a session: a file opened once, looked at by its readers and taken into the project's tables as a job |
 | [`sw_jobs`](crates/domain/sw_jobs) | domain | A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs |
 | [`sw_link`](crates/domain/sw_link) | domain | Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere |
+| [`sw_links`](crates/domain/sw_links) | domain | The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent |
 | [`sw_log`](crates/domain/sw_log) | domain | Device logs as a text track, defmt frames decoded with the firmware's table |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters |
@@ -161,6 +166,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script`](crates/domain/sw_script) | domain | Scripts without their language: the table of commands a script names, the rules of the check, the runs with their limits and output, and the host a script calls |
 | [`sw_script_process`](crates/domain/sw_script_process) | domain | A process per run of a script: the app's side, which starts it and trusts nothing it says, and the side of the process, which runs any language |
 | [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses and decoders; the only crate that knows the language |
+| [`sw_scripts`](crates/domain/sw_scripts) | domain | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
@@ -182,6 +188,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_areas_ui`](crates/ui/sw_areas_ui) | ui | Select anything: the drawing tools of a window, the menu beside a drawing, the comment on an area |
 | [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
+| [`sw_chart_ui`](crates/ui/sw_chart_ui) | ui | The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline |
 | [`sw_data_ui`](crates/ui/sw_data_ui) | ui | The Data page: what a project keeps beside its recordings, listed, taken in, shown and plotted |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |

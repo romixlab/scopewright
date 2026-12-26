@@ -18,8 +18,6 @@ jiff = { version = "1.1", default-features = false, features = ["alloc"] }
 encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
 eframe = { version = "0.36", default-features = false }
 egui = { version = "0.36", default-features = false }
-# The Spectrum view's plot (TL-291): zoom, pan and a hover readout; 0.37 is the release on egui 0.36
-egui_plot = { version = "0.37", default-features = false }
 # The wgpu render state eframe hands out, for what draws on the GPU
 egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
@@ -65,7 +63,10 @@ ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = fal
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the chart core (scales, ticks, marks, panes) and its painter for egui: zoom, card, keyboard
 ve_chart = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_chart_kinds = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# charts from a description, without egui: SVG, and with `plex` PDF and PNG (AI-43)
+ve_chart_doc = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the controls of a device panel: switches, values, limits, lanes, board pictures
 ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -163,6 +164,7 @@ eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", default-feat
 # The events of a track whose field passes a filter, as a track of their own: CAN frames of an ID range (TL-263)
 eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track counted per bin of a field and per window, as a grid: CAN frames per ID (TL-264)
+eventfull_chart_inputs = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # One operator over series tracks as a series track of its own: one channel of a sound (TL-283)
 eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -327,6 +329,9 @@ sw_export_ui = { path = "crates/ui/sw_export_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
+sw_chart_board = { path = "crates/domain/sw_chart_board" }
+sw_chart_ui = { path = "crates/ui/sw_chart_ui" }
+sw_chart_tracks = { path = "crates/domain/sw_chart_tracks" }
 sw_can = { path = "crates/domain/sw_can" }
 sw_can_ui = { path = "crates/ui/sw_can_ui" }
 sw_capture = { path = "crates/domain/sw_capture" }
@@ -372,16 +377,20 @@ sw_script_engine = { path = "crates/foundation/sw_script_engine" }
 sw_script_process = { path = "crates/domain/sw_script_process" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
+sw_scripts = { path = "crates/domain/sw_scripts" }
 sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
+sw_charts = { path = "crates/domain/sw_charts" }
 sw_areas = { path = "crates/domain/sw_areas" }
 sw_areas_api = { path = "crates/contracts/sw_areas_api", default-features = false }
 sw_areas_ui = { path = "crates/ui/sw_areas_ui" }
 sw_report = { path = "crates/domain/sw_report" }
 sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
+sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = false }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
+sw_links = { path = "crates/domain/sw_links" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }

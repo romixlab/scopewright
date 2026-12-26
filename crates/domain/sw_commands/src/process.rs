@@ -27,7 +27,7 @@ use sw_session_host::sessions::Sessions;
 use sw_session_host::{Clock, Tasks};
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
-pub(crate) struct Process {
+pub struct Process {
     pub(crate) actors: Arc<Actors>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) tasks: Arc<dyn Tasks>,
@@ -50,6 +50,8 @@ pub(crate) struct Process {
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
     /// The steps tried as jobs, with their answers (AI-41).
     pub(crate) tries: crate::data_steps::Tries,
+    /// The charts being made (AI-43).
+    pub(crate) charts: sw_session_host::at_once::AtOnce,
     /// The version of the app that exported files name.
     pub(crate) app_version: Mutex<String>,
     sessions: Mutex<Sessions<Session>>,
@@ -71,7 +73,7 @@ pub(crate) struct Process {
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
     /// The scripts of the sessions and their runs (SCR-1).
-    pub(crate) scripts: Arc<crate::scripts::Scripting>,
+    pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
     /// What the person drew around (PLAT-79).
@@ -112,6 +114,8 @@ pub(crate) struct Process {
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
+    /// The open chart tiles, and what commands want of them (TL-375).
+    pub(crate) chart_board: sw_chart_board::Board,
     /// The programs that run in tiles (AI-25).
     pub(crate) agents: sw_agent::Agents,
     /// The tile each connection of such a program comes from (AI-27).
@@ -123,7 +127,7 @@ pub(crate) struct Process {
     /// What the app's windows tell of their tiles, and the agents' arrangements to undo (AI-28).
     pub(crate) tiling: Mutex<sw_tiling::Tiling>,
     /// The links given out in each session (AI-28).
-    pub(crate) links: Mutex<crate::links::Links>,
+    pub(crate) links: Mutex<sw_links::Links>,
 }
 
 impl Process {
@@ -143,6 +147,7 @@ impl Process {
             data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
             tries: crate::data_steps::Tries::default(),
+            charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
@@ -177,6 +182,7 @@ impl Process {
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
+            chart_board: sw_chart_board::Board::default(),
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             works: Mutex::default(),

@@ -15,7 +15,8 @@ pub(crate) fn table(source: Box<dyn Source>) -> Result<Box<dyn Source>, OpenErro
         ShapeOwned::Grid { .. } => return Ok(Box::new(GridTable::new(source).map_err(OpenError::Grid)?)),
         ShapeOwned::CanFrames { buses, .. } => (frame_columns(), buses.clone()),
         ShapeOwned::Levels { signals, .. } => (level_columns(), signals.clone()),
-        ShapeOwned::Table { .. } | ShapeOwned::Unknown(_) => return Ok(source),
+        // recorded blocks are no table: a format of tables refuses them
+        ShapeOwned::Table { .. } | ShapeOwned::SampleBlocks { .. } | ShapeOwned::Unknown(_) => return Ok(source),
     };
     let track = TrackOwned {
         shape: ShapeOwned::Table { columns: columns.clone(), rows: of.shape.length() },

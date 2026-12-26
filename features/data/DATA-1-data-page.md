@@ -8,10 +8,12 @@ code:
   - crates/domain/sw_commands/src/data_entries.rs
   - crates/ui/sw_data_ui/src/page.rs
   - crates/ui/sw_data_ui/src/entry.rs
+  - crates/ui/sw_data_ui/src/inspect
 tests:
   - crates/domain/sw_entries/tests/it
   - crates/ui/sw_data_ui/tests/it/page.rs
   - crates/ui/sw_data_ui/tests/it/entry.rs
+  - crates/ui/sw_data_ui/tests/it/inspect.rs
 related: [PLAT-12]
 ---
 
@@ -29,5 +31,9 @@ a double click or Enter opens a script beside the list; a table opens as its plo
 keeps the path: it takes in new rows, and shows what took the entry's place. Import takes a file in as a table (DATA-6), and the
 page picks it. Files, notes and settings are not kept yet, so their actions are off, and a file dropped on the page is refused
 with the reason. A project, a sound or a bug report dropped there opens as on any page.
+
+At the right stand the conditions of the entry picked, its columns with unit and range, where it came from, its versions and its
+note. A version before the current one has Go back, a new change that undo takes back. The ranges are read once: a table that
+grows is read on from where the last look ended. An imported table names its file.
 
 The page takes the place of the planned Library page.

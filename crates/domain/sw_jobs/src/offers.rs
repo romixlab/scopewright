@@ -255,6 +255,7 @@ fn analyse_entries(captures: &Captures, track: TrackId) -> Vec<Offer> {
         crate::heat_map::analyse_entry(),
     ];
     entries.extend(events.into_iter().chain(view_entries()).map(|entry| applied(entry, off)));
+    entries.extend(crate::charts::analyse_entries(store, track));
     entries
 }
 

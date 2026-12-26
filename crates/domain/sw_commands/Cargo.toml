@@ -33,6 +33,8 @@ sw_actors_api = { workspace = true, features = ["local"] }
 sw_adc = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
+# the open chart tiles (TL-375)
+sw_chart_board = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the frames a CAN bus received, told as text and fields (CAN-2)
@@ -66,6 +68,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 # the items, values and signals of the tracks the read commands answer with
 sw_reader = { workspace = true }
+# where the links lead, and what is handed to an agent (AI-28, AI-29, AI-35)
+sw_links = { workspace = true }
 sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }
@@ -84,6 +88,8 @@ sw_uart = { workspace = true }
 sw_tiling = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
+# charts of numbers from their descriptions (AI-43)
+sw_charts = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
 # the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
 sw_areas = { workspace = true }
@@ -96,6 +102,7 @@ sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
 sw_script = { workspace = true }
+sw_scripts = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
 sw_view_api = { workspace = true, features = ["local"] }
 # The gate renders a call's arguments as JSON text for the approval (feature json)

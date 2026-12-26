@@ -32,7 +32,7 @@ const SAMPLES: u32 = 8_000;
 const ITEMS: usize = 5;
 
 /// `value` of the unit `expr`.
-fn quantity(value: f64, expr: SIExprOwned) -> AnyQuantityOwned {
+pub(crate) fn quantity(value: f64, expr: SIExprOwned) -> AnyQuantityOwned {
     AnyQuantityOwned {
         prefix: Prefix::Unit,
         value: NumericValue::F64(value),
@@ -40,12 +40,12 @@ fn quantity(value: f64, expr: SIExprOwned) -> AnyQuantityOwned {
     }
 }
 
-fn when(nanos: i64) -> SessionTime {
+pub(crate) fn when(nanos: i64) -> SessionTime {
     SessionTime::new(Nanos::new(nanos))
 }
 
 /// A track `called` of `kind` in V.
-fn track(called: &str, kind: TrackKind, sampled: Option<SampledOwned>) -> NewTrackOwned {
+pub(crate) fn track(called: &str, kind: TrackKind, sampled: Option<SampledOwned>) -> NewTrackOwned {
     let text = |text: &str| MaxLen::new(text.to_owned()).expect("short");
     NewTrackOwned { name: text(called), kind, unit: text("V"), sampled }
 }

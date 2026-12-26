@@ -1,20 +1,18 @@
-//! The Spectrum view as a picture (TL-61): the spectrum it shows, at the part of the axes it shows.
+//! The Spectrum view as a picture (TL-61): the spectrum it shows, at the part of the axes it shows, with the tones and
+//! the figures in words under it.
 
-use super::{Look, SpectrumWidget, plot};
+use super::{SpectrumWidget, readout};
 use crate::pictures::fact;
-use egui_plot::PlotBounds;
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
-use sw_sound::Spectrum;
+use ve_chart::Chart;
+use ve_chart_ui::ChartView;
 
 /// The view as it stood when its picture was asked.
 pub(super) struct Picture {
-    spectrum: Spectrum,
-    /// Whether the series is a sound, whose two channels are left and right.
-    sound: bool,
-    look: Look,
-    /// The part of the axes shown.
-    bounds: PlotBounds,
+    chart: Chart,
+    /// The part of the axes shown, and the painter.
+    view: ChartView,
     /// The name of the series.
     name: String,
     /// The name of its project.
@@ -26,14 +24,15 @@ pub(super) struct Picture {
 }
 
 impl SpectrumWidget {
-    /// A copy of the spectrum shown, drawn `points` large at `bounds`; `None` without one.
-    pub(super) fn picture(&self, commands: &Commands, (points, bounds): (egui::Vec2, PlotBounds)) -> Option<Picture> {
+    /// A copy of the chart shown, `points` large, at the part of its axes shown; `None` without one.
+    pub(super) fn picture(&self, commands: &Commands, points: egui::Vec2) -> Option<Picture> {
         let shown = self.shown.as_ref()?;
+        let read = (&shown.read.as_ref()?.spectrum, shown.lines.as_ref()?);
+        let mut view = ChartView::new("spectrum.picture").without_controls();
+        view.set_view(self.view.as_ref()?.view().clone());
         Some(Picture {
-            spectrum: shown.spectrum.clone()?,
-            sound: shown.sound,
-            look: self.look,
-            bounds,
+            chart: self.drawn.as_ref()?.1.chart.clone().notes(readout::notes(read, &self.look)),
+            view,
             name: shown.name.clone(),
             project: self.follow.owner(commands).map_or_else(|| commands.session_name(), |owner| owner.name),
             heading: self.heading()?,
@@ -65,7 +64,7 @@ impl DrawsPicture for Picture {
     }
 
     fn draw(&mut self, ui: &mut egui::Ui, _state: &RenderState) -> Readiness {
-        plot::spectrum_plot(ui, (&self.spectrum, self.sound), (self.look, Some(self.bounds)));
+        self.view.show(ui, &self.chart);
         Readiness::Ready
     }
 }
