@@ -122,6 +122,8 @@ pub struct Process {
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
+    /// The open charts of tables (DATA-21).
+    pub(crate) table_board: Arc<sw_chart_board::Board<sw_chart_board::TableSpec>>,
     /// The programs that run in tiles (AI-25).
     pub(crate) agents: sw_agent::Agents,
     /// The tile each connection of such a program comes from (AI-27).
@@ -139,6 +141,7 @@ pub struct Process {
 impl Process {
     /// The process over `actors`, its changes told on `clock` and numbered by `record`, with `first` as session 1.
     pub(crate) fn new(common: &Common, record: [u8; 16], first: Session) -> Arc<Self> {
+        let chart_board = sw_chart_board::Board::default();
         let process = Arc::new(Self {
             actors: common.actors.clone(),
             clock: common.clock.clone(),
@@ -192,7 +195,8 @@ impl Process {
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
-            chart_board: sw_chart_board::Board::default(),
+            table_board: Arc::new(chart_board.beside()),
+            chart_board,
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             works: Mutex::default(),

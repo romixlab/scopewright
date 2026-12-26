@@ -46,6 +46,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_data = { workspace = true }
 # the charts of the sciences a table has, and the document a tile saves (DATA-21)
 sw_chart_tables = { workspace = true }
+# the tile as the commands charts.set and charts.tiles reach it
+sw_chart_board = { workspace = true }
 # the settings a project may set
 sw_settings = { workspace = true }
 sw_step_run = { workspace = true }

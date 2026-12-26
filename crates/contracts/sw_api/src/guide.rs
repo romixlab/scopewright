@@ -81,6 +81,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/charts.md"),
     },
     Topic {
+        name: "chart-tiles",
+        about: "open a chart in the app, of recorded tracks or a table: bus load, ladder, eye, fit; read it, change it",
+        text: include_str!("../guide/chart-tiles.md"),
+    },
+    Topic {
         name: "steps",
         about: "list the steps and readers for tables, try a step on numbers of your own",
         text: include_str!("../guide/steps.md"),

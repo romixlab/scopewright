@@ -1,11 +1,13 @@
 //! A table as it opens: its plot, or a chart of the sciences, above its rows.
 
 use super::RowsView;
-use crate::kind::{self, Chosen, KindView};
+use crate::kind::{self, Chosen, KindView, Told};
 use crate::open::OpenTable;
 use crate::plot::PlotView;
 use crate::reading::Reader;
 use egui::Ui;
+use eventfull_store::Store;
+use std::sync::{Arc, Weak};
 use sw_chart_tables::TableChart;
 use ve_theme::split::{Split, SplitState};
 use ve_theme::{ActionButton, Tokens, Tone};
@@ -32,6 +34,8 @@ struct Unread {
 pub struct TableTile {
     reader: Reader,
     table: OpenTable,
+    /// The project that holds the table, for a chart of several.
+    project: Option<Weak<Store>>,
     plot: PlotView,
     /// The chart in the place of the plot.
     kind: Option<KindView>,
@@ -51,6 +55,7 @@ impl TableTile {
             rows: RowsView::new(reader.clone(), table.clone()),
             reader,
             table,
+            project: None,
             kind: None,
             left: Vec::new(),
             unread: None,
@@ -59,15 +64,36 @@ impl TableTile {
         }
     }
 
+    /// The same tile, whose charts can take columns of the other tables of `project` too.
+    #[must_use]
+    pub fn of_project(self, project: &Arc<Store>) -> Self {
+        Self { project: Some(Arc::downgrade(project)), ..self }
+    }
+
     /// Shows `table` in the place of the one before: the plot keeps what it shows as far as the columns allow, the rows start
     /// at the first.
-    pub fn set_table(&mut self, reader: Reader, table: OpenTable) {
+    ///
+    /// `project` holds it, where one does.
+    pub fn set_table(&mut self, reader: Reader, table: OpenTable, project: Option<&Arc<Store>>) {
+        self.project = project.map(Arc::downgrade);
         self.plot.set_table(table.clone());
         if let Some(kind) = &mut self.kind {
-            kind.set_table(table.clone());
+            kind.set_table(&reader, (table.clone(), self.project.clone()));
         }
         self.rows = RowsView::new(reader.clone(), table.clone());
         (self.reader, self.table) = (reader, table);
+    }
+
+    /// The data of the project changed: a chart that takes columns of other tables is made again.
+    pub(crate) fn look_again(&mut self) {
+        if let Some(kind) = &mut self.kind {
+            kind.look_again();
+        }
+    }
+
+    /// The chart in the place of the plot, with what it tells the commands; `None` while the plot shows.
+    pub(crate) fn told(&self) -> Option<(TableChart, Told)> {
+        self.kind.as_ref().map(|kind| (kind.chart().clone(), kind.told()))
     }
 
     /// The plot.
@@ -83,9 +109,18 @@ impl TableTile {
             return;
         }
         match TableChart::read(json) {
-            Ok(chart) => self.kind = Some(KindView::new(self.reader.clone(), self.table.clone(), chart)),
+            Ok(chart) => {
+                self.show(chart);
+                if self.folded == Folded::Plot {
+                    self.folded = Folded::Nothing;
+                }
+            }
             Err(error) => self.unread = Some(Unread { json: json.to_owned(), why: error.to_string() }),
         }
+    }
+
+    fn show(&mut self, chart: TableChart) {
+        self.kind = Some(KindView::new(self.reader.clone(), (self.table.clone(), self.project.clone()), chart));
     }
 
     /// The document of the chart in the place of the plot, to be saved with the tile; empty while the plot shows.
@@ -104,7 +139,7 @@ impl TableTile {
         if let Chosen::Kind(kind) = chosen {
             let left = self.left.iter().find(|left| left.kind().name == kind.name).cloned();
             let chart = left.unwrap_or_else(|| TableChart::first(kind, &self.table.at.path.0, &*self.table.source));
-            self.kind = Some(KindView::new(self.reader.clone(), self.table.clone(), chart));
+            self.show(chart);
         }
         if self.folded == Folded::Plot {
             self.folded = Folded::Nothing;

@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
+- A chart of a table takes columns of other tables too, to compare runs (DATA-21).
+- `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
 - `charts.read` and `charts.draw` take a table of the project: `"data":{"table":"data/..."}` (AI-43).
 - An import can keep any file as it is, byte for byte, in the window and by `data.import` (DATA-2).
 - `data.open_outside` opens a read-only copy of a file in another program, for the person alone; never a script (DATA-2).
