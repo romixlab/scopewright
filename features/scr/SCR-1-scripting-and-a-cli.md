@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_script/src/run.rs
   - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
-  - crates/domain/sw_script_rhai/src/work.rs
+  - crates/foundation/sw_script_engine/src/work.rs
   - crates/domain/sw_link/src/script/mod.rs
   - crates/domain/sw_script_process/src/lib.rs
   - crates/foundation/sw_process/src/lib.rs

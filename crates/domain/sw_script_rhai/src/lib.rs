@@ -9,16 +9,21 @@
 mod analyse;
 mod bytes;
 mod decode;
+#[path = "../../../foundation/sw_script_engine/src/engine.rs"]
 mod engine;
 mod item;
+#[path = "../../../foundation/sw_script_engine/src/meter.rs"]
 mod meter;
+#[path = "../../../foundation/sw_script_engine/src/nested.rs"]
 mod nested;
 mod node;
 mod program;
+#[path = "../../../foundation/sw_script_engine/src/sizes.rs"]
 mod sizes;
 mod value;
 mod waits;
 mod walk;
+#[path = "../../../foundation/sw_script_engine/src/work.rs"]
 mod work;
 
 use std::sync::Arc;
