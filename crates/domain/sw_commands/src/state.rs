@@ -68,7 +68,7 @@ impl Common {
             tasks,
             counts: Arc::default(),
             limits: Arc::new(Mutex::new(limits)),
-            describers: Arc::new(crate::describe::describers()),
+            describers: Arc::new(sw_describers::describers()),
             analysis: Arc::default(),
             settings: Arc::default(),
             snapshots: Arc::default(),

@@ -77,6 +77,7 @@ macro_rules! by_scalar {
         }
     };
 }
+pub(crate) use by_scalar;
 
 /// The bytes one value of `scalar` takes in an item.
 pub(crate) fn value_bytes(scalar: Scalar) -> usize {

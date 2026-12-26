@@ -135,6 +135,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_charts`](crates/domain/sw_charts) | domain | A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG |
 | [`sw_clip`](crates/domain/sw_clip) | domain | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
+| [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_data`](crates/domain/sw_data) | domain | What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out |
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
@@ -162,6 +163,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |
 | [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_programs`](crates/domain/sw_programs) | domain | The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one |
+| [`sw_project_reader`](crates/domain/sw_project_reader) | domain | A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
 | [`sw_readers`](crates/domain/sw_readers) | domain | The readers of files that come with the app: CSV and LabSpec .ngs, each behind the reader contract |
 | [`sw_recording`](crates/domain/sw_recording) | domain | The devices under the roles and what is recorded of them: the hub area, sources, inputs and their readings, recordings, sound takes, and going on once a device is back |
@@ -213,6 +215,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |
 | [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge |
+| [`sw_py`](crates/faces/sw_py) | faces | The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns |
 | [`sw_serve`](crates/faces/sw_serve) | faces | The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_labspec_reader`](crates/product/sw_labspec_reader) | product | The reader of LabSpec files as a module program: the same reader the app has, in a process of its own |
@@ -228,6 +231,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |
 | [`sw_mock_portwright`](crates/tests/sw_mock_portwright) | tests | Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test |
 | [`sw_panel_testkit`](crates/tests/sw_panel_testkit) | tests | Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels |
+| [`sw_py_testkit`](crates/tests/sw_py_testkit) | tests | Small made projects written to a folder, whole, damaged and unfinished, for the tests of what reads a project without the app |
 | [`sw_record_testkit`](crates/tests/sw_record_testkit) | tests | A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel |
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips written as WAV files, for the tests of the code that opens and plays sound files |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |

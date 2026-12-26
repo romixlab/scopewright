@@ -11,9 +11,13 @@ publish = false
 
 [dependencies]
 eventfull_core = { workspace = true, features = ["std"] }
+# the symbol of a series' unit
+eventfull_field = { workspace = true }
 eventfull_store = { workspace = true }
 # the significant digits a told item's floats are written to, as a lane's details write them (AI-20)
 eventfull_view = { workspace = true }
+# the chunks of a series decoded side by side (SCR-11)
+rayon = { workspace = true }
 # an item's value as text and as a number with its unit
 serde_json = { workspace = true }
 sw_capture = { workspace = true }
@@ -31,6 +35,7 @@ ww_tape = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # the item type the tests' tracks name
 sw_items = { workspace = true, features = ["std"] }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

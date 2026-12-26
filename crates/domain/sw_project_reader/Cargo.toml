@@ -1,0 +1,36 @@
+[package]
+name = "sw_project_reader"
+description = "A project read without the app: its runs and tracks by name, samples into given buffers, events and tables as columns, nothing written"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+# the tables and grids of the Data page
+eventfull_dataset = { workspace = true }
+eventfull_store = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_describe = { workspace = true }
+# the items of every type the app knows, told as the app tells them
+sw_describers = { workspace = true }
+sw_reader = { workspace = true }
+sw_session = { workspace = true }
+# the names of the channels of a sound
+sw_sound = { workspace = true }
+# a time written as text: "2.5 ms"
+ww_quantity = { workspace = true }
+ww_si = { workspace = true, features = ["std", "time", "counting", "information"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_py_testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

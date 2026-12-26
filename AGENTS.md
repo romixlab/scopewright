@@ -69,6 +69,7 @@ just test            # nextest (unit tests, headless UI tests), then the doctest
 just test --changed  # only the crates changed against main and their dependents
 just lint            # spl check: rustfmt, clippy and every spirit_level lint
 just run
+just test-py         # the Python package (crates/faces/sw_py), built and tested by uv
 just snapshots       # refresh the UI image snapshots after an intended visual change
 just install         # scopewright on PATH
 ```
@@ -100,8 +101,9 @@ to deny: the workspace started empty, so there is no backlog.
 - Decoders and importers parse untrusted input: each has a fuzz target with its corpus in git.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the
   windowing stack (winit, wgpu), on macOS alone with nusb (`io-kit-sys`, the bindings to IOKit for USB), on Linux
-  with cpal (`alsa-sys`: the system's ALSA library for sound files; a build needs ALSA's development files), and
-  with the update check's TLS (`ring`, rustls' crypto in C and assembly: no pure-Rust provider is production-ready).
+  with cpal (`alsa-sys`: the system's ALSA library for sound files; a build needs ALSA's development files),
+  with the update check's TLS (`ring`, rustls' crypto in C and assembly: no pure-Rust provider is production-ready),
+  and in `sw_py` alone with pyo3 (`pyo3-ffi`, the bindings to Python's stable ABI; a build needs no Python).
   They are listed in `spirit_level.toml`.
 
 ## UI conventions

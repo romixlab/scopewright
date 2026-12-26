@@ -31,11 +31,11 @@ impl Grid {
         let (num, den) = whole(self.period);
         let mut end = 0;
         for piece in pieces {
-            let ticks = i128::from(piece.tick) - i128::from(self.first);
+            let ticks = i128::from(piece.samples.start.0) - i128::from(self.first);
             let nearest = (ticks * den * 2 + num).div_euclid(num * 2);
             // A grid that drifted by under a frame never takes a sample's place from another.
             piece.at = u64::try_from(nearest).unwrap_or(0).max(end);
-            end = piece.at.saturating_add(piece.len);
+            end = piece.at.saturating_add(piece.samples.len);
         }
         Count::new(end)
     }

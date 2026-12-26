@@ -3,3 +3,9 @@
 **/tests/snapshots/*.diff.png
 **/tests/snapshots/*.new.png
 **/tests/snapshots/*.old.png
+# uv's environments and Python's caches; maturin puts the built module beside the package's Python files
+.venv/
+__pycache__/
+.pytest_cache/
+/crates/faces/sw_py/python/scopewright/*.so
+/crates/faces/sw_py/python/scopewright/*.pyd

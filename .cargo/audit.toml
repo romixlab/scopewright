@@ -7,4 +7,7 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    # chrono, pulled by arrow-array (SCR-11); an unmaintained notice, no vulnerability. It is reached only for times as
+    # text, which nothing here asks for.
+    "RUSTSEC-2026-0543",
 ]

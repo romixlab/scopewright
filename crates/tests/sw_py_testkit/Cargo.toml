@@ -1,0 +1,27 @@
+[package]
+name = "sw_py_testkit"
+description = "Small made projects written to a folder, whole, damaged and unfinished, for the tests of what reads a project without the app"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_dataset = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_can = { workspace = true }
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_session = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+ww_version = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

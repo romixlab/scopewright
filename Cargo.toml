@@ -22,6 +22,8 @@ egui = { version = "0.36", default-features = false }
 egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
 wgpu = { version = "30", default-features = false }
+# The chunks of a series decoded side by side (SCR-11); the version eventfull uses, pure Rust
+rayon = { version = "1", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 # a picture in an MCP answer (AI-33)
 base64 = { version = "0.23", default-features = false, features = ["alloc"] }
@@ -292,6 +294,11 @@ toml = { version = "1", default-features = false, features = ["std", "serde", "d
 calamine = { version = "0.40", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
+# The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
+arrow-array = { version = "60.3", default-features = false }
+arrow-schema = { version = "60.3", default-features = false }
+numpy = { version = "0.29", default-features = false }
+pyo3 = { version = "0.29", default-features = false }
 # a test pair of release keys, as minisign makes them
 minisign = { version = "0.11", default-features = false }
 # Values of any WireWeaver type to and from JSON, and the JSON Schema of the command API
@@ -400,6 +407,8 @@ sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_describe = { path = "crates/foundation/sw_describe" }
+sw_describers = { path = "crates/domain/sw_describers" }
+sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
@@ -440,6 +449,7 @@ sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
 sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
+sw_py_testkit = { path = "crates/tests/sw_py_testkit" }
 sw_panel_testkit = { path = "crates/tests/sw_panel_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_web_testkit = { path = "crates/tests/sw_web_testkit" }

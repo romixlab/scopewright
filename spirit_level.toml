@@ -356,8 +356,8 @@ reason = "spl's medium-tier size: one crate is one serial compile step; module c
 
 # Native pieces of the windowing stack, of USB, of sound and of TLS; only ring builds bundled C sources
 [lints.no-sys-crates]
-allow = ["alsa-sys", "cc", "io-kit-sys", "objc-sys", "pkg-config", "rayon-core", "ring", "wasm-bindgen-shared"]
-reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; alsa-sys links the system's ALSA library through cpal, for sound out on Linux, not on the web; ring is rustls' crypto in C and assembly for the update check's TLS, no pure-Rust provider is production-ready; named in AGENTS.md"
+allow = ["alsa-sys", "cc", "io-kit-sys", "objc-sys", "pkg-config", "pyo3", "pyo3-ffi", "rayon-core", "ring", "wasm-bindgen-shared"]
+reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; alsa-sys links the system's ALSA library through cpal, for sound out on Linux, not on the web; pyo3 and pyo3-ffi are the bindings of the Python package alone (sw_py) to Python's stable ABI, no bundled C and no Python needed to build; ring is rustls' crypto in C and assembly for the update check's TLS, no pure-Rust provider is production-ready; named in AGENTS.md"
 
 # No workspace-hack crate until the workspace has enough crates to measure what it saves
 [lints.hakari-generate]

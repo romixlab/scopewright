@@ -35,7 +35,6 @@ mod data_tables;
 mod decoders;
 mod demo;
 mod demo_dongle;
-mod describe;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
