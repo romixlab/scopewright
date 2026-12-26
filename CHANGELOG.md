@@ -25,8 +25,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Analyse ▸ Charts on a lane opens them; `charts.open`, `charts.set` and `charts.tiles` do the same for agents (TL-375).
 - Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
 - `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).
-- The Data page renames, moves, notes and removes entries, and makes a table or a note from what is typed (DATA-1).
-- The Data page and `data.list` show the files a project keeps; a double click opens one in its viewer (DATA-1, DATA-2).
+- The Data page renames, moves, notes and removes entries, and makes a typed table or note (DATA-1).
+- The Data page and `data.list` show the files a project keeps; a double click opens one (DATA-1, DATA-2).
 - The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
 - `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
