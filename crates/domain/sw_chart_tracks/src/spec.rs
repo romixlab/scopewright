@@ -154,11 +154,7 @@ impl Spec {
         let root = parsed(json)?;
         let root = Fielded::of(&root, "")?;
         let kind = kind(&root)?;
-        let (from, span) = match (kind.is_of_file(), root.get("tracks")) {
-            (true, None) => (Vec::new(), None),
-            (true, Some(_)) => return Err(root.wrong("tracks", "this chart reads the file of input.touchstone, no track")),
-            (false, _) => tracks(root.given("tracks")?)?,
-        };
+        let (from, span) = read_from(kind, &root)?;
         Ok(Self {
             kind,
             title: root.text("title")?,
@@ -284,6 +280,17 @@ fn kind(root: &Fielded<'_>) -> Result<ChartKind, SpecError> {
     })
 }
 
+/// The tracks that a chart of `kind` reads by `root`, and the span: none where it is of a file.
+fn read_from(kind: ChartKind, root: &Fielded<'_>) -> Result<(Vec<From>, Option<TickSpan>), SpecError> {
+    if !kind.is_of_file() {
+        return tracks(root.given("tracks")?);
+    }
+    match root.get("tracks") {
+        None => Ok((Vec::new(), None)),
+        Some(_) => Err(root.wrong("tracks", "this chart reads the file of input.touchstone, no track")),
+    }
+}
+
 /// What `tracks` says is read, and which span of it.
 fn tracks(tracks: &Value) -> Result<(Vec<From>, Option<TickSpan>), SpecError> {
     let tracks = Fielded::of(tracks, "tracks")?;
@@ -301,25 +308,27 @@ fn settings(kind: ChartKind, input: Option<&Value>) -> Result<Settings, SpecErro
         None => return Ok(Settings::default()),
     };
     let input = &Fielded::of(input, "input")?;
+    let usual = Settings::default();
+    if kind.is_of_timing() {
+        return TimingSettings::read(kind, input).map(|timing| Settings { timing, ..usual });
+    }
+    if kind.is_of_radio() {
+        return RadioSettings::read(kind, input).map(|radio| Settings { radio, ..usual });
+    }
+    if kind.is_of_file() {
+        return NetworkSettings::read(kind, input).map(|network| Settings { network, ..usual });
+    }
     match kind {
         ChartKind::MessageLadder => ladder_settings(input),
         ChartKind::AnswerTimes => answer_settings(input),
-        ChartKind::BusLoad => {
-            input.only(&["window"])?;
-            Ok(Settings { window: input.length("window")?, ..Settings::default() })
-        }
-        ChartKind::EdgeTiming | ChartKind::Eye | ChartKind::Bathtub => Ok(Settings {
-            timing: TimingSettings::read(kind, input)?,
-            ..Settings::default()
-        }),
-        ChartKind::Constellation | ChartKind::SpectralMask | ChartKind::Waterfall => {
-            Ok(Settings { radio: RadioSettings::read(kind, input)?, ..Settings::default() })
-        }
-        ChartKind::SParameters | ChartKind::Smith => Ok(Settings {
-            network: NetworkSettings::read(kind, input)?,
-            ..Settings::default()
-        }),
+        _ => load_settings(input),
     }
+}
+
+/// The settings of the load of a bus.
+fn load_settings(input: &Fielded<'_>) -> Result<Settings, SpecError> {
+    input.only(&["window"])?;
+    Ok(Settings { window: input.length("window")?, ..Settings::default() })
 }
 
 fn ladder_settings(input: &Fielded<'_>) -> Result<Settings, SpecError> {
