@@ -4,6 +4,7 @@ use super::modules::{Does, HOSTILE, WATCHED, hostile, watched};
 use super::places::join_other;
 use super::{OWN, asked, asked_of, bench_with, is_told_clean, is_within, number, table, trying};
 use crate::Bench;
+use crate::data::use_asks;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -14,6 +15,7 @@ use sw_commands::Commands;
 use sw_modules::InUse;
 use sw_session_api::{History as _, JobId, JobStateOwned, Project as _, Session as _};
 use sw_session_host::HeldTasks;
+use sw_settings::DataAsk;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath;
 use wire_weaver::call::Error;
@@ -353,4 +355,88 @@ async fn a_run_ends_with_its_project() {
         .await
         .expect("answered");
     assert_eq!(made["Err"]["Data"]["why"], json!({"Path": {"why": "NothingThere"}}));
+}
+
+/// What the agent's call of `name` came to that asks the person, who sees `meanwhile` happen and then says yes.
+async fn let_after(bench: &Bench, (name, args): (&'static str, Value), meanwhile: impl Future<Output = ()>) -> Value {
+    let root = by_path(bench.commands.clone());
+    let call = tokio::spawn(async move { asked_of(&*root, Bench::agent(), ("recipes", name), args).await });
+    assert_eq!(bench.pending().await.len(), 1, "{name}");
+    meanwhile.await;
+    bench.approve_next().await;
+    call.await.expect("no panic").expect("it reaches the command")
+}
+
+fn changed() -> Value {
+    json!({"Err": {"Data": {"why": {"Path": {"why": "Changed"}}}}})
+}
+
+/// The person says something else of the table at `path`, which makes a new version of it.
+async fn note(bench: &Bench, path: &str, text: &str) {
+    use sw_api::sw_data_api::{Data as _, EntryChangeOwned};
+    use ww_api::prelude::MaxLen;
+    let change = EntryChangeOwned {
+        path: None,
+        note: Some(MaxLen::new(text.to_owned()).expect("short")),
+        conditions: None,
+        limits: None,
+    };
+    let at = sw_api::sw_api_types::DataPathOwned(MaxLen::new(path.to_owned()).expect("short"));
+    bench.served.data().set(&Bench::person(), at, change).await.expect("noted");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recipe_takes_the_place_of_another_only_as_it_was_shown() {
+    let bench = bench_with(Vec::new());
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let person = async |recipe: &Value, replace| {
+        let put = recipes(&bench, Bench::person(), "put", putting(recipe, replace)).await;
+        assert_eq!(put.expect("answered"), json!({"Ok": []}));
+    };
+    person(&recipe(&[step(OWN, "spikes")]), false).await;
+    let newer = recipe(&[step(OWN, "baseline")]);
+    let call = ("put", putting(&usual(), true));
+    assert_eq!(let_after(&bench, call.clone(), person(&newer, true)).await, changed());
+    assert_eq!(agent(&bench, "get", json!({"at": at(RECIPE)})).await["Ok"], newer, "what came meanwhile stays");
+    assert_eq!(let_after(&bench, call, async {}).await, json!({"Ok": []}));
+    assert_eq!(agent(&bench, "get", json!({"at": at(RECIPE)})).await["Ok"], usual());
+}
+
+/// Also with a program on the network, whose question is the same one.
+#[tokio::test(start_paused = true)]
+async fn a_result_takes_the_place_of_a_table_only_as_it_was_shown() {
+    const RESULT: &str = "data/fits/one";
+    let tasks = Arc::new(HeldTasks::new("sw-recipe", Arc::new(crate::TokioTasks)));
+    let bench = super::bench_on(tasks.clone(), vec![hostile(Does::Finds, |_| {}).with_network(true)]);
+    use_asks(&bench, &[DataAsk::Remove], false);
+    put_table(&bench, SAMPLES[0]).await;
+    put_table(&bench, RESULT).await;
+    let imported = agent(&bench, "made", json!({"at": at(RESULT), "from": null})).await;
+    for (turn, steps) in [vec![step(OWN, "spikes")], vec![step(HOSTILE, "pose")]].into_iter().enumerate() {
+        let mut args = running(&json!({"Given": recipe(&steps)}), SAMPLES[0], RESULT);
+        args["new"]["replace"] = json!(true);
+        let call = ("run", args);
+        let said = format!("before the yes {turn}");
+        assert_eq!(let_after(&bench, call.clone(), note(&bench, RESULT, &said)).await, changed());
+
+        let job = job_of(&let_after(&bench, call.clone(), async {}).await);
+        note(&bench, RESULT, &format!("before the end {turn}")).await;
+        tasks.take().expect("the run waits").await;
+        bench.ended(job).await;
+        assert_eq!(agent(&bench, "tried", of(job)).await, changed());
+        let there = agent(&bench, "made", json!({"at": at(RESULT), "from": null})).await;
+        assert_eq!(there, imported, "what a person put in stays");
+
+        let job = job_of(&let_after(&bench, call, async {}).await);
+        tasks.take().expect("the run waits").await;
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+        assert_eq!(agent(&bench, "tried", of(job)).await["Ok"]["Kept"]["paths"], json!([RESULT]));
+        bench
+            .served
+            .session()
+            .history()
+            .undo(&Bench::agent())
+            .await
+            .expect("the table is the person's again");
+    }
 }

@@ -23,6 +23,7 @@ use sw_api_types::{
     APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime,
     TimeRange,
 };
+use sw_data::seen::Mark;
 use sw_script_api::ScriptRunId;
 use sw_session_host::lock::locked;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
@@ -374,6 +375,11 @@ impl Binding {
     /// Whether it let the call carry `payload`.
     pub(crate) fn carries(&self, payload: &[u8]) -> bool {
         self.payload == payload
+    }
+
+    /// Whether it let the call run on the state of `mark`, whatever else it carries.
+    pub(crate) fn is_on(&self, mark: &Mark) -> bool {
+        self.payload.starts_with(mark.as_bytes())
     }
 
     /// Whether a person approved the call with each of `files` before them.

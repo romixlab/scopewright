@@ -38,8 +38,12 @@ pub(crate) const CREATING: &str = "data.create";
 pub(crate) const GOING_BACK: &str = "data.go_back";
 /// Sets a setting of the project, or takes it out.
 pub(crate) const CHANGING_A_SETTING: &str = "data.set_setting";
+/// Keeps a recipe.
+pub(crate) const KEEPING_A_RECIPE: &str = "data.recipes.put";
+/// Runs one and keeps what it made.
+pub(crate) const RUNNING_A_RECIPE: &str = "data.recipes.run";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 9] = [
+const LOOKED_AT: [&str; 11] = [
     KEEPING_EXPORTS,
     CHANGING_A_SETTING,
     TAKING_OUT,
@@ -49,6 +53,8 @@ const LOOKED_AT: [&str; 9] = [
     SETTING,
     CREATING,
     GOING_BACK,
+    KEEPING_A_RECIPE,
+    RUNNING_A_RECIPE,
 ];
 
 /// What the gate shows of a call on data, and what it leaves for its command.
@@ -391,7 +397,7 @@ fn changed() -> CallError<DataError> {
 }
 
 /// What lies at `path` now, for a caller of `cx` who takes its place only as it lay there when the call was let.
-async fn seen(process: &Process, cx: &CallContext, session: &Session, path: &str) -> Reply<Option<Mark>> {
+pub(crate) async fn seen(process: &Process, cx: &CallContext, session: &Session, path: &str) -> Reply<Option<Mark>> {
     if process.is_person(connection(cx)) || !is_held(process) {
         return Ok(None);
     }
