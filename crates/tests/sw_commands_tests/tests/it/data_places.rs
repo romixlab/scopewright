@@ -86,7 +86,7 @@ async fn a_tile_finds_what_this_pc_keeps_and_nothing_of_the_project() {
     };
     assert_eq!(notes.read_at(Bytes::new(0)).expect("readable"), b"# Notes");
     let of_project = DataRefOwned { place: DataPlaceOwned::Project, path: path(NOTES) };
-    let why = |at| find(at).expect_err("nothing is there");
+    let why = |at: &DataRefOwned| find(at).expect_err("nothing is there");
     assert_eq!(why(&of_project), DataError::Path { why: PathError::NoPlace });
     assert_eq!(why(&on_pc("files/none.txt")), DataError::Path { why: PathError::NothingThere });
     assert_eq!(why(&on_pc("files/../../notes.txt")), DataError::Path { why: PathError::NothingThere });

@@ -134,8 +134,8 @@ async fn all_is_brought_in_by_one_step_and_asks_as_new() {
     older(&file).await;
     let bench = opened(&file).await;
     let me = person(&bench);
-    let exports = bench.served.session().exports();
-    let history = bench.served.session().history();
+    let session = bench.served.session();
+    let (exports, history) = (session.exports(), session.history());
 
     let old = OldItems { scripts: Count::new(3), has_export_settings: true };
     assert_eq!(bring_in(&bench).await, old);

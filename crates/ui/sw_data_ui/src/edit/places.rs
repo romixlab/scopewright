@@ -150,6 +150,7 @@ impl Copying {
             }),
             Ok(JobStateOwned::Cancelled) => Some(Ended::Stopped),
             Ok(JobStateOwned::Failed { error }) => Some(Ended::Failed(error.to_string())),
+            Ok(JobStateOwned::Unknown(_)) => Some(Ended::Failed("What the copy came to is not known to this version".to_owned())),
             // the copy may go on unseen, as when another project is in front now
             Err(why) => Some(Ended::Failed(format!("What the copy came to is not known: {why}"))),
         }
