@@ -96,13 +96,13 @@ pub(super) fn other_unit(kind: Kind, drawn: &str, here: &str) -> String {
     )
 }
 
-/// Why no more go in.
-pub(super) fn full(kind: Kind, count: Count<units::Item, u64>, items_max: Count<units::Item, u64>) -> String {
-    let (count, most) = (count.get(), items_max.get());
-    let there = if count == 1 {
+/// Why no more go in where `drawn` are.
+pub(super) fn full(kind: Kind, drawn: Count<units::Item, u64>, items_max: Count<units::Item, u64>) -> String {
+    let (drawn, most) = (drawn.get(), items_max.get());
+    let there = if drawn == 1 {
         format!("there is 1 {}", kind.one())
     } else {
-        format!("there are {count} {}", kind.many())
+        format!("there are {drawn} {}", kind.many())
     };
     format!("{there}, and {most} is the most that may be drawn. Remove one first.")
 }
