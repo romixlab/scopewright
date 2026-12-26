@@ -25,33 +25,47 @@ pub fn run(args: &ChartArgs, out: &mut dyn Write, err: &mut dyn Write) -> Result
     let beside = Files(|name: &str| Ok::<_, FileError>(folder.join(name)));
     let figure = Figure::read(&text_of(file)?, &beside)
         .map_err(|error| Exit::BAD_ARGS.error(format!("{} makes no chart: {}", file.display(), Untrusted(&error.to_string()))))?;
+    let names_left_out = output.map(|(path, format)| write(&figure, path, format)).transpose()?;
+    let drawn = output.map(|(path, _)| path).zip(names_left_out);
+    if args.json {
+        return say(out, json(&figure, drawn));
+    }
+    tell(&figure, drawn, out, err)
+}
+
+/// Writes `figure` to `path` in `format`; how many names had no room in it.
+fn write(figure: &Figure, path: &Path, format: Format) -> Result<usize, ExitError> {
+    let picture = figure
+        .draw(format)
+        .map_err(|error| Exit::BAD_ARGS.error("the chart cannot be drawn").with_source(error))?;
+    std::fs::write(path, &picture.bytes)
+        .map_err(|error| Exit::FAILURE.error(format!("{} cannot be written", path.display())).with_source(error))?;
+    Ok(picture.names_left_out)
+}
+
+/// What was read from `figure` as one object, with the file it was `drawn` to and the names that had no room there.
+fn json(figure: &Figure, drawn: Option<(&Path, usize)>) -> String {
     let mut first = Map::new();
-    let mut names_left_out = 0;
-    if let Some((path, format)) = output {
-        let picture = figure
-            .draw(format)
-            .map_err(|error| Exit::BAD_ARGS.error("the chart cannot be drawn").with_source(error))?;
-        std::fs::write(path, &picture.bytes)
-            .map_err(|error| Exit::FAILURE.error(format!("{} cannot be written", path.display())).with_source(error))?;
-        names_left_out = picture.names_left_out;
+    if let Some((path, names_left_out)) = drawn {
         first.insert("path".to_owned(), Value::from(path.display().to_string()));
         first.insert("names_left_out".to_owned(), Value::from(names_left_out));
     }
-    if args.json {
-        let told = figure.json(&first, usize::MAX).expect("no answer is longer than any length");
-        return say(out, told);
-    }
+    figure.json(&first, usize::MAX).expect("no answer is longer than any length")
+}
+
+/// Tells what was read from `figure` and what was assumed, and to `err` the file it was `drawn` to.
+fn tell(figure: &Figure, drawn: Option<(&Path, usize)>, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), ExitError> {
     lines(out, &figure.text())?;
     for assumed in figure.assumed() {
         say(out, format_args!("assumed: {}", Untrusted(assumed)))?;
     }
+    let Some((path, names_left_out)) = drawn else {
+        return Ok(());
+    };
     if names_left_out > 0 {
         say(err, format_args!("{names_left_out} names had no room: a larger size in `look` shows them"))?;
     }
-    if let Some((path, _)) = output {
-        say(err, format_args!("drawn to {}", path.display()))?;
-    }
-    Ok(())
+    say(err, format_args!("drawn to {}", path.display()))
 }
 
 /// Tells the kinds of charts, or what the description of one of `kind` may say.
