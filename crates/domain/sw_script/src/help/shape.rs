@@ -13,7 +13,7 @@ use ww_si::units::Item;
 /// Most links followed from a type to its definition.
 const LINKS_MAX: usize = 16;
 /// Deepest nesting of a value written out.
-const WRITTEN_DEPTH_MAX: usize = 8;
+const WRITTEN_DEPTH_MAX: usize = 16;
 /// Most elements of a list written out, and most bytes.
 const WRITTEN_ITEMS_MAX: Count<Item, u8> = Count::new(64);
 /// Most values in one example, over all its levels: lists of lists end there.

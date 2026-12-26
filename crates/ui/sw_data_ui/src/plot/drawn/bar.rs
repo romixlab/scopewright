@@ -5,7 +5,7 @@ use super::item::{Field, Kind};
 use super::place;
 use super::say;
 use super::state::{Drawing, Hold};
-use crate::plot::first_upper;
+use crate::plot::words::first_upper;
 use egui::{Button, DragValue, ScrollArea, Ui, WidgetInfo, WidgetType};
 use std::ops::RangeInclusive;
 use ve_theme::Tip;

@@ -73,6 +73,7 @@ fn every_tile_the_app_opens_is_known() {
     let menus = [
         sw_agent_ui::AGENT_INFO,
         sw_actors_ui::AGENTS_INFO,
+        sw_data_ui::DATA_INFO,
         sw_decode_ui::DECODERS_INFO,
         sw_devices_ui::DEVICES_INFO,
         sw_portwright_ui::farm::FARM_INFO,

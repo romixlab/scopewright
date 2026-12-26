@@ -47,6 +47,8 @@ sw_agent = { workspace = true }
 sw_agent_ui = { workspace = true }
 sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
+# the tile for charts of recorded tracks (TL-375)
+sw_chart_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
 sw_commands = { workspace = true }
 sw_script_ui = { workspace = true }
@@ -142,6 +144,8 @@ exact_units = { workspace = true, features = ["time", "information"] }
 logweaver = { workspace = true }
 logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
+# `scopewright chart` (AI-43)
+sw_charts = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
 # the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
@@ -183,6 +187,8 @@ rustix = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
+# the charts the demo's lanes offer (TL-375)
+sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)
 eventfull_reader_module = { workspace = true }
 eventfull_step_module = { workspace = true }

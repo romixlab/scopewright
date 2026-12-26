@@ -1,8 +1,8 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
+use crate::asked;
 use crate::process::Process;
 use crate::working::within;
-use crate::{asked, found};
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
@@ -68,7 +68,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn find(&self, cx: &CallContext, sought: SoughtOwned) -> Reply<FoundOwned> {
         let session = self.process.session(cx)?;
-        found::found(self.process, &session, &sought)
+        sw_links::found(&**self.process, &session, &sought)
     }
 
     async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {

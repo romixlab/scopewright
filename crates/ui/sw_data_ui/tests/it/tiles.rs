@@ -1,8 +1,9 @@
 //! What the tests of the tiles share: the sweep of `eventfull_dataset` open in a tile, in a window that waits for its
 //! reads.
 
-use egui::{Ui, vec2};
+use egui::{Color32, Pos2, Rect, Shape, Ui, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{MemoryTable, TableSource};
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
@@ -39,10 +40,58 @@ pub(crate) fn shown<S: 'static>(make: impl FnOnce(Reader) -> S, ui: impl FnMut(&
     h
 }
 
+/// Where the marks of the plot of `name` lie: between its axes.
+pub(crate) fn area<S>(h: &Harness<'_, S>, name: &str) -> Rect {
+    let plot = h.get_by_label(&format!("Plot of {name}")).rect();
+    areas(h).into_iter().find(|area| plot.contains_rect(*area)).expect("a plot has its axes")
+}
+
+/// Where the marks of each plot lie.
+pub(crate) fn areas<S>(h: &Harness<'_, S>) -> Vec<Rect> {
+    let of = |axis| h.query_all_by_label(axis).map(|strip| strip.rect()).collect::<Vec<_>>();
+    let sides = of("Left axis").into_iter().zip(of("Right axis"));
+    sides.map(|(left, right)| Rect::from_min_max(left.right_top(), right.left_bottom())).collect()
+}
+
+/// Every shape of the last frame, those in groups one by one.
+pub(crate) fn shapes<S>(h: &Harness<'_, S>) -> Vec<Shape> {
+    fn flat(shape: &Shape, all: &mut Vec<Shape>) {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| flat(shape, all)),
+            Shape::Noop => {}
+            shape => all.push(shape.clone()),
+        }
+    }
+    let mut all = Vec::new();
+    h.output().shapes.iter().for_each(|clipped| flat(&clipped.shape, &mut all));
+    all
+}
+
+/// The corners of what a chart draws in `ink` within `area`.
+pub(crate) fn inked<S>(h: &Harness<'_, S>, area: Rect, ink: Color32) -> Vec<Pos2> {
+    let mut corners = Vec::new();
+    for shape in shapes(h) {
+        if let Shape::Mesh(mesh) = shape {
+            let here = mesh.vertices.iter().filter(|corner| corner.color == ink && area.expand(1.0).contains(corner.pos));
+            corners.extend(here.map(|corner| corner.pos));
+        }
+    }
+    corners
+}
+
+/// The colours of a chart in the theme of the window.
+pub(crate) fn palette<S>(h: &Harness<'_, S>) -> ve_chart::Palette {
+    ve_chart_ui::palette(&ve_theme::Tokens::of(&h.ctx, h.ctx.theme()))
+}
+
+/// A colour of a chart as egui has it.
+pub(crate) fn ink([red, green, blue]: ve_chart::Rgb) -> Color32 {
+    Color32::from_rgb(red, green, blue)
+}
+
 /// A read through [Reading](sw_data_ui::Reading) is shown in the frame after the one that asked for it.
 #[test]
 fn a_tile_shows_what_it_read() {
-    use egui_kittest::kittest::Queryable as _;
     let mut h = shown(
         |reader| (sweep(), sw_data_ui::Reading::new(reader), None::<String>),
         |(table, reading, text), ui| {

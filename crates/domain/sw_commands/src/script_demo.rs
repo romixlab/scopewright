@@ -7,7 +7,6 @@
 //! lists, follows and stops it.
 
 use crate::process::Process;
-use crate::scripts::{Told, actor_name, checked};
 use crate::{Commands, Limits, Served, demo_dongle};
 use core::num::NonZeroUsize;
 use std::sync::Arc;
@@ -17,6 +16,7 @@ use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_devices::DemoDevice;
 use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check, stays};
 use sw_script_api::{ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
+use sw_scripts::{Told, actor_name, checked};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::host::Clock;
@@ -172,7 +172,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
 
     let demo = Demo::open(process, &me.name, actor_name(&text.info.name)).await?;
     let api = demo.api(Starter { actors: process.actors.clone(), id: me.id });
-    let (table, checked) = checked(process, &language, &text, api.table().await?).await?;
+    let (table, checked) = checked(&**process, &language, &text, api.table().await?).await?;
     if let Some(error) = check::first_error(&checked) {
         return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
     }

@@ -1,11 +1,14 @@
-//! What the page reads: the entries of a place, page after page.
+//! What the page reads: the entries of a place, page after page, and one entry in full.
 
 use crate::finder::{Look, Place};
 use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Caller;
-use sw_api::sw_api_types::DataPathOwned;
-use sw_api::sw_data_api::{Data as _, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_api::sw_data_api::{
+    COLUMNS_PAGE_MAX, ColumnInfoOwned, Data as _, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort,
+    VERSIONS_PAGE_MAX, VersionInfoOwned,
+};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -32,7 +35,7 @@ pub(crate) struct Shown {
 
 /// What is asked for.
 #[derive(Debug, Clone)]
-pub(crate) struct Asked {
+pub(crate) struct ListAsked {
     pub(crate) place: Place,
     pub(crate) order: EntrySort,
     pub(crate) text: String,
@@ -40,7 +43,7 @@ pub(crate) struct Asked {
     pub(crate) entries_max: usize,
 }
 
-impl Asked {
+impl ListAsked {
     pub(crate) fn of(look: &Look, text: &str, entries_max: usize) -> Self {
         Self {
             place: look.place,
@@ -63,7 +66,7 @@ impl Asked {
 }
 
 /// Reads what is `asked` through `read_entries`, page after page.
-pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: Asked) -> Result<Shown, Failed> {
+pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: ListAsked) -> Result<Shown, Failed> {
     let mut shown = Shown { entries: Vec::new(), left_out: Count::new(0) };
     let mut after: Option<DataPathOwned> = None;
     loop {
@@ -76,4 +79,74 @@ pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: Asked) -
         }
     }
     Ok(shown)
+}
+
+/// One entry of the project in full.
+#[derive(Debug, Clone)]
+pub struct Detail {
+    /// What is said of it.
+    pub entry: EntryDetailOwned,
+    /// Its columns, from the first to the last one asked for.
+    pub columns: Vec<ColumnInfoOwned>,
+    /// Its versions, the newest first.
+    pub versions: Vec<VersionInfoOwned>,
+    /// How many older ones there are.
+    pub versions_left: Count<Entry, u64>,
+}
+
+/// An entry on its way.
+pub type ReadingDetail = Pin<Box<dyn Future<Output = Result<Detail, Failed>> + Send>>;
+
+/// How an entry is asked for: `data.describe` and `data.versions` of the caller, or a made answer in a test.
+pub type ReadDetail = Arc<dyn Fn(Caller, DetailAsked) -> ReadingDetail + Send + Sync>;
+
+/// The entry asked for, and how much of it.
+#[derive(Debug, Clone)]
+pub struct DetailAsked {
+    /// Where it lies in the project.
+    pub path: DataPathOwned,
+    columns_max: usize,
+    versions_max: usize,
+}
+
+impl DetailAsked {
+    pub(crate) fn new(path: DataPathOwned) -> Self {
+        Self {
+            path,
+            columns_max: COLUMNS_PAGE_MAX,
+            versions_max: VERSIONS_PAGE_MAX,
+        }
+    }
+
+    pub(crate) fn more_columns(&mut self) {
+        self.columns_max = self.columns_max.saturating_add(COLUMNS_PAGE_MAX);
+    }
+
+    pub(crate) fn more_versions(&mut self) {
+        self.versions_max = self.versions_max.saturating_add(VERSIONS_PAGE_MAX);
+    }
+}
+
+/// `data.describe` and `data.versions`, page after page.
+pub(crate) fn described() -> ReadDetail {
+    Arc::new(|api, asked| Box::pin(describe(api, asked)))
+}
+
+async fn describe(api: Caller, asked: DetailAsked) -> Result<Detail, Failed> {
+    let at = DataRefOwned { place: DataPlaceOwned::Project, path: asked.path.clone() };
+    let mut entry = api.data().describe(&api.cx(), at.clone(), None).await?;
+    let mut columns = entry.columns.to_vec();
+    while let Some(from) = entry.next.filter(|_| columns.len() < asked.columns_max) {
+        let page = api.data().describe(&api.cx(), at.clone(), Some(from)).await?;
+        columns.extend(page.columns.iter().cloned());
+        (entry.next, entry.left_out) = (page.next, page.left_out);
+    }
+    let page = api.data().versions(&api.cx(), asked.path.clone(), None).await?;
+    let (mut versions, mut next, mut versions_left) = (page.versions.into_inner(), page.next, page.left_out);
+    while let Some(before) = next.filter(|_| versions.len() < asked.versions_max) {
+        let page = api.data().versions(&api.cx(), asked.path.clone(), Some(before)).await?;
+        versions.extend(page.versions.into_inner());
+        (next, versions_left) = (page.next, page.left_out);
+    }
+    Ok(Detail { entry, columns, versions, versions_left })
 }

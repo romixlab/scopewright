@@ -23,6 +23,8 @@ serde = { workspace = true }
 sw_api = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# the charts a lane's menu opens (TL-375)
+sw_chart_tracks = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
@@ -47,9 +49,14 @@ sw_settings = { workspace = true }
 sw_sound = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
+# the Spectrum view and the histogram (TL-291, TL-19)
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
+# the frequency axis of a heat-map lane (TL-291)
+ww_tape = { workspace = true }
 # the app's API snapshots, passed to the demo loop's CAN scene (PLAT-61)
 ww_snapshots = { workspace = true }
 
@@ -57,8 +64,6 @@ ww_snapshots = { workspace = true }
 sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# the Spectrum view's plot (TL-291)
-egui_plot = { workspace = true }
 # sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
 eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }

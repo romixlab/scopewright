@@ -49,7 +49,7 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
 /// The scripts end before all of them, on the sessions they belong to: a stop, their `on_end`, their values put back.
 pub(crate) fn quit(process: &Process) {
     #[cfg(not(target_arch = "wasm32"))]
-    let _closing = crate::scripts::at_quit(process);
+    let _closing = sw_scripts::at_quit(process);
     for session in process.sessions() {
         // forced: after a panic in the first quit the session has left, and a second one goes on to the next
         session.ended.call_once_force(|_| end_open(&session));

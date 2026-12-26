@@ -1,0 +1,18 @@
+[package]
+name = "sw_chart_board"
+description = "The open chart tiles of the app: what each shows, and what a command wants it to show"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_chart_tracks = { workspace = true }
+
+[lints]
+workspace = true

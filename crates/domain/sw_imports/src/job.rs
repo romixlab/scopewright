@@ -5,14 +5,17 @@ use crate::running::{Told, share};
 use crate::told::job_error;
 use core::cell::Cell;
 use core::ops::ControlFlow;
+use eventfull_core::TypedItemOwned;
 use eventfull_store::Store;
 use futures_channel::oneshot::{self, Receiver, Sender};
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::import::{ImportError, Progress};
 use sw_data::tables::{Place, StoreSink};
+use sw_items::table_source::{TABLE_FILE_MAX, TABLE_SOURCE_PATH, TableSourceOwned};
 use sw_jobs::{Ended, Stop};
 use sw_session_api::{ChangeKind, JobId};
+use ww_api::prelude::*;
 use ww_si::Permille;
 
 /// The command every import is listed as.
@@ -122,9 +125,23 @@ impl Drop for Ending<'_> {
     }
 }
 
-/// Where a table for `actor` goes: into the project of `store`, at `place`, as long as its disk has room.
-pub(crate) fn sink((host, store): (&Arc<dyn ImportHost>, &Arc<Store>), actor: ActorId, place: Place) -> StoreSink {
+/// Where a table for `actor`, read from the file named `file`, goes: into the project of `store`, at `place`, as long as its
+/// disk has room.
+pub(crate) fn sink((host, store): (&Arc<dyn ImportHost>, &Arc<Store>), actor: ActorId, file: &str, place: Place) -> StoreSink {
     let disk = Arc::clone(host);
     let room = move || Ok(disk.room());
-    StoreSink::new(store, place, host.maker(actor)).with_room(room)
+    let mut maker = host.maker(actor);
+    maker.record.application = source_item(file);
+    StoreSink::new(store, place, maker).with_room(room)
+}
+
+/// The name of the file as the run's record keeps it, cut to what fits; `None` for a text without one.
+fn source_item(file: &str) -> Option<TypedItemOwned> {
+    if file.is_empty() {
+        return None;
+    }
+    let start = file.get(..file.floor_char_boundary(TABLE_FILE_MAX))?;
+    let source = TableSourceOwned { file: MaxLen::new(start.to_owned()).ok()? };
+    let value = source.to_ww_bytes_owned().ok()?;
+    Some(TypedItemOwned { ty: sw_items::type_ref_owned(TABLE_SOURCE_PATH), value })
 }

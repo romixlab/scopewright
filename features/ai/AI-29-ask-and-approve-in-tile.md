@@ -8,7 +8,7 @@ code:
   - crates/ui/sw_agent_ui/src/foot.rs
   - crates/ui/sw_agent_ui/src/ask.rs
   - crates/domain/sw_agent/src/ask.rs
-  - crates/domain/sw_commands/src/hand_over.rs
+  - crates/domain/sw_links/src/hand_over.rs
   - crates/ui/sw_timeline_ui/src/ask.rs
   - crates/ui/sw_timeline_ui/src/menus.rs
   - crates/ui/sw_actors_ui/src/waiting.rs

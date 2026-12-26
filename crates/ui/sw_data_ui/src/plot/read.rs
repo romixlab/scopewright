@@ -69,6 +69,16 @@ impl Tables {
         Some(sw_panels::shown_name(legend))
     }
 
+    /// What the curve `curve` of the table `table` is called beside the others of `spec`.
+    pub(super) fn curve_name(&self, spec: &PlotSpec, table: usize, curve: usize) -> String {
+        let column = spec.curves.get(curve).map(|curve| sw_panels::shown_name(&curve.column)).unwrap_or_default();
+        match self.legend(table) {
+            None => column,
+            Some(legend) if spec.curves.len() == 1 => legend,
+            Some(legend) => format!("{legend}, {column}"),
+        }
+    }
+
     /// The tables as a read takes them.
     pub(super) fn views(&self) -> Vec<Table<'_>> {
         let named = self.names.iter().zip(self.all());
@@ -202,7 +212,7 @@ pub(super) struct Scene {
     /// The spec it was laid out for: that of the view, or while other columns are read the one before.
     pub(super) spec: PlotSpec,
     pub(super) plot: Arc<Plot>,
-    data: Arc<PlotData>,
+    pub(super) data: Arc<PlotData>,
 }
 
 impl Scene {

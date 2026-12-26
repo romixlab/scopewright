@@ -5,17 +5,28 @@
 //!
 //! Every call here may wait for a disk: none is made in a frame.
 
+mod describe;
 mod facts;
+mod held;
 mod index;
+mod others;
 mod page;
+mod versions;
+
+pub use describe::bare;
+pub use others::{is_folder, nothing, script};
+pub use versions::{go_back, versions};
 
 use eventfull_store::Store;
 use facts::Measured;
+use held::Kept;
 use index::Index;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::DataPathOwned;
-use sw_data_api::{DataError, EntryInfoOwned, EntryPageOwned, EntryQueryOwned};
+use sw_data_api::{DataError, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned};
 use sw_session_host::lock::locked;
+use ww_si::Index as At;
+use ww_si::units::Item;
 
 /// The entries of the project that a session has open.
 #[derive(Default)]
@@ -26,6 +37,7 @@ struct Held {
     store: Weak<Store>,
     index: Index,
     measured: Measured,
+    kept: Kept,
 }
 
 impl Entries {
@@ -46,6 +58,16 @@ impl Entries {
         page::page(self, store, query, after.map(|path| path.0.as_str()), others)
     }
 
+    /// The entry at `path` of `store` in full, its columns from the one at `from` on. What the cells hold is read once: a
+    /// table that grew is read from where the last look ended.
+    ///
+    /// # Errors
+    ///
+    /// [PathError::NothingThere](sw_data_api::PathError::NothingThere). One that is damaged says so in its state.
+    pub fn describe(&self, store: &Arc<Store>, path: &DataPathOwned, from: Option<At<Item, u32>>) -> Result<EntryDetailOwned, DataError> {
+        describe::describe(self, store, path.0.as_str(), from)
+    }
+
     /// What `ask` makes of what is known of `store`, brought up to date first. What was known of another store goes.
     fn with<R>(&self, store: &Arc<Store>, ask: impl FnOnce(&mut Held) -> R) -> R {
         let mut held = locked(&self.0);
@@ -56,9 +78,11 @@ impl Entries {
             store: Arc::downgrade(store),
             index: Index::new(store),
             measured: Measured::default(),
+            kept: Kept::default(),
         });
         if held.index.follow(store) {
             held.measured.keep(&held.index);
+            held.kept.keep(&held.index);
         }
         ask(held)
     }

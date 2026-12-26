@@ -162,7 +162,7 @@ impl Acting {
 /// Tells the scripts that the caller of `cx` changed `path`: by a call, or by writing `written`.
 fn changed(process: &Process, cx: &CallContext, path: &str, written: Option<&sw_script::Value>) {
     if let Ok(me) = process.actors.me(connection(cx)) {
-        crate::scripts::acted(process, me.id, path, written);
+        sw_scripts::acted(process, me.id, path, written);
     }
 }
 

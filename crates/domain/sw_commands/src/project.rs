@@ -50,7 +50,7 @@ pub const EXTENSION: &str = "wwt";
 pub(crate) const NO_FILES: &str = "the session keeps no project file";
 
 /// What a project command answers.
-type Reply<T> = Result<T, CallError<SessionError>>;
+pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// Why a session on files could not start.
 #[derive(Debug)]

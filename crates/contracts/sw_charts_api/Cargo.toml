@@ -1,0 +1,33 @@
+[package]
+name = "sw_charts_api"
+description = "Chart commands: a chart of numbers from its description as JSON, read or written to an SVG, PDF or PNG file"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["ww_api/std", "sw_capture_api/std", "sw_layouts_api/std"]
+# The area as a local trait, `Charts`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver"]
+
+[dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+# a JSON document as text, which the MCP face shows as itself
+sw_capture_api = { workspace = true }
+# where a chart opens (TL-375)
+sw_layouts_api = { workspace = true }
+ww_api = { workspace = true }
+
+[lints]
+workspace = true

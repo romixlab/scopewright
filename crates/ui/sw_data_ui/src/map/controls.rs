@@ -108,6 +108,11 @@ pub(super) fn ui(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices
     ui.horizontal_wrapped(|ui| {
         axes(ui, grid, spec, choices);
         numbers(ui, grid, spec, choices, merged);
+        let lines = ui.add(Button::new("Contour lines").selected(choices.has_lines));
+        let does = "Lines through the places of equal value, each with its number.";
+        if Tip::new("Contour lines").text(does).show(lines).clicked() {
+            choices.has_lines = !choices.has_lines;
+        }
         cut_choice(ui, spec, choices);
         let zoomed = spec.across_range.is_some() || spec.up_range.is_some();
         let all = ActionButton::new("Show all", "Shows the whole map again, as a double-click on it does.");

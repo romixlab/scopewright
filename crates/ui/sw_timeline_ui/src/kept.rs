@@ -73,7 +73,7 @@ fn is_held(store: &Store, run: RunId) -> bool {
 
 /// Says in place of the content of `view`, which is of `kind` and bound to `source`, that its tracks are `missing`, and
 /// offers to remove it.
-pub(crate) fn missing_ui(ui: &mut egui::Ui, view: &dyn Widget, missing: &str, named: (&str, Option<WidgetSourceOwned>)) {
+pub fn missing_ui(ui: &mut egui::Ui, view: &dyn Widget, missing: &str, named: (&str, Option<WidgetSourceOwned>)) {
     ve_theme::props::notice(ui, Tone::Crit, missing);
     remove_ui(ui, view, named);
 }

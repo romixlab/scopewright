@@ -112,13 +112,14 @@ fn is_final(effects: Effects) -> bool {
 }
 
 /// What a command of the app does, in words, for those that have some.
-const APP_WORDS: [(&str, &str); 9] = [
+const APP_WORDS: [(&str, &str); 10] = [
     ("session.tapes.open_sound", "open a sound file"),
     ("session.tapes.open_file", "open a file"),
     ("session.tapes.open_file_onto", "open a file"),
     ("session.exports.start", "write exported data to a file in the projects folder"),
     ("session.project.save_as", "write the project to a file in the projects folder"),
     ("picture.save", "write a picture to a file in the projects folder"),
+    ("charts.draw", "write a chart to a file in the projects folder"),
     ("layouts.export", "write a layout to a file in the layouts folder"),
     ("session.history.undo", "undo your last change"),
     ("session.history.redo", "redo a change you undid"),
