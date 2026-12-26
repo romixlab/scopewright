@@ -33,7 +33,7 @@ impl Window {
     }
 
     /// The file a window holds locked while its socket is its own.
-    pub(crate) fn lock(self, dir: &Path) -> PathBuf {
+    pub fn lock(self, dir: &Path) -> PathBuf {
         dir.join(format!("mcp_{self}.lock"))
     }
 }
