@@ -1,0 +1,46 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "scopewright"
+description = "Read the projects of Scopewright, a protocol analyzer, from Python: samples as numpy arrays, events and tables as Arrow"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = ["numpy>=1.23"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Hardware",
+]
+
+[project.urls]
+Repository = "https://github.com/romixlab/scopewright"
+
+[dependency-groups]
+# the package needs none of the readers of its Arrow streams; the tests try each of them
+dev = ["matplotlib>=3.8", "pandas>=2.2", "polars>=1.10", "pyarrow>=17", "pytest>=8"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "scopewright._scopewright"
+features = ["pyo3/extension-module"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# a warning of the package that a test does not expect is a failure
+filterwarnings = ["error::scopewright.ScopewrightWarning"]
+
+[tool.uv]
+# rebuild the module when the Rust code changes, not only pyproject.toml
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**/*.rs" },
+    { file = "../../../Cargo.lock" },
+    { file = "../../domain/*/src/**/*.rs" },
+    { file = "../../foundation/*/src/**/*.rs" },
+    { file = "../../contracts/*/src/**/*.rs" },
+]

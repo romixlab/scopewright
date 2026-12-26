@@ -294,6 +294,11 @@ toml = { version = "1", default-features = false, features = ["std", "serde", "d
 calamine = { version = "0.40", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
+# The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
+arrow-array = { version = "60.3", default-features = false }
+arrow-schema = { version = "60.3", default-features = false }
+numpy = { version = "0.29", default-features = false }
+pyo3 = { version = "0.29", default-features = false }
 # a test pair of release keys, as minisign makes them
 minisign = { version = "0.11", default-features = false }
 # Values of any WireWeaver type to and from JSON, and the JSON Schema of the command API
