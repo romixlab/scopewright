@@ -1,7 +1,8 @@
 //! The module programs of this PC (DATA-14, FILE-15) in the window: the Settings window's page that lists them and lets the
 //! person allow one, the start of it all with the app, and the hidden subcommand that confines a program before it runs.
 //!
-//! Only the page allows a program, by a click. No command does, so an agent, a tool or a script can't.
+//! Only the page allows a program, by a click. No command does, so an agent, a tool or a script can't through
+//! Scopewright. What runs as the person outside it can change the list's file.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod ask;

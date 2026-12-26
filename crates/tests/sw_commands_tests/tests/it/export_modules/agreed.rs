@@ -135,3 +135,25 @@ async fn a_program_with_the_network_gets_no_data_for_a_look() {
         assert_eq!(shown.text.is_empty(), network, "{}", shown.text.as_str());
     }
 }
+
+/// A look may end at any time, also one an agent asked for. It must not take away what the person has not read.
+#[tokio::test]
+async fn why_a_change_was_not_made_is_told_until_the_person_does_something_else() {
+    let (bench, _) = allowed().await;
+    let (file, _) = row(&bench).module.expect("it reads");
+    let programs = bench.commands.module_programs();
+    let turn = held_turn(&bench);
+    let allow = || programs.allow(PersonsAct::by_the_person(), file.clone(), Grants::default(), vec![Work::Export]);
+    allow();
+    drop(turn);
+    programs.look_again();
+    assert!(notice(&bench).starts_with("Nothing changed"), "{}", notice(&bench));
+    programs.acted();
+    assert_eq!(programs.programs().notice, None);
+
+    let turn = held_turn(&bench);
+    allow();
+    drop(turn);
+    allow();
+    assert_eq!(programs.programs().notice, None, "a change that was made leaves none of the one before");
+}

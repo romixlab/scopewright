@@ -72,6 +72,8 @@ pub(crate) struct Kept {
     seen: Mutex<Option<Seen>>,
     /// What the window shows of them.
     shown: Mutex<ProgramList>,
+    /// Why the last change of the person was not made, or not whole, until they do something else.
+    failed: Mutex<Option<String>>,
     /// Those in use for steps or readers.
     usable: Mutex<Vec<Usable>>,
     /// Whether a look or a change runs. One at a time: each reads every program whole.
@@ -82,6 +84,11 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
+    /// Keeps `why` a change was not made, for the person: a look that ends soon after must not take it away unread.
+    fn fail(&self, why: String) {
+        *locked(&self.failed) = Some(why);
+    }
+
     /// Lets `change` wait for the turn; `false` where too many do.
     fn wait(&self, change: Change) -> bool {
         let mut waiting = locked(&self.waiting);
@@ -220,7 +227,7 @@ impl Busy {
         let marks = Marks::of(&host.places);
         let found = find(&host.places.modules()).into_iter().map(One::from).collect();
         *locked(&self.0.kept.found) = found;
-        let is_changed = self.0.take(host, read_list(&host.places), None);
+        let is_changed = self.0.take(host, read_list(&host.places));
         *locked(&self.0.kept.seen) = marks.map(|marks| Seen { marks, at: host.process.clock.now() });
         is_changed
     }
@@ -249,8 +256,10 @@ impl Busy {
         let Some(host) = self.0.kept.host.get() else {
             return false;
         };
-        let changed = change.write(&host.places);
-        self.0.take(host, read_list(&host.places), changed.err())
+        if let Err(why) = change.write(&host.places) {
+            self.0.kept.fail(why);
+        }
+        self.0.take(host, read_list(&host.places))
     }
 }
 
@@ -276,11 +285,11 @@ impl Programs {
         })
     }
 
-    /// Takes what was found with the `list` as the modules in use and as what the window shows, `notice` before what the
-    /// list itself says. Whether what is listed changed.
-    fn take(&self, host: &Arc<Host>, list: Result<KeptList, String>, notice: Option<String>) -> bool {
+    /// Takes what was found with the `list` as the modules in use and as what the window shows. Whether what is listed
+    /// changed.
+    fn take(&self, host: &Arc<Host>, list: Result<KeptList, String>) -> bool {
         let found = Arc::clone(&locked(&self.kept.found));
-        let (list, of_list) = match list {
+        let (list, notice) = match list {
             Ok(KeptList { list, void }) => (list, void_notice(void.iter().map(|entry| entry.module.as_str()))),
             Err(why) => (AllowList::default(), Some(why)),
         };
@@ -294,7 +303,6 @@ impl Programs {
         in_use.waiting = Count::<Item, u32>::new(u32::try_from(rows.iter().filter(|row| row.waits()).count()).unwrap_or(u32::MAX));
         let was_waiting = core::mem::replace(&mut *locked(&self.in_use), in_use.clone()).waiting;
         let before = core::mem::replace(&mut *locked(&self.kept.usable), now.clone());
-        let notice = notice.or(of_list);
         *locked(&self.kept.shown) = ProgramList { programs: rows.into(), notice, is_looking: false };
         is_export_changed || before != now || was_waiting != in_use.waiting
     }
@@ -380,7 +388,17 @@ impl Programs {
     /// The programs as the window shows them.
     pub fn programs(&self) -> ProgramList {
         let is_looking = self.kept.busy.load(Ordering::Acquire);
-        ProgramList { is_looking, ..locked(&self.kept.shown).clone() }
+        let shown = locked(&self.kept.shown).clone();
+        let notice = match (locked(&self.kept.failed).clone(), shown.notice) {
+            (Some(failed), Some(of_list)) if failed != of_list => Some(format!("{failed}\n{of_list}")),
+            (failed, of_list) => failed.or(of_list),
+        };
+        ProgramList { is_looking, notice, ..shown }
+    }
+
+    /// Notes that the person did something with the programs: they have read why their last change was not made.
+    pub fn acted(&self) {
+        *locked(&self.kept.failed) = None;
     }
 
     /// Looks for programs again, in the background.
@@ -424,8 +442,10 @@ impl Programs {
 
     /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
     fn change(self: &Arc<Self>, way: Way, make: Make) {
+        self.acted();
         if !self.kept.wait(Change { way, make }) {
-            locked(&self.kept.shown).notice = Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
+            self.kept
+                .fail("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
         }
         self.in_background(|_busy| false);
     }
@@ -445,7 +465,7 @@ impl Programs {
         if let Err(error) = host.process.tasks.blocking(TASK, run) {
             // told as not done, so they are not made later
             locked(&self.kept.waiting).clear();
-            locked(&self.kept.shown).notice = Some(format!("The programs are neither read nor changed: {error}"));
+            self.kept.fail(format!("The programs are neither read nor changed: {error}"));
         }
     }
 }

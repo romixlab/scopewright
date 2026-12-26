@@ -69,6 +69,13 @@ impl Agreed {
         work == Work::Export || (!asks_for_device(file) && says())
     }
 
+    /// Whether the person was asked about `work` when they allowed any files of `module`. An entry says nothing of exports, so
+    /// those always count as asked about.
+    pub(crate) fn is_known(&self, module: &str, work: Work) -> bool {
+        let is_of = |first: &str| first.split_once(INDENT).is_some_and(|(_, id)| id == module);
+        work == Work::Export || self.works.iter().any(|(first, works)| is_of(first) && works.contains(&work))
+    }
+
     /// How `file` stands for `work`: new where the person was never asked about that.
     pub(crate) fn standing(&self, file: &ModuleFile, work: Work) -> Standing {
         match self.list.standing(file) {
@@ -78,7 +85,8 @@ impl Agreed {
     }
 }
 
-fn asks_for_device(file: &ModuleFile) -> bool {
+/// Whether the program of `file` asks for a device, which no contract gives.
+pub(crate) fn asks_for_device(file: &ModuleFile) -> bool {
     file.shape
         .needs
         .permissions
