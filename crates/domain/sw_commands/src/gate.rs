@@ -119,8 +119,8 @@ impl Gate {
             once: asked.once,
             effects: crate::data_steps::judged(
                 &self.process,
-                self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()),
-                &asked.path,
+                cx,
+                (self.process.export_modules.judged(asked.declared, &asked.path, || args.whole()), &asked.path),
                 || args.whole(),
             ),
             rights: asked.rights,

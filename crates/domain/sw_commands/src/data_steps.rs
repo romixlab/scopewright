@@ -14,6 +14,7 @@ pub(crate) use tries::Tries;
 
 use crate::process::Process;
 use std::sync::Arc;
+use sw_actors::FarRefusal;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
 use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_modules::{InUse, StartedBy};
@@ -73,6 +74,9 @@ impl sw_data_api::Steps for StepsLevel<'_> {
             StartedBy::Other
         };
         let work = work(&self.process.modules_in_use(), new, by).map_err(CallError::Api)?;
+        if work.module.is_program && self.process.actors.is_far(connection(cx)) {
+            return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
+        }
         tries::begin(self.process, &session, me.id, work).await
     }
 
@@ -101,10 +105,15 @@ fn work(modules: &InUse, new: NewTryOwned, by: StartedBy) -> Result<tries::Work,
     })
 }
 
-/// The effects the call at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data to a
-/// program that can open connections. `args` are its arguments as text, none where they are not known whole.
-pub(crate) fn judged<'a>(process: &Process, effects: Effects, path: &str, args: impl FnOnce() -> Option<&'a str>) -> Effects {
-    if path == TRYING && sends(&process.modules_in_use(), args()) {
+/// The effects the call of `cx` at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
+/// to a program that can open connections. A caller on another PC starts none, so the person is not asked for it. `args` are its arguments as text, none where they are not known whole.
+pub(crate) fn judged<'a>(
+    process: &Process,
+    cx: &CallContext,
+    (effects, path): (Effects, &str),
+    args: impl FnOnce() -> Option<&'a str>,
+) -> Effects {
+    if path == TRYING && !process.actors.is_far(connection(cx)) && sends(&process.modules_in_use(), args()) {
         effects.union(Effects::OUTBOUND)
     } else {
         effects
