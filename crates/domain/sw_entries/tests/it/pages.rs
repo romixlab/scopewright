@@ -78,6 +78,13 @@ fn each_kind_finds_its_own_entries_and_no_others() {
     assert_eq!(of(KindFilter::Pictures), ["files/setup.png"]);
     assert_eq!(of(KindFilter::Files), ["files/notes.md"]);
     assert!(of(KindFilter::Settings).is_empty());
+
+    project.set("timeline.fold_lanes", "true");
+    assert_eq!(of(KindFilter::Settings), ["settings/timeline.fold_lanes"]);
+    assert_eq!(of(KindFilter::Datasets), ["data/sweep"]);
+    let entry = project.entry("settings/timeline.fold_lanes");
+    assert_eq!((entry.kind, entry.size), (EntryKindOwned::Setting, Bytes::new(4)));
+    assert_eq!(project.found(&with_text("fold_lanes")), ["settings/timeline.fold_lanes"]);
 }
 
 #[test]

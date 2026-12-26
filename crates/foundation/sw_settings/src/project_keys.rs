@@ -187,13 +187,22 @@ pub struct ProjectValue {
     pub value: String,
 }
 
+/// The layers over a project's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Later {
+    /// The environment.
+    Environment,
+    /// The command line.
+    CommandLine,
+}
+
 /// What became of a [ProjectValue].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Became {
     /// It is in use.
     Used,
     /// The environment or the command line sets the key too, and wins.
-    Overruled(Layer),
+    Overruled(Later),
     /// No project may set the key.
     NotForProjects(NotForProjects),
     /// The key does not take the value, for this reason.
@@ -204,14 +213,21 @@ pub enum Became {
 #[derive(Debug, Clone, Default)]
 pub struct Base {
     settings: Settings,
-    later: Vec<(String, Layer)>,
+    later: Vec<(String, Later)>,
 }
 
 impl Base {
     /// The `settings` in use, whose `entries` say where each value came from.
     pub fn new(settings: Settings, entries: &[Entry]) -> Self {
-        let later = entries.iter().filter(|entry| entry.origin.layer > Layer::Project);
-        let later = later.map(|entry| (entry.key.clone(), entry.origin.layer)).collect();
+        let later = |entry: &Entry| {
+            let later = match entry.origin.layer {
+                Layer::Env => Later::Environment,
+                Layer::Flags => Later::CommandLine,
+                Layer::Default | Layer::System | Layer::User | Layer::Project => return None,
+            };
+            Some((entry.key.clone(), later))
+        };
+        let later = entries.iter().filter_map(later).collect();
         Self { settings, later }
     }
 
@@ -221,7 +237,7 @@ impl Base {
     }
 
     /// The layer after a project's that sets `key`, or a part of it.
-    fn later(&self, key: &str) -> Option<Layer> {
+    fn later(&self, key: &str) -> Option<Later> {
         let is_in = |of: &str| of.strip_prefix(key).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
         self.later.iter().find(|(of, _)| is_in(of)).map(|(_, layer)| *layer)
     }
@@ -260,6 +276,18 @@ pub fn check_value(key: &str, value: &str) -> Result<(), String> {
     read(key, value).map(drop)
 }
 
+/// The key of the export settings, by group.
+pub const EXPORT_GROUPS: &str = "exports.groups";
+
+/// The export settings that `value`, one of [EXPORT_GROUPS], holds: for each group the fields it sets.
+///
+/// # Errors
+///
+/// Why the key does not take the value, in words.
+pub fn export_groups(value: &str) -> Result<BTreeMap<String, serde_json::Value>, String> {
+    read(EXPORT_GROUPS, value).map(|settings| settings.exports.groups)
+}
+
 /// The settings with the one `value` of `key` over the defaults.
 fn read(key: &str, value: &str) -> Result<Settings, String> {
     // a line end in the value could begin another key
@@ -278,7 +306,7 @@ fn read(key: &str, value: &str) -> Result<Settings, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Base, Became, KEYS, NotForProjects, ProjectValue, all, check_value, may_set};
+    use super::{Base, Became, KEYS, Later, NotForProjects, ProjectValue, all, check_value, may_set};
     use crate::tool;
     use vc_settings::Layer;
 
@@ -343,7 +371,7 @@ mod tests {
         assert!(settings.bursts.presets.is_empty());
 
         let (settings, became) = base(file, &[("SCOPEWRIGHT_TIMELINE_FOLD_LANES", "false")]).with(&values);
-        assert_eq!(became, [Became::Overruled(Layer::Env), Became::Used]);
+        assert_eq!(became, [Became::Overruled(Later::Environment), Became::Used]);
         assert!(!settings.timeline.fold_lanes);
     }
 
@@ -355,6 +383,9 @@ mod tests {
         assert_eq!(became, [Became::Used]);
         assert_eq!(settings.exports.groups["eventfull.csv"], serde_json::json!({ "separator": "tab", "head": true }));
         assert_eq!(settings.exports.groups["other"], serde_json::json!({ "deep": 1 }));
+        let own = super::export_groups("{ other = { deep = 1 } }").expect("it reads");
+        assert_eq!(own.into_iter().collect::<Vec<_>>(), [("other".to_owned(), serde_json::json!({ "deep": 1 }))]);
+        assert!(super::export_groups("3").is_err());
     }
 
     #[test]
