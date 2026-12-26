@@ -19,6 +19,7 @@ pub mod import;
 pub mod list;
 pub mod names;
 pub mod on_pc;
+pub mod outside;
 pub mod rows;
 pub mod search;
 pub mod settings;

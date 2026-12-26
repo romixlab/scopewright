@@ -99,6 +99,8 @@ pub(crate) fn dropped(session: &Session) {
 /// Ends the recording and the runs of `tapes`, puts the tapes changed on their `project`, spills an untitled one that
 /// holds something, and lets go of the store with `leave`. A project open read-only is not written to.
 fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'_, Tapes>, leave: impl FnOnce(&Captures)) {
+    #[cfg(not(target_arch = "wasm32"))]
+    session.outside.clear();
     let now = session.clock.now();
     tapes.stop_recording(now);
     if let Err(error) = tapes.close_runs(now) {

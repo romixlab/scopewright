@@ -69,6 +69,12 @@ impl Reads {
     }
 }
 
+/// What the file `blob` at `path` of `store` is, by its first bytes.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn media_type_of(store: &Store, blob: BlobRef, path: &str) -> Result<&'static str, DataError> {
+    File::new(blob).first(store).map(|first| media_type(path, first))
+}
+
 /// A part to answer, where it ends in the file, and what to ask for after it.
 type Answer = (PartContentOwned, u64, Option<PartWanted>);
 

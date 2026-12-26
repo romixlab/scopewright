@@ -2,7 +2,7 @@
 
 use crate::data::{answer_next, in_project, path, use_asks};
 use crate::{AGENT, Bench};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::AnswerOwned;
 use sw_api::sw_data_api::{
@@ -194,4 +194,30 @@ async fn an_agent_removes_its_own_file_unasked_and_asks_for_the_persons() {
     let call = tokio::spawn(remove("files/theirs"));
     assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.remove");
     call.await.expect("the task ends").expect("let");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_opens_a_copy_outside_that_goes_as_the_project_closes() {
+    let bench = Bench::on_files();
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&opened);
+    bench.commands.use_opener(move |file| {
+        seen.lock().expect("no panic").push(file.to_owned());
+        Ok(())
+    });
+    let (data, person) = (bench.served.data(), Bench::person());
+    put(&bench, &person, "files/a.txt", "text").await;
+    put(&bench, &person, "files/a.sh", "echo").await;
+    let script = data.open_outside(&person, in_project("files/a.sh")).await;
+    assert_eq!(api_error(script), DataError::Disk { why: DiskError::NotOpened });
+    let agents = data.open_outside(&Bench::agent(), in_project("files/a.txt")).await;
+    assert_eq!(agents.expect_err("refused").kind(), Some(ErrorKind::Denied));
+    data.open_outside(&person, in_project("files/a.txt")).await.expect("opened");
+    let files = opened.lock().expect("no panic").clone();
+    let [copy] = files.as_slice() else {
+        panic!("one file is opened: {files:?}")
+    };
+    assert_eq!(std::fs::read_to_string(copy).expect("readable"), "text");
+    bench.served.session().project().discard_and_close(&person).await.expect("closed");
+    assert!(!copy.exists());
 }

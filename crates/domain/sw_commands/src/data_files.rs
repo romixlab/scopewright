@@ -98,8 +98,14 @@ pub(crate) async fn take_out(_process: &Process, _cx: &CallContext, _what: sw_da
     Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into())
 }
 
+/// The browser starts no program.
+#[cfg(target_arch = "wasm32")]
+pub(crate) async fn open_outside(_process: &Process, _cx: &CallContext, _at: DataRefOwned) -> Reply<()> {
+    Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into())
+}
+
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::take_out;
+pub(crate) use out::{Opener, open_outside, take_out};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod out {
@@ -161,6 +167,24 @@ mod out {
             })
         };
         start(&session, me.id, work)
+    }
+
+    /// Opens a file in the program the system has for it.
+    pub(crate) type Opener = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync>;
+
+    pub(crate) async fn open_outside(process: &Process, cx: &CallContext, at: super::DataRefOwned) -> Reply<()> {
+        if caller(&process.actors, cx)?.kind != sw_api_types::ActorKind::Person {
+            return Err(Error::denied("only the person opens a file in another program".to_owned()).into());
+        }
+        check_place(&at)?;
+        let session = process.session(cx)?;
+        let opener = Arc::clone(&locked(&process.opener));
+        let of = Arc::clone(&session);
+        let open = move || {
+            let copy = of.outside.make(&store(&of), at.path.0.as_str(), &std::env::temp_dir())?;
+            opener(&copy).map_err(|_error| disk(DiskError::NotOpened))
+        };
+        blocking(&*session.tasks, super::TABLE_TASK, open).await?.map_err(CallError::Api)
     }
 
     /// Takes what let the caller of `cx` run this call, also where that goes no further.

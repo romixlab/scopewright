@@ -245,4 +245,10 @@ impl Commands {
     pub fn use_importer(&self, importer: sw_data::import::Importer) {
         *locked(&self.process.importer) = importer;
     }
+
+    /// Puts `opener` in the place of the system's programs for files, for a test.
+    #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+    pub fn use_opener(&self, opener: impl Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync + 'static) {
+        *locked(&self.process.opener) = Arc::new(opener);
+    }
 }

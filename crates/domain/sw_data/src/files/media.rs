@@ -1,7 +1,7 @@
 //! What a file is, by its first bytes.
 
 /// The first bytes of the kinds told apart, with where they begin.
-const MARKS: [(usize, &[u8], &str); 14] = [
+const MARKS: [(usize, &[u8], &str); 16] = [
     (0, b"\x89PNG\r\n\x1a\n", "image/png"),
     (0, b"\xff\xd8\xff", "image/jpeg"),
     (0, b"GIF87a", "image/gif"),
@@ -15,6 +15,8 @@ const MARKS: [(usize, &[u8], &str); 14] = [
     (0, b"\x28\xb5\x2f\xfd", "application/zstd"),
     (0, b"\x7fELF", "application/x-executable"),
     (0, b"MZ", "application/x-msdownload"),
+    (0, b"#!/", "text/x-script"),
+    (0, b"#! /", "text/x-script"),
     (0, b"SQLite format 3\0", "application/vnd.sqlite3"),
 ];
 
