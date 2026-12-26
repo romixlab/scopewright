@@ -179,7 +179,7 @@ pub(crate) fn opened(process: &Process, cx: &CallContext, folders: &Folders, ses
         let captures = tapes.captures();
         projects.into_iter().map(|project| (project, attached_path(captures, project))).collect()
     };
-    let references_in = project::references_in(folders, &process.actors, cx)?;
+    let references_in = project::references_in(process, folders, cx)?;
     let mut members = Vec::new();
     for (project, file) in files {
         let place = (folders, references_in.as_deref());
@@ -196,11 +196,11 @@ fn attached_path(captures: &Captures, project: ProjectId) -> Option<PathBuf> {
 }
 
 /// The session that has project `project` open, or one opened from `file` in `folders`, its references inside the
-/// folder given with them; `None` for a project of no file, as a spilled one whose session closed.
+/// places given with them; `None` for a project of no file, as a spilled one whose session closed.
 #[cfg(not(target_arch = "wasm32"))]
 fn member_session(
     (process, cx): (&Process, &CallContext),
-    (folders, references_in): (&Folders, Option<&Path>),
+    (folders, references_in): (&Folders, Option<&[PathBuf]>),
     project: ProjectId,
     file: Option<&Path>,
 ) -> Reply<Option<Arc<Session>>> {
@@ -302,7 +302,7 @@ pub(crate) fn route(
     #[cfg(not(target_arch = "wasm32"))]
     let to = {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
-        let references_in = project::references_in(&folders, &process.actors, cx)?;
+        let references_in = project::references_in(process, &folders, cx)?;
         let place = (&folders, references_in.as_deref());
         member_session((process, cx), place, first.project, attached_path(&captures, first.project).as_deref())?
     };

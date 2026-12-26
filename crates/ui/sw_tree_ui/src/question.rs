@@ -209,6 +209,7 @@ mod tests {
             state: ApprovalStateOwned::Pending,
             grants: Some(Effects::RESET),
             instructions: MaxLen::new(Vec::new()).expect("none"),
+            reads: None,
             once: false,
             runs_on: None,
             keeps: KeepsOwned::Not { why: NotKept::NoAgent },

@@ -11,7 +11,7 @@ use crate::project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
-use sw_api_types::{ActorId, ActorKind, DataRoot};
+use sw_api_types::{ActorId, ActorKind, DataRoot, Effects};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_data_api::{DataError, DiskError, TakeOutOwned};
 use sw_session_host::calls::connection;
@@ -37,7 +37,7 @@ impl OnData {
     pub(crate) fn rights(self, by_itself: Rights) -> Rights {
         match (self, by_itself) {
             (Self::Asks(_), Rights::Policy) => Rights::Asks,
-            (Self::Settled, Rights::Policy) => Rights::Settled,
+            (Self::Settled, Rights::Policy) => Rights::Settled(Effects::PERSIST),
             _ => by_itself,
         }
     }

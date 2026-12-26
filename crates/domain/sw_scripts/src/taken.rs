@@ -1,11 +1,21 @@
-//! Scripts taken into a project from outside: from what this PC keeps, or from another project (DATA-8).
+//! Scripts taken into a project from outside: from what this PC keeps, or from another project (DATA-8); and those of an
+//! older version brought to where they run (SCR-1).
 
 use crate::texts::{self, Write};
-use crate::{Reply, ScriptHost, ScriptsArea, invalid, names};
+use crate::{Reply, ScriptHost, ScriptedSession as _, ScriptsArea, invalid, names};
+use sw_api_types::eventfull_core::PathEditOwned;
 use sw_script::{Store, store};
 use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, ScriptUse, TextChangeOwned};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
+use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Item;
+
+/// Most bytes of the texts of an older version that one entry brings in: a project takes entries of 3 MiB. It is far more than
+/// one script has.
+const BROUGHT_IN_MAX: usize = 2 << 20;
 
 /// A script from outside.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +56,37 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
                 Ok(Write::Taken(put))
             };
             texts::change(&**self.host, cx, &session, plan)?;
+            texts::remember_far(&**self.host).await;
         }
         Ok(())
+    }
+
+    /// Puts scripts of an older version at their paths, and `beside` with them, in one entry of the caller of `cx`. They keep
+    /// their numbers and get no rights: each waits, or shows what it does, as a script that came with a project. It answers
+    /// how many it put: as many as one entry holds, the rest at the next call.
+    ///
+    /// # Errors
+    ///
+    /// Nothing is put then: what the project refused.
+    pub async fn bring_in_old(&self, cx: &CallContext, beside: Option<PathEditOwned>) -> Reply<Count<Item, u32>> {
+        let session = self.read(cx).await?;
+        let plan = |store: &Store| {
+            let mut left = BROUGHT_IN_MAX;
+            let mut scripts = store.old();
+            scripts.retain(|(_, script)| {
+                left = left.saturating_sub(script.text.len());
+                left > 0
+            });
+            Ok(Write::BringIn(scripts, beside.clone()))
+        };
+        if beside.is_none() && locked(&self.host.scripting().texts).read(session.id()).0.old().is_empty() {
+            return Ok(Count::new(0));
+        }
+        let (write, _) = texts::change(&**self.host, cx, &session, plan)?;
+        texts::remember_far(&**self.host).await;
+        let Write::BringIn(scripts, _) = write else {
+            return Err(Error::internal("scripts were to be brought in and something else was written").into());
+        };
+        Ok(Count::new(u32::try_from(scripts.len()).unwrap_or(u32::MAX)))
     }
 }

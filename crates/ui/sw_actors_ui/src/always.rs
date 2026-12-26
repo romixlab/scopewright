@@ -132,6 +132,10 @@ fn row(ui: &mut Ui, grant: &KeptGrantOwned) -> bool {
         .show(who);
     approvals::effects(ui, grant.effects);
     let (what, about) = match (&grant.role, &grant.device) {
+        _ if grant.files => {
+            let about = "It reads any file of this PC that you can read, also outside the app's folders, and does nothing else unasked";
+            ("reads files of this PC".to_owned(), about.to_owned())
+        }
         (role, Some(key)) => {
             let key = sw_panels::shown(key.0.as_str());
             let role = role.as_ref().map_or("a device", |role| role.0.as_str());
@@ -142,7 +146,7 @@ fn row(ui: &mut Ui, grant: &KeptGrantOwned) -> bool {
         }
         (_, None) => ("in the app".to_owned(), "Commands of the app that reach no device".to_owned()),
     };
-    Tip::new("Device").text(about).show(ui.label(&what));
+    Tip::new(if grant.files { "Files" } else { "Device" }).text(about).show(ui.label(&what));
     let given = ui.muted_label(format!("allowed {}", sw_panels::clock::day_and_time(grant.given.coord)));
     Tip::new("Allowed").text("When a person allowed it").show(given);
     let used = grant.used.map_or_else(
@@ -153,6 +157,12 @@ fn row(ui: &mut Ui, grant: &KeptGrantOwned) -> bool {
         .text("When a call last ran because of it, to about an hour")
         .show(ui.muted_label(used));
     // spirit-level: allow(ui-destructive-unconfirmed) taking back only narrows what an agent may do; its next such call asks again
-    ui.add(ActionButton::new("Take back", format!("{program}'s next such call {what} asks you again")))
-        .clicked()
+    ui.add(ActionButton::new(
+        "Take back",
+        match grant.files {
+            true => format!("{program}'s next file outside the app's folders asks you again"),
+            false => format!("{program}'s next such call {what} asks you again"),
+        },
+    ))
+    .clicked()
 }

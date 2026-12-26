@@ -12,7 +12,7 @@ mod private;
 #[cfg(not(target_arch = "wasm32"))]
 pub use migrate::{Moved, migrate_projects};
 #[cfg(not(target_arch = "wasm32"))]
-pub use private::{make_private, take_turn, write_private};
+pub use private::{make_private, open_own, take_turn, write_private};
 
 use std::path::{Path, PathBuf};
 

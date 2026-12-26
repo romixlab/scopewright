@@ -27,6 +27,7 @@ fn always(session: &TestSession, (connection, name): (u32, &str), tile: Tile, (d
         effects,
         rights: Rights::Policy,
         instructions: &[],
+        reads: None,
         says: "",
     };
     let Ruling::Held { approval, .. } = actors.rule(&call, now) else {

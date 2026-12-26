@@ -9185,6 +9185,7 @@ dependencies = [
 name = "sw_paths"
 version = "0.37.0-beta.2"
 dependencies = [
+ "rustix 1.1.6",
  "tempfile",
 ]
 
@@ -9777,13 +9778,17 @@ dependencies = [
  "sw_actors",
  "sw_agent",
  "sw_api",
+ "sw_chart_board",
+ "sw_chart_tracks",
  "sw_client",
  "sw_commands",
+ "sw_data",
  "sw_devices",
  "sw_fake_device",
  "sw_link",
  "sw_mcp",
  "sw_paths",
+ "sw_script",
  "sw_script_rhai",
  "sw_session_host",
  "sw_settings",

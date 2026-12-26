@@ -23,7 +23,8 @@ const STANDS: Nanos<i64> = Nanos::new(5_000_000_000);
 
 /// What a file system answered.
 pub(crate) struct Answered {
-    folder: PathBuf,
+    /// The folder it is about; `None` for an answer a test gives, which is about any.
+    folder: Option<PathBuf>,
     at: SessionTime,
     left: DiskLeftOwned,
 }
@@ -38,7 +39,7 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     let asked = folder.clone();
     let answer = sw_session_host::host::blocking(&*session.tasks, DISK_TASK, move || available(&asked)).await?;
     let left = told(answer);
-    *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
+    *locked(&session.disk) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
     Ok(left)
 }
 
@@ -49,13 +50,19 @@ pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
     if captures.held().is_some() && !crate::memory::on_disk(&captures) {
         return None;
     }
+    beside(session)
+}
+
+/// The bytes free on the disk that a file of `session` would be written to, also while its data is in memory. `None` where
+/// the system does not say, and for a session without a disk.
+pub(crate) fn beside(session: &Session) -> Option<Bytes<u64>> {
     let folder = folder(session)?;
     let now = session.clock.now();
     // an answer that a test gave is of no time yet to come
     let given = standing(session, &folder, now).filter(|_| locked(&session.disk).as_ref().is_some_and(|last| last.at > now));
     let left = given.unwrap_or_else(|| {
         let left = told(available(&folder));
-        *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
+        *locked(&session.disk) = Some(Answered { folder: Some(folder), at: now, left: left.clone() });
         left
     });
     match left {
@@ -66,15 +73,14 @@ pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
 
 #[cfg(feature = "test-support")]
 impl crate::Commands {
-    /// Answers `free` for the space left on the disk of the person's project from now on, whatever the disk of the
-    /// test says; does nothing for a session in memory, which has no disk.
+    /// Answers `free` for the space left on the disk of every open project from now on, whatever the disk of the test
+    /// says; does nothing for a session in memory, which has no disk.
     pub fn answer_disk_left(&self, free: Count<Byte, u64>) {
-        let Ok(session) = self.process.session(&wire_weaver::CallContext::local()) else {
-            return;
-        };
-        if let Some(folder) = folder(&session) {
-            let left = DiskLeftOwned::Free { free };
-            *locked(&session.disk) = Some(Answered { folder, at: SessionTime::new(Nanos::new(i64::MAX)), left });
+        for session in self.process.sessions() {
+            if folder(&session).is_some() {
+                let (at, left) = (SessionTime::new(Nanos::new(i64::MAX)), DiskLeftOwned::Free { free });
+                *locked(&session.disk) = Some(Answered { folder: None, at, left });
+            }
         }
     }
 }
@@ -90,7 +96,7 @@ fn folder(session: &Session) -> Option<PathBuf> {
 /// The last answer, while it is about `folder` and not older than [STANDS].
 fn standing(session: &Session, folder: &Path, now: SessionTime) -> Option<DiskLeftOwned> {
     let last = locked(&session.disk);
-    let last = last.as_ref().filter(|last| last.folder == folder)?;
+    let last = last.as_ref().filter(|last| last.folder.as_deref().is_none_or(|of| of == folder))?;
     let age = now.raw().saturating_sub(last.at.raw());
     (age < STANDS.get()).then(|| last.left.clone())
 }

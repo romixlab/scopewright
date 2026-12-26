@@ -186,7 +186,9 @@ pub(crate) fn size(process: &Process, cx: &CallContext, new: Option<&serde_json:
     let Some(path) = from.get("Disk").and_then(serde_json::Value::as_str) else {
         return Ok(None);
     };
-    let file = crate::sound::named_file(process, cx, sw_paths::Folders::imports, path).ok();
+    // for an agent on another PC the person is asked about the file as this runs, so the command gets it only later (AI-32)
+    let file = crate::far_reads::meant(process, cx, (IMPORTING, path))
+        .or_else(|| crate::sound::named_file(process, cx, sw_paths::Folders::imports, path).ok());
     Ok(file.and_then(|file| std::fs::metadata(file).ok()).map(|meta| meta.len()))
 }
 

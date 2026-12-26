@@ -47,11 +47,16 @@ futures-util = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
+sw_chart_board = { workspace = true }
+sw_chart_tracks = { workspace = true }
 # an updater that counts its restarts
 sw_commands = { workspace = true, features = ["test-support"] }
+# an importer that starts no process
+sw_data = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 sw_paths = { workspace = true }
+sw_script = { workspace = true }
 sw_script_rhai = { workspace = true }
 sw_settings = { workspace = true }
 sw_sound_testkit = { workspace = true }

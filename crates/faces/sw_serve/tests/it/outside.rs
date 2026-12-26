@@ -1,9 +1,12 @@
 //! The way in from other PCs (AI-32), over loopback in place of a tailnet.
 
 use crate::{Bench, me, open, until};
+use serde_json::json;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use sw_agent::{Opened, OtherPc, Preset, Program, Seat, Shown, TellError, TileId, Token};
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_api::sw_api_types::{KeepsOwned, NotKept};
 use sw_serve::{BridgeError, far_bridge};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tokio::net::TcpStream;
@@ -22,13 +25,19 @@ impl Program for Quiet {
 
 /// Runs an agent in tile `tile` of `bench`, on `host`, with the token `[tile; 16]`.
 pub(crate) fn seated(bench: &Bench, tile: u8, host: Option<&str>) -> Shown {
+    let pc = |pc: &str| OtherPc { short: pc.to_owned(), address: pc.to_owned(), is_typed: false };
+    seated_on(bench, tile, host.map(pc))
+}
+
+/// [seated] on the PC `host`.
+fn seated_on(bench: &Bench, tile: u8, host: Option<OtherPc>) -> Shown {
     let agents = bench.commands.agents();
     let seat = Seat {
         tile: TileId(tile.into()),
         session: bench.commands.focused(),
         name: "Claude@build".to_owned(),
         preset: Preset::Claude,
-        host: host.map(|pc| OtherPc { short: pc.to_owned(), address: pc.to_owned() }),
+        host,
     };
     let shown = agents.sit(seat, Token::new([tile; 16])).expect("room");
     agents.started(TileId(tile.into()), Arc::new(Quiet));
@@ -44,6 +53,38 @@ pub(crate) fn bridged(address: SocketAddr, token: u8) -> (DuplexStream, JoinHand
     let (agent, stdio) = tokio::io::duplex(64 * 1024);
     let (input, output) = tokio::io::split(stdio);
     (agent, tokio::spawn(far_bridge(address, Token::new([token; 16]), input, output)))
+}
+
+/// What a yes for always to a question of Claude on another PC is kept for, where the person typed its command or not.
+async fn keeps(is_typed: bool) -> KeepsOwned {
+    let bench = crate::reach::on_files();
+    let _host = bench.host();
+    let pc = OtherPc {
+        short: "build".to_owned(),
+        address: "ann@build".to_owned(),
+        is_typed,
+    };
+    let _shown = seated_on(&bench, 3, Some(pc));
+    let door = opened(&bench);
+    let (stdio, _ended) = bridged(door.address, 3);
+    let client = open(stdio).await;
+    let args = json!({ "name": "a", "to": "b" });
+    let read = async {
+        until("a call waits", || bench.waiting() == 1).await;
+        let filter = ApprovalFilter { actor: None, pending: true };
+        let keeps = bench.commands.actors().approvals(filter, bench.commands.now()).remove(0).keeps;
+        crate::acts::says_no(&bench, "layouts.rename").await;
+        keeps
+    };
+    let (_, keeps) = tokio::join!(crate::reach::ask(&client, "execute", "layouts.rename", args), read);
+    keeps
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_typed_command_on_another_pc_gets_no_yes_for_always() {
+    let own = keeps(false).await;
+    assert!(matches!(&own, KeepsOwned::For { program } if program.as_str() == "Claude"), "{own:?}");
+    assert_eq!(keeps(true).await, KeepsOwned::Not { why: NotKept::NoAgent });
 }
 
 /// Whether the app closes a connection that says `first`, without a word.

@@ -3,6 +3,7 @@
 
 use crate::data_asks;
 use crate::data_shown::Shown;
+use crate::far_reads::{self, Reading};
 use crate::held;
 use crate::marks;
 use crate::process::Process;
@@ -134,6 +135,7 @@ impl Gate {
             effects,
             rights: asked.rights,
             instructions: &asked.instructions,
+            reads: asked.reads.as_ref().map(|reading| reading.file.as_path()),
             says: &asked.says,
         };
         let ruling = self.process.actors.rule(&call, asked.start);
@@ -184,6 +186,8 @@ pub(crate) struct Asked {
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
+    /// The file outside the app's folders that it reads for an agent on another PC.
+    reads: Option<Reading>,
     /// What it asks, in words.
     says: String,
     pub(crate) start: SessionTime,
@@ -216,7 +220,7 @@ impl Asked {
         let instructions = reaching::instructions(process, cx, (&path, args));
         let asks = asks(process, cx, (resource, &path, args));
         let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
-            Rights::Policy if reaching::is_harmless(process, cx, &path) => Rights::Settled,
+            Rights::Policy => reaching::harmless(process, cx, (&path, args)).map_or(Rights::Policy, Rights::Settled),
             rights => rights,
         };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
@@ -236,6 +240,7 @@ impl Asked {
             payload,
             bound: bound || sending::is_checked(&path),
             instructions,
+            reads: far_reads::asked(process, cx, (&path, args)).filter(|_| role.is_none()),
             says: crate::firmware::says(process, (&path, args), shown.says),
             role,
             path,
@@ -276,6 +281,7 @@ impl Asked {
     /// Lets the call run and notes that it does, and leaves what let it run for the device's act.
     pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) -> Verdict {
         let verdict = self.verdict();
+        far_reads::lets(process, (self.key.connection, self.key.trace), self.reads);
         if let Some(project) = self.project.filter(|_| !FREE.contains(&self.path.as_str())) {
             let connection = Connection(self.key.connection);
             locked(&process.works).note(connection, project);
@@ -685,7 +691,7 @@ impl<'r> Args<'r> {
     }
 
     /// Their text, however long; `None` where they cannot be read.
-    fn full(&self) -> Option<Cow<'_, str>> {
+    pub(crate) fn full(&self) -> Option<Cow<'_, str>> {
         let long = || self.resource.payload_text(usize::MAX).ok().flatten().map(|shown| Cow::Owned(shown.text));
         self.whole().map(Cow::Borrowed).or_else(long)
     }

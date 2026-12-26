@@ -20,6 +20,7 @@ pub mod effects;
 pub mod end;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
+pub mod far;
 pub mod follow;
 pub mod guard;
 mod guarding;
