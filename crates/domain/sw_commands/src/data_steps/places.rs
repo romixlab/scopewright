@@ -30,9 +30,9 @@ pub(super) type Outcome = Result<TryResultOwned, StepsErrorOwned>;
 pub(super) struct Caller {
     pub(super) id: ActorId,
     /// Whose share the try counts to: whoever started it for a script, else itself.
-    counts_to: ActorId,
+    pub(super) counts_to: ActorId,
     /// A person called by hand: no script.
-    is_person: bool,
+    pub(super) is_person: bool,
 }
 
 impl Caller {
@@ -44,7 +44,8 @@ impl Caller {
         }
     }
 
-    fn shares_with(self, other: Self) -> bool {
+    /// Whether the tries of both are of one share.
+    pub(super) fn shares_with(self, other: Self) -> bool {
         self.counts_to == other.counts_to && self.is_person == other.is_person
     }
 }
