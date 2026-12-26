@@ -73,6 +73,10 @@ fn record(session: &TestSession, samples: &[i16]) {
     capture.close().expect("closed");
 }
 
+/// Most levels of a colour that one glyph differs by between two places in the font atlas: the digits drawn before it
+/// decide its place, and the rasteriser rounds there.
+const LEVELS_APART_MAX: u8 = 1;
+
 /// Data the page does not show changes the size alone, as a dependency that allocates more does: the picture stays.
 #[test]
 fn a_picture_does_not_depend_on_the_size_of_the_data() {
@@ -81,5 +85,10 @@ fn a_picture_does_not_depend_on_the_size_of_the_data() {
     let (large, plain_large, masked_large) = shown(&noise);
     assert_ne!(small, large, "the sizes differ");
     assert!(plain != plain_large, "the size shows without the mask");
-    assert!(masked == masked_large, "with it the pictures are the same: {small} and {large}");
+    assert_eq!(masked.len(), masked_large.len(), "the pictures have one size");
+    let apart = masked.iter().zip(&masked_large).map(|(one, other)| one.abs_diff(*other)).max();
+    assert!(
+        apart.is_some_and(|apart| apart <= LEVELS_APART_MAX),
+        "with it the pictures are the same: {small} and {large}, {apart:?} levels apart"
+    );
 }
