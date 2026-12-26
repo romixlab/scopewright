@@ -1,9 +1,9 @@
 //! What an attachment does when the text of its script changed: it compiles the new one, and lets the items of the old
 //! one go run by run.
 
-use super::super::logged;
-use super::super::unready::Unready;
 use super::{COMMAND, Decoded, Following, SessionHost, TASK, Turn, drop_output};
+use crate::logged;
+use crate::unready::Unready;
 use std::sync::Arc;
 use sw_api_types::RunId;
 use sw_capture::Captures;

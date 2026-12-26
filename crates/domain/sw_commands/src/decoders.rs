@@ -1,11 +1,11 @@
 //! What `library` answers of the decoders: those the app links (DEC-1), then the session's scripts (DEC-6).
 
 use crate::process::Process;
-use crate::session::{Unready, of_text};
 use crate::state::Session;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{LimitError, SessionId};
+use sw_attach::{Unready, of_text};
 use sw_decode::{About, Halt, Params, Port, script_id, script_of};
 use sw_library_api::{
     DECODERS_MAX, DESCRIPTION_MAX, DecoderDetailOwned, DecoderInfoOwned, ID_MAX, LibraryError, NAME_MAX, PARAMS_MODEL_MAX, PORTS_MAX,

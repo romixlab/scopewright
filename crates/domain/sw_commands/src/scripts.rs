@@ -125,7 +125,7 @@ impl Scripting {
     }
 }
 
-impl crate::session::Texts for Scripting {
+impl sw_attach::Texts for Scripting {
     fn script(&self, session: SessionId, script: ScriptId) -> Option<ScriptTextOwned> {
         Self::script(self, session, script)
     }

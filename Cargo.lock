@@ -6996,6 +6996,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_attach"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "sw_api_types",
+ "sw_capture",
+ "sw_decode",
+ "sw_jobs",
+ "sw_script",
+ "sw_script_api",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_audio_in"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -7169,6 +7190,7 @@ dependencies = [
  "sw_api_types",
  "sw_areas",
  "sw_areas_api",
+ "sw_attach",
  "sw_can",
  "sw_capture",
  "sw_capture_api",

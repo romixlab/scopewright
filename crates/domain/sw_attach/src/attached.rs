@@ -2,11 +2,11 @@
 //!
 //! Each attachment has a task ([super::decoding]) that ends once its entry here is dropped, and then drops what it made.
 
-use super::decoding::{self, Following, Plan, Shared, TASK, Turn};
-use super::host::{SessionHost, Texts};
-use super::logged;
-use super::scripted::Script;
-use super::unready::Unready;
+use crate::decoding::{self, Following, Plan, Shared, TASK, Turn};
+use crate::host::{SessionHost, Texts};
+use crate::logged;
+use crate::scripted::Script;
+use crate::unready::Unready;
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};

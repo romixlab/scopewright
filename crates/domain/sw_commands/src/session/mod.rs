@@ -19,7 +19,7 @@ mod threads;
 
 pub use analyses::KEEP_TASK;
 pub(crate) use analyses::known as known_analyses;
-pub(crate) use sources::{Decoders, SessionHost, Texts, Unready, host_of, of_text};
+pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
 
 use crate::edits::{self, Args, Made};

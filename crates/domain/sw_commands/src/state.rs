@@ -484,7 +484,7 @@ impl TrackHost for Session {
     }
 }
 
-impl crate::session::SessionHost for Session {
+impl sw_attach::SessionHost for Session {
     fn clock(&self) -> &Arc<dyn Clock> {
         &self.clock
     }

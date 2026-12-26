@@ -1,16 +1,5 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-mod attached;
-mod decoding;
-mod host;
-mod logged;
-mod scripted;
-mod unready;
-
-pub(crate) use self::attached::Decoders;
-use self::attached::{Asked, At};
-pub(crate) use self::host::{SessionHost, Texts};
-pub(crate) use self::unready::{Unready, of_text};
 use super::{Reply, SessionArea};
 use crate::marks;
 use crate::process::Process;
@@ -19,6 +8,7 @@ use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
+use sw_attach::{Asked, At, SessionHost, Texts};
 use sw_devices::{DeviceStream, Feed};
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
@@ -99,7 +89,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         let room = SOURCES_MAX - sources.len();
         let (session, process) = (self.area.session(cx)?, Arc::clone(self.area.process));
         let (listed, more) = blocking(&*Arc::clone(&session.tasks), LISTING, move || {
-            let more = attached::sources((&process.decoders, &host_of(&session)), &sources, room);
+            let more = sw_attach::sources((&process.decoders, &host_of(&session)), &sources, room);
             (sources, more)
         })
         .await?;
@@ -152,14 +142,14 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             texts: &texts,
             closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
         };
-        within(&of, attached::attach(&self.area.process.decoders, at, (actor, asked))).await
+        within(&of, sw_attach::attach(&self.area.process.decoders, at, (actor, asked))).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
-        attached::rate(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
+        sw_attach::rate(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {
-        attached::detach(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
+        sw_attach::detach(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
     }
 }

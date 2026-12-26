@@ -1,8 +1,8 @@
 //! The decoder of an attachment that is written as a script (DEC-6): its text, read from the session's scripts and
 //! compiled again when it changed.
 
-use super::host::Texts;
-use super::unready::{Unready, of_text};
+use crate::host::Texts;
+use crate::unready::{Unready, of_text};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionId;
 use sw_decode::{DecoderKind, Halt, script_of};
