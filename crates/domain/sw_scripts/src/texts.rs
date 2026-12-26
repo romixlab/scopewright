@@ -304,12 +304,12 @@ pub(super) fn change<H: ScriptHost>(
             cx,
             |tapes, by| {
                 if planned_on != Some(stamp(&**session, tapes)) {
-                    return Err(ItemError::TakeBack(TakeBackError::ChangedSince));
+                    return Err(ItemError::TakeBack(TakeBackError::ChangedSince { by: None }));
                 }
                 written(tapes, by, &write)
             },
             |error| {
-                is_stale.set(matches!(error, ItemError::TakeBack(TakeBackError::ChangedSince)));
+                is_stale.set(matches!(error, ItemError::TakeBack(TakeBackError::ChangedSince { .. })));
                 None
             },
         );

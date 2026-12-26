@@ -7,6 +7,7 @@ use eventfull_dataset::{DatasetError, GridSource as _, OpenDataset, TableSource 
 use eventfull_store::Store;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use sw_api_types::DataRoot;
 use sw_data_api::{EntryKindOwned, EntryStateOwned};
 use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count};
@@ -94,13 +95,18 @@ impl Known {
                 let media_type = media_type.as_deref().unwrap_or(UNKNOWN_FILE);
                 (EntryKindOwned::File { media_type: crate::page::short(media_type) }, EntryStateOwned::Whole)
             }
+            Shape::Setting { .. } => (EntryKindOwned::Setting, EntryStateOwned::Whole),
             Shape::Damaged(why) => {
-                let kind = EntryKindOwned::Table { rows: Count::new(0), columns: Count::new(0) };
+                let kind = match self.root {
+                    DataRoot::Settings => EntryKindOwned::Setting,
+                    DataRoot::Files => EntryKindOwned::File { media_type: crate::page::short(UNKNOWN_FILE) },
+                    DataRoot::Data | DataRoot::Scripts => EntryKindOwned::Table { rows: Count::new(0), columns: Count::new(0) },
+                };
                 (kind, damaged(why))
             }
         };
         let size = match &self.shape {
-            Shape::File { size, .. } => *size,
+            Shape::File { size, .. } | Shape::Setting { size } => *size,
             Shape::Table { .. } | Shape::Grid | Shape::Damaged(_) => Bytes::new(0),
         };
         Facts { kind, state, size, sources: Arc::default() }

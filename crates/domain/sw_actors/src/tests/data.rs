@@ -215,6 +215,7 @@ fn settled(connection: Connection, effects: Effects) -> Call<'static> {
         effects,
         rights: Rights::Settled,
         instructions: &[],
+        says: "",
     }
 }
 

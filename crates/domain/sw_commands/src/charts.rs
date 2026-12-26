@@ -47,6 +47,10 @@ impl sw_charts::ChartHost for ChartsHost {
         &self.0.chart_board
     }
 
+    fn table_board(&self) -> &sw_chart_board::Board<sw_chart_board::TableSpec> {
+        &self.0.table_board
+    }
+
     fn store(&self, cx: &wire_weaver::CallContext) -> Result<Arc<Store>, wire_weaver::call::Error> {
         Ok(Arc::clone(self.0.session(cx)?.tapes().captures().store()))
     }

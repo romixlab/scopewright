@@ -191,3 +191,15 @@ fn the_versions_come_in_pages() {
     let rest = sw_entries::versions(&project.store, GAIN, first.next).expect("a page");
     assert_eq!((rest.versions.len(), rest.left_out.get(), rest.next), (3, 0, None));
 }
+
+/// A move is one change, though its entry also removes the old place (DATA-12).
+#[test]
+fn a_move_is_told_as_one_change() {
+    let project = Project::new();
+    project.begin(GAIN, 3);
+    let told = |at: &str| sw_entries::told(&project.store, versions(&project, at)[0].version).did;
+    put(&project, (GAIN, "data/gain-85C"), |_| {});
+    assert_eq!(told("data/gain-85C"), "rename gain to gain-85C");
+    put(&project, ("data/gain-85C", "data/bench/gain-85C"), |_| {});
+    assert_eq!(told("data/bench/gain-85C"), "move gain-85C to data/bench");
+}

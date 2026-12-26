@@ -21,6 +21,7 @@ use super::PlotView;
 use super::read::Scene;
 use egui::{Rect, Response, Shape, Ui};
 use eventfull_table_api::{DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned};
+pub use hands::drawing_has_keys;
 pub(super) use state::Drawing;
 use ve_theme::Tokens;
 use ww_si::Count;

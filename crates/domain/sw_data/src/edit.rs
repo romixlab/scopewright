@@ -1,6 +1,7 @@
 //! What is said of an entry changed, and entries removed, whatever they are (DATA-2, DATA-4).
 
 use crate::files::check_new;
+use crate::seen::{Mark, Removing};
 use crate::tables::{conditions, data_error, refused, store_error};
 use core::ops::Bound;
 use eventfull_core::{
@@ -21,8 +22,11 @@ use sw_data_api::{DataError, EntryChangeOwned, LimitOwned, PathError, TableError
 /// Nothing is changed then: [PathError::NothingThere], [PathError::Taken] for a new path in use, [PathError::WrongRoot] for one
 /// of another root, [PathError::Malformed] for one with a name no entry may have, [PathError::TooMany] for a folder of more
 /// than one entry of the project holds; [TableError::OtherKind] for what the entry cannot say, [TableError::Condition] and
-/// [TableError::Limit].
+/// [TableError::Limit]. A setting takes no change here: its path is its key.
 pub fn set(store: &Store, by: Actor, path: &str, change: &EntryChangeOwned) -> Result<Option<EntryRef>, DataError> {
+    if root_of(path)? == DataRoot::Settings {
+        return Err(refused(TableError::OtherKind));
+    }
     let to = new_path(path, change)?;
     let says = says_more(change);
     if to == path && !says {
@@ -82,8 +86,13 @@ fn new_path<'a>(path: &'a str, change: &'a EntryChangeOwned) -> Result<&'a str, 
 /// # Errors
 ///
 /// Nothing is removed then: [PathError::NothingThere] for a path where nothing is, [PathError::TooMany] for more than one entry
-/// of the project holds. It answers `None` for no paths.
-pub fn remove<'a>(store: &Store, by: Actor, paths: impl IntoIterator<Item = &'a str>) -> Result<Option<EntryRef>, DataError> {
+/// of the project holds, [PathError::Changed] where something else lies there than `seen` tells. It answers `None` for no paths.
+pub fn remove<'a>(
+    store: &Store,
+    by: Actor,
+    paths: impl IntoIterator<Item = &'a str>,
+    seen: Option<Mark>,
+) -> Result<Option<EntryRef>, DataError> {
     let paths = paths.into_iter().collect::<Vec<_>>();
     for path in &paths {
         root_of(path)?;
@@ -92,6 +101,9 @@ pub fn remove<'a>(store: &Store, by: Actor, paths: impl IntoIterator<Item = &'a 
         return Ok(None);
     }
     made(store.call_made_as(by, |model, _| {
+        if seen.is_some_and(|seen| Removing::within(model, &paths).mark != seen) {
+            return Err(why(PathError::Changed));
+        }
         let mut gone = BTreeSet::new();
         for path in &paths {
             let before = gone.len();
@@ -150,7 +162,7 @@ fn lies_at(entry: &str, path: &str) -> bool {
 }
 
 /// The paths of the entry at `path` and of those in a folder of that name.
-fn names_below<'m>(model: &'m ProjectModel, path: &str) -> impl Iterator<Item = &'m str> {
+pub(crate) fn names_below<'m>(model: &'m ProjectModel, path: &str) -> impl Iterator<Item = &'m str> {
     let paths = &model.state.paths;
     let folder = format!("{path}/");
     let own = paths.get_key_value(path).map(|(at, _)| at.as_str());

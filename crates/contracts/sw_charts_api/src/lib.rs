@@ -50,13 +50,14 @@ pub trait ChartsApi {
     #[effect(persist)]
     fn draw(chart: JsonText<'i>, path: MaxLen<&'i str, CHART_PATH_MAX>) -> Result<JsonText<'i>, ChartError<'i>>;
 
-    /// Opens a chart of recorded tracks in the app. `chart` names a kind, `message_ladder`, `answer_times` or `bus_load`,
-    /// its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the
-    /// session. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.
+    /// Opens a chart in the app. One of recorded tracks names a kind, `message_ladder`, `answer_times` or `bus_load`, its
+    /// settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the
+    /// session. One of a table of the project has `data.table`, its path, and opens above the rows of that table. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.
     #[effect(edit)]
     fn open(chart: JsonText<'i>, place: Option<WidgetPlace>) -> Result<OpenedChart<'i>, ChartError<'i>>;
 
-    /// Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now.
+    /// Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now. A chart of a table stays
+    /// one of that table.
     #[effect(edit)]
     fn set(number: u32, chart: JsonText<'i>) -> Result<(), ChartError<'i>>;
 

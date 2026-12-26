@@ -1,12 +1,13 @@
 //! Files written to a folder of this PC.
 
+use super::folder::Folder;
 use crate::files::find;
 use crate::tables::store_error;
 use core::fmt;
 use core::ops::ControlFlow;
 use eventfull_core::BlobRef;
 use eventfull_store::{Store, StoreError};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Error as IoError, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -73,6 +74,7 @@ pub struct Taking {
     store: Arc<Store>,
     files: Vec<(BlobRef, PathBuf)>,
     replace: bool,
+    is_fixed: bool,
 }
 
 impl Taking {
@@ -91,7 +93,29 @@ impl Taking {
             store: Arc::clone(store),
             files: blobs.into_iter().zip(places).collect(),
             replace,
+            is_fixed: false,
         })
+    }
+
+    /// The same, for places without a link on their way: a file whose folder was moved or led elsewhere since is not written.
+    #[must_use]
+    pub fn fixed(self) -> Self {
+        Self { is_fixed: true, ..self }
+    }
+
+    /// The folder the first file goes to.
+    #[must_use]
+    pub fn folder(&self) -> Option<&Path> {
+        self.files.first()?.1.parent()
+    }
+
+    /// The bytes of each file, in the order of the entries.
+    pub(crate) fn blobs(&self) -> impl Iterator<Item = &BlobRef> {
+        self.files.iter().map(|(blob, _)| blob)
+    }
+
+    pub(crate) const fn replaces(&self) -> bool {
+        self.replace
     }
 
     /// Writes them as [write_out] does; `tell` hears how much of all is written, and may stop it.
@@ -102,7 +126,7 @@ impl Taking {
     pub fn write(&self, tell: &mut dyn FnMut(Permille<u16>) -> ControlFlow<()>) -> Result<(), NotOut> {
         let total: u64 = self.files.iter().map(|(blob, _)| blob.len).sum();
         let mut done = 0_u64;
-        write_out(&self.store, &self.files, self.replace, &mut |part| {
+        write_to(&self.store, &self.files, (self.replace, self.is_fixed), &mut |part| {
             done = done.saturating_add(part.get());
             tell(share(done, total))
         })
@@ -129,24 +153,41 @@ pub fn write_out(
     replace: bool,
     tell: &mut dyn FnMut(Bytes<u64>) -> ControlFlow<()>,
 ) -> Result<(), NotOut> {
+    write_to(store, files, (replace, false), tell)
+}
+
+/// [write_out], to folders that each place names without a link on the way where they are `is_fixed`.
+fn write_to(
+    store: &Store,
+    files: &[(BlobRef, PathBuf)],
+    (replace, is_fixed): (bool, bool),
+    tell: &mut dyn FnMut(Bytes<u64>) -> ControlFlow<()>,
+) -> Result<(), NotOut> {
+    let mut folders = BTreeMap::new();
+    for (_, place) in files {
+        let folder = place.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        if !folders.contains_key(folder) {
+            folders.insert(folder, Folder::open(folder, is_fixed).map_err(NotOut::Disk)?);
+        }
+    }
     let mut written = Vec::with_capacity(files.len());
     for (blob, place) in files {
-        written.push((beside(store, blob, place, tell)?, place));
+        let folder = place.parent().and_then(|folder| folders.get(folder)).or_else(|| folders.get(Path::new(".")));
+        let folder = folder.expect("the folder of each place was opened");
+        written.push((beside(store, blob, folder, tell)?, place, folder));
     }
     let mut names = BTreeSet::new();
-    for (at, (file, place)) in written.into_iter().enumerate() {
+    for (at, (file, place, folder)) in written.into_iter().enumerate() {
         // two names that a drive may take for one: the later never goes over the earlier
         let is_first = names.insert(place.to_string_lossy().to_lowercase());
-        put(file, place, replace && is_first).map_err(|error| NotOut::Place(place.clone(), error, at))?;
+        put(file, &folder.place(place), replace && is_first).map_err(|error| NotOut::Place(place.clone(), error, at))?;
     }
     Ok(())
 }
 
-/// The bytes of `blob`, whole on the drive, in a file beside `place`; it is removed as the answer is dropped.
-fn beside(store: &Store, blob: &BlobRef, place: &Path, tell: &mut dyn FnMut(Bytes<u64>) -> ControlFlow<()>) -> Result<TempPath, NotOut> {
-    let folder = place.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    std::fs::create_dir_all(folder).map_err(NotOut::Disk)?;
-    let mut file = made_in(folder).map_err(NotOut::Disk)?;
+/// The bytes of `blob`, whole on the drive, in a file of `folder`; it is removed as the answer is dropped.
+fn beside(store: &Store, blob: &BlobRef, folder: &Folder, tell: &mut dyn FnMut(Bytes<u64>) -> ControlFlow<()>) -> Result<TempPath, NotOut> {
+    let mut file = made_in(&folder.at).map_err(NotOut::Disk)?;
     let mut reader = store.blob_reader(blob).map_err(NotOut::Read)?;
     while let Some(part) = reader.next_part().map_err(NotOut::Read)? {
         if tell(Bytes::new(part.len() as u64)).is_break() {

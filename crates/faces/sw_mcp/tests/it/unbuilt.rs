@@ -15,7 +15,7 @@ use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Arg
 const ANSWER_MAX: Duration = Duration::from_secs(120);
 
 /// The commands built in part: they work, but refuse the least arguments this test gives. Each with what refuses.
-const BUILT_IN_PART: [(&str, &str); 1] = [("data.import", "its least source is a file kept in the project, which it cannot read yet")];
+const BUILT_IN_PART: [(&str, &str); 0] = [];
 
 /// The least value `schema` takes, with `defs` for its references.
 fn least(schema: &Value, defs: &Value) -> Value {

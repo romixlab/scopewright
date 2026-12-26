@@ -72,10 +72,13 @@ pub fn not_whole(hidden: Bytes<u32>) -> Option<String> {
     (hidden != 0).then(|| format!("{hidden} bytes of this call are too much to show here, so it can only be refused"))
 }
 
-/// Draws `text`, what `approval` sends, whole: its first lines, the rest under a fold; then how much of the call is not
+/// Draws what `approval` asks in words, then `text`, what it sends, whole: its first lines, the rest under a fold; then how much of the call is not
 /// in it, if any is not.
 pub fn whole(ui: &mut Ui, approval: &ApprovalOwned, text: &str) {
     ui.push_id(("sw_panels::whole", approval.id.0), |ui| {
+        if !approval.says.is_empty() {
+            ui.label(format!("It {}", shown(&approval.says)));
+        }
         if !text.is_empty() {
             lines(ui, text);
         }

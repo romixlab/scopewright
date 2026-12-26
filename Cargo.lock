@@ -7338,7 +7338,18 @@ version = "0.37.0-beta.2"
 dependencies = [
  "serde_json",
  "sw_api_types",
+ "sw_chart_tables",
  "sw_chart_tracks",
+]
+
+[[package]]
+name = "sw_chart_tables"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_dataset",
+ "eventfull_store",
+ "serde_json",
+ "ve_chart_doc",
 ]
 
 [[package]]
@@ -7419,6 +7430,7 @@ dependencies = [
 name = "sw_charts"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_dataset",
  "logweaver_marks",
  "serde_json",
  "sw_actors",
@@ -7426,6 +7438,7 @@ dependencies = [
  "sw_capture",
  "sw_capture_api",
  "sw_chart_board",
+ "sw_chart_tables",
  "sw_chart_tracks",
  "sw_charts_api",
  "sw_layouts_api",
@@ -7663,11 +7676,13 @@ dependencies = [
  "eventfull_time",
  "futures-lite",
  "serde_json",
+ "sha2",
  "sw_api",
  "sw_api_types",
  "sw_data",
  "sw_data_api",
  "sw_import_csv",
+ "sw_items",
  "sw_link",
  "sw_modules",
  "sw_process",
@@ -7721,6 +7736,8 @@ dependencies = [
  "sw_across",
  "sw_actors",
  "sw_api",
+ "sw_chart_board",
+ "sw_chart_tables",
  "sw_commands",
  "sw_data",
  "sw_module_form",
@@ -10565,12 +10582,12 @@ dependencies = [
 [[package]]
 name = "ve_alloc_count"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 
 [[package]]
 name = "ve_app"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "eframe",
  "egui",
@@ -10594,7 +10611,7 @@ dependencies = [
 [[package]]
 name = "ve_backdrop"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "ve_theme",
@@ -10603,7 +10620,7 @@ dependencies = [
 [[package]]
 name = "ve_basics"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "im_promise",
@@ -10619,7 +10636,7 @@ dependencies = [
 [[package]]
 name = "ve_chart"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "exact_units",
  "libm",
@@ -10628,7 +10645,7 @@ dependencies = [
 [[package]]
 name = "ve_chart_doc"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "exact_units",
  "libm",
@@ -10643,7 +10660,7 @@ dependencies = [
 [[package]]
 name = "ve_chart_kinds"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "libm",
  "ve_chart",
@@ -10652,7 +10669,7 @@ dependencies = [
 [[package]]
 name = "ve_chart_ui"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "ve_chart",
@@ -10663,7 +10680,7 @@ dependencies = [
 [[package]]
 name = "ve_dash"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "exact_units",
@@ -10676,7 +10693,7 @@ dependencies = [
 [[package]]
 name = "ve_device"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "exact_units",
@@ -10690,7 +10707,7 @@ dependencies = [
 [[package]]
 name = "ve_frame"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "serde",
@@ -10704,7 +10721,7 @@ dependencies = [
 [[package]]
 name = "ve_gpu"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "bytemuck",
  "egui",
@@ -10718,7 +10735,7 @@ dependencies = [
 [[package]]
 name = "ve_i18n"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "fluent-bundle",
  "intl_pluralrules",
@@ -10731,7 +10748,7 @@ dependencies = [
 [[package]]
 name = "ve_i18n_ftl"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "fluent-syntax",
 ]
@@ -10739,7 +10756,7 @@ dependencies = [
 [[package]]
 name = "ve_i18n_macros"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -10750,12 +10767,12 @@ dependencies = [
 [[package]]
 name = "ve_launch"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 
 [[package]]
 name = "ve_macro"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -10764,7 +10781,7 @@ dependencies = [
 [[package]]
 name = "ve_native"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "eframe",
  "egui",
@@ -10778,7 +10795,7 @@ dependencies = [
 [[package]]
 name = "ve_os"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "rustix 1.1.6",
@@ -10790,7 +10807,7 @@ dependencies = [
 [[package]]
 name = "ve_picture"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "png 0.18.1",
@@ -10799,7 +10816,7 @@ dependencies = [
 [[package]]
 name = "ve_pinch"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "log",
@@ -10814,7 +10831,7 @@ dependencies = [
 [[package]]
 name = "ve_pty"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "alacritty_terminal",
  "polling",
@@ -10824,7 +10841,7 @@ dependencies = [
 [[package]]
 name = "ve_release"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "flate2",
  "minisign-verify",
@@ -10841,7 +10858,7 @@ dependencies = [
 [[package]]
 name = "ve_report"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "png 0.18.1",
  "rustls",
@@ -10854,7 +10871,7 @@ dependencies = [
 [[package]]
 name = "ve_report_ui"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "ve_basics",
@@ -10866,7 +10883,7 @@ dependencies = [
 [[package]]
 name = "ve_self_update"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "rustls",
  "schemars",
@@ -10879,7 +10896,7 @@ dependencies = [
 [[package]]
 name = "ve_settings"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "serde",
@@ -10890,7 +10907,7 @@ dependencies = [
 [[package]]
 name = "ve_shell"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "im_promise",
@@ -10909,7 +10926,7 @@ dependencies = [
 [[package]]
 name = "ve_spacemouse"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "log",
@@ -10922,7 +10939,7 @@ dependencies = [
 [[package]]
 name = "ve_terminal"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
@@ -10935,7 +10952,7 @@ dependencies = [
 [[package]]
 name = "ve_theme"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -10950,7 +10967,7 @@ dependencies = [
 [[package]]
 name = "ve_update"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "ve_basics",
@@ -10962,7 +10979,7 @@ dependencies = [
 [[package]]
 name = "ve_widget"
 version = "0.82.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#d1f0ecc2d1fb594b7fbbf5a25e0cbb79ec9a7a42"
+source = "git+https://github.com/vhrdtech/vhrd_egui#3abc61aaed6806075b96c2b5950ba59c239e699b"
 dependencies = [
  "egui",
  "erased-serde",
