@@ -14,7 +14,9 @@ fn id(ctx: &Context) -> Id {
 pub fn give_project_timeline(ctx: &Context, settings: Option<TimelineSettings>) {
     let id = id(ctx);
     ctx.data_mut(|data| match settings {
-        Some(settings) => data.insert_temp(id, settings),
+        Some(settings) => {
+            data.insert_temp(id, settings);
+        }
         None => data.remove::<TimelineSettings>(id),
     });
 }

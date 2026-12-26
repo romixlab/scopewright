@@ -51,7 +51,8 @@ fn next(bench: &Bench) -> (Option<String>, Option<String>) {
 #[tokio::test(start_paused = true)]
 async fn undo_leaves_the_settings_when_the_person_says_so() {
     let bench = Bench::on_files();
-    let (person, history) = (Bench::person(), bench.served.session().history());
+    let (person, session) = (Bench::person(), bench.served.session());
+    let history = session.history();
     comment(&bench, &person, "a spike").await;
     set_fold(&bench).await;
     assert_eq!(next(&bench), (Some("set timeline.fold_lanes".to_owned()), None), "nothing is stepped over at first");
@@ -80,7 +81,8 @@ async fn an_agents_undo_steps_over_nothing() {
     let bench = Bench::on_files();
     step_over(&bench, &[EditKind::Notes]);
     let (person, agent) = (Bench::person(), Bench::agent());
-    let history = bench.served.session().history();
+    let session = bench.served.session();
+    let history = session.history();
     comment(&bench, &person, "mine").await;
     comment(&bench, &agent, "the agent's").await;
     history.undo(&agent).await.expect("its own comment");
