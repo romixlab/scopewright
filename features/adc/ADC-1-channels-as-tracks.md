@@ -25,5 +25,7 @@ tests:
   choice stays blocked.
 - Done: channels and pin edges record when they are named. A recording of every source leaves them out.
 - Done: each run carries the API of `sw_adc::tracks`, so a tape of channels tells its units to any reader.
+- Done: the lane, its card and `capture.ask` read a channel in its unit, in older projects too. The track names no type:
+  its path in the run's API tells it (eventfull TL-93).
 - Done: the setting `session.adc_read_every_ms` says how often a channel is read while it records, 100 ms by default,
   1 ms at least. A recording takes it as it starts.
