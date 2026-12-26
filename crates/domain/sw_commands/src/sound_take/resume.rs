@@ -6,17 +6,19 @@
 //! [TRY_AFTER], as no backend tells each return. While it is away the source stays recorded and is told as waiting. The
 //! wait ends with Stop waiting, and with every stop of the source, as that takes the source out of the session's takes.
 
-use super::{Card, Gone, Opened, refused, sound_source, take};
+use super::{Card, Gone, Opened, last_take, refused, sound_source, take};
 use crate::hub::{self, Hold};
 use crate::marks;
 use crate::process::Process;
 use crate::record;
 use crate::sources::{Away, SOUND_SOURCE, away_sound, device_key, sound_of};
 use crate::state::Session;
+use crate::waiting::Lanes;
 use futures_channel::oneshot;
 use futures_lite::future::or;
 use std::sync::{Arc, Weak};
 use sw_api_types::{SessionSpan, TapeId};
+use sw_capture::eventfull_store::describe::track_def_id;
 use sw_devices::SoundError;
 use sw_session_api::{ChangeKind, TakeOnto, WhenBack};
 use sw_session_host::Clock;
@@ -200,7 +202,20 @@ impl Keeper {
         Away {
             info: away_sound(process, &self.card.role, &self.wanted(process), channels),
             format: self.card.input.input_format(),
+            lanes: self.lanes(),
         }
+    }
+
+    /// The lanes the next take goes on on, those of the last take; `None` where it takes tracks of its own.
+    fn lanes(&self) -> Option<Lanes> {
+        if self.card.layout.onto != TakeOnto::Last {
+            return None;
+        }
+        let session = self.session.upgrade()?;
+        let store = Arc::clone(session.tapes().captures().store());
+        let (_, run) = last_take(&session, &store, &self.card.role)?;
+        let tracks = store.described(run).ok()?.tracks.values().map(track_def_id).collect();
+        Some(Lanes::from_now(&session, tracks))
     }
 
     /// Whether the card may be opened: the role has no other device. Takes up the card the person bound the role to

@@ -7,7 +7,7 @@
 
 use crate::clocks::WALL_CLOCK;
 use crate::{CaptureError, Captures};
-use eventfull_core::{CallOwned, DropMapSegment, EntryRef, ItemRef, Place, ProjectId, PutMapSegment, RunId, TrackId};
+use eventfull_core::{CallOwned, ClockRef, DropMapSegment, EntryRef, ItemRef, Place, ProjectId, PutMapSegment, RunId, TrackId};
 use eventfull_store::{Aborted, ClockGraph, Store};
 use eventfull_time::{At, ClockKey, MapFit, MapSegment, Rounding, Tick, Ticks};
 use std::path::Path;
@@ -42,10 +42,10 @@ pub struct Member {
 }
 
 impl Member {
-    /// The clock of `run` this project anchors on UTC, read through `store`.
+    /// The clock of `run` this project anchors on UTC, read through `store`, the comparison's own.
     fn clock_of(&self, store: &Store, run: RunId) -> Result<Option<MemberClock>, CaptureError> {
-        let described = store.described(run)?;
-        let keys: Vec<ClockKey> = described.clocks.values().map(eventfull_time::Clock::key).collect();
+        let (described, names) = (store.described(run)?, store.clock_names());
+        let keys: Vec<ClockKey> = described.clocks.values().map(|clock| names.name(run, clock.key())).collect();
         Ok(self.clocks.iter().find(|placed| keys.contains(&placed.clock)).copied())
     }
 }
@@ -92,13 +92,16 @@ impl Captures {
             return Ok(clocks);
         };
         let graph = store.clock_graph()?;
+        // the two projects may name one clock differently: each is asked under its own name
+        let names = self.store.clock_names();
         for run in runs {
-            for clock in self.store.described(*run)?.clocks.values().map(eventfull_time::Clock::key) {
+            for key in self.store.described(*run)?.clocks.values().map(eventfull_time::Clock::key) {
+                let (clock, theirs) = (names.name(*run, key), graph.names().name(*run, key));
                 let known = clocks.iter().any(|placed| placed.clock == clock);
-                if known || clocks.len() >= MEMBER_CLOCKS_MAX || !anchored_on_wall(&graph, clock) {
+                if known || clocks.len() >= MEMBER_CLOCKS_MAX || !anchored_on_wall(&graph, theirs) {
                     continue;
                 }
-                if let Some(wall_zero) = convert(&graph, (clock, Tick(0)), WALL_CLOCK) {
+                if let Some(wall_zero) = convert(&graph, (theirs, Tick(0)), WALL_CLOCK) {
                     clocks.push(MemberClock { clock, wall_zero });
                 }
             }
@@ -140,28 +143,41 @@ impl Captures {
     /// `calls` without the puts of a segment the project holds already, so that an alignment writes, and an undo
     /// takes back, only what moves.
     fn changing(&self, mut calls: Vec<CallOwned>) -> Vec<CallOwned> {
-        let state = self.store.project().state();
+        let (state, names) = (self.store.project().state(), self.store.clock_names());
         calls.retain(|call| {
             let CallOwned::PutMapSegment(put) = call else {
                 return true;
             };
-            let held = state.segments.get(&(put.from, put.to, put.segment.a0()));
-            held.is_none_or(|held| held.segment != put.segment || held.one_way != put.one_way)
+            let pair = (Some(put.from), Some(put.to));
+            let mut held = state
+                .segments
+                .iter()
+                .filter(|((from, to, a0), _)| *a0 == put.segment.a0() && (names.resolve(*from), names.resolve(*to)) == pair);
+            !held.any(|(_, held)| held.segment == put.segment && held.one_way == put.one_way)
         });
         calls
     }
 
     /// The drops of the segments of `member`'s clocks besides the first, which a fit put.
     fn dropped_after_first(&self, member: &Member) -> Vec<CallOwned> {
-        let state = self.store.project().state();
+        let (state, names) = (self.store.project().state(), self.store.clock_names());
         let mut calls = Vec::new();
         for placed in &member.clocks {
             let first = Tick(placed.wall_zero.0.saturating_neg());
+            let pair = (Some(placed.clock), Some(WALL_CLOCK));
             let later = state
                 .segments
                 .keys()
-                .filter(|(from, to, a0)| *from == placed.clock && *to == WALL_CLOCK && *a0 != first);
-            calls.extend(later.map(|(from, to, a0)| CallOwned::DropMapSegment(DropMapSegment { from: *from, to: *to, a0: *a0 })));
+                .filter(|(from, to, a0)| *a0 != first && (names.resolve(*from), names.resolve(*to)) == pair);
+            calls.extend(later.map(|(from, to, a0)| {
+                CallOwned::DropMapSegment(DropMapSegment {
+                    from: from.key,
+                    to: to.key,
+                    a0: *a0,
+                    from_run: from.run,
+                    to_run: to.run,
+                })
+            }));
         }
         calls
     }
@@ -207,7 +223,9 @@ impl Captures {
             // a place of a later revision tells no time this reads
             Place::Unknown(_) => return Ok(None),
         };
-        Ok(convert(&store.clock_graph()?, (anchor.clock, tick), WALL_CLOCK).map(|wall| (at.project, wall)))
+        let graph = store.clock_graph()?;
+        let clock = graph.names().resolve(ClockRef { key: anchor.clock, run: anchor.run });
+        Ok(clock.and_then(|clock| convert(&graph, (clock, tick), WALL_CLOCK)).map(|wall| (at.project, wall)))
     }
 
     /// The map from the UTC of `other`'s project to that of `reference`'s, fitted to their events taken in order,
@@ -289,6 +307,7 @@ impl Captures {
     /// [CaptureError::Store] when the graph cannot be read.
     pub fn attached_span(&self, run: RunId) -> Result<Option<(Tick, Tick)>, CaptureError> {
         let graph = self.store.clock_graph()?;
+        let clock = |key| graph.names().name(run, key);
         let state = self.store.project().state();
         let mut span: Option<(Tick, Tick)> = None;
         for extent in state
@@ -297,7 +316,7 @@ impl Captures {
             .flat_map(|reference| &reference.extents)
             .filter(|extent| extent.run == run)
         {
-            let on = |tick| convert(&graph, (extent.span.clock, tick), self.session.key());
+            let on = |tick| convert(&graph, (clock(extent.span.clock), tick), self.session.key());
             if let (Some(start), Some(end)) = (on(extent.span.span.start), on(extent.span.span.end)) {
                 span = Some(span.map_or((start, end), |(s, e)| (s.min(start), e.max(end))));
             }
@@ -350,10 +369,7 @@ impl Captures {
         let Some(member) = members.iter().find(|member| member.runs.contains(&run)) else {
             return Ok(None);
         };
-        let Some(attached) = self.store.referenced(member.project) else {
-            return Ok(None);
-        };
-        let Some(placed) = member.clock_of(&attached, run)? else {
+        let Some(placed) = member.clock_of(&self.store, run)? else {
             return Ok(None);
         };
         let graph = self.store.clock_graph()?;
@@ -405,7 +421,14 @@ fn put_offset(placed: MemberClock, shift: Ticks) -> CallOwned {
 
 /// The call that puts `segment` from `clock` to UTC.
 fn put(clock: ClockKey, segment: MapSegment) -> CallOwned {
-    CallOwned::PutMapSegment(PutMapSegment { from: clock, to: WALL_CLOCK, segment, one_way: false })
+    CallOwned::PutMapSegment(PutMapSegment {
+        from: clock,
+        to: WALL_CLOCK,
+        segment,
+        one_way: false,
+        from_run: None,
+        to_run: None,
+    })
 }
 
 /// `tick` of clock `from` on clock `to` through `graph`; `None` without a path.

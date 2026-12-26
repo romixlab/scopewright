@@ -5,7 +5,7 @@ use std::sync::Arc;
 use sw_api_types::eventfull_core::{ItemsOwned, TrackKindOwned};
 use sw_capture::eventfull_store::describe::is_grid;
 use sw_capture::eventfull_store::{EventsWriter, Refused, SeriesChain, SeriesWriter, Store, StoreError, StoreWriter, describe};
-use sw_capture::{Capture, CaptureError, RunId, Tick, TickSpan, TrackHints, TrackId};
+use sw_capture::{Capture, CaptureError, RunId, Tick, TickSpan, TrackHints, TrackId, bundle_hash};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};
@@ -42,12 +42,19 @@ impl TrackCopy {
         let described = store.described(run)?;
         let Some(def) = described.track_by_id(track) else { return Ok(None) };
         let hash = bundle_of(&def.items).filter(|hash| !hash.is_empty());
-        let bundle = hash.and_then(|hash| Some((hash.to_vec(), Arc::clone(described.bundles.get(hash)?))));
+        let bundle = hash
+            .and_then(|hash| described.bundles.get(hash))
+            .map(|bytes| (bundle_hash(bytes), Arc::clone(bytes)));
+        let mut def = def.clone();
+        if let Some((hash, _)) = &bundle {
+            // versions up to 0.37 may have named it by the hash its device told
+            name_bundle(&mut def.items, hash);
+        }
         let mut gaps: Vec<_> = store.gaps(run, track).iter().map(|gap| (gap.start(), Some(gap.end()))).collect();
         gaps.extend(store.open_gap(run, track).map(|from| (from, None)));
         gaps.sort_by_key(|(from, _)| *from);
         Ok(Some(Self {
-            def: def.clone(),
+            def,
             hints: described.hints.get(&track).copied(),
             origins: described.track_origins.get(&track).cloned().unwrap_or_default(),
             bundle,
@@ -100,6 +107,25 @@ fn bundle_of(items: &ItemsOwned) -> Option<&[u8]> {
         ItemsOwned::ShrinkWrap(ty) => Some(&ty.bundle),
         ItemsOwned::Numbers { unit, .. } => unit.as_ref().map(|ty| ty.bundle.as_slice()),
         ItemsOwned::RawBytes | ItemsOwned::Foreign(_) | ItemsOwned::Unknown(_) => None,
+    }
+}
+
+/// Names the bundle that holds the type of `items` by `hash`.
+fn name_bundle(items: &mut ItemsOwned, hash: &[u8]) {
+    match items {
+        ItemsOwned::WireWeaver { bundle, item, .. } => {
+            *bundle = hash.to_vec();
+            if let Some(ty) = item {
+                ty.bundle = hash.to_vec();
+            }
+        }
+        ItemsOwned::ShrinkWrap(ty) => ty.bundle = hash.to_vec(),
+        ItemsOwned::Numbers { unit, .. } => {
+            if let Some(ty) = unit {
+                ty.bundle = hash.to_vec();
+            }
+        }
+        ItemsOwned::RawBytes | ItemsOwned::Foreign(_) | ItemsOwned::Unknown(_) => {}
     }
 }
 
@@ -333,19 +359,20 @@ mod tests {
         TrackCopy::of(captures.store(), run, id).expect("readable").expect("the run has the track")
     }
 
+    const TEXT: EventsTrack<'static> = EventsTrack {
+        label: "text",
+        dimensions: &[],
+        item_crate: sw_items::ITEMS_VERSION,
+        item_path: "Text",
+        item_wire: sw_items::WIRE,
+        spans: false,
+    };
+
     #[test]
     fn a_copy_of_an_events_track_keeps_its_id_and_its_gap() {
         let captures = captures();
         let mut from = captures.begin(1).expect("a run");
-        let shape = EventsTrack {
-            label: "text",
-            dimensions: &[],
-            item_crate: sw_items::ITEMS_VERSION,
-            item_path: "Text",
-            item_wire: sw_items::WIRE,
-            spans: false,
-        };
-        let (id, mut events) = from.add_events(&shape, TrackHints::default()).expect("a track");
+        let (id, mut events) = from.add_events(&TEXT, TrackHints::default()).expect("a track");
         events.push(Tick(1), Tick(1), 0, b"a").expect("written");
         events.gap_over(TickSpan::new(Tick(5), Tick(9)).expect("a span")).expect("said");
         drop(events);
@@ -361,6 +388,23 @@ mod tests {
         let copied = copy_of(&captures, to.id(), id);
         assert!(copied.is_like(&copy), "the same track in the other run");
         assert_eq!(copied.gaps(), copy.gaps(), "with its gap");
+    }
+
+    /// Versions up to 0.37 named a device's API by the hash the device told, not always that of the bytes carried: a run
+    /// takes a bundle under its own hash alone.
+    #[test]
+    fn a_copy_names_its_bundle_by_the_hash_of_its_bytes() {
+        let captures = captures();
+        let mut from = captures.begin(1).expect("a run");
+        let (track, _) = from.add_events(&TEXT, TrackHints::default()).expect("a track");
+        let copy = TrackCopy::of(captures.store(), from.id(), track).expect("it reads").expect("the track");
+        let (hash, bytes) = copy.bundle.as_ref().expect("the run carries the bundle of its items");
+        assert_eq!(*hash, bundle_hash(bytes));
+        let mut items = copy.def.items.clone();
+        name_bundle(&mut items, &[1; 8]);
+        assert_eq!(bundle_of(&items), Some(&[1; 8][..]));
+        name_bundle(&mut items, hash);
+        assert_eq!(items, copy.def.items);
     }
 
     #[test]

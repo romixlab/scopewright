@@ -19,4 +19,4 @@ tests:
 - Done: keys, the SpaceMouse, jumps and the bottom bar's transport go to the active timeline: the last one clicked,
   dragged, scrolled or focused (eventfull TL-316). One timeline sounds at a time.
 - Done: *Link windows* in a timeline's settings puts them all on one window; it is off by default.
-- Open: a click on a tile's header does not make its timeline the active one.
+- Done: a click on a tile's header or its tab makes its timeline the active one (`sw_panels::tile::header_clicked`).

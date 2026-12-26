@@ -42,6 +42,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
 - An agent on another PC exports with the formats of the app alone and starts no program of this PC (FILE-15).
 - The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
+- Older versions do not open a project this version has written to; projects of older versions still open (PLAT-46).
 - The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
@@ -52,6 +53,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
 - Module programs: Forget follows the list, and a change that failed stays told (DATA-14).
 - Module programs: an answer to an outdated question no longer restores what another Scopewright took back (DATA-14).
+- A lane whose device is unplugged says "waiting", for which device and since when, a sound card's too (TL-362).
+- A click on a timeline's header or tab makes it the one that takes the keys and the transport (TL-316).
+- Results of several inputs say which input each is of, in their lanes, menus and the XY view (TL-262).
+- An agent tile's name from a project file shows its control characters and is cut at 64 characters (AI-25).
+- A comment, marker or folded group stays with its recording when another recording's clock has the same key (TL-11).
+- A comment on a recording taken again meanwhile is refused with the reason in plain words (TL-11).
 - "Go on with" in the Agent panel opens the agent's own tile, also when another window has it (AI-38).
 - The API of a Portwright with firmware 0.38.1 is known whole; ten warnings called its parts unknown (PLAT-77).
 - Agents in no tile share one wait after a refusal; Silence and Stop hold after a reconnect (AI-3).

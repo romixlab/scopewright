@@ -257,9 +257,11 @@ impl Teller<'_> {
 
     /// The clock `track` counts.
     fn clock(&self, track: TrackRef) -> Option<ClockKey> {
-        let described = self.drawn.captures.store().described(track.run).ok()?;
+        let store = self.drawn.captures.store();
+        let described = store.described(track.run).ok()?;
         let def = described.tracks.values().find(|def| describe::track_def_id(def) == track.track)?;
-        Some(described.clocks.get(&def.clock.get())?.key())
+        let clock = described.clocks.get(&def.clock.get())?;
+        Some(store.clock_names().name(track.run, clock.key()))
     }
 
     fn item(&self, under: &UnderItem, clock: Option<ClockKey>, track: Option<TrackRef>) -> ItemSeenOwned {

@@ -46,7 +46,7 @@ use carried::Carried;
 use clocks::WALL_CLOCK;
 pub use clocks::{Placement, RunPlace, SessionClock, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
-pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
+pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape, bundle_hash};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
 pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
@@ -367,9 +367,16 @@ impl Captures {
     }
 
     /// Where the clocks of the project's runs sit on the session's now: as of the open, then of each file run placed
-    /// ([Self::place_file]).
+    /// ([Self::place_file]). It knows the clocks of every run begun until now.
     pub fn placement(&self) -> Arc<Placement> {
-        Arc::clone(&self.placement.read().unwrap_or_else(PoisonError::into_inner))
+        let held = Arc::clone(&self.placement.read().unwrap_or_else(PoisonError::into_inner));
+        let names = self.store.clock_names();
+        if held.is_named_by(&names) {
+            return held;
+        }
+        let mut placement = self.placement.write().unwrap_or_else(PoisonError::into_inner);
+        *placement = Arc::new(placement.renamed(names));
+        Arc::clone(&placement)
     }
 
     /// Where `run` sits on the session's clock: the session's own runs at no shift; `None` for a run with no track
@@ -383,8 +390,11 @@ impl Captures {
         // what a run describes holds the clocks of the runs before it too: its tracks name its own
         let counted = described.tracks.values().filter_map(|def| described.clocks.get(&def.clock.0.0));
         let mut keys = counted.map(Clock::key).filter(|key| *key != WALL_CLOCK);
-        let placement = self.placement();
-        Ok(keys.find_map(|clock| Some(RunPlace { clock, shift: placement.shift(clock)? })))
+        let (placement, names) = (self.placement(), self.store.clock_names());
+        Ok(keys.find_map(|key| {
+            let clock = names.name(run, key);
+            Some(RunPlace { clock, shift: placement.shift(clock)? })
+        }))
     }
 
     /// The store, for readers and the timeline.
@@ -395,6 +405,11 @@ impl Captures {
     /// The session's clock: one tick a nanosecond of session time.
     pub fn clock(&self) -> &Clock {
         &self.clock
+    }
+
+    /// The session's clock as the project keeps it in a comment or a marker: with a run that defines it, once one does.
+    pub fn saved_clock(&self) -> eventfull_core::ClockRef {
+        self.store.clock_names().saved(self.session.key())
     }
 
     /// Begins a run, told from the session's other runs by `nonce`.

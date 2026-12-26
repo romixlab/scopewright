@@ -112,8 +112,9 @@ fn rect(h: &App, role: &str) -> Rect {
     h.get_by_label(&body(role)).rect()
 }
 
+/// One tile of `role` or more is drawn: two may show the same device.
 fn is_drawn(h: &App, role: &str) -> bool {
-    h.query_by_label(&body(role)).is_some()
+    h.query_all_by_label(&body(role)).next().is_some()
 }
 
 #[test]

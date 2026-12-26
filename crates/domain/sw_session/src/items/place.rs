@@ -5,9 +5,9 @@ use crate::run::Run;
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use core::num::NonZeroU64;
-use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectModel};
+use sw_api_types::eventfull_core::{AnchorOwned, ClockRef, OnOwned, Place, ProjectModel};
 use sw_api_types::{EntryRef, ItemRef, LookupError, RunId, SessionTime, TargetOwned, TimeRange, TrackRef};
-use sw_capture::{ClockKey, Tick, TickSpan};
+use sw_capture::{Tick, TickSpan};
 
 /// The anchors of a new user item, and the comment it replies to.
 type Anchored = (Vec<AnchorOwned>, Option<EntryRef>);
@@ -106,7 +106,7 @@ pub(super) fn anchored(
     model: &ProjectModel,
     spots: &[Spot],
     note: &Note,
-    (now, clock): (SessionTime, ClockKey),
+    (now, clock): (SessionTime, ClockRef),
 ) -> Result<Anchored, ItemError> {
     if let ([Spot::Entry(entry)], Note::Comment(reply)) = (spots, note)
         && let (item, Note::Comment(_)) = super::noted(model, *entry)?
@@ -126,7 +126,7 @@ pub(super) fn anchored(
 impl Spot {
     /// The anchor of this spot on the session's `clock` in the project `model`; `now` places one on an item that has
     /// no place of its own.
-    pub(super) fn anchor(&self, model: &ProjectModel, (now, clock): (SessionTime, ClockKey)) -> Result<AnchorOwned, ItemError> {
+    pub(super) fn anchor(&self, model: &ProjectModel, (now, clock): (SessionTime, ClockRef)) -> Result<AnchorOwned, ItemError> {
         let lookup = |error| Err(ItemError::Lookup(error));
         Ok(match self {
             Self::Time(place) => anchor(clock, *place, OnOwned::Time),
@@ -150,7 +150,7 @@ impl Spot {
 }
 
 /// The anchor of something on the comment or marker `entry`: it sits where the thread of `entry` does.
-fn on_entry(model: &ProjectModel, entry: EntryRef, (now, clock): (SessionTime, ClockKey)) -> Result<AnchorOwned, ItemError> {
+fn on_entry(model: &ProjectModel, entry: EntryRef, (now, clock): (SessionTime, ClockRef)) -> Result<AnchorOwned, ItemError> {
     let (item, _) = super::noted(model, entry)?;
     let root = item.parent.unwrap_or(entry);
     let placed = model.state.items.get(&root).and_then(|root| root.anchors.first());
@@ -162,8 +162,8 @@ fn on_entry(model: &ProjectModel, entry: EntryRef, (now, clock): (SessionTime, C
 }
 
 /// The anchor of something on `on` at `place` of the session's `clock`.
-fn anchor(clock: ClockKey, place: Place, on: OnOwned) -> AnchorOwned {
-    AnchorOwned { clock, place, on }
+fn anchor(clock: ClockRef, place: Place, on: OnOwned) -> AnchorOwned {
+    AnchorOwned { clock: clock.key, run: clock.run, place, on }
 }
 
 /// All of `run`, up to `now` while it is written.

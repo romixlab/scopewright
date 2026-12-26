@@ -24,6 +24,8 @@ const WIDTH: &str = "view width";
 /// The transport's buttons, as eventfull gives them (TL-237).
 const PLAY: &str = "Play";
 const PAUSE: &str = "Pause";
+/// The title in a timeline's header.
+const HEADER: &str = "Timeline";
 /// The app bar's slots of the timeline's parts and of the window's tools, by their names.
 const TRANSPORT: &str = "Transport";
 const READOUT: &str = "Timeline readout";
@@ -83,6 +85,46 @@ fn two_timelines_keep_their_own_bars_and_share_the_tools() {
     let (own, bar): (Vec<egui::Rect>, Vec<egui::Rect>) = plays.into_iter().partition(|r| r.max.y <= top + 0.5);
     assert_eq!(own.len(), 2, "a transport per timeline: {own:?}");
     assert_eq!(bar.len(), 1, "and the app bar's, which always shows: {bar:?}");
+}
+
+/// The keys go to the timeline whose header was clicked last (TL-316): Space plays that one.
+#[test]
+fn a_click_on_a_tile_header_makes_its_timeline_the_active_one() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut h = app_laid(two_timelines);
+    h.set_size(egui::vec2(WIDE_PX, WINDOW_PX));
+    h.run_steps(4);
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, sound(dir.path(), "tone.wav"));
+    until(&mut h, "the track shows", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
+    let top = bar_top(&h);
+    // the buttons of the two timelines' own bars, left to right
+    let own = |h: &Harness<'_, Settled>, label: &str| {
+        let mut at: Vec<f32> = h
+            .query_all_by_label(label)
+            .map(|n| n.rect())
+            .filter(|r| r.max.y <= top + 0.5)
+            .map(|r| r.min.x)
+            .collect();
+        at.sort_by(f32::total_cmp);
+        at
+    };
+    let plays = own(&h, PLAY);
+    assert_eq!(plays.len(), 2, "a transport per timeline: {plays:?}");
+    let mut headers: Vec<egui::Pos2> = h.query_all_by_label(HEADER).map(|n| n.rect().center()).filter(|at| at.y < pos.y).collect();
+    headers.sort_by(|a, b| a.x.total_cmp(&b.x));
+    // the pages' list has the page's name too
+    let headers = headers.split_off(headers.len().saturating_sub(plays.len()));
+    for (header, play) in headers.into_iter().zip(plays) {
+        click(&mut h, header);
+        // the tab is drawn after the timelines: they learn of the click in the frame after it
+        h.step();
+        h.key_press(egui::Key::Space);
+        until(&mut h, "one plays", |h| !own(h, PAUSE).is_empty());
+        assert_eq!(own(&h, PAUSE), [play], "the timeline under the header clicked, {header:?}");
+        h.key_press(egui::Key::Space);
+        until(&mut h, "it pauses", |h| own(h, PAUSE).is_empty());
+    }
 }
 
 /// A primary click at `pos`, which puts the timeline's cursor there.

@@ -281,7 +281,7 @@ impl Reading {
         if !sw_jobs::follows(&store, (track.run, track.track)) {
             return Err(TableError::NotEvents(track.track));
         }
-        let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
+        let counts = described.clocks.get(&def.clock.get()).map(|clock| store.clock_names().name(track.run, clock.key()));
         let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = commands.item_decoders().for_run_track(&def.items, RunAt::new(track.run, &held));

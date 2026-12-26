@@ -9,10 +9,11 @@
 //! time, which is when its last run ended at the latest ([is_estimated]).
 
 use crate::{CaptureError, HOST_CLOCK};
-use eventfull_core::{CallOwned, PutMapSegment, RunId};
-use eventfull_store::{ClockGraph, Store, StoreError};
+use eventfull_core::{CallOwned, ClockRef, PutMapSegment, RunId};
+use eventfull_store::{ClockGraph, ClockNames, Store, StoreError};
 use eventfull_time::{At, Clock, ClockError, ClockKey, ClockMap, ClockOrigin, MapSegment, Rate, Rounding, Tick, Ticks};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use ww_si::Magnitude;
 use ww_tape::Segment;
 
@@ -83,9 +84,27 @@ pub fn is_estimated(clock: ClockKey) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Placement {
     shifts: BTreeMap<ClockKey, Ticks>,
+    names: Arc<ClockNames>,
 }
 
 impl Placement {
+    /// Whether it goes by `names`.
+    pub(crate) fn is_named_by(&self, names: &Arc<ClockNames>) -> bool {
+        Arc::ptr_eq(&self.names, names)
+    }
+
+    /// The same places by `names`, which know the runs begun since.
+    pub(crate) fn renamed(&self, names: Arc<ClockNames>) -> Self {
+        let shifts = self.shifts.iter().map(|(clock, shift)| (names.renamed(*clock, &self.names), *shift)).collect();
+        Self { shifts, names }
+    }
+
+    /// [Self::shift] of the clock that `clock`, as a comment or a marker keeps it, means; `None` also for one of a
+    /// recording that the project does not know.
+    pub fn shift_of(&self, clock: ClockRef) -> Option<Ticks> {
+        self.shift(self.names.resolve(clock)?)
+    }
+
     /// The ticks to add to a tick of `clock` to place it on the session's clock; `None` for a clock with no route to
     /// it.
     pub fn shift(&self, clock: ClockKey) -> Option<Ticks> {
@@ -161,13 +180,21 @@ pub(crate) fn place_read(store: &Store, session: SessionClock, file_time: Option
     {
         shifts.insert(HOST_CLOCK, on_session(Tick(file_time.0.saturating_sub(end.0))));
     }
-    Ok(Placement { shifts })
+    Ok(Placement { shifts, names: Arc::clone(graph.names()) })
 }
 
 /// Puts the one segment of `map` as the project's own.
 pub(crate) fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
     let segment: MapSegment = *map.segments().first().expect("an offset map has one segment");
-    store.call(CallOwned::PutMapSegment(PutMapSegment { from: map.from(), to: map.to(), segment, one_way: false }))?;
+    // the store writes the clocks with their runs
+    store.call(CallOwned::PutMapSegment(PutMapSegment {
+        from: map.from(),
+        to: map.to(),
+        segment,
+        one_way: false,
+        from_run: None,
+        to_run: None,
+    }))?;
     Ok(())
 }
 
@@ -193,5 +220,5 @@ pub(crate) fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
             shifts.insert(clock, Ticks(on.mapped.at.tick.0));
         }
     }
-    Placement { shifts }
+    Placement { shifts, names: Arc::clone(graph.names()) }
 }

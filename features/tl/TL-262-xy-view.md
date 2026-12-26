@@ -23,6 +23,7 @@ cursor and selection; opened and closed by command.
 
 - Done: a series lane's menu offers Analyse ▸ XY with ▸ each other channel on its clock, such as a stereo sound's
   right or a series made by an operator (TL-307, `sw_jobs/src/xy.rs`). It opens the widget bound to `WidgetSource::Pair` with `layouts.open_widget`.
+- Done: its channels have the names of their lanes, so two results of one kind tell which input each is of.
 - Done: it draws the runs of its two lanes that the selection covers, of several the one with the most of it. Before the
   first selection it draws the runs it was opened on; a cleared selection, or one of other lanes, keeps the last
   (`sw_jobs::xy::pair_over`). Test: `sw_timeline_ui/tests/it/any_series.rs`.

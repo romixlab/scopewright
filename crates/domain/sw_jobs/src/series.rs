@@ -118,5 +118,6 @@ fn drawn(store: &Store, track: TrackId, clock: ClockKey) -> Option<Vec<(RunId, T
 pub(crate) fn clock_of(store: &Store, input: TrackRef) -> Option<ClockKey> {
     let described = store.described(input.run).ok()?;
     let def = described.track_by_id(input.track)?;
-    described.clocks.get(&def.clock.get()).map(eventfull_time::Clock::key)
+    let clock = described.clocks.get(&def.clock.get())?;
+    Some(store.clock_names().name(input.run, clock.key()))
 }

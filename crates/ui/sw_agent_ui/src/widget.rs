@@ -23,7 +23,7 @@ use sw_agent::{KeptTile, Phase, Seat, Shown, TileId};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::WidgetRefOwned;
 use sw_commands::Commands;
-use sw_panels::{Api, WidgetKind};
+use sw_panels::{Api, WidgetKind, shown_name};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 use ww_api::prelude::MaxLen;
@@ -148,9 +148,9 @@ impl AgentWidget {
 /// Draws the card of the program in `live` once it ended; what the person chose on it.
 fn ended_card(page: &StartPage, live: &Live, ui: &mut Ui) -> Option<After> {
     let outcome = live.area.outcome()?;
-    let (name, preset) = (live.seat.name.as_str(), live.seat.preset);
+    let (name, preset) = (shown_name(&live.seat.name), live.seat.preset);
     let (past, off) = (page.past(), page.off_again(preset));
-    let after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
+    let after = ended::ui(ui, Stopped { name: &name, preset, outcome: Some(&outcome), past, off });
     page.notices(ui);
     after
 }
@@ -223,9 +223,10 @@ impl Ready {
     /// Draws a tile whose program does not run since its project was opened; what the person chose.
     fn stopped(&mut self, ui: &mut Ui, kept: &KeptTile) -> Option<After> {
         let preset = kept.preset?;
-        let name = if kept.name.is_empty() { preset.name() } else { &kept.name };
+        // from the project's file, which may hold any text
+        let name = shown_name(if kept.name.is_empty() { preset.name() } else { &kept.name });
         let far = self.page.far().cloned();
-        let name = far.as_ref().map_or_else(|| name.to_owned(), |far| format!("{name}@{}", far.short_host()));
+        let name = far.as_ref().map_or_else(|| name.clone(), |far| format!("{name}@{}", far.short_host()));
         let (past, off) = (self.page.past(), self.page.off_again(preset));
         let after = ended::ui(ui, Stopped { name: &name, preset, outcome: None, past, off });
         self.page.notices(ui);
@@ -259,7 +260,7 @@ impl Ready {
             if let Told::Clipboard(text) = self.title.take(report) {
                 let why = copied(&text, live.seat.host.as_deref());
                 self.ctx.copy_text(text);
-                sw_panels::notice::raise(&self.ctx, format!("{name} copied text"), why);
+                sw_panels::notice::raise(&self.ctx, format!("{} copied text", shown_name(name)), why);
             }
         }
         let calls = self.commands.actors().waiting_generation();
@@ -471,10 +472,10 @@ impl Widget for AgentWidget {
 
     fn widget_text(&self) -> WidgetText {
         let name = if self.kept.name.is_empty() { TITLE } else { &self.kept.name };
-        let Some(ready) = &self.ready else { return name.into() };
+        let Some(ready) = &self.ready else { return shown_name(name).into() };
         // One on another PC is shown with its PC, which the project does not keep.
         let shown = ready.live.as_ref().map(|live| live.seat.name.as_str());
-        ready.title.text(shown.unwrap_or(name), ready.line()).into()
+        ready.title.text(&shown_name(shown.unwrap_or(name)), ready.line()).into()
     }
 
     fn logic(&mut self, _cx: &Context) {

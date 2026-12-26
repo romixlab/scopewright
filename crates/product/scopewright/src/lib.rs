@@ -11,6 +11,7 @@ mod agent_tiles;
 pub mod app;
 mod areas;
 mod arrange;
+mod cards;
 mod context;
 mod decoders;
 mod drawing;

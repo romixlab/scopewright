@@ -144,6 +144,20 @@ async fn a_sound_tracks_analyses_are_the_lanes_menu() {
     );
 }
 
+/// Two sounds have lanes of one label: an entry names its channel by the lane, with the file that tells them apart.
+#[tokio::test(start_paused = true)]
+async fn xy_with_names_a_channel_as_its_lane_is_named() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    let ice = sound_of(&bench, "ice.wav", 2).await;
+    sound_of(&bench, "tone.wav", 2).await;
+    let offers = menu(&bench, &cx, ice.track).await;
+    let xy = offers.iter().filter(|o| o.menu.last().map(String::as_str) == Some(sw_jobs::xy::XY_WITH));
+    let labels: Vec<&str> = xy.map(|o| o.label.as_str()).collect();
+    let right = format!("{} (file=ice.wav) · channel 2", sw_sound::LABEL);
+    assert!(labels.contains(&right.as_str()), "{labels:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_stereo_sounds_left_channel_offers_xy_with_its_right_and_a_mono_one_says_why_not() {
     let bench = Bench::new();

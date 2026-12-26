@@ -176,7 +176,7 @@ async fn a_program_runs_as_a_job_that_tells_how_far_it_is() {
 
     tasks.take().expect("the step waits to run").await;
     let working = |done| TryAnswerOwned::Working { job, done: Permille::new(done) };
-    assert_eq!(*seen.lock().expect("it ended"), [(1, working(0)), (2, working(250))]);
+    assert_eq!(*seen.lock().expect("it ended"), [(1, working(250)), (2, working(500))]);
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     for cx in [Bench::agent(), Bench::person()] {
         assert!(matches!(theirs(cx).await, Ok(TryAnswerOwned::Made(_))), "its caller and the person read the result");

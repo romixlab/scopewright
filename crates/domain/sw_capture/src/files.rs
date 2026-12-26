@@ -78,7 +78,13 @@ impl Captures {
     ///
     /// [CaptureError::Store] when the store refuses the call or its clocks cannot be read again.
     pub fn unplace_file(&self, clock: ClockKey) -> Result<(), CaptureError> {
-        let drop = DropMapSegment { from: clock, to: WALL_CLOCK, a0: SEGMENT_FROM };
+        let drop = DropMapSegment {
+            from: clock,
+            to: WALL_CLOCK,
+            a0: SEGMENT_FROM,
+            from_run: None,
+            to_run: None,
+        };
         self.store.call(CallOwned::DropMapSegment(drop))?;
         self.replace_placement()
     }
