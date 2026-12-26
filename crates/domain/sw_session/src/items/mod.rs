@@ -260,14 +260,26 @@ impl Tapes {
         by: Editor<'_>,
         make: impl FnOnce(&ProjectModel, EntryRef) -> Result<CallOwned, ItemError>,
     ) -> Result<EntryRef, ItemError> {
-        self.name_actor(by.actor, by.doer);
-        let actor = Actor { id: by.actor, ..self.captures().actor() };
+        let actor = self.writes_as(by);
         let entry = self.captures().store().call_made_as(actor, make)?;
-        if let EntryRef::Project(last) = entry {
-            let first = self.unsaved.map_or(last, |unsaved| unsaved.first);
-            self.unsaved = Some(Unsaved { first, last });
+        if let EntryRef::Project(entry) = entry {
+            self.note_unsaved(entry);
         }
         Ok(entry)
+    }
+
+    /// The actor that `by` writes the store as, named in the project first: for runs and paths written beside the tapes.
+    /// Tell of its entries with [note_unsaved](Self::note_unsaved).
+    pub fn writes_as(&mut self, by: Editor<'_>) -> Actor {
+        self.name_actor(by.actor, by.doer);
+        Actor { id: by.actor, ..self.captures().actor() }
+    }
+
+    /// Counts `entry`, an actor's, among the unsaved changes.
+    pub fn note_unsaved(&mut self, entry: ProjectRef) {
+        let (first, last) = self.unsaved.map_or((entry, entry), |unsaved| (unsaved.first, unsaved.last));
+        let last = if entry.ordinal > last.ordinal { entry } else { last };
+        self.unsaved = Some(Unsaved { first, last });
     }
 }
 

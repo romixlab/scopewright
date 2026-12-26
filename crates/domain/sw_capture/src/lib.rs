@@ -484,6 +484,11 @@ fn file_time(path: &Path) -> Option<Tick> {
     Some(Tick(i64::try_from(since.as_nanos()).ok()?))
 }
 
+/// The record of a run that a caller fills, such as a table: made by Scopewright of this version.
+pub fn run_record() -> RunRecordOwned {
+    record(None)
+}
+
 /// The record of a run of a session: Scopewright of this version, holding `application`.
 fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
     let version = VersionOwned::new(

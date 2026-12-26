@@ -4,6 +4,7 @@
 //! entries is refused as not built.
 // TODO(DATA-1): answer from the entries of the caller's project.
 
+use crate::data_tables;
 use crate::process::Process;
 use crate::unbuilt::refused_unbuilt;
 use std::sync::Arc;
@@ -78,12 +79,12 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.describe", None)
     }
 
-    async fn rows(&self, _cx: &CallContext, _query: RowQueryOwned) -> Reply<RowPageOwned> {
-        refused_unbuilt!("data.rows", Some("`capture.items` reads the events of a track."))
+    async fn rows(&self, cx: &CallContext, query: RowQueryOwned) -> Reply<RowPageOwned> {
+        data_tables::rows(self.process, cx, query).await
     }
 
-    async fn cells(&self, _cx: &CallContext, _query: BoxQueryOwned) -> Reply<CellBoxOwned> {
-        refused_unbuilt!("data.cells", None)
+    async fn cells(&self, cx: &CallContext, query: BoxQueryOwned) -> Reply<CellBoxOwned> {
+        data_tables::cells(self.process, cx, query).await
     }
 
     async fn read_file(&self, _cx: &CallContext, _at: DataRefOwned, _wanted: PartWanted) -> Reply<FilePartOwned> {
@@ -104,16 +105,16 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.found_in_files", None)
     }
 
-    async fn create(&self, _cx: &CallContext, _new: NewDatasetOwned) -> Reply<()> {
-        refused_unbuilt!("data.create", Some("`capture.create_tracks` makes tracks, for what has a time."))
+    async fn create(&self, cx: &CallContext, new: NewDatasetOwned) -> Reply<()> {
+        data_tables::create(self.process, cx, new).await
     }
 
-    async fn append(&self, _cx: &CallContext, _path: DataPathOwned, _at: Option<Index<Item, u64>>, _cells: NewCellsOwned) -> Reply<Added> {
-        refused_unbuilt!("data.append", None)
+    async fn append(&self, cx: &CallContext, path: DataPathOwned, at: Option<Index<Item, u64>>, cells: NewCellsOwned) -> Reply<Added> {
+        data_tables::append(self.process, cx, path, at, cells).await
     }
 
-    async fn finish(&self, _cx: &CallContext, _path: DataPathOwned) -> Reply<()> {
-        refused_unbuilt!("data.finish", None)
+    async fn finish(&self, cx: &CallContext, path: DataPathOwned) -> Reply<()> {
+        data_tables::finish(self.process, cx, path).await
     }
 
     async fn put_file(&self, _cx: &CallContext, _part: NewPartOwned) -> Reply<Bytes<u64>> {
