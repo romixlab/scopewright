@@ -8158,6 +8158,7 @@ dependencies = [
  "sw_commands",
  "sw_fake_device",
  "sw_layouts",
+ "sw_paths",
  "sw_script_rhai",
  "sw_session_host",
  "sw_settings",

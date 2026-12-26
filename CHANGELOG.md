@@ -9,6 +9,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
+- Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
+- `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
+- Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
+- Commands that take a bare track id take the whole track reference from an agent too (AI-40).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
@@ -75,6 +79,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
 - Saving a project under another name ends a table being filled, with the rows it has (DATA-4).
 - Tables of long texts are read in smaller replies; a grid refuses infinite cells (DATA-4).
+- `capture.samples` over MCP gives any range whole; an item too large for a reply is told, not dropped (AI-11).
+- `scopewright mcp` ends with an error when stdin closes before the agent spoke or the connection is lost (AI-12).
+- `describe` names `follow` for a stream and `send` for a sink (AI-40).
 - A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).
