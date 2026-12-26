@@ -28,7 +28,7 @@ const NESTS: &str = "let a = []; for i in 0..5_000 { a = [a]; }";
 pub(crate) fn worker_beside() {
     let built = Path::new(env!("CARGO_BIN_EXE_scopewright")).with_file_name(sw_decode::WORKER_FILE);
     let beside = std::env::current_exe().expect("this program").with_file_name(sw_decode::WORKER_FILE);
-    let copy = beside.with_extension(format!("{}.new", std::process::id()));
+    let copy = beside.with_extension(format!("{}-{:?}.new", std::process::id(), std::thread::current().id()));
     std::fs::copy(&built, &copy).unwrap_or_else(|error| panic!("{}, built with sw_worker: {error}", built.display()));
     std::fs::rename(copy, beside).expect("in its place");
 }
