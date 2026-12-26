@@ -23,6 +23,9 @@ pub enum PathError {
     ReadOnly,
     /// No place of that name is attached, or its drive is not here; `data.places` lists them.
     NoPlace,
+    /// The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to
+    /// disk, or save the project.
+    Dropping,
 }
 
 /// Why a table, a grid or a cell is refused.

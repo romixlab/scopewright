@@ -11,7 +11,7 @@ use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Byte;
-use ww_si::{Count, Nanos};
+use ww_si::{Bytes, Count, Nanos};
 
 type Reply<T> = Result<T, CallError<SessionError>>;
 
@@ -40,6 +40,26 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     let left = told(answer);
     *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
     Ok(left)
+}
+
+/// The bytes free on the disk that `session` writes to, as [left] tells them. `None` where the system does not say, and for
+/// data in memory, which takes no disk. It may wait for the system.
+pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
+    let captures = session.tapes().captures().clone();
+    if captures.held().is_some() && !crate::memory::on_disk(&captures) {
+        return None;
+    }
+    let folder = folder(session)?;
+    let now = session.clock.now();
+    let left = standing(session, &folder, now).unwrap_or_else(|| {
+        let left = told(available(&folder));
+        *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
+        left
+    });
+    match left {
+        DiskLeftOwned::Free { free } => Some(Bytes::new(free.get())),
+        _ => None,
+    }
 }
 
 #[cfg(feature = "test-support")]

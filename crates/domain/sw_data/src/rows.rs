@@ -7,7 +7,7 @@ use crate::tables::{data_error, refused};
 use core::num::{NonZeroU32, NonZeroU64};
 use core::ops::Range;
 use eventfull_core::ClockKey;
-use eventfull_dataset::{Cell, ColumnIndex, Page, RowIndex, RowSet, TableSource, TableState};
+use eventfull_dataset::{Cell, ColumnIndex, DatasetError, Page, RowIndex, RowSet, TableSource, TableState};
 use eventfull_time::Tick;
 use sw_api_types::{LimitError, SessionTime};
 use sw_data_api::{
@@ -78,7 +78,7 @@ fn read(table: &dyn TableSource, columns: &[ColumnIndex], stretch: Range<u64>, p
     let page = match pick {
         RowPick::Every | RowPick::Nth(_) => {
             let step = NonZeroU64::new(step(pick)).ok_or_else(empty)?;
-            table.picked(columns, &nth(stretch, step))
+            return picked(table, columns, stretch, step);
         }
         RowPick::Peaks(parts) => {
             let parts = NonZeroU32::new(parts.get()).ok_or_else(empty)?;
@@ -92,6 +92,17 @@ fn read(table: &dyn TableSource, columns: &[ColumnIndex], stretch: Range<u64>, p
     page.map_err(|error| data_error(&error))
 }
 
+/// The first of every `step`th row of `stretch`: a page of them, or as many as one read of long texts gives.
+fn picked(table: &dyn TableSource, columns: &[ColumnIndex], stretch: Range<u64>, step: NonZeroU64) -> Result<Page, DataError> {
+    let mut rows = ROWS_PAGE_MAX;
+    loop {
+        match table.picked(columns, &nth(stretch.clone(), step, rows)) {
+            Err(DatasetError::TooLong { .. }) if rows > 1 => rows /= 2,
+            page => return page.map_err(|error| data_error(&error)),
+        }
+    }
+}
+
 /// The columns asked for, in the order wanted; all where none is named.
 fn columns(table: &dyn TableSource, query: &RowQueryOwned) -> Result<Vec<ColumnIndex>, DataError> {
     let all = table.columns();
@@ -102,11 +113,11 @@ fn columns(table: &dyn TableSource, query: &RowQueryOwned) -> Result<Vec<ColumnI
     query.columns.iter().map(find).collect()
 }
 
-/// Every `step`th row of `rows`, a page of them at most.
-fn nth(rows: Range<u64>, step: NonZeroU64) -> RowSet {
+/// Every `step`th row of `rows`, at most `count` of them.
+fn nth(rows: Range<u64>, step: NonZeroU64, count: usize) -> RowSet {
     let mut set = RowSet::new();
     let mut row = rows.start;
-    for _ in 0..ROWS_PAGE_MAX {
+    for _ in 0..count {
         if row >= rows.end {
             break;
         }
@@ -199,12 +210,16 @@ pub(crate) fn cut(text: &str, max: usize) -> &str {
 
 /// The bytes `text` takes in a JSON string, at most.
 pub(crate) fn json_len(text: &str) -> usize {
-    let escaped = |byte: u8| match byte {
+    text.bytes().map(json_len_of).sum()
+}
+
+/// The bytes that `byte` of a text takes in a JSON string, at most.
+fn json_len_of(byte: u8) -> usize {
+    match byte {
         b'"' | b'\\' => 2,
         0..0x20 => 6,
         _ => 1,
-    };
-    text.bytes().map(escaped).sum()
+    }
 }
 
 /// More columns than a page has room for: half as many are worth a try.
