@@ -1,7 +1,7 @@
 //! What the recordings of an input hold, for `session.inputs`: read from the tapes and the store, and for a sound card
 //! that records from the card itself.
 
-use crate::state::Session;
+use crate::record_needs::RecordedSession;
 use std::sync::Arc;
 use sw_api_types::{RunId, SessionId, SessionSpan, SessionTime, SourceRefOwned, TrackId};
 use sw_capture::ClockKey;
@@ -37,16 +37,16 @@ enum Which {
 }
 
 /// The recording that runs in `session`; `None` while none does, or a card tells none.
-pub(super) fn running_in(session: &Session, kept: &Kept) -> Option<Running> {
+pub(super) fn running_in<S: RecordedSession>(session: &S, kept: &Kept) -> Option<Running> {
     let which = match kept {
         Kept::Tracks => Which::Run(session.tapes().recording()?.0.run),
         Kept::Takes(card) => Which::Take(card.as_ref()?.take()?.number),
     };
-    Some(Running { session: session.id, which })
+    Some(Running { session: session.id(), which })
 }
 
 /// The recording of `source` in `session`: the one that `runs`, else its last one. Reads the store.
-pub(super) fn recording_of(session: &Session, source: &SourceRefOwned, kept: &Kept, runs: bool) -> Option<InputRecording> {
+pub(super) fn recording_of<S: RecordedSession>(session: &S, source: &SourceRefOwned, kept: &Kept, runs: bool) -> Option<InputRecording> {
     match kept {
         Kept::Tracks => on_tracks(session, source, runs),
         Kept::Takes(card) if runs => takes::running(session, source.role.0.as_str(), card.as_deref()),
@@ -56,7 +56,7 @@ pub(super) fn recording_of(session: &Session, source: &SourceRefOwned, kept: &Ke
 
 /// The last recording that holds a track of `source`. One that joined a recording late counts from its start,
 /// one stopped before the others ends at its own stop.
-fn on_tracks(session: &Session, source: &SourceRefOwned, records: bool) -> Option<InputRecording> {
+fn on_tracks<S: RecordedSession>(session: &S, source: &SourceRefOwned, records: bool) -> Option<InputRecording> {
     let (held, clock, store) = {
         let tapes = session.tapes();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs());
@@ -69,7 +69,7 @@ fn on_tracks(session: &Session, source: &SourceRefOwned, records: bool) -> Optio
     };
     let number = Count::new(u32::try_from(held.len()).unwrap_or(u32::MAX));
     let (since, until, run, track) = held.into_iter().max_by_key(|(since, ..)| since.raw())?;
-    let until = until.unwrap_or_else(|| session.clock.now());
+    let until = until.unwrap_or_else(|| session.clock().now());
     let stopped = if records { None } else { stopped_at(&store, clock, (run, track)) };
     let until = stopped.filter(|at| (since.raw()..until.raw()).contains(&at.raw())).unwrap_or(until);
     let gaps = store.gaps(run, track);
@@ -103,15 +103,15 @@ fn stopped_at(store: &Store, clock: ClockKey, (run, track): (RunId, TrackId)) ->
 /// The web records no sound, so a card has no take there.
 #[cfg(target_arch = "wasm32")]
 mod takes {
-    use crate::state::Session;
+    use crate::record_needs::RecordedSession;
     use sw_devices::SoundInput;
     use sw_session_api::InputRecording;
 
-    pub(super) fn running(_session: &Session, _role: &str, _card: Option<&dyn SoundInput>) -> Option<InputRecording> {
+    pub(super) fn running<S: RecordedSession>(_session: &S, _role: &str, _card: Option<&dyn SoundInput>) -> Option<InputRecording> {
         None
     }
 
-    pub(super) fn last(_session: &Session, _role: &str) -> Option<InputRecording> {
+    pub(super) fn last<S: RecordedSession>(_session: &S, _role: &str) -> Option<InputRecording> {
         None
     }
 }
@@ -120,7 +120,7 @@ mod takes {
 /// (REC-19) are told as one, with the number of the last.
 #[cfg(not(target_arch = "wasm32"))]
 mod takes {
-    use crate::state::Session;
+    use crate::record_needs::RecordedSession;
     use eventfull_audio_in::{EventOwned, Rate, StopCauseOwned, TakeOwned};
     use eventfull_audio_record::Recording;
     use std::collections::BTreeSet;
@@ -148,7 +148,7 @@ mod takes {
 
     /// The recording of `card`, under `role`, that runs in `session`: with the take the card tells, or up to the last take
     /// while the card is away, `None`, or the next take has no frame yet.
-    pub(super) fn running(session: &Session, role: &str, card: Option<&dyn SoundInput>) -> Option<InputRecording> {
+    pub(super) fn running<S: RecordedSession>(session: &S, role: &str, card: Option<&dyn SoundInput>) -> Option<InputRecording> {
         let takes = Placed::of(session, role);
         let Some((card, take)) = card.and_then(|card| Some((card, card.take()?))) else {
             return takes.of_running();
@@ -157,10 +157,10 @@ mod takes {
         if let Some(ended) = takes.takes.iter().find(|placed| placed.number == take.number) {
             return Some(takes.joined(takes.read(ended)?.recording));
         }
-        let gaps = session.takes.gaps(role, take.number);
+        let gaps = session.takes().gaps(role, take.number);
         let gaps = gaps.unwrap_or_else(|| Gaps::of(take.marks.iter().map(|mark| (mark.at, &mark.event))));
-        let mut told = so_far(&take, gaps, (card.format()?.rate, session.clock.now()));
-        told.is_split = session.takes.is_apart(role, take.number);
+        let mut told = so_far(&take, gaps, (card.format()?.rate, session.clock().now()));
+        told.is_split = session.takes().is_apart(role, take.number);
         let before = if take.length.get() == 0 { takes.before(&told) } else { None };
         Some(takes.joined(before.unwrap_or(told)))
     }
@@ -182,7 +182,7 @@ mod takes {
     }
 
     /// The last recording of the card under `role` on the project's tapes.
-    pub(super) fn last(session: &Session, role: &str) -> Option<InputRecording> {
+    pub(super) fn last<S: RecordedSession>(session: &S, role: &str) -> Option<InputRecording> {
         let takes = Placed::of(session, role);
         let last = takes.takes.iter().max_by_key(|take| take.number.get())?;
         Some(takes.joined(takes.read(last)?.recording))
@@ -232,7 +232,7 @@ mod takes {
 
     impl Placed {
         /// Those of the card under `role`.
-        fn of(session: &Session, role: &str) -> Self {
+        fn of<S: RecordedSession>(session: &S, role: &str) -> Self {
             let mut files = Vec::new();
             let mut recordings = Vec::new();
             let store = {
@@ -248,7 +248,7 @@ mod takes {
                 Arc::clone(tapes.captures().store())
             };
             let takes = files.into_iter().filter_map(|(tape, run, start, end)| {
-                let take = session.takes.name(&store, run).filter(|take| take.role == role)?;
+                let take = session.takes().name(&store, run).filter(|take| take.role == role)?;
                 Some(Take { number: take.number, run, tape, start, end })
             });
             let takes = takes.collect();

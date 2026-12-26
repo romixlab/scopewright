@@ -170,7 +170,7 @@ fn recorded_elsewhere(process: &Process, cx: &CallContext) -> Vec<String> {
     let sessions = process.sessions().into_iter();
     let others = sessions.filter(|session| Some(session.id) != own && session.recording().load(Ordering::Acquire));
     others
-        .flat_map(|session| crate::record::recorded(&session))
+        .flat_map(|session| crate::record::recorded(&*session))
         .map(|source| source.role.0.into_inner())
         .collect()
 }

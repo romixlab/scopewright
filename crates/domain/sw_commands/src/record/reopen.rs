@@ -12,9 +12,8 @@
 
 use crate::hub::{self, Hold};
 use crate::marks;
-use crate::process::Process;
+use crate::record_needs::{RecordHost, RecordedSession as _};
 use crate::sources::{Away, Streaming, away, device_key, stream_readings};
-use crate::state::Session;
 use crate::waiting::Lanes;
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};
@@ -25,6 +24,7 @@ use sw_api_types::{ActorId, SessionSpan, SourceRefOwned};
 use sw_capture::Items;
 use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
+use sw_jobs::Host as _;
 use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::Clock;
 use sw_session_host::calls::connection as caller;
@@ -57,11 +57,11 @@ const USB: &str = "usb ";
 const STREAM_HEAD_MAX: usize = 64;
 
 /// Opens one stream of a device, as often as the device comes back.
-pub(super) struct Opener {
+pub(super) struct Opener<H: RecordHost> {
     /// Tells which device is under the role; gone with the app.
-    process: Weak<Process>,
+    process: Weak<H>,
     /// The session that records.
-    session: Weak<Session>,
+    session: Weak<H::Session>,
     /// Claims the stream for this recording of it: a later one has a claim of its own.
     claim: ClaimId,
     /// Who records; `None` when they left before the stream opened.
@@ -87,10 +87,10 @@ pub(super) struct Opener {
     link: Arc<Mutex<Link>>,
 }
 
-impl Opener {
+impl<H: RecordHost> Opener<H> {
     /// An opener of `stream` of `device` for a recording of `session`, whose items `clock` places.
     pub(super) fn new(
-        (process, session, claim): (&Arc<Process>, &Arc<Session>, ClaimId),
+        (process, session, claim): (&Arc<H>, &Arc<H::Session>, ClaimId),
         cx: &CallContext,
         device: &Streaming,
         stream: &DeviceStream,
@@ -103,18 +103,18 @@ impl Opener {
             process: Arc::downgrade(process),
             session: Arc::downgrade(session),
             claim,
-            actor: process.actors.me(caller(&cx)).ok().map(|me| me.id),
+            actor: process.actors().me(caller(&cx)).ok().map(|me| me.id),
             cx,
             role: device.role.clone(),
             device: device.device.clone(),
-            readings: stream_readings(process, device, stream),
+            readings: stream_readings(&**process, device, stream),
             served: device.served.clone(),
-            seat: Seat::of(process, &device.role),
-            hold: hub::hold(process, &device.role),
-            key: device_key(process, &device.role),
+            seat: Seat::of(&**process, &device.role),
+            hold: hub::hold(&**process, &device.role),
+            key: device_key(&**process, &device.role),
             stream: stream.clone(),
             clock,
-            host: process.clock.clone(),
+            host: process.clock().clone(),
             link: Arc::new(Mutex::new(Link::new(device.mount.clone()))),
         }
     }
@@ -141,13 +141,13 @@ impl Opener {
     async fn again(self: Arc<Self>) -> Option<Items> {
         poll_fn(|cx| locked(&self.link).poll_left(cx)).await;
         let process = self.process.upgrade()?;
-        if process.inputs.when_back(&self.wanted(&process).0) == WhenBack::Wait {
+        if process.inputs().when_back(&self.wanted(&process).0) == WhenBack::Wait {
             self.end();
             return None;
         }
-        let lanes = self.session.upgrade().map(|session| Lanes::of_stream(&session, &self.source()));
+        let lanes = self.session.upgrade().map(|session| Lanes::of_stream(&*session, &self.source()));
         let info = away(&self.role, &self.stream, None);
-        let mut wait = process.inputs.wait(Away { info, format: None, lanes });
+        let mut wait = process.inputs().wait(Away { info, format: None, lanes });
         process.note(ChangeKind::Sources);
         // the wait may outlast the app
         drop(process);
@@ -176,12 +176,12 @@ impl Opener {
         let (process, of, source, claim) = (self.process.clone(), self.session.clone(), self.source(), self.claim);
         let work = async move {
             if let (Some(process), Some(session)) = (process.upgrade(), of.upgrade())
-                && locked(&process.recorders).holds(claim, &source)
+                && locked(process.recorders()).holds(claim, &source)
             {
-                super::stop_source(&process, &session, source);
+                super::stop_source(&*process, &*session, source);
             }
         };
-        if let Err(error) = session.tasks.spawn(ENDER, Box::pin(work)) {
+        if let Err(error) = session.tasks().spawn(ENDER, Box::pin(work)) {
             let error = Error::unavailable(format!("its end did not start: {error}"));
             marks::not_opened(&self.role, &self.stream.name, &error);
         }
@@ -221,7 +221,7 @@ impl Opener {
 
     /// The key of the device to go on with and the port it is to be on: those the recording began with, or those the
     /// person bound the role to since.
-    fn wanted(&self, process: &Process) -> (String, Option<String>) {
+    fn wanted(&self, process: &H) -> (String, Option<String>) {
         let kept = self.hold.as_ref().and_then(|hold| hub::kept(process, hold));
         let began = || (self.key.clone(), self.seat.port.clone());
         kept.map_or_else(began, |kept| (kept.key, kept.location.as_deref().and_then(usb_port).map(str::to_owned)))
@@ -264,7 +264,7 @@ impl Opener {
         let (role, stream) = (&self.role, &self.stream.name);
         let why = format!("{role} is back, but {stream} did not open in {TRIES_MAX} tries: {error}");
         {
-            let mut jobs = session.work.jobs();
+            let mut jobs = session.work().jobs();
             // With every job running there is no room for one more; the log has the reason.
             let Ok((job, _)) = jobs.start(JOB, actor, "opening again") else {
                 return;
@@ -283,7 +283,7 @@ impl Opener {
     fn same_device(&self) -> Option<bool> {
         let process = self.process.upgrade()?;
         let seat = Seat { serial: self.seat.serial.clone(), port: self.wanted(&process).1 };
-        Some(seat.may_be(&Seat::of(&process, &self.role)))
+        Some(seat.may_be(&Seat::of(&*process, &self.role)))
     }
 
     /// Opens the stream; its items end when the device's connection is another.
@@ -335,7 +335,7 @@ struct Seat {
 
 impl Seat {
     /// The seat of the device bound to `role`.
-    fn of(process: &Process, role: &str) -> Self {
+    fn of(process: &impl RecordHost, role: &str) -> Self {
         let Some(origin) = crate::hub::origin(process, role) else {
             return Self::default();
         };

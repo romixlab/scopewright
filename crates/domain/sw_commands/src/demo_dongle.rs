@@ -38,7 +38,7 @@ impl Drop for Stay {
         if let Some(process) = &process {
             process.devices.close(&key);
         }
-        let role = process.as_ref().and_then(|process| hub::role_of(process, &key));
+        let role = process.as_ref().and_then(|process| hub::role_of(&**process, &key));
         drop(plug);
         if let (Some(process), Some(role)) = (process, role)
             && let Err(error) = hub::forget(&process, &role)

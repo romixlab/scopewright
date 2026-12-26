@@ -24,7 +24,7 @@ use ww_keyed::KeyEvent;
 impl sw_api::Scopewright for Commands {
     type Session<'a> = SessionArea<'a>;
     type Capture<'a> = CaptureArea<'a>;
-    type Hub<'a> = HubArea<'a>;
+    type Hub<'a> = HubArea<'a, crate::process::Process>;
     type View<'a> = ViewArea<'a>;
     type Layouts<'a> = LayoutsArea<'a>;
     type Library<'a> = LibraryArea<'a>;
@@ -44,7 +44,7 @@ impl sw_api::Scopewright for Commands {
         CaptureArea::new(&self.process)
     }
 
-    fn hub(&self) -> HubArea<'_> {
+    fn hub(&self) -> HubArea<'_, crate::process::Process> {
         HubArea::new(&self.process)
     }
 

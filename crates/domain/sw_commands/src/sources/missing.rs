@@ -1,7 +1,7 @@
 //! The devices under a role, and the parts of them, that have no sources, each with why: `session.sources.missing`.
 
 use super::{api_hash, channels, sound_of};
-use crate::process::Process;
+use crate::record_needs::RecordHost;
 use core::error::Error as _;
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SOURCE_PATH_MAX};
@@ -11,10 +11,10 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// What [streaming](super::streaming) leaves out and why, at most [MISSING_MAX].
-pub(crate) async fn missing(process: &Process, cx: &CallContext) -> Vec<MissingSourcesOwned> {
+pub(crate) async fn missing<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<MissingSourcesOwned> {
     let mut all = Vec::new();
-    let waiting = process.inputs.waiting();
-    for (role, device) in process.devices.mounted() {
+    let waiting = process.inputs().waiting();
+    for (role, device) in process.devices().mounted() {
         let Some(hash) = api_hash(&device) else {
             // a source that waits for its device is listed
             if waiting.iter().any(|source| source.role.0.as_str() == role) {

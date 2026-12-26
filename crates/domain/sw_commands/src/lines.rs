@@ -20,7 +20,7 @@ type PortKey = (String, Vec<u32>);
 
 /// The line of each port the session set, by role and item path.
 #[derive(Debug, Default)]
-pub(crate) struct Lines(Mutex<BTreeMap<PortKey, UartConfig>>);
+pub struct Lines(Mutex<BTreeMap<PortKey, UartConfig>>);
 
 impl Lines {
     fn set(&self, port: PortKey, config: UartConfig) {

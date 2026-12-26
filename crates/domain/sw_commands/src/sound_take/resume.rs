@@ -9,10 +9,9 @@
 use super::{Card, Gone, Opened, last_take, refused, sound_source, take};
 use crate::hub::{self, Hold};
 use crate::marks;
-use crate::process::Process;
 use crate::record;
+use crate::record_needs::{RecordHost, RecordedSession as _};
 use crate::sources::{Away, SOUND_SOURCE, away_sound, device_key, sound_of};
-use crate::state::Session;
 use crate::waiting::Lanes;
 use futures_channel::oneshot;
 use futures_lite::future::or;
@@ -20,6 +19,7 @@ use std::sync::{Arc, Weak};
 use sw_api_types::{SessionSpan, TapeId};
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_devices::SoundError;
+use sw_jobs::Host as _;
 use sw_session_api::{ChangeKind, TakeOnto, WhenBack};
 use sw_session_host::Clock;
 use sw_session_host::host::blocking;
@@ -40,11 +40,10 @@ const KEEPER: &str = "sw-sound-keeper";
 const TRY: &str = "sw-sound-try";
 
 /// Keeps the recording of one sound card's input going, from take to take.
-#[derive(Clone)]
-pub(super) struct Keeper {
-    session: Weak<Session>,
+pub(super) struct Keeper<H: RecordHost> {
+    session: Weak<H::Session>,
     tape: TapeId,
-    card: Card,
+    card: Card<H>,
     /// The key the person's choice for the card's return is kept by, and the card's own.
     key: String,
     /// Keeps the card for the role while it is away; `None` for a card not from the hub.
@@ -65,13 +64,26 @@ enum Tried {
     Over,
 }
 
-impl Keeper {
+impl<H: RecordHost> Clone for Keeper<H> {
+    fn clone(&self) -> Self {
+        Self {
+            session: self.session.clone(),
+            tape: self.tape,
+            card: self.card.clone(),
+            key: self.key.clone(),
+            hold: self.hold.clone(),
+            id: Arc::clone(&self.id),
+        }
+    }
+}
+
+impl<H: RecordHost> Keeper<H> {
     /// The keeper of the recording of `card` in `session`, whose takes join `tape`.
-    pub(super) fn new(session: &Arc<Session>, tape: TapeId, card: Card) -> Self {
+    pub(super) fn new(session: &Arc<H::Session>, tape: TapeId, card: Card<H>) -> Self {
         // a card whose app closes has nothing to go on with
         let process = card.process.upgrade();
-        let key = process.as_ref().map(|process| device_key(process, &card.role));
-        let hold = process.and_then(|process| hub::hold(&process, &card.role));
+        let key = process.as_ref().map(|process| device_key(&**process, &card.role));
+        let hold = process.and_then(|process| hub::hold(&*process, &card.role));
         Self {
             session: Arc::downgrade(session),
             tape,
@@ -94,7 +106,7 @@ impl Keeper {
 
     /// Keeps the source going from the take that tells `gone` on, until `ended`. Without room for the work the take
     /// runs all the same and ends with its device.
-    pub(super) fn keep(self, session: &Session, gone: oneshot::Receiver<Gone>, ended: oneshot::Receiver<()>) {
+    pub(super) fn keep(self, session: &H::Session, gone: oneshot::Receiver<Gone>, ended: oneshot::Receiver<()>) {
         let role = self.card.role.clone();
         let process = self.card.process.clone();
         let until = async move {
@@ -107,7 +119,7 @@ impl Keeper {
                 process.note(ChangeKind::Sources);
             }
         };
-        if let Err(error) = session.tasks.spawn(KEEPER, Box::pin(work)) {
+        if let Err(error) = session.tasks().spawn(KEEPER, Box::pin(work)) {
             let error = Error::unavailable(format!("it does not go on by itself: {error}"));
             marks::not_opened(&role, SOUND_SOURCE, &error);
         }
@@ -130,13 +142,13 @@ impl Keeper {
     /// Waits for the card and begins its next take; `None` once the source records no more.
     async fn back(&mut self) -> Option<oneshot::Receiver<Gone>> {
         let process = self.card.process.upgrade()?;
-        if process.inputs.when_back(&self.wanted(&process)) == WhenBack::Wait {
+        if process.inputs().when_back(&self.wanted(&process)) == WhenBack::Wait {
             self.stop();
             return None;
         }
-        let mut wait = process.inputs.wait(self.away(&process));
+        let mut wait = process.inputs().wait(self.away(&process));
         process.note(ChangeKind::Sources);
-        let clock = Arc::clone(&process.clock);
+        let clock = Arc::clone(process.clock());
         // the wait may outlast the app
         drop(process);
         let stopped = async {
@@ -164,7 +176,7 @@ impl Keeper {
             if !self.is_here()? {
                 continue;
             }
-            let tasks = Arc::clone(&self.session.upgrade()?.tasks);
+            let tasks = Arc::clone(self.session.upgrade()?.tasks());
             let keeper = self.clone();
             let error = match blocking(&*tasks, TRY, move || keeper.tried()).await {
                 Ok(Tried::Runs(gone)) => return Some(gone),
@@ -191,13 +203,13 @@ impl Keeper {
     }
 
     /// The key of the card to go on with: its own, or the one the person bound the role to since.
-    fn wanted(&self, process: &Process) -> String {
+    fn wanted(&self, process: &H) -> String {
         let kept = self.hold.as_ref().and_then(|hold| hub::kept(process, hold));
         kept.map_or_else(|| self.key.clone(), |kept| kept.key)
     }
 
     /// The card's source while it is away: the channels and the format of the take that went.
-    fn away(&self, process: &Process) -> Away {
+    fn away(&self, process: &H) -> Away {
         let channels = self.card.input.format().map(|format| format.channels);
         Away {
             info: away_sound(process, &self.card.role, &self.wanted(process), channels),
@@ -213,16 +225,16 @@ impl Keeper {
         }
         let session = self.session.upgrade()?;
         let store = Arc::clone(session.tapes().captures().store());
-        let (_, run) = last_take(&session, &store, &self.card.role)?;
+        let (_, run) = last_take(&*session, &store, &self.card.role)?;
         let tracks = store.described(run).ok()?.tracks.values().map(track_def_id).collect();
-        Some(Lanes::from_now(&session, tracks))
+        Some(Lanes::from_now(&*session, tracks))
     }
 
     /// Whether the card may be opened: the role has no other device. Takes up the card the person bound the role to
     /// once that is under it. `None` once the app closes.
     fn is_here(&mut self) -> Option<bool> {
         let process = self.card.process.upgrade()?;
-        let now = process.devices.key_of(&self.card.role);
+        let now = process.devices().key_of(&self.card.role);
         let wanted = self.wanted(&process);
         if wanted == self.key {
             return Some(now.is_none_or(|key| key == self.key));
@@ -230,7 +242,7 @@ impl Keeper {
         if now.as_ref() != Some(&wanted) {
             return Some(false);
         }
-        let Some(input) = sound_of(&process, &self.card.role) else {
+        let Some(input) = sound_of(&*process, &self.card.role) else {
             return Some(false);
         };
         self.card.input = input;
@@ -263,7 +275,7 @@ impl Keeper {
             }
         };
         let stale = {
-            let mut takes = locked(&session.takes.held);
+            let mut takes = locked(&session.takes().held);
             match takes.iter_mut().find(|held| Arc::ptr_eq(&held.id, &self.id)) {
                 Some(held) => core::mem::replace(&mut held.take, next),
                 // the source was stopped while the take began
@@ -278,8 +290,8 @@ impl Keeper {
     }
 
     /// Whether `session` still records the source.
-    fn held(&self, session: &Session) -> bool {
-        locked(&session.takes.held).iter().any(|held| Arc::ptr_eq(&held.id, &self.id))
+    fn held(&self, session: &H::Session) -> bool {
+        locked(&session.takes().held).iter().any(|held| Arc::ptr_eq(&held.id, &self.id))
     }
 
     /// Stops the source, unless a stop came first.
@@ -288,7 +300,7 @@ impl Keeper {
             return;
         };
         if self.held(&session) {
-            record::stop_source(&process, &session, sound_source(&self.card.role));
+            record::stop_source(&*process, &*session, sound_source(&self.card.role));
         }
     }
 }

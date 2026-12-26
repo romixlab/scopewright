@@ -76,6 +76,8 @@ mod reading;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
 mod record;
+mod record_host;
+mod record_needs;
 mod recovery;
 mod regmaps;
 mod renaming;
@@ -314,7 +316,7 @@ impl Commands {
         let process = Arc::downgrade(&self.process);
         port.follow(Arc::new(move |found| {
             let Some(process) = process.upgrade() else { return };
-            let Some(found) = found else { return hub::lost(&process) };
+            let Some(found) = found else { return hub::lost(&*process) };
             if let Err(error) = hub::arrange(&process, found) {
                 marks::not_mounted(&error);
             }

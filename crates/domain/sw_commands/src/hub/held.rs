@@ -3,7 +3,7 @@
 //! the recording that waits goes on with it, under the same role and onto the same tracks.
 
 use super::Bench;
-use crate::process::Process;
+use crate::record_needs::RecordHost;
 use crate::sources::samples;
 use core::pin::Pin;
 use core::task::{Context, Poll};
@@ -115,26 +115,26 @@ impl Bench {
 }
 
 /// Keeps the device bound to `role` for a recording of it; `None` for a role without a device of the hub.
-pub(crate) fn hold(process: &Process, role: &str) -> Option<Hold> {
-    let mut bench = locked(&process.roles);
+pub(crate) fn hold<H: RecordHost>(process: &H, role: &str) -> Option<Hold> {
+    let mut bench = locked(process.bench());
     let key = bench.roles.device(role).ok()?.key.clone();
     let device = bench.found.iter().find(|found| found.key == key).cloned()?;
     Some(bench.holds.keep(role, &device))
 }
 
 /// The device `hold` keeps now.
-pub(crate) fn kept(process: &Process, hold: &Hold) -> Option<Kept> {
-    let bench = locked(&process.roles);
+pub(crate) fn kept<H: RecordHost>(process: &H, hold: &Hold) -> Option<Kept> {
+    let bench = locked(process.bench());
     bench.holds.held.iter().find(|held| held.id == hold.id).map(|held| held.device.clone())
 }
 
 /// The key of the device a recording under `role` waits for, where `device` may be it on another port. A sound card's
 /// key is of its port, so any card of the product may be; another device keeps its key wherever it is plugged in.
-pub(super) fn missing(process: &Process, role: &str, device: &Found) -> Option<String> {
-    if !process.inputs.waiting().iter().any(|source| source.role.0.as_str() == role) {
+pub(super) fn missing<H: RecordHost>(process: &H, role: &str, device: &Found) -> Option<String> {
+    if !process.inputs().waiting().iter().any(|source| source.role.0.as_str() == role) {
         return None;
     }
-    let bench = locked(&process.roles);
+    let bench = locked(process.bench());
     let binding = bench.roles.bindings().iter().find(|binding| binding.role == role)?;
     if binding.product != device.product {
         return None;
@@ -147,14 +147,14 @@ pub(super) fn missing(process: &Process, role: &str, device: &Found) -> Option<S
 
 /// Sets the device of `to` as the one of `from` was, whose recording under `role` it goes on with: its name and
 /// layout on tracks, its rate and bits, and that it goes on by itself. What does not take is logged, the recording goes on.
-pub(super) async fn set_alike(process: &Arc<Process>, port: &dyn HubPort, role: &str, (from, to): (&str, &str)) {
-    if process.inputs.when_back(to) != WhenBack::Resume && !process.inputs.set_when_back(to, WhenBack::Resume) {
+pub(super) async fn set_alike<H: RecordHost>(process: &Arc<H>, port: &dyn HubPort, role: &str, (from, to): (&str, &str)) {
+    if process.inputs().when_back(to) != WhenBack::Resume && !process.inputs().set_when_back(to, WhenBack::Resume) {
         not_alike(role, "no room for what happens when it is back");
     }
-    let (before, now) = (process.keeper.of(from), process.keeper.of(to));
+    let (before, now) = (process.keeper().of(from), process.keeper().of(to));
     let name = before.name.or_else(|| now.name.clone());
     if (&before.layout, &name) != (&now.layout, &now.name) {
-        process.keeper.change(to, move |kept| {
+        process.keeper().change(to, move |kept| {
             kept.layout.clone_from(&before.layout);
             kept.name.clone_from(&name);
         });
@@ -166,11 +166,16 @@ pub(super) async fn set_alike(process: &Arc<Process>, port: &dyn HubPort, role: 
 
 /// Sets how the sound card `from` is recorded, alone at its rate and bits or shared, on `to`; does nothing for another
 /// device.
-async fn same_format(process: &Arc<Process>, port: &dyn HubPort, role: &str, (from, to): (&str, &str)) -> Result<(), ReadingsError> {
+async fn same_format<H: RecordHost>(
+    process: &Arc<H>,
+    port: &dyn HubPort,
+    role: &str,
+    (from, to): (&str, &str),
+) -> Result<(), ReadingsError> {
     let (Some(before), Some(after)) = (port.sound(from), port.sound(to)) else {
         return Ok(());
     };
-    let clock = Arc::clone(&process.clock);
+    let clock = Arc::clone(process.clock());
     let now: SessionNow = Arc::new(move || clock.now());
     let source = source_ref(role, &samples());
     let before = before.readings(source.clone(), Arc::clone(&now)).info().await?;

@@ -188,11 +188,11 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     type Inputs<'a>
-        = readings::InputsLevel<'a>
+        = readings::InputsLevel<'a, Process>
     where
         Self: 'a;
 
-    fn inputs(&self) -> readings::InputsLevel<'_> {
+    fn inputs(&self) -> readings::InputsLevel<'_, Process> {
         readings::InputsLevel::new(self.process)
     }
 

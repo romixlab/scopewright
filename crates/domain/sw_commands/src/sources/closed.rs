@@ -3,7 +3,7 @@
 
 use super::{away, samples, streaming_under};
 use crate::hub::HubArea;
-use crate::process::Process;
+use crate::record_needs::RecordHost;
 use eventfull_audio_in::EndpointOwned;
 use futures_channel::oneshot;
 use std::collections::BTreeMap;
@@ -29,13 +29,13 @@ pub(crate) struct ClosedCard {
 
 /// The sound cards that have a role and are found, but not open, as the hub finds them now; none without a hub and
 /// while it does not answer, which `hub.sources` tells.
-pub(crate) async fn closed_cards(process: &Arc<Process>, cx: &CallContext) -> Vec<ClosedCard> {
+pub(crate) async fn closed_cards<H: RecordHost>(process: &Arc<H>, cx: &CallContext) -> Vec<ClosedCard> {
     let Ok(devices) = HubArea::new(process).devices(cx).await else {
         return Vec::new();
     };
     let closed = devices.into_inner().into_iter().filter(|device| device.state == DeviceState::Present);
     let cards = closed.filter(|device| device.key.0.starts_with(SOUND_KEY_PREFIX));
-    let port = locked(&process.hub).clone();
+    let port = locked(process.hub()).clone();
     let endpoints = port.map(|port| port.sound_endpoints()).unwrap_or_default();
     cards
         .filter_map(|device| {
@@ -92,10 +92,10 @@ impl Drop for Turn<'_> {
 /// # Errors
 ///
 /// What `hub.connect` answers, as text where it refuses.
-pub(crate) async fn connect_closed(process: &Arc<Process>, cx: &CallContext, role: &RoleOwned) -> Result<(), Error> {
+pub(crate) async fn connect_closed<H: RecordHost>(process: &Arc<H>, cx: &CallContext, role: &RoleOwned) -> Result<(), Error> {
     let name = role.0.as_str();
-    let _turn = process.inputs.opening.turn(name).await;
-    if !streaming_under(process, cx, name).await.is_empty() || !closed_cards(process, cx).await.iter().any(|card| card.role == name) {
+    let _turn = process.inputs().opening.turn(name).await;
+    if !streaming_under(&**process, cx, name).await.is_empty() || !closed_cards(process, cx).await.iter().any(|card| card.role == name) {
         return Ok(());
     }
     let connected = HubArea::new(process).connect(cx, role.clone()).await;
@@ -106,16 +106,16 @@ pub(crate) async fn connect_closed(process: &Arc<Process>, cx: &CallContext, rol
 }
 
 /// The sources of [closed_cards], as `session.sources.list` lists them: not live, their channels not known yet.
-pub(crate) async fn closed_sound(process: &Arc<Process>, cx: &CallContext) -> Vec<SourceInfoOwned> {
+pub(crate) async fn closed_sound<H: RecordHost>(process: &Arc<H>, cx: &CallContext) -> Vec<SourceInfoOwned> {
     closed_cards(process, cx)
         .await
         .iter()
-        .map(|card| away_sound(process, &card.role, &card.key, None))
+        .map(|card| away_sound(&**process, &card.role, &card.key, None))
         .collect()
 }
 
 /// The source of the sound card of `key` under `role` while it is not open, with its `channels` where they are known.
-pub(crate) fn away_sound(process: &Process, role: &str, key: &str, channels: Option<Count<Channel, u16>>) -> SourceInfoOwned {
-    let takes = SourceTakesOwned { channels, layout: process.keeper.of(key).layout };
+pub(crate) fn away_sound<H: RecordHost>(process: &H, role: &str, key: &str, channels: Option<Count<Channel, u16>>) -> SourceInfoOwned {
+    let takes = SourceTakesOwned { channels, layout: process.keeper().of(key).layout };
     away(role, &samples(), Some(takes))
 }

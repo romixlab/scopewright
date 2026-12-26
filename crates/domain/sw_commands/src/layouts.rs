@@ -214,7 +214,7 @@ impl<'a> LayoutsArea<'a> {
         let files = self.files()?;
         self.take_arrangement().await?;
         let mut layout = self.current().layout().clone();
-        layout.roles = hub::named(self.process).into_iter().map(named_role).collect();
+        layout.roles = hub::named(&**self.process).into_iter().map(named_role).collect();
         let stored = if add {
             files.shelf.add(&name, &layout)
         } else {
@@ -295,7 +295,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
-        hub::want(self.process, &wanted).map_err(roles_error)?;
+        hub::want(&**self.process, &wanted).map_err(roles_error)?;
         hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;
         let shell = layout.shell.clone();
         self.current().loaded(name, layout);

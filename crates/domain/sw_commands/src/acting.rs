@@ -74,7 +74,7 @@ impl ByPath for Acting {
         let binding = binding.filter(|binding| binding.acting);
         let line = configure_of(api.as_deref(), path);
         let writes = matches!(op, PathOp::Write(_));
-        let sets_card = writes && sound_of(&process, &self.role).is_some();
+        let sets_card = writes && sound_of(&*process, &self.role).is_some();
         let changes = changed_by(&op, api.as_deref(), path);
         let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(&op));
         Box::pin(async move {
