@@ -3,6 +3,7 @@
 use super::grid::HeldGrid;
 use super::new::{append_error, axes, cells, columns, conditions, quantity};
 use super::{Maker, check_new, data_error, open, refused};
+use crate::files::locked;
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Columns, NewTable, OpenDataset, TableWriter};
 use eventfull_store::Store;
@@ -44,7 +45,7 @@ impl Drop for Gone {
     fn drop(&mut self) {
         for slot in &self.0 {
             // the run of a table is closed as its writer is dropped
-            *locked(&slot.now) = Filling::Over;
+            *filling(slot) = Filling::Over;
         }
     }
 }
@@ -131,8 +132,13 @@ fn too_many(max: usize) -> DataError {
     }
 }
 
-fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
-    of.lock().expect("a call that panicked while it wrote a table left it half done")
+/// How far `slot` is. A call that panicked while it wrote the table left it half done, so it is over.
+fn filling(slot: &Slot) -> MutexGuard<'_, Filling> {
+    slot.now.lock().unwrap_or_else(|poisoned| {
+        let mut now = poisoned.into_inner();
+        *now = Filling::Over;
+        now
+    })
 }
 
 impl Tables {
@@ -159,7 +165,7 @@ impl Tables {
         let planned = self.plan(maker, new)?;
         let slot = self.take_place(writer, path, new.replace)?;
         let made = planned.make(&self.store);
-        let mut now = locked(&slot.now);
+        let mut now = filling(&slot);
         match made {
             // unless the writer went meanwhile
             Ok(made) if matches!(*now, Filling::Making) => {
@@ -184,7 +190,7 @@ impl Tables {
     /// ended early, [TableError::Cell] for a cell that does not fit; nothing is added then.
     pub fn append(&self, writer: WriterId, path: &str, at: Option<Index<Item, u64>>, new: &NewCellsOwned) -> Result<Added, DataError> {
         let slot = self.slot(writer, path)?;
-        let mut now = locked(&slot.now);
+        let mut now = filling(&slot);
         let has = now.next()?;
         if at.is_some_and(|at| at != has) {
             return Err(refused(TableError::NotNext { now: has }));
@@ -199,7 +205,7 @@ impl Tables {
     /// As [append](Self::append); [TableError::NotNext] for a grid that has not all its cells, which can still be added.
     pub fn finish(&self, writer: WriterId, path: &str) -> Result<(), DataError> {
         let slot = self.slot(writer, path)?;
-        let mut now = locked(&slot.now);
+        let mut now = filling(&slot);
         if let Filling::Grid(grid) = &*now {
             grid.finish(&self.store)?;
         }
@@ -243,7 +249,7 @@ impl Tables {
             }
         };
         if let Some(before) = before {
-            *locked(&before.now) = Filling::Over;
+            *filling(&before) = Filling::Over;
         }
         Ok(slot)
     }
