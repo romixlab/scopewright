@@ -1,8 +1,12 @@
+---
+kind: reference
+---
+
 # sw_script_engine
 
 The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults (SCR-1).
 
-Layer `foundation`, no dependencies on the workspace: it knows no command, no session and no host, so a program beside
+Layer `foundation`, no dependencies on the workspace: it knows no command, no session and no host. So a program beside
 Scopewright can run untrusted texts with it too.
 
 - `engine`: a Rhai engine that keeps `Limits`. It has no files, no network, no modules, no `eval`, no clock and no
