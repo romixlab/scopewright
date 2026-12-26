@@ -63,6 +63,9 @@ im_promise = { git = "https://github.com/romixlab/im_promise", default-features 
 # tool panels branch (CHR-37) until it lands
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the chart core (scales, ticks, marks, panes) and its painter for egui: zoom, card, keyboard
+ve_chart = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the controls of a device panel: switches, values, limits, lanes, board pictures
 ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
