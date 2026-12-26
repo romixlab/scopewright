@@ -64,6 +64,55 @@ async fn a_chart_opens_on_its_track_is_told_and_set() {
     assert_eq!(refused(closed), Some(ChartErrorOwned::NotOpen));
 }
 
+#[tokio::test]
+async fn a_chart_of_a_file_opens_where_its_caller_may_read_the_file() {
+    let bench = Bench::on_files();
+    crate::project::reach(&bench, (false, false));
+    bench.commands.set_widget_kinds([CHART_VIEW.to_owned()]);
+    let projects = sw_paths::Folders::under(bench.root.path().to_owned()).projects();
+    std::fs::create_dir_all(&projects).expect("the projects folder");
+    std::fs::write(projects.join("load.s1p"), "# GHz S RI R 50\n1 0 0.5\n").expect("a file");
+    let outside = bench.root.path().join("outside.s1p");
+    std::fs::write(&outside, "# GHz S RI R 50\n1 0 0.5\n").expect("a file");
+    let (cx, board) = (Bench::agent(), bench.commands.chart_board());
+
+    let smith = Spec::of_file(ChartKind::Smith, "load.s1p");
+    let opened = bench.served.charts().open(&cx, document(&smith.json()), None).await.expect("it opens");
+    assert_eq!(opened.opened.widget.source, None, "it is of no track");
+    let (tile, left) = board.open_bare();
+    let left = left.expect("its description waits");
+    let file = std::path::Path::new(&left.settings.network.file);
+    assert!(file.is_absolute() && file.ends_with("load.s1p"), "{file:?}");
+    tile.show(Shown { chart: Some(left), read: None, problem: None });
+    let told = tiles(&bench, None).await["tiles"][0].clone();
+    assert_eq!(told["number"], opened.number);
+    // what it is told it can set again
+    bench
+        .served
+        .charts()
+        .set(&cx, opened.number, document(&told["chart"]))
+        .await
+        .expect("its own chart");
+    let around = projects.join("..").join("outside.s1p");
+    let around = Spec::of_file(ChartKind::Smith, around.to_str().expect("text"));
+    let set = bench.served.charts().set(&cx, opened.number, document(&around.json())).await;
+    assert!(matches!(refused(set), Some(ChartErrorOwned::NotAChart { .. })), "it leads out of the folder");
+
+    let hidden = Spec::of_file(ChartKind::Smith, outside.to_str().expect("text"));
+    match refused(bench.served.charts().open(&cx, document(&hidden.json()), None).await) {
+        Some(ChartErrorOwned::NotAChart { field, .. }) => assert_eq!(field.as_str(), "input.touchstone.file"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(board.open_bare().1, None, "nothing waits");
+    // the person opened it: an agent that may not read the file learns nothing of it
+    tile.show(Shown {
+        chart: Some(hidden),
+        read: Some(json!({ "ports": 1 })),
+        problem: None,
+    });
+    assert_eq!(tiles(&bench, None).await, json!({ "tiles": [] }));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_chart_its_track_lacks_is_refused_with_the_reason() {
     let bench = Bench::new();

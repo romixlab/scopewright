@@ -1,11 +1,11 @@
 //! Which charts a track has, and why it lacks the others.
 
 use crate::preset::Preset;
-use crate::{ChartKind, Fields, NoChart};
+use crate::{ChartKind, Fields, NoChart, radio, timing};
 use eventfull_core::TrackKindOwned;
 use eventfull_store::Store;
 use std::collections::BTreeSet;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use ww_tape::{Ends, TrackDefOwned};
 
 /// The kind of the chart tile in a layout.
@@ -32,25 +32,50 @@ pub fn offers_of(store: &Store, track: TrackRef) -> Vec<ChartOffer> {
 
 /// The lanes of `store` that have a chart, each by the recording that shows over the others, in order of track.
 pub fn lanes_of(store: &Store) -> Vec<TrackRef> {
-    let Ok(shown) = store.snapshot() else { return Vec::new() };
-    let written = shown.runs.values().flat_map(|run| run.tracks.keys());
-    let tracks: BTreeSet<TrackId> = shown.layers.keys().chain(written).copied().collect();
-    let lanes = tracks.into_iter().filter_map(|track| lane_of(store, track));
+    let lanes = tracks_of(store).into_iter().filter_map(|track| lane_of(store, track));
     lanes.filter(|lane| offers_of(store, *lane).iter().any(|offer| offer.off.is_none())).collect()
+}
+
+/// The tracks of `store`, those still written too.
+fn tracks_of(store: &Store) -> BTreeSet<TrackId> {
+    let Ok(shown) = store.snapshot() else { return BTreeSet::new() };
+    let written = shown.runs.keys().flat_map(|run| tracks_of_run(store, *run));
+    shown.layers.keys().copied().chain(written).collect()
+}
+
+/// The lanes that `run` of `store` defines, of items and of samples.
+fn tracks_of_run(store: &Store, run: RunId) -> Vec<TrackId> {
+    let Ok(described) = store.described(run) else { return Vec::new() };
+    let own: BTreeSet<TrackId> = described.own_tracks().collect();
+    let tracks = described.tracks.values().map(eventfull_store::describe::track_def_id);
+    tracks.filter(|track| !own.contains(track)).collect()
 }
 
 /// The recording a chart of the lane of `track` reads: the one that is written now, else the one that shows over the
 /// others. `None` for a lane `store` lacks.
 pub fn lane_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    let written = store
-        .snapshot()
-        .ok()?
-        .runs
-        .iter()
-        .find(|(_, run)| run.tracks.contains_key(&track))
-        .map(|(run, _)| *run);
+    let shown = store.snapshot().ok()?;
+    let written = shown.runs.keys().copied().find(|run| def_of(store, TrackRef { run: *run, track }).is_some());
     let run = written.or_else(|| store.stack(track).last().map(|top| top.run))?;
     Some(TrackRef { run, track })
+}
+
+/// The lanes that can be the clock line of an eye of `signal`: those of its recording and its clock that have edges.
+pub fn clocks_of(store: &Store, signal: TrackRef) -> Vec<TrackRef> {
+    let Some(own) = def_of(store, signal) else { return Vec::new() };
+    let of_run = tracks_of_run(store, signal.run).into_iter().filter(|track| *track != signal.track);
+    let lanes = of_run.map(|track| TrackRef { run: signal.run, track });
+    let has_edges = |lane: &TrackRef| {
+        let def = def_of(store, *lane);
+        def.is_some_and(|def| def.clock == own.clock && timing::lacks(&def, ChartKind::EdgeTiming).is_none())
+    };
+    lanes.filter(has_edges).collect()
+}
+
+/// Whether the lane of `track` holds samples, not items.
+pub fn holds_samples(store: &Store, track: TrackId) -> bool {
+    let def = lane_of(store, track).and_then(|lane| def_of(store, lane));
+    def.is_some_and(|def| matches!(def.kind, TrackKindOwned::Series(_)))
 }
 
 /// Whether `track` of `store`, read by `fields`, has a chart of `kind`.
@@ -70,6 +95,15 @@ pub(crate) fn def_of(store: &Store, track: TrackRef) -> Option<TrackDefOwned> {
 
 /// What `def` lacks for a chart of `kind`.
 fn lacks(def: &TrackDefOwned, (kind, fields): (ChartKind, &Fields)) -> Option<&'static str> {
+    if kind.is_of_file() {
+        return Some("This chart is of a network. Open a Chart from the Views menu and choose its Touchstone file there.");
+    }
+    if kind.is_of_timing() {
+        return timing::lacks(def, kind);
+    }
+    if kind.is_of_radio() {
+        return radio::lacks(def, kind);
+    }
     let TrackKindOwned::Events(events) = &def.kind else {
         return Some("This chart is of messages, and this lane holds samples: a decoder makes messages of them.");
     };
@@ -85,9 +119,8 @@ fn lacks(def: &TrackDefOwned, (kind, fields): (ChartKind, &Fields)) -> Option<&'
         Fields::Named { .. } => None,
     };
     match kind {
-        ChartKind::MessageLadder => None,
         ChartKind::AnswerTimes => preset.and_then(Preset::no_answers),
         ChartKind::BusLoad if events.ends == Ends::Instants => Some("These items are instants, and a load needs how long each takes."),
-        ChartKind::BusLoad => None,
+        _ => None,
     }
 }

@@ -104,8 +104,18 @@ impl Board {
 
     /// The tile that opened on `track`, with the description left for it; a tile that has its own passes no track.
     pub fn open(&self, track: Option<TrackRef>) -> (Arc<ChartTile>, Option<Spec>) {
+        self.opened(|waiting| track.is_some() && waiting.track == track)
+    }
+
+    /// The tile that opened on no track and has no description of its own, with the one left for it: a chart that is of a file.
+    pub fn open_bare(&self) -> (Arc<ChartTile>, Option<Spec>) {
+        self.opened(|waiting| waiting.track.is_none())
+    }
+
+    /// The tile that takes the first description that `is_for` it.
+    fn opened(&self, is_for: impl Fn(&Waiting) -> bool) -> (Arc<ChartTile>, Option<Spec>) {
         let mut open = locked(&self.0);
-        let at = open.waiting.iter().position(|waiting| track.is_some() && waiting.track == track);
+        let at = open.waiting.iter().position(is_for);
         let (number, spec) = match at.and_then(|at| open.waiting.remove(at)) {
             Some(Waiting { number, spec, .. }) => (number, Some(spec)),
             None => (open.next(), None),
@@ -207,6 +217,18 @@ mod tests {
         let ladder = Spec::new(ChartKind::MessageLadder, track(2));
         board.set(number, ladder.clone()).expect("it waits");
         assert_eq!(board.open(Some(track(1))).1, Some(ladder), "by the track it opens on");
+    }
+
+    #[test]
+    fn a_chart_of_a_file_waits_for_a_tile_without_a_track() {
+        let board = Board::default();
+        let smith = Spec::of_file(ChartKind::Smith, "/bench/amplifier.s2p");
+        let number = board.leave(smith.clone());
+        assert_eq!(board.open(None).1, None, "a saved tile has its own");
+        assert_eq!(board.open(Some(track(1))).1, None);
+        let (tile, spec) = board.open_bare();
+        assert_eq!((tile.number(), spec), (number, Some(smith)));
+        assert_eq!(board.open_bare().1, None);
     }
 
     #[test]
