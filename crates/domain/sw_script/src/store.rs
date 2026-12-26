@@ -401,7 +401,8 @@ pub fn purpose(used_as: ScriptUse) -> Option<ScriptPurpose> {
 }
 
 /// How the commands say `purpose`.
-fn used_as(purpose: ScriptPurpose) -> ScriptUse {
+#[must_use]
+pub fn used_as(purpose: ScriptPurpose) -> ScriptUse {
     match purpose {
         ScriptPurpose::Program => ScriptUse::Program,
         ScriptPurpose::Analysis => ScriptUse::Analysis,

@@ -18,10 +18,9 @@ use sw_api_types::eventfull_core::{
     TypedItemOwned,
 };
 use sw_api_types::{ActorId, DataRoot, LookupError};
-use sw_items::ITEMS_CRATE;
-use sw_items::project_script::{SCRIPT_NAME_MAX, STORED_SCRIPT_PATH, ScriptPurpose, StoredScriptOwned};
+use sw_items::project_script::{self, SCRIPT_NAME_MAX, STORED_SCRIPT_PATH, StoredScriptOwned};
 use ww_api::prelude::MaxLen;
-use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;
 
@@ -214,11 +213,7 @@ fn read(value: &PathValueOwned) -> Option<StoredScriptOwned> {
     let PathContentOwned::Typed(item) = &value.content else {
         return None;
     };
-    if item.ty.krate.crate_id != ITEMS_CRATE || item.ty.path != STORED_SCRIPT_PATH {
-        return None;
-    }
-    let script = StoredScriptOwned::from_ww_bytes_owned(&item.value).ok()?;
-    (!matches!(script.used_as, ScriptPurpose::Unknown(_))).then_some(script)
+    project_script::read(&item.ty.krate.crate_id, &item.ty.path, &item.value)
 }
 
 /// Refuses a `name` that is no script of `model`.
@@ -252,6 +247,7 @@ mod tests {
     use crate::fixtures::{at, clock, doer};
     use std::path::Path;
     use sw_capture::Captures;
+    use sw_items::project_script::ScriptPurpose;
 
     const ANNA: ActorId = ActorId(1);
     const AGENT: ActorId = ActorId(2);

@@ -36,6 +36,18 @@ pub struct StoredScript<'i> {
     pub text: MaxLen<&'i str, SCRIPT_TEXT_MAX>,
 }
 
+/// The script that the item `value` of type `path` of `krate` holds; none for an item of another type, one that does not read,
+/// and one with a purpose a later version added.
+#[cfg(feature = "std")]
+pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<StoredScriptOwned> {
+    use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
+    if krate != crate::ITEMS_CRATE || path != STORED_SCRIPT_PATH {
+        return None;
+    }
+    let script = StoredScriptOwned::from_ww_bytes_owned(value).ok()?;
+    (!matches!(script.used_as, ScriptPurpose::Unknown(_))).then_some(script)
+}
+
 /// One script, as an older version stored it in a user item.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ProjectScript<'i> {
