@@ -506,6 +506,19 @@ fn silent_programs_have_one_time_together_to_say_whether_a_file_is_theirs() {
 }
 
 #[test]
+fn a_look_ends_after_its_whole_time_though_no_answer_is_late() {
+    for at in [Call::Begin, Call::Take, Call::Give, Call::Read] {
+        let Stalling { module, alive, .. } = stalling(at);
+        // each answer may take half a minute
+        let importer = Importer::in_place().look_within(SHORT);
+        let error = importer.look(&[module], &mut Memory::two_curves(), &counts()).expect_err("it goes on");
+        let fault = fault_of(error, "Trial readers");
+        assert!(matches!(fault, ModuleFault::Slow { max } if max == SHORT), "{at:?}: {fault:?}");
+        assert_eq!(alive.load(Ordering::Relaxed), 0, "{at:?}: it still runs");
+    }
+}
+
+#[test]
 fn the_question_whose_a_file_is_can_be_stopped() {
     let Stalling { module, is_there, alive, .. } = stalling(Call::Recognise);
     let go = || {

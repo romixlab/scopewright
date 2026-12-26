@@ -31,6 +31,9 @@ use ww_si::{Bytes, Millis};
 #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
 type Player = std::sync::Arc<dyn Fn(std::io::PipeReader, std::io::PipeWriter) + Send + Sync>;
 
+/// How long a look at a file may take in all: five minutes. A module that always answers in time could go on for hours.
+const LOOK_MAX: Millis<u32> = Millis::new(300_000);
+
 /// Who reads the text.
 #[derive(Clone)]
 enum By {
@@ -52,6 +55,8 @@ pub struct Importer {
     pub(crate) patience: Millis<u32>,
     /// How long all modules together may take to say whether a file is theirs.
     pub(crate) offers_max: Millis<u32>,
+    /// How long a look at a file may take in all, once its module runs.
+    pub(crate) look_max: Millis<u32>,
     /// For whom the programs of readers are started.
     started_by: StartedBy,
 }
@@ -71,6 +76,7 @@ impl Importer {
             by,
             patience: sw_link::ANSWER_MAX,
             offers_max: sw_link::ANSWER_MAX,
+            look_max: LOOK_MAX,
             started_by: StartedBy::Other,
         }
     }
@@ -114,6 +120,13 @@ impl Importer {
     #[must_use]
     pub fn offers_within(self, offers_max: Millis<u32>) -> Self {
         Self { offers_max, ..self }
+    }
+
+    /// The same, but a look may take `look_max` in all.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn look_within(self, look_max: Millis<u32>) -> Self {
+        Self { look_max, ..self }
     }
 
     /// The same, for `started_by`: a program of readers that the person starts by hand has a place kept for it.

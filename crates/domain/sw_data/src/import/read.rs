@@ -9,7 +9,7 @@ use super::message::rows;
 use super::module_error::{ModuleError, ModuleFault, ended, module_error, run_error};
 use super::opened::{Looked, ReadAs, ReaderId};
 use super::sink::{SinkError, TableSink, put};
-use super::wait::{Go, NO_LIMIT, wait_for};
+use super::wait::{Go, NO_LIMIT, Whole, wait_for};
 use core::cell::Cell;
 use core::fmt;
 use core::future::Future;
@@ -81,6 +81,8 @@ impl Importer {
     /// A part of a file with very many large tables may have fewer first rows than [FIRST_ROWS_MAX](super::FIRST_ROWS_MAX)
     /// though it has more; [Looked::found] says how many there are.
     ///
+    /// The module has five minutes in all, however often it answers: [ModuleFault::Slow] after that.
+    ///
     /// It waits for a process: never call it in a frame of the native app. Where a person waits, [look_until](Self::look_until)
     /// can be stopped.
     ///
@@ -89,7 +91,7 @@ impl Importer {
     /// [ImportError::Module] names the module and what is wrong with it or with the file, [ImportError::Source] is of the
     /// file.
     pub fn look(&self, in_use: &[ReaderModule], file: &mut dyn FileBytes, read_as: &ReadAs) -> Result<Looked, ImportError> {
-        self.look_within(in_use, file, read_as, (self.patience, &|_| ControlFlow::Continue(())))
+        self.look_with(in_use, file, read_as, (self.patience, &|_| ControlFlow::Continue(())))
     }
 
     /// As [look](Self::look), but `go` is told the progress many times a second, also while the module is silent;
@@ -105,11 +107,11 @@ impl Importer {
         read_as: &ReadAs,
         go: &dyn Fn(Progress) -> ControlFlow<()>,
     ) -> Result<Looked, ImportError> {
-        self.look_within(in_use, file, read_as, (NO_LIMIT, go))
+        self.look_with(in_use, file, read_as, (NO_LIMIT, go))
     }
 
     /// Looks at `file`; the module may take `start_max` to start.
-    fn look_within(
+    fn look_with(
         &self,
         in_use: &[ReaderModule],
         file: &mut dyn FileBytes,
@@ -124,6 +126,15 @@ impl Importer {
             go(Progress { read, of, rows: RowCount::new(0) })
         };
         let started = self.open(listed, start_max, &told)?;
+        // a start may wait until other programs end, which is not the time of the look
+        let (whole, is_over) = (Whole::new(self.look_max), Cell::new(false));
+        let goes = || {
+            if whole.is_over() {
+                is_over.set(true);
+                return ControlFlow::Break(());
+            }
+            told()
+        };
         let cx = CallContext::local();
         let work = Work {
             listed,
@@ -131,30 +142,12 @@ impl Importer {
             module: &*started,
             cx: &cx,
             patience: self.patience,
-            go: &told,
+            go: &goes,
         };
-        let mut asked = Asked { file, given: &given };
-        let (mut opening, found) = work.begin(&mut asked, read_as)?;
-        let mut firsts = Firsts::of(&found).map_err(|error| work.broke(error))?;
-        for _ in 0..LOOKS_MAX {
-            let parts = firsts.missing();
-            if parts.is_empty() {
-                break;
-            }
-            let reading = work.wait(opening.read(&parts))?;
-            first_rows(&work, reading, &mut asked, &mut firsts)?;
-            if firsts.missing().is_empty() {
-                break;
-            }
-            let (next, again) = work.begin(&mut asked, read_as)?;
-            if again != found {
-                return Err(work.broke("it finds something else in the same file"));
-            }
-            opening = next;
+        match look_at(&work, &mut Asked { file, given: &given }, read_as) {
+            Err(ImportError::Cancelled) if is_over.get() => Err(module_error(listed, ModuleFault::Slow { max: self.look_max })),
+            looked => looked,
         }
-        asked.file.unchanged().map_err(ImportError::Source)?;
-        let first = firsts.tables().map_err(|error| work.broke(error))?;
-        Ok(Looked { found, first })
     }
 
     /// Takes the `parts` of `file` in, each a table of its own, read as `read_as` says. They are places in what
@@ -215,6 +208,31 @@ impl Importer {
         }
         taken.whole(&rest)
     }
+}
+
+/// What the file holds, and the first rows of each table.
+fn look_at(work: &Work<'_>, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<Looked, ImportError> {
+    let (mut opening, found) = work.begin(asked, read_as)?;
+    let mut firsts = Firsts::of(&found).map_err(|error| work.broke(error))?;
+    for _ in 0..LOOKS_MAX {
+        let parts = firsts.missing();
+        if parts.is_empty() {
+            break;
+        }
+        let reading = work.wait(opening.read(&parts))?;
+        first_rows(work, reading, asked, &mut firsts)?;
+        if firsts.missing().is_empty() {
+            break;
+        }
+        let (next, again) = work.begin(asked, read_as)?;
+        if again != found {
+            return Err(work.broke("it finds something else in the same file"));
+        }
+        opening = next;
+    }
+    asked.file.unchanged().map_err(ImportError::Source)?;
+    let first = firsts.tables().map_err(|error| work.broke(error))?;
+    Ok(Looked { found, first })
 }
 
 /// Takes the first rows of parts until all have them, or one has far more.
