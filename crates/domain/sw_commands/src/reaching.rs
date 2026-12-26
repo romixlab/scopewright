@@ -103,17 +103,38 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
 }
 
 /// The effect that the built-in policy does not ask about for the call at `path` of the caller of `cx`, with the arguments
-/// `args`; `None` where it asks as ever. A rule that a person wrote still asks or refuses.
+/// `args`; `None` where it asks as ever: a new file too once the disk has less left than the setting `data.keep_free`. A
+/// rule that a person wrote still asks or refuses.
 pub(crate) fn harmless(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Option<Effects> {
+    if process.is_person(connection(cx)) {
+        return None;
+    }
     let is_own = || process.session(cx).is_ok_and(|session| session.is_own_of(process.actors.arrival(connection(cx))));
     if path == FOLLOWING {
         let takes_over = told(args).and_then(|args| args.get("take_over")?.as_bool());
         return (takes_over == Some(false)).then_some(Effects::ACTUATE);
     }
     if SAVING.contains(&path) {
-        return is_own().then_some(Effects::PERSIST);
+        return (is_own() && has_room(process, cx)).then_some(Effects::PERSIST);
     }
-    HARMLESS.iter().find(|(name, _)| *name == path).map(|(_, effect)| *effect)
+    let effect = HARMLESS.iter().find(|(name, _)| *name == path).map(|(_, effect)| *effect)?;
+    (effect != Effects::PERSIST || has_room(process, cx)).then_some(effect)
+}
+
+/// Whether the disk of the caller's project has the space left that the setting `data.keep_free` keeps. One that does not
+/// tell has it, and so has a project in memory without a disk.
+#[cfg(not(target_arch = "wasm32"))]
+fn has_room(process: &Process, cx: &CallContext) -> bool {
+    process.session(cx).is_ok_and(|session| {
+        let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
+        crate::disk::free(&session).is_none_or(|free| free.get() >= keep.get())
+    })
+}
+
+/// A page of the web asks no disk.
+#[cfg(target_arch = "wasm32")]
+const fn has_room(_process: &Process, _cx: &CallContext) -> bool {
+    true
 }
 
 /// `args` as a value; `None` where they are not known whole.

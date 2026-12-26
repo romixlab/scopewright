@@ -20,16 +20,25 @@ use sw_updates_api::Updates as _;
 use tokio::task::JoinHandle;
 use wire_weaver::call::ErrorKind;
 use ww_api::prelude::MaxLen;
-use ww_si::Millis;
+use ww_si::{Count, Millis};
 
 /// The time of one reading.
 const EVERY: Millis<u32> = Millis::new(100);
+
+/// What the setting `data.keep_free` leaves on the disk as it comes.
+const KEPT_FREE: u64 = 10 << 30;
 
 /// The agent makes a project and works on it.
 async fn own_project(bench: &Bench) {
     let (session, agent) = (bench.served.session(), Bench::agent());
     let own = session.new(&agent, name("scratch")).await.expect("room for one more");
     session.attach(&agent, own).await.expect("open");
+    has_left(bench, KEPT_FREE);
+}
+
+/// The disk of every open project has `free` bytes left.
+fn has_left(bench: &Bench, free: u64) {
+    bench.commands.answer_disk_left(Count::new(free));
 }
 
 /// The agent's save of the project it is on as `to`, once the person answers the question it puts.
@@ -74,6 +83,7 @@ async fn an_agent_asks_again_once_the_person_worked_in_its_project() {
 #[tokio::test(start_paused = true)]
 async fn a_new_layout_and_a_spill_are_not_asked_about_but_a_replaced_layout_is() {
     let bench = Bench::on_files();
+    has_left(&bench, KEPT_FREE);
     let agent = Bench::agent();
     bench.served.session().project().spill(&agent).await.expect("not asked");
     bench.served.layouts().save(&agent, name("bench")).await.expect("not asked");
@@ -81,6 +91,54 @@ async fn a_new_layout_and_a_spill_are_not_asked_about_but_a_replaced_layout_is()
     let call = tokio::spawn(async move { served.layouts().replace(&Bench::agent(), name("bench")).await });
     assert_eq!(bench.pending().await.remove(0).path.as_str(), "layouts.replace");
     call.abort();
+}
+
+/// A write of the agent, on a task of its own.
+fn writes(bench: &Bench, path: &'static str, other: sw_api_types::SessionId) -> JoinHandle<()> {
+    let served = bench.served.clone();
+    tokio::spawn(async move {
+        let (agent, session) = (Bench::agent(), served.session());
+        match path {
+            "layouts.save" => drop(served.layouts().save(&agent, name("bench")).await),
+            "session.compare" => {
+                let compared = MaxLen::new(vec![SESSION, other]).expect("two");
+                drop(session.compare(&agent, compared, AlignmentOwned::Wall).await);
+            }
+            "session.project.save_as" => drop(session.project().save_as(&agent, path_of_a_run()).await),
+            "session.project.spill" => drop(session.project().spill(&agent).await),
+            _ => panic!("{path} is none of these"),
+        }
+    })
+}
+
+fn path_of_a_run() -> sw_session_api::ProjectPathOwned {
+    path("run-1")
+}
+
+/// What an agent writes unasked is asked about again before it takes what the disk is to keep free.
+#[tokio::test(start_paused = true)]
+async fn an_agent_asks_before_it_writes_to_a_disk_with_less_than_it_keeps_free() {
+    let bench = Bench::on_files();
+    let other = crate::moved::second_session(&bench).await;
+    own_project(&bench).await;
+    has_left(&bench, KEPT_FREE - 1);
+    for path in [
+        "layouts.save",
+        "session.compare",
+        "session.project.save_as",
+        "session.project.spill",
+    ] {
+        let call = writes(&bench, path, other);
+        assert_eq!(bench.pending().await.remove(0).path.as_str(), path);
+        call.abort();
+        call.await.expect_err("it was ended");
+    }
+    bench
+        .served
+        .updates()
+        .check(&Bench::agent())
+        .await
+        .expect_err("no updater, and no question: nothing is written");
 }
 
 /// The levels of the current of pw0 for the agent, on a task of its own; whether they came.
@@ -112,6 +170,7 @@ async fn an_agent_compares_projects_and_looks_for_updates_unasked() {
     let updater = Arc::new(CountingUpdater::default());
     bench.commands.use_updater(updater.clone());
     let b = crate::moved::second_session(&bench).await;
+    has_left(&bench, KEPT_FREE);
     let compared = MaxLen::new(vec![SESSION, b]).expect("two");
     let session = bench.served.session();
     session.compare(&Bench::agent(), compared, AlignmentOwned::Wall).await.expect("not asked");

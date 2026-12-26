@@ -213,6 +213,7 @@ async fn a_session_without_a_window_and_a_scale_of_none_are_told() {
 #[tokio::test(start_paused = true)]
 async fn a_picture_is_saved_inside_the_projects_folder_alone() {
     let bench = Bench::on_files();
+    bench.commands.answer_disk_left(Count::new(u64::MAX));
     let (_seat, _app) = shown(&bench);
     let save = |path: String| {
         let served = bench.served.clone();
