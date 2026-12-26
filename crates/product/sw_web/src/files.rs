@@ -164,12 +164,12 @@ pub(crate) struct Dialog(pub(crate) Arc<Files>);
 
 impl Picker for Dialog {
     fn pick(&self, kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
-        if kind != PickKind::Project {
+        if kind == PickKind::Audio {
             return Box::pin(core::future::ready(Vec::new()));
         }
         let files = Arc::clone(&self.0);
         let answered = on_page(async move {
-            let picked = picked_file(&files).await.unwrap_or_else(|error| {
+            let picked = picked_file(&files, kind).await.unwrap_or_else(|error| {
                 log::error!("the picked file was not read: {}", text_of(&error));
                 None
             })?;
@@ -204,24 +204,29 @@ impl Picker for Dialog {
     }
 }
 
-/// The project file the person picks in the browser's dialog; `None` when they close it.
-async fn picked_file(files: &Files) -> Result<Option<Picked>, JsValue> {
-    let (file, chosen) = if pickers::opens() {
+/// The file of `kind` the person picks in the browser's dialog; `None` when they close it. Only a project is written again,
+/// so only one keeps its handle.
+async fn picked_file(files: &Files, kind: PickKind) -> Result<Option<Picked>, JsValue> {
+    let (file, chosen) = if kind == PickKind::Project && pickers::opens() {
         let Some(handle) = pickers::to_open().await? else { return Ok(None) };
         (pickers::file(&handle).await?, Some(files.choice(handle).await?))
     } else {
-        let Some(file) = file_of_input().await? else { return Ok(None) };
+        let accepts = if kind == PickKind::Project { ".wwt" } else { "" };
+        let Some(file) = file_of_input(accepts).await? else {
+            return Ok(None);
+        };
         (file, None)
     };
     let bytes = bytes_of(&file).await?;
     Ok(Some(Picked { name: file.name(), bytes, chosen }))
 }
 
-/// The file the person picks through a file input; `None` when they close its dialog.
-async fn file_of_input() -> Result<Option<File>, JsValue> {
+/// The file the person picks through a file input that offers the endings `accepts`, all where that is empty; `None` when
+/// they close its dialog.
+async fn file_of_input(accepts: &str) -> Result<Option<File>, JsValue> {
     let input: HtmlInputElement = document()?.create_element("input")?.dyn_into()?;
     input.set_type("file");
-    input.set_accept(".wwt");
+    input.set_accept(accepts);
     let closed = js_sys::Promise::new(&mut |resolve, _reject| {
         for event in ["change", "cancel"] {
             // A page that refuses a listener never answers, as a dialog left open.

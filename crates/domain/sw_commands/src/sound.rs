@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
 use sw_capture::Tick;
 use sw_items::tape::FileDate;
+use sw_paths::Folders;
 use sw_session::Joins;
 use sw_session_api::{OpenedFile, SessionError, Spill};
 use sw_session_host::calls::cut;
@@ -185,14 +186,19 @@ pub(crate) fn on_session(utc: Nanos<i64>, wall_zero: Tick) -> Option<SessionTime
     Some(SessionTime::new(Nanos::new(utc.get().checked_sub(wall_zero.0)?)))
 }
 
-/// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read.
+/// The sound file `path` names for the caller, as [named_file] does.
 pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
+    named_file(process, cx, Folders::sounds, path)
+}
+
+/// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read, from its `folder` on.
+pub(crate) fn named_file(process: &Process, cx: &CallContext, folder: fn(&Folders) -> PathBuf, path: &str) -> Reply<PathBuf> {
     let me = process
         .actors
         .me(sw_session_host::calls::connection(cx))
         .map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
-    let folder = files.as_ref().map_or_else(PathBuf::new, |files| files.folders().sounds());
+    let folder = files.as_ref().map_or_else(PathBuf::new, |files| folder(files.folders()));
     let reach = process.actors.reach();
     if me.kind != sw_api_types::ActorKind::Person && !reach.read_anywhere {
         std::fs::create_dir_all(&folder).map_err(|e| {

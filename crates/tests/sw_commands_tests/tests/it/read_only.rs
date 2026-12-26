@@ -7,10 +7,13 @@ use crate::{Bench, WALL_ZERO};
 use futures_lite::StreamExt;
 use std::time::Duration;
 use sw_api::Scopewright as _;
+use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_data_api::Data as _;
 use sw_api_types::{CursorId, MarkerKind, SessionTime};
 use sw_session_api::{History as _, Project as _, Session as _, Threads as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// The longest a reader waits for the writer's change: the store's follower wakes on the file's change, or polls.
@@ -32,6 +35,9 @@ async fn a_project_another_process_writes_opens_to_read() {
     assert_eq!(reader.acts().await.len(), 1, "the writer's act reads");
     let mark = reader.served.view().mark(&cx, time(10), text("here"), MarkerKind::Note).await;
     assert!(matches!(mark, Err(CallError::Denied(_))), "a change is refused: {mark:?}");
+    let gone = MaxLen::new(vec![DataPathOwned(MaxLen::new("data/a".to_owned()).expect("a short path"))]).expect("few");
+    let removed = reader.served.data().remove(&cx, gone).await;
+    assert!(matches!(removed, Err(CallError::Denied(_))), "a change of its data too: {removed:?}");
     reader
         .served
         .view()

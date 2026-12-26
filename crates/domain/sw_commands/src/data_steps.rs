@@ -11,7 +11,7 @@ pub(crate) use places::Tries;
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
 use crate::sending::{SENDS_NOW, carried};
-use places::caller_of;
+pub(crate) use places::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use std::sync::Arc;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
 use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};

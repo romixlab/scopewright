@@ -113,6 +113,11 @@ impl Folders {
         self.root.join("sounds")
     }
 
+    /// Files to take into the data of a project (DATA-6); an agent's stay in here.
+    pub fn imports(&self) -> PathBuf {
+        self.root.join("imports")
+    }
+
     /// The I2C transaction lists saved per bus (I2C-1), one file each.
     pub fn i2c_lists(&self) -> PathBuf {
         self.root.join("library").join("i2c")

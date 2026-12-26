@@ -14,6 +14,7 @@ mod clocks;
 mod closed;
 mod compare;
 mod data;
+mod data_import;
 mod data_steps;
 mod data_tables;
 mod decoders;

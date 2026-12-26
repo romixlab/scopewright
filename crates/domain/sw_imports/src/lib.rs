@@ -1,0 +1,27 @@
+//! The imports of a session (DATA-6, DATA-15): a file opened once, looked at by its readers and taken into the project's
+//! tables as a job.
+//!
+//! - [SourceFile]: what is taken in, a file of this PC or bytes in memory. What was looked at is what is read.
+//! - [preview_text] and [import_text]: a text read as a table by the app's own reader, for any caller.
+//! - [Imports] and [Picked]: a file the person picked, for any reader they allowed. A program with the network that reads a
+//!   file can send it away, so no one but the app's own windows gets an [Imports].
+//! - [ImportHost]: the session, as an import sees it.
+//!
+//! Who may call, and which path a caller may name, is checked before anything here is called.
+
+mod host;
+mod job;
+mod picked;
+mod running;
+mod source;
+mod text;
+mod told;
+
+pub use host::{ImportHost, NotBegun};
+pub use picked::{From, Imports, NotTaken, Part, Picked, TakeIn, csv_reader};
+pub use running::Running;
+pub use source::SourceFile;
+pub use sw_data::import::{FileBytes, ImportError, Looked};
+pub use sw_data::tables::StoredAt;
+pub use text::{NewText, import_text, preview_text};
+pub use told::{RefusedSetting, data_error, job_error, refused_setting};
