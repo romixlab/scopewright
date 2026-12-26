@@ -19,7 +19,9 @@ use ww_si::Permille;
 
 /// The name of the work that runs a step.
 const TASK: &str = "sw-try-step";
-/// The most tries running or kept.
+/// The most tries running or kept that one agent has.
+const TRIES_OF_ONE_MAX: usize = 4;
+/// The most tries running or kept in all.
 const TRIES_MAX: usize = 16;
 /// The connection of another agent.
 const OTHER: Connection = Connection(2);
@@ -154,15 +156,20 @@ async fn the_cells_of_all_tables_have_one_limit() {
 
 /// Joins another agent on [OTHER].
 fn join_other(bench: &Bench) -> CallContext {
+    join(bench, OTHER, "other")
+}
+
+/// Joins the agent `name` on `connection`.
+fn join(bench: &Bench, connection: Connection, name: &str) -> CallContext {
     let joining = Joining {
-        name: "other",
+        name,
         kind: ActorKind::Agent,
         face: Face::Mcp,
         client: None,
     };
     let now = bench.commands.clock().now();
-    bench.commands.actors().join(OTHER, &joining, now).expect("it joins");
-    CallContext::local().with_connection(ConnectionId(OTHER.0))
+    bench.commands.actors().join(connection, &joining, now).expect("it joins");
+    CallContext::local().with_connection(ConnectionId(connection.0))
 }
 
 /// The job of a try that runs.
@@ -309,7 +316,7 @@ async fn the_result_that_came_first_makes_room() {
     let slow = begin().await;
     let slow_work = tasks.take().expect("the step waits to run");
     let mut quick = Vec::new();
-    for _ in 1..TRIES_MAX {
+    for _ in 1..TRIES_OF_ONE_MAX {
         quick.push(begin().await);
         tasks.take().expect("the step waits to run").await;
     }
@@ -321,6 +328,61 @@ async fn the_result_that_came_first_makes_room() {
         matches!(tried(quick[0]).await, Err(CallError::Api(StepsErrorOwned::UnknownTry))),
         "this one ended first"
     );
+}
+
+/// How a try that rests begins for `cx`: a job, or why not.
+async fn begins(bench: &Bench, cx: CallContext) -> Value {
+    let args = trying(WATCHED, "rest", table(5), &Value::Null);
+    asked(bench.commands.clone(), cx, "try_step", args).await.expect("it reaches the command")
+}
+
+/// One agent takes no place of another, and all agents together none of those kept for the person.
+#[tokio::test(start_paused = true)]
+async fn each_agent_has_a_share_of_the_tries_and_the_person_a_part() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks, vec![watched(|_| {})]);
+    let agents = [
+        Bench::agent(),
+        join_other(&bench),
+        join(&bench, Connection(3), "third"),
+        join(&bench, Connection(4), "fourth"),
+    ];
+    let mut run = 0;
+    for (at, cx) in agents.into_iter().enumerate() {
+        let mut own = 0;
+        while begins(&bench, cx).await["Ok"]["Working"].is_object() {
+            own += 1;
+            assert!(own <= TRIES_OF_ONE_MAX, "agent {at} has more than its share");
+        }
+        run += own;
+        assert!(at == 3 || own == TRIES_OF_ONE_MAX, "agent {at} has its share: {own}");
+    }
+    assert!(run < TRIES_MAX, "a part is left");
+    for _ in run..TRIES_MAX {
+        assert!(begins(&bench, Bench::person()).await["Ok"]["Working"].is_object(), "it is the person's");
+    }
+    assert_eq!(begins(&bench, Bench::person()).await["Err"], json!("Busy"));
+}
+
+/// Whoever begins many tries loses its own answers for them, not those of others.
+#[tokio::test(start_paused = true)]
+async fn the_answers_of_others_stay() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), vec![watched(|_| {})]);
+    let other = join_other(&bench);
+    let mut kept = Vec::new();
+    for cx in [other, Bench::person()] {
+        kept.push((cx, job_of(&begins(&bench, cx).await)));
+        tasks.take().expect("the step waits to run").await;
+    }
+    for _ in 0..2 * TRIES_MAX {
+        job_of(&begins(&bench, Bench::agent()).await);
+        tasks.take().expect("the step waits to run").await;
+    }
+    for (cx, job) in kept {
+        let told = bench.served.data().steps().tried(&cx, job).await;
+        assert!(matches!(told, Ok(TryAnswerOwned::Made(_))), "{told:?}");
+    }
 }
 
 /// A table that is not what the step takes is named with what is wrong, and no program starts for it.

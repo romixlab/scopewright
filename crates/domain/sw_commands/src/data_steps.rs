@@ -7,13 +7,15 @@ mod entries;
 mod given;
 mod made;
 mod options;
+mod places;
 mod text;
 mod tries;
 
-pub(crate) use tries::Tries;
+pub(crate) use places::Tries;
 
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
+use places::Caller;
 use std::sync::Arc;
 use sw_actors::FarRefusal;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
@@ -93,13 +95,13 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         if sends && !is_judged_so {
             return Err(Error::denied(SENDS_NOW.to_owned()).into());
         }
-        tries::begin(self.process, &session, me.id, work).await
+        tries::begin(self.process, &session, Caller::of(&self.process.actors, &me), work).await
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
         let me = self.me(cx)?;
         let session = self.process.session(cx)?;
-        self.process.tries.answer(&session, job, &me).map_err(CallError::Api)
+        self.process.tries.answer(&session, job, &me)
     }
 }
 
