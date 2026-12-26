@@ -336,6 +336,17 @@ fn the_arrow_keys_move_a_handle_by_points() {
 }
 
 #[test]
+fn a_key_chooses_its_own_handle_wherever_the_pointer_rests() {
+    let mut h = window(regions(&[(1.0, 2.0), (4.0, 5.0)]), 8);
+    let other = rail(&h, 4.5);
+    h.hover_at(other);
+    focus(&mut h, "Region 1: ");
+    key(&mut h, Key::Space, Modifiers::NONE);
+    assert!(is_focused(&h, "Region 1: "));
+    assert_eq!(h.get_by_role_and_label(Role::SpinButton, "From of the region").value().as_deref(), Some("1 V"));
+}
+
+#[test]
 fn a_held_arrow_key_is_one_step() {
     let mut h = window(places(&[3.0]), 8);
     focus(&mut h, "Place 1: ");

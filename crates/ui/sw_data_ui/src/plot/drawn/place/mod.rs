@@ -168,7 +168,11 @@ fn band_widened(axis: &ValueAxis, band: DrawnBand, part: Part, by: f64) -> Optio
     let edge = shifted(axis, if part == Part::Low { low } else { high }, by)?;
     let half = if part == Part::Low { band.place - edge } else { edge - band.place };
     let least = step(axis, edge);
-    Some(DrawnBand { width: rounded(2.0 * half, least).max(least), ..band })
+    // one narrower than a point does not get wider by an edge that goes inwards
+    Some(DrawnBand {
+        width: rounded(2.0 * half, least).max(least.min(band.width)),
+        ..band
+    })
 }
 
 /// `item` with its `part` moved by `by` points: to the right, or up for a height. `None` where the axis has no place
@@ -284,12 +288,13 @@ fn edge(at: usize, item: Item, part: Part, axis: &ValueAxis) -> Option<Handle> {
     Some(Handle { at, part, rect, is_beyond: place < 0.0 || place > len })
 }
 
-/// The handle of the height of `item`, at its middle. `None` where the height is found by itself.
+/// The handle of the height of `item`, at its middle. `None` where the height is found by itself, or the axis has no
+/// place for it: a hand could not move it, the field can.
 fn height(at: usize, item: Item, axes: &Axes) -> Option<Handle> {
     let Item::Band(DrawnBand { place, height: Some(height), .. }) = item else {
         return None;
     };
-    let (x, y) = (px(&axes.across, place), px(&axes.up, height));
+    let (x, y) = (px(&axes.across, place), axes.up.px(height)?);
     let (wide, high) = (axes.across.len_px, axes.up.len_px);
     let middle = pos2(x.clamp(0.0, wide) as f32, (high - y.clamp(0.0, high)) as f32);
     let is_beyond = !(0.0..=high).contains(&y) || !(0.0..=wide).contains(&x);

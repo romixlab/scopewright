@@ -114,6 +114,13 @@ fn a_band_never_loses_its_width() {
 }
 
 #[test]
+fn a_band_narrower_than_a_point_does_not_widen_by_an_edge_moved_inwards() {
+    let narrow = band(5.0, 0.001, None);
+    assert_eq!(moved(narrow, Part::High, &rising(), -1.0), Some(narrow));
+    assert_eq!(moved(narrow, Part::Low, &rising(), 1.0), Some(narrow));
+}
+
+#[test]
 fn a_height_moves_along_its_own_axis() {
     let high = band(5.0, 2.0, Some(10.0));
     assert_eq!(moved(high, Part::Height, &rising(), 20.0), Some(band(5.0, 2.0, Some(12.0))));
@@ -210,6 +217,18 @@ fn a_height_has_a_handle_while_its_band_is_chosen() {
     assert!(handles(&drawn, &rising(), Some(1)).iter().all(|handle| handle.part != Part::Height));
     let handles = handles(&drawn, &rising(), Some(0));
     assert_eq!(of(&handles, 0, Part::Height).rect.center(), pos2(250.0, 100.0));
+}
+
+#[test]
+fn a_height_without_a_place_on_a_log_axis_has_no_handle() {
+    let mut axes = rising();
+    axes.up = ValueAxis { len_px: HIGH, ..log().across };
+    let has_height = |height| {
+        let handles = handles(&bands(&[(5.0, 2.0, Some(height))]), &axes, Some(0));
+        handles.iter().any(|handle| handle.part == Part::Height)
+    };
+    assert!(has_height(10.0));
+    assert!(!has_height(0.0), "a drag would do nothing");
 }
 
 #[test]

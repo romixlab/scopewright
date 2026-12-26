@@ -140,7 +140,14 @@ impl Drawing {
                 let handle = under(from, self.chosen).unwrap_or(*own);
                 self.grab(ui, area.id, &handle, from, axes);
             }
-            let Some(at) = response.interact_pointer_pos().or(latest) else {
+            let pressed_at = response.interact_pointer_pos();
+            if response.clicked() && pressed_at.is_none() {
+                // by a key or a screen reader: it means this handle, wherever the pointer rests
+                self.chosen = Some(own.at);
+                response.request_focus();
+                continue;
+            }
+            let Some(at) = pressed_at.or(latest) else {
                 continue;
             };
             if response.clicked() {
