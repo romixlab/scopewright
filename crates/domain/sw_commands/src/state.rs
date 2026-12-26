@@ -501,6 +501,20 @@ impl sw_attach::SessionHost for Session {
     }
 }
 
+impl crate::data_steps::JobSession for Session {
+    fn work(&self) -> &Work {
+        &self.work
+    }
+
+    fn tasks(&self) -> &Arc<dyn Tasks> {
+        &self.tasks
+    }
+
+    fn note(&self, what: ChangeKind) {
+        Self::note(self, what);
+    }
+}
+
 impl Host for Session {
     fn work(&self) -> &Work {
         &self.work

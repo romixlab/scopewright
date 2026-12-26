@@ -6,21 +6,24 @@
 mod places;
 mod tries;
 
-pub(crate) use places::Tries;
-
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
 use crate::sending::{SENDS_NOW, carried};
+use crate::state::Session;
+pub(crate) use places::JobSession;
+use places::{Came, Stands, Tries};
 pub(crate) use places::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use std::sync::Arc;
-use sw_actors::FarRefusal;
-use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
+use sw_actors::{FarRefusal, Refusal};
+use sw_api_types::{ActorInfoOwned, ActorKind, Effects, SessionSpan};
 use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
-use sw_modules::{InUse, StartedBy};
+use sw_jobs::Ended;
+use sw_modules::{InUse, StartedBy, Stopping};
 use sw_session_api::JobId;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
-use sw_step_tries::Work;
+use sw_step_tries::{Outcome, Room, Tell, Work, broke_off};
+use tries::{NewTry, NotBegun};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::{CallError, Error};
@@ -32,6 +35,49 @@ type Reply<T> = Result<T, CallError<StepsErrorOwned>>;
 
 /// The command that runs a step, the only one here that starts a program.
 pub(crate) const TRYING: &str = "data.steps.try_step";
+/// The name of a try's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+const TASK: &str = "sw-try-step";
+/// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
+const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
+/// Why the job failed. A job's error is read as words of the app, so those of the module are in `data.steps.tried` alone.
+const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
+
+/// What a try in a session comes to.
+#[derive(Clone)]
+pub(crate) struct Tried(Outcome);
+
+/// The tries of the process.
+pub(crate) type AllTries = Tries<Session, Tried>;
+
+impl Came for Tried {
+    fn broke_off() -> Self {
+        Self(broke_off())
+    }
+
+    fn ended(&self) -> Ended<'static> {
+        match self.0 {
+            Ok(_) => Ended::Done,
+            Err(StepsErrorOwned::Stopped) => Ended::Cancelled,
+            Err(_) => Ended::Failed(FAILED),
+        }
+    }
+}
+
+/// Where a try stands, as its command answers it.
+fn answer(stands: Stands<Tried>) -> Reply<TryAnswerOwned> {
+    match stands {
+        Stands::Working(job, done) => Ok(TryAnswerOwned::Working { job, done }),
+        Stands::Came(Tried(outcome)) => outcome.map(TryAnswerOwned::Made).map_err(CallError::Api),
+    }
+}
+
+fn not_begun(error: &NotBegun) -> CallError<StepsErrorOwned> {
+    match error {
+        NotBegun::Busy => CallError::Api(StepsErrorOwned::Busy),
+        NotBegun::Stopped => Error::denied(Refusal::Stopped.to_string()).into(),
+        NotBegun::Thread(_) => Error::unavailable(error.to_string()).into(),
+    }
+}
 
 /// The area `data.steps` of a caller.
 pub struct StepsLevel<'a> {
@@ -83,13 +129,31 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         if sends && !is_judged_so {
             return Err(Error::denied(SENDS_NOW.to_owned()).into());
         }
-        tries::begin(self.process, &session, caller_of(&self.process.actors, &me), work).await
+        let process = self.process;
+        let caller = caller_of(&process.actors, &me);
+        let new = NewTry {
+            command: TRYING,
+            task: TASK,
+            caller,
+            goes_on: &|actor| process.actors.goes_on(actor),
+        };
+        let memory = process.tries.memory();
+        let is_short = work.is_short();
+        let run = move |stopping: &Stopping, tell: Tell<'_>| Tried(work.run(&Room::new(&memory, caller), stopping, tell));
+        let stands = if is_short {
+            let late = process.clock.sleep_until(process.clock.now() + AT_ONCE_WAIT_MAX);
+            process.tries.begin_short(&session, &new, late, run).await
+        } else {
+            process.tries.begin(&session, &new, run)
+        };
+        answer(stands.map_err(|error| not_begun(&error))?)
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
         let me = self.me(cx)?;
         let session = self.process.session(cx)?;
-        self.process.tries.answer(&session, job, &me)
+        let stands = self.process.tries.answer(&session, job, &me);
+        answer(stands.ok_or(CallError::Api(StepsErrorOwned::UnknownTry))?)
     }
 }
 
