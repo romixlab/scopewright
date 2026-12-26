@@ -53,6 +53,20 @@ fn places_by_name(columns: &[ColumnChoice]) -> HashMap<&str, usize> {
 /// The first correction that cannot be made, by its place in the list.
 pub(super) fn correct(columns: &mut [ColumnChoice], why: &mut [ColumnWhy], corrections: &[CsvColumnOwned]) -> Result<Errors, Refused> {
     let mut guessed = Errors::guessed(columns);
+    correct_each(columns, why, &mut guessed, corrections)?;
+    let given = given_errors(columns, corrections)?;
+    let errors = merged(columns, why, &guessed, &given);
+    name_roles(columns, &errors);
+    Ok(errors)
+}
+
+/// Makes each correction. A role that is set replaces the guessed one.
+fn correct_each(
+    columns: &mut [ColumnChoice],
+    why: &mut [ColumnWhy],
+    guessed: &mut Errors,
+    corrections: &[CsvColumnOwned],
+) -> Result<(), Refused> {
     let count = columns.len();
     for (at, correction) in corrections.iter().enumerate() {
         let place = place_of(correction);
@@ -64,7 +78,12 @@ pub(super) fn correct(columns: &mut [ColumnChoice], why: &mut [ColumnWhy], corre
             guessed.set(place, None);
         }
     }
-    let given = given_errors(columns, corrections)?;
+    Ok(())
+}
+
+/// The errors that were set, and beside them the guessed ones that still fit. A guess that does not loses its reason.
+fn merged(columns: &[ColumnChoice], why: &mut [ColumnWhy], guessed: &Errors, given: &Errors) -> Errors {
+    let count = columns.len();
     let mut errors = Errors(vec![None; count]);
     for at in 0..count {
         let guess = guessed
@@ -78,6 +97,12 @@ pub(super) fn correct(columns: &mut [ColumnChoice], why: &mut [ColumnWhy], corre
             why.role = Reason::default();
         }
     }
+    errors
+}
+
+/// Gives each error the name its column has now.
+fn name_roles(columns: &mut [ColumnChoice], errors: &Errors) {
+    let count = columns.len();
     let roles: Vec<_> = (0..count)
         .map(|at| errors.of(at).and_then(|of| Some(Role::ErrorOf(columns.get(of)?.name.clone()))))
         .collect();
@@ -88,7 +113,6 @@ pub(super) fn correct(columns: &mut [ColumnChoice], why: &mut [ColumnWhy], corre
             None => {}
         }
     }
-    Ok(errors)
 }
 
 fn place_of(correction: &CsvColumnOwned) -> usize {

@@ -20,7 +20,7 @@ impl Rows {
         let columns = block.columns.into_iter().map(cells).collect::<Option<Vec<_>>>();
         let columns = columns.ok_or_else(|| self.row_too_large())?;
         for block in blocks(0, columns) {
-            if block.size() > BLOCK_BYTES_MAX as u64 {
+            if usize::try_from(block.size()).ok().is_none_or(|size| size > BLOCK_BYTES_MAX) {
                 return Err(self.row_too_large());
             }
             self.given += block.columns.first().map_or(0, |cells| cells.values.len() as u64);

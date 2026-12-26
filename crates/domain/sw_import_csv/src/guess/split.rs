@@ -124,6 +124,21 @@ fn best_of(sample: Sample<'_>, dialect: Dialect, given: Option<Separator>) -> Re
         return Ok((Tried::new(sample, Dialect { separator, ..dialect })?, Reason::default()));
     }
     let separators = separators(dialect);
+    let (best, other) = widest(sample, dialect, &separators)?;
+    if best.lines == 0 {
+        return one_column(sample, best.dialect, &separators);
+    }
+    let sure = best.lines == best.records.len() && other.is_none();
+    let reason = if sure {
+        Reason::sure(best.text())
+    } else {
+        Reason::likely(best.text()).or(other)
+    };
+    Ok((best, reason))
+}
+
+/// The first of the ways with the most lines of one width, and what another gives that has as many.
+fn widest(sample: Sample<'_>, dialect: Dialect, separators: &[Separator]) -> Result<(Tried, Option<String>), CsvError> {
     let mut best: Option<Tried> = None;
     let mut other = None;
     let mut failed = None;
@@ -142,23 +157,18 @@ fn best_of(sample: Sample<'_>, dialect: Dialect, given: Option<Separator>) -> Re
         }
     }
     let best = best.ok_or(failed.unwrap_or(CsvError::Empty))?;
-    if best.lines == 0 {
-        // read again, as a comma may stand in some lines
-        let separator = if separators.contains(&Separator::Comma) {
-            Separator::Comma
-        } else {
-            best.dialect.separator
-        };
-        let tried = Tried::new(sample, Dialect { separator, ..dialect })?;
-        return Ok((tried, Reason::likely("no separator is in every line, so it is one column")));
-    }
-    let sure = best.lines == best.records.len() && other.is_none();
-    let reason = if sure {
-        Reason::sure(best.text())
+    Ok((best, other))
+}
+
+/// Read again where no separator is in every line, as a comma may stand in some lines.
+fn one_column(sample: Sample<'_>, dialect: Dialect, separators: &[Separator]) -> Result<Best, CsvError> {
+    let separator = if separators.contains(&Separator::Comma) {
+        Separator::Comma
     } else {
-        Reason::likely(best.text()).or(other)
+        dialect.separator
     };
-    Ok((best, reason))
+    let tried = Tried::new(sample, Dialect { separator, ..dialect })?;
+    Ok((tried, Reason::likely("no separator is in every line, so it is one column")))
 }
 
 /// What `tried` gives where it fits as many lines as `best`. Spaces inside of texts and dates are no other reading.
