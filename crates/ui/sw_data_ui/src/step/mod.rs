@@ -287,7 +287,7 @@ impl StepView {
         let is_across = matches!(&plot.spec()?.across, Across::Column(name) if *name == column.name);
         let value = setting.read(self.form.value(&setting.group, &setting.field), column.unit.symbol());
         let fits = is_across && value.unit() == column.unit.symbol();
-        fits.then_some(DrawnOn { value, items_max: setting.items_max.get() })
+        fits.then_some(DrawnOn { value, items_max: setting.items_max })
     }
 
     /// What is in view, for the caller to keep.

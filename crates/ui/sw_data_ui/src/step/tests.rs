@@ -44,7 +44,7 @@ fn a_drawn_setting_goes_into_the_plot_and_into_the_run() {
     let empty = view.drawable(&setting, &work.plot).expect("the plot goes along the shift");
     assert!(empty.value.is_empty(), "nothing is drawn yet");
     assert_eq!(empty.value.unit(), "1/cm", "what is drawn next is on this axis");
-    assert_eq!(empty.items_max, setting.items_max.get());
+    assert_eq!(empty.items_max, setting.items_max);
 
     view.form
         .set(GROUP, "left_out", Some(json!({ "unit": "1/cm", "regions": [{ "from": 10.0, "to": 20.0 }] })));
