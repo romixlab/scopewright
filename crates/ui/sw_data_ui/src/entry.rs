@@ -213,6 +213,7 @@ impl EntryPanel {
             _ if self.failed.is_some() => self.failed.clone(),
             Shown::Gone => Some("the project has no table at this path any more".to_owned()),
             Shown::Grid(..) => Some("a grid lies at this path, not a table".to_owned()),
+            Shown::File(..) => Some("a file lies at this path, not a table".to_owned()),
             Shown::Opening | Shown::Table(_) => None,
         };
         tile.show(sw_chart_board::Shown { read: None, problem: gone, ..tile.shown() });
