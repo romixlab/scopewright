@@ -7,6 +7,7 @@ mod contract;
 mod cut;
 mod find;
 mod fit;
+mod known;
 mod made;
 mod normalise;
 mod resample;

@@ -9,6 +9,7 @@ mod cut;
 mod drawn;
 mod find;
 mod fit;
+mod known;
 mod line;
 mod normalise;
 mod resample;
@@ -22,6 +23,7 @@ pub use baseline::{BaselineMethod, BaselineSettings, BaselineSettingsOwned};
 pub use cut::{CutSettings, CutSettingsOwned};
 pub use find::FindSettings;
 pub use fit::{BandShape, FitSettings, FitSettingsOwned};
+pub use known::{KnownSettings, KnownSettingsOwned};
 pub use normalise::{NormaliseSettings, NormaliseSettingsOwned, NormaliseTo};
 pub use resample::{Between, ResampleSettings};
 pub use ripple::{RippleSettings, RippleSettingsOwned};
@@ -45,6 +47,7 @@ pub fn built_in() -> Module {
         .group::<ResampleSettings>()
         .group::<FindSettings>()
         .group::<FitSettingsOwned>()
+        .group::<KnownSettingsOwned>()
         .step(spikes::Spikes)
         .step(baseline::Baseline)
         .step(smooth::Smooth)
@@ -54,4 +57,5 @@ pub fn built_in() -> Module {
         .step(resample::Resample)
         .step(find::Find)
         .step(fit::FitBands)
+        .step(known::Known)
 }
