@@ -7,6 +7,7 @@ use crate::inspect::Inspector;
 use crate::list::{self, Group};
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
+use crate::ways::{Came, Pasting};
 use crate::wish::{self, DataWish};
 use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
@@ -114,6 +115,7 @@ pub struct DataPanel {
     awaited: Option<DataPathOwned>,
     inspector: Inspector,
     editor: Editor,
+    pasting: Pasting,
     wish: Option<DataWish>,
 }
 
@@ -130,6 +132,7 @@ impl DataPanel {
             places_feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data)),
             inspector: Inspector::new(api.clone(), read_detail),
             editor: Editor::new(api.clone()),
+            pasting: Pasting::default(),
             api,
             read_entries,
             look: Look::default(),
@@ -205,6 +208,12 @@ impl DataPanel {
                 self.show_place(Place::Pc);
             }
             None => {}
+        }
+        if let Some(came) = self.pasting.poll(ui.ctx(), has_keys(ui)) {
+            self.wish = Some(DataWish::Paste(match came {
+                Came::Text(text) => Some(text),
+                Came::NoText => None,
+            }));
         }
         let mut act = bar::ui(ui);
         let gap = ui.tokens().space.xs;
@@ -384,6 +393,7 @@ impl DataPanel {
             Act::NewTable => self.editor.new_table(),
             Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn | Act::TakeOut | Act::OpenOutside => self.change(ctx, act),
             Act::BringInOld => self.editor.bring_in_old(),
+            Act::Paste => self.pasting.ask(ctx),
             Act::Attach => self.editor.attach(),
             Act::Detach => {
                 if let Place::Attached(name) = &self.look.place {
@@ -469,6 +479,11 @@ fn following(api: &Api) -> Feed<Shown, Failed, Changes> {
 /// What holds the keyboard while the list has it.
 fn keys_id() -> Id {
     Id::new("sw_data_ui.list.keys")
+}
+
+/// Whether a paste by the keyboard is the page's: no window asks something, and no field or tile has the keyboard.
+fn has_keys(ui: &Ui) -> bool {
+    ui.memory(|memory| memory.top_modal_layer().is_none() && memory.focused().is_none_or(|id| id == keys_id()))
 }
 
 /// Draws a part of the page in `rect` with a margin, cut to it.

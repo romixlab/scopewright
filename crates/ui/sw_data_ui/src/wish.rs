@@ -12,6 +12,8 @@ pub enum DataWish {
     Import,
     /// Choose a file for the project to keep as it is.
     KeepFile,
+    /// Take in what the clipboard holds: this text, or without one what the app finds there.
+    Paste(Option<String>),
     /// Open the tile of this table or grid of the project.
     Entry(DataPathOwned),
     /// Open the tile of this entry of another place.

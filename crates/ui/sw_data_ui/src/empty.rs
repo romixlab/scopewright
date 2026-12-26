@@ -65,7 +65,8 @@ fn starts(ui: &mut Ui, tokens: &Tokens) -> Option<Act> {
     ui.set_width(ui.available_width());
     ui.label(egui::RichText::new(EMPTY_TITLE).font(tokens.type_scale.title.font_id()).color(tokens.colors.title));
     ui.muted_label(
-        "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped here opens.",
+        "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped here opens; \
+         any other file, and what Ctrl+V pastes, is taken in.",
     );
     let mut clicked = None;
     for act in Act::STARTS {
