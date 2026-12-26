@@ -8,6 +8,7 @@ code:
   - crates/contracts/sw_items/src/export.rs
   - crates/domain/sw_export/src
   - crates/domain/sw_commands/src/session/exports.rs
+  - crates/domain/sw_commands/src/sending.rs
   - crates/domain/sw_commands/src/export_programs.rs
   - crates/domain/sw_export_programs/src
   - crates/domain/sw_programs/src

@@ -1,11 +1,11 @@
 //! What an agent or a script names the file of an export program: a file of its format, and one that agents
 //! follow as instructions only with a yes of the person (AI-9).
 
-use super::{LOOK_EVERY, NEVER, SCRIPT, allowed, allowed_with, ended, files, id};
+use super::{LOOK_EVERY, NEVER, SCRIPT, allowed, allowed_with, ended, files, id, row};
 use crate::project::reach;
 use crate::sound::path;
 use crate::{AGENT, Bench};
-use eventfull_module_host::Grants;
+use eventfull_module_host::{Grants, PersonsAct};
 use std::time::Instant;
 use sw_actors::{Connection, Trust};
 use sw_actors_api::{Actors as _, ApprovalFilter};
@@ -212,4 +212,59 @@ async fn a_link_to_or_from_a_file_agents_follow_asks() {
         call.await.expect("no panic").expect_err("refused");
         assert_eq!(std::fs::read_to_string(real.join(target)).expect("there"), "kept");
     }
+}
+
+/// What the caller of `cx` gets for the preview, the files and the export of `what` past the gate, as one that waited for its
+/// answer gets it: why each was refused, `None` where it was not.
+async fn past_the_gate(bench: &Bench, what: &ExportWhatOwned) -> [Option<String>; 3] {
+    let (cx, exports, format, to) = (Bench::agent(), bench.commands.session(), id("honest"), path("tones"));
+    let none = || MaxLen::new(String::new()).expect("none");
+    let preview = exports.exports().preview(&cx, what.clone(), format.clone(), none()).await.err();
+    let targets = exports.exports().targets(&cx, what.clone(), format.clone(), none(), to.clone()).await.err();
+    let files = MaxLen::new(Vec::new()).expect("none");
+    let start = exports.exports().start(&cx, what.clone(), format, none(), to, files).await.err();
+    [preview, targets, start].map(|refused| refused.map(|refused| refused.to_string()))
+}
+
+/// The program that was allowed the network after the call was judged gets none of the data.
+#[tokio::test]
+async fn an_export_judged_to_stay_here_goes_to_no_program_with_the_network() {
+    for network in [false, true] {
+        let (bench, what) = allowed_with(Grants { unprotected: true, network, ..Grants::default() }).await;
+        for refused in past_the_gate(&bench, &what).await {
+            let is_told = refused.as_deref().is_some_and(|why| why.contains("got the network"));
+            assert_eq!(is_told, network, "{refused:?}");
+        }
+    }
+}
+
+/// An agent's export waits for the person; meanwhile the program gets the network, of which the question said nothing.
+#[tokio::test]
+async fn a_program_that_gets_the_network_while_an_export_waits_gets_no_data() {
+    let (bench, what) = allowed().await;
+    let session = bench.served.session();
+    let (cx, to) = (Bench::agent(), path("tones"));
+    let none = || MaxLen::new(String::new()).expect("none");
+    let files = MaxLen::new(Vec::new()).expect("none");
+    let call = {
+        let (served, what) = (bench.served.clone(), what.clone());
+        tokio::spawn(async move { served.session().exports().start(&cx, what, id("honest"), none(), to, files).await })
+    };
+    let approval = asked(&bench, &call).await;
+    assert!(!approval.effects.contains(Effects::OUTBOUND), "the question says nothing of it");
+    let grants = Grants { unprotected: true, network: true, ..Grants::default() };
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), row(&bench), grants);
+    answer(&bench, &approval, AnswerOwned::Once).await;
+    let refused = call.await.expect("no panic").expect_err("the person was not asked about the network");
+    assert!(refused.to_string().contains("got the network"), "{refused}");
+    let started = session.jobs().list(&Bench::person()).await.expect("readable");
+    assert!(started.iter().all(|job| job.path.as_str() != "session.exports.start"));
+
+    let again = super::approved(&bench, {
+        let (served, to) = (bench.served.clone(), path("tones"));
+        let files = MaxLen::new(Vec::new()).expect("none");
+        async move { served.session().exports().start(&cx, what, id("honest"), none(), to, files).await }
+    });
+    let job = again.await.expect("the second question says it");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
 }

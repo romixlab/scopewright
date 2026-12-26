@@ -7,6 +7,7 @@ use crate::marks;
 use crate::process::Process;
 use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
+use crate::sending;
 use crate::state::Session;
 use crate::tiling;
 use crate::working as works;
@@ -110,8 +111,8 @@ impl Gate {
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
         let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
-        asked.payload.extend_from_slice(crate::data_steps::mark(&asked.path, effects));
-        asked.key.module = crate::data_steps::module_of(&asked.path, || args.full());
+        asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
+        asked.key.module = sending::named(&asked.path, || args.full());
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked
@@ -167,10 +168,10 @@ pub(crate) struct Asked {
     /// A device call that acts on hardware: it gets an act.
     acting: bool,
     key: BindingKey,
-    /// The bytes a device call carries, which its device must get; for a try of a step its [mark](crate::data_steps::mark).
+    /// The bytes a device call carries, which its device must get; for one that may start a program its [mark](sending::mark).
     payload: Vec<u8>,
     /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
-    /// [reaching::checked], one that writes `instructions` for [reaching::allowed], a try of a step for `data.steps` itself.
+    /// [reaching::checked], one that may start a program for its command to look at again ([sending]).
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
@@ -218,7 +219,7 @@ impl Asked {
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
-            bound: bound || path == crate::data_steps::TRYING,
+            bound: bound || sending::is_checked(&path),
             instructions,
             role,
             path,
@@ -329,7 +330,6 @@ pub(crate) struct Binding {
     /// The project it was asked for.
     pub(crate) project: Option<ProjectKey>,
     /// The files it was let write that agents follow as instructions.
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser writes no files by path"))]
     instructions: Vec<String>,
 }
 
@@ -344,9 +344,13 @@ impl Binding {
         matches!(self.via, Authority::Approval(_)) && self.project != Some(project)
     }
 
+    /// Whether it let the call carry `payload`.
+    pub(crate) fn carries(&self, payload: &[u8]) -> bool {
+        self.payload == payload
+    }
+
     /// Whether a person approved the call with each of `files` before them.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn allows(&self, files: &[String]) -> bool {
+    pub(crate) fn allows(&self, files: &[String]) -> bool {
         matches!(self.via, Authority::Approval(_)) && files.iter().all(|file| self.instructions.contains(file))
     }
 
@@ -367,19 +371,19 @@ impl Binding {
     }
 }
 
-/// Which call a binding is for: the connection, the caller's trace, what it does, the path and, for a try, the module.
+/// Which call a binding is for: the connection, the caller's trace, what it does, the path and, for one that may start a program, its module or format.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BindingKey {
     connection: u32,
     trace: Option<[u8; 16]>,
     access: Access,
     path: String,
-    /// The module whose step the call tries, so that no try finds the leave of one of another module.
+    /// The module whose step the call tries or the format it exports, so that no call finds the leave of one of another program.
     module: Option<String>,
 }
 
 impl BindingKey {
-    /// The same for a try of a step of `module`.
+    /// The same for a try of a step of `module`, or an export to the format of that name.
     pub(crate) fn with_module(self, module: &str) -> Self {
         Self { module: Some(module.to_owned()), ..self }
     }
@@ -420,11 +424,13 @@ impl Bindings {
         other.map_or(Leave::Unasked, |(_, binding)| Leave::Other(binding))
     }
 
-    /// Whether a person approved a call of `key` that writes the instruction files `files`; taken out.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn take_allowed(&mut self, key: &BindingKey, files: &[String]) -> bool {
-        let allows = |(k, binding): &(BindingKey, Binding)| k == key && binding.allows(files);
-        self.queue.iter().position(allows).and_then(|at| self.queue.remove(at)).is_some()
+    /// What let the call of `key` run, which carries `payload` and writes the instruction files `files`, or else another
+    /// call of `key`; taken out.
+    pub(crate) fn take_like(&mut self, key: &BindingKey, payload: &[u8], files: &[String]) -> Option<Binding> {
+        let is_like = |(k, binding): &(BindingKey, Binding)| k == key && binding.carries(payload) && binding.instructions == files;
+        let like = self.queue.iter().position(is_like);
+        let at = like.or_else(|| self.queue.iter().position(|(k, _)| k == key))?;
+        self.queue.remove(at).map(|(_, binding)| binding)
     }
 }
 

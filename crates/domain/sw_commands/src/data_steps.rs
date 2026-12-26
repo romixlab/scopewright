@@ -10,8 +10,8 @@ pub(crate) use places::Tries;
 
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
+use crate::sending::{SENDS_NOW, carried};
 use places::caller_of;
-use std::borrow::Cow;
 use std::sync::Arc;
 use sw_actors::FarRefusal;
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects};
@@ -32,12 +32,6 @@ type Reply<T> = Result<T, CallError<StepsErrorOwned>>;
 
 /// The command that runs a step, the only one here that starts a program.
 pub(crate) const TRYING: &str = "data.steps.try_step";
-
-/// Why a try ends whose program had no network when the call was judged.
-const SENDS_NOW: &str = "the program got the network since the call was judged: call again";
-
-/// What the gate leaves for a try it judged as one that sends its data away, in the place of what a device call carries.
-const SENDS: &[u8] = b"outbound";
 
 /// The area `data.steps` of a caller.
 pub struct StepsLevel<'a> {
@@ -115,20 +109,10 @@ pub(crate) fn judged<'a>(
     }
 }
 
-/// What tells the leave of a call at `path`, judged by `effects`, from that of one that sends nothing away.
-pub(crate) fn mark(path: &str, effects: Effects) -> &'static [u8] {
-    if path == TRYING && effects.contains(Effects::OUTBOUND) {
-        SENDS
-    } else {
-        &[]
-    }
-}
-
 /// Whether the gate let the try of `key` run as one that `sends` its data away, or as one that does not: the modules in
 /// use may have changed since. One past no gate has no leave.
 fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
-    let carried = if sends { SENDS } else { &[] };
-    let left = locked(&process.bindings).take(key, None, carried);
+    let left = locked(&process.bindings).take(key, None, carried(sends));
     matches!(left, Leave::Given(_))
 }
 
@@ -139,17 +123,8 @@ fn sends(modules: &InUse, args: Option<&str>) -> bool {
     modules.any(|module| named.as_ref().is_none_or(|named| module.id == *named))
 }
 
-/// The module that the call at `path` tries a step of, by its arguments as text, `args`; `None` for any other call.
-pub(crate) fn module_of<'a>(path: &str, args: impl FnOnce() -> Option<Cow<'a, str>>) -> Option<String> {
-    if path == TRYING {
-        args().and_then(|args| named(&args))
-    } else {
-        None
-    }
-}
-
 /// The module that the arguments `args` of a try name.
-fn named(args: &str) -> Option<String> {
+pub(crate) fn named(args: &str) -> Option<String> {
     let args: serde_json::Value = serde_json::from_str(args).ok()?;
     let module = args.get("new")?.get("step")?.get("module")?.as_str()?;
     // the command takes no longer one

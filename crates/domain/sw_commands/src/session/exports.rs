@@ -3,6 +3,7 @@
 
 use super::{Reply, SessionArea};
 use crate::process::Process;
+use crate::sending::{Export, let_run};
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,6 +69,14 @@ impl<'a> ExportsLevel<'a> {
         Ok(format)
     }
 
+    /// Refuses the export of the caller of `cx` by the command `path` to `format`, called `id`, over the instruction files
+    /// `instructions`, that the gate judged as another one than it is now.
+    fn let_run(&self, cx: &CallContext, (path, id): (&str, &str), format: &Reply<Chosen>, instructions: &[String]) -> Reply<()> {
+        let sends = format.as_ref().is_ok_and(Chosen::has_network);
+        let export = Export { path, format: id, sends, instructions };
+        Ok(let_run(self.area.process, cx, &export)?)
+    }
+
     /// Who the caller of `cx` starts a program as. One that is not known is no person.
     fn started_by(&self, cx: &CallContext) -> StartedBy {
         let me = self.area.process.actors.me(connection(cx));
@@ -131,7 +140,9 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         settings: Settings,
     ) -> Reply<ExportPreviewOwned> {
         let session = self.area.session(cx)?;
-        let mut format = self.format(cx, &session, (&format, &settings))?;
+        let chosen = self.format(cx, &session, (&format, &settings));
+        self.let_run(cx, ("session.exports.preview", &format), &chosen, &[])?;
+        let mut format = chosen?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what, self.app_version());
         let describers = Arc::clone(&session.describers);
@@ -178,7 +189,9 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.area.session(cx)?;
-            let mut format = self.format(cx, &session, (&format, &settings))?;
+            let chosen = self.format(cx, &session, (&format, &settings));
+            self.let_run(cx, ("session.exports.targets", &format), &chosen, &[])?;
+            let mut format = chosen?;
             let path = job::file(self.area.process, cx, job::PATH, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
             let origin = origin(&session, &what, self.app_version());
@@ -213,13 +226,18 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.area.session(cx)?;
-            let format = self.format(cx, &session, (&format, &settings))?;
-            sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
+            let chosen = self.format(cx, &session, (&format, &settings));
             let named: Vec<&str> = files.iter().map(|target| target.path.0.as_str()).collect();
-            let to = job::files(self.area.process, cx, (&path.0, &named), format.extension())?;
-            if !crate::reaching::allowed(self.area.process, cx, &to.instructions) {
-                return Err(Error::denied(job::NOT_ALLOWED.to_owned()).into());
-            }
+            let resolved = chosen
+                .as_ref()
+                .ok()
+                .map(|format| job::files(self.area.process, cx, (&path.0, &named), format.extension()));
+            let instructions = resolved.as_ref().and_then(|to| to.as_ref().ok()).map(|to| to.instructions.as_slice());
+            let is_let = self.let_run(cx, (job::COMMAND, &format), &chosen, instructions.unwrap_or_default());
+            let format = chosen?;
+            sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
+            let to = resolved.expect("resolved for a format that is there")?;
+            is_let?;
             let path = to.path;
             let agreed = job::Agreed::new(to.others.into_iter().zip(files.iter().map(|target| target.exists)).collect());
             agreed.free(&path)?;
@@ -366,7 +384,7 @@ mod job {
     use ww_si::Permille;
 
     /// The command, as the job names it.
-    const COMMAND: &str = crate::reaching::EXPORTING;
+    pub(super) const COMMAND: &str = crate::reaching::EXPORTING;
     /// The job's phase while the data is read and computed.
     const COMPUTING: &str = "computing";
     /// The job's phase while the format's program starts.
@@ -449,9 +467,6 @@ mod job {
         }
         never(&file).map_or(Ok(file), |why| Err(invalid(argument, why)))
     }
-
-    /// Why an export ends whose instruction files no person allowed.
-    pub(super) const NOT_ALLOWED: &str = "a person must allow a file that agents follow as instructions";
 
     /// The files an export names, resolved for its caller.
     pub(super) struct Files {

@@ -437,7 +437,8 @@ impl Chosen {
     }
 
     /// Whether its program can open connections, so that what it is told may leave this PC.
-    pub(crate) fn has_network(&self) -> bool {
+    #[must_use]
+    pub fn has_network(&self) -> bool {
         matches!(self.known.served, Served::Program { has_network: true, .. })
     }
 

@@ -118,12 +118,6 @@ pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args
     args.map(|args| crate::session::instructions(process, cx, args)).unwrap_or_default()
 }
 
-/// Whether the caller of `cx` may export over the instruction files `files`: a person approved this call with them shown.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn allowed(process: &Process, cx: &CallContext, files: &[String]) -> bool {
-    files.is_empty() || locked(&process.bindings).take_allowed(&BindingKey::of(cx, Access::Call, EXPORTING), files)
-}
-
 /// The session of the caller of `cx`, for its call at `path`, one that [is_checked]; a call past no gate has it unasked.
 ///
 /// # Errors

@@ -84,6 +84,7 @@ mod saving;
 mod script_demo;
 mod scripts;
 mod seats;
+mod sending;
 mod session;
 mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
