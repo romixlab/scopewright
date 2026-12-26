@@ -9,7 +9,7 @@ use eventfull_step_module::api::Relation;
 use eventfull_step_module::tables::{ColumnAt, DrawnRegionsOwned};
 use exact_units::Fixed;
 use std::cell::Cell;
-use sw_data::steps::{RunError, StepError, run};
+use sw_step_run::{RunError, StepError, run};
 use sw_steps::{BaselineMethod, BaselineSettingsOwned, built_in};
 
 const SIGNAL: ColumnAt = ColumnAt { table: 0, column: 1 };

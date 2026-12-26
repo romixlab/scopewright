@@ -1,0 +1,26 @@
+[package]
+name = "sw_step_run"
+description = "A step of any module run on tables in memory, with its progress, a stop and a limit of memory"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the tables that go in and come out
+eventfull_dataset = { workspace = true }
+eventfull_dataset_blocks = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+# the contract of a step, and the app's side of it
+eventfull_step_api = { workspace = true, features = ["local"] }
+eventfull_table_api = { workspace = true, features = ["std"] }
+eventfull_table_host = { workspace = true }
+futures-lite = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

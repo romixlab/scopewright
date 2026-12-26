@@ -26,7 +26,7 @@ ww_api = { workspace = true, features = ["std"] }
 [dev-dependencies]
 eventfull_dataset = { workspace = true }
 eventfull_table_testkit = { workspace = true }
-sw_data = { workspace = true }
+sw_step_run = { workspace = true }
 
 [lints]
 workspace = true

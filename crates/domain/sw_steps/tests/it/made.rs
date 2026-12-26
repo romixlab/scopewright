@@ -6,7 +6,7 @@ use eventfull_step_module::module_api::GroupValueOwned;
 use eventfull_step_module::tables::{DrawnRegionsOwned, JobErrorOwned, NoteLevel, Region};
 use eventfull_step_module::{Group, value};
 use eventfull_table_testkit::given_settings;
-use sw_data::steps::{GoesIn, Made, RunError, StepError, run};
+use sw_step_run::{GoesIn, Made, RunError, StepError, run};
 use sw_steps::built_in;
 
 /// The unit of the axis of a made curve.

@@ -18,11 +18,11 @@ use futures_channel::oneshot::{self, Receiver, Sender};
 use std::sync::{Arc, Weak};
 use sw_actors::Refusal;
 use sw_api_types::SessionSpan;
-use sw_data::steps::{Progress, RunError, StepError};
 use sw_data_api::{StepRefOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_jobs::{Ended, Stop};
 use sw_modules::{StartedBy, StepModule, Stopping};
 use sw_session_api::{ChangeKind, JobId};
+use sw_step_run::{Progress, RunError, StepError};
 use wire_weaver::call::{CallError, Error};
 use ww_si::prefix::Milli;
 use ww_si::units::Ratio;
@@ -102,7 +102,7 @@ impl Work {
         // the module was asked for by these, so it has them
         let groups = entries::groups(&self.module, &self.info.settings).unwrap_or_default();
         let takes = |more| room.takes(more);
-        let made = sw_data::steps::run_within(&*module, &self.info, &self.given.goes_in(), self.settings, &takes, &pace);
+        let made = sw_step_run::run_within(&*module, &self.info, &self.given.goes_in(), self.settings, &takes, &pace);
         let made = made.map_err(|error| match room.over() {
             Some(Over::One) => too_much(&format!("{} MiB of memory", TRY_BYTES_MAX.get() >> 20)),
             // others take it

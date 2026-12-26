@@ -6,7 +6,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use eventfull_dataset::{ColumnIndex, Columns, Conditions, DatasetError, HeldTable, Page, RowCount, RowIndex, TableSource, TableState};
 use eventfull_step_module::module_api::GroupValueOwned;
 use eventfull_step_module::value;
-use sw_data::steps::GoesIn;
+use sw_step_run::GoesIn;
 use sw_steps::{NormaliseSettingsOwned, NormaliseTo, RippleSettingsOwned};
 
 /// Two bands on a slope with noise and one spike.

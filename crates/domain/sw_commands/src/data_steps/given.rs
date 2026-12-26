@@ -8,11 +8,11 @@ use eventfull_dataset::{
 use eventfull_step_api::{InputInfoOwned, KindNeeded, StepInfoOwned};
 use eventfull_table_api::{NAME_MAX, is_text};
 use std::sync::Arc;
-use sw_data::steps::GoesIn;
 use sw_data_api::{
     CellKindOwned, ColumnPlace, ColumnRoleOwned, ConditionOwned, ConditionSaysOwned, DataCellOwned, NewColumnOwned, NewRowOwned,
     StepsErrorOwned, TRY_CELLS_MAX, TryInputOwned, TryTableOwned,
 };
+use sw_step_run::GoesIn;
 use ww_si::Index;
 
 /// The tables of a try, in the order the step takes them.

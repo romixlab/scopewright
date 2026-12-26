@@ -22,6 +22,5 @@ pub mod rows;
 pub mod search;
 pub mod settings;
 pub mod stale;
-pub mod steps;
 pub mod tables;
 pub mod versions;

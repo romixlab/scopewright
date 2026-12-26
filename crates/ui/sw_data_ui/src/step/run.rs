@@ -14,8 +14,8 @@ use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use eventfull_table_api::{JobErrorOwned, NoteOwned, Place};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use sw_data::steps::{GoesIn, Made, Progress, RunError, StepError};
 use sw_modules::{StartedBy, StepModule, Stopping};
+use sw_step_run::{GoesIn, Made, Progress, RunError, StepError};
 
 /// The progress of a run that said none.
 const UNKNOWN: u32 = u32::MAX;
@@ -218,9 +218,9 @@ fn made(module: &dyn StepModuleDyn, subject: &Subject, question: &Question, sign
         columns: given.columns.clone(),
     });
     let goes_in: Vec<_> = goes_in.collect();
-    let forewarned = sw_data::steps::plan(module, info, &goes_in, question.settings.clone())?.notes;
+    let forewarned = sw_step_run::plan(module, info, &goes_in, question.settings.clone())?.notes;
     let pace = |progress| signs.pace(progress);
-    let made = sw_data::steps::run(module, info, &goes_in, question.settings.clone(), &pace)?;
+    let made = sw_step_run::run(module, info, &goes_in, question.settings.clone(), &pace)?;
     let layers = layers::laid(table, info, &question.given, &made)?;
     Ok(Done { made: Arc::new(made), forewarned, layers })
 }
