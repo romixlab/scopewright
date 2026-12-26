@@ -206,10 +206,9 @@ impl DataPanel {
         self.awaited = None;
     }
 
-    /// A frame of the page: reads when something changed, and draws; never blocks.
-    pub fn ui(&mut self, ui: &mut Ui) {
-        self.poll(ui.ctx());
-        match self.editor.poll(ui.ctx()) {
+    /// Shows what the last edit made or moved.
+    fn edited(&mut self, ctx: &egui::Context) {
+        match self.editor.poll(ctx) {
             Some(Show::Entry(changed)) => self.show_entry(changed),
             Some(Show::Place(place)) => self.show_place(place),
             Some(Show::OnPc(path)) => {
@@ -218,6 +217,12 @@ impl DataPanel {
             }
             None => {}
         }
+    }
+
+    /// A frame of the page: reads when something changed, and draws; never blocks.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll(ui.ctx());
+        self.edited(ui.ctx());
         if let Some(came) = self.pasting.poll(ui.ctx(), has_keys(ui)) {
             self.wish = Some(DataWish::Paste(match came {
                 Came::Text(text) => Some(text),

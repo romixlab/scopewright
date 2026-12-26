@@ -374,9 +374,17 @@ impl OfText {
             Some(Ok(tables)) => return Went::TakenIn(tables),
             Some(Err(error)) => self.window.sent(Err(error.to_string())),
         }
+        if self.is_asking(ctx, shown) || !shown {
+            return Went::On;
+        }
+        self.window_ui(ctx)
+    }
+
+    /// Follows the question before a file is taken in; whether its card is in front of the window.
+    fn is_asking(&mut self, ctx: &Context, shown: bool) -> bool {
         match Asking::frame_of(&mut self.asking, (ctx, shown), &self.picked) {
             Asked::No => {}
-            Asked::Shows => return Went::On,
+            Asked::Shows => return true,
             Asked::TakeIn(new) => {
                 if let Err(why) = self.take_in(&new) {
                     self.window.sent(Err(why));
@@ -384,8 +392,12 @@ impl OfText {
             }
             Asked::Not(why) => self.window.sent(Err(why)),
         }
-        let wish = if shown { self.window.show(ctx) } else { None };
-        match wish {
+        false
+    }
+
+    /// Draws the window and does what is asked there.
+    fn window_ui(&mut self, ctx: &Context) -> Went {
+        match self.window.show(ctx) {
             None => {}
             Some(ImportWish::Preview(choices)) => self.preview = Some(self.picked.preview(choices.map(|choices| *choices))),
             Some(ImportWish::TakeIn(new)) => self.asking = Some(Asking::new(&self.picked, new)),

@@ -245,19 +245,16 @@ impl DataOutside {
         // the card comes back where the person closed a window: they may want the others kept, or left out
         pile.is_each &= !imports.was_closed(pile.session);
         if !imports.is_open(pile.session) {
-            if !pile.is_each {
-                match pile_ui(ctx, &pile.names, &pile.weighed) {
-                    None => {}
-                    Some(PileAnswer::Leave) => return,
-                    Some(PileAnswer::Look) => pile.is_each = true,
-                    Some(PileAnswer::KeepAll) => {
-                        if matches!(&pile.weighed, Weighed::Is(weighs) if weighs.fills()) {
-                            pile.imports.let_fill();
-                        }
-                        self.keeping.push(Keeping::new(pile.session, pile.imports, pile.files));
-                        return;
-                    }
-                }
+            let answer = if pile.is_each {
+                None
+            } else {
+                pile_ui(ctx, &pile.names, &pile.weighed)
+            };
+            match answer {
+                None => {}
+                Some(PileAnswer::Leave) => return,
+                Some(PileAnswer::Look) => pile.is_each = true,
+                Some(PileAnswer::KeepAll) => return self.keep_all(pile),
             }
             if pile.is_each
                 && let Some(path) = pile.next()
@@ -271,6 +268,14 @@ impl DataOutside {
         if !pile.files.is_empty() {
             self.piles.push(pile);
         }
+    }
+
+    /// Keeps every file of `pile` as it is; the card has told where they nearly fill the drive.
+    fn keep_all(&mut self, pile: Pile) {
+        if matches!(&pile.weighed, Weighed::Is(weighs) if weighs.fills()) {
+            pile.imports.let_fill();
+        }
+        self.keeping.push(Keeping::new(pile.session, pile.imports, pile.files));
     }
 }
 
