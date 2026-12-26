@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Edit, Undo and Redo name the change they are about; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y run them (DATA-12).
+- Settings, Editing: undo can step over changes of settings, data, scripts, notes or the timeline (DATA-12).
+- A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
 - A project keeps settings of its own, for everyone who opens it: Settings, This project (DATA-11).
 - `data.settings` and `data.set_setting` read and change a project's settings; the Data page lists them (DATA-11).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).

@@ -35,6 +35,7 @@ use crate::record_panel::RecordTool;
 use crate::settings;
 use crate::starts::Starts;
 use crate::tiler::{self, Tiler};
+use crate::undo::UndoMenu;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
@@ -107,6 +108,8 @@ pub(crate) struct Window {
     demo_xy: Option<u64>,
     /// What the project in front sets for all who open it (DATA-11).
     project_settings: ProjectSettingsPage,
+    /// Undo and Redo of the project in front.
+    undo: UndoMenu,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
     /// Save as…, Open projects folder and the recent projects.
@@ -171,6 +174,7 @@ impl Window {
             keeper: Keeper::new(caller.clone(), dialogs.picker.clone()).naming_scripts(running_scripts(commands)),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             project_settings: ProjectSettingsPage::new(commands, caller.clone()),
+            undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
@@ -207,6 +211,9 @@ impl Window {
         self.projects.poll(ctx);
         self.poll_record(ctx);
         self.project_settings.poll(ctx);
+        if let Some(why) = self.undo.poll(ctx) {
+            self.warn(why);
+        }
         for why in self.starts.poll(ctx) {
             self.warn(why);
         }
@@ -407,6 +414,7 @@ impl Window {
         self.keep_anchor(ui.ctx());
         self.follow_demo(ui.ctx());
         self.enable_actions();
+        self.undo.check(ui.ctx(), &mut self.shell);
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
@@ -512,6 +520,9 @@ impl Window {
             }
             if fired.id == edit::REPORT {
                 crate::report::open(ctx, None);
+                continue;
+            }
+            if self.undo.fire(ctx, fired) {
                 continue;
             }
             if let Some(key) = &fired.key {

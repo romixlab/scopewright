@@ -72,6 +72,7 @@ mod tiles;
 mod timeline_bar;
 mod transport;
 mod ui;
+mod undo;
 mod updates;
 mod ways_in;
 mod windows;
