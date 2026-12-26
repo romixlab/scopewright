@@ -16,6 +16,6 @@ A step takes a table and settings and gives new tables. The table that went in i
 - Done: a step of any module runs on tables in memory, tells how far it is, and can be stopped (`steps::run`).
 - Done: the baseline by four methods, with regions left out. Its width is set in the unit of the axis. It says whether it
   settled, and warns of a band so wide that it follows it.
-- Done: spikes, cut, resample, smooth, ripple, normalise, find bands, fit bands and band at a known place, each with units, ranges and a sentence on
-  when it misleads. A fit warns of bands as narrow as a spike or as wide as its region. A fit that finds no band is refused, with the way out in the reason.
+- Done: spikes, cut, resample, smooth, ripple, normalise, find bands, fit bands, band at a known
+  place and combine scans, each with units, ranges and a sentence on when it misleads. A fit warns of bands as narrow as a spike or as wide as its region. A fit that finds no band is refused, with the way out in the reason.
 - Left: bands of a fit tied to each other.

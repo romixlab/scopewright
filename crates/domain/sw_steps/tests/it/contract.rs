@@ -4,12 +4,16 @@ use crate::made::region;
 use eventfull_step_module::module_api::GroupValueOwned;
 use eventfull_step_module::tables::{DrawnBand, DrawnBandsOwned};
 use eventfull_step_module::{Group, value};
-use eventfull_table_testkit::check_steps;
+use eventfull_table_testkit::check_steps_but;
 use exact_units::{Count, Fixed};
 use sw_steps::{
-    BandShape, BaselineMethod, BaselineSettingsOwned, Between, CutSettingsOwned, FindSettings, FitSettingsOwned, KnownSettingsOwned,
-    NormaliseSettingsOwned, NormaliseTo, ResampleSettings, RippleSettingsOwned, SmoothSettings, SpikeDirection, SpikesSettings, built_in,
+    BandShape, BaselineMethod, BaselineSettingsOwned, Between, CombineSettings, CutSettingsOwned, FindSettings, FitSettingsOwned,
+    KnownSettingsOwned, NormaliseSettingsOwned, NormaliseTo, ResampleSettings, RippleSettingsOwned, SmoothSettings, SpikeDirection,
+    SpikesSettings, built_in,
 };
+
+/// One scan is none to combine.
+const NEED_MORE: [&str; 1] = ["combine"];
 
 fn bytes<G: Group>(group: &G) -> GroupValueOwned {
     value(group).expect("it has bytes")
@@ -36,7 +40,7 @@ fn the_steps_keep_the_contract_with_what_they_must_be_given() {
         bytes(&ResampleSettings { step: 7.0, between: Between::Straight }),
         bytes(&known()),
     ];
-    check_steps(&built_in(), &given);
+    check_steps_but(&built_in(), &given, &NEED_MORE);
 }
 
 #[test]
@@ -54,6 +58,7 @@ fn the_steps_keep_the_contract_with_their_other_choices() {
             direction: SpikeDirection::Both,
             ..SpikesSettings::default()
         }),
+        bytes(&CombineSettings { level: None, strength: true, ..CombineSettings::default() }),
         bytes(&BaselineSettingsOwned {
             method: BaselineMethod::PolynomialUnder,
             left_out: region(1250.0, 1450.0),
@@ -77,7 +82,7 @@ fn the_steps_keep_the_contract_with_their_other_choices() {
         }),
         bytes(&KnownSettingsOwned { left_out: region(1600.0, 1900.0), noise: Some(5.0), ..known() }),
     ];
-    check_steps(&built_in(), &given);
+    check_steps_but(&built_in(), &given, &NEED_MORE);
 }
 
 #[test]

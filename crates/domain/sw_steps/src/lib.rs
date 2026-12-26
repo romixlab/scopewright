@@ -5,6 +5,7 @@
 //! misleads, and notes on what it found.
 
 mod baseline;
+mod combine;
 mod cut;
 mod drawn;
 mod find;
@@ -20,6 +21,7 @@ mod units;
 mod words;
 
 pub use baseline::{BaselineMethod, BaselineSettings, BaselineSettingsOwned};
+pub use combine::CombineSettings;
 pub use cut::{CutSettings, CutSettingsOwned};
 pub use find::FindSettings;
 pub use fit::{BandShape, FitSettings, FitSettingsOwned};
@@ -39,6 +41,7 @@ pub const MODULE: &str = "tech.vhrd.scopewright-steps";
 pub fn built_in() -> Module {
     Module::new(MODULE, "Steps on curves", env!("CARGO_PKG_VERSION"), "MIT OR Apache-2.0")
         .group::<SpikesSettings>()
+        .group::<CombineSettings>()
         .group::<BaselineSettingsOwned>()
         .group::<SmoothSettings>()
         .group::<RippleSettingsOwned>()
@@ -49,6 +52,7 @@ pub fn built_in() -> Module {
         .group::<FitSettingsOwned>()
         .group::<KnownSettingsOwned>()
         .step(spikes::Spikes)
+        .step(combine::Combine)
         .step(baseline::Baseline)
         .step(smooth::Smooth)
         .step(ripple::Unripple)

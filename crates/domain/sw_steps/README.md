@@ -7,6 +7,7 @@ The steps on curves that come with the app, each behind the step contract. A cur
 | Step | What it does | What comes out |
 |---|---|---|
 | `spikes` | Replaces rows far above their neighbours by a straight line | The clean values, the spikes, and a mark with the height of each |
+| `combine` | Makes one curve out of 3 to 64 repeated scans, from files or from columns of one | The curve with an error at each point, the noise and level of each scan, and a mark for each value left out |
 | `baseline` | Takes away a smooth curve under the bands, by one of four methods | The values without the baseline, and the baseline |
 | `smooth` | Lays a polynomial through a moving window, or gives its derivative | The smooth values or the derivative, and what was smoothed away |
 | `ripple` | Finds a wave of one period and takes it away | The values without the ripple, the ripple, its period and amplitude |
