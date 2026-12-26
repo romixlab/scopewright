@@ -1,0 +1,52 @@
+//! What the `charts` area of [sw_charts] needs of the process (AI-43).
+
+use crate::layouts::LayoutsArea;
+use crate::process::Process;
+use std::sync::Arc;
+use sw_capture::eventfull_store::Store;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_charts::NamedFile;
+use sw_layouts_api::Layouts;
+use sw_session_host::at_once::AtOnce;
+use sw_session_host::host::Tasks;
+
+/// The process, as the `charts` area sees it.
+#[derive(Clone)]
+pub struct ChartsHost(pub(crate) Arc<Process>);
+
+impl sw_charts::ChartHost for ChartsHost {
+    fn tasks(&self) -> &dyn Tasks {
+        &*self.0.tasks
+    }
+
+    fn charts(&self) -> &AtOnce {
+        &self.0.charts
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn file(
+        &self,
+        cx: &wire_weaver::CallContext,
+        access: sw_actors::Access,
+        NamedFile { path, extension, arg }: NamedFile<'_>,
+    ) -> crate::project::Reply<std::path::PathBuf> {
+        let folders = sw_session_host::lock::locked(&self.0.folders).clone();
+        let folders = folders.ok_or_else(|| wire_weaver::call::Error::unavailable("no folder for charts"))?;
+        let named = crate::project::Named { path, extension, arg };
+        let file = crate::project::file_named(&folders, &self.0.actors, (cx, access), named)?;
+        // a person's relative path begins there as an agent's does
+        Ok(folders.projects().join(file))
+    }
+
+    fn board(&self) -> &sw_chart_board::Board {
+        &self.0.chart_board
+    }
+
+    fn store(&self, cx: &wire_weaver::CallContext) -> Result<Arc<Store>, wire_weaver::call::Error> {
+        Ok(Arc::clone(self.0.session(cx)?.tapes().captures().store()))
+    }
+
+    fn layouts(&self) -> impl Layouts + Send + Sync {
+        LayoutsArea::new(&self.0)
+    }
+}

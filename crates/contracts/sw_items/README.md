@@ -8,6 +8,7 @@ Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is
 
 - `act`, the item type of the Who track (AI-8): one act as a span, one track per actor. The command API's `ActView`
   stays on the design line; the session converts between the two.
+- `table_source`, the application item of a table's run (DATA-1): the name of the file it was read from.
 - `tape`, a user item of the project per tape (PLAT-8): its run, name and span.
 
 `schema/unreleased.json` describes each item type; a change of a type edits it by hand. A release numbers it

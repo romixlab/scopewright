@@ -6,7 +6,9 @@
 //! and starts nothing.
 
 use crate::hints;
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActionControl, LaneActionGroup, LaneActions, LaneInput, LanePicture};
+use eventfull_timeline::widget::{
+    LaneAction, LaneActionChosen, LaneActionControl, LaneActionGroup, LaneActions, LaneInput, LanePicture, PicturePart,
+};
 use sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_capture::DEVICE_DIMENSION;
 use sw_capture::eventfull_store::describe::Described;
@@ -26,6 +28,17 @@ const SLIDERS: [&str; 7] = [
     "Min gap",
     "Step",
 ];
+/// Charts of a lane's messages (TL-375): two who talk, an arrow there and one back.
+const LADDER: LanePicture = LanePicture::new(
+    [22, 16],
+    &[
+        PicturePart::Faint(&[[30, 10], [30, 150]]),
+        PicturePart::Faint(&[[190, 10], [190, 150]]),
+        PicturePart::Line(&[[30, 35], [190, 60]]),
+        PicturePart::Line(&[[190, 100], [30, 125]]),
+    ],
+);
+
 /// The submenu of the channels a result reads.
 const CHANNEL: &str = "Channel";
 /// The most channels one row holds as choices; more are a slider.
@@ -187,6 +200,7 @@ fn of_events(id: &str) -> Option<LanePicture> {
         sw_jobs::heat_map::HEAT_MAP => Some(LanePicture::HEAT),
         sw_jobs::offers::TABLE => Some(LanePicture::TABLE),
         sw_jobs::offers::HISTOGRAM => Some(LanePicture::HISTOGRAM),
+        id if id.starts_with(sw_jobs::charts::PREFIX) => Some(LADDER),
         _ => None,
     }
 }

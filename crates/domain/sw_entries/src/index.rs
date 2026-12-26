@@ -88,6 +88,11 @@ impl Index {
         !changes.is_empty()
     }
 
+    /// The entry at `path`, with the index's own copy of the path.
+    pub(crate) fn get(&self, path: &str) -> Option<(Arc<str>, Arc<Known>)> {
+        self.known.get_key_value(path).map(|(path, known)| (Arc::clone(path), Arc::clone(known)))
+    }
+
     /// The entries in the order of their paths.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&Arc<str>, &Arc<Known>)> {
         self.known.iter()

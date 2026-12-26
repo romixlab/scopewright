@@ -1,0 +1,55 @@
+[package]
+name = "sw_chart_ui"
+description = "The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+eventfull_core = { workspace = true }
+eventfull_time = { workspace = true }
+# the selection, the hover and the time that the views of a project share
+eventfull_view = { workspace = true }
+# the tile as a layout saves it
+inventory = { workspace = true }
+serde = { workspace = true }
+sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_chart_board = { workspace = true }
+sw_chart_tracks = { workspace = true }
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+# which project a view reads, and the context the views share
+sw_timeline_ui = { workspace = true }
+typetag = { workspace = true }
+ve_basics = { workspace = true }
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
+ve_theme = { workspace = true }
+ve_widget = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_can = { workspace = true }
+sw_commands = { workspace = true, features = ["test-support"] }
+sw_items = { workspace = true }
+sw_session_host = { workspace = true, features = ["test-support"] }
+sw_ui_testkit = { workspace = true }
+# the brand faces in the pictures, which the app installs itself
+ve_theme = { workspace = true, features = ["fonts"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_i2c = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_snapshots = { workspace = true }
+
+[lints]
+workspace = true

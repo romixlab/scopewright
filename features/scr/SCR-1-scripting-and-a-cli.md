@@ -14,9 +14,9 @@ code:
   - crates/domain/sw_script_process/src/lib.rs
   - crates/foundation/sw_process/src/lib.rs
   - crates/product/sw_worker/src/main.rs
-  - crates/domain/sw_commands/src/scripts.rs
-  - crates/domain/sw_commands/src/scripts/ending.rs
-  - crates/domain/sw_commands/src/scripts/drafts.rs
+  - crates/domain/sw_scripts/src/lib.rs
+  - crates/domain/sw_scripts/src/ending.rs
+  - crates/domain/sw_scripts/src/drafts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/scopewright/src/script_cli.rs
 tests:

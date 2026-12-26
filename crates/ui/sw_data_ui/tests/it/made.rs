@@ -1,10 +1,15 @@
-//! Made answers of `data.list`: a project with an entry of each group, held to the query as the session is.
+//! Made answers of `data.list`, `data.describe` and `data.versions`: a project with an entry of each group, held to the query as the session is.
 
+use eventfull_core::ProjectRef;
 use std::sync::Arc;
-use sw_api::sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned};
-use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryPageOwned, EntrySort, EntryStateOwned, OldItems, WallTime};
+use sw_api::sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, EntryRef, ProjectId};
+use sw_api::sw_data_api::{
+    CellKindOwned, ColumnInfoOwned, ColumnNameOwned, ColumnRoleOwned, ConditionOwned, ConditionSaysOwned, EntryDetailOwned, EntryInfoOwned,
+    EntryKindOwned, EntryPageOwned, EntrySort, EntryStateOwned, LimitOwned, NewColumnOwned, OldItems, OriginOwned, VersionInfoOwned,
+    VersionWhatOwned, WallTime,
+};
 use sw_api::sw_script_api::{ScriptId, ScriptRevision, ScriptUse};
-use sw_data_ui::ReadEntries;
+use sw_data_ui::{Detail, ReadDetail, ReadEntries};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Nanos};
 
@@ -87,5 +92,71 @@ pub(crate) fn answers(entries: Vec<EntryInfoOwned>, left_out: u64) -> ReadEntrie
             old: OldItems::default(),
         };
         Box::pin(async move { Ok(page) })
+    })
+}
+
+fn len<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+    MaxLen::new(text.to_owned()).expect("short")
+}
+
+fn column(name: &str, unit: &str, role: ColumnRoleOwned, ends: (f64, f64)) -> ColumnInfoOwned {
+    ColumnInfoOwned {
+        column: NewColumnOwned {
+            name: ColumnNameOwned(len(name)),
+            unit: len(unit),
+            kind: CellKindOwned::Number,
+            role,
+        },
+        missing: Count::new(3),
+        least: Some(ends.0),
+        most: Some(ends.1),
+    }
+}
+
+fn version(number: u64, what: VersionWhatOwned, day: i64) -> VersionInfoOwned {
+    const DAY: i64 = 86_400_000_000_000;
+    VersionInfoOwned {
+        version: EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: number }),
+        what,
+        by: ActorId(1),
+        by_name: Some(len("roman")),
+        at: WallTime::new(Nanos::new((20_440 + day) * DAY)),
+        size: Bytes::new(9_000),
+    }
+}
+
+/// The entry of any table in full: imported, measured on a board, with a limit that rows lie outside of.
+pub(crate) fn details() -> ReadDetail {
+    Arc::new(move |_api, asked| {
+        let limit = LimitOwned {
+            column: ColumnNameOwned(len("efficiency")),
+            lower: Some(80.0),
+            upper: None,
+        };
+        let condition = |name: &str, says| ConditionOwned { name: len(name), says };
+        let conditions = vec![
+            condition("temperature", ConditionSaysOwned::Number { value: 85.0, unit: len("\u{b0}C") }),
+            condition("board", ConditionSaysOwned::Text(len("B3"))),
+        ];
+        let entry = EntryDetailOwned {
+            info: entry(&asked.path.0, table(401), 9_000),
+            origin: OriginOwned::Imported { file: len("sweep.csv") },
+            sources: MaxLen::default(),
+            stale: Some(len("1 of the 1 entries it was made from changed since")),
+            note: len("Second run, after the fan was fixed."),
+            conditions: MaxLen::new(conditions).expect("few"),
+            columns: MaxLen::default(),
+            left_out: Count::new(0),
+            next: None,
+            axes: MaxLen::default(),
+            limits: MaxLen::new(vec![limit]).expect("few"),
+            outside: Count::new(12),
+        };
+        let columns = vec![
+            column("load current", "A", ColumnRoleOwned::Independent, (0.01, 12.0)),
+            column("efficiency", "%", ColumnRoleOwned::Measured, (41.25, 93.2)),
+        ];
+        let versions = vec![version(3, VersionWhatOwned::Described, 2), version(2, VersionWhatOwned::Put, 1)];
+        Box::pin(async move { Ok(Detail { entry, columns, versions, versions_left: Count::new(0) }) })
     })
 }

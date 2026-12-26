@@ -16,6 +16,7 @@ pub use sw_actors_api;
 pub use sw_api_types;
 pub use sw_areas_api;
 pub use sw_capture_api;
+pub use sw_charts_api;
 pub use sw_data_api;
 pub use sw_devices_api;
 pub use sw_items;
@@ -67,6 +68,8 @@ pub trait ScopewrightApi {
     ww_impl!(reports: sw_report_api::ReportsApi);
     /// What a project keeps beside its recordings: tables, grids, files, scripts and settings by path (DATA-1).
     ww_impl!(data: sw_data_api::DataApi);
+    /// Charts of numbers from their descriptions, read or drawn to a file (AI-43).
+    ww_impl!(charts: sw_charts_api::ChartsApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

@@ -125,6 +125,8 @@ fn a_recipe_is_listed_as_one_with_its_steps() {
     let clean = project.entry("data/clean");
     assert_eq!((clean.kind, clean.state), (EntryKindOwned::Recipe { steps: Count::new(1) }, EntryStateOwned::Whole));
     assert!(clean.size.get() > 0, "it takes room");
+    let versions = sw_entries::versions(&project.store, "data/clean", None).expect("versions").versions;
+    assert_eq!(versions[0].size, clean.size);
     let torn = project.entry("data/torn");
     assert_eq!(torn.kind, EntryKindOwned::Recipe { steps: Count::new(0) });
     assert!(matches!(torn.state, EntryStateOwned::Damaged { .. }), "{:?}", torn.state);

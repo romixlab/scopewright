@@ -17,7 +17,7 @@ const RELEASES: [(&str, &str); 2] = [
     ("0.37.0-beta.2", include_str!("../fixtures/saved/0.37.0-beta.2.json")),
 ];
 /// The widgets no release has yet: each goes into the fixture of the first one that has it.
-const UNRELEASED: [&str; 1] = ["DataWidget"];
+const UNRELEASED: [&str; 2] = ["ChartWidget", "DataWidget"];
 /// The shell's keys of the desks, and of what did not read.
 const DESKS: &str = "ve_app_shell";
 const UNREAD: &str = "ve_shell_unread";

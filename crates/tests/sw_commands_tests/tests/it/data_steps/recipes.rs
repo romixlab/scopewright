@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_api::Scopewright as _;
 use sw_api::ScopewrightByPath;
+use sw_api::sw_data_api::{EntryDetailOwned, OriginOwned};
 use sw_commands::Commands;
 use sw_modules::InUse;
 use sw_session_api::{History as _, JobId, JobStateOwned, Project as _, Session as _};
@@ -161,6 +162,18 @@ async fn a_recipe_runs_over_all_samples_and_stays_with_the_project() {
     let shorter = recipe(&[step(OWN, "spikes")]);
     assert_eq!(agent(&bench, "put", putting(&shorter, true)).await, json!({"Ok": []}));
     assert!(listed(&bench).await.iter().all(|(_, is_stale)| *is_stale), "the recipe is another one now");
+    let told = described(&bench, &results[0]).await;
+    assert_eq!(told.origin, OriginOwned::Recipe);
+    assert_eq!(told.stale.expect("it is stale").as_str(), "the recipe data/recipes/usual was changed");
+}
+
+/// What `data.describe` tells the person of the entry at `path`.
+async fn described(bench: &Bench, path: &str) -> EntryDetailOwned {
+    use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+    use sw_api::sw_data_api::Data as _;
+    let path = DataPathOwned(ww_api::prelude::MaxLen::new(path.to_owned()).expect("short"));
+    let at = DataRefOwned { place: DataPlaceOwned::Project, path };
+    bench.served.data().describe(&Bench::person(), at, None).await.expect("described")
 }
 
 /// The results of the samples as the list of entries tells them: their paths, and whether each is stale.

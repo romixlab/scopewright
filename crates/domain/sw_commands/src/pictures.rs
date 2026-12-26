@@ -231,18 +231,6 @@ fn check_scale(arg: u8, scale: Percent<u8>) -> Reply<()> {
     }
 }
 
-/// Writes `picture` to the new file `file`, in a new folder where there is none; a file that is there stays as it is.
-#[cfg(not(target_arch = "wasm32"))]
-fn write(file: &std::path::Path, picture: &PictureOwned) -> std::io::Result<()> {
-    use std::io::Write;
-    if let Some(folder) = file.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    let mut new = std::fs::OpenOptions::new().write(true).create_new(true).open(file)?;
-    new.write_all(&picture.png)?;
-    new.sync_all()
-}
-
 impl sw_picture_api::Pictures for PictureArea<'_> {
     async fn tiles(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TileInfoOwned>, TILES_MAX>> {
         let photographer = self.photographer()?;
@@ -292,7 +280,10 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let file = self.file(cx, &path)?;
         let picture = self.taken(cx, what, scale).await?;
         let size = picture.size;
-        let written = sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, move || write(&file, &picture)).await?;
+        let written = sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, move || {
+            sw_session_host::new_file::write(&file, &picture.png)
+        })
+        .await?;
         written.map_err(|error| {
             let why = error.to_string();
             logweaver_marks::warn!(name: "picture.unwritten", "a picture was not written: {why}", why: str = sw_session_host::calls::cut(&why, 96));

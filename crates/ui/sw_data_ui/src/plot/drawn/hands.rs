@@ -1,7 +1,6 @@
 //! What the pointer and the keyboard do with the handles.
 
 use super::item::Item;
-use super::paint;
 use super::place::{self, Axes, Handle, Part};
 use super::say;
 use super::state::{Drawing, Held, Hold, Shown};
@@ -10,7 +9,7 @@ use egui::{
     CursorIcon, EventFilter, Id, Key, KeyboardShortcut, Modifiers, PointerButton, Popup, Pos2, Response, Sense, SetOpenCommand, Ui,
     WidgetInfo, WidgetType,
 };
-use ve_theme::{Tip, Tokens, shows_focus};
+use ve_theme::{Tip, shows_focus};
 
 /// The keys of the steps, while the plot has the keyboard. The project's own undo does not see them then.
 pub(super) const UNDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
@@ -52,9 +51,6 @@ impl Drawing {
         self.step_keys(ui, area);
         if area.clicked() || area.drag_started() {
             area.request_focus();
-        }
-        if shows_focus(area) {
-            paint::ring(ui.painter(), area.rect, &Tokens::of_ui(ui));
         }
         (self.lit, self.ring) = (None, None);
         let mut opens_menu = false;

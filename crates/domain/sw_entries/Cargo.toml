@@ -17,6 +17,10 @@ eventfull_dataset = { workspace = true }
 eventfull_store = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_data_api = { workspace = true, features = ["std"] }
+# the name of the file a table was read from
+sw_items = { workspace = true, features = ["std"] }
+# a script as an entry
+sw_script_api = { workspace = true, features = ["std"] }
 # recipes beside the tables, and which tables one would make anew (DATA-20)
 sw_recipes = { workspace = true }
 sw_session_host = { workspace = true }
@@ -25,8 +29,6 @@ ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
 sw_data = { workspace = true }
-sw_items = { workspace = true, features = ["std"] }
-sw_script_api = { workspace = true, features = ["std"] }
 tempfile = { workspace = true }
 ww_version = { workspace = true }
 
