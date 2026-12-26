@@ -6,12 +6,13 @@ use eventfull_store::{PathWatch, Store};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api_types::{ActorId, DataRoot};
-use sw_data_api::WallTime;
+use sw_data_api::{KindFilter, WallTime};
+use sw_items::project_setting;
 use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count, Nanos};
 
-/// The folders of the tables and grids, and of the files.
-const FOLDERS: [&str; 2] = ["data", "files"];
+/// The folders of the tables and grids, of the files and of the settings.
+const FOLDERS: [&str; 3] = ["data", "files", "settings"];
 /// How many paths are taken from the store at once.
 const PATHS_AT_ONCE: Count<Item, u32> = Count::new(1024);
 /// The versions of a path that are looked at: the newest says who made it and when.
@@ -36,6 +37,9 @@ pub(crate) enum Shape {
         media_type: Option<String>,
         size: Bytes<u64>,
     },
+    Setting {
+        size: Bytes<u64>,
+    },
     /// It does not read, and why.
     Damaged(String),
 }
@@ -43,6 +47,8 @@ pub(crate) enum Shape {
 /// What the project says at one path.
 #[derive(Debug)]
 pub(crate) struct Known {
+    /// The folder it lies in, which says what a damaged one is.
+    pub(crate) root: DataRoot,
     pub(crate) shape: Shape,
     /// The run with its cells.
     pub(crate) run: Option<RunId>,
@@ -57,11 +63,23 @@ impl Known {
     pub(crate) fn holds(&self, text: &str) -> bool {
         self.find.contains(text)
     }
+
+    /// The kind that a list asks for the entry by; one that is damaged has the kind of its folder.
+    pub(crate) fn filter(&self) -> KindFilter {
+        match (self.root, &self.shape) {
+            (DataRoot::Files, Shape::File { media_type: Some(media_type), .. }) if media_type.starts_with("image/") => KindFilter::Pictures,
+            (DataRoot::Files, _) => KindFilter::Files,
+            (DataRoot::Data, Shape::Recipe { .. }) => KindFilter::Recipes,
+            (DataRoot::Data, _) => KindFilter::Datasets,
+            (DataRoot::Scripts, _) => KindFilter::Scripts,
+            (DataRoot::Settings, _) => KindFilter::Settings,
+        }
+    }
 }
 
 /// The entries of a store by path.
 pub(crate) struct Index {
-    watches: [PathWatch; 2],
+    watches: [PathWatch; FOLDERS.len()],
     known: BTreeMap<Arc<str>, Arc<Known>>,
 }
 
@@ -120,10 +138,12 @@ impl Index {
     }
 }
 
-/// What `value`, at `path`, says: what it is, the run with its cells, and the texts it is found by.
-fn told(path: &str, value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
-    if path.starts_with(DataRoot::Files.prefix()) {
-        return (file(value), None, String::new());
+/// What `value`, at a path below `root`, says: what it is, the run with its cells, and the texts it is found by.
+fn told(root: DataRoot, value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
+    match root {
+        DataRoot::Files => return (file(value), None, String::new()),
+        DataRoot::Settings => return setting(value),
+        DataRoot::Data | DataRoot::Scripts => {}
     }
     if let Some((shape, note)) = recipe(value) {
         return (shape, None, note);
@@ -164,9 +184,12 @@ fn recipe(value: &PathValueOwned) -> Option<(Shape, String)> {
 
 /// What `value`, at `path` of `store`, says.
 fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
-    let (shape, run, texts) = told(path, value);
+    // the index looks below the roots alone
+    let root = DataRoot::split(path).map_or(DataRoot::Data, |(root, _)| root);
+    let (shape, run, texts) = told(root, value);
     let newest = store.path_trail(path, NEWEST).steps.pop().map(|step| step.version.by);
     Known {
+        root,
         shape,
         run,
         by: newest.map_or(ActorId(0), |by| by.actor),
@@ -183,6 +206,22 @@ fn file(value: &PathValueOwned) -> Shape {
             size: Bytes::new(kept.blob.len),
         },
         PathContentOwned::Typed(_) | PathContentOwned::Unknown(_) => Shape::Damaged("what lies at its path is no file".to_owned()),
+    }
+}
+
+/// The setting that `value`, at a path of a setting, holds; it is found by its value too.
+fn setting(value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
+    let held = match &value.content {
+        PathContentOwned::Typed(item) => project_setting::read(&item.ty.krate.crate_id, &item.ty.path, &item.value),
+        PathContentOwned::Blob(_) | PathContentOwned::Unknown(_) => None,
+    };
+    match held {
+        Some(text) => (Shape::Setting { size: Bytes::new(text.len() as u64) }, None, text),
+        None => (
+            Shape::Damaged("what lies at its path is no setting of this version".to_owned()),
+            None,
+            String::new(),
+        ),
     }
 }
 

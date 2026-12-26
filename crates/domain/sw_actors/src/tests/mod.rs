@@ -89,6 +89,7 @@ fn cycle(connection: Connection) -> Call<'static> {
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
         instructions: &[],
+        says: "",
     }
 }
 
@@ -207,6 +208,7 @@ fn hard_rules_come_before_the_policy() {
         effects: Effects::PERSIST,
         rights: Rights::Gives,
         instructions: &[],
+        says: "",
         device: Device::App,
         ..cycle(AGENT)
     };
@@ -380,6 +382,7 @@ fn cuts() -> Call<'static> {
         effects: Effects::EDIT,
         rights: Rights::Asks,
         instructions: &[],
+        says: "",
         ..cycle(AGENT)
     }
 }

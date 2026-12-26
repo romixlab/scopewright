@@ -236,21 +236,26 @@ impl RadioSettings {
             "reference_level",
         ])?;
         let mirrored = input.flag("mirrored")?.unwrap_or(self.mirrored);
-        let level = input.number("reference_level", &f64::is_finite, "a level in decibels")?;
-        let reference = named(input, "reference", &REFERENCES)?;
-        if level.is_some() && reference.is_some() {
-            return Err(input.wrong("reference_level", "either `reference` or a level"));
-        }
         Ok(Self {
             points: points(input)?,
             bandwidth: input.number("bandwidth", &|b| b > 0.0 && b.is_finite(), "hertz above 0")?,
             mask: mask(input, mirrored)?,
             center: input.number("center", &f64::is_finite, "a frequency in hertz")?.unwrap_or(self.center),
             mirrored,
-            reference: level.map(MaskReference::Of).or(reference).unwrap_or(self.reference),
+            reference: reference(input)?.unwrap_or(self.reference),
             ..self
         })
     }
+}
+
+/// What the levels of the mask in `input` count from: a name or a level.
+fn reference(input: &Fielded<'_>) -> Result<Option<MaskReference>, SpecError> {
+    let level = input.number("reference_level", &f64::is_finite, "a level in decibels")?;
+    let reference = named(input, "reference", &REFERENCES)?;
+    if level.is_some() && reference.is_some() {
+        return Err(input.wrong("reference_level", "either `reference` or a level"));
+    }
+    Ok(level.map(MaskReference::Of).or(reference))
 }
 
 fn channel(input: &Fielded<'_>, name: &str) -> Result<Option<u32>, SpecError> {

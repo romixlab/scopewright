@@ -28,7 +28,7 @@ const SENT_EVERY: Duration = Duration::from_millis(100);
 const ARRIVE_TRIES_MAX: usize = 5_000;
 
 /// The views the examples open.
-const KINDS: [&str; 2] = ["event-table", "uart-terminal"];
+const KINDS: [&str; 3] = ["event-table", "uart-terminal", "data-entry"];
 
 /// The worked calls of a text: each fenced `json` block, in order.
 fn worked_calls(text: &str) -> Vec<Value> {

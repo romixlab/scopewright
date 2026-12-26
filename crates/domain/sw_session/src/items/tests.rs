@@ -202,7 +202,7 @@ fn undo_takes_back_the_callers_own_entries_alone() {
     assert!(matches!(tapes.redo(by(ANNA)), Err(ItemError::TakeBack(TakeBackError::Nothing))));
     tapes.edit_items(by(AGENT), &[first], "edited").expect("the agent edits it");
     assert!(
-        matches!(tapes.undo(by(ANNA)), Err(ItemError::TakeBack(TakeBackError::ChangedSince))),
+        matches!(tapes.undo(by(ANNA)), Err(ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(_) }))),
         "the agent's edit comes first"
     );
     assert_eq!(texts(&tapes), ["edited", "agent's"]);
@@ -213,7 +213,10 @@ fn revert_takes_back_any_actors_entry_by_entry_or_by_item() {
     let mut tapes = tapes();
     let put = tapes.comment(by(AGENT), &[time(10)], "one", Vec::new()).expect("put");
     let edit = tapes.edit_items(by(AGENT), &[put.item], "two").expect("edited");
-    assert!(matches!(tapes.revert(by(ANNA), put.entry), Err(ItemError::TakeBack(TakeBackError::ChangedSince))));
+    assert!(matches!(
+        tapes.revert(by(ANNA), put.entry),
+        Err(ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(_) }))
+    ));
     tapes.revert(by(ANNA), edit).expect("the edit");
     assert_eq!(texts(&tapes), ["one"]);
     assert!(matches!(tapes.revert(by(ANNA), edit), Err(ItemError::TakeBack(TakeBackError::NotInForce))));

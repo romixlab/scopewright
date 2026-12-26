@@ -4,19 +4,38 @@
 use crate::cli::{Cli, Config};
 use scopewright::Sources;
 use std::io::Write;
+use std::path::Path;
 use sw_settings::{Settings, TOOL};
 use vc_settings::{Entry, Layers, Loaded, Part, Tool, show, show_json};
 use vc_ui::{Exit, ExitError, Paint, Warning, error_line};
 
 /// The sources of this process: the system, user and project files with `--config` in place of the project's, the
 /// `SCOPEWRIGHT_*` variables and each `--set`.
+///
+/// No project file is looked for in the app's own folder: projects lie there, where agents write, and none of them
+/// brings settings.
 pub fn sources(tool: &Tool<Settings>, cli: &Cli) -> Sources {
-    let files = tool.files();
+    let mut files = tool.files();
+    if files.project.as_deref().is_some_and(is_in_app_folder) {
+        files.project = None;
+    }
     let files = match &cli.config {
         Some(config) => files.with_project(config),
         None => files,
     };
     Sources::new(tool, files, |name| std::env::var_os(name), cli.set.clone())
+}
+
+/// Whether `file` lies in the app's folder of this person.
+fn is_in_app_folder(file: &Path) -> bool {
+    let Some(folder) = sw_paths::this_user_folder() else {
+        return false;
+    };
+    let (Ok(folder), Ok(file)) = (folder.canonicalize(), file.canonicalize()) else {
+        // no such folder yet, or no such file
+        return file.starts_with(&folder);
+    };
+    file.starts_with(folder)
 }
 
 /// Runs `scopewright config`: the answer to `out`, each warning to `err`.

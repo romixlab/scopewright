@@ -126,6 +126,7 @@ fn a_yes_for_always_is_kept_by_a_click_alone() {
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
         instructions: &[],
+        says: "",
     };
     let Ruling::Held { mut waiter, .. } = actors.rule(&call, bench.commands.now()) else {
         panic!("it asks")

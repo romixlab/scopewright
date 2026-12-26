@@ -10,11 +10,12 @@ use ww_api::prelude::*;
 /// What changed in the caller's session, and the entries taken back.
 #[ww_trait(local = "History")]
 pub trait HistoryApi {
-    /// Undoes the caller's own last entry: a comment, marker, edit, delete or revert.
+    /// Undoes the caller's own last entry: a comment, marker, edit, delete or revert. For the person it steps over the
+    /// kinds that their setting `undo.step_over` lists, and leaves those changes as they are.
     #[effect(edit)]
     fn undo() -> Result<(), SessionError>;
 
-    /// Redoes the caller's own last undone entry.
+    /// Redoes the caller's own last undone entry, with the same kinds stepped over.
     #[effect(edit)]
     fn redo() -> Result<(), SessionError>;
 

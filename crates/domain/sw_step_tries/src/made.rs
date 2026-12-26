@@ -7,8 +7,8 @@ use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned, Relation, Rows}
 use eventfull_table_api::{BandOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_data_api::{
     ColumnPlace, StepKind, StepRefOwned, TRY_COLUMNS_MAX, TRY_ROWS_SHOWN_MAX, TryBandOwned, TryCellOwned, TryColumnMadeOwned,
-    TryFigureOwned, TryLeftOut, TryLimitOwned, TryLevel, TryMarkOwned, TryMeasure, TryNoteOwned, TryPlace, TryRelation, TryResultOwned, TryRowOwned,
-    TryTableMadeOwned,
+    TryFigureOwned, TryLeftOut, TryLevel, TryLimitOwned, TryMarkOwned, TryMeasure, TryNoteOwned, TryPlace, TryRelation, TryResultOwned,
+    TryRowOwned, TryTableMadeOwned,
 };
 use sw_step_run::{Made, MadeTable};
 use ww_api::prelude::MaxLen;

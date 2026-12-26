@@ -1,0 +1,25 @@
+[package]
+name = "sw_chart_tables"
+description = "Charts of the sciences from tables: which kinds a table's columns fit, their first roles, and the reading of a project's table for a chart"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the table that a chart is made of
+eventfull_dataset = { workspace = true }
+eventfull_store = { workspace = true }
+# the description of a chart is a JSON document
+serde_json = { workspace = true }
+# the kinds of charts, what each takes, and the making of one
+ve_chart_doc = { workspace = true }
+
+[dev-dependencies]
+eventfull_dataset = { workspace = true, features = ["fakes"] }
+
+[lints]
+workspace = true

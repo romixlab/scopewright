@@ -135,7 +135,7 @@ impl Said {
 /// What `value` takes: the length of a file, or the cells of its run, each run asked once; 0 for one whose run does not read.
 fn size(store: &Store, value: &PathValueOwned, sizes: &mut BTreeMap<RunId, Bytes<u64>>) -> Bytes<u64> {
     if let PathContentOwned::Typed(item) = &value.content
-        && sw_recipes::recipe_of(value).is_some()
+        && sw_recipes::is_recipe(value)
     {
         return Bytes::new(item.value.len() as u64);
     }

@@ -328,6 +328,13 @@ fn reading(asked: &Asked, held: &HeldRun, span: Option<TickSpan>) -> Result<Read
     if spec.kind.is_of_radio() {
         return Ok(Reading::Radio(Box::new(radio::Lanes::new(held, spec, span)?)));
     }
+    messages(asked, held, (first, span))
+}
+
+/// The read of the messages or frames of what is `asked`, whose first track is `first`.
+fn messages(asked: &Asked, held: &HeldRun, (first, span): (&From, Option<TickSpan>)) -> Result<Reading, NoChart> {
+    let spec = &asked.spec;
+    let resolve = |version: &_| asked.snapshots.and_then(|resolver| resolver.snapshot(version));
     let chain = held.chain_of(first.track.track);
     if spec.from.iter().any(|from| !std::ptr::eq(held.chain_of(from.track.track), chain)) {
         return Err(NoChart::Apart);

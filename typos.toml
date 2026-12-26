@@ -6,3 +6,5 @@ Iin = "Iin"
 [default.extend-words]
 # the start of a word in Latin-1, whose last letter is written as a byte
 caf = "caf"
+# the time a detector could count, as column names write it
+livetime = "livetime"

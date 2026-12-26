@@ -5,6 +5,8 @@
 
 mod draw;
 
+pub(crate) use draw::when;
+
 use crate::reads::{Detail, DetailAsked, ReadDetail};
 use egui::{Context, Ui};
 use sw_api::sw_api_types::{DataPathOwned, EntryRef};

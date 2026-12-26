@@ -71,6 +71,12 @@ pub(crate) fn at(store: &Store, path: &str) -> Result<PathValueOwned, RecipesErr
     store.path_value(path).ok_or(data(DataError::Path { why: PathError::NothingThere }))
 }
 
+/// Whether `value` is a recipe, also one that does not read.
+#[must_use]
+pub fn is_recipe(value: &PathValueOwned) -> bool {
+    matches!(&value.content, PathContentOwned::Typed(item) if is_of(item, RECIPE_PATH))
+}
+
 /// The recipe `value` is; `None` for anything else.
 #[must_use]
 pub fn recipe_of(value: &PathValueOwned) -> Option<Result<RecipeOwned, RecipesErrorOwned>> {

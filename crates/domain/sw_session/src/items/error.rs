@@ -1,7 +1,7 @@
 //! Why a comment, a marker or an edit was not made.
 
-use sw_api_types::LookupError;
 use sw_api_types::eventfull_core::Refusal;
+use sw_api_types::{EntryRef, LookupError};
 use sw_capture::eventfull_store::{CallMadeError, Refused, StoreError};
 
 /// A comment or marker could not be put, changed or taken back.
@@ -101,8 +101,11 @@ impl core::fmt::Display for ThreadError {
 pub enum TakeBackError {
     /// Nothing to undo or redo.
     Nothing,
-    /// A later entry changed the same items: that one is taken back first.
-    ChangedSince,
+    /// A later entry changed the same: that one is taken back first.
+    ChangedSince {
+        /// That entry; `None` when the project changed since the edit was planned, with no entry to name.
+        by: Option<EntryRef>,
+    },
     /// The entry is taken back already.
     NotInForce,
 }
@@ -111,7 +114,7 @@ impl core::fmt::Display for TakeBackError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
             Self::Nothing => "nothing to undo or redo",
-            Self::ChangedSince => "a later entry changed the same items: revert it first",
+            Self::ChangedSince { .. } => "a later entry changed the same: revert it first",
             Self::NotInForce => "the entry is taken back already",
         })
     }
@@ -148,7 +151,9 @@ impl From<CallMadeError<Self>> for ItemError {
     fn from(error: CallMadeError<Self>) -> Self {
         match error {
             CallMadeError::Maker(error) => error,
-            CallMadeError::Store(StoreError::Project(Refusal::ChangedSince { .. })) => Self::TakeBack(TakeBackError::ChangedSince),
+            CallMadeError::Store(StoreError::Project(Refusal::ChangedSince { by, .. })) => {
+                Self::TakeBack(TakeBackError::ChangedSince { by: Some(by) })
+            }
             CallMadeError::Store(StoreError::Project(Refusal::NotUndoable { .. })) => Self::TakeBack(TakeBackError::NotInForce),
             CallMadeError::Store(StoreError::Project(Refusal::Missing(_))) => Self::Lookup(LookupError::UnknownEntry),
             CallMadeError::Store(StoreError::Refused(Refused::NoClock { .. })) => Self::Clock(ClockChanged::Gone),

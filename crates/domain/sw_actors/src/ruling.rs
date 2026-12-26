@@ -12,7 +12,7 @@ use std::sync::Arc;
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
     DeviceKeyOwned, DeviceMatchOwned, Effects, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, NotKept, PATH_MAX,
-    PC_MAX, RoleOwned, SESSION_NAME_MAX, SessionSpan, SessionTime,
+    PC_MAX, RoleOwned, SAYS_MAX, SESSION_NAME_MAX, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -39,6 +39,8 @@ pub struct Call<'a> {
     /// The whole paths of the files it writes that an agent's program follows as instructions; with any, a call of
     /// anyone but a person asks as [Rights::Asks] does.
     pub instructions: &'a [String],
+    /// What it asks in words, for the approval; empty where the path and the arguments say it all.
+    pub says: &'a str,
 }
 
 /// The arguments of a call as an approval shows them. The gate asks for them only as it holds a call for a person: a
@@ -421,6 +423,7 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
         once: call.once,
         runs_on: pc.map(|pc| MaxLen::new(clipped(pc, PC_MAX)).expect("clipped to PC_MAX")),
         keeps: kept::shown(&asking.scope),
+        says: MaxLen::new(clipped(call.says, SAYS_MAX)).expect("clipped to SAYS_MAX"),
     };
     let opening = Opening {
         approval,

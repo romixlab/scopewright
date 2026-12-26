@@ -2,8 +2,8 @@
 
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_step_module::api::{
-    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
-    StepInfoOwned, StepModuleDyn,
+    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded,
+    Rows, StepInfoOwned, StepModuleDyn,
 };
 use eventfull_step_module::tables::{
     BandOwned, CellsOwned, ColumnAt, ColumnOwned, JobErrorOwned, KindOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place, Role,
@@ -12,8 +12,8 @@ use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, colu
 use std::sync::Arc;
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
-use ww_si::Ppm;
 use ww_self::{ApiBundleOwned, FieldsOwned, TypeLocationOwned, TypeOwned};
+use ww_si::Ppm;
 
 /// The id of the hostile module.
 pub const HOSTILE: &str = "org.example.hostile";

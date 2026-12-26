@@ -57,6 +57,35 @@ fn text(bytes: &[u8]) -> String {
 }
 
 #[test]
+fn a_settings_file_among_the_projects_of_the_app_is_not_read() {
+    let mut scratch = Scratch::new();
+    let home = tempfile::tempdir().expect("a scratch home");
+    let projects = home.path().join("Scopewright").join("projects");
+    std::fs::create_dir_all(&projects).expect("the projects folder");
+    let shown = |scratch: &Scratch, args: &[&str]| {
+        let ran = Command::new(env!("CARGO_BIN_EXE_scopewright"))
+            .args(args)
+            .current_dir(scratch.project.path())
+            .env_clear()
+            .env("XDG_CONFIG_HOME", home.path())
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .output()
+            .expect("the program runs");
+        assert!(ran.status.success(), "{}", text(&ran.stderr));
+        text(&ran.stdout).lines().find(|line| line.starts_with("mcp.batch_max")).map(str::to_owned)
+    };
+    let show = ["config", "show"];
+    scratch.write_project("[mcp]\nbatch_max = 17\n");
+    assert_eq!(shown(&scratch, &show).as_deref(), Some("mcp.batch_max = 17"), "a folder elsewhere brings its own");
+    scratch.project = tempfile::tempdir_in(&projects).expect("a folder of projects");
+    let file = scratch.write_project("[mcp]\nbatch_max = 17\n");
+    assert_ne!(shown(&scratch, &show).as_deref(), Some("mcp.batch_max = 17"));
+    let named = ["--config", file.to_str().expect("a text"), "config", "show"];
+    assert_eq!(shown(&scratch, &named).as_deref(), Some("mcp.batch_max = 17"), "unless the person names it");
+}
+
+#[test]
 fn config_show_names_the_origin_of_each_value() {
     let scratch = Scratch::new();
     scratch.write_user("[mcp]\nsocket = false\nbatch_max = 8\n");
@@ -490,4 +519,23 @@ fn the_drawing_page_keeps_a_renderer_for_the_next_start() {
     h.run_steps(4);
     assert_eq!(*kept.lock().expect("no test panicked with it"), [Choice::WebGpu, Choice::WebGl]);
     assert!(h.query_by_label_contains("the browser is full").is_none(), "kept now");
+}
+
+/// The page Editing says what undo steps over (DATA-12): a switch writes the person's file, and off again takes it out.
+#[test]
+fn the_editing_page_sets_what_undo_steps_over() {
+    let home = Home::with("");
+    let mut h = app_started(TestSession::new("roman", [1; 16]), home.layered(&[], &[]));
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("undo");
+    h.run_steps(4);
+    assert_eq!(crate::ui::setting_switches(&h).count(), 5, "one for each kind");
+    crate::ui::setting_switch(&h).click();
+    h.run_steps(4);
+    assert_eq!(h.state().app().settings().settings().undo.step_over, [sw_settings::EditKind::Settings]);
+    assert_eq!(home.text(), "[undo]\nstep_over = [\"settings\"]\n");
+    crate::ui::setting_switch(&h).click();
+    h.run_steps(4);
+    assert!(h.state().app().settings().settings().undo.step_over.is_empty());
+    assert!(!home.text().contains("step_over"), "{}", home.text());
 }

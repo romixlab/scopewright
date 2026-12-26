@@ -31,6 +31,7 @@ mod own_tabs;
 pub mod pages;
 mod pictures;
 mod project_app;
+mod project_settings;
 mod project_window;
 mod puck;
 mod reach;
@@ -48,6 +49,7 @@ mod starts;
 #[cfg(unix)]
 mod stop;
 mod tiler;
+mod undo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
 mod window;

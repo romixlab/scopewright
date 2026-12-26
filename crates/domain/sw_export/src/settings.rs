@@ -94,6 +94,19 @@ pub fn defaults(
     })
 }
 
+/// `settings`, a JSON object by group, as one TOML value: how a project keeps them.
+///
+/// # Errors
+///
+/// [ExportRefused::Settings] for a text that is no JSON object, or holds a number TOML has no place for.
+pub fn to_toml(settings: &str) -> Result<String, ExportRefused> {
+    let value: Json = serde_json::from_str(settings).map_err(|_unread| ExportRefused::Settings)?;
+    if !value.is_object() {
+        return Err(ExportRefused::Settings);
+    }
+    toml(&value).map(|value| value.to_string()).ok_or(ExportRefused::Settings)
+}
+
 /// The program's settings of group `id` as the table of the settings file they were read from.
 fn program_table(program: &ExportsSettings, id: &str) -> Option<Table> {
     let Json::Object(fields) = program.groups.get(id)? else {
@@ -126,6 +139,19 @@ mod tests {
     use super::*;
     use eventfull_export_module::settings::{CsvSettings, Separator, TextSettings, ValueSettings};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn settings_become_toml_and_nothing_else_does() {
+        let text = to_toml(r#"{"eventfull.csv":{"separator":"Tab","head":true,"left_out":null}}"#).expect("an object");
+        let read: ww_json::toml_edit::DocumentMut = format!("value = {text}").parse().expect("TOML");
+        let csv = &read["value"]["eventfull.csv"];
+        assert_eq!(csv["separator"].as_str(), Some("Tab"));
+        assert_eq!(csv["head"].as_bool(), Some(true));
+        assert!(csv.get("left_out").is_none());
+        for wrong in ["", "3", "[]", "{"] {
+            assert_eq!(to_toml(wrong), Err(ExportRefused::Settings), "{wrong:?}");
+        }
+    }
 
     /// The program's settings of `text`, a TOML file's groups given as JSON.
     fn program(groups: Json) -> ExportsSettings {

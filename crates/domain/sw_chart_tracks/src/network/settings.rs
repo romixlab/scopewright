@@ -220,27 +220,38 @@ impl NetworkSettings {
             ..Self::default()
         };
         if kind == ChartKind::Smith {
-            input.only(&["touchstone", "parameters", "markers", "end", "circles", "at"])?;
-            let circles = listed(input, "circles")?.unwrap_or_default().iter().enumerate();
-            let circles = circles.map(|(n, value)| Circle::read(value, &format!("{}[{n}]", input.place("circles"))));
-            return Ok(Self {
-                end: named(input, "end", &ENDS)?.unwrap_or_default(),
-                circles: circles.collect::<Result<_, _>>()?,
-                at: input.number("at", &|at| at >= 0.0 && at.is_finite(), "a frequency in hertz from 0")?,
-                ..own
-            });
+            own.of_smith(input)
+        } else {
+            own.of_sweep(input)
         }
+    }
+
+    /// These with what only a Smith chart has.
+    fn of_smith(self, input: &Fielded<'_>) -> Result<Self, SpecError> {
+        input.only(&["touchstone", "parameters", "markers", "end", "circles", "at"])?;
+        let circles = listed(input, "circles")?.unwrap_or_default().iter().enumerate();
+        let circles = circles.map(|(n, value)| Circle::read(value, &format!("{}[{n}]", input.place("circles"))));
+        Ok(Self {
+            end: named(input, "end", &ENDS)?.unwrap_or_default(),
+            circles: circles.collect::<Result<_, _>>()?,
+            at: input.number("at", &|at| at >= 0.0 && at.is_finite(), "a frequency in hertz from 0")?,
+            ..self
+        })
+    }
+
+    /// These with what only a chart over frequency has.
+    fn of_sweep(self, input: &Fielded<'_>) -> Result<Self, SpecError> {
         input.only(&["touchstone", "parameters", "markers", "views"])?;
         let view = |value: &Value| {
             let name = value.as_str()?;
             VIEWS.iter().find(|(_, known, _)| *known == name).map(|(view, ..)| *view)
         };
-        let views = each(input, "views", "magnitude, phase, delay or smith", view)?.unwrap_or(own.views);
+        let views = each(input, "views", "magnitude, phase, delay or smith", view)?.unwrap_or_else(|| self.views.clone());
         let is_twice = views.iter().enumerate().any(|(n, view)| views.iter().skip(n + 1).any(|other| other == view));
         if views.is_empty() || is_twice {
             return Err(input.wrong("views", "one to four panes belong here, each once"));
         }
-        Ok(Self { views, ..own })
+        Ok(Self { views, ..self })
     }
 }
 

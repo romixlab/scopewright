@@ -10,18 +10,15 @@ use sw_data_ui::Ways;
 fn each_file_that_is_not_taken_in_is_named_with_the_reason() {
     let (api, manual) = api();
     let mut ways = Ways::new(api);
-    ways.take([PathBuf::from("/tmp/gpj.\u{202e}exe"), PathBuf::from("/tmp/setup photo.jpg")]);
+    // no such folder is there on any system
+    let folder = PathBuf::from("/no folder of this name");
+    ways.take([folder.join("gpj.\u{202e}exe"), folder.join("setup photo.jpg")]);
     let refused = ways.poll();
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused.iter().all(|why| why.ends_with("the name holds U+202E, which is not seen")), "{refused:?}");
     manual.settle();
     let refused = ways.poll();
     assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused
-            .iter()
-            .all(|why| why.contains("setup photo.jpg was not taken in") && why.contains("data.import")),
-        "{refused:?}"
-    );
+    assert_eq!(refused, ["setup photo.jpg was not taken in: No file at that path"]);
     assert!(ways.poll().is_empty(), "each once");
 }

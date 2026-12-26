@@ -14,7 +14,9 @@ use egui::{Id, Ui, WidgetText};
 use eventfull_dataset::{GridSource, StoredCells};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
+use sw_chart_board::{Board, ChartTile, TableSpec};
+use sw_chart_tables::TableChart;
 use sw_panels::{Api, WidgetKind};
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip, UiExt as _};
@@ -23,7 +25,7 @@ use ve_widget::{FrameSpec, Widget};
 use ww_api::prelude::MaxLen;
 
 /// The tile's kind in a layout.
-const ENTRY: &str = "data-entry";
+const ENTRY: &str = sw_chart_tables::ENTRY_VIEW;
 /// The tab's title while the tile has no entry.
 const TITLE: &str = "Data entry";
 
@@ -31,7 +33,7 @@ inventory::submit!(WidgetKind {
     kind: ENTRY,
     about: "A table, a grid or a file of the project, in its plot and rows, its map or its viewer",
     traits: &[],
-    spawn: |_source| Box::new(EntryWidget::default()),
+    spawn: |source| Box::new(EntryWidget::on(source)),
 });
 
 /// What the tile shows.
@@ -45,11 +47,35 @@ enum Shown {
     File(Box<FileView>, Option<String>),
 }
 
+/// The map of one quantity of a grid, `at` of `maps`, under a tab for each.
+fn grid_ui(ui: &mut Ui, maps: &mut [(String, MapView)], at: &mut usize) {
+    if maps.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            for (number, (name, _)) in maps.iter().enumerate() {
+                let tab = ui.selectable_label(*at == number, name.as_str());
+                let is_clicked = tab.clicked();
+                Tip::new(name.as_str()).text("Shows the map of this quantity").show(tab);
+                if is_clicked {
+                    *at = number;
+                }
+            }
+        });
+    }
+    match maps.get_mut(*at) {
+        Some((_, map)) => map.ui(ui),
+        None => drop(hint(ui, "This grid holds no quantity.")),
+    }
+}
+
 /// The entry at one path of the project in front.
 pub struct EntryPanel {
     followed: Followed,
     reader: Reader,
     shown: Shown,
+    /// The chart in the place of the plot of a table, as [TableTile::chart] has it.
+    chart: String,
+    /// The tile as the commands `charts.set` and `charts.tiles` reach it, once it has a frame.
+    tile: Option<Arc<ChartTile<TableSpec>>>,
 }
 
 impl EntryPanel {
@@ -59,7 +85,71 @@ impl EntryPanel {
             followed: Followed::new(api, reader.clone(), in_front, path),
             reader,
             shown: Shown::Opening,
+            chart: String::new(),
+            tile: None,
         }
+    }
+
+    /// The same entry with the chart `json` in the place of its plot ([TableTile::set_chart]).
+    #[must_use]
+    pub fn with_chart(self, json: String) -> Self {
+        Self { chart: json, ..self }
+    }
+
+    /// The chart in the place of the plot, to be saved; empty while the plot shows.
+    pub fn chart(&self) -> &str {
+        &self.chart
+    }
+
+    /// Shows the chart `json` in the place of the plot, as [TableTile::set_chart] does.
+    pub fn set_chart(&mut self, json: String) {
+        if let Shown::Table(table) = &mut self.shown {
+            table.set_chart(&json);
+        }
+        self.chart = json;
+    }
+
+    /// Takes the chart that a command left on `board` for this tile, or wants it to show; call it before every frame, also in
+    /// a tab behind.
+    pub fn follow(&mut self, board: &Board<TableSpec>) {
+        if self.tile.is_none() {
+            let project = self.followed.store().project().id();
+            let at = self.chart.is_empty().then(|| (project, self.followed.at().path.0.to_string()));
+            let (tile, left) = board.open(at);
+            if let Some(left) = left {
+                self.set_chart(left.chart.json());
+            }
+            // it can be told and set before the table is there
+            let chart = TableChart::read(&self.chart).ok().map(|chart| TableSpec { project, chart });
+            tile.show(sw_chart_board::Shown { chart, ..sw_chart_board::Shown::default() });
+            self.tile = Some(tile);
+        }
+        if let Some(wanted) = self.tile.as_ref().and_then(|tile| tile.take()) {
+            self.set_chart(wanted.chart.json());
+        }
+    }
+
+    /// Tells the commands which chart shows. One whose table is not there stays told, with the reason.
+    fn tell(&self) {
+        let Some(tile) = &self.tile else { return };
+        let gone = match &self.shown {
+            Shown::Table(table) if !self.followed.has_failed() => {
+                let project = self.followed.opened_in().map(|store| store.project().id());
+                let told = project.zip(table.told());
+                tile.show(told.map_or_else(sw_chart_board::Shown::default, |(project, (chart, told))| sw_chart_board::Shown {
+                    chart: Some(TableSpec { project, chart }),
+                    read: told.read,
+                    problem: told.problem,
+                }));
+                return;
+            }
+            _ if self.followed.has_failed() => self.followed.failed().map(str::to_owned),
+            Shown::Gone => Some("the project has no table at this path any more".to_owned()),
+            Shown::Grid(..) => Some("a grid lies at this path, not a table".to_owned()),
+            Shown::File(..) => Some("a file lies at this path, not a table".to_owned()),
+            Shown::Opening | Shown::Table(_) => None,
+        };
+        tile.show(sw_chart_board::Shown { read: None, problem: gone, ..tile.shown() });
     }
 
     /// A frame of the entry in the room `ui` has; never waits.
@@ -67,52 +157,60 @@ impl EntryPanel {
         for look in self.followed.poll(ui.ctx()) {
             self.take(look);
         }
+        self.entry(ui);
+        self.tell();
+    }
+
+    fn entry(&mut self, ui: &mut Ui) {
         self.followed.failed_ui(ui);
         match &mut self.shown {
             Shown::Opening if self.followed.has_failed() => {}
             Shown::Opening => drop(hint(ui, "Opening…")),
             Shown::Gone => self.followed.gone_ui(ui),
-            Shown::Table(table) => table.ui(ui),
-            Shown::File(file, link) => file_ui(ui, file, link),
-            Shown::Grid(maps, at) => {
-                if maps.len() > 1 {
-                    ui.horizontal_wrapped(|ui| {
-                        for (number, (name, _)) in maps.iter().enumerate() {
-                            let tab = ui.selectable_label(*at == number, name.as_str());
-                            let is_clicked = tab.clicked();
-                            Tip::new(name.as_str()).text("Shows the map of this quantity").show(tab);
-                            if is_clicked {
-                                *at = number;
-                            }
-                        }
-                    });
-                }
-                match maps.get_mut(*at) {
-                    Some((_, map)) => map.ui(ui),
-                    None => drop(hint(ui, "This grid holds no quantity.")),
+            Shown::Table(table) => {
+                table.ui(ui);
+                if table.chart() != self.chart {
+                    table.chart().clone_into(&mut self.chart);
                 }
             }
+            Shown::File(file, link) => file_ui(ui, file, link),
+            Shown::Grid(maps, at) => grid_ui(ui, maps, at),
         }
     }
 
     fn take(&mut self, look: Look) {
         let at = self.followed.at().clone();
         let opened = match look {
+            Look::Same => {
+                if let Shown::Table(table) = &mut self.shown {
+                    table.look_again();
+                }
+                return;
+            }
             Look::Gone => {
                 self.shown = Shown::Gone;
                 return;
             }
             Look::Other(opened) => opened,
         };
+        let project = self.followed.opened_in();
         self.shown = match (opened, core::mem::replace(&mut self.shown, Shown::Opening)) {
             (Opened::Table(rows), shown) => {
                 let table = OpenTable::new(at, rows);
                 Shown::Table(match shown {
                     Shown::Table(mut tile) => {
-                        tile.set_table(self.reader.clone(), table);
+                        tile.set_table(self.reader.clone(), table, project.as_ref());
                         tile
                     }
-                    _ => Box::new(TableTile::new(self.reader.clone(), table)),
+                    _ => {
+                        let tile = TableTile::new(self.reader.clone(), table);
+                        let mut tile = Box::new(match &project {
+                            Some(project) => tile.of_project(project),
+                            None => tile,
+                        });
+                        tile.set_chart(&self.chart);
+                        tile
+                    }
                 })
             }
             (Opened::File(file), _) => Shown::File(Box::new(FileView::new(self.reader.clone(), file)), None),
@@ -150,13 +248,18 @@ fn file_ui(ui: &mut Ui, file: &mut FileView, link: &mut Option<String>) {
     file.ui(ui);
 }
 
-/// An entry in a tile. The layout keeps its path, never what lies there.
+/// An entry in a tile. The layout keeps its path and how a table is charted, never what lies there.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntryWidget {
     path: Option<String>,
+    /// The chart in the place of the plot of a table: a document, empty for the plot (DATA-21).
+    chart: String,
     #[serde(skip)]
     panel: Option<EntryPanel>,
+    /// The open charts of tables, which commands set.
+    #[serde(skip)]
+    board: Option<Arc<Board<TableSpec>>>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
@@ -168,6 +271,21 @@ impl EntryWidget {
         Self { path: Some(path.0.to_string()), ..Self::default() }
     }
 
+    /// A tile of the entry that `source` names, of the project; one without an entry where it names none.
+    fn on(source: Option<&WidgetSourceOwned>) -> Self {
+        match source {
+            Some(WidgetSourceOwned::Data(DataRefOwned { place: DataPlaceOwned::Project, path })) => Self::of(path),
+            _ => Self::default(),
+        }
+    }
+
+    /// Keeps the chart that the panel shows, for the layout.
+    fn keep(&mut self) {
+        if let Some(panel) = self.panel.as_ref().filter(|panel| panel.chart() != self.chart) {
+            panel.chart().clone_into(&mut self.chart);
+        }
+    }
+
     fn at(&self) -> Option<DataPathOwned> {
         Some(DataPathOwned(MaxLen::new(self.path.clone()?).ok()?))
     }
@@ -177,15 +295,26 @@ impl EntryWidget {
 impl Widget for EntryWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
+        // the same tile, in another window: a command knows it by its number
+        let tile = self.panel.take().and_then(|panel| panel.tile);
+        self.board = sw_panels::commands(cx).map(|commands| commands.table_board());
         self.panel = self.at().and_then(|path| {
             let api = sw_panels::api(cx, &self.home)?;
             let reader = Reader::new(api.runtime().clone(), sw_panels::commands(cx)?.tasks());
-            Some(EntryPanel::new(api, reader, InFront::of(cx)?, path))
+            let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path).with_chart(self.chart.clone());
+            Some(EntryPanel { tile, ..panel })
         });
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
         self.home.moved(ctx);
+    }
+
+    fn logic(&mut self, _cx: &Context) {
+        if let Some((panel, board)) = self.panel.as_mut().zip(self.board.as_ref()) {
+            panel.follow(board);
+        }
+        self.keep();
     }
 
     fn base_title(&self) -> &'static str {
@@ -203,6 +332,7 @@ impl Widget for EntryWidget {
             return;
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), EntryPanel::ui);
+        self.keep();
     }
 
     fn frame_spec(&self) -> FrameSpec {

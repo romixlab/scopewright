@@ -6,10 +6,11 @@ use eventfull_store::{Store, StoreOptions};
 use std::path::Path;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, LimitError};
-use sw_data::disk::{NotOut, places, room, write_out};
+use sw_data::disk::{NotOut, Taking, places, room, write_out};
 use sw_data::edit;
-use sw_data::files::{FileWriter, PUTS_MAX, Puts, Reads, find, media_type};
+use sw_data::files::{FileWriter, Giver, PUTS_MAX, PUTS_OF_ONE_MAX, Puts, Reads, Room, find, media_type};
 use sw_data::fixtures::{GOOD_NAMES, HOSTILE_NAMES};
+use sw_data::seen::Removing;
 use sw_data_api::{
     DATA_REPLY_MAX, DataError, DiskError, EntryChangeOwned, FilePartOwned, NewPartOwned, PartContentOwned, PartWanted, PathError,
     TableError,
@@ -131,6 +132,14 @@ fn no_name_that_leads_elsewhere_goes_in_or_out() {
     assert_eq!(table, Some(path_error(PathError::WrongRoot)));
 }
 
+/// A drive that holds all of it.
+const ROOMY: Room = Room { free: None, keep: Bytes::new(0), is_let: false };
+
+/// An agent on `connection`.
+fn giver(connection: u64) -> Giver {
+    Giver { connection, is_person: false }
+}
+
 fn part(at: u64, content: &str, is_last: bool) -> NewPartOwned {
     NewPartOwned {
         path: data_path(PATH),
@@ -147,14 +156,18 @@ fn the_parts_of_a_file_come_in_order_from_one_connection() {
     let store = store(root.path());
     let puts = Puts::new(&store);
     let next = |next| Err(DataError::Disk { why: DiskError::NotNext { next: Bytes::new(next) } });
-    assert_eq!(puts.take(7, by(1), &part(3, "late", false)), next(0), "nothing was begun");
-    assert_eq!(puts.take(7, by(1), &part(0, "one ", false)).expect("taken").next.get(), 4);
-    assert_eq!(puts.take(7, by(1), &part(9, "far", false)), next(4));
-    assert_eq!(puts.take(8, by(2), &part(4, "other", true)), next(0), "another connection has a file of its own");
-    let taken = puts.take(7, by(1), &part(4, "two", true)).expect("whole");
+    assert_eq!(puts.take(giver(7), by(1), &part(3, "late", false), ROOMY), next(0), "nothing was begun");
+    assert_eq!(puts.take(giver(7), by(1), &part(0, "one ", false), ROOMY).expect("taken").next.get(), 4);
+    assert_eq!(puts.take(giver(7), by(1), &part(9, "far", false), ROOMY), next(4));
+    assert_eq!(
+        puts.take(giver(8), by(2), &part(4, "other", true), ROOMY),
+        next(0),
+        "another connection has a file of its own"
+    );
+    let taken = puts.take(giver(7), by(1), &part(4, "two", true), ROOMY).expect("whole");
     assert!(taken.entry.is_some());
     assert_eq!(find(&store, PATH).expect("there").len, 7);
-    assert_eq!(puts.take(7, by(1), &part(7, "more", true)), next(0), "it is over");
+    assert_eq!(puts.take(giver(7), by(1), &part(7, "more", true), ROOMY), next(0), "it is over");
 }
 
 #[test]
@@ -162,17 +175,112 @@ fn a_file_begun_again_starts_anew_and_one_whose_caller_went_is_given_up() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let puts = Puts::new(&store);
-    puts.take(7, by(1), &part(0, "wrong", false)).expect("taken");
-    puts.take(7, by(1), &part(0, "right", false)).expect("begun again");
+    puts.take(giver(7), by(1), &part(0, "wrong", false), ROOMY).expect("taken");
+    puts.take(giver(7), by(1), &part(0, "right", false), ROOMY).expect("begun again");
     puts.end_gone(|_| false);
-    let gone = puts.take(7, by(1), &part(5, "", true));
+    let gone = puts.take(giver(7), by(1), &part(5, "", true), ROOMY);
     assert_eq!(gone, Err(DataError::Disk { why: DiskError::NotNext { next: Bytes::new(0) } }));
     let of = |n: usize| NewPartOwned { path: data_path(&format!("files/{n}")), ..part(0, "a", false) };
+    let begin = |giver, n| puts.take(giver, by(1), &of(n), ROOMY).map(|taken| taken.next.get());
+    let full = |max: usize| Err(DataError::Limit { limit: LimitError::TooMany { max: max as u32 } });
     for n in 0..PUTS_MAX {
-        puts.take(7, by(1), &of(n)).expect("taken");
+        let connection = 7 + (n / PUTS_OF_ONE_MAX) as u64;
+        assert_eq!(begin(giver(connection), n), Ok(1));
+        if n + 1 == PUTS_OF_ONE_MAX {
+            assert_eq!(begin(giver(connection), PUTS_MAX), full(PUTS_OF_ONE_MAX), "others have a share too");
+        }
     }
-    let max = PUTS_MAX as u32;
-    assert_eq!(puts.take(7, by(1), &of(PUTS_MAX)), Err(DataError::Limit { limit: LimitError::TooMany { max } }));
+    assert_eq!(begin(giver(99), 0), full(PUTS_MAX));
+    let person = Giver { connection: 1, is_person: true };
+    assert_eq!(begin(person, 0), Ok(1), "a person is never kept out by others");
+}
+
+#[test]
+fn every_part_of_a_file_says_the_same_of_what_it_replaces() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put(&store, PATH, b"first");
+    let puts = Puts::new(&store);
+    let over = |at, content: &str, is_last| NewPartOwned { replace: true, ..part(at, content, is_last) };
+    puts.take(giver(7), by(1), &over(0, "new", false), ROOMY).expect("begun");
+    let other = puts.take(giver(7), by(1), &part(3, " one", true), ROOMY);
+    assert_eq!(other, Err(DataError::Disk { why: DiskError::OtherReplace }));
+    assert_eq!(find(&store, PATH).expect("there").len, 5, "the one there stays");
+    puts.take(giver(7), by(1), &over(3, " one", true), ROOMY).expect("the same as the first");
+    assert_eq!(find(&store, PATH).expect("there").len, 7);
+}
+
+#[test]
+fn what_was_begun_and_not_finished_is_counted_and_what_is_listed_is_not() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let puts = Puts::new(&store);
+    let given_up = |of: &Puts| of.given_up().get();
+    puts.take(giver(7), by(1), &part(0, "12345", false), ROOMY).expect("begun");
+    assert_eq!(given_up(&puts), 0);
+    puts.take(giver(7), by(1), &part(0, "123", false), ROOMY).expect("begun again");
+    assert_eq!(given_up(&puts), 5);
+    puts.end_gone(|_| false);
+    assert_eq!(given_up(&puts), 8, "its caller went");
+    puts.take(giver(7), by(1), &part(0, "12", true), ROOMY).expect("whole");
+    assert_eq!(given_up(&puts), 8, "this one is listed");
+}
+
+#[test]
+fn a_file_goes_into_the_room_to_keep_only_as_it_was_let() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let puts = Puts::new(&store);
+    let tight = Room { free: Some(Bytes::new(4)), keep: Bytes::new(4), is_let: false };
+    let refused = puts.take(giver(7), by(1), &part(0, "12", false), tight);
+    assert_eq!(refused, Err(DataError::Disk { why: DiskError::NoRoom { keep: Bytes::new(4) } }));
+    assert_eq!(puts.may_fill(7, PATH), false);
+    puts.take(giver(7), by(1), &part(0, "12", false), Room { is_let: true, ..tight }).expect("let");
+    assert_eq!(puts.may_fill(7, PATH), true);
+    puts.take(giver(7), by(1), &part(2, "34", true), tight).expect("let for the whole file");
+    assert_eq!(puts.may_fill(7, PATH), false, "and for no other");
+}
+
+#[test]
+fn entries_that_changed_since_they_were_looked_at_stay() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put(&store, "files/a/one", b"1");
+    let seen = Removing::of(&store, &["files/a"]);
+    assert_eq!(seen.entries.get(), 1);
+    assert_eq!(Removing::of(&store, &["files/a"]), seen);
+    put(&store, "files/a/two", b"2");
+    let changed = edit::remove(&store, by(1), ["files/a"], Some(seen.mark));
+    assert_eq!(changed, Err(path_error(PathError::Changed)));
+    let mut over = FileWriter::begin(&store, "files/a/two", true).expect("it says replace");
+    let seen = Removing::of(&store, &["files/a"]).mark;
+    over.write(b"3").expect("written");
+    over.finish(by(1)).expect("listed");
+    let changed = edit::remove(&store, by(1), ["files/a"], Some(seen));
+    assert_eq!(changed, Err(path_error(PathError::Changed)), "another version is another entry");
+    let seen = Removing::of(&store, &["files/a"]).mark;
+    edit::remove(&store, by(1), ["files/a"], Some(seen)).expect("as it was looked at");
+    assert_eq!(find(&store, "files/a/one"), Err(path_error(PathError::NothingThere)));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_that_leads_elsewhere_by_now_gets_no_file() {
+    let root = tempfile::tempdir().expect("scratch");
+    let real = root.path().canonicalize().expect("there");
+    let store = store(&real);
+    put(&store, PATH, b"text");
+    let (to, elsewhere) = (real.join("out"), real.join("elsewhere"));
+    std::fs::create_dir_all(&to).expect("a folder");
+    std::fs::create_dir_all(&elsewhere).expect("a folder");
+    let taking = || Taking::new(&store, &[PATH], vec![to.join("notes.md")], false).expect("a file").fixed();
+    let (before, after) = (taking(), taking());
+    before.write(&mut |_| ControlFlow::Continue(())).expect("written");
+    assert_eq!(names(&to), ["notes.md"]);
+    std::fs::rename(&to, real.join("moved")).expect("moved");
+    std::os::unix::fs::symlink(&elsewhere, &to).expect("a link");
+    assert!(matches!(after.write(&mut |_| ControlFlow::Continue(())), Err(NotOut::Disk(_))));
+    assert_eq!(names(&elsewhere), Vec::<String>::new());
 }
 
 #[test]
@@ -293,9 +401,9 @@ fn entries_and_folders_are_removed_in_one_step() {
         put(&store, path, b"text");
     }
     let there = |path| find(&store, path).is_ok();
-    assert_eq!(edit::remove(&store, by(1), ["files/b", "files/no"]), Err(path_error(PathError::NothingThere)));
+    assert_eq!(edit::remove(&store, by(1), ["files/b", "files/no"], None), Err(path_error(PathError::NothingThere)));
     assert!(there("files/b"), "none goes when one is not there");
-    edit::remove(&store, by(1), ["files/a", "files/a/one", "files/b"])
+    edit::remove(&store, by(1), ["files/a", "files/a/one", "files/b"], None)
         .expect("removed")
         .expect("an entry");
     assert_eq!(["files/a/one", "files/a/two", "files/b", "files/c"].map(there), [false, false, false, true]);

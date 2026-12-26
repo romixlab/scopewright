@@ -42,8 +42,8 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     Ok(left)
 }
 
-/// The bytes free on the disk that `session` writes to, the answer of the last seconds or a new one, for which it waits.
-/// `None` where the system does not say, and for data in memory, which takes no disk.
+/// The bytes free on the disk that `session` writes to, asked anew, for which it waits: a fast writer fills a disk within
+/// seconds. `None` where the system does not say, and for data in memory, which takes no disk.
 pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
     let captures = session.tapes().captures().clone();
     if captures.held().is_some() && !crate::memory::on_disk(&captures) {
@@ -51,7 +51,9 @@ pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
     }
     let folder = folder(session)?;
     let now = session.clock.now();
-    let left = standing(session, &folder, now).unwrap_or_else(|| {
+    // an answer that a test gave is of no time yet to come
+    let given = standing(session, &folder, now).filter(|_| locked(&session.disk).as_ref().is_some_and(|last| last.at > now));
+    let left = given.unwrap_or_else(|| {
         let left = told(available(&folder));
         *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
         left
@@ -95,7 +97,7 @@ fn standing(session: &Session, folder: &Path, now: SessionTime) -> Option<DiskLe
 
 /// The bytes free to this user on the file system of `folder`. A folder not made yet will lie on the one of its
 /// nearest parent that is there.
-fn available(folder: &Path) -> Result<u64, IoError> {
+pub(crate) fn available(folder: &Path) -> Result<u64, IoError> {
     nearest(folder, |at| fs4::available_space(at))
 }
 

@@ -19,9 +19,15 @@ pub fn give_levels(ctx: &egui::Context, levels: SpectrogramLevels) {
     Across::of(ctx).give(Given(levels));
 }
 
-/// The levels last given.
+/// The setting that holds in the window of `ctx`: the project's own, else the one last given.
+fn setting(ctx: &egui::Context) -> SpectrogramLevels {
+    let own = crate::project_look::own(ctx).map(|own| own.spectrogram_levels);
+    own.unwrap_or_else(|| Across::of(ctx).show(ctx, |Given(levels)| *levels))
+}
+
+/// The levels that hold in the window of `ctx`.
 pub(crate) fn given(ctx: &egui::Context) -> LevelsShown {
-    match Across::of(ctx).show(ctx, |Given(levels)| *levels) {
+    match setting(ctx) {
         SpectrogramLevels::All => LevelsShown::All,
         SpectrogramLevels::Quietest => LevelsShown::Quietest,
         SpectrogramLevels::Db60 => LevelsShown::Span(LevelSpan::new(60)),
@@ -34,6 +40,5 @@ pub(crate) fn given(ctx: &egui::Context) -> LevelsShown {
 /// The least span of the lanes' colours: [LEAST_SPAN] at the default setting; none at levels a person picked, which show
 /// as they are.
 pub(crate) fn least(ctx: &egui::Context) -> Option<LevelSpan> {
-    let default = Across::of(ctx).show(ctx, |Given(levels)| *levels == SpectrogramLevels::default());
-    default.then_some(LEAST_SPAN)
+    (setting(ctx) == SpectrogramLevels::default()).then_some(LEAST_SPAN)
 }

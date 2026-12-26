@@ -10,6 +10,8 @@ use sw_data_api::{DataError, DiskError, PathError};
 use ww_si::Bytes;
 
 #[cfg(not(target_arch = "wasm32"))]
+mod folder;
+#[cfg(not(target_arch = "wasm32"))]
 mod out;
 #[cfg(not(target_arch = "wasm32"))]
 pub use out::{NotOut, Taking, write_out};

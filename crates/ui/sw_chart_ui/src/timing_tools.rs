@@ -39,14 +39,7 @@ pub(crate) fn ui(ui: &mut egui::Ui, wanted: &mut Spec, (figure, lanes): (Option<
         edges(ui, settings);
     }
     if kind == ChartKind::EdgeTiming {
-        ui.horizontal(|ui| {
-            for (quantity, _, name) in QUANTITIES {
-                let about = "What the chart shows of each edge or period. The values of all three are read in any case.";
-                if tip(name, about, ui.add(egui::Button::selectable(settings.quantity == quantity, name))).clicked() {
-                    settings.quantity = quantity;
-                }
-            }
-        });
+        quantities(ui, settings);
     }
     let about = "Only for samples: the level an edge crosses, in the unit of the lane. Off: midway between low and high.";
     let middle = figure.and_then(|figure| figure.read["threshold"].as_f64()).unwrap_or_default();
@@ -70,6 +63,18 @@ pub(crate) fn ui(ui: &mut egui::Ui, wanted: &mut Spec, (figure, lanes): (Option<
         target(ui, settings);
     }
     channel(ui, &mut settings.channel);
+}
+
+/// What edge timing shows of each edge.
+fn quantities(ui: &mut egui::Ui, settings: &mut TimingSettings) {
+    ui.horizontal(|ui| {
+        for (quantity, _, name) in QUANTITIES {
+            let about = "What the chart shows of each edge or period. The values of all three are read in any case.";
+            if tip(name, about, ui.add(egui::Button::selectable(settings.quantity == quantity, name))).clicked() {
+                settings.quantity = quantity;
+            }
+        }
+    });
 }
 
 /// Which lane is the clock line of an eye: none, or one of the same recording.

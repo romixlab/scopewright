@@ -130,6 +130,11 @@ impl Project {
         file.finish(maker(&[]).by).expect("kept");
     }
 
+    /// Sets `key` of the project to `value`.
+    pub(crate) fn set(&self, key: &str, value: &str) {
+        sw_data::settings::put(&self.store, maker(&[]).by, key, value).expect("set");
+    }
+
     /// The run with the rows of the table at `at`.
     pub(crate) fn run(&self, at: &str) -> RunId {
         match open(&self.store, at).expect("it opens") {

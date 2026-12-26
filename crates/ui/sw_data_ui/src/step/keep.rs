@@ -17,7 +17,8 @@ const ASK_AGAIN: Duration = Duration::from_millis(150);
 
 /// `text` as a field of a command, or that it is too long for one.
 fn short<const MAX: usize>(text: &str) -> Result<MaxLen<String, MAX>, String> {
-    MaxLen::new(text.to_owned()).map_err(|_too_long| format!("\"{}\" is longer than the {MAX} bytes it may have.", sw_panels::shown_name(text)))
+    MaxLen::new(text.to_owned())
+        .map_err(|_too_long| format!("\"{}\" is longer than the {MAX} bytes it may have.", sw_panels::shown_name(text)))
 }
 
 /// `list` as a field of a command, or that it has too many.

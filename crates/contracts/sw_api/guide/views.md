@@ -63,7 +63,7 @@ A word in capitals stands for a value of an earlier answer.
    `device-api` (all of its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   In `script` a script is written, run and stopped. `data-entry` is a table the person opened on the Data page.
+   In `script` a script is written, run and stopped. `data-entry` is a table or a grid of the project.
 
 6. `layouts.reveal` brings an open view to the front; the open ones:
 

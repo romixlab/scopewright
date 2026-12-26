@@ -130,6 +130,7 @@ impl StepPanel {
     /// it for.
     fn take(&mut self, look: Look) {
         self.shown = match (look, core::mem::replace(&mut self.shown, Shown::Opening)) {
+            (Look::Same, before) => before,
             (Look::Gone, _) => Shown::Gone,
             (Look::Other(Opened::Grid(_) | Opened::File(_)), _) => Shown::NoTable,
             (Look::Other(Opened::Table(rows)), before) => {

@@ -65,7 +65,9 @@ struct Held {
 
 /// What is new at the path.
 pub(crate) enum Look {
-    /// Another table, grid or file than before lies there; of one followed on, the new rows are taken in.
+    /// The same as before lies there, its new rows taken in.
+    Same,
+    /// Another table, grid or file than before lies there.
     Other(Opened),
     /// Nothing lies there.
     Gone,
@@ -145,6 +147,16 @@ impl Followed {
         (self.in_front.store)()
     }
 
+    /// The project that what lies there was opened in, while it is open.
+    pub(crate) fn opened_in(&self) -> Option<Arc<Store>> {
+        self.held.as_ref().and_then(|held| held.store.upgrade())
+    }
+
+    /// Why the last look failed, where it did.
+    pub(crate) fn failed(&self) -> Option<&str> {
+        self.failed.as_deref()
+    }
+
     /// Whether the last look failed.
     pub(crate) const fn has_failed(&self) -> bool {
         self.failed.is_some()
@@ -166,7 +178,7 @@ impl Followed {
         if !found.is_empty() {
             self.failed = None;
         }
-        let looks = found.into_iter().filter_map(|found| self.take(found)).collect();
+        let looks = found.into_iter().map(|found| self.take(found)).collect();
         if let Some(why) = sw_panels::failed_read(&mut self.feed, ctx, AGAIN) {
             self.failed = Some(why);
         } else if let Some(Held { opened: Opened::Table(rows), .. }) = &self.held
@@ -177,20 +189,20 @@ impl Followed {
         looks
     }
 
-    fn take(&mut self, found: Found) -> Option<Look> {
+    fn take(&mut self, found: Found) -> Look {
         match found {
             Found::Same(held) => {
                 self.held = Some(held);
-                None
+                Look::Same
             }
             Found::Other(held) => {
                 let opened = held.opened.clone();
                 self.held = Some(held);
-                Some(Look::Other(opened))
+                Look::Other(opened)
             }
             Found::Gone => {
                 self.held = None;
-                Some(Look::Gone)
+                Look::Gone
             }
         }
     }

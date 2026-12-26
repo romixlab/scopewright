@@ -130,3 +130,99 @@ async fn a_chart_its_track_lacks_is_refused_with_the_reason() {
     assert_eq!(lacks(bench.served.charts().open(&cx, document(&chart), None).await).0, "kind");
     assert_eq!(bench.commands.chart_board().open(Some(track)).1, None, "nothing waits");
 }
+
+/// A chart of a table opens in the tile of that table (DATA-21).
+#[tokio::test(start_paused = true)]
+async fn a_chart_of_a_table_opens_above_its_rows_is_told_and_set() {
+    let bench = Bench::on_files();
+    bench.commands.set_widget_kinds(["data-entry".to_owned()]);
+    for path in ["data/bench/iv", "data/bench/cold"] {
+        crate::charts::make_table(&bench, path).await;
+    }
+    let (cx, board) = (Bench::agent(), bench.commands.table_board());
+    let project = bench.commands.captures().store().project().id();
+    let of = |table: &str, y: Value| json!({ "chart": 1, "kind": "fit", "data": { "table": table }, "input": { "x": "I", "y": y } });
+    let cold = json!({ "column": "U", "table": "data/bench/cold" });
+
+    let chart = of("data/bench/iv", json!("U"));
+    let opened = bench.served.charts().open(&cx, document(&chart), None).await.expect("it opens");
+    assert_eq!(opened.opened.widget.kind.as_str(), "data-entry");
+    match &opened.opened.widget.source {
+        Some(WidgetSourceOwned::Data(data)) => assert_eq!(data.path.0.as_str(), "data/bench/iv"),
+        other => panic!("{other:?}"),
+    }
+    // what the window does as it draws the tile
+    let (tile, left) = board.open(Some((project, "data/bench/iv".to_owned())));
+    assert_eq!(
+        (tile.number().0, left.as_ref().map(|left| left.chart.document())),
+        (opened.number, Some(chart.clone()))
+    );
+    tile.show(Shown { chart: left, read: Some(json!({ "tables": [] })), problem: None });
+    let told = json!({ "number": opened.number, "chart": chart, "problem": null });
+    assert_eq!(tiles(&bench, None).await, json!({ "tiles": [told] }));
+    assert_eq!(tiles(&bench, Some(opened.number)).await["tiles"][0]["read"], json!({ "tables": [] }));
+
+    let both = of("data/bench/iv", cold);
+    bench.served.charts().set(&cx, opened.number, document(&both)).await.expect("it is open");
+    assert_eq!(tile.take().map(|spec| spec.chart.document()), Some(both), "a column of another table");
+    let other = bench.served.charts().set(&cx, opened.number, document(&of("data/bench/cold", json!("U")))).await;
+    assert_eq!(field(refused(other)), "data.table", "the tile is of its table");
+    drop(tile);
+    let closed = bench.served.charts().set(&cx, opened.number, document(&chart)).await;
+    assert_eq!(refused(closed), Some(ChartErrorOwned::NotOpen));
+}
+
+/// A chart of a network reads a file by `input.touchstone` and a table by `data.table` (TL-375).
+#[tokio::test(start_paused = true)]
+async fn s_parameters_of_a_table_open_above_its_rows() {
+    let bench = Bench::on_files();
+    bench.commands.set_widget_kinds(["data-entry".to_owned()]);
+    let path = "data/bench/filter";
+    let columns = [("f", "MHz"), ("S21", "dB"), ("S21 phase", "\u{b0}")];
+    crate::charts::make_table_of(&bench, path, (&columns, &[[100.0, -0.1, -10.0], [200.0, -3.0, -50.0]])).await;
+    let of = |degrees: &str| {
+        let curve = json!({ "name": "S21", "decibels": "S21", "degrees": degrees });
+        json!({ "chart": 1, "kind": "s_parameters", "data": { "table": path }, "input": { "frequency": "f", "curves": [curve] } })
+    };
+    let refused_at = bench.served.charts().open(&Bench::agent(), document(&of("none")), None).await;
+    assert_eq!(field(refused(refused_at)), "input.curves[0].degrees");
+    let opened = bench
+        .served
+        .charts()
+        .open(&Bench::agent(), document(&of("S21 phase")), None)
+        .await
+        .expect("it opens");
+    assert_eq!(opened.opened.widget.kind.as_str(), "data-entry");
+}
+
+/// The field that a description is refused for.
+fn field(error: Option<ChartErrorOwned>) -> String {
+    match error {
+        Some(ChartErrorOwned::NotAChart { field, .. }) => field.to_string(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_chart_its_table_lacks_is_refused_and_nothing_waits() {
+    let bench = Bench::on_files();
+    bench.commands.set_widget_kinds(["data-entry".to_owned()]);
+    crate::charts::make_table(&bench, "data/bench/iv").await;
+    let project = bench.commands.captures().store().project().id();
+    let of = |table: Value, y: Value| json!({ "chart": 1, "kind": "fit", "data": { "table": table }, "input": { "x": "I", "y": y } });
+    let iv = || json!("data/bench/iv");
+    let wrong = [
+        (of(iv(), json!("R")), "input.y"),
+        (of(iv(), json!({ "column": "U", "table": "data/none" })), "input.y"),
+        (of(iv(), json!({ "column": "U", "csv": "iv.csv" })), "input.y"),
+        (of(json!("data/none"), json!("U")), "data.table"),
+        (of(json!(7), json!("U")), "data.table"),
+    ];
+    for (chart, at) in wrong {
+        let answer = bench.served.charts().open(&Bench::agent(), document(&chart), None).await;
+        assert_eq!(field(refused(answer)), at, "{chart}");
+    }
+    for path in ["data/bench/iv", "data/none"] {
+        assert!(bench.commands.table_board().open(Some((project, path.to_owned()))).1.is_none(), "nothing waits");
+    }
+}

@@ -19,7 +19,7 @@ mod shown;
 mod words;
 
 pub use convert::{plot_from_kept, plot_to_keep};
-pub use drawn::{Drawn, DrawnOn};
+pub use drawn::{Drawn, DrawnOn, drawing_has_keys};
 pub use pointed::{point_at_row, pointed_row};
 
 use crate::open::OpenTable;

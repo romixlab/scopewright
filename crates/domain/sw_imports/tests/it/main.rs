@@ -16,8 +16,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::DataPathOwned;
+use sw_data::files::find;
 use sw_data::import::{ImportError, Importer, Looked, ReadAs, ReaderId, SinkError};
-use sw_data::tables::{StoredAt, open};
+use sw_data::tables::open;
 use sw_data_api::{DataError, DiskError, ImportAsOwned, ImportFromOwned, NewImportOwned, PathError};
 use sw_imports::{
     From, ImportHost, Imports, NewText, NotBegun, NotTaken, Part, Picked, Running, SourceFile, TakeIn, import_text, job_error, preview_text,
@@ -122,8 +123,7 @@ fn every_table_of_a_picked_file_is_listed_by_one_job() {
     assert_eq!(file.offered().best, Some(Index::new(0)));
     let looked = came(file.look(read_as())).expect("a good file");
     let stored = came(file.take_in(both(&looked)).expect("begun")).expect("taken in");
-    let paths: Vec<_> = stored.iter().map(|table| table.path.as_str()).collect();
-    assert_eq!(paths, ["data/a", "data/b"]);
+    assert_eq!(stored, ["data/a", "data/b"]);
     assert_eq!((rows(&session, "data/a"), rows(&session, "data/b")), (Some(2500), Some(3)));
     assert_eq!(session.listed(), ["data/a", "data/b"]);
     let run = session.store().path_value("data/a").expect("listed").runs[0];
@@ -227,14 +227,14 @@ fn an_import_never_goes_to_another_project() {
 
 #[test]
 fn an_import_ends_once_it_is_stopped_or_its_caller_is() {
-    let by_window = |running: &Running<Vec<StoredAt>>, _: &Session| running.stop();
-    let by_job = |_: &Running<Vec<StoredAt>>, session: &Session| {
+    let by_window = |running: &Running<Vec<String>>, _: &Session| running.stop();
+    let by_job = |_: &Running<Vec<String>>, session: &Session| {
         let mut jobs = session.work().jobs();
         let job = jobs.list().next().expect("a job").id;
         assert!(jobs.cancel(job));
     };
-    let by_actor = |_: &Running<Vec<StoredAt>>, session: &Session| session.stop_actors();
-    let ways: [&dyn Fn(&Running<Vec<StoredAt>>, &Session); 3] = [&by_window, &by_job, &by_actor];
+    let by_actor = |_: &Running<Vec<String>>, session: &Session| session.stop_actors();
+    let ways: [&dyn Fn(&Running<Vec<String>>, &Session); 3] = [&by_window, &by_job, &by_actor];
     for (way, stop) in ways.into_iter().enumerate() {
         let session = Session::new();
         let file = picked(&imports(&session), &written(&session, &two_tables()));
@@ -407,4 +407,51 @@ fn the_job_of_a_bad_text_quotes_nothing_of_it() {
 
     let refused = sw_imports::data_error(&ImportError::Source(std::io::Error::other(words)));
     assert_eq!(refused, Ok(DataError::Disk { why: DiskError::Io }));
+}
+
+#[test]
+fn a_file_is_kept_byte_for_byte_and_only_whole() {
+    let session = Session::new();
+    // more than one part
+    let bytes: Vec<u8> = (0..2_500_000_u32).map(|n| (n % 251) as u8).collect();
+    let at = written(&session, &bytes);
+    let file = picked(&imports(&session), &at);
+    let there = |path| find(&session.store(), path).ok().map(|blob| blob.len);
+    assert_eq!(came(file.keep(&new_text("files/a")).expect("begun")).expect("kept"), ["files/a"]);
+    assert_eq!((there("files/a"), session.listed()), (Some(2_500_000), vec!["files/a".to_owned()]));
+    let mut kept = Vec::new();
+    let (store, blob) = (session.store(), find(&session.store(), "files/a").expect("there"));
+    let mut parts = store.blob_reader(&blob).expect("readable");
+    while let Some(part) = parts.next_part().expect("readable") {
+        kept.extend_from_slice(part);
+    }
+    assert!(kept == bytes, "every byte");
+
+    for path in ["files/a", "data/a", "files/../a"] {
+        assert!(matches!(file.keep(&new_text(path)), Err(NotTaken::Refused(_))), "{path}");
+    }
+    session.leave_room(Some(Bytes::new(2_499_999)));
+    let full = came(file.keep(&new_text("files/b")).expect("begun"));
+    assert!(matches!(full, Err(ImportError::Sink(SinkError::Full { .. }))), "{full:?}");
+    session.leave_room(None);
+    session.hold_work();
+    let (stopped, changed) = (file.keep(&new_text("files/b")).expect("begun"), file.keep(&new_text("files/b")).expect("begun"));
+    stopped.stop();
+    fs::write(&at, "another").expect("written");
+    session.run_held();
+    assert!(matches!(came(stopped), Err(ImportError::Cancelled)));
+    assert!(matches!(came(changed), Err(ImportError::Source(_))));
+    assert_eq!(there("files/b"), None);
+}
+
+#[test]
+fn a_file_is_kept_in_no_other_project_than_it_was_picked_for() {
+    let session = Session::new();
+    let file = picked(&imports(&session), &written(&session, b"text"));
+    session.hold_work();
+    let mut running = file.keep(&new_text("files/a")).expect("begun");
+    session.open_another();
+    session.run_held();
+    assert!(matches!(running.poll(), Some(Err(ImportError::Cancelled))));
+    assert!(session.listed().is_empty());
 }

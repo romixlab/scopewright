@@ -94,6 +94,7 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
         .actions([crate::record::action()])
         .actions(sw_areas_ui::tools::actions())
         .actions(crate::edit::actions())
+        .actions(crate::undo::actions())
         .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
         .actions(sw_session_ui::project_actions(saves))

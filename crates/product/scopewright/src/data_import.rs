@@ -11,7 +11,7 @@ use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_commands::Commands;
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish};
-use sw_imports::{FileBytes as _, ImportError, Looked, Part, Picked, Running, StoredAt, TakeIn, refused_setting};
+use sw_imports::{FileBytes as _, ImportError, Looked, Part, Picked, Running, TakeIn, refused_setting};
 use sw_session_ui::Notice;
 use ve_theme::Tone;
 use ww_api::prelude::MaxLen;
@@ -19,8 +19,6 @@ use ww_si::Index;
 
 /// How often work that runs is looked at.
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
-/// Why a file is not kept as it is.
-const NO_FILES: &str = "Keeping a file as it is is not built yet. Take it in as a table";
 /// Why a text makes no track.
 const NO_TRACKS: &str = "Making a track of a text is not built yet. Take it in as a table";
 
@@ -29,7 +27,7 @@ const NO_TRACKS: &str = "Making a track of a text is not built yet. Take it in a
 pub(crate) struct DataImports {
     open: Vec<Import>,
     /// Imports whose window was closed, by the name of the file: only how each ended is told.
-    left: Vec<(String, Running<Vec<StoredAt>>)>,
+    left: Vec<(String, Running<Vec<String>>)>,
 }
 
 /// A file a person takes in.
@@ -52,7 +50,7 @@ struct OfReaders {
     picked: Picked,
     window: FileImportWindow,
     look: Option<Running<Looked>>,
-    import: Option<Running<Vec<StoredAt>>>,
+    import: Option<Running<Vec<String>>>,
 }
 
 /// A text that the app itself reads as a table.
@@ -60,14 +58,14 @@ struct OfText {
     picked: Picked,
     window: ImportWindow,
     preview: Option<Running<ImportPreviewOwned>>,
-    import: Option<Running<Vec<StoredAt>>>,
+    import: Option<Running<Vec<String>>>,
 }
 
 /// What became of a window in a frame.
 enum Went {
     On,
     /// Its tables are listed.
-    TakenIn(Vec<StoredAt>),
+    TakenIn(Vec<String>),
     /// The person closed it.
     Closed,
 }
@@ -138,17 +136,17 @@ impl DataImports {
 }
 
 /// Has the Data page of `session` pick the first of `tables`.
-fn show(ctx: &Context, session: SessionId, tables: &[StoredAt]) {
-    let path = tables.first().and_then(|table| MaxLen::new(table.path.clone()).ok());
+fn show(ctx: &Context, session: SessionId, tables: &[String]) {
+    let path = tables.first().and_then(|table| MaxLen::new(table.clone()).ok());
     if let Some(path) = path {
         sw_data_ui::show_entry(ctx, session, DataPathOwned(path));
     }
 }
 
 /// Tells that `tables` of the file `name` are listed.
-fn taken_in(name: &str, tables: &[StoredAt]) -> Notice {
+fn taken_in(name: &str, tables: &[String]) -> Notice {
     let text = match tables {
-        [table] => format!("Took {name} in as {}", table.path),
+        [table] => format!("Took {name} in as {}", sw_panels::shown(table)),
         tables => format!("Took {} tables of {name} in", tables.len()),
     };
     Notice::new(Tone::Good, text)
@@ -181,7 +179,7 @@ impl Import {
     }
 
     /// Its import, which goes on without the window.
-    fn leave(self) -> Option<(String, Running<Vec<StoredAt>>)> {
+    fn leave(self) -> Option<(String, Running<Vec<String>>)> {
         let import = match self.stage {
             Stage::Opening(_) => None,
             Stage::File(file) => file.import,
@@ -231,10 +229,7 @@ fn ended<T>(running: &mut Option<Running<T>>) -> Option<Result<T, ImportError>> 
 }
 
 /// Keeps `begun` as the import that runs, or gives why there is none.
-fn keep<E: core::fmt::Display>(
-    import: &mut Option<Running<Vec<StoredAt>>>,
-    begun: Result<Running<Vec<StoredAt>>, E>,
-) -> Result<(), String> {
+fn keep<E: core::fmt::Display>(import: &mut Option<Running<Vec<String>>>, begun: Result<Running<Vec<String>>, E>) -> Result<(), String> {
     *import = Some(begun.map_err(|error| error.to_string())?);
     Ok(())
 }
@@ -285,8 +280,12 @@ impl OfReaders {
                     self.window.sent(Err(why));
                 }
             }
-            // TODO(DATA-1): keep the file, once a project can.
-            FileImportWish::KeepAsIs(_) => self.window.sent(Err(NO_FILES.to_owned())),
+            FileImportWish::KeepAsIs(new) => {
+                let begun = self.picked.keep(&new);
+                if let Err(why) = keep(&mut self.import, begun) {
+                    self.window.sent(Err(why));
+                }
+            }
             FileImportWish::StopImport => stop(self.import.as_ref()),
             FileImportWish::Close => return Went::Closed,
         }
@@ -332,9 +331,11 @@ impl OfText {
     }
 
     fn take_in(&mut self, new: NewImportOwned) -> Result<(), String> {
-        let ImportAsOwned::Table(choices) = &new.becomes else {
-            return Err(NO_FILES.to_owned());
+        let begun = match &new.becomes {
+            ImportAsOwned::Table(choices) => self.picked.take_in_text(choices.clone(), &new),
+            ImportAsOwned::File => self.picked.keep(&new),
+            ImportAsOwned::Unknown(_) => return Err("This version cannot make that of a file".to_owned()),
         };
-        keep(&mut self.import, self.picked.take_in_text(choices.clone(), &new))
+        keep(&mut self.import, begun)
     }
 }

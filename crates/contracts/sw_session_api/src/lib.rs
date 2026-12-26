@@ -901,6 +901,11 @@ pub enum SessionError {
     Records,
     /// The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take.
     NoField,
+    /// A later change of the same stands in the way, and nothing was changed: take that one back first.
+    ChangedSince {
+        /// The later change, which `session.history.revert` takes.
+        entry: EntryRef,
+    },
 }
 ww_api::api_error!(SessionError);
 

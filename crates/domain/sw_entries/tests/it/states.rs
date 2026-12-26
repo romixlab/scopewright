@@ -112,6 +112,16 @@ fn put_recipe(project: &Project, at: &str, damaged: Option<Vec<u8>>) {
     project.store.edit_paths(vec![PathEditOwned::Put(put)]).expect("put");
 }
 
+/// The Edit menu and Undo name it so (DATA-12).
+#[test]
+fn a_change_of_a_recipe_is_told_as_one() {
+    let project = Project::new();
+    put_recipe(&project, "data/bench/clean", None);
+    let page = sw_entries::versions(&project.store, "data/bench/clean", None).expect("a page");
+    let told = sw_entries::told(&project.store, page.versions[0].version);
+    assert_eq!(told.did, "write the recipe clean");
+}
+
 #[test]
 fn a_recipe_is_listed_as_one_with_its_steps() {
     let project = Project::new();

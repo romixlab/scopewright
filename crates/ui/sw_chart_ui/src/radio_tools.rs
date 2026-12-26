@@ -131,10 +131,15 @@ fn mask(ui: &mut egui::Ui, settings: &mut RadioSettings, figure: Option<&Figure>
         let field = egui::DragValue::new(&mut settings.center).speed(speed).suffix(" Hz");
         let _shown = tip("Middle of the mask", about, ui.add(field));
     });
+    reference(ui, &mut settings.reference, figure);
+}
+
+/// What the levels of the mask count from.
+fn reference(ui: &mut egui::Ui, reference: &mut MaskReference, figure: Option<&Figure>) {
     ui.horizontal(|ui| {
         let _name = ui.label("Levels from");
         let highest = told(figure, "/mask/reference").unwrap_or(0.0);
-        let level = match settings.reference {
+        let level = match *reference {
             MaskReference::Of(level) => level,
             _ => highest,
         };
@@ -151,12 +156,12 @@ fn mask(ui: &mut egui::Ui, settings: &mut RadioSettings, figure: Option<&Figure>
                 "The levels count from this level, such as the power of the carrier measured before.",
             ),
         ];
-        for (reference, name, about) in choices {
-            if tip(name, about, ui.add(egui::Button::selectable(settings.reference == reference, name))).clicked() {
-                settings.reference = reference;
+        for (choice, name, about) in choices {
+            if tip(name, about, ui.add(egui::Button::selectable(*reference == choice, name))).clicked() {
+                *reference = choice;
             }
         }
-        if let MaskReference::Of(level) = &mut settings.reference {
+        if let MaskReference::Of(level) = reference {
             let field = egui::DragValue::new(level).speed(LEVEL_STEP).suffix(" dB");
             let _shown = tip("Level", "The level that the mask counts from.", ui.add(field));
         }

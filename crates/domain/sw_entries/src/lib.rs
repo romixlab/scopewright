@@ -11,10 +11,12 @@ mod held;
 mod index;
 mod others;
 mod page;
+mod told;
 mod versions;
 
 pub use describe::bare;
 pub use others::{is_folder, nothing, script};
+pub use told::{EditTold, told};
 pub use versions::{go_back, versions};
 
 use eventfull_store::Store;

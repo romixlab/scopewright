@@ -279,6 +279,8 @@ fn what_no_table_can_be_is_refused_at_its_place() {
     let number = |name| column(name, CellKindOwned::Number);
     assert_eq!(refused(table(PATH, vec![number("a"), number("a")])), at(1));
     assert_eq!(refused(table(PATH, vec![number("a"), number("")])), at(1));
+    assert_eq!(refused(table(PATH, vec![number("a"), number("b\u{202e}")])), at(1));
+    assert_eq!(refused(gain("data/a\u{202e}b")), DataError::Path { why: PathError::Malformed });
     let error_of = |of| NewColumnOwned {
         role: ColumnRoleOwned::ErrorOf(ColumnNameOwned(len(of))),
         ..number("b")

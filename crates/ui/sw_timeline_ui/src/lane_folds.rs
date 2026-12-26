@@ -2,6 +2,7 @@
 //! `timeline.folded_height`, given to the timelines of all windows. A project's layout keeps what the
 //! timeline's own settings set for it, until the app's change.
 
+use crate::project_look;
 use eventfull_view::{FOLDED_PX_LIMITS, LayoutOwned};
 use sw_across::Across;
 use sw_settings::{FoldedHeight, TimelineSettings};
@@ -36,8 +37,11 @@ pub fn give_lane_folds(ctx: &egui::Context, settings: TimelineSettings) {
 }
 
 impl LaneFolds {
-    /// The settings last given; the defaults until then.
+    /// The settings last given, the project's own first; the defaults until then.
     pub(crate) fn given(ctx: &egui::Context) -> Self {
+        if let Some(own) = project_look::own(ctx) {
+            return Self::from(own);
+        }
         Across::of(ctx).show(ctx, |given| *given)
     }
 

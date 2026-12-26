@@ -262,8 +262,12 @@ pub fn lies_in(folder: &Path, path: &Path) -> Result<bool, PathRefused> {
 
 /// `path` with the longest part of it that exists resolved, links included, and the rest joined to it as named. A
 /// rest that holds `..` cannot be resolved, and leads out of any folder.
+///
+/// # Errors
+///
+/// [PathRefused] when the part that exists cannot be resolved.
 #[cfg(not(target_arch = "wasm32"))]
-fn resolved(path: &Path) -> Result<PathBuf, PathRefused> {
+pub fn resolved(path: &Path) -> Result<PathBuf, PathRefused> {
     let mut existing = path;
     let mut rest = Vec::new();
     while !present(existing)? {

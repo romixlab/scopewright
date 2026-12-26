@@ -54,7 +54,7 @@ pub enum SettingUse<'i> {
 pub struct ProjectSetting<'i> {
     /// Its key as the settings files spell it: `timeline.fold_lanes`.
     pub key: MaxLen<&'i str, SETTING_KEY_MAX>,
-    /// Its value as TOML: `true`, `"dark"`, `[1, 2]`.
+    /// Its value as TOML: `true`, `"dark"`, `[1, 2]`. Of a longer one, such as export settings brought in, the start.
     pub value: MaxLen<&'i str, SETTING_VALUE_MAX>,
     /// What becomes of it.
     pub used: SettingUse<'i>,

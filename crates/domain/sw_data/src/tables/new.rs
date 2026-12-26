@@ -1,6 +1,7 @@
 //! What a call says of a new table or grid, as `eventfull_dataset` takes it.
 
 use super::{data_error, refused};
+use crate::names::is_unseen;
 use crate::tables::error::cell_error;
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Axis, Cell, Column, ColumnKind, Columns, Condition, Conditions, DatasetError, Date, Quantity, Role, Unit, Values};
@@ -20,12 +21,7 @@ pub(super) fn columns(new: &[NewColumnOwned], session: ClockKey) -> Result<Colum
     for (at, asked) in new.iter().enumerate() {
         let wrong = || refused(TableError::Column { column: place(at) });
         let name = asked.name.0.as_str();
-        // alone and without its role, it is refused for its own name, unit or choices
-        let column = Column {
-            unit: Unit::from(asked.unit.as_str()),
-            ..Column::new(name, kind(&asked.kind, session).ok_or_else(wrong)?)
-        };
-        Columns::new(vec![column.clone()]).map_err(|_why| wrong())?;
+        let column = alone(asked, session).ok_or_else(wrong)?;
         if !names.insert(name) {
             return Err(wrong());
         }
@@ -41,6 +37,19 @@ pub(super) fn columns(new: &[NewColumnOwned], session: ClockKey) -> Result<Colum
         columns.push(column.role(role));
     }
     Columns::new(columns).map_err(|_why| refused(TableError::Column { column: Index::new(0) }))
+}
+
+/// The column `asked` without its role; `None` where its own name, unit or choices are refused.
+fn alone(asked: &NewColumnOwned, session: ClockKey) -> Option<Column> {
+    let name = asked.name.0.as_str();
+    if name.contains(is_unseen) || asked.unit.contains(is_unseen) {
+        return None;
+    }
+    let column = Column {
+        unit: Unit::from(asked.unit.as_str()),
+        ..Column::new(name, kind(&asked.kind, session)?)
+    };
+    Columns::new(vec![column.clone()]).is_ok().then_some(column)
 }
 
 fn kind(asked: &CellKindOwned, session: ClockKey) -> Option<ColumnKind> {
@@ -61,6 +70,9 @@ pub fn conditions(new: &[ConditionOwned]) -> Result<Conditions, DataError> {
         ConditionSaysOwned::Text(text) => Ok(Condition::text(&new.name, text)),
         ConditionSaysOwned::Unknown(_) => Err(refused(TableError::Condition)),
     };
+    if new.iter().any(|new| new.name.contains(is_unseen)) {
+        return Err(refused(TableError::Condition));
+    }
     let conditions = new.iter().map(condition).collect::<Result<Vec<_>, _>>()?;
     Conditions::new(conditions).map_err(|_why| refused(TableError::Condition))
 }
@@ -68,6 +80,9 @@ pub fn conditions(new: &[ConditionOwned]) -> Result<Conditions, DataError> {
 /// The axes `new`, their names unlike each other.
 pub(super) fn axes(new: &[NewAxisOwned]) -> Result<Vec<Axis>, DataError> {
     let axis = |new: &NewAxisOwned| {
+        if new.name.contains(is_unseen) || new.unit.contains(is_unseen) {
+            return Err(refused(TableError::Axis));
+        }
         let made = match &new.places {
             AxisPlacesOwned::Regular { first, step, count } => Axis::regular(&new.name, &new.unit, *first, *step, count.get()),
             AxisPlacesOwned::Listed(places) => Axis::listed(&new.name, &new.unit, places),

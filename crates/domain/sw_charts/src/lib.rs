@@ -9,6 +9,7 @@ mod figure;
 #[cfg(not(target_arch = "wasm32"))]
 mod files;
 mod format;
+mod table_tiles;
 mod tiles;
 
 #[cfg(not(target_arch = "wasm32"))]

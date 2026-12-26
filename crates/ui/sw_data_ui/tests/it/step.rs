@@ -13,8 +13,8 @@ use eventfull_dataset::{
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_step_api::{DrawnAs, DrawnOwned, StepModuleDyn};
 use eventfull_step_module::api::{
-    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
-    StepInfoOwned,
+    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded,
+    Rows, StepInfoOwned,
 };
 use eventfull_step_module::tables::{BandOwned, CellsOwned, ColumnAt, ColumnOwned, Measure, NoteLevel, NoteOwned, Place};
 use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, need, share, unfit};

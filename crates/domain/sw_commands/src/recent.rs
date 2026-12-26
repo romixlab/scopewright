@@ -68,16 +68,22 @@ fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
 /// When the folder cannot be made or the manager does not start.
 pub fn show(folder: &Path) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(folder)?;
-    let mut manager = std::process::Command::new(opener()).arg(folder).spawn()?;
+    open(folder)
+}
+
+/// Opens the file or folder at `path` in the program the system has for it, which runs on its own; a thread waits for it to
+/// end.
+pub(crate) fn open(path: &Path) -> Result<(), std::io::Error> {
+    let mut program = std::process::Command::new(opener()).arg(path).spawn()?;
     std::thread::spawn(move || {
-        if let Err(error) = manager.wait() {
+        if let Err(error) = program.wait() {
             marks::project_failed("shown", &error);
         }
     });
     Ok(())
 }
 
-/// The program that shows a folder on this system.
+/// The program that opens files and folders on this system.
 const fn opener() -> &'static str {
     if cfg!(target_os = "macos") {
         "open"
