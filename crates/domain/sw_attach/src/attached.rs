@@ -2,20 +2,17 @@
 //!
 //! Each attachment has a task ([super::decoding]) that ends once its entry here is dropped, and then drops what it made.
 
-use super::decoding::{self, Following, Plan, Shared, TASK, Turn};
-use super::scripted::Script;
-use crate::decoders::Unready;
-use crate::marks;
-use crate::process::Process;
-use crate::session::Reply;
-use crate::state::Session;
-use crate::working::{Fixed, PROJECT_CLOSED, denied};
+use crate::decoding::{self, Following, Plan, Shared, TASK, Turn};
+use crate::host::{SessionHost, Texts};
+use crate::logged;
+use crate::scripted::Script;
+use crate::unready::Unready;
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::{ActorId, LookupError, RoleOwned, SourceRefOwned};
+use sw_api_types::{ActorId, LookupError, RoleOwned, SessionId, SourceRefOwned};
 use sw_decode::{Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, arrived, find_inputs, sources_of};
-use sw_jobs::Ended;
+use sw_jobs::{Ended, Reply};
 use sw_script_api::ScriptId;
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, JOBS_MAX, SOURCE_NAME_MAX, SessionError, SourceInfoOwned,
@@ -32,7 +29,7 @@ use ww_si::{Millis, Nanos};
 const ATTACHMENTS_MAX: usize = 32;
 
 /// The decoders of the process.
-pub(crate) struct Decoders {
+pub struct Decoders {
     /// What runs the decoders the app links.
     host: Arc<Host>,
     /// What runs the scripts: in the app, and with no limit to an answer, since a script ends by itself at its steps or
@@ -61,7 +58,7 @@ impl Default for Decoders {
 /// A decoder attached; its task ends once this is dropped.
 struct Entry {
     id: AttachmentId,
-    session: Weak<Session>,
+    session: Weak<dyn SessionHost>,
     /// The script it is written as, when it is one.
     script: Option<ScriptId>,
     /// One for each input.
@@ -74,12 +71,21 @@ struct Entry {
 }
 
 /// What `session.sources.attach_decoder` asks for.
-pub(super) struct Asked {
-    pub(super) decoder: MaxLen<String, 64>,
-    pub(super) inputs: Vec<SourceRefOwned>,
-    pub(super) params: DecoderParamsOwned,
+pub struct Asked {
+    pub decoder: MaxLen<String, 64>,
+    pub inputs: Vec<SourceRefOwned>,
+    pub params: DecoderParamsOwned,
     /// The sources connected now.
-    pub(super) live: Vec<SourceRefOwned>,
+    pub live: Vec<SourceRefOwned>,
+}
+
+/// Where a decoder is attached: the session, and the project that the call is for.
+pub struct At<'a> {
+    pub session: &'a Arc<dyn SessionHost>,
+    pub id: SessionId,
+    pub texts: &'a Arc<dyn Texts>,
+    /// Why nothing is attached any more, once the project closed.
+    pub closed: &'a (dyn Fn() -> Option<&'static str> + Send + Sync),
 }
 
 /// The role under which the tracks of attachment `id` are sources.
@@ -89,10 +95,10 @@ fn role(id: AttachmentId) -> String {
 
 /// The decoder `asked` names, once its parameters and the number of its inputs are right; one written as a `script` is
 /// compiled, and runs until `halt` is asked.
-async fn kind_of(session: &Session, asked: &Asked, (script, halt): (Option<&Arc<Script>>, &Halt)) -> Reply<Arc<DecoderKind>> {
+async fn kind_of(session: &dyn SessionHost, asked: &Asked, (script, halt): (Option<&Arc<Script>>, &Halt)) -> Reply<Arc<DecoderKind>> {
     let kind = if let Some(script) = script {
         let (script, halt) = (Arc::clone(script), halt.clone());
-        Arc::new(blocking(&*session.tasks, TASK, move || script.load(&halt)).await?.map_err(unready)?)
+        Arc::new(blocking(&**session.tasks(), TASK, move || script.load(&halt)).await?.map_err(unready)?)
     } else {
         sw_decode::decoder(&asked.decoder).ok_or(CallError::Api(SessionError::UnknownDecoder))?
     };
@@ -106,23 +112,26 @@ async fn kind_of(session: &Session, asked: &Asked, (script, halt): (Option<&Arc<
 }
 
 /// Makes the decoder of `recipe` once to see that it can be; the log says the first time that no worker runs it.
-async fn try_out(decoders: &Decoders, session: &Session, recipe: Recipe) -> Reply<()> {
-    let in_app = blocking(&*session.tasks, TASK, move || recipe.check()).await?.map_err(refusal)?;
+async fn try_out(decoders: &Decoders, session: &dyn SessionHost, recipe: Recipe) -> Reply<()> {
+    let in_app = blocking(&**session.tasks(), TASK, move || recipe.check()).await?.map_err(refusal)?;
     if let Some(why) = in_app
         && !decoders.in_app_told.swap(true, Ordering::Relaxed)
     {
-        marks::decodes_in_app(&why);
+        logged::decodes_in_app(&why);
     }
     Ok(())
 }
 
-/// Attaches the decoder `asked` names in `session` for `actor`.
-pub(super) async fn attach(process: &Arc<Process>, of: &Fixed, (actor, asked): (ActorId, Asked)) -> Reply<Attached> {
-    let session = &of.1;
-    let decoders = &process.decoders;
-    let script = Script::of(process, session.id, &asked.decoder).map(Arc::new);
+/// Attaches the decoder `asked` names in the session of `at` for `actor`.
+///
+/// # Errors
+///
+/// The decoder is unknown, its parameters or inputs do not fit, the app has no room for one more, or the project closed.
+pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (ActorId, Asked)) -> Reply<Attached> {
+    let session = at.session;
+    let script = Script::of(at.texts, at.id, &asked.decoder).map(Arc::new);
     let halt = Halt::default();
-    let kind = kind_of(session, &asked, (script.as_ref(), &halt)).await?;
+    let kind = kind_of(&**session, &asked, (script.as_ref(), &halt)).await?;
     let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
     let recipe = Recipe {
         kind: Arc::clone(&kind),
@@ -130,13 +139,13 @@ pub(super) async fn attach(process: &Arc<Process>, of: &Fixed, (actor, asked): (
         host: Arc::clone(if script.is_some() { &decoders.scripts } else { &decoders.host }),
         name: role(id),
     };
-    try_out(decoders, session, recipe.clone()).await?;
+    try_out(decoders, &**session, recipe.clone()).await?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
     let live: Vec<Source> = asked.live.iter().map(source).collect();
     let held = Arc::clone(session);
     let checked = Arc::clone(&kind);
-    let (sources, known) = blocking(&*session.tasks, TASK, move || {
-        let known = check_sources(&held, &checked, (&sources, &live));
+    let (sources, known) = blocking(&**session.tasks(), TASK, move || {
+        let known = check_sources(&*held, &checked, (&sources, &live));
         (sources, known)
     })
     .await?;
@@ -144,18 +153,26 @@ pub(super) async fn attach(process: &Arc<Process>, of: &Fixed, (actor, asked): (
     if !decoders.has_room() {
         return Err(too_many(ATTACHMENTS_MAX));
     }
-    let clock = Arc::clone(&session.clock);
+    let clock = Arc::clone(session.clock());
     let counts = Arc::new(Counts::new(Arc::new(move || Nanos::new(clock.now().raw()))));
     let shared = Arc::new(Shared::new(Arc::clone(&kind), counts, halt));
-    let plan = Plan { id, recipe, sources, actor, script, shared };
+    let plan = Plan {
+        id,
+        recipe,
+        sources,
+        actor,
+        script,
+        shared,
+        listed: Arc::downgrade(decoders),
+    };
     let following = Following::new(session, plan);
     let held = Arc::clone(session);
-    let (following, first) = blocking(&*session.tasks, TASK, move || {
-        let first = following.next_turn(&held);
+    let (following, first) = blocking(&**session.tasks(), TASK, move || {
+        let first = following.next_turn(&*held);
         (following, first)
     })
     .await?;
-    begin((decoders, of), following, first.or(Err(too_many(JOBS_MAX)))?)
+    begin((decoders, &at), following, first.or(Err(too_many(JOBS_MAX)))?)
 }
 
 impl Decoders {
@@ -168,7 +185,7 @@ impl Decoders {
 
     /// Notes that `script` of `session` got another text, was run for the first time or is gone: a decoder attached that
     /// is written as it starts over with the new text, waits for a first Run, or is detached.
-    pub(crate) fn text_changed(&self, session: &Arc<Session>, script: ScriptId) {
+    pub fn text_changed(&self, session: &Arc<dyn SessionHost>, script: ScriptId) {
         let attached = locked(&self.attached);
         for entry in attached.iter().filter(|entry| entry.script == Some(script) && is_of(entry, session)) {
             entry.shared.halt.ask(Why::Changed);
@@ -182,13 +199,14 @@ impl Decoders {
 }
 
 /// Starts the task of `following`, on the run `first` when one is stored. Refused once the project closed.
-fn begin((decoders, (key, session)): (&Decoders, &Fixed), following: Following, first: Option<Turn>) -> Reply<Attached> {
+fn begin((decoders, at): (&Decoders, &At<'_>), following: Following, first: Option<Turn>) -> Reply<Attached> {
+    let session = at.session;
     let job = first.as_ref().map(Turn::job);
-    if session.key() != *key {
+    if let Some(why) = (at.closed)() {
         if let Some(job) = job {
-            session.work.jobs().end(job, Ended::Failed(PROJECT_CLOSED));
+            session.work().jobs().end(job, Ended::Failed(why));
         }
-        return Err(denied(PROJECT_CLOSED).into());
+        return Err(Error::denied(why.to_owned()).into());
     }
     let plan = following.plan();
     let id = plan.id;
@@ -209,10 +227,10 @@ fn begin((decoders, (key, session)): (&Decoders, &Fixed), following: Following, 
         // its text changed before the entry was there to be told
         plan.shared.halt.ask(Why::Changed);
     }
-    if let Err(error) = session.tasks.spawn(TASK, Box::pin(decoding::follow(following, first, (stopped, done)))) {
+    if let Err(error) = session.tasks().spawn(TASK, Box::pin(decoding::follow(following, first, (stopped, done)))) {
         decoders.forget(id);
         if let Some(job) = job {
-            session.work.jobs().end(job, Ended::Failed("no task started"));
+            session.work().jobs().end(job, Ended::Failed("no task started"));
         }
         return Err(Error::unavailable(format!("the decoder did not start: {error}")).into());
     }
@@ -222,7 +240,11 @@ fn begin((decoders, (key, session)): (&Decoders, &Fixed), following: Following, 
 }
 
 /// Detaches `id` from `session` and waits until its tracks are dropped.
-pub(super) async fn detach(decoders: &Decoders, session: &Arc<Session>, id: AttachmentId) -> Reply<()> {
+///
+/// # Errors
+///
+/// There is no such attachment, or a track could not be dropped.
+pub async fn detach(decoders: &Decoders, session: &Arc<dyn SessionHost>, id: AttachmentId) -> Reply<()> {
     let entry = {
         let mut attached = locked(&decoders.attached);
         let at = attached.iter().position(|entry| entry.id == id && is_of(entry, session));
@@ -242,17 +264,21 @@ pub(super) async fn detach(decoders: &Decoders, session: &Arc<Session>, id: Atta
 }
 
 /// How fast the decoder `id` attached in `session` decodes.
-pub(super) async fn rate(decoders: &Decoders, session: &Arc<Session>, id: AttachmentId) -> Reply<DecodeRate> {
+///
+/// # Errors
+///
+/// There is no such attachment, or its inputs do not read.
+pub async fn rate(decoders: &Decoders, session: &Arc<dyn SessionHost>, id: AttachmentId) -> Reply<DecodeRate> {
     let found = locked(&decoders.attached)
         .iter()
         .find(|entry| entry.id == id && is_of(entry, session))
         .map(|entry| (Arc::clone(&entry.shared), entry.sources.clone()));
     let (shared, sources) = found.ok_or(CallError::Api(SessionError::UnknownJob))?;
     let held = Arc::clone(session);
-    let now = Nanos::new(session.clock.now().raw());
+    let now = Nanos::new(session.clock().now().raw());
     let kind = shared.kind();
     let reach = (now, shared.counts.decoded_to());
-    let arrived = blocking(&*session.tasks, TASK, move || arrived_at(&held, (&kind, &sources), reach)).await?;
+    let arrived = blocking(&**session.tasks(), TASK, move || arrived_at(&*held, (&kind, &sources), reach)).await?;
     let rate = shared.counts.rate(&arrived.map_err(|error| Error::internal(error.to_string()))?);
     Ok(DecodeRate {
         decoded: rate.decoded,
@@ -265,7 +291,7 @@ pub(super) async fn rate(decoders: &Decoders, session: &Arc<Session>, id: Attach
 /// What arrived at the inputs of `kind`, in the newest run of `session` that holds them all, and what of it waits:
 /// `reach` is the session time now and how far it is decoded.
 fn arrived_at(
-    session: &Session,
+    session: &dyn SessionHost,
     (kind, sources): (&DecoderKind, &[Source]),
     reach: (Nanos<i64>, Option<Nanos<i64>>),
 ) -> Result<Arrived, DecodeError> {
@@ -281,7 +307,8 @@ fn arrived_at(
 
 /// The outputs of the decoders attached in `session`, then what its tapes hold of devices, but for the sources `listed`
 /// already; `max` at most.
-pub(super) fn sources((decoders, session): (&Decoders, &Arc<Session>), listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
+#[must_use]
+pub fn sources((decoders, session): (&Decoders, &Arc<dyn SessionHost>), listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
     let decoded: Vec<_> = locked(&decoders.attached)
         .iter()
         .filter(|entry| is_of(entry, session))
@@ -296,7 +323,7 @@ pub(super) fn sources((decoders, session): (&Decoders, &Arc<Session>), listed: &
         kind.about.outputs.iter().filter_map(named).collect::<Vec<_>>()
     });
     let mut all: Vec<SourceInfoOwned> = outputs.take(max).collect();
-    for stored in stored(session) {
+    for stored in stored(&**session) {
         let known = |info: &SourceInfoOwned| source(&info.source) == stored;
         if all.len() < max
             && !listed.iter().chain(&all).any(known)
@@ -309,12 +336,12 @@ pub(super) fn sources((decoders, session): (&Decoders, &Arc<Session>), listed: &
 }
 
 /// The sources of the devices' tracks on the tapes of `session`; a run that does not read has none.
-fn stored(session: &Session) -> Vec<Source> {
+fn stored(session: &dyn SessionHost) -> Vec<Source> {
     let (captures, runs) = decoding::runs(session);
     runs.into_iter()
         .flat_map(|run| {
             sources_of(&captures, run).unwrap_or_else(|error| {
-                marks::project_failed("read for its sources", &error);
+                logged::project_failed("read for its sources", &error);
                 Vec::new()
             })
         })
@@ -336,8 +363,8 @@ fn info(source: &Source, name: &str, kind: SourceKind) -> Option<SourceInfoOwned
     })
 }
 
-fn is_of(entry: &Entry, session: &Arc<Session>) -> bool {
-    core::ptr::eq(entry.session.as_ptr(), Arc::as_ptr(session))
+fn is_of(entry: &Entry, session: &Arc<dyn SessionHost>) -> bool {
+    core::ptr::addr_eq(entry.session.as_ptr(), Arc::as_ptr(session))
 }
 
 fn source(of: &SourceRefOwned) -> Source {
@@ -349,7 +376,7 @@ fn source(of: &SourceRefOwned) -> Source {
 
 /// Refuses a source that is neither `live` nor on a tape of `session`, and one whose track holds other items than its
 /// input takes.
-fn check_sources(session: &Session, kind: &DecoderKind, (sources, live): (&[Source], &[Source])) -> Reply<()> {
+fn check_sources(session: &dyn SessionHost, kind: &DecoderKind, (sources, live): (&[Source], &[Source])) -> Reply<()> {
     let (captures, runs) = decoding::runs(session);
     for (port, source) in kind.about.inputs.iter().zip(sources) {
         let mut known = live.contains(source);

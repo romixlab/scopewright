@@ -50,7 +50,7 @@ pub enum JoinError {
     BadName,
     /// The client text is longer than [CLIENT_MAX] bytes.
     BadClient,
-    /// A connected actor has that name.
+    /// Another actor has that name, or the id that is made of it.
     NameInUse,
     /// The connection already has an actor.
     ConnectionInUse,
@@ -70,7 +70,7 @@ impl core::fmt::Display for JoinError {
             Self::TooMany { max } => write!(f, "{max} actors are connected already"),
             Self::BadName => write!(f, "the name is empty or longer than {ACTOR_NAME_MAX} bytes"),
             Self::BadClient => write!(f, "the client text is longer than {CLIENT_MAX} bytes"),
-            Self::NameInUse => f.write_str("a connected actor has that name"),
+            Self::NameInUse => f.write_str("another actor has that name"),
             Self::ConnectionInUse => f.write_str("the connection already has an actor"),
             Self::NoActor => f.write_str("no actor is on that connection"),
             Self::TooManyConnections => write!(f, "the actor is on {CONNECTIONS_PER_ACTOR_MAX} connections already"),
@@ -229,7 +229,12 @@ impl Registry {
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
         let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
-        let id = actor_id(&kept_name(&name, tile));
+        let kept = kept_name(&name, tile);
+        let id = actor_id(&kept);
+        // two names may give one id: its acts, grants and work are those of the one that had it first
+        if self.kept_name(id).is_some_and(|known| known != kept) {
+            return Err(JoinError::NameInUse);
+        }
         let name = MaxLen::new(name).map_err(|_| JoinError::BadName)?;
         let is_loose = tile.is_none() && is_loose(joining.kind, joining.face);
         let loose = || self.entries.iter().filter(|e| is_loose && e.is_loose());
@@ -640,6 +645,26 @@ mod tests {
         registry.join(Connection::LOCAL, &roman, 8, at(0)).expect("joins");
         assert_eq!(registry.join(Connection(5), &roman, 8, at(0)), Err(JoinError::NameInUse));
         assert_eq!(registry.join(Connection(5), &agent(""), 8, at(0)), Err(JoinError::BadName));
+    }
+
+    #[test]
+    fn another_name_with_the_id_of_an_actor_does_not_join() {
+        for is_here in [true, false] {
+            let mut registry = Registry::default();
+            registry.join(Connection(1), &agent("claude-code"), 8, at(0)).expect("it joins");
+            if !is_here {
+                registry.leave(Connection(1));
+            }
+            // as if the next names had been made to have its id
+            let known = registry.entries.first_mut().expect("it joined");
+            known.info.id = actor_id("codex#1");
+            assert_eq!(registry.join(Connection(2), &agent("codex"), 8, at(1)), Err(JoinError::NameInUse));
+            let known = registry.entries.first_mut().expect("it is kept");
+            known.info.id = actor_id("Claude 2");
+            let named = registry.join_named(Connection(2), (&agent("Claude 2"), TILE), 8, at(1));
+            assert_eq!(named, Err(JoinError::NameInUse));
+            assert_eq!(registry.get(actor_id("Claude 2")).expect("it stays").name.as_str(), "claude-code#1");
+        }
     }
 
     #[test]

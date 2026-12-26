@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_link/src
   - crates/domain/sw_commands/src/decoders.rs
   - crates/domain/sw_commands/src/session/sources.rs
-  - crates/domain/sw_commands/src/session/sources
+  - crates/domain/sw_attach/src
   - crates/ui/sw_decode_ui/src
   - crates/product/scopewright/src/decoders.rs
   - crates/product/sw_worker/src

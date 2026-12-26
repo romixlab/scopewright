@@ -484,6 +484,20 @@ impl TrackHost for Session {
     }
 }
 
+impl sw_attach::SessionHost for Session {
+    fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    fn tasks(&self) -> &Arc<dyn Tasks> {
+        &self.tasks
+    }
+
+    fn has_left(&self) -> bool {
+        self.left.load(Ordering::Acquire)
+    }
+}
+
 impl Host for Session {
     fn work(&self) -> &Work {
         &self.work

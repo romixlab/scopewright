@@ -1,0 +1,27 @@
+[package]
+name = "sw_clip"
+description = "The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a clip that could not be dropped, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_reader = { workspace = true }
+sw_session = { workspace = true }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+sw_track_reads = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

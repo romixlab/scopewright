@@ -1,0 +1,15 @@
+//! Decoders attached to the sources of a session (DEC-1): attaching, detaching, and their tracks as sources.
+//!
+//! An attached decoder follows its session through [SessionHost] and the text of a decoder script through [Texts]. It decodes
+//! every run that holds its inputs, the oldest first, then what is recorded, each run as a job of the session.
+
+mod attached;
+mod decoding;
+mod host;
+mod logged;
+mod scripted;
+mod unready;
+
+pub use attached::{Asked, At, Decoders, attach, detach, rate, sources};
+pub use host::{SessionHost, Texts};
+pub use unready::{Unready, of_text};

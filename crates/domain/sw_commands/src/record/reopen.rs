@@ -10,7 +10,6 @@
 //! where the person chose to start again by hand: then the source stops as `capture.stop` of it does. A device that came
 //! back on another port is recorded once the person binds the role to it (`hub.bind`).
 
-use super::followed::FollowedClock;
 use crate::hub::{self, Hold};
 use crate::marks;
 use crate::process::Process;
@@ -29,6 +28,7 @@ use sw_jobs::Ended;
 use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::Clock;
 use sw_session_host::calls::connection as caller;
+use sw_session_host::device_clock::FollowedClock;
 use sw_session_host::lock::locked;
 use sw_session_host::recorders::ClaimId;
 use sw_session_host::recorders::source_ref;

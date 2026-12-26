@@ -7,8 +7,8 @@ code:
   - crates/domain/sw_script_rhai/src/decode.rs
   - crates/domain/sw_decode/src/rate.rs
   - crates/domain/sw_decode/src/scripted.rs
-  - crates/domain/sw_commands/src/session/sources/scripted.rs
-  - crates/domain/sw_commands/src/session/sources/decoding/changed.rs
+  - crates/domain/sw_attach/src/scripted.rs
+  - crates/domain/sw_attach/src/decoding/changed.rs
   - crates/ui/sw_decode_ui/src/rate.rs
 tests:
   - crates/domain/sw_script_rhai/tests/it/decoders.rs

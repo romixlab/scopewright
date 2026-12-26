@@ -1,0 +1,30 @@
+[package]
+name = "sw_attach"
+description = "Decoders attached to the sources of a session: attaching, detaching, how fast they decode, and their tracks as sources"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+logweaver_marks = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_decode = { workspace = true }
+sw_jobs = { workspace = true }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["std"] }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

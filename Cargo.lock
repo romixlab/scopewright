@@ -6996,6 +6996,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_attach"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "sw_api_types",
+ "sw_capture",
+ "sw_decode",
+ "sw_jobs",
+ "sw_script",
+ "sw_script_api",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_audio_in"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -7135,6 +7156,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_clip"
+version = "0.37.0-beta.2"
+dependencies = [
+ "logweaver_marks",
+ "sw_api_types",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_reader",
+ "sw_session",
+ "sw_session_host",
+ "sw_settings",
+ "sw_track_reads",
+ "wire_weaver",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_clock"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -7148,13 +7186,8 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
- "eventfull_dataset",
- "eventfull_module_api",
  "eventfull_module_host",
  "eventfull_query",
- "eventfull_reader_api",
- "eventfull_step_api",
- "eventfull_table_api",
  "fs4",
  "futures-channel",
  "futures-lite",
@@ -7169,9 +7202,11 @@ dependencies = [
  "sw_api_types",
  "sw_areas",
  "sw_areas_api",
+ "sw_attach",
  "sw_can",
  "sw_capture",
  "sw_capture_api",
+ "sw_clip",
  "sw_data_api",
  "sw_decode",
  "sw_decode_api",
@@ -7206,12 +7241,10 @@ dependencies = [
  "sw_step_tries",
  "sw_tiling",
  "sw_track_reads",
- "sw_tree",
  "sw_uart",
  "sw_updates_api",
  "sw_view_api",
  "tempfile",
- "tokio",
  "trash",
  "web-time",
  "wire_weaver",
@@ -8665,6 +8698,7 @@ dependencies = [
  "futures-channel",
  "futures-lite",
  "gloo-timers",
+ "logweaver_marks",
  "sw_actors",
  "sw_api_types",
  "sw_capture",
@@ -8677,6 +8711,8 @@ dependencies = [
  "web-time",
  "wire_weaver",
  "ww_api",
+ "ww_keyed",
+ "ww_self",
  "ww_si",
 ]
 

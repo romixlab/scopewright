@@ -15,15 +15,8 @@ publish = false
 test-support = ["sw_tiling/test-support", "sw_export_programs/test-support"]
 
 [dependencies]
-# the steps and readers of modules, tried by an agent on numbers of its own (AI-41)
-eventfull_dataset = { workspace = true }
-eventfull_module_api = { workspace = true, features = ["std"] }
+# the settings of the export modules, by layer (FILE-15)
 eventfull_module_host = { workspace = true }
-eventfull_reader_api = { workspace = true }
-eventfull_step_api = { workspace = true }
-eventfull_table_api = { workspace = true, features = ["std"] }
-sw_tree = { workspace = true }
-ww_json = { workspace = true }
 # what a sound card tells about itself, and what a running take holds (REC-17, REC-23)
 eventfull_audio_in = { workspace = true }
 # the questions over a project, and their JSON (AI-36)
@@ -54,6 +47,10 @@ sw_export = { workspace = true }
 sw_export_programs = { workspace = true }
 # steps of any module tried on a table (AI-41)
 sw_step_tries = { workspace = true }
+# the decoders attached to the sources of a session (DEC-1)
+sw_attach = { workspace = true }
+# the clip a saved span is (SCR-1)
+sw_clip = { workspace = true }
 sw_modules = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
@@ -125,6 +122,7 @@ fs4 = { workspace = true }
 web-time = { workspace = true }
 
 [dev-dependencies]
+ww_json = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_decode_api = { workspace = true }
@@ -133,7 +131,6 @@ sw_demo_dongle = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_track_reads = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

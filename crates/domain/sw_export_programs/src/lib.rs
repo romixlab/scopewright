@@ -66,7 +66,7 @@ impl ExportModules {
 
     /// Whether the call at `path` with `args` starts a program; not where `args` gives none.
     pub fn starts<'a>(&self, path: &str, args: impl FnOnce() -> Option<&'a str>) -> bool {
-        TELLING.contains(&path) && format_named(args()).is_some_and(|format| self.modules().is_program(&format))
+        TELLING.contains(&path) && args().and_then(format_named).is_some_and(|format| self.modules().is_program(&format))
     }
 
     /// Whether the call at `path` with `args` starts a program that can open connections; whether it may where `args`
@@ -75,13 +75,20 @@ impl ExportModules {
         if !TELLING.contains(&path) {
             return false;
         }
-        self.modules().has_network(format_named(args()).as_deref())
+        self.modules().has_network(args().and_then(format_named).as_deref())
     }
 }
 
-/// The format that the arguments `args` of a call name.
-fn format_named(args: Option<&str>) -> Option<String> {
-    let args = serde_json::from_str::<serde_json::Value>(args?).ok()?;
+/// Whether the command at `path` starts the program of the format it names.
+#[must_use]
+pub fn starts_programs(path: &str) -> bool {
+    TELLING.contains(&path)
+}
+
+/// The format that the arguments `args` of a call name, as text.
+#[must_use]
+pub fn format_named(args: &str) -> Option<String> {
+    let args = serde_json::from_str::<serde_json::Value>(args).ok()?;
     args.get("format")?.as_str().map(str::to_owned)
 }
 

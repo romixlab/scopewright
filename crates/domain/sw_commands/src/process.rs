@@ -5,7 +5,6 @@
 //! script's in the project it names, else in its program's default one ([crate::working]). A change of the process (devices,
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
-use crate::devices::Devices;
 use crate::gate::Bindings;
 use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
@@ -22,6 +21,7 @@ use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
 use sw_session_host::ProjectSettings;
 use sw_session_host::lock::locked;
+use sw_session_host::mounts::Devices;
 use sw_session_host::recorders::Recorders;
 use sw_session_host::sessions::Sessions;
 use sw_session_host::{Clock, Tasks};
@@ -103,7 +103,7 @@ pub(crate) struct Process {
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The decoders attached to the sources of the sessions (DEC-1).
-    pub(crate) decoders: crate::session::Decoders,
+    pub(crate) decoders: Arc<sw_attach::Decoders>,
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
@@ -168,7 +168,7 @@ impl Process {
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
             tape_settings: Mutex::default(),
-            decoders: crate::session::Decoders::default(),
+            decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
             agents: sw_agent::Agents::default(),

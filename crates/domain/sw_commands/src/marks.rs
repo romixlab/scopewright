@@ -2,13 +2,15 @@
 //!
 //! A call's arguments are never logged: they can hold data of the person's. The path, the outcome and the time are.
 
-use crate::devices::MountError;
+pub(crate) use sw_session_host::logged::project_failed;
+
 use logweaver_marks::{ArgKind, AsyncSpan, Callsite, Field, Span, Text, kind};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::PathRefused;
 use sw_actors::{Ruling, head};
 use sw_devices::StreamsError;
 use sw_session::TapeError;
+use sw_session_host::mounts::MountError;
 use wire_weaver::call::Error;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -102,16 +104,6 @@ pub(crate) fn not_mounted(error: &MountError) {
     logweaver_marks::warn!(
         name: "device.not_mounted",
         "an open device has no mount: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
-/// A file of the project could not be `what`, because of `error`.
-pub(crate) fn project_failed(what: &'static str, error: &dyn core::error::Error) {
-    logweaver_marks::warn!(
-        name: "project.failed",
-        "a project file could not be {what}: {error}",
-        what: str = what,
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }
@@ -313,16 +305,6 @@ pub(crate) fn not_opened(role: &str, stream: &str, error: &wire_weaver::call::Er
     );
 }
 
-/// The device under `role` did not tell its time because of `error`: its items are placed at their arrival.
-pub(crate) fn no_clock(role: &str, error: &sw_devices::ClockError) {
-    logweaver_marks::warn!(
-        name: "record.no_clock",
-        "{role} is recorded at arrival times: {error}",
-        role: str = role,
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
 /// A recording did not start because of `error`; its causes follow it.
 pub(crate) fn not_recorded(error: &TapeError) {
     let cause = core::error::Error::source(error).map_or_else(String::new, ToString::to_string);
@@ -340,20 +322,6 @@ pub(crate) fn sources_not_followed(error: &std::io::Error) {
         name: "sources.not_followed",
         "a change of the sources is not told: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
-/// The session does not tell when the sources of the new `role` change: its follower did not start or is gone.
-pub(crate) fn not_followed(role: &str) {
-    logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
-}
-
-/// Decoders run in the app, since `why` keeps them from a process of their own (DEC-1).
-pub(crate) fn decodes_in_app(why: &str) {
-    logweaver_marks::warn!(
-        name: "decoder.in_app",
-        "decoders run in the app, where a hanging one cannot be stopped: {why}",
-        why: str = head(why, PATH_HEAD_MAX)
     );
 }
 

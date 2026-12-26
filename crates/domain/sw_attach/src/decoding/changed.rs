@@ -1,10 +1,9 @@
 //! What an attachment does when the text of its script changed: it compiles the new one, and lets the items of the old
 //! one go run by run.
 
-use super::{COMMAND, Decoded, Following, TASK, Turn, drop_output};
-use crate::decoders::Unready;
-use crate::marks;
-use crate::state::Session;
+use super::{COMMAND, Decoded, Following, SessionHost, TASK, Turn, drop_output};
+use crate::logged;
+use crate::unready::Unready;
 use std::sync::Arc;
 use sw_api_types::RunId;
 use sw_capture::Captures;
@@ -33,14 +32,14 @@ impl Following {
         for old in self.stale.extract_if(.., |old| is_done(old)) {
             // in another store the run may never have come along
             if let Err(error) = drop_output(captures, &old) {
-                marks::project_failed(REPLACED, &error);
+                logged::project_failed(REPLACED, &error);
             }
         }
     }
 
     /// Drops what the text before made, once every run is decoded with the new one; of a run the new decoder did not
     /// begin on, it stays.
-    pub(super) fn drop_replaced(&mut self, session: &Session) {
+    pub(super) fn drop_replaced(&mut self, session: &dyn SessionHost) {
         let captures = session.tapes().captures().clone();
         let kept: Vec<RunId> = self.decoded.iter().filter(|new| new.output.is_none()).map(|new| new.input).collect();
         self.drop_stale(&captures, |old| !kept.contains(&old.input));
@@ -73,28 +72,28 @@ impl Following {
 
     /// Takes the attachment out of those listed: its script is gone.
     pub(super) fn forgotten(&self) {
-        if let Some(process) = self.plan.script.as_ref().and_then(|script| script.process()) {
-            process.decoders.forget(self.plan.id);
+        if let Some(listed) = self.plan.listed.upgrade() {
+            listed.forget(self.plan.id);
         }
     }
 
     /// Takes the jobs that failed or were ended with the text before off the session's list: the new text starts clean.
-    pub(super) fn forget_jobs(&mut self, session: &Session) {
+    pub(super) fn forget_jobs(&mut self, session: &dyn SessionHost) {
         for job in self.unsettled.drain(..) {
-            session.work.jobs().forget(job);
+            session.work().jobs().forget(job);
         }
         session.note(ChangeKind::Jobs);
     }
 
     /// Tells why the text decodes nothing, as a job that failed; with every job of the session running, the next look
     /// tries again.
-    pub(super) fn tell(&mut self, session: &Session) {
+    pub(super) fn tell(&mut self, session: &dyn SessionHost) {
         let Some(why) = self.untold.take() else { return };
         // the lock of the jobs goes before the job ends
-        let started = session.work.jobs().start(COMMAND, self.plan.actor, &self.phase("not decoding"));
+        let started = session.work().jobs().start(COMMAND, self.plan.actor, &self.phase("not decoding"));
         match started {
             Ok((job, _)) => {
-                session.work.jobs().end(job, Ended::Failed(&why));
+                session.work().jobs().end(job, Ended::Failed(&why));
                 self.unsettled.push(job);
                 session.note(ChangeKind::Jobs);
             }
@@ -110,10 +109,10 @@ impl Following {
             return;
         }
         let captures = turn.captures.clone();
-        let dropped = blocking(&*session.tasks, TASK, move || {
+        let dropped = blocking(&**session.tasks(), TASK, move || {
             for old in &old {
                 if let Err(error) = drop_output(&captures, old) {
-                    marks::project_failed(REPLACED, &error);
+                    logged::project_failed(REPLACED, &error);
                 }
             }
         });
@@ -124,8 +123,8 @@ impl Following {
 }
 
 /// Takes the text of the script `following` runs as it is now, compiled off the threads that serve calls.
-pub(super) async fn take_text(mut following: Following, session: &Session) -> Result<(Following, Next), String> {
-    let taken = blocking(&*session.tasks, TASK, move || {
+pub(super) async fn take_text(mut following: Following, session: &dyn SessionHost) -> Result<(Following, Next), String> {
+    let taken = blocking(&**session.tasks(), TASK, move || {
         let next = following.take_text();
         (following, next)
     });

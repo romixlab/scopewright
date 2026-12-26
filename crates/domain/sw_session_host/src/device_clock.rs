@@ -1,12 +1,12 @@
 //! The clock of a device while its streams are recorded, read again and again so that its drift is followed (DEV-6).
 
+use crate::lock::locked;
+use crate::{Clock, Tasks};
 use logweaver_marks::Text;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionSpan;
 use sw_capture::{ClockFollower, DeviceClock, Tick};
 use sw_devices::{ClockError, device_time};
-use sw_session_host::lock::locked;
-use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath;
 
@@ -17,7 +17,7 @@ const FOLLOWER: &str = "sw-device-clock";
 const EVERY: SessionSpan = SessionSpan::new(10_000_000_000);
 
 /// A device's clock, shared by the streams recorded from it.
-pub(super) struct FollowedClock {
+pub struct FollowedClock {
     role: String,
     device: Arc<dyn ByPath>,
     /// The method that tells the device's time.
@@ -29,7 +29,7 @@ pub(super) struct FollowedClock {
 
 impl FollowedClock {
     /// The clock of `device` under `role`, told by the method at `path` and not read yet.
-    pub(super) fn new(role: &str, device: &Arc<dyn ByPath>, path: &[u32], host: &Arc<dyn Clock>) -> Self {
+    pub fn new(role: &str, device: &Arc<dyn ByPath>, path: &[u32], host: &Arc<dyn Clock>) -> Self {
         Self {
             role: role.to_owned(),
             device: device.clone(),
@@ -40,16 +40,21 @@ impl FollowedClock {
     }
 
     /// The clock as last read.
-    pub(super) fn now(&self) -> Option<DeviceClock> {
+    pub fn now(&self) -> Option<DeviceClock> {
         locked(&self.follower).as_ref().map(ClockFollower::clock)
     }
 
     /// Reads the clock at the start of a stream. When the device does not answer, its earlier clock is forgotten, as
     /// it may have started anew: items are placed at their arrival then.
-    pub(super) async fn read_anew(&self, cx: &CallContext) {
+    pub async fn read_anew(&self, cx: &CallContext) {
         if let Err(error) = self.read(cx).await {
             *locked(&self.follower) = None;
-            crate::marks::no_clock(&self.role, &error);
+            logweaver_marks::warn!(
+                name: "record.no_clock",
+                "{role} is recorded at arrival times: {error}",
+                role: str = self.role.as_str(),
+                error: str = Text::format(format_args!("{error}")).as_str()
+            );
         }
     }
 
@@ -74,7 +79,7 @@ impl FollowedClock {
 }
 
 /// Reads `clock` from now on as long as a stream holds it, on `tasks`.
-pub(super) fn follow(clock: &Arc<FollowedClock>, cx: CallContext, tasks: &dyn Tasks) {
+pub fn follow(clock: &Arc<FollowedClock>, cx: CallContext, tasks: &dyn Tasks) {
     let work = followed(Arc::downgrade(clock), clock.host.clone(), cx);
     if let Err(error) = tasks.spawn(FOLLOWER, Box::pin(work)) {
         not_followed(&clock.role, &error);

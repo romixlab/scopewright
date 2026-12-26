@@ -195,6 +195,9 @@ impl Actors {
                 unbind(state, ended);
             }
             let kept = tile::kept_name(joining.name, Some(tile));
+            if state.scripts.has_ended(actor_id(&kept)) {
+                return Err(JoinError::NameInUse);
+            }
             let is_new = !state.registry.is_connected(actor_id(&kept));
             let id = state.registry.join_named(connection, (joining, tile), max, now)?;
             if is_new {

@@ -1,18 +1,14 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-mod attached;
-mod decoding;
-mod scripted;
-
-use self::attached::Asked;
-pub(crate) use self::attached::Decoders;
 use super::{Reply, SessionArea};
 use crate::marks;
 use crate::process::Process;
 use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
-use crate::working::within;
+use crate::state::Session;
+use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
+use sw_attach::{Asked, At, SessionHost, Texts};
 use sw_devices::{DeviceStream, Feed};
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
@@ -35,6 +31,11 @@ impl<'a> SourcesLevel<'a> {
     pub(super) fn new(process: &'a Arc<Process>) -> Self {
         Self { area: SessionArea::new(process) }
     }
+}
+
+/// `session` as the decoders attached in it see it.
+pub(crate) fn host_of(session: &Arc<Session>) -> Arc<dyn SessionHost> {
+    Arc::clone(session) as Arc<dyn SessionHost>
 }
 
 /// The name of the work that reads which sources the tapes hold.
@@ -88,7 +89,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         let room = SOURCES_MAX - sources.len();
         let (session, process) = (self.area.session(cx)?, Arc::clone(self.area.process));
         let (listed, more) = blocking(&*Arc::clone(&session.tasks), LISTING, move || {
-            let more = attached::sources((&process.decoders, &session), &sources, room);
+            let more = sw_attach::sources((&process.decoders, &host_of(&session)), &sources, room);
             (sources, more)
         })
         .await?;
@@ -133,14 +134,22 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             live: live.collect(),
         };
         let of = self.area.process.fixed(cx)?;
-        within(&of, attached::attach(self.area.process, &of, (actor, asked))).await
+        let (key, session) = &of;
+        let texts: Arc<dyn Texts> = self.area.process.scripts.clone();
+        let at = At {
+            session: &host_of(session),
+            id: session.id,
+            texts: &texts,
+            closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
+        };
+        within(&of, sw_attach::attach(&self.area.process.decoders, at, (actor, asked))).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
-        attached::rate(&self.area.process.decoders, &self.area.session(cx)?, attachment).await
+        sw_attach::rate(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {
-        attached::detach(&self.area.process.decoders, &self.area.session(cx)?, attachment).await
+        sw_attach::detach(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
     }
 }
