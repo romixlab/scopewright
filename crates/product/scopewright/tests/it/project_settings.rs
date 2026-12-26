@@ -14,6 +14,8 @@ fn folds(h: &Harness<'_, Settled>) -> Option<bool> {
 }
 
 fn click(h: &mut Harness<'static, Settled>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(30);
     h.get_by_label(label).click();
     h.run_steps(8);
 }
