@@ -363,7 +363,13 @@ fn an_agent_fills_it_in_and_the_person_alone_lets_it_leave() {
     assert_eq!(refusal(sent), ReportError::NoInbox);
 
     while_drawn(&mut h, session.served().reports().save(&person, path(&file))).expect("the person's own command");
-    assert!(read_file(&file).is_ok());
+    let report = read_file(&file).expect("it reads back");
+    let words = text(part(&report, "words"));
+    for filled in ["Empty view", "~/bench.wwt", "a curve", "an empty view", "the range is empty"] {
+        assert!(words.contains(filled), "{filled:?} is in what leaves: {words}");
+    }
+    assert!(part(&report, "log").is_some(), "the app added its log lines: {:?}", report.parts);
+    assert_eq!(report.parts.len(), 3, "and its versions: {:?}", report.parts);
     assert_eq!(outcome(&session, &agent, id), DraftOutcome::Saved);
     let again = while_drawn(&mut h, session.served().reports().save(&person, path(&file)));
     assert_eq!(refusal(again), ReportError::NotWritten, "no file is replaced");

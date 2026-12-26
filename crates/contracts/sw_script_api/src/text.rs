@@ -29,6 +29,9 @@ pub enum ScriptUse {
     Analysis,
     /// A decoder: `start`, `feed`, `gap` and `finish` read items and write others. It has no commands.
     Decoder,
+    /// A look: `show(item)` says how an item of a track is shown, `summary(items, count)` what a group of them says. It has no
+    /// commands and keeps nothing between two calls. `session.looks.choose` gives it a track.
+    Look,
 }
 
 /// A script as a list shows it.

@@ -92,10 +92,10 @@ impl Questions {
     /// The oldest question about the device not answered here; none for a panel whose calls do not ask.
     pub(crate) fn current(&self) -> Option<&ApprovalOwned> {
         self.asking.as_ref().ok()?;
-        self.open.iter().rev().find(|question| {
-            let is_ours = question.role.as_ref().is_some_and(|role| role.0.as_str() == self.role);
-            is_ours && self.answered.is_none_or(|answered| question.id.0 > answered.0)
-        })
+        self.open
+            .iter()
+            .rev()
+            .find(|question| is_about(question, &self.role) && self.answered.is_none_or(|answered| question.id.0 > answered.0))
     }
 
     /// An answer to the question `id` is on its way.
@@ -125,6 +125,21 @@ impl Questions {
         let answer = draw(ui, &question, &self.role, is_new);
         answer.map(|send| (question.id, send))
     }
+}
+
+/// Whether `question` is about the device of `role`: a call to it, or an update of its firmware.
+fn is_about(question: &ApprovalOwned, role: &str) -> bool {
+    if let Some(of) = &question.role {
+        return of.0.as_str() == role;
+    }
+    question.path.as_str() == crate::firmware::UPDATE && is_named(&question.args, role)
+}
+
+/// Whether the arguments `args` of a call, as JSON, name `role` among their roles.
+fn is_named(args: &str, role: &str) -> bool {
+    let args = serde_json::from_str::<serde_json::Value>(args).ok();
+    let roles = args.as_ref().and_then(|args| args.get("roles")?.as_array());
+    roles.is_some_and(|roles| roles.iter().any(|named| named.as_str() == Some(role)))
 }
 
 /// The person's open questions, newest first.
@@ -224,6 +239,15 @@ mod tests {
         let said = not_sent(&Failed::new(format!("denied: refused by you: {CANCELLED}")));
         assert_eq!(said.as_deref(), Some("Not sent: cancelled in the panel."));
         assert_eq!(not_sent(&Failed::new("VBUS is not measured yet")), None);
+    }
+
+    #[test]
+    fn an_update_is_about_each_device_it_names() {
+        let args = r#"{"roles":["pw0","pw1"],"version":"0.41.0","anyway":false}"#;
+        assert!(is_named(args, "pw0"));
+        assert!(is_named(args, "pw1"));
+        assert!(!is_named(args, "pw"));
+        assert!(!is_named(r#"{"roles":["pw0""#, "pw0"), "cut arguments name nothing");
     }
 
     #[test]

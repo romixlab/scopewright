@@ -3,6 +3,8 @@
 //! The columns come from the definition of the items' type, before any item is read. An item that does not decode keeps
 //! its row, with its bytes. A stretch nobody recorded is no row; the facts of the track count them.
 
+mod by_run;
+
 use crate::lane::{self, LaneEntry, LaneItem, LaneReader};
 use crate::{OpenError, Opened, Origin, about};
 use core::error::Error;
@@ -26,6 +28,8 @@ const NO_END: i64 = i64::MAX / 2;
 const RAW_LINE_BYTES_MAX: usize = 256;
 /// Most bytes kept of an item whose row is too large; the rest of the row fits beside them.
 const RAW_BYTES_MAX: usize = ROW_BYTES_MAX / 2;
+/// Most stretches not recorded that a run names one by one; the facts count all.
+const STRETCHES_TOLD_MAX: usize = 64;
 /// Nanoseconds are this power of ten of a second.
 const NANO: i8 = -9;
 /// Why a track has no items.
@@ -62,7 +66,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     let lane = || lane::lane(captures, track, span).map_err(OpenError::Lane);
     let labels = [about::name(captures, track, &def)];
     let mut facts = about::facts(&labels, span, origin);
-    let known = Known::of(lane()?)?;
+    let known = Known::of(lane()?, None)?;
     facts.extend(known.facts());
     let (decoder, unread) = match ItemDecoder::stored(&def, &run.bundles, describers) {
         Ok(decoder) => (decoder, None),
@@ -92,7 +96,9 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
         has,
         large: known.large,
     };
-    Ok(Opened::of(format!("{} items", labels[0]), Box::new(items)))
+    let (captures, asked, origin, describers) = (captures.clone(), *asked, origin.clone(), describers.clone());
+    let opened = Opened::of(format!("{} items", labels[0]), Box::new(items));
+    Ok(opened.with_runs(move || by_run::open(&captures, &asked, &origin, &describers)))
 }
 
 /// The runs on the lane of `track` that define it, the newest first, each with its definition and its description,
@@ -214,21 +220,29 @@ struct Known {
     stretches: i128,
     /// How long they are together, in nanoseconds.
     missing: i128,
+    /// The first of the stretches, at most [STRETCHES_TOLD_MAX].
+    told: Vec<(i64, i64)>,
     /// Items of more than [RAW_BYTES_MAX].
     large: u64,
+    /// When the first item starts.
+    first: Option<i64>,
 }
 
 impl Known {
-    /// Reads `lane` to its end. What is past the last item of a track still recorded is no stretch.
-    fn of(mut lane: LaneReader) -> Result<Self, OpenError> {
-        let (from, to) = (lane.span().start().0, lane.span().end().0);
+    /// Reads `lane` to its end. What is past the last item of a track still recorded is no stretch. With `only`, the items
+    /// of that run count, and the stretches within its span.
+    fn of(mut lane: LaneReader, only: Option<(RunId, TickSpan)>) -> Result<Self, OpenError> {
+        let within = only.map_or_else(|| lane.span(), |(_, span)| span);
+        let (from, to) = (within.start().0, within.end().0);
         let mut known = Self::default();
         let mut covered: Option<i64> = None;
         while let Some(entry) = lane.next_entry().map_err(OpenError::Store)? {
             let span = match entry {
                 LaneEntry::Missing(span) if lane.tail() == Some(span) => continue,
                 LaneEntry::Missing(span) => span,
+                LaneEntry::Item(item) if only.is_some_and(|(run, _)| run != item.run) => continue,
                 LaneEntry::Item(item) => {
+                    known.first = known.first.or(Some(item.span.start().0));
                     known.large += u64::from(item.payload.len() > RAW_BYTES_MAX);
                     continue;
                 }
@@ -239,6 +253,11 @@ impl Known {
             }
             if covered.is_none_or(|covered| start > covered) {
                 known.stretches += 1;
+                if known.told.len() < STRETCHES_TOLD_MAX {
+                    known.told.push((start, end));
+                }
+            } else if let Some(last) = known.told.last_mut().filter(|last| Some(last.1) == covered) {
+                last.1 = last.1.max(end);
             }
             let new = covered.map_or(start, |covered| covered.max(start));
             known.missing += i128::from(end.saturating_sub(new).max(0));

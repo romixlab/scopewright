@@ -3,7 +3,6 @@
 use super::{Farm, Look};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
-use sw_dfu::FirmwareUpdater;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
@@ -17,42 +16,21 @@ pub const FARM_INFO: WidgetInfo = WidgetInfo {
 inventory::submit!(FARM_INFO);
 
 /// The farm in a tile. How it shows is saved; what is picked is not.
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct FarmWidget {
     #[serde(default)]
     look: Look,
     #[serde(skip)]
     farm: Option<Farm>,
-    /// What writes the firmware, where the app has something that does.
-    #[serde(skip, default = "sw_dfu::linked")]
-    updater: Option<&'static dyn FirmwareUpdater>,
     #[serde(skip)]
     home: sw_panels::Home,
-}
-
-impl Default for FarmWidget {
-    fn default() -> Self {
-        Self::with_updater(sw_dfu::linked())
-    }
-}
-
-impl FarmWidget {
-    /// A farm whose firmware `updater` writes, in place of the one the app links.
-    pub fn with_updater(updater: Option<&'static dyn FirmwareUpdater>) -> Self {
-        Self {
-            look: Look::default(),
-            farm: None,
-            updater,
-            home: sw_panels::Home::default(),
-        }
-    }
 }
 
 #[typetag::serde]
 impl Widget for FarmWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
-        self.farm = sw_panels::api(cx, &self.home).map(|api| Farm::new(api, self.look, self.updater));
+        self.farm = sw_panels::api(cx, &self.home).map(|api| Farm::new(api, self.look));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

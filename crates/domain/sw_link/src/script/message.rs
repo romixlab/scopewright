@@ -2,6 +2,7 @@
 
 use super::value::{Flat, FlatOwned};
 use crate::{BATCH_MAX, PARAMS_MAX, REASON_MAX, Step, StepOwned, Work, WorkOwned};
+use eventfull_show_api::{ShownBatch, ShownBatchOwned, Summary as GroupSummary, SummaryOwned as GroupSummaryOwned};
 use sw_api_types::PATH_MAX;
 use sw_items::script::{ScriptItem, ScriptItemOwned};
 use sw_script_api::{RunProgress, TextPlace};
@@ -66,6 +67,18 @@ pub enum ToScript<'i> {
     },
     /// Nothing more comes for the decoder, answered with [FromScript::Stepped]; the process ends then.
     Finish,
+    /// Asks the look how items are shown, answered with [LookSaid::Items].
+    Show {
+        /// A list of them, each as its script sees it.
+        items: Flat<'i>,
+    },
+    /// Asks the look what it says of a group, answered with [LookSaid::Summary].
+    Sum {
+        /// A list of its first items.
+        first: Flat<'i>,
+        /// How many it has.
+        count: Count<Item, u64>,
+    },
 }
 
 /// What a script runs as.
@@ -93,6 +106,9 @@ pub enum Purpose<'i> {
         /// Its serialized parameters.
         params: MaxLen<RefVec<'i, u8>, PARAMS_MAX>,
     },
+    /// A look: it is made before [FromScript::Ready], then asked with [ToScript::Show] and [ToScript::Sum]. At an error it
+    /// ends with [FromScript::Ended].
+    Look,
 }
 
 /// The limits a script's process keeps by itself; the app keeps all others.
@@ -230,6 +246,26 @@ pub enum FromScript<'i> {
     Ended {
         /// What ended it; `None` when it ran to its end.
         fault: Option<BadScript<'i>>,
+    },
+    /// What a look answers.
+    Look {
+        /// It.
+        said: LookSaid<'i>,
+    },
+}
+
+/// What a look answers. The app cleans it before it shows any of it.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
+pub enum LookSaid<'i> {
+    /// How the items of a [ToScript::Show] are shown, one answer for each.
+    Items {
+        /// The answers.
+        shown: ShownBatch<'i>,
+    },
+    /// What the card of the group of a [ToScript::Sum] says.
+    Summary {
+        /// Its rows.
+        summary: GroupSummary<'i>,
     },
 }
 

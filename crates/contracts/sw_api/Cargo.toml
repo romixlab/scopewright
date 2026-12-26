@@ -32,6 +32,7 @@ std = [
     "sw_data_api/std",
     "sw_charts_api/std",
     "sw_session_api/std",
+    "sw_firmware_api/std",
     "sw_updates_api/std",
     "sw_view_api/std",
     "ww_api/std",
@@ -55,6 +56,7 @@ local = [
     "sw_data_api/local",
     "sw_charts_api/local",
     "sw_session_api/local",
+    "sw_firmware_api/local",
     "sw_updates_api/local",
     "sw_view_api/local",
 ]
@@ -76,6 +78,7 @@ sw_report_api = { workspace = true }
 sw_charts_api = { workspace = true }
 sw_data_api = { workspace = true }
 sw_session_api = { workspace = true }
+sw_firmware_api = { workspace = true }
 sw_updates_api = { workspace = true }
 sw_view_api = { workspace = true }
 ww_api = { workspace = true }

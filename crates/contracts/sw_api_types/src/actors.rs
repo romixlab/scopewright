@@ -45,6 +45,8 @@ pub enum Face {
     Script,
     /// A remote client over a network.
     Remote,
+    /// A program on this PC that calls the command API itself (SCR-3).
+    Program,
 }
 
 /// An actor known to the process.

@@ -1,9 +1,8 @@
-//! Where an update stopped, why, and what it left in the flash.
+//! Where an update stopped, why, what it left in the flash and what gets the device back.
 
 use std::error::Error as StdError;
 use std::fmt;
-use wire_weaver::call::{CallError, Source};
-use ww_dfu::Error as DfuError;
+use wire_weaver::call::Source;
 use ww_firmware_info::VersionOwned;
 
 use crate::version_text;
@@ -11,11 +10,11 @@ use crate::version_text;
 /// The steps of an update, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Step {
-    /// The connection, the image and its sum are looked at.
+    /// The release is fetched; its signature, its version and the board are checked.
     Check,
     /// The device restarts into its bootloader.
     Restart,
-    /// The image goes into the flash.
+    /// The image goes into the flash and is read back.
     Write,
     /// The new firmware starts and answers.
     Back,
@@ -32,17 +31,20 @@ pub enum Flash {
     Written,
 }
 
-/// Why a device refused to restart into its bootloader.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Refusal(pub DfuError);
+impl Flash {
+    /// What is left, in a sentence or two.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Untouched => "Nothing was written.",
+            Self::Partial => "The image is not whole. The device waits in its bootloader.",
+            Self::Written => "The image is written, but the new firmware is not confirmed.",
+        }
+    }
+}
 
 /// Why a step failed.
 #[derive(Debug)]
 pub enum Cause {
-    /// The image is not the one the release names: its sum differs.
-    SumDiffers,
-    /// The restart was refused, or its call failed on its way.
-    Restart(CallError<Refusal>),
     /// The device came back with another version than the release's.
     OtherVersion {
         /// The version of the release.
@@ -57,14 +59,25 @@ pub enum Cause {
 /// An update that stopped.
 #[derive(Debug)]
 pub struct Failure {
-    /// The role of the device.
-    pub role: String,
     /// The step that failed.
     pub step: Step,
     /// Why it failed.
     pub cause: Cause,
     /// What was in the flash before it: [Flash::Partial] when it was to finish an update that broke.
     pub before: Flash,
+}
+
+/// A failure in words, as the session tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    /// The step that failed.
+    pub step: Step,
+    /// What is in the flash.
+    pub flash: Flash,
+    /// Why it failed.
+    pub why: String,
+    /// What gets the device back.
+    pub next: String,
 }
 
 impl Failure {
@@ -79,30 +92,34 @@ impl Failure {
         }
     }
 
-    /// Whether the restart was never sent: the person or the policy said no. The device then did nothing.
-    pub fn is_unsent(&self) -> bool {
-        matches!(self.cause, Cause::Restart(CallError::Denied(_)))
+    /// What gets the device back.
+    pub fn next(&self) -> &'static str {
+        match (self.step, self.flash()) {
+            (_, Flash::Partial) => {
+                "Plug it in and try again: the update goes on from the bootloader. If it is not found there, hold its boot button while you plug it in."
+            }
+            (Step::Restart, _) => {
+                "Unplug it and plug it in again, then try again: the old firmware starts, or the update goes on from the bootloader. If neither is found, hold its boot button while you plug it in."
+            }
+            (_, Flash::Written) => "Unplug it and plug it in again: the new firmware starts.",
+            (_, Flash::Untouched) => "It keeps its old firmware. Plug it in if it is unplugged, then try again.",
+        }
+    }
+
+    /// The failure in words.
+    pub fn stopped(&self) -> Stopped {
+        Stopped {
+            step: self.step,
+            flash: self.flash(),
+            why: self.cause.to_string(),
+            next: self.next().to_owned(),
+        }
     }
 }
-
-impl fmt::Display for Refusal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self.0 {
-            DfuError::Unsupported => "This firmware cannot restart into its bootloader.",
-            DfuError::Busy => "Another update of this device is under way.",
-            DfuError::WrongState(_) => "The device is still busy with its last update.",
-            _ => "The device refused to restart into its bootloader.",
-        })
-    }
-}
-
-impl StdError for Refusal {}
 
 impl fmt::Display for Cause {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SumDiffers => f.write_str("The sum of the image differs."),
-            Self::Restart(refused) => fmt::Display::fmt(refused, f),
             Self::OtherVersion { wanted, told } => {
                 write!(f, "The device runs {}, not {}.", version_text(told), version_text(wanted))
             }
@@ -114,8 +131,7 @@ impl fmt::Display for Cause {
 impl StdError for Cause {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
-            Self::SumDiffers | Self::OtherVersion { .. } => None,
-            Self::Restart(refused) => refused.source(),
+            Self::OtherVersion { .. } => None,
             Self::Updater(source) => source.source(),
         }
     }
@@ -129,12 +145,7 @@ impl From<Source> for Cause {
 
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self.flash() {
-            Flash::Untouched => "Nothing was written.",
-            Flash::Partial => "The image is not whole. The device waits in its bootloader.",
-            Flash::Written => "The image is written, but the new firmware is not confirmed.",
-        })?;
-        write!(f, " {}", self.cause)
+        write!(f, "{} {}", self.flash().text(), self.cause)
     }
 }
 
@@ -144,52 +155,53 @@ impl StdError for Failure {
     }
 }
 
+impl fmt::Display for Stopped {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.flash.text(), self.why)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn failure(step: Step, cause: Cause) -> Failure {
-        Failure {
-            role: "portwright0".to_owned(),
-            step,
-            cause,
-            before: Flash::Untouched,
+    const PULLED: &str = "The USB cable was pulled.";
+
+    fn failure(step: Step, before: Flash) -> Failure {
+        Failure { step, cause: Cause::Updater(PULLED.into()), before }
+    }
+
+    #[test]
+    fn a_failure_says_what_it_left_and_what_gets_the_device_back() {
+        let cases = [
+            (Step::Check, Flash::Untouched, "Nothing was written.", "It keeps its old firmware."),
+            (Step::Restart, Flash::Untouched, "Nothing was written.", "the old firmware starts"),
+            (Step::Write, Flash::Partial, "The image is not whole.", "goes on from the bootloader"),
+            (Step::Back, Flash::Written, "The image is written", "the new firmware starts"),
+        ];
+        for (step, flash, left, next) in cases {
+            let failure = failure(step, Flash::Untouched);
+            assert_eq!(failure.flash(), flash, "{step:?}");
+            assert!(failure.to_string().starts_with(left), "{step:?}: {failure}");
+            assert!(failure.to_string().ends_with(PULLED), "{step:?}: {failure}");
+            assert!(failure.next().contains(next), "{step:?}: {}", failure.next());
+            assert_eq!(failure.stopped().to_string(), failure.to_string(), "{step:?}");
         }
     }
 
     #[test]
-    fn a_failure_says_what_it_left_in_the_flash() {
-        let sum = failure(Step::Check, Cause::SumDiffers);
-        assert_eq!(sum.flash(), Flash::Untouched);
-        assert_eq!(sum.to_string(), "Nothing was written. The sum of the image differs.");
-        let cut = failure(Step::Write, Cause::Updater("The USB cable was pulled.".into()));
-        assert_eq!(cut.flash(), Flash::Partial);
-        assert!(cut.to_string().ends_with("bootloader. The USB cable was pulled."));
-        assert_eq!(failure(Step::Back, Cause::SumDiffers).flash(), Flash::Written);
-    }
-
-    #[test]
     fn a_second_try_that_wrote_nothing_leaves_half_an_image() {
-        let again = Failure {
-            before: Flash::Partial,
-            ..failure(Step::Check, Cause::SumDiffers)
-        };
-        assert_eq!(again.flash(), Flash::Partial);
-        assert!(again.to_string().starts_with("The image is not whole."));
-    }
-
-    #[test]
-    fn only_a_denied_restart_was_never_sent() {
-        let restart = |refused| failure(Step::Restart, Cause::Restart(refused));
-        assert!(restart(CallError::Denied(None)).is_unsent());
-        assert!(!restart(CallError::Api(Refusal(DfuError::Busy))).is_unsent());
-        assert!(!failure(Step::Check, Cause::SumDiffers).is_unsent());
+        for step in [Step::Check, Step::Restart] {
+            let again = failure(step, Flash::Partial);
+            assert_eq!(again.flash(), Flash::Partial);
+            assert!(again.to_string().starts_with("The image is not whole."));
+            assert!(again.next().contains("from the bootloader"));
+        }
     }
 
     #[test]
     fn the_cause_is_kept() {
-        let refused = failure(Step::Restart, Cause::Restart(CallError::Api(Refusal(DfuError::Busy))));
-        let cause = refused.source().expect("a cause");
-        assert_eq!(cause.to_string(), "Another update of this device is under way.");
+        let failure = failure(Step::Check, Flash::Untouched);
+        assert_eq!(failure.source().expect("a cause").to_string(), PULLED);
     }
 }

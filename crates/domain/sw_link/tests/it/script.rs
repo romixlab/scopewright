@@ -1,5 +1,6 @@
 //! The messages of a script's process: each survives the way there and back, and none takes more memory than it may.
 
+use eventfull_show_api::{ShownBatchOwned, ShownItemOwned, SummaryOwned};
 use sw_items::script::{ScriptItemOwned, Verdict};
 use sw_link::script::*;
 use sw_script_api::{RunProgress, TextPlace};
@@ -118,6 +119,9 @@ fn all_the_app_says_arrives_as_it_was_said() {
         start(PurposeOwned::Settings),
         start(PurposeOwned::Analysis { settings: value(), unit: short!("V".to_owned()) }),
         start(PurposeOwned::Decoder { name: short!("nmea".to_owned()), params: short!(vec![1]) }),
+        start(PurposeOwned::Look),
+        ToScriptOwned::Show { items: value() },
+        ToScriptOwned::Sum { first: value(), count: Count::new(9_000) },
         ToScriptOwned::Stop,
         ToScriptOwned::Over,
         ToScriptOwned::Hold { is_held: true },
@@ -187,6 +191,14 @@ fn all_a_script_says_arrives_as_it_was_said() {
         track(HoldsOwned::Items),
         FromScriptOwned::Points { points: short!(vec![Point { at: Nanos::new(1), value: 0.5 }; 3]) },
         FromScriptOwned::Items { items: short!(vec![MadeItemOwned { within: within(), item }]) },
+        FromScriptOwned::Look {
+            said: LookSaidOwned::Items {
+                shown: ShownBatchOwned { items: vec![ShownItemOwned::of("GPGGA")] },
+            },
+        },
+        FromScriptOwned::Look {
+            said: LookSaidOwned::Summary { summary: SummaryOwned::default() },
+        },
         stepped(None),
         stepped(Some(bad())),
         FromScriptOwned::Ended { fault: None },

@@ -1,11 +1,14 @@
-//! The items a decoder script reads, as values.
+//! The items that a decoder script (DEC-6) and a look (SCR-12) read, as values.
 
 use crate::head::Reads;
 use crate::value::Value;
 use sw_decode_api::ItemType;
+use sw_items::ITEMS_CRATE;
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
+use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptItemOwned, Verdict};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_i2c::I2cAddress;
+use ww_quantity::parse_quantity;
 use ww_uart::RxChunkOwned;
 
 /// The type of the items of `reads`.
@@ -31,6 +34,70 @@ pub fn read(reads: Reads, payload: &[u8]) -> Option<Vec<Value>> {
         }
         Reads::I2c => Some(transfers(&I2cCallOwned::from_ww_bytes_owned(payload).ok()?)),
     }
+}
+
+/// The item `payload` of the type `path` of `krate` as a look sees it (SCR-12); `None` for bytes that are no such item and for
+/// a type without a form of its own here, whose fields [number] and the caller give.
+///
+/// What a script decoded has its `title`, `ok` (a flag, `()` for an item nobody checked), `bytes` and each of its values by its
+/// name. A UART's chunk has `data`. A transaction of an I2C bus has `transfers`, a list of what [read] gives for each direction.
+#[must_use]
+pub fn shown(krate: &str, path: &str, payload: &[u8]) -> Option<Value> {
+    if krate == ITEMS_CRATE && path == SCRIPT_ITEM_PATH {
+        return Some(decoded(ScriptItemOwned::from_ww_bytes_owned(payload).ok()?));
+    }
+    let is_of = |reads| {
+        let ty = item_type(reads);
+        ty.krate == krate && ty.path == path
+    };
+    if is_of(Reads::Uart) {
+        return read(Reads::Uart, payload)?.pop();
+    }
+    let is_i2c = is_of(Reads::I2c);
+    let transfers = is_i2c.then(|| read(Reads::I2c, payload)).flatten()?;
+    Some(Value::Map(vec![("transfers".to_owned(), Value::List(transfers))]))
+}
+
+/// The number `value` in `unit` as a script takes it: with a unit the app knows a quantity, else a plain number.
+#[must_use]
+pub fn number(value: f64, unit: &str) -> Value {
+    let quantity = (!unit.is_empty() && value.is_finite()).then(|| parse_quantity(&format!("{value} {unit}"), None).ok());
+    quantity.flatten().map_or(Value::Float(value), Value::Quantity)
+}
+
+/// The item a script decoded. Its title, its verdict and its bytes win over a value of the same name.
+fn decoded(item: ScriptItemOwned) -> Value {
+    let ok = match item.verdict {
+        Verdict::Ok => Value::Flag(true),
+        Verdict::Bad => Value::Flag(false),
+        Verdict::Unchecked | Verdict::Unknown(_) => Value::Unit,
+    };
+    let own = [
+        ("title", Value::Text(item.title.into_inner())),
+        ("ok", ok),
+        ("bytes", Value::Bytes(item.bytes.into_inner())),
+    ];
+    let values = item.values.into_inner().into_iter().map(|field| {
+        let value = match field.value {
+            FieldValueOwned::Flag(flag) => Value::Flag(flag),
+            FieldValueOwned::Integer { value, unit } if unit.is_empty() => Value::Integer(value),
+            FieldValueOwned::Integer { value, unit } => whole(value, &unit),
+            FieldValueOwned::Number { value, unit } => number(value, &unit),
+            FieldValueOwned::Text(text) => Value::Text(text.into_inner()),
+            // of a newer app: nothing this one could read
+            FieldValueOwned::Unknown(_) => Value::Unit,
+        };
+        (field.name.into_inner(), value)
+    });
+    let is_other = |(name, _): &(String, Value)| own.iter().all(|(taken, _)| name != taken);
+    let values: Vec<_> = values.filter(is_other).collect();
+    let own = own.into_iter().map(|(name, value)| (name.to_owned(), value));
+    Value::Map(own.chain(values).collect())
+}
+
+/// The whole number `value` in `unit`, with all its digits.
+fn whole(value: i64, unit: &str) -> Value {
+    parse_quantity(&format!("{value} {unit}"), None).map_or(Value::Integer(value), Value::Quantity)
 }
 
 /// The transfers of `call` that were on the bus, one for each direction.

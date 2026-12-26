@@ -3,6 +3,7 @@
 //!
 //! An export reads a track of items through it, so that what a file holds is what the timeline draws.
 
+use crate::OpenError;
 use core::num::NonZeroUsize;
 use eventfull_store::{Cursor, HoleWhy, StoreError, TimelineItem, TimelineTrack, describe};
 use eventfull_time::{Tick, TickSpan, Ticks};
@@ -104,6 +105,42 @@ pub(crate) fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) 
         span: moved(reach, shift),
         done: false,
     })
+}
+
+/// The runs that `track` shows over `span` of session time, all of it for `None`, in time's order, each from the first
+/// tick it shows to the last. Between them another run may show.
+///
+/// # Errors
+///
+/// As [lane].
+pub(crate) fn run_spans(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<Vec<(RunId, TickSpan)>, CaptureError> {
+    let lane = captures.store().timeline()?.track(track)?;
+    let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
+    let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
+    let reach = own.or_else(|| lane.layers.iter().filter_map(|layer| layer.reach).reduce(TickSpan::hull));
+    let Some(reach) = reach else { return Ok(Vec::new()) };
+    let mut runs: Vec<(RunId, TickSpan)> = Vec::new();
+    for part in lane.coverage(reach) {
+        let Some(owner) = part.owner else { continue };
+        match runs.iter_mut().find(|(run, _)| *run == owner.run) {
+            Some((_, span)) => *span = span.hull(part.span),
+            None => runs.push((owner.run, part.span)),
+        }
+    }
+    Ok(runs.into_iter().map(|(run, span)| (run, moved(span, shift))).collect())
+}
+
+/// From the first tick that `track` shows of any run to just past the last, in session time; `None` where it shows none.
+///
+/// # Errors
+///
+/// [OpenError::Lane] when the timeline does not read.
+pub fn reach(captures: &Captures, track: TrackId) -> Result<Option<TickSpan>, OpenError> {
+    let runs = run_spans(captures, track, None).map_err(OpenError::Lane)?;
+    let Some(all) = runs.into_iter().map(|(_, span)| span).reduce(TickSpan::hull) else {
+        return Ok(None);
+    };
+    Ok(TickSpan::new(all.start(), Tick(all.end().0.saturating_add(1))))
 }
 
 impl LaneReader {

@@ -4,23 +4,24 @@
 //! these may be left out. At an error the decoder stops: what it put before stays, and the error is told. The host is
 //! asked before each call and as one runs whether the decoder goes on, so a script that loops ends when it is detached.
 
-use crate::bytes;
-use crate::engine::{Failed, Meter, compile, engine, fail, fault, meter};
+use crate::engine::{Failed, Meter, fail};
+use crate::functions::{Functions, GoOn};
 use crate::item::item;
-use rhai::grain::{Program, Vm};
-use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, FuncArgs, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
+use rhai::{Dynamic, Engine, EvalAltResult, INT, ImmutableString, Map, NativeCallContext, Position};
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionTime;
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, Span};
 use sw_script::head::{Reads, head};
-use sw_script::{Fault, FaultKind, Go, Limits, Steps, Value, items};
+use sw_script::{Fault, Limits, Steps, Value, items};
 use ww_api::prelude::SerializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::{Byte, Item};
 
 /// The function a decoder has.
 pub const FEED: &str = "feed";
+/// What the text of one without it is told.
+pub const NO_FEED: &str = "a decoder has a function `feed(chunk, out)`";
 /// The functions it may have.
 const START: &str = "start";
 const GAP: &str = "gap";
@@ -37,11 +38,6 @@ const PUT_BYTES_MAX: Count<Byte, u64> = Count::new(4 << 20);
 const STEP_BYTES: usize = 8;
 /// Why a decoder ends at an item that used up its steps.
 const TOO_LONG: &str = "one item took too long";
-/// Why a decoder ends that its host stopped.
-const STOPPED: &str = "stopped";
-
-/// What is asked whether a decoder goes on.
-type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
 
 /// An item of the input, as the script holds it: its fields, and when it was.
 #[derive(Clone)]
@@ -122,65 +118,22 @@ fn work(title: &str, values: &Map) -> Steps {
 
 /// A decoder's text, compiled once for all it makes.
 struct Script {
-    engine: Engine,
-    program: Program<'static>,
-    meter: Arc<Meter>,
-    go: GoOn,
-    functions: Vec<String>,
+    functions: Functions,
     reads: Reads,
 }
 
 impl Script {
     fn new(text: &str, limits: &Limits, go: &GoOn) -> Result<Self, Fault> {
-        let limits = limits.of_an_item();
-        let mut engine = engine(&limits);
-        let look = Arc::clone(go);
-        let meter = meter(&mut engine, limits.steps_max, move |_| look());
-        bytes::register(&mut engine, &meter);
-        register(&mut engine);
-        let (ast, program) = compile(&engine, text)?;
-        let functions = functions(&ast);
-        if !functions.iter().any(|name| name == FEED) {
-            let message = "a decoder has a function `feed(chunk, out)`".to_owned();
-            return Err(Fault { kind: FaultKind::Script, at: None, message });
-        }
-        Ok(Self {
-            engine,
-            program,
-            meter,
-            go: Arc::clone(go),
-            functions,
-            reads: head(text).reads,
-        })
+        let functions = Functions::new(text, &limits.of_an_item(), go, register)?;
+        functions.need(FEED, NO_FEED)?;
+        Ok(Self { functions, reads: head(text).reads })
     }
 
     /// Calls `name` with `this`; one the text does not have does nothing.
-    fn call(&self, name: &str, this: &mut Dynamic, args: impl FuncArgs) -> Result<(), Fault> {
-        if !self.functions.iter().any(|known| known == name) {
-            return Ok(());
-        }
-        // a short call ends before the meter asks
-        if (self.go)() == Go::End {
-            return Err(Fault { kind: FaultKind::Stopped, at: None, message: STOPPED.to_owned() });
-        }
-        self.meter.begin();
-        let options = CallFnOptions::new().eval_ast(false).bind_this_ptr(this);
-        let called = Vm::new(&self.engine).call_fn_with_options::<Dynamic>(options, &mut Scope::new(), &self.program, name, args);
+    fn call(&self, name: &str, this: &mut Dynamic, args: Vec<Dynamic>) -> Result<(), Fault> {
         // what the function gives back is nobody's
-        called.map(drop).map_err(|error| {
-            let fault = fault(error, &self.meter);
-            if self.meter.is_out_of_steps() {
-                Fault { message: TOO_LONG.to_owned(), ..fault }
-            } else {
-                fault
-            }
-        })
+        self.functions.call(name, Some(this), args, TOO_LONG).map(drop)
     }
-}
-
-/// The names of the functions of `ast`.
-pub fn functions(ast: &AST) -> Vec<String> {
-    ast.iter_functions().map(|function| function.name.to_owned()).collect()
 }
 
 /// Makes the decoders of one text. Each compiles the text anew: a meter counts one script.
@@ -197,7 +150,7 @@ impl MakeDecoder for Maker {
 
     fn make(&self, _params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
         let script = Script::new(&self.text, &self.limits, &self.go).map_err(|fault| BadParams(fault.to_string()))?;
-        let out = Out { put: Arc::default(), meter: Arc::clone(&script.meter) };
+        let out = Out { put: Arc::default(), meter: Arc::clone(script.functions.meter()) };
         Ok(Box::new(Scripted {
             script,
             this: Map::new().into(),
@@ -234,7 +187,7 @@ impl Scripted {
         let mut called = Ok(());
         if !self.has_started {
             self.has_started = true;
-            called = self.script.call(START, &mut self.this, ());
+            called = self.script.call(START, &mut self.this, Vec::new());
         }
         let args: Vec<Dynamic> = first.into_iter().chain([Dynamic::from(self.out.clone())]).collect();
         let called = called.and_then(|()| self.script.call(name, &mut self.this, args));

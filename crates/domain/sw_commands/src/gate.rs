@@ -238,7 +238,7 @@ impl Asked {
             bound: bound || sending::is_checked(&path),
             instructions,
             reads: far_reads::asked(process, cx, (&path, args)).filter(|_| role.is_none()),
-            says: shown.says,
+            says: crate::firmware::says(process, (&path, args), shown.says),
             role,
             path,
             declared,

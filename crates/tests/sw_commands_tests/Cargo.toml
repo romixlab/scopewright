@@ -45,7 +45,11 @@ eventfull_audio_record = { workspace = true }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
 eventfull_query = { workspace = true }
+# how items are shown, as a look answers (SCR-12)
+eventfull_show_api = { workspace = true, features = ["std"] }
+eventfull_view = { workspace = true }
 eventfull_table_testkit = { workspace = true }
+# how a lane reads a recorded channel (ADC-1)
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 inventory = { workspace = true }
@@ -73,8 +77,10 @@ sw_demo = { workspace = true }
 sw_demo_dongle = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_devices_api = { workspace = true, features = ["local"] }
+sw_dfu = { workspace = true, features = ["test-support"] }
 sw_export_programs = { workspace = true }
 sw_fake_device = { workspace = true }
+sw_firmware_api = { workspace = true, features = ["local"] }
 sw_hub_testkit = { workspace = true }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }

@@ -3,6 +3,7 @@
 use crate::analysis::{MadeTrack, Samples};
 use crate::host::Host;
 use crate::limits::Limits;
+use crate::look::Look;
 use crate::safe::Safe;
 use crate::table::Table;
 use crate::value::Value;
@@ -60,6 +61,19 @@ pub trait Language: Send + Sync {
     ///
     /// When the text is no decoder.
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<DecoderKind, Fault>;
+
+    /// The look `text` (SCR-12), which runs while `go` says to go on.
+    ///
+    /// # Errors
+    ///
+    /// When the text is no look, as in a language without them.
+    fn look(&self, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<Box<dyn Look>, Fault> {
+        Err(Fault {
+            kind: FaultKind::Script,
+            at: None,
+            message: "this language shows no items".to_owned(),
+        })
+    }
 }
 
 /// One thing a check noted.

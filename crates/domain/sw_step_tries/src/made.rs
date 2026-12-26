@@ -31,7 +31,7 @@ const PARTS: u64 = 12;
 ///
 /// A table that cannot be read.
 pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
-    let FindingsOwned { bands, marks, figures, notes } = &made.findings;
+    let FindingsOwned { bands, marks, figures, notes, limits: _ } = &made.findings;
     let share = |parts: u64| ITEMS_BYTES_MAX / PARTS * parts;
     let mut room = Room::new(share(NOTES_PART));
     let (notes, notes_left) = room.first(notes.iter().map(note));

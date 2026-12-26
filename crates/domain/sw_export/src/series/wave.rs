@@ -1,6 +1,6 @@
 //! The course of a sound over the span of its export, from the summaries the store keeps: a long one is not read through.
 
-use super::{Layout, layout_of};
+use super::layout_of;
 use crate::first::{bounded, first};
 use crate::{OpenError, WriteError};
 use eventfull_export_host::ExportError;

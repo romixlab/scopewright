@@ -37,6 +37,9 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"view.mark","args":{"target":{"Time":"1.5 s"},"name":"brown-out","kind":"Issue"}}}
 ```
 
+   `session.threads.edit_items` renames a marker, `session.threads.set_marker_kind` changes its kind and
+   `session.threads.delete_items` removes it.
+
 ```json
 {"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"The current rises here."}}}
 ```

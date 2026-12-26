@@ -74,6 +74,7 @@ struct Held {
     /// Of a file of a folder: none.
     store: std::sync::Weak<Store>,
     /// The project of another place, which only this holds open.
+    #[expect(dead_code, reason = "it is held, so that the project stays open, and never read")]
     keeps: Option<Arc<Store>>,
     /// What a file of a folder is known by.
     key: Option<FileKey>,

@@ -140,6 +140,7 @@ impl Step for Hostile {
 fn findings() -> FindingsOwned {
     let one = Measure { value: 1.0, error: Some(0.5) };
     FindingsOwned {
+        limits: Vec::new(),
         bands: vec![BandOwned {
             across: ACROSS,
             of: VALUES,
