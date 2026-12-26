@@ -1,7 +1,6 @@
 //! What the page offers to do, in words, and why an action is off.
 //!
-//! [Act::unbuilt] names the actions whose part is still missing, each with the reason its control shows. Whoever
-//! builds a part takes its line out there.
+//! [WORDS] says it all in one place, also why an action whose part is still missing is off.
 
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned};
 use ve_theme::ActionButton;
@@ -48,6 +47,159 @@ pub(crate) enum Act {
     Remove,
 }
 
+/// All the page says about one action.
+struct Words {
+    /// The action, for the check of the table's order.
+    act: Act,
+    /// The label of its control in the bar, in a menu and at an entry.
+    label: &'static str,
+    /// Its icon in the bar and among the starts.
+    icon: &'static str,
+    /// What a click does.
+    help: &'static str,
+    /// Why no control of this version can do it.
+    off: Option<&'static str>,
+}
+
+/// The words of every action, in the order of [Act].
+// TODO(DATA-1): an action's `off` becomes `None` once its part is built.
+const WORDS: [Words; 18] = [
+    Words {
+        act: Act::NewTable,
+        label: "Table",
+        icon: ph::TABLE,
+        help: "Makes an empty table with columns and units of your own",
+        off: Some("Not built yet: scripts and agents can make a table, but this page does not list it in this version"),
+    },
+    Words {
+        act: Act::NewNote,
+        label: "Note",
+        icon: ph::NOTE,
+        help: "Writes a text that stays with the project",
+        off: Some("Not built yet: a project cannot keep a note in this version"),
+    },
+    Words {
+        act: Act::NewScript,
+        label: "Script",
+        icon: ph::FILE_CODE,
+        help: "Opens a script tile beside the list, to write a program, an analysis or a decoder",
+        off: None,
+    },
+    Words {
+        act: Act::NewFolder,
+        label: "Folder",
+        icon: ph::FOLDER_PLUS,
+        help: "Makes a folder to sort entries into",
+        off: Some("Not built yet: folders come with the first entries a project can keep"),
+    },
+    Words {
+        act: Act::Import,
+        label: "Import",
+        icon: ph::DOWNLOAD_SIMPLE,
+        help: "Reads a CSV or another file into a table, with a preview first",
+        off: Some("Not built yet: files can be read, but the import cannot keep the table in this version"),
+    },
+    Words {
+        act: Act::Paste,
+        label: "Paste",
+        icon: ph::CLIPBOARD_TEXT,
+        help: "Takes in a table, a picture or a text from the clipboard",
+        off: Some("Not built yet: this page cannot keep what the clipboard holds in this version"),
+    },
+    Words {
+        act: Act::KeepFile,
+        label: "Keep a file",
+        icon: ph::FILE_PLUS,
+        help: "Takes a photo, a PDF or any other file in as it is",
+        off: Some("Not built yet: a project cannot keep a file in this version"),
+    },
+    Words {
+        act: Act::FromSelection,
+        label: "From selection",
+        icon: ph::SELECTION_PLUS,
+        help: "Turns the span selected on the timeline into a table",
+        off: Some("Not built yet. Once it is, select a span on the timeline first"),
+    },
+    Words {
+        act: Act::Example,
+        label: "Put in example data",
+        icon: ph::SPARKLE,
+        help: "A small table with a plot and a note, to look around in; one undo takes it out again",
+        off: Some("Not built yet: this page cannot keep the example's table and note in this version"),
+    },
+    Words {
+        act: Act::SetSetting,
+        label: "Set for this project",
+        icon: ph::PLUS,
+        help: "Sets a setting for everyone who opens this project",
+        off: Some("Not built yet: a project cannot hold settings in this version"),
+    },
+    Words {
+        act: Act::Attach,
+        label: "Attach a place",
+        icon: ph::PLUS,
+        help: "Shows a folder on another drive or the data of another project here, to read",
+        off: Some("Not built yet: only this project and this PC are shown in this version"),
+    },
+    Words {
+        act: Act::SearchFiles,
+        label: "In files",
+        icon: ph::PLUS,
+        help: "Searches the text inside the files too, with progress",
+        off: Some("Not built yet: names are searched, the text inside files is not"),
+    },
+    Words {
+        act: Act::Open,
+        label: "Open",
+        icon: ph::PLUS,
+        help: "Opens the entry in a tile beside the list",
+        off: None,
+    },
+    Words {
+        act: Act::Step,
+        label: "Run a step",
+        icon: ph::PLUS,
+        help: "Runs a step on the entry, such as a fit or a filter, and keeps its result",
+        off: Some("Not built yet: a step needs a table, and this page does not list tables in this version"),
+    },
+    Words {
+        act: Act::TakeOut,
+        label: "Take out",
+        icon: ph::PLUS,
+        help: "Writes the entry to a file outside the project",
+        off: Some("Not built yet: entries cannot be written to a file in this version"),
+    },
+    Words {
+        act: Act::OpenOutside,
+        label: "Open outside",
+        icon: ph::PLUS,
+        help: "Opens a copy in the program this PC has for such a file",
+        off: Some("Not built yet: entries cannot be opened in another program in this version"),
+    },
+    Words {
+        act: Act::KeepOnPc,
+        label: "Keep on this PC",
+        icon: ph::PLUS,
+        help: "Copies the entry to this PC, for every project",
+        off: Some("Not built yet: this PC cannot keep entries in this version"),
+    },
+    Words {
+        act: Act::Remove,
+        label: "Remove",
+        icon: ph::PLUS,
+        help: "Takes the entry out of the project; undo brings it back",
+        off: Some("Not built yet here. A script is removed in its own tile"),
+    },
+];
+
+const _: () = {
+    let mut at = 0;
+    while at < WORDS.len() {
+        assert!(WORDS[at].act as usize == at, "the table has the order of the enum");
+        at += 1;
+    }
+};
+
 impl Act {
     /// The kinds of the menu New.
     pub(crate) const NEW: [Self; 4] = [Self::NewTable, Self::NewNote, Self::NewScript, Self::NewFolder];
@@ -67,26 +219,7 @@ impl Act {
 
     /// The label of its control in the bar, in a menu and at an entry.
     pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::NewTable => "Table",
-            Self::NewNote => "Note",
-            Self::NewScript => "Script",
-            Self::NewFolder => "Folder",
-            Self::Import => "Import",
-            Self::Paste => "Paste",
-            Self::KeepFile => "Keep a file",
-            Self::FromSelection => "From selection",
-            Self::Example => "Put in example data",
-            Self::SetSetting => "Set for this project",
-            Self::Attach => "Attach a place",
-            Self::SearchFiles => "In files",
-            Self::Open => "Open",
-            Self::Step => "Run a step",
-            Self::TakeOut => "Take out",
-            Self::OpenOutside => "Open outside",
-            Self::KeepOnPc => "Keep on this PC",
-            Self::Remove => "Remove",
-        }
+        self.words().label
     }
 
     /// The label among the starts, where it stands without the bar's context.
@@ -100,66 +233,17 @@ impl Act {
 
     /// What a click does.
     pub(crate) const fn help(self) -> &'static str {
-        match self {
-            Self::NewTable => "Makes an empty table with columns and units of your own",
-            Self::NewNote => "Writes a text that stays with the project",
-            Self::NewScript => "Opens a script tile beside the list, to write a program, an analysis or a decoder",
-            Self::NewFolder => "Makes a folder to sort entries into",
-            Self::Import => "Reads a CSV or another file into a table, with a preview first",
-            Self::Paste => "Takes in a table, a picture or a text from the clipboard",
-            Self::KeepFile => "Takes a photo, a PDF or any other file in as it is",
-            Self::FromSelection => "Turns the span selected on the timeline into a table",
-            Self::Example => "A small table with a plot and a note, to look around in; one undo takes it out again",
-            Self::SetSetting => "Sets a setting for everyone who opens this project",
-            Self::Attach => "Shows a folder on another drive or the data of another project here, to read",
-            Self::SearchFiles => "Searches the text inside the files too, with progress",
-            Self::Open => "Opens the entry in a tile beside the list",
-            Self::Step => "Runs a step on the entry, such as a fit or a filter, and keeps its result",
-            Self::TakeOut => "Writes the entry to a file outside the project",
-            Self::OpenOutside => "Opens a copy in the program this PC has for such a file",
-            Self::KeepOnPc => "Copies the entry to this PC, for every project",
-            Self::Remove => "Takes the entry out of the project; undo brings it back",
-        }
+        self.words().help
     }
 
     /// Its icon in the bar and among the starts.
     pub(crate) const fn icon(self) -> &'static str {
-        match self {
-            Self::NewTable => ph::TABLE,
-            Self::NewNote => ph::NOTE,
-            Self::NewScript => ph::FILE_CODE,
-            Self::NewFolder => ph::FOLDER_PLUS,
-            Self::Import => ph::DOWNLOAD_SIMPLE,
-            Self::Paste => ph::CLIPBOARD_TEXT,
-            Self::KeepFile => ph::FILE_PLUS,
-            Self::FromSelection => ph::SELECTION_PLUS,
-            Self::Example => ph::SPARKLE,
-            _ => ph::PLUS,
-        }
+        self.words().icon
     }
 
-    /// Why no control of this version can do it, and what will turn it on.
-    // TODO(DATA-1): take out the line of each part once it is built.
-    const fn unbuilt(self) -> Option<&'static str> {
-        Some(match self {
-            Self::NewScript | Self::Open => return None,
-            Self::NewTable => "Not built yet: scripts and agents can make a table, but this page does not list it in this version",
-            Self::NewNote => "Not built yet: a project cannot keep a note in this version",
-            Self::NewFolder => "Not built yet: folders come with the first entries a project can keep",
-            Self::Import => "Not built yet: files can be read, but the import cannot keep the table in this version",
-            Self::Paste => "Not built yet: this page cannot keep what the clipboard holds in this version",
-            Self::KeepFile => "Not built yet: a project cannot keep a file in this version",
-            Self::FromSelection => "Not built yet. Once it is, select a span on the timeline first",
-            Self::Example => "Not built yet: this page cannot keep the example's table and note in this version",
-            Self::SetSetting => "Not built yet: a project cannot hold settings in this version",
-            Self::Attach => "Not built yet: only this project and this PC are shown in this version",
-            Self::SearchFiles => "Not built yet: names are searched, the text inside files is not",
-            Self::Step => "Not built yet: a step needs a table, and this page does not list tables in this version",
-            Self::TakeOut => "Not built yet: entries cannot be written to a file in this version",
-            Self::OpenOutside => "Not built yet: entries cannot be opened in another program in this version",
-            Self::KeepOnPc => "Not built yet: this PC cannot keep entries in this version",
-            Self::Remove => "Not built yet here. A script is removed in its own tile",
-        })
+    /// All that is said about it.
+    const fn words(self) -> &'static Words {
+        &WORDS[self as usize]
     }
 
     /// Why it is off for `entry`, the one picked; an action that needs none asks [Self::off].
@@ -170,12 +254,12 @@ impl Act {
         if self == Self::Open && !matches!(entry.kind, EntryKindOwned::Script { .. }) {
             return Some("Not built yet: only scripts open in a tile in this version");
         }
-        self.unbuilt()
+        self.words().off
     }
 
     /// Why it is off now, for an action that needs no entry.
     pub(crate) fn off(self) -> Option<&'static str> {
-        self.unbuilt()
+        self.words().off
     }
 
     /// Its button, labelled `label` with its icon before it.
