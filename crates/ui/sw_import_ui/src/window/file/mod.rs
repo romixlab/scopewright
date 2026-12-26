@@ -18,7 +18,7 @@ use holds::Holds;
 use look::Look;
 use readers::{Readers, Refusal};
 use sw_api_types::DataRoot;
-use sw_data::import::{Looked, Offered, ReadAs, ReaderId};
+use sw_data::import::{Looked, Offered, ReadAs, ReaderId, Seen};
 use sw_data_api::{ConditionSaysOwned, ImportAsOwned, NewImportOwned};
 use ve_theme::loading::RunningBar;
 use ve_theme::props::{PropertyRow, Segmented, hint, notice};
@@ -52,8 +52,8 @@ pub enum FileImportWish {
 /// Tables of a file to take in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileTakeIn {
-    /// How the file is read: as for the look the window shows.
-    pub read_as: ReadAs,
+    /// What the look the window shows found, and how it read the file: the import takes in that and nothing else.
+    pub seen: Seen,
     /// The tables, at least one, in the order of the file.
     pub parts: Vec<PartTaken>,
     /// The note each of them gets.
@@ -153,6 +153,10 @@ impl FileImportWindow {
                 let stem = self.target.table_name().trim().to_owned();
                 self.holds = Some(Holds::new(looked, &stem, self.holds.take()));
                 self.is_stale = false;
+                // it was about what an older look showed; one stopped for an import is that older look
+                if !is_stopped {
+                    self.refused = None;
+                }
             }
             // the person ended it: nothing is wrong with the file
             Err(_) if is_stopped => {}
@@ -301,7 +305,7 @@ impl FileImportWindow {
         let read_as = self.readers.read_as().ok_or("No reader is chosen")??;
         let holds = self.holds.as_ref().ok_or("The file was not looked at")?;
         Ok(FileImportWish::TakeIn(Box::new(FileTakeIn {
-            read_as,
+            seen: holds.looked.seen(read_as),
             parts: holds.taken(&self.added()?)?,
             note: note.as_str().to_owned(),
             is_replacing,
@@ -416,9 +420,11 @@ impl FileImportWindow {
         } else if self.is_stale && self.look.refusal.is_none() {
             hint(ui, "The look at the file was stopped.");
         }
-        if self.is_stale {
+        // an import may have failed as the file is another by now
+        if self.is_stale || self.refused.is_some() {
             let again = ActionButton::new("Look again", "Looks at the file with the reader and the settings chosen here");
             if ui.add(again).clicked() {
+                self.is_stale = true;
                 self.look.want();
             }
         }

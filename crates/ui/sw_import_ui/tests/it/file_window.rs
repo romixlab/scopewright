@@ -14,7 +14,7 @@ use eventfull_table_api::{
     ColumnAt, ColumnOwned, ConditionOwned, ConditionValueOwned, KindOwned, NoteLevel, NoteOwned, Place, Role as ColumnRole, Stored,
 };
 use shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
-use sw_data::import::{Looked, Offered, ReadAs, ReaderId, ReaderOffer};
+use sw_data::import::{FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
 use sw_data_api::{ImportAsOwned, ImportFromOwned};
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource};
 use sw_ui_testkit::writes_in;
@@ -162,7 +162,13 @@ fn looked(parts: Vec<PartOwned>) -> Looked {
     Looked {
         found: FoundOwned { parts, notes: Vec::new(), left_out: Vec::new() },
         first,
+        version: version("first"),
     }
+}
+
+/// The version of the file that is known by `mark`.
+fn version(mark: &str) -> FileVersion {
+    FileVersion { size: Bytes::new(8 * 1024), mark: mark.to_owned() }
 }
 
 fn note(level: NoteLevel, place: Place, text: &str) -> NoteOwned {
@@ -287,7 +293,7 @@ fn the_best_reader_looks_at_once_and_enter_takes_its_table_in() {
     h.key_press(Key::Enter);
     h.run_steps(3);
     let taken = taken(&mut h);
-    assert_eq!(taken.read_as.reader, id("Magnet"));
+    assert_eq!(taken.seen.read_as.reader, id("Magnet"));
     let [part] = taken.parts.as_slice() else {
         panic!("one table: {taken:?}");
     };
@@ -441,7 +447,7 @@ fn settings_of_an_unknown_reader_are_a_form_and_a_change_looks_again() {
     assert!(says(&h, "What is shown is from before") && is_off(&h, "Add the table"));
     answer(&mut h, Ok(looked(vec![table("run")])));
     click(&mut h, "Add the table");
-    assert!(!settings(&taken(&mut h).read_as).header, "it is taken in as it was looked at");
+    assert!(!settings(&taken(&mut h).seen.read_as).header, "it is taken in as it was looked at");
 }
 
 #[test]
@@ -706,6 +712,38 @@ fn an_import_shows_how_far_it_is_and_can_be_stopped() {
     taken(&mut h);
     click(&mut h, "Close");
     assert_eq!(wish(&mut h), FileImportWish::Close);
+}
+
+#[test]
+fn a_file_that_changed_is_looked_at_again_and_taken_in_as_seen_then() {
+    let mut h = open(offered(vec![reader("Magnet", Sure::Sure)]), looked(vec![table("run")]));
+    assert!(h.query_by_label("Look again").is_none());
+    click(&mut h, "Add the table");
+    let seen = taken(&mut h).seen;
+    assert_eq!((seen.version, seen.parts), (version("first"), vec![table("run")]));
+    h.state_mut().window.sent(Err("The file is not the one that was looked at.".to_owned()));
+    h.run_steps(4);
+    click(&mut h, "Look again");
+    asked(&mut h);
+    let mut found = looked(vec![table("longer")]);
+    found.version = version("second");
+    answer(&mut h, Ok(found));
+    assert!(!says(&h, "It was not taken in"), "that was about the older look");
+    click(&mut h, "Add the table");
+    let seen = taken(&mut h).seen;
+    assert_eq!((seen.version, seen.parts), (version("second"), vec![table("longer")]));
+}
+
+#[test]
+fn a_look_stopped_for_an_import_takes_its_refusal_not_away() {
+    let mut h = open_named("sweep.dat", offered(vec![reader("Magnet", Sure::Sure)]));
+    asked(&mut h);
+    click(&mut h, "Keep as it is");
+    click(&mut h, "Add the file");
+    assert!(matches!(wishes(&mut h).as_slice(), [FileImportWish::KeepAsIs(_), FileImportWish::StopLook]));
+    h.state_mut().window.sent(Err("The name is in use.".to_owned()));
+    answer(&mut h, Ok(looked(vec![table("run")])));
+    assert!(says(&h, "It was not taken in: The name is in use."));
 }
 
 #[test]
