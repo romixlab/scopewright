@@ -23,6 +23,8 @@ use egui::{Rect, Response, Ui};
 use eventfull_table_api::{DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned};
 pub(super) use state::Drawing;
 use ve_theme::Tokens;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// What the line under a plot says of the handles, after what it says of the plot.
 const HINT: &str = " The handles at the upper edge move what is drawn.";
@@ -51,7 +53,7 @@ pub struct DrawnOn {
     /// What is drawn now.
     pub value: Drawn,
     /// The most that may be drawn; the contract's own limit holds beside it.
-    pub items_max: u16,
+    pub items_max: Count<Item, u16>,
 }
 
 impl Drawn {

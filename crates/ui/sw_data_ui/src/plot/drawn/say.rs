@@ -5,6 +5,7 @@ use super::place::{Handle, Part};
 use crate::plot::first_upper;
 use crate::plot::words::amount;
 use eventfull_dataset::Unit;
+use ww_si::{Count, units};
 
 /// The units of the axes what is drawn stands on.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,13 +97,14 @@ pub(super) fn other_unit(kind: Kind, drawn: &str, here: &str) -> String {
 }
 
 /// Why no more go in.
-pub(super) fn full(kind: Kind, count: usize, items_max: usize) -> String {
+pub(super) fn full(kind: Kind, count: Count<units::Item, u64>, items_max: Count<units::Item, u64>) -> String {
+    let (count, most) = (count.get(), items_max.get());
     let there = if count == 1 {
         format!("there is 1 {}", kind.one())
     } else {
         format!("there are {count} {}", kind.many())
     };
-    format!("{there}, and {items_max} is the most that may be drawn. Remove one first.")
+    format!("{there}, and {most} is the most that may be drawn. Remove one first.")
 }
 
 /// `value` with every digit it has, for a field: what is read back is the same number.
@@ -152,7 +154,10 @@ mod tests {
 
     #[test]
     fn the_most_is_said_with_what_is_there() {
-        assert_eq!(full(Kind::Place, 1, 1), "there is 1 place, and 1 is the most that may be drawn. Remove one first.");
-        assert!(full(Kind::Band, 9, 8).starts_with("there are 9 bands, and 8 is the most"));
+        assert_eq!(
+            full(Kind::Place, Count::new(1), Count::new(1)),
+            "there is 1 place, and 1 is the most that may be drawn. Remove one first."
+        );
+        assert!(full(Kind::Band, Count::new(9), Count::new(8)).starts_with("there are 9 bands, and 8 is the most"));
     }
 }

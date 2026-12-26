@@ -188,7 +188,7 @@ impl Drawing {
     /// keyboard, and its handle waits at the edge of the plot.
     fn list(&mut self, ui: &mut Ui) {
         let many = first_upper(self.kind().many());
-        let text = format!("{many}: {} of {}", self.value.len(), self.items_max());
+        let text = format!("{many}: {} of {}", self.value.len(), self.items_max().get());
         let button = ui.menu_button(text, |ui| {
             ui.set_min_width(WIDTH);
             if self.value.is_empty() {

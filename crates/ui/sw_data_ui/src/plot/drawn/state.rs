@@ -9,9 +9,15 @@ use crate::plot::words;
 use egui::{Id, Pos2};
 use eventfull_dataset_view::Side;
 use eventfull_table_api::DRAWN_MAX;
+use ww_si::{Count, units};
 
 /// Why nothing can be drawn before the plot is there.
 const NO_AXIS: &str = "the plot is not read yet.";
+
+/// The most that may be drawn where a setting allows `items_max`: the contract's own limit holds beside it.
+fn most(items_max: Count<units::Item, u16>) -> Count<units::Item, u64> {
+    Count::new(u64::from(items_max.get()).min(DRAWN_MAX as u64))
+}
 
 /// The axes as the last frame drew them.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,7 +75,7 @@ pub(in crate::plot) struct Drawing {
     /// What the caller has: what it gave last, or took since. The same again says nothing new, also before it took what
     /// changed here.
     given: Drawn,
-    items_max: usize,
+    items_max: Count<units::Item, u64>,
     /// Whether it changed since the caller took it.
     is_fresh: bool,
     pub(super) chosen: Option<usize>,
@@ -94,7 +100,7 @@ impl Drawing {
         Self {
             given: on.value.clone(),
             value: on.value,
-            items_max: usize::from(on.items_max).min(DRAWN_MAX),
+            items_max: most(on.items_max),
             is_fresh: false,
             chosen: None,
             history: History::default(),
@@ -115,7 +121,7 @@ impl Drawing {
 
     /// Takes what the caller gives, see [`draw_on`](crate::PlotView::draw_on).
     pub(super) fn set(&mut self, on: DrawnOn) {
-        self.items_max = usize::from(on.items_max).min(DRAWN_MAX);
+        self.items_max = most(on.items_max);
         if on.value == self.given || self.gesture.is_some() {
             return;
         }
@@ -141,7 +147,7 @@ impl Drawing {
         self.value.kind()
     }
 
-    pub(super) const fn items_max(&self) -> usize {
+    pub(super) const fn items_max(&self) -> Count<units::Item, u64> {
         self.items_max
     }
 
@@ -166,8 +172,8 @@ impl Drawing {
 
     /// Why no more can be added; `None` where one can.
     pub(super) fn full(&self) -> Option<String> {
-        let is_full = self.value.len() >= self.items_max;
-        is_full.then(|| say::full(self.kind(), self.value.len(), self.items_max))
+        let there: Count<units::Item, u64> = Count::new(self.value.len() as u64);
+        (there.get() >= self.items_max.get()).then(|| say::full(self.kind(), there, self.items_max))
     }
 
     /// Changes what is drawn with `make`, which says whether it did. What the contract refuses is not taken.
@@ -331,7 +337,7 @@ mod tests {
     }
 
     fn on(value: Drawn, items_max: u16) -> DrawnOn {
-        DrawnOn { value, items_max }
+        DrawnOn { value, items_max: Count::new(items_max) }
     }
 
     /// 0 to `hi` over 500 points.
@@ -451,13 +457,13 @@ mod tests {
         assert!(drawing.full().is_some_and(|why| why.contains("3 is the most")));
         drawing.add(Some(100.0));
         assert_eq!(drawing.value.len(), 3);
-        drawing.items_max = 0;
+        drawing.items_max = Count::new(0);
         assert!(drawing.full().is_some(), "fewer are allowed than there are");
     }
 
     #[test]
     fn the_contracts_own_limit_holds_beside_that_of_the_setting() {
-        assert_eq!(Drawing::new(on(drawn(&[]), u16::MAX)).items_max(), DRAWN_MAX);
+        assert_eq!(Drawing::new(on(drawn(&[]), u16::MAX)).items_max().get(), DRAWN_MAX as u64);
     }
 
     #[test]

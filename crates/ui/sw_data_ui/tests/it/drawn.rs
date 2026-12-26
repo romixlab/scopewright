@@ -12,6 +12,7 @@ use eventfull_dataset::{Column, Columns, Conditions, HeldTable, MemoryTable, Rol
 use eventfull_dataset_view::{Scale, ValueRange};
 use eventfull_table_api::{DrawnBand, DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned, Region};
 use sw_data_ui::{Drawn, DrawnOn, OpenTable, Picked, PlotView};
+use ww_si::Count;
 
 /// How far a value may lie from where the pointer put it: a point of the axis is worth about 0.01.
 const NEAR: f64 = 0.04;
@@ -41,7 +42,7 @@ fn line() -> OpenTable {
 fn window(value: Drawn, items_max: u16) -> Window {
     let make = move |reader| Bench {
         plot: PlotView::new(reader, line()),
-        on: DrawnOn { value, items_max },
+        on: DrawnOn { value, items_max: Count::new(items_max) },
         changes: 0,
     };
     shown(make, |bench, ui| {
@@ -470,7 +471,7 @@ fn no_more_than_allowed_go_in_and_the_button_says_why() {
     h.hover_at(button);
     h.run_steps(20);
     assert!(says(&h, "1 is the most that may be drawn"));
-    h.state_mut().on.items_max = 2;
+    h.state_mut().on.items_max = Count::new(2);
     h.run_steps(2);
     press(&mut h, "Add region");
     assert_eq!(ends(&h).len(), 2);
