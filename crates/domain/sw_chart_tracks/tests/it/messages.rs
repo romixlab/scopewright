@@ -216,5 +216,8 @@ fn a_lane_says_which_charts_it_lacks_and_why() {
 
     let other = Made::new(&EventsTrack { spans: false, ..items_track("Act") });
     let offers = offers_of(other.captures.store(), other.track());
-    assert!(offers.iter().all(|offer| offer.off.is_some()), "nobody knows who sends these: {offers:?}");
+    let of_messages = offers.iter().filter(|offer| !offer.kind.is_of_timing());
+    assert!(of_messages.clone().all(|offer| offer.off.is_some()), "nobody knows who sends these: {offers:?}");
+    let edges = offers.iter().find(|offer| offer.kind == ChartKind::EdgeTiming).expect("every kind is there");
+    assert_eq!(edges.off, None, "an instant is an edge, whoever sends it");
 }

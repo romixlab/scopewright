@@ -1,15 +1,18 @@
 //! What lies at a path of the project in front, opened off the frame and looked at again with each change of the project's
 //! data: rows that came are taken in, and a table that took the place of another is told.
 
-use crate::open::name_of;
+mod kept;
+
+use crate::open::{OpenFile, name_of};
 use crate::reading::Reader;
 use egui::Ui;
-use eventfull_core::RunId;
+use eventfull_core::{BlobRef, RunId};
 use eventfull_dataset::{OpenDataset, StoredCells, StoredRows, TableSource as _, TableState};
 use eventfull_store::Store;
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_session_api::ChangeKind;
+use sw_data::files::Reads;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_theme::Tone;
@@ -47,6 +50,7 @@ impl InFront {
 pub(crate) enum Opened {
     Table(Arc<StoredRows>),
     Grid(Vec<Arc<StoredCells>>),
+    File(OpenFile),
 }
 
 /// An entry that was opened: from which store, and the runs that its path named then.
@@ -54,12 +58,14 @@ pub(crate) enum Opened {
 struct Held {
     store: std::sync::Weak<Store>,
     runs: Vec<RunId>,
+    /// The bytes, where it is a file.
+    blob: Option<BlobRef>,
     opened: Opened,
 }
 
 /// What is new at the path.
 pub(crate) enum Look {
-    /// Another table or grid than before lies there; of one followed on, the new rows are taken in.
+    /// Another table, grid or file than before lies there; of one followed on, the new rows are taken in.
     Other(Opened),
     /// Nothing lies there.
     Gone,
@@ -74,24 +80,30 @@ enum Found {
 }
 
 /// Looks at `path` of `store`, where `held` was opened before. It reads the disk.
-fn look(store: &Arc<Store>, path: &str, held: Option<Held>) -> Result<Found, Failed> {
+fn look(store: &Arc<Store>, reads: &Arc<Reads>, path: &str, held: Option<Held>) -> Result<Found, Failed> {
     let Some(value) = store.path_value(path) else {
         return Ok(Found::Gone);
     };
+    let blob = kept::blob_of(&value);
     if let Some(held) = held
         && core::ptr::eq(held.store.as_ptr(), Arc::as_ptr(store))
         && held.runs == value.runs
+        && held.blob == blob
     {
         if let Opened::Table(rows) = &held.opened {
             rows.refresh(store).map_err(|error| Failed::new(error.to_string()))?;
         }
         return Ok(Found::Same(held));
     }
+    if let Some(file) = kept::open(store, reads, path) {
+        let (runs, opened) = (value.runs, Opened::File(file));
+        return Ok(Found::Other(Held { store: Arc::downgrade(store), runs, blob, opened }));
+    }
     let opened = match eventfull_dataset::open(store, path).map_err(|error| Failed::new(error.to_string()))? {
         OpenDataset::Table(rows) => Opened::Table(Arc::from(rows)),
         OpenDataset::Grid(quantities) => Opened::Grid(quantities.into_iter().map(Arc::new).collect()),
     };
-    Ok(Found::Other(Held { store: Arc::downgrade(store), runs: value.runs, opened }))
+    Ok(Found::Other(Held { store: Arc::downgrade(store), runs: value.runs, blob, opened }))
 }
 
 /// What lies at one path of the project in front, followed.
@@ -99,6 +111,8 @@ pub(crate) struct Followed {
     at: DataRefOwned,
     reader: Reader,
     in_front: InFront,
+    /// What the parts of a file read last tell of the next.
+    reads: Arc<Reads>,
     feed: Feed<Found, Failed, Changes>,
     /// The number of [`InFront::moves`] at the last look.
     moves: u64,
@@ -114,6 +128,7 @@ impl Followed {
             reader,
             moves: (in_front.moves)(),
             in_front,
+            reads: Arc::default(),
             feed: sw_panels::following(api, |kind| matches!(kind, ChangeKind::Data)),
             held: None,
             failed: None,
@@ -144,7 +159,8 @@ impl Followed {
         }
         let read = || {
             let (store, path, held) = ((self.in_front.store)(), self.at.path.0.to_string(), self.held.clone());
-            self.reader.once("data.look", move || look(&store, &path, held))
+            let reads = Arc::clone(&self.reads);
+            self.reader.once("data.look", move || look(&store, &reads, &path, held))
         };
         let found: Vec<Found> = self.feed.poll(ctx, read).into_iter().filter_map(Result::ok).collect();
         if !found.is_empty() {

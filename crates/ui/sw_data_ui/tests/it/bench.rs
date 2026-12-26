@@ -2,14 +2,17 @@
 
 use egui::vec2;
 use egui_kittest::Harness;
+use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::SessionTime;
-use sw_commands::Commands;
+use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _};
+use sw_commands::{Commands, Limits};
 use sw_data_ui::{Api, DataPanel};
 use sw_session_host::{Clock, Tasks, Threads};
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::call::BoxFuture;
+use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// A session clock that never moves.
@@ -46,6 +49,21 @@ pub(crate) fn commands(tasks: Arc<dyn Tasks>) -> Commands {
     let clock: Arc<dyn Clock> = Arc::new(StillClock);
     let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
     Commands::new(Arc::new(actors), clock, tasks, [7; 16])
+}
+
+/// [api_on] over a project saved in `folder`; the commands say how much room its disk has.
+pub(crate) fn api_in(folder: &std::path::Path, tasks: Arc<dyn Tasks>) -> (Api, Manual, Commands) {
+    let clock: Arc<dyn Clock> = Arc::new(StillClock);
+    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+    let folders = sw_paths::Folders::under(folder.to_owned());
+    let commands = Commands::on_files(Arc::new(actors), clock, tasks, folders, [7; 16], Limits::default());
+    let commands = commands.expect("the folder takes a project");
+    let file = folder.join("bench.wwt").to_str().expect("a scratch path is text").to_owned();
+    let file = ProjectPathOwned(MaxLen::new(file).expect("a scratch path is short"));
+    let person = commands.caller();
+    block_on(async { person.session().project().save_as(&person.cx(), file).await }).expect("it is saved");
+    let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+    (commands.caller().promises(runtime), manual, commands)
 }
 
 /// The width and height of the page beside the rail of a small window.

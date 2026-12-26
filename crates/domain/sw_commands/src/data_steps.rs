@@ -3,13 +3,14 @@
 //! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](Process::modules_in_use) has those the
 //! person allowed. [sw_step_tries] lists, checks and runs; here are who may try, the job of a try and its place among the others.
 
+use crate::actors::caller;
 use crate::gate::{BindingKey, Leave};
 use crate::process::Process;
 use crate::sending::{SENDS_NOW, carried};
 use crate::state::Session;
 use std::sync::Arc;
 use sw_actors::Refusal;
-use sw_api_types::{ActorInfoOwned, ActorKind, Effects, SessionSpan};
+use sw_api_types::{ActorKind, Effects, SessionSpan};
 use sw_data_api::{
     NewTryOwned, ReaderPageOwned, RecipesErrorOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned,
 };
@@ -17,7 +18,6 @@ use sw_data_jobs::{Came, NewTry, NotBegun, Stands, Tries, caller_of};
 use sw_jobs::Ended;
 use sw_modules::{InUse, StartedBy, Stopping};
 use sw_session_api::JobId;
-use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_step_tries::{Outcome, Room, Tell, Work, broke_off};
 use wire_weaver::CallContext;
@@ -87,14 +87,9 @@ pub(crate) fn not_begun<E>(error: &NotBegun, busy: E) -> CallError<E> {
     }
 }
 
-/// Who the caller of `cx` is.
-pub(crate) fn me(process: &Process, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
-    process.actors.me(connection(cx)).map_err(|unknown| Error::denied(unknown.to_string()))
-}
-
 /// Where the try or run `job` of the caller of `cx` stands; `unknown` is how the area says that they have none.
 pub(crate) fn stands<E>(process: &Process, cx: &CallContext, job: JobId, unknown: E) -> Result<Stands<Tried>, CallError<E>> {
-    let me = me(process, cx)?;
+    let me = caller(&process.actors, cx)?;
     let session = process.session(cx)?;
     process.tries.answer(&session, job, &me).ok_or(CallError::Api(unknown))
 }
@@ -124,7 +119,7 @@ impl sw_data_api::Steps for StepsLevel<'_> {
     }
 
     async fn try_step(&self, cx: &CallContext, new: NewTryOwned) -> Reply<TryAnswerOwned> {
-        let me = me(self.process, cx)?;
+        let me = caller(&self.process.actors, cx)?;
         let session = self.process.session(cx)?;
         let by = if me.kind == ActorKind::Person {
             StartedBy::Person

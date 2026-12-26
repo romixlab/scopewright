@@ -127,8 +127,8 @@ pub struct EntryInfo<'i> {
     pub state: EntryState<'i>,
     /// Something it was made from changed since. It is still what it was.
     pub is_stale: bool,
-    /// It came with a project or a file of someone else, not from this PC.
-    pub is_from_outside: bool,
+    /// Whether it came with a project or a file of someone else, not from this PC; `None` where the project does not say.
+    pub is_from_outside: Option<bool>,
     /// Who made or last changed it.
     pub by: ActorId,
     /// That actor's name; `None` when the project does not know it.

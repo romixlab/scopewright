@@ -47,8 +47,8 @@ type Session = Box<dyn Fn() -> SessionId + Send>;
 enum Shown {
     Opening,
     Gone,
-    /// A grid, on which no step runs.
-    Grid,
+    /// A grid or a file, on which no step runs.
+    NoTable,
     /// A table, and the step chosen for it.
     Table(OpenTable, Option<Box<StepView>>),
 }
@@ -117,7 +117,7 @@ impl StepPanel {
             Shown::Opening if self.followed.has_failed() => {}
             Shown::Opening => drop(hint(ui, "Opening…")),
             Shown::Gone => self.followed.gone_ui(ui),
-            Shown::Grid => drop(hint(ui, "A step runs on a table, and this entry is a grid.")),
+            Shown::NoTable => drop(hint(ui, "A step runs on a table, and this entry is none.")),
             Shown::Table(_, None) => {
                 self.told_ui(ui);
                 self.list_ui(ui);
@@ -131,7 +131,7 @@ impl StepPanel {
     fn take(&mut self, look: Look) {
         self.shown = match (look, core::mem::replace(&mut self.shown, Shown::Opening)) {
             (Look::Gone, _) => Shown::Gone,
-            (Look::Other(Opened::Grid(_)), _) => Shown::Grid,
+            (Look::Other(Opened::Grid(_) | Opened::File(_)), _) => Shown::NoTable,
             (Look::Other(Opened::Table(rows)), before) => {
                 let table = OpenTable::new(self.followed.at().clone(), rows);
                 let view = match before {

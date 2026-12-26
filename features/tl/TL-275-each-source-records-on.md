@@ -5,7 +5,7 @@ status: done
 summary: In the Record panel a source starts or stops while others record; picking what to record is no longer one set fixed at Record.
 code:
   - crates/domain/sw_session/src/record.rs
-  - crates/domain/sw_commands/src/record/mod.rs
+  - crates/domain/sw_recording/src/record/mod.rs
   - crates/domain/sw_session_host/src/recorders.rs
   - crates/ui/sw_record_ui/src/row.rs
 tests:
@@ -17,7 +17,7 @@ tests:
   recorded already is left as it is. `capture.stop` takes the sources to stop, `None` for all; the run ends with
   its last source. While a source records, its track shows open from where it joined; once it stops, up to the
   stop, so a reader tells the gap between two stretches of one run from a recording. `capture.recorded` lists the
-  sources recording now. A recorder per stream (`sw_session/src/record.rs`, `sw_commands/src/record/mod.rs`); a session's claims on
+  sources recording now. A recorder per stream (`sw_session/src/record.rs`, `sw_recording/src/record/mod.rs`); a session's claims on
   streams go per start and are let go per stop (`sw_session_host/src/recorders.rs`).
 - Done: while a recording runs, each input's round button starts or stops that input alone, and Stop ends every one
   (REC-1).

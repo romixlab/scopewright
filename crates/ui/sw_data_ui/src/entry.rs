@@ -1,4 +1,5 @@
-//! An entry of the project in a tile beside the list: a table as its plot over its rows, a grid as its map (DATA-1).
+//! An entry of the project in a tile beside the list: a table as its plot over its rows, a grid as its map, a file in its viewer
+//! (DATA-1).
 //!
 //! The tile holds a path, not a table. What lies there is opened off the frame and looked at again with each change of the
 //! project's data: rows that came are taken in, and a table that took the place of another is shown in its place.
@@ -8,6 +9,7 @@ use crate::map::MapView;
 use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
 use crate::table::TableTile;
+use crate::viewers::FileView;
 use egui::{Id, Ui, WidgetText};
 use eventfull_dataset::{GridSource, StoredCells};
 use serde::{Deserialize, Serialize};
@@ -15,7 +17,7 @@ use std::sync::Arc;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_panels::{Api, WidgetKind};
 use ve_theme::props::hint;
-use ve_theme::{Tip, UiExt as _};
+use ve_theme::{ActionButton, Tip, UiExt as _};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 use ww_api::prelude::MaxLen;
@@ -27,7 +29,7 @@ const TITLE: &str = "Data entry";
 
 inventory::submit!(WidgetKind {
     kind: ENTRY,
-    about: "A table or a grid of the project, with its plot and its rows or its map",
+    about: "A table, a grid or a file of the project, in its plot and rows, its map or its viewer",
     traits: &[],
     spawn: |_source| Box::new(EntryWidget::default()),
 });
@@ -39,6 +41,8 @@ enum Shown {
     Table(Box<TableTile>),
     /// A map per quantity of the grid, by its name, and which of them shows.
     Grid(Vec<(String, MapView)>, usize),
+    /// A file, and the address of the link clicked in it last.
+    File(Box<FileView>, Option<String>),
 }
 
 /// The entry at one path of the project in front.
@@ -69,6 +73,7 @@ impl EntryPanel {
             Shown::Opening => drop(hint(ui, "Opening…")),
             Shown::Gone => self.followed.gone_ui(ui),
             Shown::Table(table) => table.ui(ui),
+            Shown::File(file, link) => file_ui(ui, file, link),
             Shown::Grid(maps, at) => {
                 if maps.len() > 1 {
                     ui.horizontal_wrapped(|ui| {
@@ -110,6 +115,7 @@ impl EntryPanel {
                     _ => Box::new(TableTile::new(self.reader.clone(), table)),
                 })
             }
+            (Opened::File(file), _) => Shown::File(Box::new(FileView::new(self.reader.clone(), file)), None),
             (Opened::Grid(quantities), _) => {
                 let map = |cells: &Arc<StoredCells>| {
                     let name = sw_panels::shown_name(&cells.quantity().name);
@@ -119,6 +125,29 @@ impl EntryPanel {
             }
         };
     }
+}
+
+/// Draws `file`. A link clicked in a note opens nothing: its address is shown, to be copied by whoever wants it.
+fn file_ui(ui: &mut Ui, file: &mut FileView, link: &mut Option<String>) {
+    if let Some(clicked) = file.take_link() {
+        *link = Some(clicked);
+    }
+    if let Some(address) = link.clone() {
+        ui.horizontal_wrapped(|ui| {
+            ui.muted_label("The link leads to");
+            ui.label(sw_panels::shown(&address));
+            if ui
+                .add(ActionButton::new("Copy the address", "Puts it on the clipboard; nothing is opened"))
+                .clicked()
+            {
+                ui.ctx().copy_text(address);
+            }
+            if ui.add(ActionButton::new("Hide the link", "Takes this line away")).clicked() {
+                *link = None;
+            }
+        });
+    }
+    file.ui(ui);
 }
 
 /// An entry in a tile. The layout keeps its path, never what lies there.
@@ -170,7 +199,7 @@ impl Widget for EntryWidget {
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
         if self.path.is_none() {
             sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
-            ui.muted_label("Double-click a table on the Data page to open it in a tile");
+            ui.muted_label("Double-click an entry on the Data page to open it in a tile");
             return;
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), EntryPanel::ui);
@@ -178,7 +207,7 @@ impl Widget for EntryWidget {
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            about: "One entry of the project: a table with its plot and its rows, or a grid with its map.".to_owned(),
+            about: "One entry of the project: a table with its plot and its rows, a grid with its map, or a file in its viewer.".to_owned(),
             ..FrameSpec::default()
         }
     }

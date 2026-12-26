@@ -45,6 +45,10 @@ pub(crate) enum Act {
     KeepOnPc,
     /// The entry gone from the project.
     Remove,
+    /// Another name or folder for the entry.
+    Rename,
+    /// The note of the entry.
+    Note,
 }
 
 /// All the page says about one action.
@@ -63,20 +67,20 @@ struct Words {
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 18] = [
+const WORDS: [Words; 20] = [
     Words {
         act: Act::NewTable,
         label: "Table",
         icon: ph::TABLE,
-        help: "Makes an empty table with columns and units of your own",
-        off: Some("Not built yet here: import a file, or let a script or an agent make the table"),
+        help: "A table typed in here, with columns and units of your own",
+        off: None,
     },
     Words {
         act: Act::NewNote,
         label: "Note",
         icon: ph::NOTE,
         help: "Writes a text that stays with the project",
-        off: Some("Not built yet: a project cannot keep a note in this version"),
+        off: None,
     },
     Words {
         act: Act::NewScript,
@@ -90,7 +94,7 @@ const WORDS: [Words; 18] = [
         label: "Folder",
         icon: ph::FOLDER_PLUS,
         help: "Makes a folder to sort entries into",
-        off: Some("Not built yet: a table made or imported with a / in its name lies in a folder"),
+        off: Some("A folder is there as soon as an entry lies in it: rename one to folder/name"),
     },
     Words {
         act: Act::Import,
@@ -111,7 +115,7 @@ const WORDS: [Words; 18] = [
         label: "Keep a file",
         icon: ph::FILE_PLUS,
         help: "Takes a photo, a PDF or any other file in as it is",
-        off: Some("Not built yet: a project cannot keep a file in this version"),
+        off: Some("Not built yet here: an agent can put a file into the project"),
     },
     Words {
         act: Act::FromSelection,
@@ -167,7 +171,7 @@ const WORDS: [Words; 18] = [
         label: "Take out",
         icon: ph::PLUS,
         help: "Writes the entry to a file outside the project",
-        off: Some("Not built yet: entries cannot be written to a file in this version"),
+        off: Some("Not built yet here: an agent can write a file of the project to disk"),
     },
     Words {
         act: Act::OpenOutside,
@@ -188,7 +192,21 @@ const WORDS: [Words; 18] = [
         label: "Remove",
         icon: ph::PLUS,
         help: "Takes the entry out of the project; undo brings it back",
-        off: Some("Not built yet here. A script is removed in its own tile"),
+        off: None,
+    },
+    Words {
+        act: Act::Rename,
+        label: "Rename or move",
+        icon: ph::PLUS,
+        help: "Gives the entry another name; a / in it puts it into a folder",
+        off: None,
+    },
+    Words {
+        act: Act::Note,
+        label: "Write a note",
+        icon: ph::PLUS,
+        help: "Says what the next person should know of the entry",
+        off: None,
     },
 ];
 
@@ -208,8 +226,10 @@ impl Act {
     /// The starts of an empty project.
     pub(crate) const STARTS: [Self; 4] = [Self::Import, Self::KeepFile, Self::FromSelection, Self::Example];
     /// What the Inspector's place offers for the entry picked.
-    pub(crate) const ENTRY: [Self; 6] = [
+    pub(crate) const ENTRY: [Self; 8] = [
         Self::Open,
+        Self::Rename,
+        Self::Note,
         Self::Step,
         Self::TakeOut,
         Self::OpenOutside,
@@ -255,8 +275,8 @@ impl Act {
             return match (&entry.kind, &entry.state) {
                 (EntryKindOwned::Script { .. }, _) => None,
                 (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
-                (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. }, _) => None,
-                _ => Some("Not built yet: only tables and scripts open in a tile in this version"),
+                (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
+                _ => Some("Not built yet: this version only lists such an entry"),
             };
         }
         if self == Self::Step {
@@ -266,7 +286,17 @@ impl Act {
                 _ => Some("A step runs on a table, and this entry is none"),
             };
         }
-        self.words().off
+        let own = match (self, &entry.kind) {
+            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Script { .. }) => {
+                Some("A script is changed in its own tile: open it")
+            }
+            (Self::Rename | Self::Note | Self::Remove, EntryKindOwned::Setting | EntryKindOwned::Unknown(_)) => {
+                Some("Not built yet: this version only lists such an entry")
+            }
+            (Self::Note, EntryKindOwned::File { .. }) => Some("Only a table or a grid has one: New, then Note, writes a note of its own"),
+            _ => None,
+        };
+        own.or(self.words().off)
     }
 
     /// Why it is off now, for an action that needs no entry.

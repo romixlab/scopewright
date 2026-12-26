@@ -12,6 +12,7 @@ use sw_api::sw_script_api::ScriptUse;
 use ve_basics::trim::bytes_text;
 use ve_theme::icons::ph;
 use ve_theme::{Tokens, Tone, UiExt as _};
+use ww_si::Count;
 
 /// Most groups whose fold is remembered.
 const TURNED_MAX: usize = 256;
@@ -155,7 +156,8 @@ pub(crate) fn name(entry: &EntryInfoOwned) -> String {
     sw_panels::shown(below_root(entry))
 }
 
-fn below_root(entry: &EntryInfoOwned) -> &str {
+/// The path of `entry` below its root, as it is.
+pub(crate) fn below_root(entry: &EntryInfoOwned) -> &str {
     let path = entry.path.0.as_str();
     DataRoot::split(path).map_or(path, |(_, rest)| rest)
 }
@@ -197,9 +199,8 @@ pub(crate) fn marks(entry: &EntryInfoOwned) -> Vec<Mark> {
         EntryStateOwned::Unknown(_) => Some(Mark::new("state unknown", Tone::Warn, "A later version wrote it")),
     };
     let stale = entry.is_stale.then(|| Mark::new("stale", Tone::Warn, "What it was made from changed since"));
-    let outside = entry
-        .is_from_outside
-        .then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
+    let outside =
+        (entry.is_from_outside == Some(true)).then(|| Mark::new("from outside", Tone::Accent, "It came from another person or place"));
     state.into_iter().chain(stale).chain(outside).collect()
 }
 
@@ -271,7 +272,7 @@ pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'
         let head = row::Head {
             title: &group.title,
             kind: group.kind,
-            count: group.lines.len(),
+            count: Count::new(group.lines.len() as u64),
             is_open,
         };
         let (turned, added) = row::head(ui, &head, plus);

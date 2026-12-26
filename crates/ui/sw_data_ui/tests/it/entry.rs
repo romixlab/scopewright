@@ -12,6 +12,7 @@ use eventfull_store::{Store, StoreOptions};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sw_commands::SettledTasks;
+use sw_data::files::FileWriter;
 use sw_data_ui::{EntryPanel, InFront, Reader};
 use ww_version::{FullVersionOwned, VersionOwned};
 
@@ -156,4 +157,27 @@ fn a_grid_is_shown_as_the_map_of_one_quantity_at_a_time() {
     h.get_by_label("ripple").click();
     h.run_steps(8);
     h.get_all_by_label_contains("ripple").nth(1).expect("the map names what it shows");
+}
+
+/// A note of the project in its viewer; the address of a link in it is shown and not opened. The bytes that take its place
+/// are read anew.
+#[test]
+fn a_note_is_shown_and_its_links_are_told() {
+    let project = Project::new();
+    let keep = |text: &str, replace| {
+        let mut file = FileWriter::begin(&project.store, "files/run.md", replace).expect("begun");
+        file.write(text.as_bytes()).expect("written");
+        file.finish(by()).expect("kept");
+    };
+    keep("# First run\n\nSee [the sheet](https://example.com/sheet).", false);
+    let mut h = project.tile("files/run.md");
+    h.run_steps(8);
+    h.get_by_label_contains("First run");
+    h.get_by_label("the sheet").click();
+    h.run_steps(4);
+    h.get_by_label("https://example.com/sheet");
+    keep("# Second run", true);
+    project.changed(&mut h);
+    h.run_steps(8);
+    h.get_by_label_contains("Second run");
 }

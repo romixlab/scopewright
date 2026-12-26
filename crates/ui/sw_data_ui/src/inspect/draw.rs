@@ -79,19 +79,22 @@ pub(super) fn ui(ui: &mut Ui, known: &Known<'_>) -> Option<Did> {
     did
 }
 
-/// Why nothing is told under `heading` of `entry`, which is no table and no grid.
+/// Why nothing is told under `heading` of `entry`.
 fn untold(entry: &EntryInfoOwned, heading: Heading) -> &'static str {
     match (&entry.kind, heading) {
         (_, Heading::Conditions | Heading::Columns) => "Only tables and grids have them",
         (EntryKindOwned::Script { .. }, Heading::Versions) => "The script's own tile has them",
         (EntryKindOwned::Script { .. }, _) => "A script says it in its own text",
+        (EntryKindOwned::File { .. }, Heading::Notes) => "Only tables and grids have one",
         _ => "Not read yet in this version",
     }
 }
 
 fn under(ui: &mut Ui, heading: Heading, detail: &Detail) -> Option<Did> {
     let entry = &detail.entry;
+    let is_file = matches!(entry.info.kind, EntryKindOwned::File { .. });
     match heading {
+        Heading::Conditions | Heading::Columns | Heading::Notes if is_file => drop(ui.muted_label(untold(&entry.info, heading))),
         Heading::Conditions => conditions(ui, entry),
         Heading::Columns => return columns(ui, detail),
         Heading::Origin => origin(ui, entry),

@@ -3,8 +3,9 @@
 //! [sw_recipes] keeps, checks and runs them. Here are who may, on which project, and the job of a run, which has its place
 //! among the tries of steps.
 
+use crate::actors::caller;
 use crate::data_import::InSession;
-use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, is_let, me, not_begun, stands};
+use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, is_let, not_begun, stands};
 use crate::data_tables::{TABLE_TASK, check_place};
 use crate::gate::BindingKey;
 use crate::process::Process;
@@ -177,7 +178,7 @@ impl<'a> RecipesLevel<'a> {
 
     /// The recipe `from` names, once the caller of `cx` may run it by the command `path` on `table`.
     fn let_run(&self, cx: &CallContext, path: &str, (from, table): (RecipeFromOwned, DataRefOwned)) -> Reply<LetRun> {
-        let me = me(self.process, cx)?;
+        let me = caller(&self.process.actors, cx)?;
         let session = self.process.session(cx)?;
         let store = Arc::clone(session.tapes().captures().store());
         let modules = self.process.modules_in_use();
@@ -251,7 +252,7 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     }
 
     async fn put(&self, cx: &CallContext, path: DataPathOwned, recipe: RecipeOwned, replace: bool) -> Reply<()> {
-        let me = me(self.process, cx)?;
+        let me = caller(&self.process.actors, cx)?;
         let session = self.process.session(cx)?;
         let by = InSession::new(self.process, Arc::clone(&session)).maker(me.id).by;
         let modules = self.process.modules_in_use();

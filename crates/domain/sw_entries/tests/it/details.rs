@@ -4,7 +4,8 @@ use crate::made::{Project, path};
 use eventfull_core::{Actor, ActorId, PathContentOwned, PathEditOwned, PutPathOwned, RemovePathOwned};
 use eventfull_dataset::stored::{DatasetOwned, StoredLimitOwned};
 use sw_data_api::{
-    ConditionSaysOwned, DataError, EntryDetailOwned, EntryStateOwned, OriginOwned, PathError, VersionInfoOwned, VersionWhatOwned,
+    ConditionSaysOwned, DataError, EntryDetailOwned, EntryKindOwned, EntryStateOwned, OriginOwned, PathError, VersionInfoOwned,
+    VersionWhatOwned,
 };
 
 const GAIN: &str = "data/gain";
@@ -102,6 +103,36 @@ fn a_stale_table_says_so_and_a_damaged_one_is_still_told() {
     let edit = PathEditOwned::Put(PutPathOwned { path: GAIN.to_owned(), value, moved_from: None });
     project.store.edit_paths(vec![edit]).expect("edited");
     assert!(matches!(detail(&project).info.state, EntryStateOwned::Damaged { .. }));
+}
+
+#[test]
+fn a_file_is_listed_with_its_kind_and_size_and_told_without_columns() {
+    let project = Project::new();
+    project.whole(GAIN, 1);
+    assert_eq!(project.found(&crate::made::all()), [GAIN], "looked at before there is a file");
+    let at = "files/bench/run.md";
+    project.keep(at, b"# First run");
+    assert_eq!(project.found(&crate::made::all()), [GAIN, at]);
+    let kept = project.entry(at);
+    let EntryKindOwned::File { media_type } = &kept.kind else {
+        panic!("a file: {kept:?}")
+    };
+    assert_eq!((media_type.as_str(), kept.size.get()), ("text/markdown", 11));
+    assert_eq!(kept.state, EntryStateOwned::Whole);
+    let told = project.entries.describe(&project.store, &path(at), None).expect("described");
+    assert_eq!((told.info, told.columns.len()), (kept, 0));
+    assert_eq!(versions(&project, at)[0].size.get(), 11);
+}
+
+/// A project keeps no PC an entry was made on, so none is said to be from here.
+#[test]
+fn no_table_and_no_file_is_said_to_be_from_this_pc() {
+    let project = Project::new();
+    project.whole(GAIN, 1);
+    project.keep("files/run.md", b"# First run");
+    for at in [GAIN, "files/run.md"] {
+        assert_eq!(project.entry(at).is_from_outside, None, "{at}");
+    }
 }
 
 #[test]
