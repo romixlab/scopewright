@@ -45,6 +45,9 @@ eventfull_audio_record = { workspace = true }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
 eventfull_query = { workspace = true }
+# how items are shown, as a look answers (SCR-12)
+eventfull_show_api = { workspace = true, features = ["std"] }
+eventfull_view = { workspace = true }
 eventfull_table_testkit = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }

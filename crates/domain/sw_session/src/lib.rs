@@ -27,6 +27,7 @@ mod fixtures;
 mod item;
 mod items;
 mod layout;
+mod looks;
 mod made;
 mod made_series;
 mod made_values;

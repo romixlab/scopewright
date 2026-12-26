@@ -395,6 +395,7 @@ sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = 
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }
+sw_looks = { path = "crates/domain/sw_looks" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
