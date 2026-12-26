@@ -1,9 +1,12 @@
 //! What the `charts` area of [sw_charts] needs of the process (AI-43).
 
+use crate::layouts::LayoutsArea;
 use crate::process::Process;
 use std::sync::Arc;
+use sw_capture::eventfull_store::Store;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_charts::NamedFile;
+use sw_layouts_api::Layouts;
 use sw_session_host::at_once::AtOnce;
 use sw_session_host::host::Tasks;
 
@@ -33,5 +36,17 @@ impl sw_charts::ChartHost for ChartsHost {
         let file = crate::project::file_named(&folders, &self.0.actors, (cx, access), named)?;
         // a person's relative path begins there as an agent's does
         Ok(folders.projects().join(file))
+    }
+
+    fn board(&self) -> &sw_chart_board::Board {
+        &self.0.chart_board
+    }
+
+    fn store(&self, cx: &wire_weaver::CallContext) -> Result<Arc<Store>, wire_weaver::call::Error> {
+        Ok(Arc::clone(self.0.session(cx)?.tapes().captures().store()))
+    }
+
+    fn layouts(&self) -> impl Layouts + Send + Sync {
+        LayoutsArea::new(&self.0)
     }
 }

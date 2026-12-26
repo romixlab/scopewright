@@ -395,3 +395,28 @@ fn an_area_over_the_lanes_names_them_and_their_time() {
     let time = answer.told.value::<Shows>().and_then(|shows| shows.time).expect("the time under it");
     assert_eq!(time.from, TimeFrom::Drawing);
 }
+
+/// The menu of a lane of messages opens a chart of it, through the command an agent uses (TL-375).
+#[test]
+fn analyse_charts_opens_the_ladder_of_a_uart() {
+    let (bench, rx) = uart_lines();
+    let mut h = harness(bench.commands.clone());
+    bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
+    settle(&mut h);
+    bench.commands.set_widget_kinds([sw_chart_tracks::CHART_VIEW.to_owned()]);
+    open_menu(&mut h, rx.track);
+    choose_far(&mut h, sw_jobs::charts::CHARTS);
+    choose_far(&mut h, "Message ladder");
+    let served = bench.commands.clone().served();
+    for _ in 0..FRAMES_MAX {
+        h.step();
+        let widgets = futures_lite::future::block_on(served.layouts().widgets(&CallContext::local())).expect("listed");
+        if let [chart] = &widgets[..] {
+            assert_eq!(chart.source, Some(WidgetSourceOwned::Track(rx)));
+            let (_tile, left) = bench.commands.chart_board().open(Some(rx));
+            assert_eq!(left.map(|spec| spec.kind), Some(sw_chart_tracks::ChartKind::MessageLadder));
+            return;
+        }
+    }
+    panic!("no chart was opened: {:?}", h.state().panel.error());
+}

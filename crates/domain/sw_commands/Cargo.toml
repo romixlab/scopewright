@@ -33,6 +33,8 @@ sw_actors_api = { workspace = true, features = ["local"] }
 sw_adc = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
+# the open chart tiles (TL-375)
+sw_chart_board = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the frames a CAN bus received, told as text and fields (CAN-2)

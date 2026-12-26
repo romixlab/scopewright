@@ -1,0 +1,93 @@
+//! Which charts a track has, and why it lacks the others.
+
+use crate::preset::Preset;
+use crate::{ChartKind, Fields, NoChart};
+use eventfull_core::TrackKindOwned;
+use eventfull_store::Store;
+use std::collections::BTreeSet;
+use sw_api_types::{TrackId, TrackRef};
+use ww_tape::{Ends, TrackDefOwned};
+
+/// The kind of the chart tile in a layout.
+pub const CHART_VIEW: &str = "chart";
+
+/// A chart a track has, or lacks for a reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChartOffer {
+    /// The kind of chart.
+    pub kind: ChartKind,
+    /// Why the track has none; `None`: it has one.
+    pub off: Option<&'static str>,
+}
+
+/// Each kind of chart for `track` of `store`.
+pub fn offers_of(store: &Store, track: TrackRef) -> Vec<ChartOffer> {
+    let def = def_of(store, track);
+    let off = |kind| {
+        def.as_ref()
+            .map_or(Some("The project no longer holds this lane."), |def| lacks(def, (kind, &Fields::Known)))
+    };
+    ChartKind::ALL.into_iter().map(|kind| ChartOffer { kind, off: off(kind) }).collect()
+}
+
+/// The lanes of `store` that have a chart, each by the recording that shows over the others, in order of track.
+pub fn lanes_of(store: &Store) -> Vec<TrackRef> {
+    let Ok(shown) = store.snapshot() else { return Vec::new() };
+    let written = shown.runs.values().flat_map(|run| run.tracks.keys());
+    let tracks: BTreeSet<TrackId> = shown.layers.keys().chain(written).copied().collect();
+    let lanes = tracks.into_iter().filter_map(|track| lane_of(store, track));
+    lanes.filter(|lane| offers_of(store, *lane).iter().any(|offer| offer.off.is_none())).collect()
+}
+
+/// The recording a chart of the lane of `track` reads: the one that is written now, else the one that shows over the
+/// others. `None` for a lane `store` lacks.
+pub fn lane_of(store: &Store, track: TrackId) -> Option<TrackRef> {
+    let written = store
+        .snapshot()
+        .ok()?
+        .runs
+        .iter()
+        .find(|(_, run)| run.tracks.contains_key(&track))
+        .map(|(run, _)| *run);
+    let run = written.or_else(|| store.stack(track).last().map(|top| top.run))?;
+    Some(TrackRef { run, track })
+}
+
+/// Whether `track` of `store`, read by `fields`, has a chart of `kind`.
+///
+/// # Errors
+///
+/// [NoChart] for a track that is not there or lacks what the chart needs.
+pub fn shows(store: &Store, track: TrackRef, (kind, fields): (ChartKind, &Fields)) -> Result<(), NoChart> {
+    let def = def_of(store, track).ok_or(NoChart::NoTrack)?;
+    lacks(&def, (kind, fields)).map_or(Ok(()), |why| Err(NoChart::Lacks(kind, why)))
+}
+
+/// The definition of `track`.
+pub(crate) fn def_of(store: &Store, track: TrackRef) -> Option<TrackDefOwned> {
+    store.described(track.run).ok()?.track_by_id(track.track).cloned()
+}
+
+/// What `def` lacks for a chart of `kind`.
+fn lacks(def: &TrackDefOwned, (kind, fields): (ChartKind, &Fields)) -> Option<&'static str> {
+    let TrackKindOwned::Events(events) = &def.kind else {
+        return Some("This chart is of messages, and this lane holds samples: a decoder makes messages of them.");
+    };
+    if def.repeat.state().is_some() {
+        return Some("This lane holds a state that lasts, not messages.");
+    }
+    let preset = match fields {
+        Fields::Known => match Preset::of(def) {
+            Some(preset) => Some(preset),
+            None => return Some("Nothing says who sends these items. An agent can name the fields with charts.open."),
+        },
+        Fields::Preset(preset) => Some(*preset),
+        Fields::Named { .. } => None,
+    };
+    match kind {
+        ChartKind::MessageLadder => None,
+        ChartKind::AnswerTimes => preset.and_then(Preset::no_answers),
+        ChartKind::BusLoad if events.ends == Ends::Instants => Some("These items are instants, and a load needs how long each takes."),
+        ChartKind::BusLoad => None,
+    }
+}

@@ -2106,6 +2106,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_chart_inputs"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#841e698c88014829019ffe55e87dedb2c35e7b81"
+dependencies = [
+ "eventfull_core",
+ "eventfull_edges",
+ "eventfull_field",
+ "eventfull_follow",
+ "eventfull_store",
+ "eventfull_time",
+ "ww_self",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_core"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#841e698c88014829019ffe55e87dedb2c35e7b81"
@@ -2168,6 +2183,23 @@ version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#841e698c88014829019ffe55e87dedb2c35e7b81"
 dependencies = [
  "libm",
+]
+
+[[package]]
+name = "eventfull_edges"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#841e698c88014829019ffe55e87dedb2c35e7b81"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dsp",
+ "eventfull_follow",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_api",
+ "ww_tape",
+ "ww_version",
 ]
 
 [[package]]
@@ -6237,6 +6269,8 @@ dependencies = [
  "sw_audio_in_ui",
  "sw_can_ui",
  "sw_capture",
+ "sw_chart_tracks",
+ "sw_chart_ui",
  "sw_charts",
  "sw_commands",
  "sw_data",
@@ -7244,14 +7278,92 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_chart_board"
+version = "0.37.0-beta.2"
+dependencies = [
+ "serde_json",
+ "sw_api_types",
+ "sw_chart_tracks",
+]
+
+[[package]]
+name = "sw_chart_tracks"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_chart_inputs",
+ "eventfull_core",
+ "eventfull_store",
+ "serde_json",
+ "sw_api_types",
+ "sw_can",
+ "sw_capture",
+ "sw_describe",
+ "sw_i2c",
+ "sw_items",
+ "sw_uart",
+ "ve_chart",
+ "ve_chart_kinds",
+ "ww_api",
+ "ww_can_bus",
+ "ww_i2c",
+ "ww_si",
+ "ww_snapshots",
+ "ww_tape",
+ "ww_uart",
+]
+
+[[package]]
+name = "sw_chart_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_core",
+ "eventfull_time",
+ "eventfull_view",
+ "inventory",
+ "serde",
+ "serde_json",
+ "sw_actors",
+ "sw_api",
+ "sw_api_types",
+ "sw_can",
+ "sw_capture",
+ "sw_chart_board",
+ "sw_chart_tracks",
+ "sw_commands",
+ "sw_items",
+ "sw_panels",
+ "sw_session_host",
+ "sw_timeline_ui",
+ "sw_ui_testkit",
+ "typetag",
+ "ve_basics",
+ "ve_chart",
+ "ve_chart_ui",
+ "ve_theme",
+ "ve_widget",
+ "ww_api",
+ "ww_can_bus",
+ "ww_i2c",
+ "ww_si",
+ "ww_snapshots",
+]
+
+[[package]]
 name = "sw_charts"
 version = "0.37.0-beta.2"
 dependencies = [
  "logweaver_marks",
  "serde_json",
  "sw_actors",
+ "sw_api_types",
+ "sw_capture",
  "sw_capture_api",
+ "sw_chart_board",
+ "sw_chart_tracks",
  "sw_charts_api",
+ "sw_layouts_api",
  "sw_session_api",
  "sw_session_host",
  "tempfile",
@@ -7265,6 +7377,7 @@ name = "sw_charts_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_capture_api",
+ "sw_layouts_api",
  "wire_weaver",
  "ww_api",
 ]
@@ -7328,6 +7441,7 @@ dependencies = [
  "sw_can",
  "sw_capture",
  "sw_capture_api",
+ "sw_chart_board",
  "sw_charts",
  "sw_clip",
  "sw_data",
@@ -7417,6 +7531,8 @@ dependencies = [
  "sw_areas_api",
  "sw_capture",
  "sw_capture_api",
+ "sw_chart_board",
+ "sw_chart_tracks",
  "sw_charts",
  "sw_charts_api",
  "sw_commands",
@@ -8160,6 +8276,7 @@ dependencies = [
  "logweaver_marks",
  "sw_api_types",
  "sw_capture",
+ "sw_chart_tracks",
  "sw_describe",
  "sw_items",
  "sw_producers",
@@ -9127,6 +9244,7 @@ dependencies = [
  "sw_areas_ui",
  "sw_capture",
  "sw_capture_api",
+ "sw_chart_tracks",
  "sw_commands",
  "sw_demo",
  "sw_describe",

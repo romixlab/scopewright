@@ -129,6 +129,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
+| [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
+| [`sw_chart_tracks`](crates/domain/sw_chart_tracks) | domain | Charts of recorded tracks: which chart fits a track, the saved description of one, its reading and computing off the UI thread |
 | [`sw_charts`](crates/domain/sw_charts) | domain | A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG |
 | [`sw_clip`](crates/domain/sw_clip) | domain | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
@@ -185,6 +187,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_areas_ui`](crates/ui/sw_areas_ui) | ui | Select anything: the drawing tools of a window, the menu beside a drawing, the comment on an area |
 | [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
+| [`sw_chart_ui`](crates/ui/sw_chart_ui) | ui | The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline |
 | [`sw_data_ui`](crates/ui/sw_data_ui) | ui | The Data page: what a project keeps beside its recordings, listed, taken in, shown and plotted |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |

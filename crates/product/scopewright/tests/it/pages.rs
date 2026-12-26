@@ -272,6 +272,7 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     open.sort();
     assert!(open.contains(&("View/Open widget/session", "Timeline")), "{open:?}");
     assert!(open.contains(&("View/Open widget/session", "Spectrum")), "{open:?}");
+    assert!(open.contains(&("View/Open widget/session", "Chart")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
     assert!(open.contains(&("View/Open widget", sw_data_ui::DATA_TITLE)), "{open:?}");
@@ -279,7 +280,7 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     assert!(open.contains(&("View/Open widget", "Farm")), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Agent")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == "Script"), "{open:?}");
-    assert_eq!(open.len(), 9, "{open:?}");
+    assert_eq!(open.len(), 10, "{open:?}");
 }
 
 #[test]

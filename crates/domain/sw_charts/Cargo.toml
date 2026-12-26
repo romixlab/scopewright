@@ -14,8 +14,14 @@ publish = false
 logweaver_marks = { workspace = true }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
+sw_api_types = { workspace = true }
+sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
+# the charts of recorded tracks that are open (TL-375)
+sw_chart_board = { workspace = true }
+sw_chart_tracks = { workspace = true }
 sw_charts_api = { workspace = true, features = ["local"] }
+sw_layouts_api = { workspace = true, features = ["std"] }
 sw_session_api = { workspace = true }
 # how many charts are made at once, and on which threads
 sw_session_host = { workspace = true }

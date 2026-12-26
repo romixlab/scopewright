@@ -34,7 +34,7 @@ pub(crate) fn retry(ctx: &egui::Context) {
 /// Draws the window of a tile as its runs grow: at the display's rate while data comes, and not at all while none does,
 /// as after a recording, whose run stays open until a save.
 #[derive(Default)]
-pub(crate) struct Growth {
+pub struct Growth {
     subscribed: Option<(WindowId, Subscription)>,
     /// Whether the store changed between the last two looks.
     grew: bool,
@@ -45,7 +45,7 @@ impl Growth {
     /// the window of `ctx` then.
     ///
     /// Call it in each frame before the read: what comes between the two is read in the frame it wakes.
-    pub(crate) fn follow(&mut self, ctx: &egui::Context, captures: &Captures, runs: &[RunId]) -> bool {
+    pub fn follow(&mut self, ctx: &egui::Context, captures: &Captures, runs: &[RunId]) -> bool {
         // a run that ended is no more among those the process writes
         let is_written = || {
             let snap = captures.store().snapshot();

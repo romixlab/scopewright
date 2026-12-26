@@ -484,6 +484,11 @@ impl Commands {
         self.shown().tapes().captures().clone()
     }
 
+    /// The open chart tiles, which commands open and set (TL-375).
+    pub fn chart_board(&self) -> &sw_chart_board::Board {
+        &self.process.chart_board
+    }
+
     /// How the items of each type the app knows are told as text: by the timeline as by `capture.items` (AI-20).
     pub fn describers(&self) -> &Arc<Describers> {
         &self.process.describers

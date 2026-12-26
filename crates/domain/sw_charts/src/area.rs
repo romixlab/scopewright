@@ -8,11 +8,15 @@ use crate::{DocError, Figure};
 use serde_json::Map;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::Access;
 use sw_actors::clipped;
+use sw_capture::eventfull_store::Store;
 use sw_capture_api::{JsonTextOwned, READ_REPLY_MAX};
-use sw_charts_api::{CHART_ABOUT_MAX, CHART_KIND_MAX, CHART_KINDS_MAX, CHART_PATH_MAX, ChartErrorOwned, ChartKindOwned};
+use sw_chart_board::Board;
+use sw_charts_api::{CHART_ABOUT_MAX, CHART_KIND_MAX, CHART_KINDS_MAX, CHART_PATH_MAX, ChartErrorOwned, ChartKindOwned, OpenedChartOwned};
+use sw_layouts_api::{Layouts, WidgetPlace};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::SessionError;
 use sw_session_host::at_once::AtOnce;
@@ -34,7 +38,7 @@ const ENVELOPE_JSON_MAX: usize = 64;
 const ANSWER_JSON_MAX: usize = READ_REPLY_MAX - ENVELOPE_JSON_MAX;
 
 /// What a command on charts answers.
-type Reply<T> = Result<T, CallError<ChartErrorOwned>>;
+pub(crate) type Reply<T> = Result<T, CallError<ChartErrorOwned>>;
 
 /// What the area needs of the app that serves it; a clone leads to the same app.
 pub trait ChartHost: Clone + Send + Sync + 'static {
@@ -51,6 +55,19 @@ pub trait ChartHost: Clone + Send + Sync + 'static {
     /// [SessionError::PathRefused] where they may not, and why the name is none.
     #[cfg(not(target_arch = "wasm32"))]
     fn file(&self, cx: &CallContext, access: Access, named: NamedFile<'_>) -> Result<PathBuf, CallError<SessionError>>;
+
+    /// The open charts of recorded tracks.
+    fn board(&self) -> &Board;
+
+    /// The recordings of the project of the caller of `cx`.
+    ///
+    /// # Errors
+    ///
+    /// Where the caller is on no project.
+    fn store(&self, cx: &CallContext) -> Result<Arc<Store>, Error>;
+
+    /// The `layouts` area, which opens the tile of a chart.
+    fn layouts(&self) -> impl Layouts + Send + Sync;
 }
 
 /// A file that a call names.
@@ -145,7 +162,7 @@ fn drawn(figure: &Figure, (file, format): &(PathBuf, crate::Format)) -> Result<S
 }
 
 /// `value` as a text of the contract, cut where it is longer.
-fn limited<const MAX: usize>(value: &str) -> MaxLen<String, MAX> {
+pub(crate) fn limited<const MAX: usize>(value: &str) -> MaxLen<String, MAX> {
     MaxLen::new(clipped(value, MAX)).expect("clipped to its most")
 }
 
@@ -157,7 +174,7 @@ fn not_a_chart(error: &DocError) -> ChartErrorOwned {
 }
 
 /// `json` as an answer.
-fn text(json: String) -> Reply<JsonTextOwned> {
+pub(crate) fn text(json: String) -> Reply<JsonTextOwned> {
     let json = MaxLen::new(json).map_err(|_too_long| CallError::Api(ChartErrorOwned::TooLong))?;
     Ok(JsonTextOwned { json })
 }
@@ -192,5 +209,17 @@ impl<H: ChartHost> sw_charts_api::Charts for ChartsArea<H> {
     #[cfg(target_arch = "wasm32")]
     async fn draw(&self, _cx: &CallContext, _chart: JsonTextOwned, _path: MaxLen<String, CHART_PATH_MAX>) -> Reply<JsonTextOwned> {
         Err(Error::unavailable("the browser gives no files").into())
+    }
+
+    async fn open(&self, cx: &CallContext, chart: JsonTextOwned, place: Option<WidgetPlace>) -> Reply<OpenedChartOwned> {
+        crate::tiles::open(&self.host, cx, (chart, place)).await
+    }
+
+    async fn set(&self, cx: &CallContext, number: u32, chart: JsonTextOwned) -> Reply<()> {
+        crate::tiles::set(&self.host, cx, (number, chart))
+    }
+
+    async fn tiles(&self, cx: &CallContext, number: Option<u32>) -> Reply<JsonTextOwned> {
+        crate::tiles::tiles(&self.host, cx, number)
     }
 }

@@ -12433,6 +12433,168 @@
         ]
       }
     },
+    "charts.open": {
+      "description": "Opens a chart of recorded tracks in the app. `chart` names a kind, `message_ladder`, `answer_times` or `bus_load`, its settings in `input`, and in `tracks` what it reads: `from`, a list of tracks, and `span`, nanoseconds of the session. Without a `place` an agent that runs in a tile gets it beside that tile, any other caller as a tab.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WidgetPlace"
+              }
+            ]
+          }
+        },
+        "required": [
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OpenedChart"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.set": {
+      "description": "Has the open chart `number` show `chart`, all of it anew: `tiles` tells what it shows now.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "chart": {
+            "$ref": "#/$defs/JsonText"
+          }
+        },
+        "required": [
+          "number",
+          "chart"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "charts.tiles": {
+      "description": "The open charts of the project: `tiles`, each with its `number`, its `chart` and the `problem` that leaves it without one. For one `number` also `read`, the values read from it; `null` while it is being computed.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ChartError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -15286,6 +15448,34 @@
         {
           "const": "Busy",
           "description": "As many charts as the app makes at once are being made: ask again."
+        },
+        {
+          "const": "NotOpen",
+          "description": "No chart of that number is open for the project: `charts.tiles` lists them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotOpened": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotOpened"
+          ],
+          "additionalProperties": false,
+          "description": "The chart did not open."
         },
         {
           "type": "string",
@@ -24024,6 +24214,28 @@
       "additionalProperties": false,
       "description": "A track of the session a file can be placed onto, as `open_file_onto` takes it (FILE-5).",
       "title": "OntoTrack"
+    },
+    "OpenedChart": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number, for `charts.set` and `charts.tiles`: its own until the app closes."
+        },
+        "opened": {
+          "$ref": "#/$defs/OpenedWidget",
+          "description": "The widget it is in and its tile."
+        }
+      },
+      "required": [
+        "number",
+        "opened"
+      ],
+      "additionalProperties": false,
+      "description": "A chart just opened.",
+      "title": "OpenedChart"
     },
     "OpenedFile": {
       "type": "object",
