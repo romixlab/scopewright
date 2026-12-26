@@ -115,7 +115,7 @@ fn file_of(tape: &TapeOwned, run: RunId) -> (Option<MaxLen<String, FILE_NAME_MAX
 }
 
 /// The run `run` as written before, placed on the session's clock, when the project holds it and shows it.
-fn closed_run(captures: &Captures, state: &ProjectState, run: &TapeRun) -> Result<Option<Run>, TapeError> {
+pub(crate) fn closed_run(captures: &Captures, state: &ProjectState, run: &TapeRun) -> Result<Option<Run>, TapeError> {
     if state.runs.get(&run.run).is_none_or(|held| held.hidden) {
         return Ok(None);
     }

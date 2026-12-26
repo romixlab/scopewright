@@ -413,7 +413,9 @@ impl<S: RecordedSession> Place<S> {
                 true
             }
             Err(error) => {
-                self.failed(&error);
+                marks::sound_not_placed(&self.role, &error);
+                // its clock stays where it stands: the recording is offered on no tape with its time (REC-24)
+                self.close();
                 false
             }
         }

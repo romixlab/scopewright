@@ -36,6 +36,7 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 - The end of the script ends the run of its tracks. Without a script, `capture.finish` does: its `run` is the `tape` that
   `session.tapes.list` shows the run on, and the run.
 - `capture.save_span` copies a range of time, with the tracks in it, to a tape with a name.
+- `session.tapes.on_no_tape` lists what a crash left on no tape; `session.tapes.adopt` puts one on a tape.
 - `capture.fields` names the fields a filter, a rate and a heat map of a track take.
 
 3. An analysis is a script with `fn analyse(input, settings)`. It reads one series and calls no commands. In it
