@@ -208,7 +208,6 @@ impl Drawing {
         }
         if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete)) {
             self.remove(handle.at);
-            // spirit-level: allow(egui-repaint-every-frame) reached only when Delete was pressed
             ui.ctx().request_repaint();
             return;
         }

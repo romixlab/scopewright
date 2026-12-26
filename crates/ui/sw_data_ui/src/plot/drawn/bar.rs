@@ -188,7 +188,7 @@ impl Drawing {
     /// keyboard, and its handle waits at the edge of the plot.
     fn list(&mut self, ui: &mut Ui) {
         let many = first_upper(self.kind().many());
-        let text = format!("{many}: {} of {}", self.value.len(), self.items_max());
+        let text = format!("{many}: {} of {}", self.value.len(), self.items_max().get());
         let button = ui.menu_button(text, |ui| {
             ui.set_min_width(WIDTH);
             if self.value.is_empty() {
@@ -244,18 +244,17 @@ impl Drawing {
             .suffix(if now.is_some() { unit } else { String::new() });
         // a field half typed in is not for another item
         let salt = ("drawn-field", chosen.map(|(at, _)| at), field);
-        let response = ui.push_id(salt, |ui| {
+        let name = format!("{} of the {}", field.name(), self.kind().one());
+        let shown = ui.push_id(salt, |ui| {
             ui.horizontal(|ui| {
                 ui.label(field.name());
-                ui.add_enabled(off.is_none(), drag)
+                let response = ui.add_enabled(off.is_none(), drag);
+                response.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, response.enabled(), name.as_str()));
+                let does = "Drag it, or click it and type a number. Enter takes it, Escape leaves it as it was.";
+                Tip::new(name.as_str()).text(does).off_because(off).show(response).dragged()
             })
         });
-        let response = response.inner.inner;
-        let name = format!("{} of the {}", field.name(), self.kind().one());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, response.enabled(), name.as_str()));
-        let is_dragged = response.dragged();
-        let does = "Drag it, or click it and type a number. Enter takes it, Escape leaves it as it was.";
-        Tip::new(name.as_str()).text(does).off_because(off).show(response);
+        let is_dragged = shown.inner.inner;
         self.take_number(field, now.filter(|now| *now != value).map(|_| value), is_dragged);
     }
 
