@@ -19,4 +19,5 @@ related: [DATA-5]
 - Done: the rows picked are shared with the plot and the map of the table.
 - Done: `data.create`, `append` and `finish` make tables and grids in the project; `rows` and `cells` read them.
 - A table is listed while it grows; a grid is listed once it is whole. One whose caller leaves ends early.
-- Left: the page opens a table of the project; tables of this PC and of attached projects are not read yet.
+- Done: a table of the project opens in a tile from the Data page (DATA-1).
+- Left: a layout keeps the plot chosen in a tile; tables of this PC and of attached projects are not read yet.

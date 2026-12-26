@@ -15,7 +15,6 @@
 //! A take whose device goes begins again once the device is back, onto the same tracks (REC-19, [resume]). One that ends
 //! by itself for another reason ends the recording of its source.
 
-mod gaps;
 mod names;
 mod onto;
 mod resume;
@@ -26,8 +25,6 @@ use crate::state::Session;
 use eventfull_audio_in::{EventOwned, NoticeOwned, StopCauseOwned, TakeOwned};
 use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread};
 use futures_channel::oneshot;
-pub(crate) use gaps::Gaps;
-use gaps::Tally;
 use names::Names;
 use resume::Keeper;
 use std::collections::BTreeMap;
@@ -42,7 +39,7 @@ use sw_session::{Joins, Recorded, RunKind};
 use sw_session_api::{TakeLayoutOwned, TakeSpread};
 use sw_session_host::lock::locked;
 use sw_sound::TakeName;
-use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
+use sw_sound_take::{Gaps, SoundTake, SoundTakeError, TakeCalls, Taken, Tally};
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Channel, Item};

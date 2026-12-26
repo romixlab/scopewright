@@ -9,6 +9,10 @@
 //! The run counts on the device's clock from its first frame, and a device may take a while to deliver it. So the
 //! caller hears twice where that frame stands: as the run begins, and once more as the first block comes.
 
+mod gaps;
+
+pub use gaps::{Gaps, Tally};
+
 use eventfull_audio_in::{Captured, NoticeOwned, Rate, RefusalOwned, SourceOwned, TakeOwned};
 use eventfull_audio_record::{Finished, RecordError, Recorder, RecorderOptions, TICKS_PER_SECOND};
 use eventfull_core::RunId;

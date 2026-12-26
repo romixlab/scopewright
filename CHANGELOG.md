@@ -15,6 +15,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
 - Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
 - Commands that take a bare track id take the whole track reference from an agent too (AI-40).
+- A double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
+- The Data page lists the project's tables and grids as they are written, and picks an imported one (DATA-1).
+- `data.list` finds tables, grids and scripts by path, column, unit, condition and note, sorted and paged (DATA-1).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
@@ -44,9 +47,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Viewers for pictures, text, Markdown and bytes; large pictures wait for a click, nothing loads from the web (DATA-3).
 - The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
+- `data.put_file` and `read_file` put any file into a project and read it, part by part (DATA-2).
+- `data.set` moves entries and folders, `data.remove` removes them; one undo takes either back (DATA-2).
+- `data.take_out` writes files of a project to disk; a file there stays unless the call says `replace` (DATA-2).
 - `data`: commands for a project's files, tables and settings; those not built say so (DATA-1, DATA-9).
 - A table takes no rows that would leave less than `data.keep_free` on the project's drive (DATA-12).
-- Settings `data.ask_above`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- Settings `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- A file above `data.ask_above` is asked for once; none goes into a project past `data.keep_free` (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).

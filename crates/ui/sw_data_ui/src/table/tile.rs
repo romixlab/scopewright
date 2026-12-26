@@ -38,6 +38,13 @@ impl TableTile {
         }
     }
 
+    /// Shows `table` in the place of the one before: the plot keeps what it shows as far as the columns allow, the rows start
+    /// at the first.
+    pub fn set_table(&mut self, reader: Reader, table: OpenTable) {
+        self.plot.set_table(table.clone());
+        self.rows = RowsView::new(reader, table);
+    }
+
     /// The plot.
     pub fn plot(&mut self) -> &mut PlotView {
         &mut self.plot

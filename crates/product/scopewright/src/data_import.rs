@@ -7,7 +7,7 @@
 use eframe::egui::{self, Context};
 use std::path::PathBuf;
 use std::time::Duration;
-use sw_api::sw_api_types::SessionId;
+use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_commands::Commands;
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish};
@@ -109,7 +109,10 @@ impl DataImports {
             }
             match import.frame(ctx, import.session == shown) {
                 Ok(Went::On) => self.open.push(import),
-                Ok(Went::TakenIn(tables)) => notices.push(taken_in(&import.name, &tables)),
+                Ok(Went::TakenIn(tables)) => {
+                    show(ctx, import.session, &tables);
+                    notices.push(taken_in(&import.name, &tables));
+                }
                 Ok(Went::Closed) => self.left.extend(import.leave()),
                 Err(why) => notices.push(Notice::new(Tone::Crit, format!("{} was not opened: {why}", import.name))),
             }
@@ -131,6 +134,14 @@ impl DataImports {
             });
             false
         });
+    }
+}
+
+/// Has the Data page of `session` pick the first of `tables`.
+fn show(ctx: &Context, session: SessionId, tables: &[StoredAt]) {
+    let path = tables.first().and_then(|table| MaxLen::new(table.path.clone()).ok());
+    if let Some(path) = path {
+        sw_data_ui::show_entry(ctx, session, DataPathOwned(path));
     }
 }
 
