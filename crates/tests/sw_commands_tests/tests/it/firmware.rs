@@ -247,6 +247,10 @@ async fn a_dongle_that_powers_its_plug_says_so() {
     assert!(used.untold.is_none(), "{used:?}");
     assert!(used.drives.iter().any(|drive| drive.as_str() == "plug VBUS"), "{used:?}");
 
+    mock.answer("gpio[1].pin[0].mode", &ww_gpio::Mode::PushPullOutput);
+    let uses = bench.served.firmware().uses(&Bench::person(), roles(&["m"])).await.expect("readable");
+    assert!(uses[0].drives.iter().any(|drive| drive.as_str() == "1 GPIO pin"), "{uses:?}");
+
     mock.with(|state| state.plug_vbus = portwright_api::VbusState::Off);
     let uses = bench.served.firmware().uses(&Bench::person(), roles(&["m"])).await.expect("readable");
     assert!(uses[0].drives.iter().all(|drive| drive.as_str() != "plug VBUS"), "{uses:?}");
