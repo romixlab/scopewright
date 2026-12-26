@@ -10,11 +10,11 @@ use crate::layouts::LayoutsArea;
 use crate::library::LibraryArea;
 use crate::pictures::PictureArea;
 use crate::reports::ReportsArea;
-use crate::scripts::ScriptsArea;
 use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
 use std::sync::Arc;
+use sw_scripts::ScriptsArea;
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::slot::{MountBackend, SlotView};
 use wire_weaver::ww_api::mount::MountNameOwned;
@@ -30,7 +30,7 @@ impl sw_api::Scopewright for Commands {
     type Library<'a> = LibraryArea<'a>;
     type Actors<'a> = ActorsArea<'a>;
     type Updates<'a> = UpdatesArea<'a>;
-    type Scripts<'a> = ScriptsArea<'a>;
+    type Scripts<'a> = ScriptsArea<'a, crate::process::Process>;
     type Picture<'a> = PictureArea<'a>;
     type Areas<'a> = AreasArea<'a>;
     type Reports<'a> = ReportsArea<'a>;
@@ -69,7 +69,7 @@ impl sw_api::Scopewright for Commands {
         UpdatesArea::new(&self.process)
     }
 
-    fn scripts(&self) -> ScriptsArea<'_> {
+    fn scripts(&self) -> ScriptsArea<'_, crate::process::Process> {
         ScriptsArea::new(&self.process)
     }
 

@@ -85,7 +85,7 @@ mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
 mod script_demo;
-mod scripts;
+mod script_host;
 mod seats;
 mod sending;
 mod session;
@@ -148,7 +148,6 @@ pub use recent::show as show_folder;
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
-pub use scripts::{ScriptDraft, ScriptsArea, ScriptsEnd, StaysOn};
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -160,6 +159,7 @@ pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures,
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
+pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
@@ -544,7 +544,7 @@ impl Commands {
     /// Why this app writes, checks and runs no script; `None` when it does.
     #[must_use]
     pub fn no_scripts(&self) -> Option<&'static str> {
-        self.process.scripts.language().is_none().then_some(scripts::NO_LANGUAGE)
+        self.process.scripts.language().is_none().then_some(sw_scripts::NO_LANGUAGE)
     }
 
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).

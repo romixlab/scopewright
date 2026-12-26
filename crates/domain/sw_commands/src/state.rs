@@ -54,7 +54,7 @@ pub(crate) struct Common {
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the sessions, what runs them, and their runs (SCR-1).
-    pub(crate) scripts: Arc<crate::scripts::Scripting>,
+    pub(crate) scripts: Arc<sw_scripts::Scripting>,
 }
 
 impl Common {
@@ -86,7 +86,7 @@ pub(crate) fn record_of(record: [u8; 16], id: SessionId) -> [u8; 16] {
 }
 
 /// One session of the process.
-pub(crate) struct Session {
+pub struct Session {
     pub(crate) id: SessionId,
     pub(crate) actors: Arc<Actors>,
     pub(crate) clock: Arc<dyn Clock>,
@@ -101,7 +101,7 @@ pub(crate) struct Session {
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
-    scripts: Arc<crate::scripts::Scripting>,
+    scripts: Arc<sw_scripts::Scripting>,
     /// What its decoder scripts came to when they were compiled last (DEC-6).
     pub(crate) decoders: crate::decoders::Details,
     /// The questions over its project being answered (AI-36).
@@ -549,7 +549,7 @@ impl Host for Session {
     }
 
     fn script(&self, script: sw_script_api::ScriptId) -> Result<sw_jobs::scripted::Source, NoScript> {
-        let language = self.scripts.language().ok_or(NoScript::NoLanguage(crate::scripts::NO_LANGUAGE))?;
+        let language = self.scripts.language().ok_or(NoScript::NoLanguage(sw_scripts::NO_LANGUAGE))?;
         let found = self.scripts.script(self.id, script).ok_or(NoScript::Unknown)?;
         // a decoder or a program has no `analyse`
         let is_analysis = found.info.used_as == sw_script_api::ScriptUse::Analysis;

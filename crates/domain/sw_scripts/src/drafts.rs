@@ -3,8 +3,7 @@
 //! No command of the API reads or writes a draft: it is the person's own half-written text, as the text in any other
 //! field of the window is. A save of the project by the person writes it into the script; a save by an agent leaves it.
 
-use super::{Reply, ScriptsArea};
-use crate::Commands;
+use super::{Reply, ScriptHost, ScriptedSession as _, ScriptsArea};
 use std::sync::Arc;
 use sw_api_types::{ActorKind, SessionId};
 use sw_items::project_script::ScriptPurpose;
@@ -19,37 +18,30 @@ use ww_api::prelude::MaxLen;
 /// What the name of a script says that holds a typed text whose script another writer changed or removed.
 const TYPED: &str = "typed text";
 
-impl Commands {
-    /// What the person typed into `script` of `session` last, also once it is saved ([ScriptDraft::is_unsaved]).
-    pub fn script_draft(&self, session: SessionId, script: ScriptId) -> Option<Arc<ScriptDraft>> {
-        self.process.scripts.drafts.of(session, script)
-    }
-
-    /// Keeps `draft` as what the person typed into `script` of `session`. A session that is not open keeps none.
-    pub fn keep_script_draft(&self, session: SessionId, script: ScriptId, draft: Arc<ScriptDraft>) {
-        let Some(session) = self.process.with_sessions(|sessions| sessions.get(session).cloned()) else {
-            return;
-        };
-        let drafts = &self.process.scripts.drafts;
-        let was_unsaved = drafts.has_unsaved(session.id);
-        drafts.keep(session.id, script, draft);
-        if was_unsaved != drafts.has_unsaved(session.id) {
-            // its tab says whether it has unsaved work
-            session.note(ChangeKind::Sessions);
-        }
+/// Keeps `draft` as what the person typed into `script` of `session`. A session that is not open keeps none.
+pub fn keep_draft(host: &impl ScriptHost, session: SessionId, script: ScriptId, draft: Arc<ScriptDraft>) {
+    let Some(session) = host.session(session) else {
+        return;
+    };
+    let drafts = &host.scripting().drafts;
+    let was_unsaved = drafts.has_unsaved(session.id());
+    drafts.keep(session.id(), script, draft);
+    if was_unsaved != drafts.has_unsaved(session.id()) {
+        // its tab says whether it has unsaved work
+        session.note(ChangeKind::Sessions);
     }
 }
 
-impl ScriptsArea<'_> {
+impl<H: ScriptHost> ScriptsArea<'_, H> {
     /// Writes what the person typed into the scripts of their project, before they save it. A text whose script changed
     /// or went meanwhile gets a script of its own, so nothing is overwritten.
-    pub(crate) async fn save_drafts(&self, cx: &CallContext) -> Result<(), CallError<SessionError>> {
-        let is_person = self.process.actors.me(connection(cx)).is_ok_and(|actor| actor.kind == ActorKind::Person);
+    pub async fn save_drafts(&self, cx: &CallContext) -> Result<(), CallError<SessionError>> {
+        let is_person = self.host.actors().me(connection(cx)).is_ok_and(|actor| actor.kind == ActorKind::Person);
         if !is_person {
             return Ok(());
         }
         let session = self.session(cx)?;
-        let drafts = &self.process.scripts.drafts;
+        let drafts = &self.host.scripting().drafts;
         for draft in drafts.unsaved(session) {
             let now = self.save_draft(cx, &draft).await.map_err(|why| {
                 let name = draft.base.info.name.as_str();

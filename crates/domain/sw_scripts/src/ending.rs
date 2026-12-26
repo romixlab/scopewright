@@ -2,11 +2,9 @@
 //! and has its `on_end` and its values put back on the session it belongs to before that goes. What stays on all the same
 //! is told.
 
-use super::Scripting;
-use crate::process::Process;
-use crate::state::Session;
-use crate::{Commands, marks};
+use super::{ScriptHost, ScriptedSession, Scripting, marks};
 use core::task::{Context, Poll, Waker};
+use std::sync::Arc;
 use sw_api_types::{ActorId, SessionId};
 use sw_script::{AtEnd, Closing, Value};
 use sw_session_api::ChangeKind;
@@ -37,7 +35,7 @@ pub struct StaysOn {
     pub path: String,
 }
 
-/// The end of the scripts of every open project, begun by [Commands::end_scripts]; none starts until it drops.
+/// The end of the scripts of every open project, begun by [end_all]; none starts until it drops.
 pub struct ScriptsEnd {
     ends: BoxFuture<'static, bool>,
     is_over: bool,
@@ -61,46 +59,42 @@ impl ScriptsEnd {
     }
 }
 
-impl Commands {
-    /// The names of the scripts that run in `session`, of every open project for `None`, the oldest first.
-    pub fn running_scripts(&self, session: Option<SessionId>) -> Vec<String> {
-        let runs = self.process.scripts.runs.running(session);
-        runs.iter()
-            .filter_map(|run| {
-                let kept = self.process.scripts.script(run.session, run.script);
-                // the actor of one that was removed while it runs still has a name, with a number after it
-                kept.map(|kept| kept.info.name.to_string()).or_else(|| self.process.actors.name_of(run.actor))
-            })
-            .collect()
-    }
+/// The names of the scripts that run in `session`, of every open project for `None`, the oldest first.
+pub fn running(host: &impl ScriptHost, session: Option<SessionId>) -> Vec<String> {
+    let scripts = host.scripting();
+    let runs = scripts.runs.running(session);
+    runs.iter()
+        .filter_map(|run| {
+            let kept = scripts.script(run.session, run.script);
+            // the actor of one that was removed while it runs still has a name, with a number after it
+            kept.map(|kept| kept.info.name.to_string()).or_else(|| host.actors().name_of(run.actor))
+        })
+        .collect()
+}
 
-    /// Stops every script, before a quit.
-    pub fn end_scripts(&self) -> ScriptsEnd {
-        let sessions = self.process.sessions();
-        let closing = sessions.iter().map(|session| self.process.scripts.runs.closing(session.id)).collect();
-        let process = self.process.clone();
-        let ends = Box::pin(async move { process.scripts.runs.end(|_| true).await });
-        ScriptsEnd { ends, is_over: false, _closing: closing }
-    }
+/// Stops every script, before a quit.
+pub fn end_all<H: ScriptHost>(host: &Arc<H>) -> ScriptsEnd {
+    let sessions = host.sessions();
+    let closing = sessions.iter().map(|session| host.scripting().runs.closing(session.id())).collect();
+    let host = host.clone();
+    let ends = Box::pin(async move { host.scripting().runs.end(|_| true).await });
+    ScriptsEnd { ends, is_over: false, _closing: closing }
+}
 
-    /// What the scripts of the open projects left on.
-    pub fn left_on(&self) -> Vec<StaysOn> {
-        self.process
-            .sessions()
-            .iter()
-            .flat_map(|session| stays_on(&self.process.scripts, session))
-            .collect()
-    }
+/// What the scripts of the open projects left on.
+pub fn left_on(host: &impl ScriptHost) -> Vec<StaysOn> {
+    let sessions = host.sessions();
+    sessions.iter().flat_map(|session| stays_on(host.scripting(), &**session)).collect()
+}
 
-    /// What scripts of projects that closed left on, since the last call.
-    pub fn take_left_on(&self) -> Vec<StaysOn> {
-        core::mem::take(&mut *locked(&self.process.scripts.stays_on))
-    }
+/// What scripts of projects that closed left on, since the last call.
+pub fn take_left_on(host: &impl ScriptHost) -> Vec<StaysOn> {
+    core::mem::take(&mut *locked(&host.scripting().stays_on))
 }
 
 /// What the runs of `session` left on.
-fn stays_on(scripts: &Scripting, session: &Session) -> Vec<StaysOn> {
-    let left = scripts.runs.left_on(Some(session.id));
+fn stays_on(scripts: &Scripting, session: &impl ScriptedSession) -> Vec<StaysOn> {
+    let left = scripts.runs.left_on(Some(session.id()));
     if left.is_empty() {
         return Vec::new();
     }
@@ -115,24 +109,24 @@ fn stays_on(scripts: &Scripting, session: &Session) -> Vec<StaysOn> {
 /// # Errors
 ///
 /// The caller is one of them: it would wait for itself.
-pub(crate) async fn end_of(process: &Process, cx: &CallContext, session: &Session) -> Result<Closing, Error> {
-    let runs = &process.scripts.runs;
-    let me = process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-    if runs.running(Some(session.id)).iter().any(|run| run.actor == me.id) {
+pub async fn end_of<H: ScriptHost>(host: &H, cx: &CallContext, session: &H::Session) -> Result<Closing, Error> {
+    let runs = &host.scripting().runs;
+    let me = host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    if runs.running(Some(session.id())).iter().any(|run| run.actor == me.id) {
         return Err(Error::denied("a script cannot close the project it runs in"));
     }
-    let closing = runs.closing(session.id);
-    if !runs.end(|of| of.session == session.id).await {
+    let closing = runs.closing(session.id());
+    if !runs.end(|of| of.session == session.id()).await {
         marks::scripts_late();
     }
     Ok(closing)
 }
 
 /// Forgets the runs of `session`, whose project closed under the name `project`, and keeps what they left on to be told.
-pub(crate) fn closed(process: &Process, session: &Session, left: Vec<StaysOn>) {
-    process.scripts.runs.forget(session.id);
-    process.scripts.drafts.forget(session.id);
-    let mut told = locked(&process.scripts.stays_on);
+pub fn closed<H: ScriptHost>(host: &H, session: &H::Session, left: Vec<StaysOn>) {
+    host.scripting().runs.forget(session.id());
+    host.scripting().drafts.forget(session.id());
+    let mut told = locked(&host.scripting().stays_on);
     for entry in left {
         marks::stays_on(&entry.path);
         if told.len() < STAYS_ON_MAX {
@@ -142,22 +136,21 @@ pub(crate) fn closed(process: &Process, session: &Session, left: Vec<StaysOn>) {
 }
 
 /// What the runs of `session` left on, read before its project closes: its name goes with it.
-pub(crate) fn left_by(process: &Process, session: &Session) -> Vec<StaysOn> {
-    stays_on(&process.scripts, session)
+pub fn left_by<H: ScriptHost>(host: &H, session: &H::Session) -> Vec<StaysOn> {
+    stays_on(host.scripting(), session)
 }
 
 /// Stops the scripts of every project before `process` ends, waits for their ends, and logs what stays on. The answer
 /// lets none start until it drops.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn at_quit(process: &Process) -> Vec<Closing> {
-    use std::sync::atomic::Ordering;
-    let sessions = process.sessions();
-    let closing = sessions.iter().map(|session| process.scripts.runs.closing(session.id)).collect();
-    if !futures_lite::future::block_on(process.scripts.runs.end(|_| true)) {
+pub fn at_quit<H: ScriptHost>(host: &H) -> Vec<Closing> {
+    let sessions = host.sessions();
+    let closing = sessions.iter().map(|session| host.scripting().runs.closing(session.id())).collect();
+    if !futures_lite::future::block_on(host.scripting().runs.end(|_| true)) {
         marks::scripts_late();
     }
-    for session in sessions.iter().filter(|session| !session.left.load(Ordering::Acquire)) {
-        for entry in stays_on(&process.scripts, session) {
+    for session in sessions.iter().filter(|session| !session.has_left()) {
+        for entry in stays_on(host.scripting(), &**session) {
             marks::stays_on(&entry.path);
         }
     }
@@ -165,14 +158,14 @@ pub(crate) fn at_quit(process: &Process) -> Vec<Closing> {
 }
 
 /// A device was given a call at `path` by `by`, or `written` there: what a script left on may be off now.
-pub(crate) fn acted(process: &Process, by: ActorId, path: &str, written: Option<&Value>) {
-    let runs = &process.scripts.runs;
+pub fn acted<H: ScriptHost>(host: &H, by: ActorId, path: &str, written: Option<&Value>) {
+    let runs = &host.scripting().runs;
     let is_changed = match written {
         Some(value) => runs.written(by, path, value),
         None => runs.called(by, path),
     };
     if is_changed {
-        for session in process.sessions() {
+        for session in host.sessions() {
             session.note(ChangeKind::Scripts);
         }
     }

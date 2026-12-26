@@ -6,12 +6,12 @@
 use crate::actors::caller;
 use crate::data_tables::{TABLE_TASK, changed, check_place, writes_as};
 use crate::process::Process;
-use crate::scripts::ScriptsArea;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef};
 use sw_data_api::{DataError, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, KindFilter, PathError, VersionPageOwned};
 use sw_script_api::ScriptInfoOwned;
+use sw_scripts::ScriptsArea;
 use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
