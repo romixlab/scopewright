@@ -58,6 +58,8 @@ mod lane_asks;
 mod lane_entries;
 mod lane_folds;
 #[cfg(not(target_arch = "wasm32"))]
+mod lane_looks;
+#[cfg(not(target_arch = "wasm32"))]
 mod lanes_picture;
 mod last_frame;
 mod levels;
@@ -353,6 +355,7 @@ impl TimelinePanel {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = analyse::Analyses::span_actions(commands.clone());
         let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_entries::offered_again(commands.clone(), lanes);
         (Some(lanes), Some(spans))
     }

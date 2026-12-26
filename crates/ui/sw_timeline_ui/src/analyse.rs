@@ -313,7 +313,8 @@ impl Analyses {
 
     /// Runs the command of the entry `chosen` in a lane's menu over `store`.
     pub(crate) fn choose(&mut self, chosen: &LaneActionChosen, store: &Store) {
-        self.send_or_say(Some(chosen.track), self.command(chosen, store));
+        let look = crate::lane_looks::command(self.caller(), chosen);
+        self.send_or_say(Some(chosen.track), look.or_else(|| self.command(chosen, store)));
     }
 
     /// Sends the call of the menu entry chosen on lane `on`; without one, says why nothing starts.
