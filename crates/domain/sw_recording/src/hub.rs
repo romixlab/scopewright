@@ -9,7 +9,7 @@ mod held;
 
 pub(crate) use held::{Hold, hold, kept};
 
-use crate::record_needs::RecordHost;
+use crate::host::RecordHost;
 use held::Holds;
 use std::collections::BTreeMap;
 use std::sync::Arc;

@@ -13,7 +13,6 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
-use crate::hub;
 use crate::process::Process;
 use crate::state::Session;
 use crate::tiling::{self, TilesLevel};
@@ -34,6 +33,7 @@ use sw_layouts_api::{
     XyTube,
 };
 use sw_paths::Folders;
+use sw_recording::hub;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;

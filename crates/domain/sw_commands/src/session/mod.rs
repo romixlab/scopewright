@@ -12,7 +12,6 @@ pub(crate) use exports::instructions;
 mod history;
 mod jobs;
 mod project;
-mod readings;
 mod sources;
 mod tapes;
 mod threads;
@@ -188,12 +187,12 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     type Inputs<'a>
-        = readings::InputsLevel<'a, Process>
+        = sw_recording::readings::InputsLevel<'a, Process>
     where
         Self: 'a;
 
-    fn inputs(&self) -> readings::InputsLevel<'_, Process> {
-        readings::InputsLevel::new(self.process)
+    fn inputs(&self) -> sw_recording::readings::InputsLevel<'_, Process> {
+        sw_recording::readings::InputsLevel::new(self.process)
     }
 
     type Threads<'a>

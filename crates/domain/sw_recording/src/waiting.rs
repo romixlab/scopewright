@@ -3,7 +3,7 @@
 //! Which lanes they are is worked out once, as the wait begins: a stream records on a track of the running recording, a
 //! sound card on those of its last take.
 
-use crate::record_needs::RecordedSession;
+use crate::host::RecordedSession;
 use crate::sources::Away;
 use sw_api_types::{SessionId, SourceRefOwned, TrackId};
 use sw_session_host::recorders::source_ref;

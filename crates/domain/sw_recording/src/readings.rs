@@ -10,8 +10,8 @@ mod recording;
 
 use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recording};
 use self::recording::{Kept, Running, recording_of, running_in};
+use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::HubArea;
-use crate::record_needs::{RecordHost, RecordedSession as _};
 use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, streaming_under};
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};

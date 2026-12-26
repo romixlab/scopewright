@@ -1,7 +1,7 @@
 //! The devices under a role, and the parts of them, that have no sources, each with why: `session.sources.missing`.
 
 use super::{api_hash, channels, sound_of};
-use crate::record_needs::RecordHost;
+use crate::host::RecordHost;
 use core::error::Error as _;
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SOURCE_PATH_MAX};

@@ -2,7 +2,7 @@
 //! of its own; the same card goes on those it had (REC-19).
 
 use super::marks;
-use crate::record_needs::RecordHost;
+use crate::host::RecordHost;
 use eventfull_audio_in::{EndpointOwned, SourceOwned};
 use eventfull_audio_record::{RecordError, begun_by, endpoint_of_tracks};
 use sw_api_types::RunId;

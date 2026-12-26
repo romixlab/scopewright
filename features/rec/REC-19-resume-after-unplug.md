@@ -4,10 +4,10 @@ title: Recording goes on after an unplug
 status: done
 summary: An input unplugged while it records goes on by itself on the same tracks when it comes back, with the missing time marked.
 code:
-  - crates/domain/sw_commands/src/sound_take/resume.rs
-  - crates/domain/sw_commands/src/sound_take/onto.rs
-  - crates/domain/sw_commands/src/record/reopen.rs
-  - crates/domain/sw_commands/src/hub/held.rs
+  - crates/domain/sw_recording/src/sound_take/resume.rs
+  - crates/domain/sw_recording/src/sound_take/onto.rs
+  - crates/domain/sw_recording/src/record/reopen.rs
+  - crates/domain/sw_recording/src/hub/held.rs
   - crates/ui/sw_record_ui/src/offer.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/resume.rs

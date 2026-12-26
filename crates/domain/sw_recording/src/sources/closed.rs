@@ -2,8 +2,8 @@
 //! reader or recording.
 
 use super::{away, samples, streaming_under};
+use crate::host::RecordHost;
 use crate::hub::HubArea;
-use crate::record_needs::RecordHost;
 use eventfull_audio_in::EndpointOwned;
 use futures_channel::oneshot;
 use std::collections::BTreeMap;

@@ -11,9 +11,9 @@
 
 mod reopen;
 
+use crate::host::{RecordHost, RecordedSession};
 use crate::lines;
 use crate::marks;
-use crate::record_needs::{RecordHost, RecordedSession};
 use crate::sources::{Streaming, device_key, streaming};
 use reopen::Opener;
 use std::collections::{BTreeMap, BTreeSet};

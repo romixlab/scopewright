@@ -10,9 +10,9 @@
 //! where the person chose to start again by hand: then the source stops as `capture.stop` of it does. A device that came
 //! back on another port is recorded once the person binds the role to it (`hub.bind`).
 
+use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::{self, Hold};
 use crate::marks;
-use crate::record_needs::{RecordHost, RecordedSession as _};
 use crate::sources::{Away, Streaming, away, device_key, stream_readings};
 use crate::waiting::Lanes;
 use core::future::{pending, poll_fn};

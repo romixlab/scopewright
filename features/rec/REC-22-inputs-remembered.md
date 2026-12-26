@@ -5,7 +5,7 @@ status: done
 summary: Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
 code:
   - crates/domain/sw_devices/src/kept.rs
-  - crates/domain/sw_commands/src/keeper.rs
+  - crates/domain/sw_recording/src/keeper.rs
   - crates/domain/sw_devices/src/sound/remembered.rs
   - crates/domain/sw_devices/src/sound/set_ups.rs
   - crates/product/scopewright/src/sound.rs

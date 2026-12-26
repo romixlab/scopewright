@@ -19,8 +19,8 @@ mod names;
 mod onto;
 mod resume;
 
+use crate::host::{RecordHost, RecordedSession};
 use crate::marks;
-use crate::record_needs::{RecordHost, RecordedSession};
 use eventfull_audio_in::{EventOwned, NoticeOwned, StopCauseOwned, TakeOwned};
 use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread};
 use futures_channel::oneshot;

@@ -3,7 +3,7 @@
 //! the recording that waits goes on with it, under the same role and onto the same tracks.
 
 use super::Bench;
-use crate::record_needs::RecordHost;
+use crate::host::RecordHost;
 use crate::sources::samples;
 use core::pin::Pin;
 use core::task::{Context, Poll};

@@ -18,8 +18,8 @@ mod missing;
 
 pub use missing::missing;
 
+use crate::host::RecordHost;
 use crate::marks;
-use crate::record_needs::RecordHost;
 use crate::waiting::Lanes;
 use core::future::poll_fn;
 use core::task::{Context, Poll};

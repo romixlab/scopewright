@@ -1,8 +1,8 @@
 //! How a source's next recording is laid out on tracks (TL-296), as the session's commands set and tell it: the
 //! choices are held by the key of the source's device ([crate::keeper::Keeper]), so they follow it to another role.
 
+use crate::host::RecordHost;
 use crate::keeper::NotKept;
-use crate::record_needs::RecordHost;
 use sw_api_types::LimitError;
 use sw_devices::{KEPT_INPUTS_MAX, KeptInputsError, SoundInput};
 use sw_session_api::{SessionError, SourceTakesOwned, TakeLayoutOwned};

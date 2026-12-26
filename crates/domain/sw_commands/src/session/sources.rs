@@ -2,12 +2,12 @@
 
 use super::{Reply, SessionArea};
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, keep_within, sound_of, source_info, streaming};
 use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_attach::{Asked, At, SessionHost, Texts};
+use sw_recording::sources::{SOUND_SOURCE, keep_within, sound_of, source_info, streaming};
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
     SourceInfoOwned, TakeLayoutOwned,
@@ -47,11 +47,11 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             .iter()
             .flat_map(|device| {
                 let input = device.sound.as_deref();
-                let takes = input.map(|input| crate::take_layout::source(&**self.area.process, &device.role, input));
+                let takes = input.map(|input| sw_recording::take_layout::source(&**self.area.process, &device.role, input));
                 device.streams.iter().map(move |stream| source_info(&device.role, stream, takes.clone()))
             })
             .collect();
-        sources.extend(crate::sources::closed_sound(self.area.process, cx).await);
+        sources.extend(sw_recording::sources::closed_sound(self.area.process, cx).await);
         for away in self.area.process.inputs.away() {
             // one whose device is back is listed already
             if sources.iter().all(|source| source.source != away.info.source) {
@@ -76,7 +76,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
     }
 
     async fn missing(&self, cx: &CallContext) -> Reply<MaxLen<Vec<MissingSourcesOwned>, MISSING_MAX>> {
-        let missing = crate::sources::missing(&**self.area.process, cx).await;
+        let missing = sw_recording::sources::missing(&**self.area.process, cx).await;
         Ok(MaxLen::new(missing).expect("cut to MISSING_MAX"))
     }
 
@@ -86,7 +86,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         let input = sound_of(&**process, role)
             .filter(|_| source.path.as_str() == SOUND_SOURCE)
             .ok_or(CallError::Api(SessionError::NoChannels))?;
-        let set = crate::take_layout::set(&**process, role, &*input, layout).await;
+        let set = sw_recording::take_layout::set(&**process, role, &*input, layout).await;
         // also one that is not kept over a restart holds now
         process.note(ChangeKind::Sources);
         set

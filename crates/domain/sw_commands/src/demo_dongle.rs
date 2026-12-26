@@ -4,13 +4,13 @@
 //! Each demo session holds a [Stay]. While one lives a task moves the dongle's time on with the clock; the task ends
 //! by itself after the last one is dropped.
 
-use crate::hub;
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Weak};
 use sw_api_types::SessionTime;
 use sw_devices::{DemoDevice, DemoPlug};
+use sw_recording::hub;
 use sw_session_api::SessionError;
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};

@@ -7,10 +7,10 @@
 //! wait ends with Stop waiting, and with every stop of the source, as that takes the source out of the session's takes.
 
 use super::{Card, Gone, Opened, last_take, refused, sound_source, take};
+use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::{self, Hold};
 use crate::marks;
 use crate::record;
-use crate::record_needs::{RecordHost, RecordedSession as _};
 use crate::sources::{Away, SOUND_SOURCE, away_sound, device_key, sound_of};
 use crate::waiting::Lanes;
 use futures_channel::oneshot;

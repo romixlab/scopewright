@@ -1,15 +1,7 @@
 //! What the devices and their recordings need of the process, and what the app reads of them.
 
-use crate::hub::Bench;
-use crate::keeper::Keeper;
-use crate::lines::Lines;
 use crate::process::Process;
-use crate::record_needs::{RecordHost, RecordedSession};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::sound_take::Takes;
-use crate::sources::Inputs;
 use crate::state::Session;
-use crate::waiting::WaitingLane;
 use crate::working::{PROJECT_CLOSED, denied, within};
 use crate::{Commands, acting};
 use std::sync::atomic::AtomicBool;
@@ -18,6 +10,14 @@ use sw_actors::{Actors, ProjectKey};
 use sw_api_types::{SessionId, TapeRun};
 use sw_capture_api::{CaptureError, RecordSpecOwned};
 use sw_devices::{HubPort, KeptInput};
+use sw_recording::hub::Bench;
+use sw_recording::keeper::Keeper;
+use sw_recording::lines::Lines;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_recording::sound_take::Takes;
+use sw_recording::sources::Inputs;
+use sw_recording::waiting::WaitingLane;
+use sw_recording::{RecordHost, RecordedSession};
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
@@ -128,10 +128,10 @@ impl RecordHost for Process {
     }
 }
 
-/// Records what `spec` asks for in the caller's project: see [crate::record::record].
+/// Records what `spec` asks for in the caller's project: see [sw_recording::record::record].
 pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
     let of = process.fixed(cx)?;
-    within(&of, crate::record::record(process, cx, &of, spec)).await
+    within(&of, sw_recording::record::record(process, cx, &of, spec)).await
 }
 
 impl Commands {
@@ -141,7 +141,7 @@ impl Commands {
         if waits.is_empty() {
             return Vec::new();
         }
-        crate::waiting::lanes_of(self.shown().id, waits)
+        sw_recording::waiting::lanes_of(self.shown().id, waits)
     }
 
     /// What the app remembers of each device, for the parts of the app that keep something there.
@@ -159,6 +159,6 @@ impl Commands {
     pub(crate) fn remember_in(&self, file: std::path::PathBuf) {
         self.process.keeper.keep_in(file);
         let names = self.remembered().into_iter().filter_map(|(key, input)| Some((key, input.name?)));
-        crate::hub::name(&*self.process, names.collect());
+        sw_recording::hub::name(&*self.process, names.collect());
     }
 }

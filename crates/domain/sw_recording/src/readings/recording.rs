@@ -1,7 +1,7 @@
 //! What the recordings of an input hold, for `session.inputs`: read from the tapes and the store, and for a sound card
 //! that records from the card itself.
 
-use crate::record_needs::RecordedSession;
+use crate::host::RecordedSession;
 use std::sync::Arc;
 use sw_api_types::{RunId, SessionId, SessionSpan, SessionTime, SourceRefOwned, TrackId};
 use sw_capture::ClockKey;
@@ -103,7 +103,7 @@ fn stopped_at(store: &Store, clock: ClockKey, (run, track): (RunId, TrackId)) ->
 /// The web records no sound, so a card has no take there.
 #[cfg(target_arch = "wasm32")]
 mod takes {
-    use crate::record_needs::RecordedSession;
+    use crate::host::RecordedSession;
     use sw_devices::SoundInput;
     use sw_session_api::InputRecording;
 
@@ -120,7 +120,7 @@ mod takes {
 /// (REC-19) are told as one, with the number of the last.
 #[cfg(not(target_arch = "wasm32"))]
 mod takes {
-    use crate::record_needs::RecordedSession;
+    use crate::host::RecordedSession;
     use eventfull_audio_in::{EventOwned, Rate, StopCauseOwned, TakeOwned};
     use eventfull_audio_record::Recording;
     use std::collections::BTreeSet;
