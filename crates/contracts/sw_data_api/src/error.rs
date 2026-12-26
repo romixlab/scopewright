@@ -26,6 +26,8 @@ pub enum PathError {
     /// The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to
     /// disk, or save the project.
     Dropping,
+    /// What lies there changed since the person was asked; call again.
+    Changed,
 }
 
 /// Why a table, a grid or a cell is refused.
@@ -98,6 +100,8 @@ pub enum DiskError {
     NoTable,
     /// No program of this PC opens such a file, or it is a program itself.
     NotOpened,
+    /// Every part of a file says the same for `replace` as its first.
+    OtherReplace,
 }
 
 /// Why a setting of the project is refused.

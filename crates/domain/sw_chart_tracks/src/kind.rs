@@ -27,6 +27,101 @@ pub enum ChartKind {
     Smith,
 }
 
+/// What a kind is called and shows.
+struct Words {
+    kind: ChartKind,
+    name: &'static str,
+    title: &'static str,
+    about: &'static str,
+}
+
+/// The words of every kind, in the order of [ChartKind].
+const WORDS: [Words; ChartKind::ALL.len()] = [
+    Words {
+        kind: ChartKind::MessageLadder,
+        name: "message_ladder",
+        title: "Message ladder",
+        about: "Each message as an arrow from its sender to its receiver, on their time: answers, tries and faults. Long silences are \
+                folded.",
+    },
+    Words {
+        kind: ChartKind::AnswerTimes,
+        name: "answer_times",
+        title: "Answer times",
+        about: "How long answers took: how many took how long, the percentiles, and each answer at the time of its question. The slowest \
+                are named.",
+    },
+    Words {
+        kind: ChartKind::BusLoad,
+        name: "bus_load",
+        title: "Bus load",
+        about: "How much of the time the bus is taken, and by whom, in windows of time.",
+    },
+    Words {
+        kind: ChartKind::EdgeTiming,
+        name: "edge_timing",
+        title: "Edge timing",
+        about: "How steady a clock or data are: how late each edge is against an even clock, or how long each period is, with the \
+                distribution beside it.",
+    },
+    Words {
+        kind: ChartKind::Eye,
+        name: "eye",
+        title: "Eye",
+        about: "Every bit of a signal over the others: how open the eye is, and which bits touch a mask.",
+    },
+    Words {
+        kind: ChartKind::Bathtub,
+        name: "bathtub",
+        title: "Bathtub",
+        about: "The share of wrong bits over the moment at which a bit is sampled, counted from the edges and carried on by a fit of \
+                their jitter.",
+    },
+    Words {
+        kind: ChartKind::Constellation,
+        name: "constellation",
+        title: "Constellation",
+        about: "The symbols of a digital modulation over the points they should be at, the error of each, and which fault it comes from. \
+                It needs I and Q.",
+    },
+    Words {
+        kind: ChartKind::SpectralMask,
+        name: "spectral_mask",
+        title: "Spectrum and mask",
+        about: "The mean spectrum of a signal, and where it goes over the limit of a mask, by how much.",
+    },
+    Words {
+        kind: ChartKind::Waterfall,
+        name: "waterfall",
+        title: "Waterfall",
+        about: "The spectrum of a signal over time: which frequencies are used when. The spectrum of the row under the pointer is drawn \
+                above.",
+    },
+    Words {
+        kind: ChartKind::SParameters,
+        name: "s_parameters",
+        title: "S-parameters",
+        about: "What a network passes and reflects over frequency, from its Touchstone file: decibels, phase, group delay, and the \
+                reflections on a Smith chart. The frequency under the pointer is marked in all of them.",
+    },
+    Words {
+        kind: ChartKind::Smith,
+        name: "smith",
+        title: "Smith chart",
+        about: "The reflections of a network over a grid of impedances, from its Touchstone file, with circles of standing wave ratio, \
+                noise, gain and stability.",
+    },
+];
+
+// a kind finds its words by its place
+const _: () = {
+    let mut at = 0;
+    while at < WORDS.len() {
+        assert!(WORDS[at].kind as usize == at, "the words are in the order of the kinds");
+        at += 1;
+    }
+};
+
 impl ChartKind {
     /// Every kind, in the order of a menu.
     pub const ALL: [Self; 11] = [
@@ -45,19 +140,11 @@ impl ChartKind {
 
     /// Its name in a document, the one `charts.kinds` lists.
     pub const fn name(self) -> &'static str {
-        match self {
-            Self::MessageLadder => "message_ladder",
-            Self::AnswerTimes => "answer_times",
-            Self::BusLoad => "bus_load",
-            Self::EdgeTiming => "edge_timing",
-            Self::Eye => "eye",
-            Self::Bathtub => "bathtub",
-            Self::Constellation => "constellation",
-            Self::SpectralMask => "spectral_mask",
-            Self::Waterfall => "waterfall",
-            Self::SParameters => "s_parameters",
-            Self::Smith => "smith",
-        }
+        self.words().name
+    }
+
+    const fn words(self) -> &'static Words {
+        &WORDS[self as usize]
     }
 
     /// The kind called `name` in a document.
@@ -98,59 +185,11 @@ impl ChartKind {
 
     /// What a menu and a tile call it.
     pub const fn title(self) -> &'static str {
-        match self {
-            Self::MessageLadder => "Message ladder",
-            Self::AnswerTimes => "Answer times",
-            Self::BusLoad => "Bus load",
-            Self::EdgeTiming => "Edge timing",
-            Self::Eye => "Eye",
-            Self::Bathtub => "Bathtub",
-            Self::Constellation => "Constellation",
-            Self::SpectralMask => "Spectrum and mask",
-            Self::Waterfall => "Waterfall",
-            Self::SParameters => "S-parameters",
-            Self::Smith => "Smith chart",
-        }
+        self.words().title
     }
 
     /// What it shows, for a tooltip.
     pub const fn about(self) -> &'static str {
-        match self {
-            Self::MessageLadder => {
-                "Each message as an arrow from its sender to its receiver, on their time: answers, tries and faults. Long silences are \
-                 folded."
-            }
-            Self::AnswerTimes => {
-                "How long answers took: how many took how long, the percentiles, and each answer at the time of its question. The slowest \
-                 are named."
-            }
-            Self::BusLoad => "How much of the time the bus is taken, and by whom, in windows of time.",
-            Self::EdgeTiming => {
-                "How steady a clock or data are: how late each edge is against an even clock, or how long each period is, with the \
-                 distribution beside it."
-            }
-            Self::Eye => "Every bit of a signal over the others: how open the eye is, and which bits touch a mask.",
-            Self::Bathtub => {
-                "The share of wrong bits over the moment at which a bit is sampled, counted from the edges and carried on by a fit of \
-                 their jitter."
-            }
-            Self::Constellation => {
-                "The symbols of a digital modulation over the points they should be at, the error of each, and which fault it comes from. \
-                 It needs I and Q."
-            }
-            Self::SpectralMask => "The mean spectrum of a signal, and where it goes over the limit of a mask, by how much.",
-            Self::Waterfall => {
-                "The spectrum of a signal over time: which frequencies are used when. The spectrum of the row under the pointer is drawn \
-                 above."
-            }
-            Self::SParameters => {
-                "What a network passes and reflects over frequency, from its Touchstone file: decibels, phase, group delay, and the \
-                 reflections on a Smith chart. The frequency under the pointer is marked in all of them."
-            }
-            Self::Smith => {
-                "The reflections of a network over a grid of impedances, from its Touchstone file, with circles of standing wave ratio, \
-                 noise, gain and stability."
-            }
-        }
+        self.words().about
     }
 }

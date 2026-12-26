@@ -23,23 +23,12 @@ const OVER_MAX: usize = 50;
 pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, _), progress): (Place, &Progress)) -> Result<Figure, NoChart> {
     let kind = ChartKind::SpectralMask;
     let mut frames = Frames::new(lanes, settings, (kind, POINTS))?;
-    let mut sums = vec![0.0; frames.columns()];
-    let (mut count, mut lost) = (0_usize, 0);
-    for stretch in lanes.stretches() {
-        lost += frames.each(stretch, progress, |_, power| {
-            count += 1;
-            sums.iter_mut().zip(power).for_each(|(sum, power)| *sum += f64::from(*power));
-        })?;
-    }
-    if count == 0 {
-        return Err(NoChart::Empty);
-    }
+    let (mean, count, lost) = mean(lanes, &mut frames, progress)?;
     let [start, step] = frames.frequency;
     let wide = settings.bandwidth.map_or(1, |bandwidth| (bandwidth / step).round() as usize | 1);
-    if wide > sums.len() {
+    if wide > mean.len() {
         return Err(NoChart::Lacks(kind, "The bandwidth is wider than the whole spectrum of this lane."));
     }
-    let mean: Vec<f64> = sums.iter().map(|sum| sum / count as f64).collect();
     let levels = banded(&mean, wide);
     let frequency: Vec<f64> = (0..levels.len()).map(|n| start + step * n as f64).collect();
     let (unit, zero) = unit(&lanes.held().symbol());
@@ -65,22 +54,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, _), progress)
     let highest = highest
         .max_by(|a, b| a.1.total_cmp(b.1))
         .map(|(at, level)| json!({ "frequency_hz": at, "level": level }));
-    let (chart, mask) = if settings.mask.is_empty() {
-        notes.push("No mask is set: add its points in Settings.".to_owned());
-        (plain((frequency, levels), &unit).map_err(MaskError::from)?, Json::Null)
-    } else {
-        let mut mask = SpectralMask::new(frequency, levels, unit.as_str(), settings.mask.clone())
-            .about(settings.center)
-            .from_level(settings.reference.level());
-        if settings.mirrored {
-            mask = mask.mirrored();
-        }
-        let (chart, got) = mask.draw()?;
-        if got.verdict == Verdict::NotAllMeasured {
-            notes.push("The mask reaches past the spectrum: not all of it was measured.".to_owned());
-        }
-        (chart, mask_json(&got))
-    };
+    let (chart, mask) = against(settings, (frequency, levels), &unit, &mut notes)?;
     let read = json!({
         "unit": unit,
         "bandwidth_hz": bandwidth,
@@ -101,6 +75,47 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, _), progress)
         sweep: None,
         is_of_samples: true,
     })
+}
+
+/// The mean power of the whole frames of `lanes` at each frequency, how many they are, and how many have lost samples.
+fn mean(lanes: &Lanes, frames: &mut Frames, progress: &Progress) -> Result<(Vec<f64>, usize, usize), NoChart> {
+    let mut sums = vec![0.0; frames.columns()];
+    let (mut count, mut lost) = (0_usize, 0);
+    for stretch in lanes.stretches() {
+        lost += frames.each(stretch, progress, |_, power| {
+            count += 1;
+            sums.iter_mut().zip(power).for_each(|(sum, power)| *sum += f64::from(*power));
+        })?;
+    }
+    if count == 0 {
+        return Err(NoChart::Empty);
+    }
+    sums.iter_mut().for_each(|sum| *sum /= count as f64);
+    Ok((sums, count, lost))
+}
+
+/// The spectrum in `unit` against the mask of `settings`, and what the mask tells; alone where none is set.
+fn against(
+    settings: &RadioSettings,
+    (frequency, levels): (Vec<f64>, Vec<f64>),
+    unit: &str,
+    notes: &mut Vec<String>,
+) -> Result<(Chart, Json), MaskError> {
+    if settings.mask.is_empty() {
+        notes.push("No mask is set: add its points in Settings.".to_owned());
+        return Ok((plain((frequency, levels), unit)?, Json::Null));
+    }
+    let mut mask = SpectralMask::new(frequency, levels, unit, settings.mask.clone())
+        .about(settings.center)
+        .from_level(settings.reference.level());
+    if settings.mirrored {
+        mask = mask.mirrored();
+    }
+    let (chart, got) = mask.draw()?;
+    if got.verdict == Verdict::NotAllMeasured {
+        notes.push("The mask reaches past the spectrum: not all of it was measured.".to_owned());
+    }
+    Ok((chart, mask_json(&got)))
 }
 
 /// The level of the power within `wide` steps about each frequency, an odd number; NaN where they are not all there.

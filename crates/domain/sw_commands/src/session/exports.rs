@@ -113,7 +113,8 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     }
 
     async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaultsOwned> {
-        let project = crate::data_settings::exports_of(self.area.process, &self.area.session(cx)?).map_err(refused)?;
+        let session = self.area.session(cx)?;
+        let project = crate::data_settings::exports_of(self.area.process, &session).map_err(refused)?;
         let program = locked(&self.area.process.exports).clone();
         sw_export::defaults(&self.in_use(), &program, project).map_err(refused)
     }

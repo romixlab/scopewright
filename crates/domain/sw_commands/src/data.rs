@@ -188,7 +188,7 @@ impl sw_data_api::Data for DataArea<'_> {
         data_settings::set(self.process, cx, key.into_inner(), value.map(MaxLen::into_inner)).await
     }
 
-    async fn open_outside(&self, _cx: &CallContext, _at: DataRefOwned) -> Reply<()> {
-        refused_unbuilt!("data.open_outside", None)
+    async fn open_outside(&self, cx: &CallContext, at: DataRefOwned) -> Reply<()> {
+        data_files::open_outside(&self.process, cx, at).await
     }
 }

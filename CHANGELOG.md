@@ -10,6 +10,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
 - "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
+- A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
+- A chart of a table takes columns of other tables too, to compare runs (DATA-21).
+- `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
+- `charts.read` and `charts.draw` take a table of the project: `"data":{"table":"data/..."}` (AI-43).
+- An import can keep any file as it is, byte for byte, in the window and by `data.import` (DATA-2).
+- `data.open_outside` opens a read-only copy of a file in another program, for the person alone; never a script (DATA-2).
 - Edit, Undo and Redo name the change they are about; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y run them (DATA-12).
 - Settings, Editing: undo can step over changes of settings, data, scripts, notes or the timeline (DATA-12).
 - A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
@@ -29,6 +35,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Edge timing, eye with mask and bathtub of a signal's samples or edges, in the chart tile (TL-375).
 - Constellation, spectrum against a mask and waterfall of a lane of samples, in the chart tile (TL-375).
 - S-parameters and Smith chart of a Touchstone file, in the chart tile (TL-375).
+- A table with columns such as `S21 (dB)` and `S21 (°)` shows as S-parameters or a Smith chart (TL-375).
 - Analyse ▸ Charts on a lane opens them; `charts.open`, `charts.set` and `charts.tiles` do the same for agents (TL-375).
 - Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
 - `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).
@@ -95,6 +102,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Scripts of an older project are read and do not run until they are brought in; each then asks as new (SCR-1).
+- An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
+- An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
+- One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
+- A `scopewright.toml` inside the app's own folder is not read as project settings unless `--config` names it (PLAT-18).
 - Export settings an older project holds apply once they are brought in, on the Data page or by `data.bring_in_old` (DATA-11).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
@@ -115,6 +126,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
+- Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
+- `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).
+- `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
+- `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
+- Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
 - `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it no longer does (DATA-1).
 - The scripts' help gives whole examples for deeply nested arguments, such as those of `data.steps.try_step` (SCR-1).
 - Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).

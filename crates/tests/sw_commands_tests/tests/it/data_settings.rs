@@ -79,7 +79,8 @@ pub(crate) fn keep_item(bench: &Bench, path: &'static str, value: Vec<u8>) {
 #[tokio::test(start_paused = true)]
 async fn a_setting_is_in_use_at_once_and_undone_at_once() {
     let bench = Bench::on_files();
-    let (person, history) = (Bench::person(), bench.served.session().history());
+    let (person, session) = (Bench::person(), bench.served.session());
+    let history = session.history();
     assert_eq!(folds(&bench), None, "the app's settings hold");
     set(&bench, &person, FOLD, Some(&other().to_string())).await.expect("set");
     assert_eq!(folds(&bench), Some(other()));
@@ -190,7 +191,8 @@ async fn export_settings_of_an_older_version_hold_once_they_are_brought_in() {
     let (person, data) = (Bench::person(), bench.served.data());
     let groups = r#"{"eventfull.csv":{"separator":"Semicolon"}}"#;
     keep_as_before(&bench, groups);
-    let exports = bench.served.session().exports();
+    let session = bench.served.session();
+    let exports = session.exports();
     assert_eq!(exports.defaults(&person).await.expect("read").project.as_str(), "", "they do not hold there");
 
     let old = OldItems { scripts: Count::new(0), has_export_settings: true };

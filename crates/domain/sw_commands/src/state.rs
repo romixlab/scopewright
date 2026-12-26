@@ -116,6 +116,9 @@ pub struct Session {
     pub(crate) entries: sw_entries::Entries,
     /// The files put into the project and read from it, part by part.
     pub(crate) moving: sw_data::files::Moving,
+    /// The copies of its project's files that other programs read, until it closes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) outside: sw_data::outside::Copies,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -231,6 +234,8 @@ impl Session {
             filled: crate::data_tables::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            outside: sw_data::outside::Copies::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),

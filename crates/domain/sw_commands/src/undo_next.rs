@@ -23,7 +23,7 @@ pub struct NextStep {
     /// The newest edits that it steps over, the newest first.
     pub over: Vec<EditTold>,
     /// How many older ones it steps over too.
-    pub over_older: Count<Entry, usize>,
+    pub over_older: Count<Entry, u64>,
 }
 
 /// The next undo and the next redo of the person; each `None` where there is none.
@@ -56,11 +56,12 @@ fn kind_of(kind: EditKind) -> UndoKind {
 }
 
 fn told(store: &Store, step: UndoStep) -> NextStep {
+    let older = step.stepped_over.len().saturating_sub(OVER_TOLD_MAX);
     let over = step.stepped_over.iter().take(OVER_TOLD_MAX).map(|at| sw_entries::told(store, *at)).collect();
     NextStep {
         edit: sw_entries::told(store, step.edit),
         over,
-        over_older: Count::new(step.stepped_over.len().saturating_sub(OVER_TOLD_MAX)),
+        over_older: Count::new(older as u64),
     }
 }
 

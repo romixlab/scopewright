@@ -64,7 +64,7 @@ ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 # the chart core (scales, ticks, marks, panes) and its painter for egui: zoom, card, keyboard
 ve_chart = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_chart_kinds = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
-ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_chart_ui = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false, features = ["view"] }
 # charts from a description, without egui: SVG, and with `plex` PDF and PNG (AI-43)
 ve_chart_doc = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the controls of a device panel: switches, values, limits, lanes, board pictures
@@ -333,6 +333,7 @@ sw_api = { path = "crates/contracts/sw_api", default-features = false }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
 sw_chart_board = { path = "crates/domain/sw_chart_board" }
 sw_chart_ui = { path = "crates/ui/sw_chart_ui" }
+sw_chart_tables = { path = "crates/domain/sw_chart_tables" }
 sw_chart_tracks = { path = "crates/domain/sw_chart_tracks" }
 sw_can = { path = "crates/domain/sw_can" }
 sw_can_ui = { path = "crates/ui/sw_can_ui" }

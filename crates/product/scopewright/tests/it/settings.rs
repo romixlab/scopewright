@@ -57,6 +57,35 @@ fn text(bytes: &[u8]) -> String {
 }
 
 #[test]
+fn a_settings_file_among_the_projects_of_the_app_is_not_read() {
+    let mut scratch = Scratch::new();
+    let home = tempfile::tempdir().expect("a scratch home");
+    let projects = home.path().join("Scopewright").join("projects");
+    std::fs::create_dir_all(&projects).expect("the projects folder");
+    let shown = |scratch: &Scratch, args: &[&str]| {
+        let ran = Command::new(env!("CARGO_BIN_EXE_scopewright"))
+            .args(args)
+            .current_dir(scratch.project.path())
+            .env_clear()
+            .env("XDG_CONFIG_HOME", home.path())
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .output()
+            .expect("the program runs");
+        assert!(ran.status.success(), "{}", text(&ran.stderr));
+        text(&ran.stdout).lines().find(|line| line.starts_with("mcp.batch_max")).map(str::to_owned)
+    };
+    let show = ["config", "show"];
+    scratch.write_project("[mcp]\nbatch_max = 17\n");
+    assert_eq!(shown(&scratch, &show).as_deref(), Some("mcp.batch_max = 17"), "a folder elsewhere brings its own");
+    scratch.project = tempfile::tempdir_in(&projects).expect("a folder of projects");
+    let file = scratch.write_project("[mcp]\nbatch_max = 17\n");
+    assert_ne!(shown(&scratch, &show).as_deref(), Some("mcp.batch_max = 17"));
+    let named = ["--config", file.to_str().expect("a text"), "config", "show"];
+    assert_eq!(shown(&scratch, &named).as_deref(), Some("mcp.batch_max = 17"), "unless the person names it");
+}
+
+#[test]
 fn config_show_names_the_origin_of_each_value() {
     let scratch = Scratch::new();
     scratch.write_user("[mcp]\nsocket = false\nbatch_max = 8\n");

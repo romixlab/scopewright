@@ -177,6 +177,11 @@ impl Commands {
         &self.process.chart_board
     }
 
+    /// The open charts of tables, which commands open and set (DATA-21); a clone is the same board.
+    pub fn table_board(&self) -> Arc<sw_chart_board::Board<sw_chart_board::TableSpec>> {
+        Arc::clone(&self.process.table_board)
+    }
+
     /// How the items of each type the app knows are told as text: by the timeline as by `capture.items` (AI-20).
     pub fn describers(&self) -> &Arc<Describers> {
         &self.process.describers

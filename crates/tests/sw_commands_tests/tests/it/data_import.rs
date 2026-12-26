@@ -1,22 +1,26 @@
 //! Texts taken in as tables by `data.preview_import` and `data.import` (DATA-6), and who gets the imports of the windows
 //! (DATA-15).
 
+use crate::data::answer_next;
 use crate::project::reach;
 use crate::sound::path as file;
 use crate::{AGENT, Bench};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_api::sw_api_types::{AnswerOwned, DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
-    Data as _, DataError, DiskError, ImportAsOwned, ImportFromOwned, NewImportOwned, PathError, RowPick, RowQueryOwned,
+    Data as _, DataError, DiskError, ImportAsOwned, ImportFromOwned, NewImportOwned, PartContentOwned, PartWanted, PathError, RowPick,
+    RowQueryOwned, TableError,
 };
 use sw_data::import::Importer;
-use sw_session_api::{JobId, JobStateOwned, Jobs as _, Project as _, Session as _};
+use sw_session_api::{FilePathOwned, JobId, JobStateOwned, Jobs as _, Project as _, Session as _};
 use sw_session_host::{HeldTasks, Tasks};
+use sw_settings::Settings;
+use sw_settings::project_keys::Base;
 use wire_weaver::call::{CallError, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
-use ww_si::{Count, Index};
+use ww_si::{Bytes, Count, Index};
 
 const TABLE: &str = "level;gain\n1,5;2\n2,5;3\n";
 
@@ -156,12 +160,75 @@ async fn a_session_that_drops_its_oldest_takes_no_table_in() {
 #[tokio::test(start_paused = true)]
 async fn what_this_version_does_not_take_in_is_said() {
     let bench = bench();
-    let as_file = NewImportOwned { becomes: ImportAsOwned::File, ..new(text(TABLE)) };
     let kept = DataPathOwned(MaxLen::new("files/run.csv".to_owned()).expect("a short path"));
-    for new in [as_file, new(ImportFromOwned::Kept(kept))] {
-        let refused = job(&bench, &Bench::person(), new).await.expect_err("refused");
-        assert_eq!(refused.kind(), Some(ErrorKind::Unimplemented), "{refused}");
+    let refused = job(&bench, &Bench::person(), new(ImportFromOwned::Kept(kept))).await.expect_err("refused");
+    assert_eq!(refused.kind(), Some(ErrorKind::Unimplemented), "{refused}");
+}
+
+/// `from` taken in as it is, at `files/run.csv`.
+fn as_file(from: ImportFromOwned) -> NewImportOwned {
+    NewImportOwned {
+        becomes: ImportAsOwned::File,
+        path: DataPathOwned(MaxLen::new("files/run.csv".to_owned()).expect("a short path")),
+        ..new(from)
     }
+}
+
+/// The text of `files/run.csv`, for the person.
+async fn kept(bench: &Bench) -> Option<String> {
+    let at = DataRefOwned { place: DataPlaceOwned::Project, path: as_file(text("")).path };
+    let part = bench
+        .served
+        .data()
+        .read_file(&Bench::person(), at, PartWanted::BytesFrom(Bytes::new(0)))
+        .await
+        .ok()?;
+    match part.content {
+        PartContentOwned::Bytes(bytes) => String::from_utf8(bytes.to_vec()).ok(),
+        other => panic!("bytes: {other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_keeps_a_file_as_it_is() {
+    let bench = bench();
+    let cx = Bench::agent();
+    let noted = NewImportOwned {
+        note: MaxLen::new("a note".to_owned()).expect("short"),
+        ..as_file(text(TABLE))
+    };
+    let refused = job(&bench, &cx, noted).await.expect_err("a file has no note");
+    assert_eq!(refused.api(), Some(&DataError::Table { why: TableError::OtherKind }));
+    let id = job(&bench, &cx, as_file(text(TABLE))).await.expect("begun");
+    assert_eq!(bench.ended(id).await, JobStateOwned::Done);
+    assert_eq!(kept(&bench).await.as_deref(), Some(TABLE));
+    let again = job(&bench, &cx, as_file(text("other"))).await.expect_err("refused");
+    assert_eq!(again.api(), Some(&DataError::Path { why: PathError::Taken }));
+    assert_eq!(kept(&bench).await.as_deref(), Some(TABLE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_large_file_on_disk_is_asked_for_before_an_agent_takes_it_in() {
+    let bench = bench();
+    let mut settings = Settings::default();
+    settings.data.ask_above = Bytes::new(6);
+    bench.commands.use_settings(Base::new(settings, &[]));
+    let folder = sw_paths::Folders::under(bench.root.path().to_owned()).imports();
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let disk = |name: &str, content: &str| {
+        std::fs::write(folder.join(name), content).expect("written");
+        ImportFromOwned::Disk(FilePathOwned(MaxLen::new(name.to_owned()).expect("a short path")))
+    };
+    let large = as_file(disk("large", "1234567"));
+    let served = Arc::clone(&bench.served);
+    let call = tokio::spawn(async move { served.data().import(&Bench::agent(), large).await });
+    assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.import");
+    let id = call.await.expect("the task ends").expect("let");
+    assert_eq!(bench.ended(id).await, JobStateOwned::Done);
+    let small = NewImportOwned { replace: true, ..as_file(disk("small", "123456")) };
+    let id = job(&bench, &Bench::agent(), small).await.expect("nobody is asked");
+    assert_eq!(bench.ended(id).await, JobStateOwned::Done);
+    assert_eq!(kept(&bench).await.as_deref(), Some("123456"));
 }
 
 /// Such an import may give a file to a program with the network, so only the person at the app holds one.

@@ -30,6 +30,8 @@ eventfull_reader_module = { workspace = true }
 eventfull_table_api = { workspace = true, features = ["std"] }
 eventfull_table_host = { workspace = true }
 futures-lite = { workspace = true }
+# what a person's yes was given for
+sha2 = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # the choices, the preview and the errors of an import
 sw_data_api = { workspace = true, features = ["std"] }
