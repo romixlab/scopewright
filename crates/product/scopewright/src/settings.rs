@@ -92,8 +92,10 @@ impl Shared {
         for (section, title, about) in PAGES {
             layered.category(s, section, title, about);
         }
+        let not_saved = crate::undo::declare(&mut layered, s);
         let is_changed = *layered.settings() != before;
-        let failed: Vec<String> = layered.take_failed().into_iter().map(|failed| failed.to_string()).collect();
+        let failed = layered.take_failed().into_iter().map(|failed| failed.to_string());
+        let failed: Vec<String> = failed.chain(not_saved).collect();
         drop(layered);
         if is_changed || !failed.is_empty() {
             self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);

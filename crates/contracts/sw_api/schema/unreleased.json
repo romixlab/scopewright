@@ -701,7 +701,7 @@
       }
     },
     "session.history.undo": {
-      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
+      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert. For the person it steps over the kinds that their setting `undo.step_over` lists, and leaves those changes as they are.",
       "effects": [
         "edit"
       ],
@@ -742,7 +742,7 @@
       }
     },
     "session.history.redo": {
-      "description": "Redoes the caller's own last undone entry.",
+      "description": "Redoes the caller's own last undone entry, with the same kinds stepped over.",
       "effects": [
         "edit"
       ],
@@ -27933,6 +27933,29 @@
         {
           "const": "NoField",
           "description": "The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ChangedSince": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "The later change, which `session.history.revert` takes."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "ChangedSince"
+          ],
+          "additionalProperties": false,
+          "description": "A later change of the same stands in the way, and nothing was changed: take that one back first."
         },
         {
           "type": "string",

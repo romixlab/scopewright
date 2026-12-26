@@ -105,6 +105,7 @@ mod tabs;
 mod threads_area;
 mod tiling;
 mod unbuilt;
+mod undo_next;
 mod updates;
 mod view;
 mod window;
@@ -148,6 +149,7 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
 pub use sw_capture::Tick;
+pub use sw_entries::EditTold;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_recording::hub::HubArea;
@@ -164,6 +166,7 @@ pub use sw_tiling::{
     TilesTold, Viewer,
 };
 pub use unbuilt::{Unbuilt, unbuilt};
+pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};

@@ -380,6 +380,7 @@ pub(super) fn edit_in<T: Made>(
 ) -> Reply<T> {
     session.edit(cx, args, edit, |error| match error {
         ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+        ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(entry) }) => Some(SessionError::ChangedSince { entry: *entry }),
         ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
         ItemError::Thread(ThreadError::TooManyTargets) => {
             let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
