@@ -1,0 +1,32 @@
+[package]
+name = "sw_scripts"
+description = "The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+futures-lite = { workspace = true }
+# scripts left out, and ends that came late, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the decoder scripts, read by their texts (DEC-6)
+sw_attach = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["local"] }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

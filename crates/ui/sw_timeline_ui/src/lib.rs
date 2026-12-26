@@ -46,6 +46,7 @@ mod drawn;
 mod exporting;
 mod facts;
 mod folds;
+mod frequency;
 mod glide;
 mod head;
 mod hints;
@@ -154,7 +155,9 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
     widget.base_title() == INFO.base_title
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
-pub use linked::view_context;
+pub use kept::missing_ui;
+pub use linked::{Bound, Drawing, Follow, draws, view_context};
+pub use live::Growth;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
@@ -535,6 +538,7 @@ impl Widget for TimelinePanel {
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
         ask::dragged(ui, &commands, drawn);
+        frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);
         let names = drawn.captures.store().clock_names();

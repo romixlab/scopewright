@@ -100,3 +100,15 @@ fn lists_of_lists_have_one_limit_together() {
     assert!(count(&example) <= WRITTEN_VALUES_MAX, "{} values", count(&example));
     assert!(count(&example) > usize::from(WRITTEN_ITEMS_MAX.get()), "it is no empty list");
 }
+
+#[test]
+fn a_deeply_nested_value_is_written_whole() {
+    let mut doc = json!({ "type": "integer" });
+    let mut whole = Value::Integer(1);
+    // as deep as the commands nest
+    for _level in 0..12 {
+        doc = json!({ "type": "array", "minItems": 1, "items": doc });
+        whole = Value::List(vec![whole]);
+    }
+    assert_eq!(Shape::of(&doc).example(), whole);
+}

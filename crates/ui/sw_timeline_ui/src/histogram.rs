@@ -1,14 +1,20 @@
 //! The histogram of a track's events (TL-19): the distribution of a number its events carry, of their durations or of
 //! the gaps between them, on linear or log-log axes, linked to the timeline through the view context they share. A drag
-//! across the bins highlights their events on the timeline; the toolbar fits a power law over a selection.
+//! across the bins highlights their events on the timeline; the toolbar fits a power law over a selection. The mean, the
+//! spread and percentiles stand over the bars, and the values against time beside them on the same axis (TL-19).
 //!
 //! The values are read a share of events per frame, and the histogram follows a track that grows.
 
+mod chart;
+mod toolbar;
+mod trace;
+mod view;
+
+use self::trace::Trace;
+use self::view::{Marks, View};
 use crate::kept::missing_ui;
 use crate::linked::{self, Bound, Follow, Reading};
 use crate::live::{self, Growth};
-use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
-use eventfull_timeline::theme::Theme;
 use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
@@ -51,6 +57,8 @@ pub struct HistogramWidget {
     log_log: bool,
     /// Visual: the fine lines between the numbers of the axes turned off.
     no_fine_lines: bool,
+    /// Visual: what stands over the bars and beside them.
+    marks: Marks,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
@@ -70,16 +78,16 @@ struct Shown {
     reading: Reading,
     /// Wakes the window as the track grows.
     growth: Growth,
-    view: HistogramView,
+    view: View,
     /// What it can count: the numbers the track's first event lists, then durations and gaps.
     choices: Vec<Quantity>,
     values: TrackValues,
+    /// The values against time, read while they are shown.
+    trace: Trace,
     /// Whether every event the track held at the last read was read.
     whole: bool,
     /// Why the last read failed, until one goes through.
     failed: Option<StoreError>,
-    /// What the view did in the last frame.
-    response: Option<HistogramResponse>,
 }
 
 impl HistogramWidget {
@@ -112,7 +120,23 @@ impl HistogramWidget {
 
     /// Where the bars were drawn in the last frame.
     pub fn plot_rect(&self) -> Option<egui::Rect> {
-        self.open()?.response.as_ref().map(|response| response.plot_rect)
+        self.open()?.view.plot_rect()
+    }
+
+    /// The line over the bars: what is counted or fitted, the mean, the spread and the selection.
+    pub fn head(&self) -> Option<String> {
+        self.open().map(|shown| shown.view.head(&shown.values))
+    }
+
+    /// Shows the values against time beside the bars, or no longer.
+    pub fn with_trace(mut self, trace: bool) -> Self {
+        self.marks.trace = trace;
+        self
+    }
+
+    /// Whether it shows every bin, not a part of them zoomed to.
+    pub fn shows_every_bin(&self) -> bool {
+        self.open().is_none_or(|shown| shown.view.is_whole())
     }
 
     /// Whether its axes are log-log.
@@ -142,6 +166,7 @@ struct Kept<'a> {
     quantity: &'a str,
     log_log: bool,
     no_fine_lines: bool,
+    marks: Marks,
 }
 
 impl Shown {
@@ -158,16 +183,16 @@ impl Shown {
         let quantity = choices.iter().find(|q| q.name() == kept.quantity).or_else(|| choices.first()).cloned();
         let quantity = quantity.unwrap_or(Quantity::Duration);
         let values = TrackValues::new((track.run, track.track), quantity, reading.decoder.clone(), &reading.clock);
-        let view = HistogramView::new(&reading.context(ctx), settings(kept));
+        let view = View::new(&reading.context(ctx), ("histogram", track.run, track.track), (settings(kept), kept.marks));
         Ok(Self {
             reading,
             growth: Growth::default(),
             view,
             choices,
             values,
+            trace: Trace::default(),
             whole: false,
             failed: None,
-            response: None,
         })
     }
 
@@ -175,15 +200,9 @@ impl Shown {
     fn count(&mut self, quantity: Quantity) {
         let track = self.reading.track;
         self.values = TrackValues::new((track.run, track.track), quantity, self.reading.decoder.clone(), &self.reading.clock);
+        self.trace = Trace::default();
         self.whole = false;
-        self.view.settings_mut().fit = None;
-    }
-
-    /// Reads a share of the events it has not read; true once it read every one there is.
-    fn read(&mut self) -> Result<bool, StoreError> {
-        let held = self.reading.held()?;
-        let reads = self.reading.reads(&held)?;
-        self.values.catch_up(&reads, READ_PER_FRAME_MAX.get())
+        self.view.restart(&self.values);
     }
 
     /// The line over the bars: what it counts, and the axes.
@@ -214,7 +233,7 @@ impl Shown {
             if wanted != *log_log {
                 *log_log = wanted;
                 let scale = if wanted { Scale::Log } else { Scale::Linear };
-                let now = self.view.settings_mut();
+                let now = &mut self.view.settings;
                 now.value_scale = scale;
                 now.height_scale = scale;
             }
@@ -234,7 +253,15 @@ impl Shown {
     fn ui(&mut self, ui: &mut egui::Ui, captures: &Captures, log_log: &mut bool) {
         let drawing = linked::draws(ui.ctx(), self.reading.clock.key());
         self.growth.follow(ui.ctx(), captures, &[self.reading.track.run]);
-        match self.read() {
+        // A track opened empty lists its numbers once its first event came.
+        if !self.choices.iter().any(|q| matches!(q, Quantity::Field(_)))
+            && self.values.read_to() > 0
+            && let Ok(choices) = choices_of(&self.reading)
+        {
+            self.choices = choices;
+        }
+        self.controls(ui, log_log);
+        match self.read_and_show(ui) {
             Ok(whole) => {
                 self.failed = None;
                 self.whole = whole;
@@ -247,20 +274,24 @@ impl Shown {
                 live::retry(ui.ctx());
             }
         }
-        // A track opened empty lists its numbers once its first event came.
-        if !self.choices.iter().any(|q| matches!(q, Quantity::Field(_)))
-            && self.values.read_to() > 0
-            && let Ok(choices) = choices_of(&self.reading)
-        {
-            self.choices = choices;
-        }
-        self.controls(ui, log_log);
-        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
-        let rect = ui.available_rect_before_wrap();
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-        self.response = Some(self.view.show(&mut child, rect, &theme, &self.values));
-        ui.advance_cursor_after_rect(rect);
         drawing.end(ui.ctx());
+    }
+}
+
+impl Shown {
+    /// Reads a share of the events it has not read and draws the bars, also where the read failed; true once it read
+    /// every event there is.
+    fn read_and_show(&mut self, ui: &mut egui::Ui) -> Result<bool, StoreError> {
+        let held = self.reading.held()?;
+        let reads = self.reading.reads(&held)?;
+        let counted = self.values.catch_up(&reads, READ_PER_FRAME_MAX.get());
+        let traced = if self.view.marks().trace {
+            self.trace.catch_up(&self.reading, self.values.quantity(), &reads, READ_PER_FRAME_MAX.get())
+        } else {
+            Ok(true)
+        };
+        self.view.show(ui, (&self.reading, &reads), (&self.values, &self.trace))?;
+        Ok(counted? && traced?)
     }
 }
 
@@ -321,6 +352,7 @@ impl Widget for HistogramWidget {
             quantity: &self.quantity,
             log_log: self.log_log,
             no_fine_lines: self.no_fine_lines,
+            marks: self.marks,
         };
         let captures = self.follow.captures(commands);
         self.follow.look_for(ui.ctx(), &captures, &[bound.track()]);
@@ -333,7 +365,8 @@ impl Widget for HistogramWidget {
         match shown {
             Ok(shown) => {
                 shown.ui(ui, &captures, &mut self.log_log);
-                self.no_fine_lines = !shown.view.settings().fine_lines;
+                self.no_fine_lines = !shown.view.settings.fine_lines;
+                self.marks = shown.view.marks();
                 shown.values.quantity().name().clone_into(&mut self.quantity);
             }
             Err(error) => {

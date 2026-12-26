@@ -1,6 +1,6 @@
 //! What a plot says in words.
 
-use eventfull_dataset::{RowCount, Unit};
+use eventfull_dataset::{RowCount, RowIndex, Unit};
 use eventfull_dataset_view::PlotAxis;
 use eventfull_view::histogram::raised;
 use eventfull_view::series::LaneDigits;
@@ -87,6 +87,17 @@ pub(super) fn left_out(axis: &PlotAxis) -> Option<String> {
 pub(super) fn all_missing(axis: &PlotAxis, cells: u64) -> Option<String> {
     let is_empty = cells > 0 && axis.missing.get() >= cells;
     is_empty.then(|| format!("Every value of {} is missing.", sw_panels::shown_name(&axis.title)))
+}
+
+/// `text` with a capital at its start.
+pub(super) fn first_upper(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+}
+
+/// What a card calls a row without a label: `Row 8`.
+pub(super) fn row(row: RowIndex) -> String {
+    format!("Row {}", row.get().saturating_add(1))
 }
 
 /// `1 row`, `7 rows`.

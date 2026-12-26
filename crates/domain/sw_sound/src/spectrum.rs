@@ -72,6 +72,8 @@ pub struct Spectrum {
     /// Per channel, the power of each bin: `fft / 2 + 1` of them from 0 Hz to half the rate, or `fft` of complex
     /// samples.
     pub channels: Vec<Vec<f32>>,
+    /// Per channel, the highest power each bin had in one frame.
+    pub highest: Vec<Vec<f32>>,
 }
 
 impl Spectrum {
@@ -186,7 +188,7 @@ pub fn spectrum(
         };
         read += source.feed(&mut averages, range.start + piece.start..range.start + piece.end)?;
     }
-    let (frames, powers) = averages.finish();
+    let Mean { frames, channels, highest } = averages.finish();
     Ok(Spectrum {
         rate,
         complex,
@@ -195,8 +197,38 @@ pub fn spectrum(
         samples: read,
         held: Count::new(lengths.iter().sum()),
         span,
-        channels: powers,
+        channels,
+        highest,
     })
+}
+
+/// The last `length` samples of series `track` that run `run` holds, as the span of the session's clock they stand on, or
+/// all of them where it holds fewer; `None` where it holds none yet. What a view of a series that is written now shows.
+///
+/// # Errors
+///
+/// [SoundError::Series] for a track that is no series of numbers, [SoundError::Store] when the store refuses a read,
+/// [SoundError::Span] for samples past the session's clock.
+pub fn newest(captures: &Captures, (run, track): (RunId, TrackId), length: Count<Sample, u64>) -> Result<Option<TickSpan>, SoundError> {
+    let place = captures.place_of(run)?.ok_or(SoundError::Span)?;
+    let held = captures.store().read_run(run)?;
+    let reader = chain(&held, track);
+    let period = SeriesInput::of(reader, track, 0)?.period;
+    let (timeline, _) = reader.series_timeline(track)?;
+    let Some(last) = timeline.stretches().iter().rfind(|stretch| stretch.end_item > stretch.first_item) else {
+        return Ok(None);
+    };
+    let own = end_of(&timeline, (last, period), length).ok_or(SoundError::Span)?;
+    Ok(Some(moved(own, place.shift).ok_or(SoundError::Span)?))
+}
+
+/// The span of the last `length` samples of `stretch`, which holds some, or of all of them; `None` past the clock.
+fn end_of(timeline: &SeriesTimeline, (stretch, period): (&SeriesStretch, Ratio64), length: Count<Sample, u64>) -> Option<TickSpan> {
+    let end = stretch.end_item.get();
+    let from = end.saturating_sub(length.get()).max(stretch.first_item.get());
+    let tick = |sample| timeline.tick(ItemNum::new(sample)).map(Tick);
+    let after = tick(end.checked_sub(1)?)?.checked_add(whole_ticks(period))?;
+    TickSpan::new(tick(from)?, after)
 }
 
 /// What a spectrum reads of one run.
@@ -366,6 +398,8 @@ fn fft_for(asked: Count<Sample, u32>, samples: Count<Sample, u64>) -> Option<Cou
 struct Averages {
     steppers: Vec<Stepper>,
     sums: Vec<Vec<f64>>,
+    /// The highest power of each bin per channel.
+    highest: Vec<Vec<f32>>,
     /// Whether the samples fed are complex, I and Q in turn.
     complex: bool,
     /// The powers of the time steps computed, before they are summed.
@@ -387,6 +421,7 @@ impl Averages {
         Ok(Self {
             steppers,
             sums: vec![vec![0.0; bins]; channels],
+            highest: vec![vec![0.0; bins]; channels],
             complex,
             out: Vec::new(),
             frames: Count::new(0),
@@ -410,6 +445,7 @@ impl Averages {
         let (Some(stepper), Some(sums)) = (self.steppers.get_mut(channel), self.sums.get_mut(channel)) else {
             return;
         };
+        let Some(highest) = self.highest.get_mut(channel) else { return };
         if self.complex {
             stepper.feed_complex(pairs(values));
         } else {
@@ -418,8 +454,9 @@ impl Averages {
         self.out.clear();
         let steps = stepper.compute(u64::MAX, &mut self.out);
         for step in self.out.chunks_exact(sums.len()) {
-            for (sum, power) in sums.iter_mut().zip(step) {
+            for ((sum, highest), power) in sums.iter_mut().zip(highest.iter_mut()).zip(step) {
                 *sum += f64::from(*power);
+                *highest = highest.max(*power);
             }
         }
         if channel == 0 {
@@ -427,14 +464,27 @@ impl Averages {
         }
     }
 
-    /// The frames summed and the mean power of each bin per channel.
-    fn finish(self) -> (Count<Sample, u64>, Vec<Vec<f32>>) {
+    /// What was summed, over its frames.
+    fn finish(self) -> Mean {
         #[expect(clippy::cast_precision_loss, reason = "frames of a bounded span, far below 2^52")]
         let frames = self.frames.get().max(1) as f64;
         #[expect(clippy::cast_possible_truncation, reason = "a mean power as the spectrogram keeps it, an f32")]
         let mean = |sum: &f64| (sum / frames) as f32;
-        (self.frames, self.sums.iter().map(|sums| sums.iter().map(mean).collect()).collect())
+        Mean {
+            frames: self.frames,
+            channels: self.sums.iter().map(|sums| sums.iter().map(mean).collect()).collect(),
+            highest: self.highest,
+        }
     }
+}
+
+/// What the frames of a span came to.
+struct Mean {
+    frames: Count<Sample, u64>,
+    /// The mean power of each bin per channel.
+    channels: Vec<Vec<f32>>,
+    /// The highest power of each bin per channel.
+    highest: Vec<Vec<f32>>,
 }
 
 #[cfg(test)]

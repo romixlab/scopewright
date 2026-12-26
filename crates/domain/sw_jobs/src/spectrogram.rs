@@ -228,6 +228,15 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
+/// The series that the spectrogram on the lane of `track` in `store` was computed from; `None` for a lane of anything else.
+pub fn input_on(store: &Store, track: TrackId) -> Option<TrackRef> {
+    let read = |run| recorded::input_of::<sw_sound::SpectrogramSettings>(store, run, sw_sound::SPECTROGRAM_PRODUCER);
+    crate::analysis::runs_over(store, track)
+        .into_iter()
+        .find_map(read)
+        .map(|((run, track), _)| TrackRef { run, track })
+}
+
 /// The sound track `track` of a run the store shows; `None` for a track that holds no sound file's samples.
 pub fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     let runs = crate::analysis::runs_over(store, track).into_iter();

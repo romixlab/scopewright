@@ -126,6 +126,9 @@ fn every_table_of_a_picked_file_is_listed_by_one_job() {
     assert_eq!(paths, ["data/a", "data/b"]);
     assert_eq!((rows(&session, "data/a"), rows(&session, "data/b")), (Some(2500), Some(3)));
     assert_eq!(session.listed(), ["data/a", "data/b"]);
+    let run = session.store().path_value("data/a").expect("listed").runs[0];
+    let source = session.store().run_record(run).expect("a record").application.expect("it names the file");
+    assert_eq!(source.ty.path, sw_items::table_source::TABLE_SOURCE_PATH);
     assert_eq!(state(&session), JobStateOwned::Done);
 }
 

@@ -98,7 +98,7 @@ fn table<'h>(h: &'h Harness<'_, State>) -> &'h EventTableWidget {
     }
 }
 
-fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
+pub(crate) fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
     match &h.state().side {
         Some(Side::Histogram(histogram)) => histogram,
         _ => panic!("a histogram beside the timeline"),
@@ -197,7 +197,7 @@ fn analyse_table_lists_the_decoded_chunks_of_a_uart_with_their_text() {
 }
 
 /// Drags across the histogram's bars from left to right, a frame a step.
-fn drag_across(h: &mut Harness<'_, State>) {
+pub(crate) fn drag_across(h: &mut Harness<'_, State>) {
     let plot = histogram(h).plot_rect().expect("the bars were drawn");
     let (from, to) = (pos2(plot.left() + 2.0, plot.center().y), pos2(plot.right() - 2.0, plot.center().y));
     h.event(egui::Event::PointerMoved(from));
@@ -394,4 +394,29 @@ fn an_area_over_the_lanes_names_them_and_their_time() {
     assert!(answer.told.line().starts_with("1 lane: "), "{}", answer.told.line());
     let time = answer.told.value::<Shows>().and_then(|shows| shows.time).expect("the time under it");
     assert_eq!(time.from, TimeFrom::Drawing);
+}
+
+/// The menu of a lane of messages opens a chart of it, through the command an agent uses (TL-375).
+#[test]
+fn analyse_charts_opens_the_ladder_of_a_uart() {
+    let (bench, rx) = uart_lines();
+    let mut h = harness(bench.commands.clone());
+    bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
+    settle(&mut h);
+    bench.commands.set_widget_kinds([sw_chart_tracks::CHART_VIEW.to_owned()]);
+    open_menu(&mut h, rx.track);
+    choose_far(&mut h, sw_jobs::charts::CHARTS);
+    choose_far(&mut h, "Message ladder");
+    let served = bench.commands.clone().served();
+    for _ in 0..FRAMES_MAX {
+        h.step();
+        let widgets = futures_lite::future::block_on(served.layouts().widgets(&CallContext::local())).expect("listed");
+        if let [chart] = &widgets[..] {
+            assert_eq!(chart.source, Some(WidgetSourceOwned::Track(rx)));
+            let (_tile, left) = bench.commands.chart_board().open(Some(rx));
+            assert_eq!(left.map(|spec| spec.kind), Some(sw_chart_tracks::ChartKind::MessageLadder));
+            return;
+        }
+    }
+    panic!("no chart was opened: {:?}", h.state().panel.error());
 }

@@ -4,9 +4,9 @@ title: Links and places for agents
 status: wip
 summary: An agent links to a target as `sw:12/the-reset`, opens views beside its tile and brings an open one to the front.
 code:
-  - crates/domain/sw_commands/src/links.rs
-  - crates/domain/sw_commands/src/links/text.rs
-  - crates/domain/sw_commands/src/links/followed.rs
+  - crates/domain/sw_links/src/lib.rs
+  - crates/domain/sw_links/src/text.rs
+  - crates/domain/sw_links/src/followed.rs
   - crates/domain/sw_commands/src/places.rs
   - crates/ui/sw_agent_ui/src/links.rs
   - crates/ui/sw_timeline_ui/src/shown.rs

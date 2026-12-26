@@ -15,7 +15,6 @@ use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
 use crate::reaching;
-use crate::scripts;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
@@ -163,7 +162,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
     if let Some(session) = session.as_ref().filter(|_| fresh) {
         session.opening.store(true, Ordering::Release);
-        crate::scripts::opened(process, session);
+        sw_scripts::opened(process, session);
         sw_jobs::recipes::resume((session, me.id));
         crate::layouts::arrange_project(process, session);
     }
@@ -235,20 +234,20 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
     project::may_close(&session, discard)?;
     let key = session.key();
     let _nothing_binds = session.closes();
-    let _none_starts = scripts::end_of(process, cx, &session).await?;
+    let _none_starts = sw_scripts::end_of(process, cx, &session).await?;
     if session.key() != key {
         // Another call closed it meanwhile: what the session holds now is not what this one was to close.
         return Ok(());
     }
     // Its scripts took their time: nothing has changed when it is refused now.
     project::may_close(&session, discard)?;
-    let left = scripts::left_by(process, &session);
+    let left = sw_scripts::left_by(process, &session);
     let widgets = layouts::widgets_of(process, &session);
     process.end_project(&session);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
         layouts::close_widgets(process, &widgets);
-        scripts::closed(process, &session, left);
+        sw_scripts::closed(process, &session, left);
         crate::page_files::forget(process, &session);
         session.set_maker(None);
         session.is_demo.store(false, Ordering::Release);
@@ -258,7 +257,7 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
     }
     project::close(&session, discard, After::Ended)?;
     layouts::close_widgets(process, &widgets);
-    scripts::closed(process, &session, left);
+    sw_scripts::closed(process, &session, left);
     crate::demo_dongle::let_go(&session);
     // A session closed by another caller meanwhile is gone already.
     drop(process.remove(session.id));

@@ -22,7 +22,7 @@ const ENTRY_JSON_MAX: usize = 320;
 const PAGE_JSON_MAX: usize = 8 * 1024;
 
 /// An entry the query found.
-enum Found {
+pub(crate) enum Found {
     /// At a path of the store.
     Kept(Arc<str>, Arc<Known>),
     /// Told by the caller.
@@ -46,7 +46,7 @@ impl Found {
 }
 
 /// What the project's older runs say of a source: whether it was replaced.
-struct Runs {
+pub(crate) struct Runs {
     /// Those that a path names now.
     now: BTreeSet<RunId>,
     /// Those that a path names or named.
@@ -144,7 +144,7 @@ fn order(entries: &Entries, store: &Arc<Store>, sort: EntrySort, found: &mut [Fo
     }
 }
 
-fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut Option<Runs>) -> EntryInfoOwned {
+pub(crate) fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut Option<Runs>) -> EntryInfoOwned {
     let (path, known) = match one {
         Found::Other(info) => return info,
         Found::Kept(path, known) => (path, known),
@@ -168,13 +168,13 @@ fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut Option<Run
 }
 
 impl Runs {
-    fn of(entries: &Entries, store: &Arc<Store>) -> Self {
+    pub(crate) fn of(entries: &Entries, store: &Arc<Store>) -> Self {
         let now = entries.with(store, |held| held.index.iter().filter_map(|(_, known)| known.run).collect());
         Self { now, ever: store.runs_of_paths() }
     }
 
     /// Whether `source` was the data of an entry that has other data now, or is gone.
-    fn is_replaced(&self, source: RunId) -> bool {
+    pub(crate) fn is_replaced(&self, source: RunId) -> bool {
         self.ever.contains(&source) && !self.now.contains(&source)
     }
 }

@@ -1,24 +1,22 @@
-//! `data.list`: the entries of the caller's project (DATA-1).
+//! `data.list`, `describe`, `versions` and `go_back`: the entries of the caller's project (DATA-1).
 //!
-//! What a list finds is [sw_entries]'s. Here is who calls, on which project, its scripts, and a thread that may wait for the
+//! What they find is [sw_entries]'s. Here is who calls, on which project, its scripts, and a thread that may wait for the
 //! disk.
 
-use crate::data_tables::TABLE_TASK;
+use crate::actors::caller;
+use crate::data_tables::{TABLE_TASK, changed, check_place, writes_as};
 use crate::process::Process;
-use crate::scripts::ScriptsArea;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, DataRoot};
-use sw_data_api::{
-    DataError, EntryInfoOwned, EntryKindOwned, EntryPageOwned, EntryQueryOwned, EntryStateOwned, KindFilter, OldItems, PathError, WallTime,
-};
+use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef};
+use sw_data_api::{DataError, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, KindFilter, PathError, VersionPageOwned};
 use sw_script_api::ScriptInfoOwned;
+use sw_scripts::ScriptsArea;
 use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
-use ww_api::prelude::MaxLen;
-use ww_si::units::Byte;
-use ww_si::{Count, Nanos};
+use ww_si::Index;
+use ww_si::units::Item;
 
 /// What a command on data answers.
 type Reply<T> = Result<T, CallError<DataError>>;
@@ -30,63 +28,76 @@ pub(crate) async fn list(
     after: Option<DataPathOwned>,
 ) -> Reply<EntryPageOwned> {
     let path_error = |why| CallError::Api(DataError::Path { why });
-    if query.under.as_ref().is_some_and(|under| !is_folder(under)) {
+    if query.under.as_ref().is_some_and(|under| !sw_entries::is_folder(under)) {
         return Err(path_error(PathError::Malformed));
     }
     match query.place {
         DataPlaceOwned::Project => {}
         // TODO(DATA-8): list what this PC and the projects attached keep.
-        DataPlaceOwned::Pc => return Ok(nothing()),
+        DataPlaceOwned::Pc => return Ok(sw_entries::nothing()),
         DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => return Err(path_error(PathError::NoPlace)),
     }
     let session = process.session(cx)?;
     let scripts = if query.kind.is_none_or(|kind| kind == KindFilter::Scripts) {
-        ScriptsArea::new(process).sized(cx).await?
+        scripts(process, &session, cx).await?
     } else {
         Vec::new()
     };
-    let scripts = scripts.iter().filter_map(|(info, size)| script(&session, info, *size)).collect();
     let store = Arc::clone(session.tapes().captures().store());
     let of = Arc::clone(&session);
     let read = move || of.entries.page(&store, &query, after.as_ref(), scripts);
     blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
 }
 
-/// A page without an entry.
-fn nothing() -> EntryPageOwned {
-    EntryPageOwned {
-        entries: MaxLen::default(),
-        left_out: Count::new(0),
-        next: None,
-        old: OldItems::default(),
+/// The scripts of the project as entries.
+async fn scripts(process: &Arc<Process>, session: &Session, cx: &CallContext) -> Reply<Vec<EntryInfoOwned>> {
+    let scripts = ScriptsArea::new(process).sized(cx).await?;
+    let entry = |(info, size): &(ScriptInfoOwned, _)| {
+        let by_name = info.changed_by.map(|by| session.kept_name(by));
+        sw_entries::script(info, *size, by_name.as_deref())
+    };
+    Ok(scripts.iter().filter_map(entry).collect())
+}
+
+pub(crate) async fn describe(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    at: DataRefOwned,
+    from_column: Option<Index<Item, u32>>,
+) -> Reply<EntryDetailOwned> {
+    check_place(&at)?;
+    let session = process.session(cx)?;
+    if at.path.0.starts_with(DataRoot::Scripts.prefix()) {
+        let script = scripts(process, &session, cx).await?.into_iter().find(|script| script.path == at.path);
+        let nothing = CallError::Api(DataError::Path { why: PathError::NothingThere });
+        return script.map(sw_entries::bare).ok_or(nothing);
     }
+    let store = Arc::clone(session.tapes().captures().store());
+    let of = Arc::clone(&session);
+    let read = move || of.entries.describe(&store, &at.path, from_column);
+    blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
 }
 
-/// Whether `under` is a folder a list may look in: a root alone, or one with folders after it.
-fn is_folder(under: &DataPathOwned) -> bool {
-    let path = under.0.as_str();
-    let is_root = DataRoot::ALL.into_iter().any(|root| root.prefix().strip_suffix('/') == Some(path));
-    is_root || DataRoot::split(path).is_some()
+pub(crate) async fn versions(
+    process: &Process,
+    cx: &CallContext,
+    path: DataPathOwned,
+    before: Option<EntryRef>,
+) -> Reply<VersionPageOwned> {
+    let session = process.session(cx)?;
+    let store = Arc::clone(session.tapes().captures().store());
+    let read = move || sw_entries::versions(&store, path.0.as_str(), before);
+    blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
 }
 
-/// A script as an entry; `None` for a name no path can have.
-fn script(session: &Session, info: &ScriptInfoOwned, size: Count<Byte, u64>) -> Option<EntryInfoOwned> {
-    let path = format!("{}{}", DataRoot::Scripts.prefix(), info.name.as_str());
-    let by_name = info.changed_by.and_then(|by| MaxLen::new(session.kept_name(by)).ok());
-    Some(EntryInfoOwned {
-        path: DataPathOwned(MaxLen::new(path).ok()?),
-        kind: EntryKindOwned::Script {
-            script: info.script,
-            used_as: info.used_as,
-            revision: info.revision,
-        },
-        size,
-        state: EntryStateOwned::Whole,
-        is_stale: false,
-        is_from_outside: info.changed_by.is_none(),
-        by: info.changed_by.unwrap_or(ActorId(0)),
-        by_name,
-        // TODO(DATA-1): a script tells no time of its last change yet.
-        changed: WallTime::new(Nanos::new(0)),
-    })
+pub(crate) async fn go_back(process: &Process, cx: &CallContext, path: DataPathOwned, version: EntryRef) -> Reply<()> {
+    let session = process.session(cx)?;
+    let me = caller(&process.actors, cx)?;
+    let actor = writes_as(&session, me.id, me.kind);
+    let store = Arc::clone(session.tapes().captures().store());
+    let at = path.clone();
+    let edit = move || sw_entries::go_back(&store, actor, at.0.as_str(), version);
+    blocking(&*session.tasks, TABLE_TASK, edit).await?.map_err(CallError::Api)?;
+    changed(&session, path.0.as_str());
+    Ok(())
 }

@@ -64,6 +64,7 @@ pub use shells::ICON_PNG;
 use sw_actors_ui as _;
 use sw_adc as _;
 use sw_can_ui as _;
+use sw_chart_ui as _;
 use sw_decode_dbc as _;
 use sw_decode_ui as _;
 use sw_devices_ui as _;
