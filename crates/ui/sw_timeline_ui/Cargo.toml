@@ -47,6 +47,9 @@ sw_settings = { workspace = true }
 sw_sound = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
+# the Spectrum view and the histogram (TL-291, TL-19)
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
