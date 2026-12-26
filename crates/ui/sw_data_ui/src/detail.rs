@@ -1,6 +1,7 @@
 //! The Inspector's place at the right of the page: the entry picked, its headings and what can be done with it.
 
 use crate::acts::Act;
+use crate::edit::Editor;
 use crate::inspect::Inspector;
 use crate::list::{self, Kind};
 use egui::{ScrollArea, Ui};
@@ -12,12 +13,13 @@ use ve_theme::{ActionButton, Tip, UiExt as _};
 /// What the place says while no entry is picked.
 pub(crate) const PICK: &str = "Pick an entry to see where it came from";
 
-/// Draws the place for `picked`, of which `inspector` tells the rest; what was clicked.
-pub(crate) fn ui(ui: &mut Ui, inspector: &mut Inspector, picked: Option<&EntryInfoOwned>) -> Option<Act> {
+/// Draws the place for `picked`, of which `inspector` tells the rest, under the form of `editor`; what was clicked.
+pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, picked: Option<&EntryInfoOwned>) -> Option<Act> {
     ScrollArea::vertical()
         .id_salt("data.inspector")
         .auto_shrink(false)
         .show(ui, |ui| {
+            editor.ui(ui);
             match picked {
                 Some(entry) => about(ui, entry),
                 None => drop(ui.muted_label(PICK)),

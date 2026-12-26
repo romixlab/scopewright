@@ -19,9 +19,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A map has lines of equal value at a button, and Shift and a drag zoom to a box (DATA-10).
 - In plots and maps the arrow keys read the marks; P pins a card (DATA-5, DATA-10).
 - A chart tile: message ladder, answer times and bus load of a lane, linked to the timeline (TL-375).
+- Edge timing, eye with mask and bathtub of a signal's samples or edges, in the chart tile (TL-375).
+- Constellation, spectrum against a mask and waterfall of a lane of samples, in the chart tile (TL-375).
+- S-parameters and Smith chart of a Touchstone file, in the chart tile (TL-375).
 - Analyse ▸ Charts on a lane opens them; `charts.open`, `charts.set` and `charts.tiles` do the same for agents (TL-375).
 - Agents draw charts of numbers as SVG, PDF or PNG and read their values: `charts.kinds`, `describe`, `read`, `draw` (AI-43).
 - `scopewright chart FILE -o figure.svg` draws a chart without the app; `--about` tells the kinds (AI-43).
+- The Data page renames, moves, notes and removes entries, and makes a typed table or note (DATA-1).
+- The Data page and `data.list` show the files a project keeps; a double click opens one (DATA-1, DATA-2).
 - The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
 - `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
@@ -86,6 +91,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
+- `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).

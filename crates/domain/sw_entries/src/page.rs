@@ -160,7 +160,8 @@ pub(crate) fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut
         size: Bytes::new(size.get()),
         state,
         is_stale,
-        is_from_outside: false,
+        // no project keeps on which PC an entry was made: "no" would vouch for one that a stranger sent
+        is_from_outside: None,
         by: known.by,
         by_name: store.actor_name(known.by).map(|name| short(&name)),
         changed: known.changed,

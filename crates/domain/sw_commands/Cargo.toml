@@ -17,8 +17,6 @@ test-support = ["sw_tiling/test-support", "sw_export_programs/test-support"]
 [dependencies]
 # the settings of the export modules, by layer (FILE-15)
 eventfull_module_host = { workspace = true }
-# what a sound card tells about itself, and what a running take holds (REC-17, REC-23)
-eventfull_audio_in = { workspace = true }
 # the questions over a project, and their JSON (AI-36)
 eventfull_query = { workspace = true }
 futures-channel = { workspace = true }
@@ -103,6 +101,8 @@ sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
 sw_script = { workspace = true }
 sw_scripts = { workspace = true }
+# the devices, their sources and what is recorded of them
+sw_recording = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
 sw_view_api = { workspace = true, features = ["local"] }
 # The gate renders a call's arguments as JSON text for the approval (feature json)
@@ -115,16 +115,11 @@ ww_si = { workspace = true, features = ["std"] }
 # the API snapshots a rate's filter needs, from the resolver the app passes in (TL-17)
 ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
-ww_uart = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# a sound card's take: its run read back for its span (DEV-19)
-eventfull_audio_record = { workspace = true }
 # what starts an export program confined, given by the app (FILE-15)
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
-# a sound card's stream recorded onto a run of its own (DEV-19)
-sw_sound_take = { workspace = true }
 # a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
 trash = { workspace = true }
 # the space left on the disk of a project (REC-1)

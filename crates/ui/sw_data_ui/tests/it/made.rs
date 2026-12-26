@@ -23,7 +23,7 @@ pub(crate) fn entry(path: &str, kind: EntryKindOwned, size: u64) -> EntryInfoOwn
         size: Bytes::new(size),
         state: EntryStateOwned::Whole,
         is_stale: false,
-        is_from_outside: false,
+        is_from_outside: None,
         by: ActorId(1),
         by_name: Some(MaxLen::new("roman".to_owned()).expect("short")),
         changed: WallTime::new(Nanos::new(i64::try_from(size).expect("small"))),
@@ -59,7 +59,7 @@ pub(crate) fn entries() -> Vec<EntryInfoOwned> {
         },
         EntryInfoOwned { state: damaged, ..entry("data/ripple", table(64), 2_000) },
         EntryInfoOwned {
-            is_from_outside: true,
+            is_from_outside: Some(true),
             by_name: None,
             ..entry("files/photos/setup.jpg", file("image/jpeg"), 2_100_000)
         },

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::RunId;
 use sw_capture::Captures;
-use sw_chart_tracks::{Asked, Figure, Job, NoChart, Progress, Spec};
+use sw_chart_tracks::{Asked, Figure, Job, NoChart, Progress, Spec, chart_of_file};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed};
 use sw_timeline_ui::Growth;
@@ -119,6 +119,11 @@ impl Reader {
         self.is_stopped = false;
     }
 
+    /// Forgets what it read, so that it is all read again.
+    pub(crate) fn anew(&mut self) {
+        (self.asked, self.job) = (None, None);
+    }
+
     /// Follows `spec` and the recording: takes an answer that came and begins what is to be computed. Whether what it
     /// shows changed.
     pub(crate) fn follow(&mut self, ctx: &egui::Context, place: &Place<'_>, spec: &Spec) -> bool {
@@ -216,8 +221,11 @@ impl Reader {
     }
 }
 
-/// Runs `kept`, or the job of what is `asked`.
+/// Runs `kept`, or the job of what is `asked`; a chart that is of a file has none.
 fn compute(kept: Option<Job>, asked: Asked, progress: &Progress) -> Answer {
+    if asked.spec.kind.is_of_file() {
+        return Answer { job: None, figure: chart_of_file(&asked.spec) };
+    }
     let mut job = match kept.map_or_else(|| Job::new(asked), Ok) {
         Ok(job) => job,
         Err(why) => return Answer { job: None, figure: Err(why) },

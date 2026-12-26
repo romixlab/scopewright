@@ -5,7 +5,7 @@ status: done
 summary: A sound card's lane stands at the session's time while it records, so follow shows its newest sample.
 code:
   - crates/domain/sw_sound_take/src/lib.rs
-  - crates/domain/sw_commands/src/sound_take.rs
+  - crates/domain/sw_recording/src/sound_take.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/domain/sw_sound_take/tests/it/main.rs
@@ -16,5 +16,5 @@ session was open before Record. The card's clock got its place on the session's 
 
 - Done: the clock is set on the session's as the take begins, and once more as its first block comes, a block's
   length before that, so a card that starts late stands right too (`sw_sound_take/src/lib.rs` `Telling`,
-  `sw_commands/src/sound_take.rs` `Place`). Stop leaves it there; a take that fails takes the place back.
+  `sw_recording/src/sound_take.rs` `Place`). Stop leaves it there; a take that fails takes the place back.
 - Tests: `sw_timeline_ui/tests/it/sound_card.rs`, `sw_sound_take/tests/it/main.rs`.

@@ -10,6 +10,8 @@ use ve_chart::{
     Axis, AxisOf, AxisSide, Chart, Column, Dash, Error, Gap, GapWhy, Grow, Hit, Layer, Look, Mark, Pane, Plane, Range, Role, Series, Span,
     Symbol, View, Xy,
 };
+use ww_si::Index;
+use ww_si::units::Item;
 
 /// Of more rows than these a point is a small dot: a cloud.
 const CLOUD: usize = 256;
@@ -20,15 +22,15 @@ const BAR: f32 = 4.0;
 /// Of fewer rows across, each has its number.
 const EACH_ROW_MAX: f64 = 12.0;
 /// How many looks there are: every colour of the theme with every symbol, in every dash.
-const LOOKS: usize = 140;
+const LOOKS: u64 = 140;
 /// How many curves differ by colour and symbol alone.
-const SOLID: usize = 35;
+const SOLID: u64 = 35;
 
-/// How the curve `index` of all that are drawn looks, unlike that of the others.
-pub(super) fn look(index: usize) -> Look {
-    let index = index % LOOKS;
+/// How `curve` of all that are drawn looks, unlike that of the others.
+pub(super) fn look(curve: Index<Item, u64>) -> Look {
+    let index = curve.get() % LOOKS;
     let dash = [Dash::Solid, Dash::Dashed, Dash::DashDot, Dash::Dotted];
-    let dash = dash.get(index / SOLID).copied().unwrap_or_default();
+    let dash = dash.get((index / SOLID) as usize).copied().unwrap_or_default();
     Look::series(u8::try_from(index).unwrap_or_default()).dash(dash).unnamed()
 }
 
@@ -224,7 +226,7 @@ fn curve_layers(made: &Made, (table, read): (usize, &TableData), curve: usize) -
     let (Some(spec), Some(values), Some(name)) = (made.curves.get(curve), read.curves().get(curve), made.names.get(index)) else {
         return Vec::new();
     };
-    let look = look(index);
+    let look = look(Index::new(index as u64));
     let bar = made.bars.filter(|_| spec.drawn == Drawn::Bars).map(|room| room.of_curve(table, curve));
     let shift = made.first() + bar.map_or(0.0, |bar| bar.shift);
     let Some((series, is_line)) = series_of(read, values, shift) else {
@@ -346,10 +348,13 @@ mod tests {
 
     #[test]
     fn curves_are_told_apart_without_colour_and_no_two_of_49_are_alike() {
-        let first: Vec<_> = (0..7).map(|index| look(index).symbol).collect();
+        let first: Vec<_> = (0..7).map(|index| look(Index::new(index)).symbol).collect();
         assert!(first.iter().enumerate().all(|(at, symbol)| !first.iter().skip(at + 1).any(|other| other == symbol)));
         let palette = ve_chart_ui::palette(&ve_theme::Tokens::dark());
-        let looks: Vec<_> = (0..49).map(look).map(|look| (palette.role(look.role), look.symbol, look.dash)).collect();
+        let looks: Vec<_> = (0..49)
+            .map(|index| look(Index::new(index)))
+            .map(|look| (palette.role(look.role), look.symbol, look.dash))
+            .collect();
         assert!(looks.iter().enumerate().all(|(at, look)| !looks.iter().skip(at + 1).any(|other| other == look)));
     }
 }

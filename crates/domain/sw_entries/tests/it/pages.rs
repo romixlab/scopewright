@@ -28,7 +28,7 @@ fn script(at: &str, size: u64) -> EntryInfoOwned {
         size: Bytes::new(size),
         state: EntryStateOwned::Whole,
         is_stale: false,
-        is_from_outside: false,
+        is_from_outside: Some(false),
         by: ActorId(1),
         by_name: None,
         changed: WallTime::new(Nanos::new(0)),
