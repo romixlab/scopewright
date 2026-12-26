@@ -3,16 +3,14 @@
 use super::edit::{AxisName, Change};
 use super::menu;
 use super::read::Scene;
-use super::zoom;
 use crate::open::DraggedColumn;
 use egui::{CursorIcon, DragAndDrop, Key, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType};
 use eventfull_dataset::Columns;
-use eventfull_dataset_view::{Across, Area, Place, PlotAxis, PlotSpec};
+use eventfull_dataset_view::{Across, Area, Place, PlotAxis, PlotSpec, ValueAxis, ValueRange};
+use eventfull_timeline::input::{ChartTurn, StripTurn};
 use sw_api::sw_api_types::DataRefOwned;
 use ve_theme::{Tip, Tokens};
 
-/// How far the wheel turns, in points, for a zoom by e.
-const WHEEL_PER_E: f32 = 200.0;
 /// How far an axis is dragged, in points, for a zoom by e.
 const DRAG_PER_E: f32 = 100.0;
 
@@ -50,6 +48,16 @@ fn axis_of(scene: &Scene, axis: AxisName) -> Option<&PlotAxis> {
     }
 }
 
+/// What `axis` shows once it is zoomed in by `zoom` about `about` and moved by `by`, both in points from its low end;
+/// `None` where that is what it shows, or no range at all.
+fn turned(axis: ValueAxis, (about, zoom, by): (f64, f64, f64)) -> Option<ValueRange> {
+    if zoom == 1.0 && by == 0.0 {
+        return None;
+    }
+    let zoomed = axis.scaled(about, 1.0 / zoom)?;
+    ValueAxis::new(axis.scale, zoomed, axis.len_px)?.moved(by)
+}
+
 impl Parts {
     /// The parts of the plot named `name`: `area`, and the axes in what `room` has around it.
     pub(super) fn new(ui: &Ui, name: &str, room: Rect, area: Rect) -> Self {
@@ -82,7 +90,7 @@ impl Parts {
             // up and to the right stretches
             let along = if *axis == AxisName::Bottom { -delta.x } else { delta.y };
             if strip.dragged() && along != 0.0 {
-                let range = zoom::scaled(values, values.len_px / 2.0, f64::from((along / DRAG_PER_E).exp()));
+                let range = values.scaled(values.len_px / 2.0, f64::from((along / DRAG_PER_E).exp()));
                 changes.extend(range.map(|range| Change::Range(*axis, Some(range))));
             }
             if strip.double_clicked() {
@@ -102,39 +110,38 @@ impl Parts {
         for (axis, _) in &self.axes {
             let by = if *axis == AxisName::Bottom { -delta.x } else { delta.y };
             if let Some(axis_shown) = axis_of(scene, *axis).filter(|_| by != 0.0) {
-                let range = zoom::moved(&axis_shown.values, f64::from(by));
+                let range = axis_shown.values.moved(f64::from(by));
                 changes.extend(range.map(|range| Change::Range(*axis, Some(range))));
             }
         }
     }
 
-    /// Zooms every axis about the pointer in the area, one over its own strip. Sideways it pans.
+    /// What the wheel does, as the preset of the timeline says: in the area it zooms and moves what lies across; over an
+    /// axis it zooms that one, as over a time ruler. An axis at a side that has a range of its own moves with a plain turn;
+    /// without one that turn is left to the page around the plot.
     fn wheel(&self, ui: &Ui, scene: &Scene, changes: &mut Vec<Change>) {
-        let in_area = self.area.contains_pointer();
-        let is_over = |strip: &Response| in_area || strip.contains_pointer();
-        if !self.axes.iter().any(|(_, strip)| is_over(strip)) {
-            return;
-        }
-        let (turned, pinched, at) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.latest_pos()));
-        let Some(at) = at.filter(|_| turned != Vec2::ZERO || pinched != 1.0) else {
-            return;
+        let Some(at) = ui.input(|i| i.pointer.latest_pos()) else { return };
+        let area = self.area.rect;
+        let id = self.area.id.with("wheel");
+        let mut turn = |axis: AxisName, (about, zoom, by): (f32, f64, f32)| {
+            let shown = axis_of(scene, axis).map(|axis| axis.values);
+            let range = shown.and_then(|values| turned(values, (f64::from(about), zoom, f64::from(by))));
+            changes.extend(range.map(|range| Change::Range(axis, Some(range))));
         };
-        // taken, so that the page around the plot stays where it is
-        ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
-        let share = f64::from((-turned.y / WHEEL_PER_E).exp() / pinched.max(f32::MIN_POSITIVE));
-        if share == 1.0 {
-            if in_area {
-                self.pan(scene, Vec2::new(turned.x, 0.0), changes);
-            }
-            return;
-        }
-        for (axis, _) in self.axes.iter().filter(|(_, strip)| is_over(strip)) {
+        if let Some((axis, _)) = self.axes.iter().find(|(_, strip)| strip.contains_pointer()) {
+            let StripTurn { time_px, zoom } = StripTurn::take(ui, id);
             let about = match axis {
-                AxisName::Bottom => at.x - self.area.rect.left(),
-                AxisName::Left | AxisName::Right => self.area.rect.bottom() - at.y,
+                AxisName::Bottom => at.x - area.left(),
+                AxisName::Left | AxisName::Right => area.bottom() - at.y,
             };
-            let range = axis_of(scene, *axis).and_then(|axis| zoom::scaled(&axis.values, f64::from(about), share));
-            changes.extend(range.map(|range| Change::Range(*axis, Some(range))));
+            turn(*axis, (about, zoom, time_px));
+        } else if self.area.contains_pointer() {
+            let sides = [AxisName::Left, AxisName::Right].map(|axis| (axis, axis.look(&scene.spec).range.is_some()));
+            let ChartTurn { across_px, down_px, zoom } = ChartTurn::take(ui, id, sides.iter().any(|(_, moves)| *moves));
+            turn(AxisName::Bottom, (at.x - area.left(), zoom, across_px));
+            for (axis, _) in sides.into_iter().filter(|(_, moves)| *moves) {
+                turn(axis, (0.0, 1.0, -down_px));
+            }
         }
     }
 

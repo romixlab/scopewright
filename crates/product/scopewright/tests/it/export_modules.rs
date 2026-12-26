@@ -258,6 +258,37 @@ fn other_files_ask_again() {
 }
 
 #[test]
+fn other_versions_that_stay_allowed_are_shown_and_taken_back() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let program = install(root.path());
+    let older = std::fs::read(&program).expect("it was written");
+    let (mut h, session) = page(root.path());
+    let allow = |h: &mut Harness<'static, Settled>| {
+        click(h, "Allow…");
+        click(h, NETWORK);
+        accept_the_unprotected(h);
+        click(h, "Allow");
+        until(h, "it is allowed", |h| h.query_by_label("Allowed").is_some());
+    };
+    allow(&mut h);
+    assert!(h.query_by_label("Forget the others").is_none(), "there are none");
+    std::fs::write(&program, "a newer one").expect("written");
+    click(&mut h, "Look again");
+    until(&mut h, "it is new again", |h| h.query_by_label("Changed, not started").is_some());
+    allow(&mut h);
+    h.get_by_label("1 other version is allowed too");
+    let before = standing(&session);
+
+    click(&mut h, "Forget the others");
+    until(&mut h, "no other is left", |h| h.query_by_label("1 other version is allowed too").is_none());
+    assert_eq!(standing(&session), before, "what this one may stays");
+    std::fs::write(&program, older).expect("written");
+    click(&mut h, "Look again");
+    until(&mut h, "the older one asks again", |h| h.query_by_label("Changed, not started").is_some());
+    assert!(matches!(standing(&session), Standing::Changed { .. }));
+}
+
+#[test]
 fn a_program_that_lost_what_it_needs_is_not_started() {
     let root = tempfile::tempdir().expect("a scratch folder");
     install(root.path());

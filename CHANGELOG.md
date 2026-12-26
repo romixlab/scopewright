@@ -9,6 +9,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
+- The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
+- Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
+- A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
+- Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
 - An optional number in a module's settings has a slider once it is set (DATA-19).
@@ -41,9 +45,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Set up of a sound card offers Shared: it records beside other programs, for voice notes, not for measurements (REC-23).
 - `session.inputs.set_mode` and `ask_rates` set how a card is recorded and ask for its rates (REC-23).
 - `sw_import_labspec` reads spectra from LabSpec's `.ngs` files as tables with conditions; no window uses it yet (DATA-13).
+- A widget that does not read after an update keeps its place and data, and can be started afresh (PLAT-81).
+- A setting, panel or bar whose saved value does not read falls back alone; one message names it (PLAT-81).
+- What a newer version saved survives a save by an older one (PLAT-81).
 
 ### Changed
 
+- The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
+- Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
+- A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
 - An agent on another PC exports with the formats of the app alone, starting no program of this PC (FILE-15).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
@@ -77,6 +87,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
+- A saved state file that was cut short no longer resets everything (PLAT-81).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

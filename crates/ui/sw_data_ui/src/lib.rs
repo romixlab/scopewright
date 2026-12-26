@@ -10,6 +10,7 @@ mod detail;
 mod empty;
 mod family;
 mod finder;
+mod fonts;
 mod inspect;
 mod limits;
 mod list;
