@@ -56,6 +56,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - An agent measures an input, compares projects, opens the projects folder and checks for updates without asking (AI-3).
+- An agent started on another PC by a command the person typed gets no yes for always (AI-42).
 - Stopping an agent says how many yeses kept on this PC still count for the next one (AI-42).
 - A list of allowed module programs that other users could change is put aside, and Settings says so (DATA-14).
 - A list of kept yeses that belongs to another user, or lay in an open folder, never counts (AI-42).

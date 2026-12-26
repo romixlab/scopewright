@@ -249,10 +249,9 @@ impl Session {
                     None => Tile::here(seat.tile.0),
                 };
                 // the app started this program itself; a command the person typed may be any
-                let tile = if seat.preset.is_connected() {
-                    tile.running(seat.preset.name())
-                } else {
-                    tile
+                let tile = match seat.own_program() {
+                    Some(program) => tile.running(program),
+                    None => tile,
                 };
                 actors.join_named(connection, (joining, tile), now)
             }

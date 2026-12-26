@@ -79,7 +79,11 @@ fn a_bounded_number_runs() {
 /// A seat for a Claude in tile `tile` of session 1.
 /// The other PC `name`.
 fn pc(name: &str) -> OtherPc {
-    OtherPc { short: name.to_owned(), address: name.to_owned() }
+    OtherPc {
+        short: name.to_owned(),
+        address: name.to_owned(),
+        is_typed: false,
+    }
 }
 
 fn seat(tile: u64) -> Seat {
