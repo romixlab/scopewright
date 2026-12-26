@@ -23,6 +23,9 @@ pub use format::Format;
 pub use ve_chart_doc::limits::DOCUMENT_BYTES_MAX;
 pub use ve_chart_doc::{DocError, FileError, Kind, NoFiles, Sources, kinds};
 
+/// The extension that a file named without one takes, where a description names it.
+pub const TABLE_EXTENSION: &str = "csv";
+
 /// What the description of a chart of the kind called `name` may say: the fields every one has, the types of its values,
 /// and the kind with an example. `None` where no kind has that name.
 ///

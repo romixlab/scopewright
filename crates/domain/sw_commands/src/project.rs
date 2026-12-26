@@ -303,17 +303,27 @@ pub(crate) fn file_named(
     let me = actors.me(caller).map_err(|e| Error::denied(e.to_string()))?;
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
-    let refused = |why| not_named(&why, arg);
-    let reach = (actors.reach(), access);
-    let confined = |path: &str| sw_actors::confine_file(me.kind, reach, &folder, (path, extension)).map_err(refused);
+    let refused = |why: sw_actors::PathRefused| not_named(&why, arg);
+    let file = confined_file((me.kind, (actors.reach(), access)), &folder, (path, extension)).map_err(refused)?;
+    if me.kind != sw_api_types::ActorKind::Person && is_the_persons(folders, &file).map_err(refused)? {
+        return Err(CallError::Api(SessionError::PathRefused));
+    }
+    Ok(file)
+}
+
+/// The file that a caller of `kind` names by `path`, as far as its reach goes: see [file_named].
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn confined_file(
+    (kind, reach): (sw_api_types::ActorKind, (sw_actors::Reach, Access)),
+    folder: &Path,
+    (path, extension): (&str, &str),
+) -> Result<PathBuf, sw_actors::PathRefused> {
+    let confined = |path: &str| sw_actors::confine_file(kind, reach, folder, (path, extension));
     // Confined before the disk is looked at: a path refused says nothing about what lies there.
     let mut file = confined(path)?;
     if file.extension().is_none() && !file.exists() {
         let named = Path::new(path).with_extension(extension);
         file = confined(named.to_str().expect("a path made of text and the extension is text"))?;
-    }
-    if me.kind != sw_api_types::ActorKind::Person && is_the_persons(folders, &file).map_err(refused)? {
-        return Err(CallError::Api(SessionError::PathRefused));
     }
     Ok(file)
 }

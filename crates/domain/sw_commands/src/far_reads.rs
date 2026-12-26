@@ -1,5 +1,5 @@
-//! The files of this PC that calls read for agents on another PC and their scripts (AI-32): one outside the app's folders
-//! asks the person first, whatever `agents.read_anywhere` lets an agent of this PC do.
+//! The files of this PC that calls read for agents on another PC, their scripts and any script that holds text of theirs
+//! (AI-32): one outside the app's folders asks the person first, whatever `agents.read_anywhere` lets an agent of this PC do.
 //!
 //! The gate finds the file a call names, its links resolved, and asks about that one ([asked]). The command then takes
 //! what the gate judged ([given]) and never resolves the path anew. A command that the gate does not know here gets no
@@ -17,7 +17,7 @@ const LEAVES_MAX: usize = 256;
 
 /// The commands that read a file of this PC by its path, and where its arguments hold the path: the keys that lead to it.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a page reads no file by its path"))]
-const READING: [(&str, &[&str]); 9] = [
+const READING: [(&str, &[&str]); 11] = [
     (OPENING, &["path"]),
     ("session.tapes.open_sound", &["path"]),
     ("session.tapes.open_file", &["path"]),
@@ -27,7 +27,12 @@ const READING: [(&str, &[&str]); 9] = [
     ("layouts.import", &["path"]),
     ("data.preview_import", &["from", "Disk"]),
     ("data.import", &["new", "from", "Disk"]),
+    ("charts.read", CHART),
+    ("charts.draw", CHART),
 ];
+
+/// Where a command holds the description of a chart, a text that names the files its numbers come from.
+const CHART: &[&str] = &["chart", "json"];
 
 /// The command that opens a project, whose path may leave out the extension.
 const OPENING: &str = "session.open";
@@ -83,9 +88,33 @@ fn text_at(args: &Value, keys: &[&str]) -> Option<String> {
     keys.iter().try_fold(args, |of, key| of.get(key))?.as_str().map(str::to_owned)
 }
 
+/// The files that the description `chart` of a chart names, each once, in its order.
+#[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a page reads no file by its path"))]
+fn files_of(chart: &str) -> Vec<String> {
+    fn collect(value: &Value, files: &mut Vec<String>) {
+        match value {
+            Value::Array(all) => all.iter().for_each(|value| collect(value, files)),
+            Value::Object(fields) => {
+                for (key, value) in fields {
+                    match value {
+                        Value::String(name) if ["csv", "file"].contains(&key.as_str()) && !files.contains(name) => files.push(name.clone()),
+                        _ => collect(value, files),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut files = Vec::new();
+    if let Ok(chart) = serde_json::from_str(chart) {
+        collect(&chart, &mut files);
+    }
+    files
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod on_disk {
-    use super::{OPENING, READING, Reading, caller, text_at};
+    use super::{CHART, OPENING, READING, Reading, caller, files_of, text_at};
     use crate::gate::Args;
     use crate::process::Process;
     use crate::project;
@@ -97,37 +126,50 @@ mod on_disk {
     use sw_session_host::lock::locked;
     use wire_weaver::CallContext;
 
-    /// The file outside the app's folders that the call at `path` of the caller of `cx`, an agent on another PC or its
-    /// script, reads by its arguments `args`. `None` for any other caller and file, and for one the command refuses by
-    /// itself: an agent may not read it, or `args` do not say it.
+    /// The file outside the app's folders that the call at `path` of the caller of `cx`, an agent on another PC or a
+    /// script of its text, reads by its arguments `args`. `None` for any other caller and file, and for one the command refuses by
+    /// itself: an agent may not read it, or `args` do not say it. Of the files a chart names the first one outside: a call
+    /// reads one such file, the command gets no other.
     pub(crate) fn asked(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Option<Reading> {
         let (_, keys) = READING.iter().find(|(command, _)| *command == path)?;
         if !process.actors.is_far(connection(cx)) {
             return None;
         }
         let args: serde_json::Value = serde_json::from_str(&args.full()?).ok()?;
-        let named = text_at(&args, keys)?;
+        let text = text_at(&args, keys)?;
         let folders = locked(&process.folders).clone()?;
-        let file = named_by(process, cx, &folders, (path, &named))?;
-        match judged(process, &folders, &file) {
-            Place::Inside(_) => None,
-            Place::Outside(file) => Some(Reading { named, file }),
-        }
+        let named = if *keys == CHART { files_of(&text) } else { vec![text] };
+        named.into_iter().find_map(|named| {
+            let file = named_by(process, &folders, (path, &named))?;
+            match judged(process, &folders, &file) {
+                Place::Inside(_) => None,
+                Place::Outside(file) => Some(Reading { named, file }),
+            }
+        })
     }
 
     /// The file that the command at `path` finds where its caller, who is no person, names `named`; `None` where it refuses.
-    fn named_by(process: &Process, cx: &CallContext, folders: &Folders, (path, named): (&str, &str)) -> Option<PathBuf> {
-        if path == OPENING {
-            return project::file_for(folders, &process.actors, (cx, Access::Read), named).ok();
+    fn named_by(process: &Process, folders: &Folders, (path, named): (&str, &str)) -> Option<PathBuf> {
+        let reach = (process.actors.reach(), Access::Read);
+        // one that does not resolve counts as open to agents: it is asked about all the same, as its refusal would tell what
+        // is there
+        let extension = match path {
+            OPENING => Some(project::EXTENSION),
+            _ if path.starts_with("charts.") => Some(sw_charts::TABLE_EXTENSION),
+            _ => None,
+        };
+        if let Some(extension) = extension {
+            let named = (named, extension);
+            let file = project::confined_file((ActorKind::Agent, reach), &folders.projects(), named).ok()?;
+            let is_closed = project::is_the_persons(folders, &file).unwrap_or(false);
+            return (!is_closed).then_some(file);
         }
         let folder = match path {
             "layouts.import" => folders.layouts(),
             _ if path.starts_with("data.") => folders.imports(),
             _ => folders.sounds(),
         };
-        let reach = (process.actors.reach(), Access::Read);
         let file = sw_actors::confine(ActorKind::Agent, reach, &folder, named).ok()?;
-        // one that does not resolve counts as closed: it is asked about all the same, as its refusal would tell what is there
         let is_closed = sw_export_programs::closed(folders, &file) && sw_actors::resolved(&file).is_ok();
         (!is_closed).then_some(file)
     }
@@ -198,9 +240,11 @@ pub(crate) fn given(_process: &Process, _cx: &CallContext, _path: &str, file: Pa
 
 #[cfg(test)]
 mod tests {
-    use super::{Leaves, READING, Reading, text_at};
+    use super::{Leaves, READING, Reading, files_of, text_at};
     use serde_json::json;
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
+    use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned, FieldsOwned, GenericArgOwned, TypeLocationOwned, TypeOwned};
 
     #[test]
     fn every_command_that_reads_a_file_is_one_of_the_api() {
@@ -216,11 +260,117 @@ mod tests {
         }
     }
 
+    /// The commands that take the path of a file and read none of this PC for their caller, each with the reason.
+    const OTHERS: [(&str, &str); 14] = [
+        ("capture.ask", "its question names tracks of the open project"),
+        ("charts.open", "its chart names recorded tracks"),
+        ("charts.set", "its chart names recorded tracks"),
+        ("data.attach", "not built: once it reads a folder it has to ask"),
+        ("data.take_out", "writes, in the projects folder alone"),
+        ("layouts.export", "writes, in the layouts folder alone"),
+        ("picture.save", "writes, in the projects folder alone"),
+        ("reports.open", "for persons alone"),
+        ("reports.save", "for persons alone"),
+        ("scripts.leave_on", "the path of a command"),
+        ("session.discard_untitled", "removes a project the app itself lists"),
+        ("session.exports.start", "writes, in the projects folder alone"),
+        ("session.exports.targets", "names files in the projects folder alone"),
+        ("session.project.save_as", "writes, in the projects folder alone"),
+    ];
+
+    /// Whether `ty`, held under `name`, holds the path of a file: one of the types for it, or a text called so. `seen` are the
+    /// types looked into already.
+    fn holds_path(api: &ApiBundleOwned, (name, ty): (&str, &TypeOwned), seen: &mut BTreeSet<u32>) -> bool {
+        let mut out_of_line = |at: u32, name: &str| {
+            let index = usize::try_from(at).expect("an index");
+            let TypeLocationOwned::InLine { ty, .. } = &api.types[index] else {
+                panic!("{name}: a type is left out")
+            };
+            seen.insert(at) && holds_path(api, (name, ty), seen)
+        };
+        match ty {
+            TypeOwned::String => ["path", "file", "folder"].iter().any(|word| name.contains(word)),
+            TypeOwned::OutOfLine { type_idx } => out_of_line(type_idx.0, name),
+            TypeOwned::Instance { type_idx, args } => {
+                let is_held = out_of_line(type_idx.0, name);
+                is_held || args.iter().any(|arg| matches!(arg, GenericArgOwned::Type(ty) if holds_path(api, (name, ty), seen)))
+            }
+            TypeOwned::Vec(ty)
+            | TypeOwned::Array { ty, .. }
+            | TypeOwned::MaxLen { ty, .. }
+            | TypeOwned::Option { some_ty: ty }
+            | TypeOwned::Box(ty) => holds_path(api, (name, ty), seen),
+            TypeOwned::Tuple(all) => all.iter().any(|ty| holds_path(api, (name, ty), seen)),
+            TypeOwned::Struct(of) if ["FilePath", "ProjectPath"].contains(&of.ident.as_str()) => true,
+            // in the project's data, and of a source in the API of its device
+            TypeOwned::Struct(of) if ["DataPath", "SourceRef"].contains(&of.ident.as_str()) => false,
+            // a text of JSON may name files too
+            TypeOwned::Struct(of) if of.ident.as_str() == "JsonText" => true,
+            TypeOwned::Struct(of) => in_fields(api, &of.fields, name, seen),
+            TypeOwned::Enum(of) => of.variants.iter().any(|variant| in_fields(api, &variant.fields, &variant.ident, seen)),
+            _ => false,
+        }
+    }
+
+    fn in_fields(api: &ApiBundleOwned, fields: &FieldsOwned, name: &str, seen: &mut BTreeSet<u32>) -> bool {
+        match fields {
+            FieldsOwned::Named(fields) | FieldsOwned::Unnamed(fields) => fields
+                .iter()
+                .any(|field| holds_path(api, (field.ident.as_deref().unwrap_or(name), &field.ty), seen)),
+            FieldsOwned::Unit => false,
+        }
+    }
+
+    /// Adds to `found` the commands below `level` whose arguments hold the path of a file.
+    fn with_paths(api: &ApiBundleOwned, (level, prefix): (&ApiLevelOwned, &str), found: &mut BTreeSet<String>) {
+        for item in &level.items {
+            let path = format!("{prefix}{}", item.ident);
+            match &item.kind {
+                ApiItemKindOwned::Trait { .. } => {
+                    let below = item.get_as_level(api).expect("an area's level is in the bundle");
+                    with_paths(api, (below, &format!("{path}.")), found);
+                }
+                ApiItemKindOwned::Method { args, .. }
+                    if args.iter().any(|arg| holds_path(api, (&arg.ident, &arg.ty), &mut BTreeSet::new())) =>
+                {
+                    found.insert(path);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn every_command_with_the_path_of_a_file_is_decided_on() {
+        let (api, mut found) = (crate::api(), BTreeSet::new());
+        with_paths(&api, (&api.root, ""), &mut found);
+        let decided = READING.iter().map(|(path, _)| *path).chain(OTHERS.iter().map(|(path, _)| *path));
+        let decided: BTreeSet<String> = decided.map(str::to_owned).collect();
+        assert_eq!(found, decided, "a new command either asks for the file it reads, or says here why it need not");
+    }
+
+    #[test]
+    fn a_script_is_told_to_read_by_the_same_commands() {
+        let of = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect::<BTreeSet<_>>();
+        assert_eq!(of(&READING.map(|(path, _)| path)), of(&sw_script::effects::READING_FILES));
+    }
+
     #[test]
     fn a_path_is_found_where_its_command_holds_it() {
         let import = json!({"new": {"from": {"Disk": "/lab/run.csv"}, "path": "data/run"}});
         assert_eq!(text_at(&import, &["new", "from", "Disk"]).as_deref(), Some("/lab/run.csv"));
         assert_eq!(text_at(&json!({"from": {"Kept": "files/run.csv"}}), &["from", "Disk"]), None);
+    }
+
+    #[test]
+    fn a_chart_names_its_files_wherever_they_stand() {
+        let chart = json!({
+            "data": [{"csv": "/lab/run.csv"}, {"csv": "iv.csv"}, {"csv": "iv.csv"}],
+            "input": {"network": {"file": "/lab/filter.s2p"}},
+            "title": "csv",
+        });
+        assert_eq!(files_of(&chart.to_string()), ["/lab/run.csv", "iv.csv", "/lab/filter.s2p"]);
+        assert!(files_of("{").is_empty());
     }
 
     #[test]

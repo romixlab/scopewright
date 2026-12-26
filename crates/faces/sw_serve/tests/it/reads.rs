@@ -180,3 +180,91 @@ async fn a_project_that_refers_to_one_elsewhere_opens_once_the_person_has_that_o
     }
     crate::asks::runs(&bench, &client, opens()).await;
 }
+
+/// The description of a line through the points in the table `file`.
+fn chart(file: &str) -> Value {
+    json!({ "chart": 1, "kind": "fit", "data": { "csv": file }, "input": { "x": "I", "y": "U" } })
+}
+
+/// A chart reads one file outside the app's folders, the one the person was asked about.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chart_of_a_file_elsewhere_asks_for_that_file() {
+    let (bench, file) = bench();
+    let table = file.with_file_name("iv.csv");
+    std::fs::write(&table, "I (mA),U (V)\n1,0.5\n2,1.1\n3,1.4\n4,2.0\n").expect("written");
+    let args = json!({ "chart": chart(table.to_str().expect("UTF-8")) });
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let call = ask(&client, "query", "charts.read", args.clone());
+    let ((is_error, told), question) = tokio::join!(call, answers(&bench, AnswerOwned::Once));
+    assert_eq!(question.reads.as_ref().map(|file| file.as_str()), table.to_str());
+    assert!(!is_error, "{told}");
+    // once was for that call
+    let call = ask(&client, "query", "charts.read", args);
+    let ((is_error, told), _question) = tokio::join!(call, answers(&bench, no()));
+    assert!(is_error, "{told}");
+}
+
+/// What lies at a path is told neither by a refusal without a question nor by the lack of one.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn every_command_that_reads_asks_alike_whatever_lies_there() {
+    let (bench, file) = bench();
+    let home = file.parent().expect("a folder");
+    let below = file.join("below.wwt");
+    let missing = home.join("missing").join("below.wwt");
+    let nowhere = home.join("nowhere.wwt");
+    std::os::unix::fs::symlink(home.join("none"), &nowhere).expect("linked");
+    let itself = home.join("itself.wwt");
+    std::os::unix::fs::symlink(&itself, &itself).expect("linked");
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let track = json!({ "run": { "record": vec![1; 16], "nonce": "1" }, "track": 1 });
+    let calls = |path: &Path| {
+        let path = path.to_str().expect("UTF-8").to_owned();
+        let import = json!({
+            "from": { "Disk": path }, "becomes": "File", "path": "files/run.csv", "conditions": [], "note": "", "replace": false,
+        });
+        [
+            ("session.open", json!({ "path": path })),
+            ("session.tapes.open_sound", json!({ "path": path, "start": null, "own_tape": false })),
+            ("session.tapes.open_file", json!({ "path": path, "at": null, "spill": "Later" })),
+            (
+                "session.tapes.open_file_onto",
+                json!({ "path": path, "track": track, "start": "Append", "spill": "Later" }),
+            ),
+            ("session.tapes.file_time", json!({ "path": path })),
+            ("session.tapes.onto_tracks", json!({ "path": path })),
+            ("layouts.import", json!({ "path": path })),
+            ("data.preview_import", preview(Path::new(&path))),
+            ("data.import", json!({ "new": import })),
+            ("charts.read", json!({ "chart": chart(&path) })),
+            ("charts.draw", json!({ "chart": chart(&path), "path": "line.svg" })),
+        ]
+    };
+    assert_eq!(calls(&file).map(|(path, _)| path).len(), sw_script::effects::READING_FILES.len());
+    for lies in [&file, &below, &missing, &nowhere, &itself] {
+        for (path, args) in calls(lies) {
+            assert!(sw_script::effects::READING_FILES.contains(&path), "{path}");
+            let tool = if [
+                "session.tapes.file_time",
+                "session.tapes.onto_tracks",
+                "data.preview_import",
+                "charts.read",
+            ]
+            .contains(&path)
+            {
+                "query"
+            } else {
+                "execute"
+            };
+            let call = ask(&client, tool, path, args);
+            let mut call = std::pin::pin!(call);
+            let question = tokio::select! {
+                (_, text) = &mut call => panic!("{path} {lies:?} did not ask: {text}"),
+                question = answers(&bench, no()) => question,
+            };
+            let (_, text) = call.await;
+            assert!(question.reads.is_some(), "{path} {lies:?}: {text}");
+            resumed(&bench);
+        }
+    }
+}

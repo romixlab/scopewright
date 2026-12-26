@@ -136,9 +136,10 @@ async fn a_picture_of_the_window_and_another_release_ask_whatever_is_kept() {
 
 /// The commands with an effect on the disk or out of this PC that a kept yes may cover. A new one goes in here, or into the
 /// list of `sw_actors::is_guarded`, on purpose.
-const COVERED: [&str; 30] = [
+const COVERED: [&str; 31] = [
     "actors.set_policy",
     "areas.give",
+    "charts.draw",
     "data.attach",
     "data.detach",
     "data.keep_on_pc",

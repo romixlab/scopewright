@@ -75,6 +75,7 @@ What bounds the agent there:
   are open. The question names the PC, the agent and the whole path, links resolved, and the command reads the file that was
   judged. A yes is for one call; "Always on this PC" keeps the reading of files for that program on that PC (AI-42).
 - A missing file asks as one that is there. A list of questions shows the path to a person alone.
+- A chart by command that names files (AI-43) asks for one outside the folders; one call reads no second one.
 - A project that refers to one outside those folders opens for it only once a person has that one open, or keeps a yes to
   reading files. All of this has one place, `sw_commands/src/far_reads.rs`: a command it does not know reads nothing outside.
 - A question names its PC. A grant for the agent of this PC does not hold for it, nor the other way round.

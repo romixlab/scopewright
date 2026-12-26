@@ -38,6 +38,7 @@ sw_data = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 sw_paths = { workspace = true }
+sw_script = { workspace = true }
 sw_script_rhai = { workspace = true }
 sw_settings = { workspace = true }
 sw_sound_testkit = { workspace = true }

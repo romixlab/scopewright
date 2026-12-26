@@ -35,7 +35,12 @@ impl sw_charts::ChartHost for ChartsHost {
         let named = crate::project::Named { path, extension, arg };
         let file = crate::project::file_named(&folders, &self.0.actors, (cx, access), named)?;
         // a person's relative path begins there as an agent's does
-        Ok(folders.projects().join(file))
+        let file = folders.projects().join(file);
+        if access == sw_actors::Access::Write {
+            return Ok(file);
+        }
+        let refused = wire_weaver::call::CallError::Api(sw_session_api::SessionError::PathRefused);
+        crate::far_reads::given(&self.0, cx, path, file).ok_or(refused)
     }
 
     fn board(&self) -> &sw_chart_board::Board {

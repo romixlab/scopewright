@@ -10,6 +10,7 @@
 
 use egui::{Key, Response, RichText, ScrollArea, Ui};
 use sw_api_types::Effects;
+use sw_script::effects::is_harmless;
 use sw_script_api::{CheckReportOwned, CommandCallOwned, FindingOwned, SafeValueOwned, Severity};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
@@ -61,10 +62,14 @@ pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<A
     answer.inner
 }
 
-/// The lines of the list: each command that does more than read once, in the order they are shown.
+/// The lines of the list: each command that does more than read, or reads a file of this PC, once, in the order they are
+/// shown.
 fn entries(calls: &[CommandCallOwned]) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
-    for call in calls.iter().filter(|call| call.path.is_none() || !call.effects.is_read()) {
+    for call in calls.iter().filter(|call| {
+        let path = call.path.as_ref().map(|path| path.as_str());
+        path.is_none() || !is_harmless(path, call.effects)
+    }) {
         let path = call.path.as_ref().map(|path| path.as_str());
         let by_agent = call.changed_by.is_some();
         if let Some(entry) = entries.iter_mut().find(|entry| entry.path.as_deref() == path) {
@@ -112,13 +117,20 @@ fn is_final(effects: Effects) -> bool {
 }
 
 /// What a command of the app does, in words, for those that have some.
-const APP_WORDS: [(&str, &str); 10] = [
+const APP_WORDS: [(&str, &str); 17] = [
+    ("session.open", "open a project file of this PC"),
+    ("session.tapes.file_time", "read a file of this PC"),
+    ("session.tapes.onto_tracks", "read a file of this PC"),
+    ("data.preview_import", "read a file of this PC"),
+    ("data.import", "bring a file of this PC into the project"),
+    ("layouts.import", "take in a layout from a file of this PC"),
     ("session.tapes.open_sound", "open a sound file"),
     ("session.tapes.open_file", "open a file"),
     ("session.tapes.open_file_onto", "open a file"),
     ("session.exports.start", "write exported data to a file in the projects folder"),
     ("session.project.save_as", "write the project to a file in the projects folder"),
     ("picture.save", "write a picture to a file in the projects folder"),
+    ("charts.read", "read the numbers of a chart, also from a file of this PC"),
     ("charts.draw", "write a chart to a file in the projects folder"),
     ("layouts.export", "write a layout to a file in the layouts folder"),
     ("session.history.undo", "undo your last change"),
@@ -159,7 +171,7 @@ fn port(bus: &str) -> Option<String> {
 fn list(ui: &mut Ui, entries: &[Entry]) {
     if entries.is_empty() {
         Tip::new("It changes nothing")
-            .text("The check found no command that does more than read")
+            .text("The check found no command that does more than read, and none that reads a file of this PC")
             .show(ui.label("only read, and change nothing"));
         return;
     }
@@ -207,7 +219,7 @@ fn rows(ui: &mut Ui, entries: &[Entry], before: Option<&Entry>) {
         if last.as_ref() != Some(&now) {
             match &now {
                 Some(Some(role)) => heading(ui, role, "The device these commands go to, by its role"),
-                Some(None) => heading(ui, "Scopewright", "What these commands change is in the app, not on a device"),
+                Some(None) => heading(ui, "Scopewright", "What these commands read or change is in the app or on this PC, not on a device"),
                 None => {}
             }
         }
@@ -389,6 +401,7 @@ pub(crate) mod tests {
             ("devices.pw0.led", "call led of pw0"),
             ("devices.bind", "call devices.bind"),
             ("session.tapes.open_sound", "open a sound file"),
+            ("data.preview_import", "read a file of this PC"),
             ("session.exports.start", "write exported data to a file in the projects folder"),
             ("session.project.save_as", "write the project to a file in the projects folder"),
             ("picture.save", "write a picture to a file in the projects folder"),
@@ -430,6 +443,17 @@ pub(crate) mod tests {
         assert_eq!(entries[3].lines, [2, 6], "a command called twice is one line");
         let new: Vec<_> = entries.iter().map(|entry| entry.is_new).collect();
         assert_eq!(new, [false, true, false, false, false], "only what it did not do before");
+    }
+
+    #[test]
+    fn a_read_of_a_file_of_this_pc_is_listed_in_words() {
+        for path in sw_script::effects::READING_FILES {
+            assert_eq!(entries(&[call(1, Some(path), Effects::READ)]).len(), 1, "{path}");
+            assert!(APP_WORDS.iter().any(|(known, _)| *known == path), "{path} has words");
+        }
+        let h = card(report(vec![call(3, Some("data.preview_import"), Effects::READ)]));
+        h.get_by_label_contains("read a file of this PC");
+        assert!(h.query_by_label("only read, and change nothing").is_none());
     }
 
     #[test]

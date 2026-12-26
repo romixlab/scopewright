@@ -97,6 +97,7 @@ network, no import and no `eval`.
 - The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
   shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,
   the card asks again. It says which commands write a file, and in which folder.
+- The card also names each command that reads a file of this PC by its path, although that changes nothing.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project, and lie on the timeline while they fill and after. A saved span that does not fit the session's RAM limit spills it to disk, or is

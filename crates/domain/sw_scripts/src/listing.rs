@@ -15,7 +15,7 @@ const UNNAMED: &str = "?";
 /// grows with one more of them. A list the report does not show whole counts as grown each time.
 pub(super) fn listed(calls: &[Named]) -> BTreeSet<String> {
     let mut listed = effects::risky(calls);
-    let unnamed = calls.iter().filter(|call| call.path.is_none() && !effects::is_harmless(call.effects));
+    let unnamed = calls.iter().filter(|call| call.path.is_none() && !effects::is_harmless(None, call.effects));
     listed.extend((1_u32..).zip(unnamed).map(|(number, _)| format!("{UNNAMED}{number}")));
     listed
 }
@@ -25,7 +25,7 @@ pub(super) fn listed(calls: &[Named]) -> BTreeSet<String> {
 pub(super) fn is_new(new: &BTreeSet<String>, call: &Named) -> bool {
     match &call.path {
         Some(path) => new.contains(path),
-        None => !effects::is_harmless(call.effects) && new.iter().any(|entry| entry.starts_with(UNNAMED)),
+        None => !effects::is_harmless(None, call.effects) && new.iter().any(|entry| entry.starts_with(UNNAMED)),
     }
 }
 

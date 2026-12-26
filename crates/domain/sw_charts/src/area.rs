@@ -129,7 +129,7 @@ impl<H: ChartHost> ChartsArea<H> {
 #[cfg(not(target_arch = "wasm32"))]
 fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, DocError> {
     let find = |name: &str| {
-        let named = NamedFile { path: name, extension: "csv", arg: 0 };
+        let named = NamedFile { path: name, extension: crate::TABLE_EXTENSION, arg: 0 };
         host.file(&cx, Access::Read, named)
             .map_err(|refused| crate::FileError(format!("the caller may not read this file: {refused}")))
     };

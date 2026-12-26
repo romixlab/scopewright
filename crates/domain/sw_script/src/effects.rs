@@ -20,10 +20,30 @@ pub struct Shown<'c> {
     pub more: bool,
 }
 
-/// Whether a command with `effects` only reads, which no list has to name.
+/// The commands that read a file of this PC by its path. What they read a script can write where others see it, so a list
+/// names them although they change nothing.
+pub const READING_FILES: [&str; 11] = [
+    "session.open",
+    "session.tapes.open_sound",
+    "session.tapes.open_file",
+    "session.tapes.open_file_onto",
+    "session.tapes.file_time",
+    "session.tapes.onto_tracks",
+    "layouts.import",
+    "data.preview_import",
+    "data.import",
+    "charts.read",
+    "charts.draw",
+];
+
+/// Whether the command at `path` with `effects` only reads, and no file of this PC, so no list has to name it.
 #[must_use]
-pub fn is_harmless(effects: Effects) -> bool {
-    effects.is_read()
+pub fn is_harmless(path: Option<&str>, effects: Effects) -> bool {
+    effects.is_read() && !path.is_some_and(|path| READING_FILES.contains(&path))
+}
+
+fn needs_no_look(call: &Named) -> bool {
+    is_harmless(call.path.as_deref(), call.effects)
 }
 
 /// The ones of `calls` a report shows. When there are too many, calls that only read are left out first: they cannot
@@ -31,7 +51,7 @@ pub fn is_harmless(effects: Effects) -> bool {
 #[must_use]
 pub fn shown(calls: &[Named]) -> Shown<'_> {
     let mut kept: Vec<&Named> = calls.iter().collect();
-    kept.sort_by_key(|call| (is_harmless(call.effects), call.at));
+    kept.sort_by_key(|call| (needs_no_look(call), call.at));
     let more = kept.len() > CALLS_MAX || kept.iter().any(|call| is_too_long(call));
     kept.truncate(CALLS_MAX);
     kept.sort_by_key(|call| call.at);
@@ -48,7 +68,7 @@ pub fn is_too_long(call: &Named) -> bool {
 #[must_use]
 pub fn risky(calls: &[Named]) -> BTreeSet<String> {
     let shown = shown(calls);
-    let named = shown.calls.iter().filter(|call| !is_harmless(call.effects) && !is_too_long(call));
+    let named = shown.calls.iter().filter(|call| !needs_no_look(call) && !is_too_long(call));
     let mut risky: BTreeSet<String> = named.filter_map(|call| call.path.clone()).collect();
     if shown.more {
         risky.insert(MORE.to_owned());
@@ -80,6 +100,12 @@ mod tests {
         let second = risky(&[named(1, "a.on", Effects::EDIT), named(2, "a.off", Effects::EDIT)]);
         assert!(grew(&first, &second), "`a.off` is new");
         assert!(!grew(&second, &first), "one less is no growth");
+    }
+
+    #[test]
+    fn a_read_of_a_file_of_this_pc_is_named() {
+        let list = risky(&[named(1, "data.preview_import", Effects::READ), named(2, "data.list", Effects::READ)]);
+        assert_eq!(list, BTreeSet::from(["data.preview_import".to_owned()]));
     }
 
     #[test]
