@@ -15,6 +15,6 @@ mod updater;
 mod worker;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use error::UpdateError;
+pub use error::{ThreadError, UpdateError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use updater::{PortwrightUpdater, Site};

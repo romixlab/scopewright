@@ -57,10 +57,35 @@ pub enum UpdateError {
     },
     /// The new firmware told a version that is none.
     Told(semver::Error),
-    /// The thread of the update did not start.
+    /// The thread of the update failed.
+    Thread(ThreadError),
+}
+
+/// Why the thread of an update gave no answer.
+#[derive(Debug)]
+pub enum ThreadError {
+    /// It did not start.
     Start(io::Error),
-    /// The thread of the update ended without an answer.
+    /// It ended without one.
     Ended(Canceled),
+}
+
+impl fmt::Display for ThreadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Start(error) => write!(f, "The update did not start: {error}."),
+            Self::Ended(_) => f.write_str("The update ended without an answer."),
+        }
+    }
+}
+
+impl StdError for ThreadError {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        match self {
+            Self::Start(error) => Some(error),
+            Self::Ended(error) => Some(error),
+        }
+    }
 }
 
 impl fmt::Display for UpdateError {
@@ -75,8 +100,7 @@ impl fmt::Display for UpdateError {
             Self::UpToDate { runs } => write!(f, "It runs {runs} already."),
             Self::Stopped { step, source } => f.write_str(&stopped(*step, source)),
             Self::Told(_) => f.write_str("The new firmware tells no version."),
-            Self::Start(error) => write!(f, "The update did not start: {error}."),
-            Self::Ended(_) => f.write_str("The update ended without an answer."),
+            Self::Thread(error) => error.fmt(f),
         }
     }
 }
@@ -89,8 +113,8 @@ impl StdError for UpdateError {
             Self::Unreadable(error) => Some(error),
             Self::Stopped { source, .. } => Some(source),
             Self::Told(error) => Some(error),
-            Self::Start(error) => Some(error),
-            Self::Ended(error) => Some(error),
+            // its text is this error's own
+            Self::Thread(error) => error.source(),
             Self::NotLatest | Self::Absent { .. } | Self::Newer { .. } | Self::UpToDate { .. } => None,
         }
     }
@@ -99,6 +123,12 @@ impl StdError for UpdateError {
 impl From<ReleaseError> for UpdateError {
     fn from(error: ReleaseError) -> Self {
         Self::Release(error)
+    }
+}
+
+impl From<ThreadError> for UpdateError {
+    fn from(error: ThreadError) -> Self {
+        Self::Thread(error)
     }
 }
 
