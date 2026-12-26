@@ -36,8 +36,19 @@ pub(crate) const SETTING: &str = "data.set";
 pub(crate) const CREATING: &str = "data.create";
 /// Puts an older version in the place of the one there.
 pub(crate) const GOING_BACK: &str = "data.go_back";
+/// Sets a setting of the project, or takes it out.
+pub(crate) const CHANGING_A_SETTING: &str = "data.set_setting";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 7] = [TAKING_OUT, REMOVING, PUTTING, IMPORTING, SETTING, CREATING, GOING_BACK];
+const LOOKED_AT: [&str; 8] = [
+    CHANGING_A_SETTING,
+    TAKING_OUT,
+    REMOVING,
+    PUTTING,
+    IMPORTING,
+    SETTING,
+    CREATING,
+    GOING_BACK,
+];
 
 /// What the gate shows of a call on data, and what it leaves for its command.
 #[derive(Debug, Default)]

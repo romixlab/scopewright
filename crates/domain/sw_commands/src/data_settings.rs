@@ -5,6 +5,7 @@
 
 use crate::actors::caller;
 use crate::data_files::edited;
+use crate::data_shown::{self, CHANGING_A_SETTING};
 use crate::data_tables::{Reply, TABLE_TASK, writes_as};
 use crate::process::Process;
 use crate::state::Session;
@@ -117,9 +118,11 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, key: String, value:
                 .map_err(|_wrong| why(SettingError::WrongValue))?;
         }
     }
+    let session = process.session(cx)?;
+    let seen = data_shown::held(process, cx, &session, (CHANGING_A_SETTING, &settings::path_of(&key))).await?;
     write(process, cx, move |store, by| match value {
-        Some(value) => settings::put(store, by, (&key, None), &value).map(Some),
-        None => settings::remove(store, by, (&key, None)),
+        Some(value) => settings::put(store, by, (&key, seen), &value).map(Some),
+        None => settings::remove(store, by, (&key, seen)),
     })
     .await
 }

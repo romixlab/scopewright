@@ -13,6 +13,7 @@ use sw_api::sw_data_api::{
     NewColumnOwned, NewDatasetOwned, NewImportOwned, NewPartOwned, NewShapeOwned, PartContentOwned, PathError,
 };
 use sw_commands::Served;
+use sw_data::seen::Lying;
 use sw_session_api::{FilePathOwned, JobStateOwned, Project as _, Session as _};
 use sw_settings::project_keys::Base;
 use sw_settings::{DataAsk, Settings};
@@ -320,6 +321,32 @@ async fn a_yes_to_replace_or_change_an_entry_is_for_the_version_there() {
     let (_, done) = let_after(&bench, call, nothing()).await;
     done.expect("as it was shown");
     assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "old");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_change_a_setting_is_for_the_value_there() {
+    let bench = Bench::on_files();
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let person = Bench::person();
+    let key = || MaxLen::new("timeline.fold_lanes".to_owned()).expect("a short key");
+    let to = |value: &str| Some(MaxLen::new(value.to_owned()).expect("a short value"));
+    let set = async |value| bench.served.data().set_setting(&person, key(), value).await.expect("their own");
+    let at_path = "settings/timeline.fold_lanes";
+    let seen = || Lying::at(bench.commands.captures().store(), &[at_path]).mark;
+    for value in [Some("true"), None] {
+        set(to("true")).await;
+        let call = || {
+            let (key, value) = (key(), value.and_then(to));
+            async move |served: Arc<Served>| served.data().set_setting(&Bench::agent(), key, value).await
+        };
+        let (asked, done) = let_after(&bench, call(), set(to("false"))).await;
+        assert_eq!(asked.says.as_str(), "wants to replace \"timeline.fold_lanes\", which you put in");
+        assert_eq!(api_error(done), DataError::Path { why: PathError::Changed });
+        let theirs = seen();
+        let (_, done) = let_after(&bench, call(), nothing()).await;
+        done.expect("as it was shown");
+        assert_ne!(seen(), theirs);
+    }
 }
 
 #[tokio::test(start_paused = true)]

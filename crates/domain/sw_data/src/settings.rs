@@ -6,7 +6,9 @@
 use crate::edit;
 use crate::seen::{Lying, Mark};
 use crate::tables::store_error;
-use eventfull_core::{Actor, CallOwned, EditPathsOwned, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, TypedItemOwned};
+use eventfull_core::{
+    Actor, CallOwned, EditPathsOwned, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, TypedItemOwned,
+};
 use eventfull_store::{CallMadeError, Store};
 use sw_api_types::DataRoot;
 use sw_data_api::{DataError, SettingError};
