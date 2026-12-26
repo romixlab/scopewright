@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A map has lines of equal value at a button, and Shift and a drag zoom to a box (DATA-10).
+- In plots and maps the arrow keys read the marks; P pins a card (DATA-5, DATA-10).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
@@ -53,6 +55,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).

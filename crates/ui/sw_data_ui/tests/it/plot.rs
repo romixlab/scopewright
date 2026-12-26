@@ -1,7 +1,6 @@
 //! The plot of a table tile.
 
-use crate::tiles::{at, shown, sweep, table};
-use egui::epaint::ColorMode;
+use crate::tiles::{area, areas, at, ink, inked, palette, shapes, shown, sweep, table};
 use egui::{Event, Label, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect, Sense, Shape, TouchPhase, Ui, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -19,8 +18,8 @@ use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tokens;
 
 /// The rings round a row that is picked, and round the one under the pointer, in points.
-const PICKED: f32 = 5.0;
-const POINTED: f32 = 7.0;
+const PICKED: f32 = 7.0;
+const POINTED: f32 = 5.0;
 
 /// Columns of numbers, by name, unit, role and cells.
 fn numbers(columns: Vec<(&str, &str, Role, Vec<f64>)>) -> MemoryTable {
@@ -90,10 +89,6 @@ fn end_reads(h: &mut Harness<'_, PlotView>, held: &HeldTasks) {
         futures_lite::future::block_on(read);
         h.run_steps(4);
     }
-}
-
-fn area<S>(h: &Harness<'_, S>, name: &str) -> Rect {
-    h.get_by_label(&format!("Plot of {name}")).rect()
 }
 
 /// Where a value of `ten` lies in an area that fits 0 to 9 both ways, with a twentieth of room beside them.
@@ -176,39 +171,35 @@ fn span(range: Option<ValueRange>) -> f64 {
     range.map(|range| range.hi - range.lo).expect("the axis is zoomed")
 }
 
-/// Every shape of the last frame, those in groups one by one.
-fn shapes<S>(h: &Harness<'_, S>) -> Vec<Shape> {
-    fn flat(shape: &Shape, all: &mut Vec<Shape>) {
-        match shape {
-            Shape::Vec(shapes) => shapes.iter().for_each(|shape| flat(shape, all)),
-            Shape::Noop => {}
-            shape => all.push(shape.clone()),
+/// The lines of the curves: the corners of what is drawn in the colour of each, and that colour.
+fn lines<S>(h: &Harness<'_, S>) -> Vec<(Vec<Pos2>, egui::Color32)> {
+    let Some(area) = areas(h).into_iter().next() else {
+        return Vec::new();
+    };
+    let inks = palette(h).series.map(ink);
+    let drawn = inks.into_iter().map(|ink| (inked(h, area, ink), ink));
+    drawn.filter(|(corners, _)| !corners.is_empty()).collect()
+}
+
+/// The middles of the rings of `radius`; one ring may be two circles, the wider one in the colour of the ground.
+fn rings<S>(h: &Harness<'_, S>, radius: f32) -> Vec<Pos2> {
+    let mut middles = Vec::new();
+    for shape in shapes(h) {
+        if let Shape::Circle(circle) = shape
+            && circle.radius == radius
+            && circle.stroke.width > 0.0
+            && !middles.contains(&circle.center)
+        {
+            middles.push(circle.center);
         }
     }
-    let mut all = Vec::new();
-    h.output().shapes.iter().for_each(|clipped| flat(&clipped.shape, &mut all));
-    all
+    middles
 }
 
-/// The lines of the curves: their points, and their colour.
-fn lines<S>(h: &Harness<'_, S>) -> Vec<(Vec<Pos2>, egui::Color32)> {
-    let line = |shape| match shape {
-        Shape::Path(path) if !path.closed && path.points.len() > 1 => match path.stroke.color {
-            ColorMode::Solid(ink) => Some((path.points, ink)),
-            ColorMode::UV(_) => None,
-        },
-        _ => None,
-    };
-    shapes(h).into_iter().filter_map(line).collect()
-}
-
-/// The middles of the rings of `radius`.
-fn rings<S>(h: &Harness<'_, S>, radius: f32) -> Vec<Pos2> {
-    let ring = |shape| match shape {
-        Shape::Circle(circle) if circle.radius == radius && circle.stroke.width > 0.0 => Some(circle.center),
-        _ => None,
-    };
-    shapes(h).into_iter().filter_map(ring).collect()
+/// How much is drawn: the shapes, and the corners of those that are meshes.
+fn drawn<S>(h: &Harness<'_, S>) -> usize {
+    let size = |shape: &Shape| if let Shape::Mesh(mesh) = shape { mesh.vertices.len() } else { 1 };
+    shapes(h).iter().map(size).sum()
 }
 
 fn picked<S>(h: &Harness<'_, S>, name: &str) -> Vec<Range<u64>> {
@@ -304,11 +295,17 @@ fn every_line_of_an_axis_that_stands_has_its_number_and_lies_where_that_value_is
     let mut h = window(table("ten", ten()), Some(along("supply", two)));
     press(&mut h, "Fine lines");
     let area = area(&h, "ten");
-    let line = |shape| match shape {
-        Shape::LineSegment { points: [a, b], .. } if a.y == b.y && (b.x - a.x).abs() > area.width() / 2.0 => Some(a.y),
-        _ => None,
-    };
-    let lines: Vec<f32> = shapes(&h).into_iter().filter_map(line).collect();
+    // a line across begins at the left end of the area, where no upright one stands
+    let [zero, main, _] = palette(&h).grid.map(ink);
+    let mut ends: Vec<f32> = [zero, main]
+        .into_iter()
+        .flat_map(|ink| inked(&h, area, ink))
+        .filter(|at| at.x < area.left() + 1.0)
+        .map(|at| at.y)
+        .collect();
+    ends.sort_by(f32::total_cmp);
+    ends.dedup_by(|next, before| (*next - *before).abs() < 2.0);
+    let lines = ends;
     let left = numbers_beside(&h, area, Side::Left);
     assert!(left.len() > 2, "{left:?}");
     assert_eq!(left.len(), lines.len(), "a number for each line: {left:?}, {lines:?}");
@@ -391,12 +388,12 @@ fn a_power_of_ten_has_its_raised_minus() {
 #[test]
 fn a_button_turns_the_fine_lines_off_and_on() {
     let mut h = window(table("ten", ten()), Some(single()));
-    let with = shapes(&h).len();
+    let with = drawn(&h);
     press(&mut h, "Fine lines");
-    let without = shapes(&h).len();
-    assert!(without < with, "{without} of {with} shapes are left");
+    let without = drawn(&h);
+    assert!(without < with, "{without} of {with} are left");
     press(&mut h, "Fine lines");
-    assert_eq!(shapes(&h).len(), with);
+    assert_eq!(drawn(&h), with);
 }
 
 #[test]
@@ -612,14 +609,12 @@ fn error_bars_reach_as_far_as_their_column_says() {
         let h = window(table("gains", table_of(is_off)), Some(spec));
         let area = area(&h, "gains");
         let (top, foot) = (spot(area, 4.5, 5.5), spot(area, 4.5, 3.5));
-        let is_bar = |shape: &Shape| {
-            let is_near = |a: Pos2, b: Pos2| a.distance(b) < 1.0;
-            matches!(shape, Shape::LineSegment { points: [a, b], .. } if is_near(*a, top) && is_near(*b, foot))
-        };
-        shapes(&h).iter().filter(|shape| is_bar(shape)).count()
+        let corners = inked(&h, area, ink(palette(&h).series[0]));
+        let is_at = |end: Pos2| corners.iter().any(|corner| (corner.y - end.y).abs() < 1.5 && (corner.x - end.x).abs() < 5.0);
+        is_at(top) && is_at(foot)
     };
-    assert_eq!(uprights(true), 1);
-    assert_eq!(uprights(false), 0);
+    assert!(uprights(true));
+    assert!(!uprights(false));
 }
 
 #[test]
@@ -691,7 +686,7 @@ fn a_row_pointed_at_in_another_tile_of_the_table_lights_here() {
         });
     });
     h.run_steps(4);
-    let first = h.get_all_by_label("Plot of ten").next().expect("two plots").rect();
+    let first = areas(&h)[0];
     hover(&mut h, spot(first, 6.0, 6.0));
     assert_eq!(h.get_all_by_label("Row 7: supply 6 V, current 6 A").count(), 2);
     assert_eq!(rings(&h, POINTED).len(), 2);
@@ -894,7 +889,7 @@ fn both_themes_draw_with_their_own_colours() {
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         h.ctx.set_theme(theme);
         h.run_steps(3);
-        let ink = Tokens::of(&h.ctx, theme).colors.accent;
+        let ink = Tokens::of(&h.ctx, theme).colors.cat[0];
         assert_eq!(lines(&h).into_iter().map(|(_, ink)| ink).collect::<Vec<_>>(), [ink]);
     }
 }

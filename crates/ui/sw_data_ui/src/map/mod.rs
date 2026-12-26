@@ -1,41 +1,46 @@
 //! A grid without time as a map, and a cut through it as a plot (DATA-10).
 //!
-//! The cells are read for the size of the picture on a thread ([Read]), and each frame lays out what was read. While
-//! a zoom or a drag goes on, the last read is drawn at its new place until the finer one is there. The ends of the
+//! The cells are read for the size of the picture on a thread ([Read]), and each frame shows the chart of what was read.
+//! While a zoom or a drag goes on, the last read is drawn at its new place until the finer one is there. The ends of the
 //! colours are those of the whole map, so a zoom does not change the colour of a cell.
 
+mod chart;
 mod controls;
 mod cut;
-mod draw;
-mod picture;
 mod words;
-mod zoom;
 
 use self::cut::{CutPlot, Line};
-use self::draw::{ColourScale, Drawing, Parts, Pen};
-use self::picture::{Look, Picture};
 use crate::fonts;
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
-use egui::{Label, PointerButton, Pos2, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
+use egui::{Label, Pos2, Rect, Response, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType};
+use egui::{pos2, vec2};
 use eventfull_dataset::{Axis, GridSource, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, CellPlaces, HeldPlace, Map, MapAxis, MapData, MapSpec};
 use eventfull_dataset_view::{Place, Size, ValueRange, ViewError};
-use eventfull_timeline::input::{ChartTurn, input_map};
+use eventfull_timeline::input::input_map;
 use eventfull_view::heatmap::ColourMap;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_panels::shown;
+use ve_chart::{AxisSide, Chart, Hit, Span};
+use ve_chart_ui::{Boxed, ChartResponse, ChartView, Drag};
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, EmptyState, Tokens, Tone, UiExt as _};
 
 /// The share of the height that the plot of a cut has.
 const CUT_SHARE: f32 = 0.4;
+/// The least width and height of the map with its axes, in points.
+const LEAST: Vec2 = vec2(160.0, 90.0);
+/// The room the axes and the colours are thought to take before a frame has shown it, in points.
+const BESIDE: Vec2 = vec2(120.0, 50.0);
 
 /// What the line beneath the map says while the pointer is elsewhere.
 fn hint(ctx: &egui::Context) -> String {
     let zoom = input_map(ctx).wheel.zoom().name();
-    format!("Point at a cell to read it. Click to cut, {zoom} and the wheel to zoom, drag to move, double-click to show all.")
+    format!(
+        "Point at a cell to read it. Click to cut, {zoom} and the wheel or Shift and a drag to zoom, drag to move, double-click to show all."
+    )
 }
 
 /// One of the two ways an axis is drawn.
@@ -55,6 +60,8 @@ struct Choices {
     cut_along: Way,
     /// Where the cut is along the other axis
     cut: Option<PlaceIndex>,
+    /// Whether lines of equal value are drawn
+    has_lines: bool,
 }
 
 /// The axis of `grid` named `name`.
@@ -70,9 +77,12 @@ fn read_again() -> ActionButton {
 /// What a read was asked for.
 #[derive(Debug, Clone, PartialEq)]
 struct Asked {
-    /// The cells: no range of the colours, no choice of a block
+    /// The cells: no range of the colours
     cells: MapSpec,
+    /// The ends of the colours
+    range: Option<ValueRange>,
     pixels: [usize; 2],
+    has_lines: bool,
     /// Whether it finds the ends of the colours
     fits: bool,
 }
@@ -87,14 +97,28 @@ struct Read {
     whole: (ValueRange, ValueRange),
     /// Whether a cell of the map is several of the grid
     merged: bool,
+    chart: Chart,
 }
 
 impl Read {
     /// Reads the cells; it may wait for a disk.
-    fn of(grid: &dyn GridSource, spec: MapSpec, [width, height]: [usize; 2]) -> Result<Self, ViewError> {
+    fn of(grid: &dyn GridSource, asked: Asked) -> Result<Self, String> {
+        let spec = MapSpec { range: asked.range, ..asked.cells };
+        let (data, laid, whole) = Self::laid(grid, &spec, asked.pixels).map_err(|error| error.to_string())?;
+        let merged = laid.across.cells.iter().chain(&laid.up.cells).any(|cell| cell.count() > 1);
+        let chart = chart::chart_of(grid, (&spec, &laid), whole, asked.has_lines)?;
+        Ok(Self { spec, data, laid, whole, merged, chart })
+    }
+
+    /// The cells, the map of them and all of both its axes.
+    fn laid(
+        grid: &dyn GridSource,
+        spec: &MapSpec,
+        [width, height]: [usize; 2],
+    ) -> Result<(MapData, Map, (ValueRange, ValueRange)), ViewError> {
         let size = Size { width: width as f64, height: height as f64 };
-        let data = MapData::read(grid, &spec, size)?;
-        let laid = Map::placed(&data, &spec, size)?;
+        let data = MapData::read(grid, spec, size)?;
+        let laid = Map::placed(&data, spec, size)?;
         let all = MapSpec {
             across_range: None,
             up_range: None,
@@ -103,8 +127,7 @@ impl Read {
         };
         let all = Map::placed(&data, &all, size)?;
         let whole = (all.across.values.range, all.up.values.range);
-        let merged = laid.across.cells.iter().chain(&laid.up.cells).any(|cell| cell.count() > 1);
-        Ok(Self { spec, data, laid, whole, merged })
+        Ok((data, laid, whole))
     }
 
     /// Whether the map of `spec` has the same axes on the same scales, so this read can be drawn for it.
@@ -133,12 +156,17 @@ impl Read {
 
 /// The cells of `spec` over all of both axes, whatever their colours.
 fn whole_of(spec: &MapSpec) -> MapSpec {
-    MapSpec { across_range: None, up_range: None, ..cells_of(spec) }
+    MapSpec {
+        across_range: None,
+        up_range: None,
+        block: BlockShown::default(),
+        ..cells_of(spec)
+    }
 }
 
 /// The cells of `spec`, whatever their colours.
 fn cells_of(spec: &MapSpec) -> MapSpec {
-    MapSpec { range: None, block: BlockShown::default(), ..spec.clone() }
+    MapSpec { range: None, ..spec.clone() }
 }
 
 /// A click on the map. It cuts once no second one can follow: a double-click shows all and cuts nothing.
@@ -159,7 +187,11 @@ pub struct MapView {
     /// The ends of the colours over a whole map, and which map
     fitted: Option<(MapSpec, Option<ValueRange>)>,
     choices: Choices,
-    picture: Picture,
+    view: ChartView,
+    /// The colours the view was given.
+    colours: Option<ColourMap>,
+    /// The size of the picture in the last frame, in points.
+    marks: Option<Vec2>,
     cut: CutPlot,
     click: Option<Click>,
 }
@@ -177,7 +209,9 @@ impl MapView {
             failed: None,
             fitted: None,
             choices: Choices::default(),
-            picture: Picture::default(),
+            view: ChartView::new("map").without_controls().on_drag(Drag::Pan),
+            colours: None,
+            marks: None,
             cut: CutPlot::new(reader),
             click: None,
         }
@@ -236,7 +270,6 @@ impl MapView {
                     self.fitted = Some((whole_of(&read.spec), read.laid.range));
                 }
                 self.failed = None;
-                self.picture.forget();
                 self.read = Some(read);
             }
         }
@@ -253,16 +286,28 @@ impl MapView {
     fn ask(&mut self, spec: &MapSpec, pixels: [usize; 2]) {
         let whole = whole_of(spec);
         let fits = spec.range.is_none() && self.fitted.as_ref().is_none_or(|(of, _)| *of != whole);
-        let cells = if fits { whole } else { cells_of(spec) };
-        let covers = |asked: &Asked| asked.cells == cells && asked.pixels == pixels && (asked.fits || !fits);
+        let cells = if fits {
+            MapSpec { block: spec.block, ..whole }
+        } else {
+            cells_of(spec)
+        };
+        let range = if fits { None } else { self.colours(spec) };
+        let asked = Asked { cells, range, pixels, has_lines: self.choices.has_lines, fits };
+        // the read that found the ends of the colours has them itself
+        let covers = |before: &Asked| {
+            let has_colours = if before.fits {
+                spec.range.is_none()
+            } else {
+                !fits && before.range == range
+            };
+            has_colours && (&before.cells, before.pixels, before.has_lines) == (&asked.cells, pixels, asked.has_lines)
+        };
         if self.asked.as_ref().is_some_and(covers) {
             return;
         }
-        let range = if fits { None } else { self.colours(spec) };
-        let read = MapSpec { range, ..cells.clone() };
-        self.asked = Some(Asked { cells, pixels, fits });
+        self.asked = Some(asked.clone());
         let source = Arc::clone(&self.grid.source);
-        self.reading.ask(move || Read::of(&*source, read, pixels).map_err(|error| error.to_string()));
+        self.reading.ask(move || Read::of(&*source, asked));
     }
 
     /// The map, the lines beneath it and the cut.
@@ -273,23 +318,19 @@ impl MapView {
             return;
         }
         fonts::add_raised_minus(ui.ctx());
-        let t = Tokens::of_ui(ui);
-        let pen = Pen::of(ui, &t);
         let room = vec2(width, ui.available_height()).max(Vec2::ZERO);
         let lines = 2.0 * (ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y);
         let cut = if self.choices.cut.is_some() { room.y * CUT_SHARE } else { 0.0 };
         let size = vec2(room.x, (room.y - lines - cut).max(0.0));
-        let pixels_per_point = ui.ctx().pixels_per_point();
-        let rect = Rect::from_min_size(ui.cursor().min, size);
-        let Some(parts) = Parts::of(rect, &pen, &t, pixels_per_point) else {
+        if !(size.x >= LEAST.x && size.y >= LEAST.y) {
             ui.label("The map needs more room.");
             return;
-        };
-        let side_max = ui.ctx().input(|i| i.max_texture_side).max(1);
-        let pixels = |side: f32| ((side * pixels_per_point).round() as usize).clamp(1, side_max);
-        let pixels = [parts.area.width(), parts.area.height()].map(pixels);
-        self.ask(spec, pixels);
-        let now = match self.now(spec, parts.size()) {
+        }
+        let marks = self.marks.unwrap_or(size - BESIDE);
+        let pixels_per_point = ui.ctx().pixels_per_point();
+        let pixels = |side: f32| ((side * pixels_per_point).round() as usize).max(1);
+        self.ask(spec, [marks.x, marks.y].map(pixels));
+        match self.now(spec, marks) {
             None => {
                 ui.muted_label("Reading the grid…");
                 return;
@@ -301,77 +342,125 @@ impl MapView {
                 }
                 return;
             }
-            Some(Ok(now)) => now,
+            Some(Ok(_)) => {}
+        }
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let Some((shown, area)) = self.show(ui, rect, spec) else {
+            return;
         };
-        ui.allocate_exact_size(size, Sense::hover());
-        let response = self.picture(ui, spec, &now, (&parts, &pen, &t), pixels);
-        self.lines(ui, &now, &response);
-        self.pointed(ui, spec, &now, &response);
+        if self.marks != Some(area.size()) {
+            self.marks = Some(area.size());
+            ui.ctx().request_repaint();
+        }
+        // the chart has its new place already
+        let Some(Ok(now)) = self.now(spec, area.size()) else {
+            ui.ctx().request_repaint();
+            return;
+        };
+        self.over(ui, spec, &now, (&shown, area));
+        self.lines(ui, &now, (&shown, area));
+        self.pointed(ui, spec, &now, (&shown, area));
         if let Some(line) = self.line(spec) {
             self.cut.ui(ui, &self.grid, line);
         }
     }
 
-    /// The map as this frame shows it, or why there is none; `None` before the first read has ended.
-    fn now(&self, spec: &MapSpec, size: Size) -> Option<Result<Map, String>> {
+    /// The map of `size` as this frame shows it, or why there is none; `None` before the first read has ended.
+    fn now(&self, spec: &MapSpec, size: Vec2) -> Option<Result<Map, String>> {
         if let Some(why) = self.failed.as_ref().filter(|_| !self.reading.is_reading()) {
             return Some(Err(why.clone()));
         }
         let read = self.read.as_ref()?;
+        let size = Size { width: f64::from(size.x), height: f64::from(size.y) };
         Some(read.placed(spec, self.colours(spec), size).map_err(|why| shown(&why)))
     }
 
-    /// Draws the picture with its axes, the cut and the scale of colours.
-    fn picture(&mut self, ui: &Ui, spec: &MapSpec, now: &Map, (parts, pen, t): (&Parts, &Pen, &Tokens), pixels: [usize; 2]) -> Response {
-        let response = ui.interact(parts.area, ui.id().with("map"), Sense::click_and_drag());
-        let name = words::quantity(&*self.grid.source, spec.shown);
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, format!("Map of {name}")));
-        let Some(read) = &self.read else {
-            return response;
-        };
+    /// Shows the chart in `rect`, and gives `spec` the part that a person moved it to. Tells where the cells lie.
+    fn show(&mut self, ui: &mut Ui, rect: Rect, spec: &mut MapSpec) -> Option<(ChartResponse, Rect)> {
+        let read = self.read.as_ref()?;
         let theme = if ui.visuals().dark_mode {
             ColourMap::Magma
         } else {
             ColourMap::RedPurple
         };
         let colours = self.choices.colours.unwrap_or(theme);
-        let look = Look { range: now.range, colours, block: now.block, pixels };
-        let texture = self.picture.show(ui.ctx(), &read.laid, look);
-        if let Some(placed) = picture::place(parts.area, now, &read.laid) {
-            let cut = self.choices.cut.filter(|_| read.has_axes_of(spec)).and_then(|place| {
-                let (along, axis) = match self.choices.cut_along {
-                    Way::Across => (&now.up, &spec.up),
-                    Way::Up => (&now.across, &spec.across),
-                };
-                let value = axis_of(&*self.grid.source, axis)?.at(place)?;
-                Some((self.choices.cut_along, along.values.px(value)?))
-            });
-            let drawing = Drawing { map: now, spec: &read.spec, texture, placed, cut };
-            drawing.paint(ui, parts, pen, t);
+        if self.colours != Some(colours) {
+            self.view.set_heat(Some(chart::heat(colours)));
+            self.colours = Some(colours);
         }
-        if let Some(range) = now.range {
-            let title = words::titled(&words::quantity(&*self.grid.source, read.spec.shown), &now.unit);
-            let scale = ColourScale { colours, title, unit: &now.unit, range, fit: read.spec.fit };
-            scale.paint(ui, parts.scale, pen, t);
+        let is_own = read.has_axes_of(spec);
+        let of = if is_own { &*spec } else { &read.spec };
+        let mut view = self.view.view().clone();
+        view.show_whole();
+        for (side, range) in [(AxisSide::Across, of.across_range), (AxisSide::Up, of.up_range)] {
+            view.show(&read.chart, 0, side, range.and_then(|range| Span::new(range.lo, range.hi)));
         }
-        response
+        self.view.set_view(view);
+        self.view.set_name(format!("Map of {}", words::quantity(&*self.grid.source, of.shown)));
+        let keys = input_map(ui.ctx());
+        self.view.set_wheel_keys(keys.wheel, keys.strips);
+        self.view.set_wheel_moves_up(of.up_range.is_some());
+
+        let mut child = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("map"));
+        let shown = self.view.show_dressed(&mut child, &read.chart, &mut chart::Told(read));
+        let origin = shown.response.rect.min.to_vec2();
+        let area = self.view.scene().panes().first()?.rect;
+        let area = Rect::from_min_max(area.min.into(), area.max.into()).translate(origin);
+        chart::colours_told(ui, (self.view.scene(), origin), &read.laid, read.spec.fit);
+        let cells = ui.interact(area, ui.id().with("map-cells"), Sense::hover());
+        cells.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Cells"));
+        if is_own && shown.has_moved {
+            let part = |side| self.view.view().part(&read.chart, 0, side).and_then(|part| ValueRange::new(part.lo(), part.hi()));
+            (spec.across_range, spec.up_range) = (part(AxisSide::Across), part(AxisSide::Up));
+        }
+        if let Some(boxed) = shown.boxed.as_ref().filter(|_| is_own) {
+            zoom_to(spec, boxed, read.whole);
+        }
+        Some((shown, area))
     }
 
-    /// The two lines beneath the map: how many cells are missing, and the cell under the pointer.
-    fn lines(&self, ui: &mut Ui, now: &Map, response: &Response) {
-        let area = response.rect;
+    /// Draws the cut over the map.
+    fn over(&self, ui: &Ui, spec: &MapSpec, now: &Map, (_, area): (&ChartResponse, Rect)) {
+        let Some(place) = self.choices.cut.filter(|_| self.read.as_ref().is_some_and(|read| read.has_axes_of(spec))) else {
+            return;
+        };
+        let (along, axis) = match self.choices.cut_along {
+            Way::Across => (&now.up, &spec.up),
+            Way::Up => (&now.across, &spec.across),
+        };
+        let value = axis_of(&*self.grid.source, axis).and_then(|axis| axis.at(place));
+        let Some(at) = value.and_then(|value| along.values.px(value)) else {
+            return;
+        };
+        let line = match self.choices.cut_along {
+            Way::Across => {
+                let y = area.bottom() - at as f32;
+                [pos2(area.left(), y), pos2(area.right(), y)]
+            }
+            Way::Up => {
+                let x = area.left() + at as f32;
+                [pos2(x, area.top()), pos2(x, area.bottom())]
+            }
+        };
+        let t = Tokens::of_ui(ui);
+        let inside = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        // a line in the ground's colour under it: it is seen on every colour of the map
+        inside.line_segment(line, Stroke::new(t.stroke.medium + 2.0 * t.stroke.thin, t.colors.bg));
+        inside.line_segment(line, Stroke::new(t.stroke.medium, t.colors.accent));
+    }
+
+    /// The two lines beneath the map: how many cells are missing, and the cell under the pointer or read by the keys.
+    fn lines(&self, ui: &mut Ui, now: &Map, (shown, area): (&ChartResponse, Rect)) {
         let mut cells = words::cells(now);
         if self.reading.is_reading() {
             cells.push_str(" Reading…");
         }
         ui.add(Label::new(cells).truncate());
-        let pointed = response.hover_pos().and_then(|pos| {
-            let place = Place {
-                x: f64::from(pos.x - area.left()),
-                y: f64::from(pos.y - area.top()),
-            };
+        let by_keys = || shown.reading.map(|hit| on_screen(&shown.response, &hit));
+        let at = shown.response.hover_pos().or_else(by_keys);
+        let pointed = at.filter(|at| area.contains(*at)).and_then(|at| {
             let read = self.read.as_ref()?;
-            Some(words::cell(now, &now.at(place)?, (&read.spec.across, &read.spec.up)))
+            Some(words::cell(now, &now.at(place_in(area, at))?, (&read.spec.across, &read.spec.up)))
         });
         match pointed {
             Some(cell) => ui.add(Label::new(cell).truncate()),
@@ -379,40 +468,33 @@ impl MapView {
         };
     }
 
-    /// What the pointer does on the map: zooms, moves, shows all, cuts.
-    fn pointed(&mut self, ui: &Ui, spec: &mut MapSpec, now: &Map, response: &Response) {
-        let Some(read) = self.read.as_ref().filter(|read| read.has_axes_of(spec)) else {
+    /// Cuts where a person clicks; a double-click shows all and cuts nothing.
+    fn pointed(&mut self, ui: &Ui, spec: &MapSpec, now: &Map, (shown, area): (&ChartResponse, Rect)) {
+        if !self.read.as_ref().is_some_and(|read| read.has_axes_of(spec)) {
             self.click = None;
             return;
-        };
-        let whole = read.whole;
-        let (across, up) = (&now.across.values, &now.up.values);
-        if response.dragged_by(PointerButton::Primary) && response.drag_delta() != Vec2::ZERO {
-            let by = response.drag_delta();
-            spec.across_range = zoom::moved(across, whole.0, f64::from(by.x));
-            spec.up_range = zoom::moved(up, whole.1, f64::from(-by.y));
         }
-        if let Some(pos) = response.hover_pos() {
-            wheel(ui, spec, now, (response, pos), whole);
-        }
+        let response = &shown.response;
         if response.double_clicked() || response.triple_clicked() {
-            (spec.across_range, spec.up_range) = (None, None);
             self.click = None;
-        } else if response.clicked() {
-            self.click = self.clicked(ui, spec, now, response);
+        } else {
+            let by_pointer = response.interact_pointer_pos().filter(|_| response.clicked());
+            let by_keys = || shown.clicked.map(|hit| on_screen(response, &hit));
+            let at = by_pointer.or_else(by_keys).filter(|at| area.contains(*at));
+            if let Some(at) = at {
+                self.click = self.clicked(ui, spec, now, place_in(area, at));
+            }
         }
         self.cut_after_click(ui);
     }
 
-    /// The click of this frame, and the place it cuts at.
-    fn clicked(&self, ui: &Ui, spec: &MapSpec, now: &Map, response: &Response) -> Option<Click> {
-        let pos = response.interact_pointer_pos()?;
-        let (x, y) = (f64::from(pos.x - response.rect.left()), f64::from(pos.y - response.rect.top()));
-        let cell = now.at(Place { x, y })?;
+    /// The click of this frame at `at`, and the place it cuts at.
+    fn clicked(&self, ui: &Ui, spec: &MapSpec, now: &Map, at: Place) -> Option<Click> {
+        let cell = now.at(at)?;
         let grid = &*self.grid.source;
         let place = match self.choices.cut_along {
-            Way::Across => nearest(axis_of(grid, &spec.up)?, &now.up, &cell.up, now.size.height - y),
-            Way::Up => nearest(axis_of(grid, &spec.across)?, &now.across, &cell.across, x),
+            Way::Across => nearest(axis_of(grid, &spec.up)?, &now.up, &cell.up, now.size.height - at.y),
+            Way::Up => nearest(axis_of(grid, &spec.across)?, &now.across, &cell.across, at.x),
         };
         Some(Click { place, time: ui.input(|i| i.time) })
     }
@@ -458,21 +540,26 @@ fn nearest(axis: &Axis, laid: &MapAxis, cell: &CellPlaces, at: f64) -> PlaceInde
     places.min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(cell.low)
 }
 
-/// What the wheel does over the map, the pointer at `pos`: it zooms about the pointer, or moves what is shown of `whole`.
-///
-/// A plain turn scrolls what the map lies in until a part of the height is shown.
-fn wheel(ui: &Ui, spec: &mut MapSpec, now: &Map, (response, pos): (&Response, Pos2), whole: (ValueRange, ValueRange)) {
-    let (area, across, up) = (response.rect, &now.across.values, &now.up.values);
-    let turn = ChartTurn::take(ui, response.id.with("wheel"), spec.up_range.is_some());
-    if turn.zoom.is_finite() && turn.zoom > 0.0 && turn.zoom != 1.0 {
-        spec.across_range = zoom::zoomed(across, whole.0, f64::from(pos.x - area.left()), turn.zoom);
-        spec.up_range = zoom::zoomed(up, whole.1, f64::from(area.bottom() - pos.y), turn.zoom);
-        return;
+/// Where the mark of `hit` is on the screen.
+fn on_screen(response: &Response, hit: &Hit) -> Pos2 {
+    response.rect.min + Vec2::from(hit.at)
+}
+
+/// The place in `area` of the point `at` of the screen.
+fn place_in(area: Rect, at: Pos2) -> Place {
+    Place {
+        x: f64::from(at.x - area.left()),
+        y: f64::from(at.y - area.top()),
     }
-    if turn.across_px != 0.0 {
-        spec.across_range = zoom::moved(across, whole.0, f64::from(-turn.across_px));
-    }
-    if turn.down_px != 0.0 {
-        spec.up_range = zoom::moved(up, whole.1, f64::from(turn.down_px));
+}
+
+/// Lets `spec` show what a person drew a box round, as far as the map has it.
+fn zoom_to(spec: &mut MapSpec, boxed: &Boxed, whole: (ValueRange, ValueRange)) {
+    let part = |[a, b]: [f64; 2], whole: ValueRange| {
+        let (lo, hi) = (a.min(b).max(whole.lo), a.max(b).min(whole.hi));
+        ValueRange::new(lo, hi).filter(|range| range.lo < range.hi)
+    };
+    if let Some((across, up)) = part(boxed.x, whole.0).zip(part(boxed.y, whole.1)) {
+        (spec.across_range, spec.up_range) = (Some(across), Some(up));
     }
 }

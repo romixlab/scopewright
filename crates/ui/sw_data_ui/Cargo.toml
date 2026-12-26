@@ -52,6 +52,9 @@ sw_panels = { workspace = true }
 sw_session_host = { workspace = true }
 # the feed of the page's reads and commands
 ve_basics = { workspace = true }
+# the plot and the map: the chart core, and its view in egui
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
