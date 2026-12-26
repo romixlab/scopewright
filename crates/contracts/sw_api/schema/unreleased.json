@@ -12206,6 +12206,304 @@
         ]
       }
     },
+    "data.recipes.get": {
+      "description": "The recipe kept there, or the one by which the table there was made, as it ran.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "at": {
+            "$ref": "#/$defs/DataRef"
+          }
+        },
+        "required": [
+          "at"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Recipe"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.recipes.put": {
+      "description": "Keeps a recipe at a path under data/. Each step that is on must be in use, with settings that count.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "recipe": {
+            "$ref": "#/$defs/Recipe"
+          },
+          "replace": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "recipe",
+          "replace"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.recipes.try_recipe": {
+      "description": "Runs a recipe on a table of the project and keeps nothing. It is answered at once unless it lasts or starts a program, else it runs as a job. With a program that has the network it counts as outbound too.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "new": {
+            "$ref": "#/$defs/NewRecipeTry"
+          }
+        },
+        "required": [
+          "new"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/RecipeAnswer"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.recipes.run": {
+      "description": "Runs a recipe on a table of the project and keeps the result as a new table, in one step of undo. With a program that has the network it counts as outbound too.",
+      "effects": [
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "new": {
+            "$ref": "#/$defs/NewRecipeRun"
+          }
+        },
+        "required": [
+          "new"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.recipes.tried": {
+      "description": "What the try or the run came to that is the job `job`. Only its caller and the person read it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/$defs/JobId"
+          }
+        },
+        "required": [
+          "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/RecipeAnswer"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "data.recipes.made": {
+      "description": "How a table came to be that a recipe made: what it read, whether it is stale, and what each step found; `from` is the `next` of the answer before.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "at": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+                "x-quantity": "count",
+                "x-unit": "item"
+              }
+            ]
+          }
+        },
+        "required": [
+          "at"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/RecipeMade"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -17663,6 +17961,32 @@
           "description": "A setting of the project; `data.settings` has its value."
         },
         {
+          "type": "object",
+          "properties": {
+            "Recipe": {
+              "type": "object",
+              "properties": {
+                "steps": {
+                  "type": "string",
+                  "description": "Its steps, with those that are off. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "steps"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Recipe"
+          ],
+          "additionalProperties": false,
+          "description": "A recipe of steps on a table; `data.recipes.get` has it."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -21606,6 +21930,10 @@
           "description": "Settings of the project."
         },
         {
+          "const": "Recipes",
+          "description": "Recipes."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -23025,6 +23353,70 @@
       "additionalProperties": false,
       "description": "A place to attach.",
       "title": "NewPlace"
+    },
+    "NewRecipeRun": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/RecipeFrom",
+          "description": "The recipe."
+        },
+        "table": {
+          "$ref": "#/$defs/DataRef",
+          "description": "The table it runs on."
+        },
+        "path": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Where the result goes: `data/fits/sample-1`. A further table that a step made goes beside it, under this path with the table's name after it."
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "Take the place of what lies there, which stays as an older version."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The note of the result. At most 4096 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "recipe",
+        "table",
+        "path",
+        "replace",
+        "note"
+      ],
+      "additionalProperties": false,
+      "description": "A recipe to run, with its result kept.",
+      "title": "NewRecipeRun"
+    },
+    "NewRecipeTry": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/RecipeFrom",
+          "description": "The recipe."
+        },
+        "table": {
+          "$ref": "#/$defs/DataRef",
+          "description": "The table it runs on."
+        },
+        "rows": {
+          "type": "string",
+          "description": "How many first rows of each table to answer, at most [TRY_ROWS_SHOWN_MAX]. A quantity of Row, written as text with its unit: `5 row`, in whole row (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as row.",
+          "x-quantity": "fixed",
+          "x-unit": "row",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "recipe",
+        "table",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "description": "A recipe to try.",
+      "title": "NewRecipeTry"
     },
     "NewRow": {
       "type": "object",
@@ -25057,6 +25449,991 @@
       "additionalProperties": false,
       "description": "A project `session.recent` lists: `session.open` opens it.",
       "title": "RecentProject"
+    },
+    "Recipe": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "What it is for, in the words of whoever made it. At most 4096 bytes of UTF-8."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeStep"
+          },
+          "maxItems": 32,
+          "description": "The steps. Each works on what the one before it made, the first on the table the recipe runs on."
+        }
+      },
+      "required": [
+        "note",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "Steps on a table, in the order they run.",
+      "title": "Recipe"
+    },
+    "RecipeAbout": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "All the step made."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Column": {
+              "type": "object",
+              "properties": {
+                "says_name": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "description": "Its name. At most 255 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Column"
+          ],
+          "additionalProperties": false,
+          "description": "A column."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Band": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          },
+          "required": [
+            "Band"
+          ],
+          "additionalProperties": false,
+          "description": "A band the step found, 0 the first."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a note or a figure is about.",
+      "title": "RecipeAbout"
+    },
+    "RecipeAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Working": {
+              "type": "object",
+              "properties": {
+                "job": {
+                  "$ref": "#/$defs/JobId",
+                  "description": "The job."
+                },
+                "done": {
+                  "type": "string",
+                  "description": "How much of it is done. A quantity of Ratio, written as text with its unit: `5 ‰`, in whole ‰ (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ‰.",
+                  "x-quantity": "fixed",
+                  "x-unit": "‰",
+                  "x-storage": "u16"
+                }
+              },
+              "required": [
+                "job",
+                "done"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Working"
+          ],
+          "additionalProperties": false,
+          "description": "It runs as a job: `data.recipes.tried` answers its result, `session.jobs.cancel` stops it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Tried": {
+              "$ref": "#/$defs/RecipeTried"
+            }
+          },
+          "required": [
+            "Tried"
+          ],
+          "additionalProperties": false,
+          "description": "It was tried."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Kept": {
+              "$ref": "#/$defs/RecipeKept"
+            }
+          },
+          "required": [
+            "Kept"
+          ],
+          "additionalProperties": false,
+          "description": "It ran, and its result is kept."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a try or a run stands.",
+      "title": "RecipeAnswer"
+    },
+    "RecipeBand": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name. At most 255 bytes of UTF-8."
+        },
+        "says_across": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "The column with its place. At most 255 bytes of UTF-8."
+        },
+        "says_of": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "The column it is a band of. At most 255 bytes of UTF-8."
+        },
+        "place": {
+          "$ref": "#/$defs/RecipeMeasure",
+          "description": "Where it is highest, in the unit of the column across."
+        },
+        "width": {
+          "$ref": "#/$defs/RecipeMeasure",
+          "description": "Its width at half its height."
+        },
+        "height": {
+          "$ref": "#/$defs/RecipeMeasure",
+          "description": "Its height."
+        },
+        "area": {
+          "$ref": "#/$defs/RecipeMeasure",
+          "description": "Its area."
+        }
+      },
+      "required": [
+        "says_name",
+        "says_across",
+        "says_of",
+        "place",
+        "width",
+        "height",
+        "area"
+      ],
+      "additionalProperties": false,
+      "description": "A band a step found.",
+      "title": "RecipeBand"
+    },
+    "RecipeColumn": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name. At most 255 bytes of UTF-8."
+        },
+        "need": {
+          "type": "string",
+          "description": "The need of the step's input it is for, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        }
+      },
+      "required": [
+        "name",
+        "need"
+      ],
+      "additionalProperties": false,
+      "description": "A column that goes into a step.",
+      "title": "RecipeColumn"
+    },
+    "RecipeColumnMade": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its unit; empty for none. At most 64 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/StepKind",
+          "description": "What its cells are."
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "A column of a table that a recipe made.",
+      "title": "RecipeColumnMade"
+    },
+    "RecipeFigure": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What it is. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its unit; empty for none. At most 255 bytes of UTF-8."
+        },
+        "about": {
+          "$ref": "#/$defs/RecipeAbout",
+          "description": "What it is about."
+        },
+        "number": {
+          "$ref": "#/$defs/RecipeMeasure",
+          "description": "The number."
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "about",
+        "number"
+      ],
+      "additionalProperties": false,
+      "description": "A single number a step found.",
+      "title": "RecipeFigure"
+    },
+    "RecipeFrom": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Kept": {
+              "$ref": "#/$defs/DataRef"
+            }
+          },
+          "required": [
+            "Kept"
+          ],
+          "additionalProperties": false,
+          "description": "The one kept there, or the one by which the table there was made."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Given": {
+              "$ref": "#/$defs/Recipe"
+            }
+          },
+          "required": [
+            "Given"
+          ],
+          "additionalProperties": false,
+          "description": "This one."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which recipe is meant.",
+      "title": "RecipeFrom"
+    },
+    "RecipeInput": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "string",
+          "description": "Which input of the step it is, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "table": {
+          "$ref": "#/$defs/RecipeTable",
+          "description": "The table."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeColumn"
+          },
+          "maxItems": 64,
+          "description": "The columns that go in. Empty: those that suit best by role and kind."
+        }
+      },
+      "required": [
+        "input",
+        "table",
+        "columns"
+      ],
+      "additionalProperties": false,
+      "description": "A table that goes into a step of a recipe.",
+      "title": "RecipeInput"
+    },
+    "RecipeKept": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "maxItems": 8,
+          "description": "Where the tables lie, the result first. `data.recipes.made` tells what the steps found."
+        },
+        "paths_left_out": {
+          "type": "string",
+          "description": "How many more tables there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "paths",
+        "paths_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What a recipe came to that was run.",
+      "title": "RecipeKept"
+    },
+    "RecipeLevel": {
+      "oneOf": [
+        {
+          "const": "Told",
+          "description": "To know."
+        },
+        {
+          "const": "Doubtful",
+          "description": "The result may be wrong."
+        },
+        {
+          "const": "Failed",
+          "description": "Some of the result is missing."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a note is meant.",
+      "title": "RecipeLevel"
+    },
+    "RecipeMade": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DataPath"
+            }
+          ],
+          "description": "Where the recipe lay; `None` for one given with the call. `data.recipes.get` answers the recipe as it ran."
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeReadShown"
+          },
+          "maxItems": 32,
+          "description": "The tables it read, the one it ran on first."
+        },
+        "stale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "At most 1000 bytes of UTF-8."
+            }
+          ],
+          "description": "Why the table may not be what the recipe would make now; `None` where nothing changed. It is still what it was."
+        },
+        "done": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeStepDone"
+          },
+          "maxItems": 32,
+          "description": "The steps that ran, with their versions, settings and what they found."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "What `from` takes for the steps after these; `None` after the last."
+        }
+      },
+      "required": [
+        "reads",
+        "done"
+      ],
+      "additionalProperties": false,
+      "description": "How a table came to be that a recipe made.",
+      "title": "RecipeMade"
+    },
+    "RecipeMark": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name. At most 255 bytes of UTF-8."
+        },
+        "says_across": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "The column with its place. At most 255 bytes of UTF-8."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "Where it is, or where the region begins. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "Where the region ends; `None` for a place."
+        }
+      },
+      "required": [
+        "says_name",
+        "says_across",
+        "from"
+      ],
+      "additionalProperties": false,
+      "description": "A place or a region a step marked.",
+      "title": "RecipeMark"
+    },
+    "RecipeMeasure": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "Its standard error; `None` where the step gives none."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A number and how far it may be off.",
+      "title": "RecipeMeasure"
+    },
+    "RecipeNote": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/RecipeLevel",
+          "description": "How it is meant."
+        },
+        "about": {
+          "$ref": "#/$defs/RecipeAbout",
+          "description": "What it is about."
+        },
+        "says_text": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The sentence. At most 1000 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "level",
+        "about",
+        "says_text"
+      ],
+      "additionalProperties": false,
+      "description": "A sentence of a step on what it made.",
+      "title": "RecipeNote"
+    },
+    "RecipeReadShown": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Where it lay."
+        },
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run with its cells."
+        },
+        "rows": {
+          "type": "string",
+          "description": "The rows that were read. A quantity of Row, written as text with its unit: `5 row`, in whole row (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as row.",
+          "x-quantity": "fixed",
+          "x-unit": "row",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "path",
+        "run",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "description": "A table that a recipe read.",
+      "title": "RecipeReadShown"
+    },
+    "RecipeStep": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The id of its module: `tech.vhrd.scopewright-steps`. At most 128 bytes of UTF-8."
+        },
+        "step": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its id in the module: `baseline`. At most 128 bytes of UTF-8."
+        },
+        "says_version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The version of the module it was set for; empty when nobody noted it. Another version runs it too. At most 64 bytes of UTF-8."
+        },
+        "is_on": {
+          "type": "boolean",
+          "description": "It runs. One that is off is passed over and keeps its settings."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Its settings, a JSON object by group and field, as `data.steps.try_step` takes them. A field left out has its default. At most 32768 bytes of UTF-8."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeInput"
+          },
+          "maxItems": 16,
+          "description": "The tables it takes. Empty: the table on hand is its first input, with the columns that suit best by role and kind."
+        }
+      },
+      "required": [
+        "module",
+        "step",
+        "says_version",
+        "is_on",
+        "settings",
+        "inputs"
+      ],
+      "additionalProperties": false,
+      "description": "One step of a recipe.",
+      "title": "RecipeStep"
+    },
+    "RecipeStepDone": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "type": "string",
+          "description": "Its place among the steps of the recipe, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "says_label": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What its module called it. At most 255 bytes of UTF-8."
+        },
+        "says_version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The version of its module. At most 64 bytes of UTF-8."
+        },
+        "says_settings": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "All its settings as they counted, the defaults among them: a JSON object by group and field. Empty where they are longer than there is room for. At most 32768 bytes of UTF-8."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeNote"
+          },
+          "maxItems": 100,
+          "description": "What it said: whether it converged, or found nothing."
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeFigure"
+          },
+          "maxItems": 100,
+          "description": "Single numbers."
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeBand"
+          },
+          "maxItems": 100,
+          "description": "The bands."
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeMark"
+          },
+          "maxItems": 100,
+          "description": "The marks."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many of all these are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "step",
+        "says_label",
+        "says_version",
+        "says_settings",
+        "notes",
+        "figures",
+        "bands",
+        "marks",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What a step was that ran, and what it found.",
+      "title": "RecipeStepDone"
+    },
+    "RecipeTable": {
+      "oneOf": [
+        {
+          "const": "OnHand",
+          "description": "What the step before made; for the first step the table the recipe runs on."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "At": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "At most 1024 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "At"
+          ],
+          "additionalProperties": false,
+          "description": "The table at this path of the same project: a reference."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A table that goes into a step.",
+      "title": "RecipeTable"
+    },
+    "RecipeTableMade": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its name; empty for the result itself. At most 255 bytes of UTF-8."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeColumnMade"
+          },
+          "maxItems": 64,
+          "description": "Its first columns."
+        },
+        "columns_left_out": {
+          "type": "string",
+          "description": "How many columns come after them. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TryRow"
+          },
+          "maxItems": 200,
+          "description": "Its first rows, a cell for each column above."
+        },
+        "rows_left_out": {
+          "type": "string",
+          "description": "How many rows come after them. A quantity of Row, written as text with its unit: `5 row`, in whole row (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as row.",
+          "x-quantity": "fixed",
+          "x-unit": "row",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "says_name",
+        "columns",
+        "columns_left_out",
+        "rows",
+        "rows_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "A table that a recipe made, with its first rows.",
+      "title": "RecipeTableMade"
+    },
+    "RecipeTried": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeStepDone"
+          },
+          "maxItems": 32,
+          "description": "The steps that ran, with what they found: whether each converged is among its notes."
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeTableMade"
+          },
+          "maxItems": 8,
+          "description": "The result, and the further tables that steps made."
+        },
+        "tables_left_out": {
+          "type": "string",
+          "description": "How many more tables there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "done",
+        "tables",
+        "tables_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What a recipe came to that was tried. Nothing of it is kept.",
+      "title": "RecipeTried"
+    },
+    "RecipesError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Data": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/DataError",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Data"
+          ],
+          "additionalProperties": false,
+          "description": "An entry named cannot be read or written."
+        },
+        {
+          "const": "NoRecipe",
+          "description": "No recipe lies there, and the table there was made by none."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Step": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "description": "Which of them, 0 the first. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "item"
+                },
+                "why": {
+                  "$ref": "#/$defs/StepsError",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "step",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Step"
+          ],
+          "additionalProperties": false,
+          "description": "A step cannot be used, or made nothing. The steps after it did not run, and nothing is kept."
+        },
+        {
+          "const": "NothingOn",
+          "description": "No step of the recipe is on."
+        },
+        {
+          "const": "TooLong",
+          "description": "The recipe is too long for one answer: give it shorter settings, or make two of it."
+        },
+        {
+          "const": "TooLarge",
+          "description": "The table is larger than a recipe takes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotKept": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotKept"
+          ],
+          "additionalProperties": false,
+          "description": "The result could not be kept."
+        },
+        {
+          "const": "UnknownTry",
+          "description": "The caller has no such try or run, or it ended so long ago that its answer is gone."
+        },
+        {
+          "const": "Stopped",
+          "description": "It was stopped."
+        },
+        {
+          "const": "Busy",
+          "description": "As many jobs or tries run as the session or this caller may have, or their results take all the memory there is for them: wait for one to end."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a command on recipes was refused.",
+      "title": "RecipesError"
     },
     "RecordBlock": {
       "oneOf": [

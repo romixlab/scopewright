@@ -69,7 +69,7 @@ impl Kind {
             EntryKindOwned::File { media_type } if media_type.as_str() == "text/markdown" => Self::Notes,
             EntryKindOwned::Script { .. } => Self::Scripts,
             EntryKindOwned::Setting => Self::Settings,
-            EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => Self::Files,
+            EntryKindOwned::File { .. } | EntryKindOwned::Recipe { .. } | EntryKindOwned::Unknown(_) => Self::Files,
         }
     }
 
@@ -178,6 +178,8 @@ pub(crate) fn fact(entry: &EntryInfoOwned) -> String {
             ScriptUse::Decoder => "decoder".to_owned(),
             ScriptUse::Unknown(_) => "script".to_owned(),
         },
+        EntryKindOwned::Recipe { steps } if steps.get() == 1 => "1 step".to_owned(),
+        EntryKindOwned::Recipe { steps } => format!("{} steps", steps.get()),
         EntryKindOwned::Setting | EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => bytes_text(entry.size.get()),
     }
 }

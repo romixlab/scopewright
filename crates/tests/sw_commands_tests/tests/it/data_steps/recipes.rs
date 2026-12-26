@@ -1,0 +1,332 @@
+//! `data.recipes` as an agent calls it: a recipe kept, tried and run on the tables of a project (DATA-20).
+
+use super::modules::{Does, HOSTILE, WATCHED, hostile, watched};
+use super::places::join_other;
+use super::{OWN, asked, asked_of, bench_with, is_told_clean, is_within, number, table, trying};
+use crate::Bench;
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex, OnceLock};
+use sw_api::Scopewright as _;
+use sw_api::ScopewrightByPath;
+use sw_commands::Commands;
+use sw_modules::{InUse, StepModule};
+use sw_session_api::{History as _, JobId, JobStateOwned, Project as _, Session as _};
+use sw_session_host::HeldTasks;
+use wire_weaver::CallContext;
+use wire_weaver::by_path::ByPath;
+use wire_weaver::call::Error;
+
+const RECIPE: &str = "data/recipes/usual";
+const SAMPLES: [&str; 3] = ["data/samples/one", "data/samples/two", "data/samples/three"];
+
+fn by_path(commands: Commands) -> Arc<dyn ByPath> {
+    Arc::new(ScopewrightByPath::new(commands.served()).with_api(sw_commands::api()))
+}
+
+/// The answer to `data.recipes.NAME`, within the size of a reply.
+async fn recipes(bench: &Bench, cx: CallContext, name: &str, args: Value) -> Result<Value, Error> {
+    let answer = asked_of(&*by_path(bench.commands.clone()), cx, ("recipes", name), args).await?;
+    is_within(&answer, name);
+    Ok(answer)
+}
+
+/// What the agent is answered.
+async fn agent(bench: &Bench, name: &str, args: Value) -> Value {
+    recipes(bench, Bench::agent(), name, args).await.expect("it reaches the command")
+}
+
+fn at(path: &str) -> Value {
+    json!({"place": "Project", "path": path})
+}
+
+fn step(module: &str, id: &str) -> Value {
+    json!({"module": module, "step": id, "says_version": "", "is_on": true, "settings": "", "inputs": []})
+}
+
+fn recipe(steps: &[Value]) -> Value {
+    json!({"note": "", "steps": steps})
+}
+
+/// Spikes, baseline and a fit of bands.
+fn usual() -> Value {
+    recipe(&[step(OWN, "spikes"), step(OWN, "baseline"), step(OWN, "fit")])
+}
+
+fn putting(recipe: &Value, replace: bool) -> Value {
+    json!({"path": RECIPE, "recipe": recipe, "replace": replace})
+}
+
+fn running(from: &Value, table: &str, path: &str) -> Value {
+    json!({"new": {"recipe": from, "table": at(table), "path": path, "replace": false, "note": ""}})
+}
+
+fn trying_on(from: &Value, table: &str) -> Value {
+    json!({"new": {"recipe": from, "table": at(table), "rows": "3 row"}})
+}
+
+/// Puts a table with a band into the project of `bench` as an agent does: a text imported at `path`.
+async fn put_table(bench: &Bench, path: &str) {
+    use sw_api::sw_data_api::{CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DataCellOwned, NewColumnOwned, NewRowOwned};
+    use sw_api::sw_data_api::{Data as _, NewCellsOwned, NewDatasetOwned, NewShapeOwned};
+    use ww_api::prelude::MaxLen;
+    let column = |name: &str, unit: &str, role| NewColumnOwned {
+        name: ColumnNameOwned(MaxLen::new(name.into()).expect("short")),
+        unit: MaxLen::new(unit.into()).expect("short"),
+        kind: CellKindOwned::Number,
+        role,
+    };
+    let columns = vec![
+        column("x", "mm", ColumnRoleOwned::Independent),
+        column("y", "V", ColumnRoleOwned::Measured),
+    ];
+    let at = || sw_api::sw_api_types::DataPathOwned(MaxLen::new(path.into()).expect("short"));
+    let new = NewDatasetOwned {
+        path: at(),
+        shape: NewShapeOwned::Table { columns: MaxLen::new(columns).expect("two") },
+        conditions: MaxLen::default(),
+        note: MaxLen::default(),
+        replace: false,
+    };
+    let row = |at: u32| {
+        let x = f64::from(at);
+        let noise = [0.02, -0.01, 0.0, 0.01, -0.02][at as usize % 5];
+        let y = 10.0 + x / 50.0 + 40.0 / (1.0 + ((x - 60.0) / 4.0).powi(2)) + noise;
+        NewRowOwned {
+            cells: MaxLen::new(vec![DataCellOwned::Number(x), DataCellOwned::Number(y)]).expect("two"),
+        }
+    };
+    let (data, cx) = (bench.served.data(), Bench::person());
+    data.create(&cx, new).await.expect("made");
+    let rows = NewCellsOwned::Rows(MaxLen::new((0..120).map(row).collect()).expect("a page"));
+    data.append(&cx, at(), None, rows).await.expect("added");
+    data.finish(&cx, at()).await.expect("whole");
+}
+
+/// The job that a run answers.
+fn job_of(answer: &Value) -> JobId {
+    JobId(u32::try_from(number(&answer["Ok"])).expect("a job"))
+}
+
+fn of(job: JobId) -> Value {
+    json!({"job": job.0})
+}
+
+/// One recipe over three samples, kept with the project, and taken back a step at a time.
+#[tokio::test(start_paused = true)]
+async fn a_recipe_runs_over_all_samples_and_stays_with_the_project() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = crate::project::at(&kept.path().join("samples.wwt"));
+    let bench = Bench::on_files();
+    bench.commands.use_modules(InUse::own());
+    let results: Vec<String> = SAMPLES.iter().map(|path| path.replace("samples", "fits")).collect();
+    for path in SAMPLES {
+        put_table(&bench, path).await;
+    }
+    assert_eq!(agent(&bench, "put", putting(&usual(), false)).await, json!({"Ok": []}));
+    let from = json!({"Kept": at(RECIPE)});
+    let tried = agent(&bench, "try_recipe", trying_on(&from, SAMPLES[0])).await;
+    let tried = &tried["Ok"]["Tried"];
+    assert_eq!(tried["done"].as_array().map(Vec::len), Some(3), "{tried}");
+    assert_eq!(tried["tables"][0]["rows"].as_array().map(Vec::len), Some(3));
+    let none = agent(&bench, "made", json!({"at": at(&results[0]), "from": null})).await;
+    assert!(none["Err"]["Data"].is_object(), "a try keeps nothing: {none}");
+
+    for (sample, result) in SAMPLES.iter().zip(&results) {
+        let job = job_of(&agent(&bench, "run", running(&from, sample, result)).await);
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+        let kept = agent(&bench, "tried", of(job)).await;
+        assert_eq!(kept["Ok"]["Kept"]["paths"], json!([result]), "{kept}");
+    }
+    let (session, person) = (bench.served.session(), Bench::person());
+    session.project().save_as(&person, file.clone()).await.expect("saved");
+    drop(bench);
+
+    let bench = Bench::on_files();
+    bench.commands.use_modules(InUse::own());
+    let session = bench.served.session();
+    session.open(&person, file).await.expect("opened");
+    bench.agent_to_front().await;
+    assert_eq!(agent(&bench, "get", json!({"at": at(RECIPE)})).await["Ok"], usual());
+    for (sample, result) in SAMPLES.iter().zip(&results) {
+        let made = agent(&bench, "made", json!({"at": at(result), "from": null})).await;
+        let made = &made["Ok"];
+        assert_eq!((&made["recipe"], &made["reads"][0]["path"]), (&json!(RECIPE), &json!(sample)));
+        assert_eq!((&made["stale"], &made["next"]), (&Value::Null, &Value::Null));
+        assert_eq!(made["done"][2]["bands"].as_array().map(Vec::len), Some(1), "{made}");
+        assert_ne!(made["done"][2]["says_version"], json!(""));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_result_is_taken_back_in_one_step() {
+    let bench = bench_with(Vec::new());
+    put_table(&bench, SAMPLES[0]).await;
+    let mut even = step(OWN, "resample");
+    even["settings"] = json!(json!({"tech.vhrd.scopewright-steps.resample": {"step": 5.0}}).to_string());
+    let from = json!({"Given": recipe(&[even])});
+    let job = job_of(&agent(&bench, "run", running(&from, SAMPLES[0], "data/even")).await);
+    bench.ended(job).await;
+    let kept = agent(&bench, "tried", of(job)).await;
+    let paths = kept["Ok"]["Kept"]["paths"].as_array().expect("paths").clone();
+    assert_eq!(paths.len(), 2, "the table and what was lost of it");
+    bench.served.session().history().undo(&Bench::agent()).await.expect("its last act");
+    for path in &paths {
+        let made = agent(&bench, "made", json!({"at": at(path.as_str().expect("a path")), "from": null})).await;
+        assert_eq!(made["Err"]["Data"]["why"], json!({"Path": {"why": "NothingThere"}}), "{path}");
+    }
+    let raw = agent(&bench, "made", json!({"at": at(SAMPLES[0]), "from": null})).await;
+    assert_eq!(raw, json!({"Err": "NoRecipe"}), "the table it ran on is there");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_modules_say_of_their_steps_is_answered_clean() {
+    let bench = bench_with(vec![hostile(Does::TalksOn, |_| {})]);
+    put_table(&bench, SAMPLES[0]).await;
+    let steps: Vec<Value> = (0..8).map(|_| step(HOSTILE, "pose")).collect();
+    let from = json!({"Given": recipe(&steps)});
+    let mut tried = agent(&bench, "try_recipe", trying_on(&from, SAMPLES[0])).await;
+    // one that ended before its answer is answered with its result
+    if tried["Ok"]["Working"].is_object() {
+        let job = super::tries::job_of(&tried);
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+        tried = agent(&bench, "tried", of(job)).await;
+    }
+    is_told_clean(&tried);
+
+    let job = job_of(&agent(&bench, "run", running(&from, SAMPLES[0], "data/posed")).await);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let (mut from, mut seen) = (Value::Null, Vec::new());
+    loop {
+        let made = agent(&bench, "made", json!({"at": at("data/posed"), "from": from})).await;
+        is_told_clean(&made);
+        let done = made["Ok"]["done"].as_array().expect("steps");
+        assert!(!done.is_empty(), "each page gets on");
+        seen.extend(done.iter().map(|step| number(&step["step"])));
+        assert!(done.iter().all(|step| number(&step["left_out"]) > 0), "what has no room is counted");
+        from = made["Ok"]["next"].clone();
+        if from.is_null() {
+            break;
+        }
+    }
+    assert_eq!(seen, (0..8).collect::<Vec<u64>>());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_is_for_its_caller_and_its_area() {
+    let bench = bench_with(Vec::new());
+    put_table(&bench, SAMPLES[0]).await;
+    let run = running(&json!({"Given": usual()}), SAMPLES[0], "data/fits/one");
+    let job = job_of(&agent(&bench, "run", run).await);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let unknown = json!({"Err": "UnknownTry"});
+    let others = recipes(&bench, join_other(&bench), "tried", of(job)).await.expect("it reaches the command");
+    assert_eq!(others, unknown);
+    assert_eq!(super::agent(&bench, "tried", of(job)).await, unknown, "a try of a step is another thing");
+    assert!(recipes(&bench, Bench::person(), "tried", of(job)).await.expect("answered")["Ok"]["Kept"].is_object());
+
+    let tasks = Arc::new(HeldTasks::new(super::tries::TASK, Arc::new(crate::TokioTasks)));
+    let bench = super::bench_on(tasks.clone(), vec![watched(|_| ())]);
+    let begun = super::agent(&bench, "try_step", trying(WATCHED, "rest", table(5), &Value::Null)).await;
+    let job = super::tries::job_of(&begun);
+    tasks.take().expect("the step waits to run").await;
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    assert_eq!(agent(&bench, "tried", of(job)).await, unknown);
+}
+
+/// What it is sent may leave this PC, also where the recipe is only named.
+#[tokio::test(start_paused = true)]
+async fn a_recipe_with_a_program_on_the_network_asks_the_person_first() {
+    let bench = bench_with(vec![hostile(Does::Finds, |_| {}).with_network(true)]);
+    put_table(&bench, SAMPLES[0]).await;
+    let sends = recipe(&[step(OWN, "spikes"), step(HOSTILE, "pose")]);
+    assert_eq!(agent(&bench, "put", putting(&sends, false)).await, json!({"Ok": []}), "to keep one sends nothing");
+    for (from, path) in [(json!({"Kept": at(RECIPE)}), "data/a"), (json!({"Given": sends}), "data/b")] {
+        for (name, args) in [
+            ("try_recipe", trying_on(&from, SAMPLES[0])),
+            ("run", running(&from, SAMPLES[0], path)),
+        ] {
+            let root = by_path(bench.commands.clone());
+            let call = tokio::spawn(async move { asked_of(&*root, Bench::agent(), ("recipes", name), args).await });
+            assert_eq!(bench.pending().await.len(), 1, "{name}");
+            assert!(!call.is_finished(), "nothing is sent before the answer");
+            bench.approve_next().await;
+            let answer = call.await.expect("no panic").expect("allowed");
+            assert!(answer["Ok"].is_object() || answer["Ok"].is_number() || answer["Ok"].is_string(), "{answer}");
+        }
+    }
+    let mut off = step(HOSTILE, "pose");
+    off["is_on"] = json!(false);
+    let stays = json!({"Given": recipe(&[step(OWN, "spikes"), off])});
+    let tried = agent(&bench, "try_recipe", trying_on(&stays, SAMPLES[0])).await;
+    assert!(tried["Ok"]["Tried"].is_object(), "a step that is off sends nothing: {tried}");
+}
+
+/// A recipe that was changed since the person was asked sends nothing to a program they were not asked about.
+#[tokio::test(start_paused = true)]
+async fn a_recipe_changed_after_the_question_does_not_run() {
+    let started = Arc::new(Mutex::new(0));
+    let told = started.clone();
+    let module = hostile(Does::Finds, move |_| *told.lock().expect("one at a time") += 1);
+    let bench = bench_with(vec![module.with_network(true)]);
+    put_table(&bench, SAMPLES[0]).await;
+    agent(&bench, "put", putting(&recipe(&[step(OWN, "spikes")]), false)).await;
+    let from = json!({"Kept": at(RECIPE)});
+    let past: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(bench.commands.clone()).with_api(sw_commands::api()));
+    let quiet = asked_of(&*past, Bench::agent(), ("recipes", "try_recipe"), trying_on(&from, SAMPLES[0])).await;
+    assert!(quiet.expect("it sends nothing")["Ok"]["Tried"].is_object());
+
+    agent(&bench, "put", putting(&recipe(&[step(HOSTILE, "pose")]), true)).await;
+    for (name, args) in [
+        ("try_recipe", trying_on(&from, SAMPLES[0])),
+        ("run", running(&from, SAMPLES[0], "data/posed")),
+    ] {
+        let refused = asked_of(&*past, Bench::agent(), ("recipes", name), args).await.expect_err("nobody judged it so");
+        assert!(refused.to_string().contains("got the network"), "{refused}");
+    }
+    assert_eq!(*started.lock().expect("all ended"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_of_another_pc_runs_the_steps_of_the_app_alone() {
+    let bench = bench_with(vec![hostile(Does::Finds, |_| {}) as StepModule]);
+    put_table(&bench, SAMPLES[0]).await;
+    let far = crate::ended::far(&bench);
+    let tried = async |id: Value| recipes(&bench, far, "try_recipe", trying_on(&json!({"Given": recipe(&[id])}), SAMPLES[0])).await;
+    let refused = tried(step(HOSTILE, "pose")).await.expect_err("it is refused");
+    assert!(refused.to_string().contains("starts a program of this PC"), "{refused}");
+    assert!(tried(step(OWN, "spikes")).await.expect("it reaches the command")["Ok"]["Tried"].is_object());
+}
+
+/// The project may close while a run is under way: what it comes to is for no other project.
+#[tokio::test(start_paused = true)]
+async fn a_run_ends_with_its_project() {
+    let closes: Arc<OnceLock<Box<dyn Fn() + Send + Sync>>> = Arc::default();
+    let (close, seen) = (closes.clone(), Arc::new(Mutex::new(Vec::new())));
+    let kept = seen.clone();
+    let module = watched(move |number| {
+        kept.lock().expect("one at a time").push(number);
+        close.get().expect("set before the step runs")();
+    });
+    let tasks = Arc::new(HeldTasks::new("sw-recipe", Arc::new(crate::TokioTasks)));
+    let bench = Bench::on_files_on(tasks.clone());
+    let mut modules = InUse::own();
+    modules.steps.push(module);
+    bench.commands.use_modules(modules);
+    put_table(&bench, SAMPLES[0]).await;
+    let run = running(&json!({"Given": recipe(&[step(WATCHED, "rest")])}), SAMPLES[0], "data/rested");
+    agent(&bench, "run", run).await;
+    let served = bench.served.clone();
+    let close = move || {
+        let session = served.session();
+        futures_lite::future::block_on(async { session.project().discard_and_close(&Bench::person()).await }).expect("closed");
+    };
+    assert!(closes.set(Box::new(close)).is_ok());
+    tasks.take().expect("the run waits").await;
+    assert_eq!(*seen.lock().expect("it ended"), [1], "it does not get to its second rest");
+    let made = asked(bench.commands.clone(), Bench::person(), "list", json!({"from": null})).await;
+    assert!(made.is_ok(), "the session goes on with a new project");
+    let made = recipes(&bench, Bench::person(), "made", json!({"at": at("data/rested"), "from": null}))
+        .await
+        .expect("answered");
+    assert_eq!(made["Err"]["Data"]["why"], json!({"Path": {"why": "NothingThere"}}));
+}

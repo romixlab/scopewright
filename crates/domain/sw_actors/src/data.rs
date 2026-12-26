@@ -104,7 +104,7 @@ enum Act {
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 34] = [
+const COMMANDS: [(&str, Act); 40] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
@@ -141,6 +141,12 @@ const COMMANDS: [(&str, Act); 34] = [
     ("steps.settings", Act::Plain),
     ("steps.try_step", Act::Plain),
     ("steps.tried", Act::Plain),
+    ("recipes.get", Act::Plain),
+    ("recipes.put", Act::Replaces),
+    ("recipes.try_recipe", Act::Plain),
+    ("recipes.run", Act::Replaces),
+    ("recipes.tried", Act::Plain),
+    ("recipes.made", Act::Plain),
 ];
 
 /// The command a person alone may call.

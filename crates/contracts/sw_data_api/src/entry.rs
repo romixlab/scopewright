@@ -75,6 +75,11 @@ pub enum EntryKind<'i> {
     },
     /// A setting of the project; `data.settings` has its value.
     Setting,
+    /// A recipe of steps on a table; `data.recipes.get` has it.
+    Recipe {
+        /// Its steps, with those that are off.
+        steps: Count<Item, u32>,
+    },
 }
 
 /// Which kinds a list shows.
@@ -90,6 +95,8 @@ pub enum KindFilter {
     Scripts,
     /// Settings of the project.
     Settings,
+    /// Recipes.
+    Recipes,
 }
 
 /// Whether what lies at a path is whole.

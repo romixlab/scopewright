@@ -123,7 +123,7 @@ impl Read {
 }
 
 /// The commands whose arguments decide how they are ruled.
-const NAMING: [&str; 14] = [
+const NAMING: [&str; 16] = [
     "create",
     "put_file",
     "set",
@@ -138,6 +138,8 @@ const NAMING: [&str; 14] = [
     "take_from_pc",
     "bring_in_old",
     "set_setting",
+    "recipes.put",
+    "recipes.run",
 ];
 
 /// Where an import with `args` reads. `data.import` holds that in `new`, `data.preview_import` beside its choices.
@@ -182,12 +184,13 @@ fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
 /// [taken] of a command that takes a place only when it is told to `replace` what lies there.
 fn replaced(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
-        "create" | "derive" | "import" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
+        "create" | "derive" | "import" | "recipes.run" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
         // The last part puts the file in its place.
         "put_file" => {
             let part = args.get("part")?;
             where_told(part, "replace", || where_told(part, "is_last", || one(part)))
         }
+        "recipes.put" => where_told(args, "replace", || one(args)),
         "keep_on_pc" => where_told(args, "replace", || paths(args)),
         "take_from_pc" => where_told(args, "replace", || {
             let entries = args.get("entries")?.as_array()?.iter();

@@ -17,13 +17,15 @@ wire = "w0.0"
 [features]
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the types need only core and alloc
-std = ["sw_api_types/std", "sw_layouts_api/std", "sw_script_api/std", "sw_session_api/std", "ww_api/std", "ww_si/std"]
+std = ["sw_api_types/std", "sw_items/std", "sw_layouts_api/std", "sw_script_api/std", "sw_session_api/std", "ww_api/std", "ww_si/std"]
 # The area as a local trait, `Data`, that sw_commands implements (AI-1)
 local = ["std", "dep:wire_weaver"]
 
 [dependencies]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
 sw_api_types = { workspace = true }
+# the saved types of a recipe and its result
+sw_items = { workspace = true }
 sw_layouts_api = { workspace = true }
 sw_script_api = { workspace = true }
 sw_session_api = { workspace = true }

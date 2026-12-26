@@ -111,8 +111,10 @@ impl Gate {
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
         let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
+        let sent_to = crate::data_recipes::sent_to(&self.process, session.as_deref(), &asked.path, || args.full());
+        let effects = crate::data_recipes::judged(effects, sent_to.as_deref());
         asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
-        asked.key.module = sending::named(&asked.path, || args.full());
+        asked.key.module = sent_to.or_else(|| sending::named(&asked.path, || args.full()));
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked

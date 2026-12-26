@@ -351,6 +351,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-17 View of a step](features/data/DATA-17-view-of-a-step.md): A step is tried on a table, with input, what it takes away, result and rest in one plot, following a slider.
 - ✅ [DATA-18 Bands and regions in a plot](features/data/DATA-18-bands-and-regions.md): Places, regions and bands are drawn on the axis across of a plot, moved, resized and removed, with undo.
 - 🚧 [DATA-19 Form of a module's settings](features/data/DATA-19-form-of-a-module.md): The settings of any module are a form made from the model it gives, for exports, readers and steps alike.
+- 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, each on or off, kept in the project, tried and run on any table; a result knows its recipe.
 
 ## Network (`NET`)
 

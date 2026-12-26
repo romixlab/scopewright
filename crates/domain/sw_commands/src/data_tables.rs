@@ -135,19 +135,17 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
 }
 
 /// Refuses a place whose entries this version does not read.
-fn check_place(at: &DataRefOwned) -> Reply<()> {
+pub(crate) fn check_place(at: &DataRefOwned) -> Result<(), DataError> {
     match at.place {
         DataPlaceOwned::Project => Ok(()),
         // TODO(DATA-8): read the tables of this PC and of the projects attached.
-        DataPlaceOwned::Pc | DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => {
-            Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
-        }
+        DataPlaceOwned::Pc | DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => Err(DataError::Path { why: PathError::NoPlace }),
     }
 }
 
 pub(crate) async fn rows(process: &Process, cx: &CallContext, query: RowQueryOwned) -> Reply<RowPageOwned> {
     use eventfull_dataset::OpenDataset;
-    check_place(&query.at)?;
+    check_place(&query.at).map_err(CallError::Api)?;
     let session = process.session(cx)?;
     let (store, placement) = {
         let tapes = session.tapes();
@@ -167,7 +165,7 @@ pub(crate) async fn rows(process: &Process, cx: &CallContext, query: RowQueryOwn
 
 pub(crate) async fn cells(process: &Process, cx: &CallContext, query: BoxQueryOwned) -> Reply<CellBoxOwned> {
     use eventfull_dataset::OpenDataset;
-    check_place(&query.at)?;
+    check_place(&query.at).map_err(CallError::Api)?;
     let session = process.session(cx)?;
     let store = Arc::clone(session.tapes().captures().store());
     let read = move || match sw_data::tables::open(&store, query.at.path.0.as_str())? {

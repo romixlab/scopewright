@@ -29,11 +29,18 @@ use ww_si::Bytes;
 type Reply<T> = Result<T, CallError<DataError>>;
 
 /// A session, as an import made in it sees it.
-struct InSession {
+pub(crate) struct InSession {
     process: Arc<Process>,
     session: Arc<Session>,
     /// The place of the command that began it, taken as long as its work runs; `None` for a window of the app.
     _place: Option<Taken>,
+}
+
+impl InSession {
+    /// `session` of `process` for work that has its place elsewhere, or needs none.
+    pub(crate) fn new(process: &Arc<Process>, session: Arc<Session>) -> Self {
+        Self { process: Arc::clone(process), session, _place: None }
+    }
 }
 
 /// The places of the imports and previews that commands began: each has a process of its own, so there are only so many. The
@@ -230,11 +237,7 @@ impl Commands {
         if me.kind != ActorKind::Person {
             return Err(Error::denied("only the person imports a file in a window"));
         }
-        let host = Arc::new(InSession {
-            process: Arc::clone(&self.process),
-            session: self.shown(),
-            _place: None,
-        });
+        let host = Arc::new(InSession::new(&self.process, self.shown()));
         let (process, importer) = (Arc::clone(&self.process), locked(&self.process.importer).clone());
         Ok(Imports::new(host, me.id, importer, move || process.modules_in_use().readers))
     }

@@ -16,6 +16,7 @@ mod file;
 mod grid;
 mod import;
 mod plot;
+pub mod recipes;
 mod settings;
 pub mod steps;
 mod table;
@@ -27,6 +28,7 @@ pub use file::*;
 pub use grid::*;
 pub use import::*;
 pub use plot::*;
+pub use recipes::*;
 pub use settings::*;
 pub use steps::*;
 pub use table::*;
@@ -181,6 +183,9 @@ pub trait DataApi {
 
     /// The steps and readers in use, and a step tried on a table (AI-41).
     ww_impl!(steps: StepsApi);
+
+    /// Recipes: steps on a table in their order, kept, tried and run (DATA-20).
+    ww_impl!(recipes: RecipesApi);
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.

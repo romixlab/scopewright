@@ -5,6 +5,7 @@
 mod modules;
 mod places;
 mod reach;
+mod recipes;
 mod tries;
 
 use crate::Bench;
@@ -35,19 +36,20 @@ fn item<'m>(level: &'m ApiLevelOwned, name: &str) -> &'m ApiItemOwned {
 /// The answer to `data.steps.NAME` with the JSON `args`, as JSON.
 async fn asked(commands: Commands, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
     let root: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(commands.served()).with_api(sw_commands::api()));
-    asked_of(&*root, cx, name, args).await
+    asked_of(&*root, cx, ("steps", name), args).await
 }
 
 /// [asked], where no gate judges the call.
 async fn asked_past_the_gate(commands: Commands, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
     let root: Arc<dyn ByPath> = Arc::new(ScopewrightByPath::new(commands).with_api(sw_commands::api()));
-    asked_of(&*root, cx, name, args).await
+    asked_of(&*root, cx, ("steps", name), args).await
 }
 
-async fn asked_of(root: &dyn ByPath, cx: CallContext, name: &'static str, args: Value) -> Result<Value, Error> {
+/// The answer of `root` to the command `name` of the area `area` below `data`.
+async fn asked_of(root: &dyn ByPath, cx: CallContext, (area, name): (&str, &str), args: Value) -> Result<Value, Error> {
     let model: Arc<ApiBundleOwned> = sw_commands::api();
     let data = item(&model.root, "data");
-    let steps = item(data.get_as_level(&model).expect("an area"), "steps");
+    let steps = item(data.get_as_level(&model).expect("an area"), area);
     let command = item(steps.get_as_level(&model).expect("an area"), name);
     let ApiItemKindOwned::Method { args: params, return_ty: Some(ty), .. } = &command.kind else {
         panic!("{name} is a method that answers")
@@ -63,9 +65,13 @@ async fn asked_of(root: &dyn ByPath, cx: CallContext, name: &'static str, args: 
 /// What the agent is answered, within the size of a reply.
 async fn agent(bench: &Bench, name: &'static str, args: Value) -> Value {
     let answer = asked(bench.commands.clone(), Bench::agent(), name, args).await.expect("it reaches the command");
+    is_within(&answer, name);
+    answer
+}
+
+fn is_within(answer: &Value, name: &str) {
     let size = answer.to_string().len();
     assert!(size <= DATA_REPLY_MAX, "{name} answers {size} bytes");
-    answer
 }
 
 /// The number of a count or an index, which JSON has with its unit or without.
@@ -133,7 +139,10 @@ fn is_clean(answer: &Value) {
             Value::Array(items) => items.iter().for_each(|item| look(item, key, is_said)),
             Value::String(text) => {
                 assert!(!text.chars().any(eventfull_module_api::misleads), "{key}: {text:?}");
-                assert!(key == "says_default" || !text.contains('"'), "{key} ends its quotes: {text}");
+                assert!(
+                    matches!(key, "says_default" | "says_settings") || !text.contains('"'),
+                    "{key} ends its quotes: {text}"
+                );
                 assert!(is_said || WORDS.iter().all(|word| !text.contains(word)), "{key} is not marked: {text}");
             }
             Value::Null | Value::Bool(_) | Value::Number(_) => {}

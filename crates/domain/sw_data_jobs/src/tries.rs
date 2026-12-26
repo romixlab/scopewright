@@ -92,10 +92,25 @@ impl<S: JobSession, T: Came> Tries<S, T> {
         new: &NewTry<'_>,
         work: impl FnOnce(&Stopping, Tell<'_>) -> T + Send + 'static,
     ) -> Result<Stands<T>, NotBegun> {
-        let (job, _over) = self.start(session, new, false, work)?;
-        session.note(ChangeKind::Jobs);
+        let job = self.begin_job(session, new, work)?;
         // one that ended meanwhile is answered with its result
         Ok(self.stands(session, job))
+    }
+
+    /// [Self::begin] for a command that answers its job alone.
+    ///
+    /// # Errors
+    ///
+    /// [NotBegun].
+    pub fn begin_job(
+        self: &Arc<Self>,
+        session: &Arc<S>,
+        new: &NewTry<'_>,
+        work: impl FnOnce(&Stopping, Tell<'_>) -> T + Send + 'static,
+    ) -> Result<JobId, NotBegun> {
+        let (job, _over) = self.start(session, new, false, work)?;
+        session.note(ChangeKind::Jobs);
+        Ok(job)
     }
 
     /// [Self::begin] for work that is short: it is waited for and leaves no job, unless it lasts until `late`.

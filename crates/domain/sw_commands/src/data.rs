@@ -59,6 +59,15 @@ impl sw_data_api::Data for DataArea<'_> {
         crate::data_steps::StepsLevel::new(self.process)
     }
 
+    type Recipes<'a>
+        = crate::data_recipes::RecipesLevel<'a>
+    where
+        Self: 'a;
+
+    fn recipes(&self) -> crate::data_recipes::RecipesLevel<'_> {
+        crate::data_recipes::RecipesLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext, query: EntryQueryOwned, _after: Option<DataPathOwned>) -> Reply<EntryPageOwned> {
         match query.place {
             DataPlaceOwned::Project | DataPlaceOwned::Pc => {}

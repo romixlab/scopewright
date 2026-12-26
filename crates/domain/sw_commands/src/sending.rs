@@ -1,7 +1,8 @@
-//! The calls that may give data of this PC to a program with the network: an export and a try of a step. The gate judges
+//! The calls that may give data of this PC to a program with the network: an export, and a try or a run of steps. The gate judges
 //! what the program may as the call comes; it may have got the network before the call runs, so the command looks again
 //! at what the gate judged.
 
+use crate::data_recipes;
 use crate::data_steps::{self, TRYING};
 use crate::gate::BindingKey;
 use crate::process::Process;
@@ -23,7 +24,7 @@ const SENDS: &[u8] = b"outbound";
 
 /// Whether the call at `path` may start a program with the data: it always finds what let it run.
 pub(crate) fn is_checked(path: &str) -> bool {
-    path == TRYING || sw_export_programs::starts_programs(path)
+    path == TRYING || data_recipes::is_one(path) || sw_export_programs::starts_programs(path)
 }
 
 /// What tells the leave of a call at `path`, judged by `effects`, from that of one that sends nothing away.

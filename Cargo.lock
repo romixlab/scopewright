@@ -7237,6 +7237,7 @@ dependencies = [
  "sw_paths",
  "sw_picture_api",
  "sw_reader",
+ "sw_recipes",
  "sw_regmap",
  "sw_report_api",
  "sw_script",
@@ -7389,6 +7390,7 @@ name = "sw_data_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
+ "sw_items",
  "sw_layouts_api",
  "sw_script_api",
  "sw_session_api",
@@ -8492,6 +8494,30 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_recipes"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dataset",
+ "eventfull_step_api",
+ "eventfull_store",
+ "eventfull_table_api",
+ "serde_json",
+ "sw_api_types",
+ "sw_data",
+ "sw_data_api",
+ "sw_items",
+ "sw_modules",
+ "sw_step_run",
+ "sw_step_tries",
+ "sw_steps",
+ "tempfile",
+ "ww_api",
+ "ww_si",
+ "ww_version",
 ]
 
 [[package]]

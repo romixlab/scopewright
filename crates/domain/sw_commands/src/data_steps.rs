@@ -10,7 +10,9 @@ use crate::state::Session;
 use std::sync::Arc;
 use sw_actors::{FarRefusal, Refusal};
 use sw_api_types::{ActorInfoOwned, ActorKind, Effects, SessionSpan};
-use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
+use sw_data_api::{
+    NewTryOwned, ReaderPageOwned, RecipesErrorOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned,
+};
 use sw_data_jobs::{Came, NewTry, NotBegun, Stands, Tries, caller_of};
 use sw_jobs::Ended;
 use sw_modules::{InUse, StartedBy, Stopping};
@@ -32,27 +34,35 @@ pub(crate) const TRYING: &str = "data.steps.try_step";
 /// The name of a try's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-try-step";
 /// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
-const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
+pub(crate) const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
 /// Why the job failed. A job's error is read as words of the app, so those of the module are in `data.steps.tried` alone.
 const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
 
 /// What a try in a session comes to.
 #[derive(Clone)]
-pub(crate) struct Tried(Outcome);
+pub(crate) enum Tried {
+    /// One of a step.
+    Step(Outcome),
+    /// One of a recipe, or a run that kept its result.
+    Recipe(crate::data_recipes::Outcome),
+    /// Its work panicked.
+    BrokeOff,
+}
 
 /// The tries of the process.
 pub(crate) type AllTries = Tries<Session, Tried>;
 
 impl Came for Tried {
     fn broke_off() -> Self {
-        Self(broke_off())
+        Self::BrokeOff
     }
 
     fn ended(&self) -> Ended<'static> {
-        match self.0 {
-            Ok(_) => Ended::Done,
-            Err(StepsErrorOwned::Stopped) => Ended::Cancelled,
-            Err(_) => Ended::Failed(FAILED),
+        match self {
+            Self::Step(Ok(_)) | Self::Recipe(Ok(_)) => Ended::Done,
+            Self::Step(Err(StepsErrorOwned::Stopped)) | Self::Recipe(Err(RecipesErrorOwned::Stopped)) => Ended::Cancelled,
+            Self::Step(Err(_)) => Ended::Failed(FAILED),
+            Self::Recipe(Err(_)) | Self::BrokeOff => Ended::Failed(crate::data_recipes::FAILED),
         }
     }
 }
@@ -61,7 +71,10 @@ impl Came for Tried {
 fn answer(stands: Stands<Tried>) -> Reply<TryAnswerOwned> {
     match stands {
         Stands::Working(job, done) => Ok(TryAnswerOwned::Working { job, done }),
-        Stands::Came(Tried(outcome)) => outcome.map(TryAnswerOwned::Made).map_err(CallError::Api),
+        Stands::Came(Tried::Step(outcome)) => outcome.map(TryAnswerOwned::Made).map_err(CallError::Api),
+        Stands::Came(Tried::BrokeOff) => broke_off().map(TryAnswerOwned::Made).map_err(CallError::Api),
+        // `data.recipes.tried` answers that one
+        Stands::Came(Tried::Recipe(_)) => Err(CallError::Api(StepsErrorOwned::UnknownTry)),
     }
 }
 
@@ -133,7 +146,7 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         };
         let memory = process.tries.memory();
         let is_short = work.is_short();
-        let run = move |stopping: &Stopping, tell: Tell<'_>| Tried(work.run(&Room::new(&memory, caller), stopping, tell));
+        let run = move |stopping: &Stopping, tell: Tell<'_>| Tried::Step(work.run(&Room::new(&memory, caller), stopping, tell));
         let stands = if is_short {
             let late = process.clock.sleep_until(process.clock.now() + AT_ONCE_WAIT_MAX);
             process.tries.begin_short(&session, &new, late, run).await
@@ -169,7 +182,7 @@ pub(crate) fn judged<'a>(
 
 /// Whether the gate let the try of `key` run as one that `sends` its data away, or as one that does not: the modules in
 /// use may have changed since. One past no gate has no leave.
-fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
+pub(crate) fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
     let left = locked(&process.bindings).take(key, None, carried(sends));
     matches!(left, Leave::Given(_))
 }
