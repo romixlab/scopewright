@@ -262,13 +262,12 @@ impl PlotView {
         let pinned = self.view.pins().iter().filter_map(|hit| self.chart.as_ref()?.meant(hit));
         let mut asked: Vec<(usize, RowSet)> = Vec::new();
         for (table, row) in read.into_iter().chain(pinned.map(|meant| (meant.table, meant.row))) {
-            match asked.iter_mut().find(|(at, _)| *at == table) {
-                Some((_, rows)) => rows.insert(row..after(row)),
-                None => {
-                    let mut rows = RowSet::new();
-                    rows.insert(row..after(row));
-                    asked.push((table, rows));
-                }
+            if let Some((_, rows)) = asked.iter_mut().find(|(at, _)| *at == table) {
+                rows.insert(row..after(row));
+            } else {
+                let mut rows = RowSet::new();
+                rows.insert(row..after(row));
+                asked.push((table, rows));
             }
         }
         let pins = self.pointed.of(scene, asked);
@@ -321,9 +320,9 @@ fn rings((painter, area): (&Painter, Rect), places: impl Iterator<Item = Place>,
     for place in places {
         let at = area.min + vec2(place.x as f32, place.y as f32);
         if area.contains(at) && taken.insert(((at.x / radius) as i32, (at.y / radius) as i32)) {
-            strokes.iter().for_each(|stroke| {
+            for stroke in strokes {
                 painter.circle_stroke(at, radius, *stroke);
-            });
+            }
         }
     }
 }
