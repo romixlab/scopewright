@@ -14,7 +14,8 @@ related: [DATA-14, DATA-17]
 A step takes a table and settings and gives new tables. The table that went in is never changed.
 
 - Done: a step of any module runs on tables in memory, tells how far it is, and can be stopped (`steps::run`).
-- Done: the baseline by four methods, with regions left out. It says whether it settled.
+- Done: the baseline by four methods, with regions left out. Its width is set in the unit of the axis. It says whether it
+  settled, and warns of a band so wide that it follows it.
 - Done: spikes, cut, resample, smooth, ripple, normalise, find bands and fit bands, each with units, ranges and a sentence on
-  when it misleads. A fit that finds no band is refused, with the way out in the reason.
+  when it misleads. A fit warns of bands as narrow as a spike or as wide as its region. A fit that finds no band is refused, with the way out in the reason.
 - Left: bands of a fit tied to each other.

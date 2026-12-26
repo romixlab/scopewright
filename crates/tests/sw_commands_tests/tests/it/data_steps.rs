@@ -184,15 +184,16 @@ async fn the_settings_say_what_they_take() {
     let field = |name: &str| fields.iter().find(|field| field["field"] == name).unwrap_or_else(|| panic!("no {name}"));
     let default =
         |name: &str| -> Value { serde_json::from_str(field(name)["says_default"].as_str().expect("a short default")).expect("JSON") };
-    assert_eq!(default("stiffness"), json!(1e5));
-    assert_eq!(field("stiffness")["group"], BASELINE);
-    assert_ne!(field("stiffness")["says_about"], json!(""));
+    assert_eq!(default("asymmetry"), json!(0.01));
+    assert_eq!(field("asymmetry")["group"], BASELINE);
+    assert_ne!(field("asymmetry")["says_about"], json!(""));
     let choices = field("method")["takes"]["Choice"]["says_choices"].as_array().expect("a choice");
     assert!(choices.contains(&json!("Reweighted")), "{choices:?}");
     assert_eq!(default("method"), json!("Reweighted"));
     assert_ne!(field("degree")["takes"]["Value"]["says_range"], json!(""), "its type has a range");
     assert_eq!((&field("rounds_max")["is_optional"], default("rounds_max")), (&json!(true), Value::Null));
-    assert_eq!(field("stiffness")["is_optional"], json!(false));
+    assert_eq!(field("asymmetry")["is_optional"], json!(false));
+    assert_eq!((&field("width")["is_optional"], default("width")), (&json!(true), Value::Null));
 
     let past = agent(&bench, "settings", json!({"of": of, "from": 1000})).await;
     assert_eq!((&past["Ok"]["settings"], &past["Ok"]["next"]), (&json!([]), &Value::Null));
@@ -247,7 +248,7 @@ async fn what_a_module_says_of_itself_is_listed_clean() {
     assert_eq!(fields[0]["group"], HOSTILE_GROUP);
     let has = |name: &str| fields.iter().any(|field| field["field"] == name);
     assert!(
-        has("stiffness") && !has("degree") && !has(FIELD_NAME),
+        has("width") && !has("degree") && !has(FIELD_NAME),
         "one whose name is no plain word is left out: {settings}"
     );
 }
@@ -315,7 +316,7 @@ async fn why_a_step_makes_nothing_is_answered_clean() {
     let refused = why(hostile(Does::BlamesASetting, |_| {})).await;
     assert_eq!(
         (&refused["Setting"]["group"], &refused["Setting"]["field"]),
-        (&json!(HOSTILE_GROUP), &json!("stiffness"))
+        (&json!(HOSTILE_GROUP), &json!("width"))
     );
     for does in [Does::BlamesAGroup, Does::BlamesAField] {
         let refused = why(hostile(does, |_| {})).await;

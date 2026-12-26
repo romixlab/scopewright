@@ -106,7 +106,7 @@ impl Step for Hostile {
                 Does::BlamesASetting => {
                     return Err(JobErrorOwned::Setting {
                         group: HOSTILE_GROUP.into(),
-                        field: "stiffness".into(),
+                        field: "width".into(),
                         reason: POSES.into(),
                     });
                 }

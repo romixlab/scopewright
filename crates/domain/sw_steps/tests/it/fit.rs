@@ -2,11 +2,12 @@
 
 use crate::made::{
     described, even, figure, lorentz, near, notes, numbers, over, refused_field, region, run_with, same_bits, turned, unfit_reason,
+    wide_bands,
 };
 use eventfull_curve::{Band, Curve, Fit, FitSettings, Noise, Outcome, Parameter, Region, Role, fit_bands};
 use eventfull_step_module::api::Relation;
 use eventfull_step_module::tables::{ColumnAt, DrawnBand, DrawnBandsOwned, DrawnRegionsOwned};
-use exact_units::Fixed;
+use exact_units::{Count, Fixed};
 use sw_steps::{BandShape, FitSettingsOwned};
 
 const SIGNAL: ColumnAt = ColumnAt { table: 0, column: 1 };
@@ -30,8 +31,17 @@ fn started() -> FitSettingsOwned {
 
 /// The same fit by the curve crate.
 fn direct(x: &[f64], y: &[f64], change: impl Fn(FitSettings) -> FitSettings) -> Fit {
+    direct_in(x, y, 319.0, change)
+}
+
+/// [direct] over a region of this length.
+fn direct_in(x: &[f64], y: &[f64], length: f64, change: impl Fn(FitSettings) -> FitSettings) -> Fit {
     let up = |height: f64| Parameter::from(height).between(0.0, f64::INFINITY);
-    let bands = vec![Band::lorentz(up(80.0), 116.0, 15.0), Band::lorentz(up(50.0), 195.0, 40.0)];
+    let width = |width: f64| Parameter::from(width).between(1.0, 2.0 * length);
+    let bands = vec![
+        Band::lorentz(up(80.0), 116.0, width(15.0)),
+        Band::lorentz(up(50.0), 195.0, width(40.0)),
+    ];
     let settings = FitSettings::new(bands).and_then(|settings| settings.baseline(1)).expect("in range");
     fit_bands(&Curve::new(x, y).expect("rising"), &change(settings), Noise::FromResiduals).expect("a fit")
 }
@@ -79,10 +89,10 @@ fn bands_come_with_errors_ratios_and_the_noise_in_words() {
             near(measure.value, real, 5.0 * measure.error.expect("a converged fit has errors"));
         }
     }
-    let ratio = fit.area_ratio(0, 1).expect("two bands");
-    assert_eq!(figure(&made, "Area of band 1 over band 2"), (ratio.value, ratio.error, String::new()));
-    let ratio = fit.height_ratio(0, 1).expect("two bands");
-    assert_eq!(figure(&made, "Height of band 1 over band 2"), (ratio.value, ratio.error, String::new()));
+    let ratio = fit.area_ratio(1, 0).expect("two bands");
+    assert_eq!(figure(&made, "Area of band 2 over band 1"), (ratio.value, ratio.error, String::new()));
+    let ratio = fit.height_ratio(1, 0).expect("two bands");
+    assert_eq!(figure(&made, "Height of band 2 over band 1"), (ratio.value, ratio.error, String::new()));
     let notes = notes(&made);
     assert!(notes.starts_with("told: The fit converged after "), "{notes}");
     assert!(notes.contains("told: The errors rest on a noise of 0."), "{notes}");
@@ -114,7 +124,7 @@ fn a_region_a_missing_cell_and_a_falling_axis_give_the_same_fit() {
     let (x, mut y) = bands();
     y[125] = f64::NAN;
     let own = FitSettingsOwned { region: region(60.0, 260.0), ..started() };
-    let fit = direct(&x, &y, |settings| settings.region(Region::new(60.0, 260.0).expect("a region")));
+    let fit = direct_in(&x, &y, 200.0, |settings| settings.region(Region::new(60.0, 260.0).expect("a region")));
     let made = run_with("fit", &turned(&x), &turned(&y), &own).expect("it runs");
     let (fitted, rest) = (turned(&numbers(&made, 0, 0)), turned(&numbers(&made, 0, 1)));
     same_bits(&fitted, &fit.fitted);
@@ -133,6 +143,76 @@ fn a_fit_that_does_not_converge_gives_no_errors_and_says_so() {
     let notes = notes(&made);
     assert!(notes.starts_with("failed: The fit did not converge: after 1 round "), "{notes}");
     assert!(!notes.contains("The errors rest on"), "{notes}");
+}
+
+#[test]
+fn ratios_are_given_over_one_band() {
+    let (x, y) = bands();
+    let ratios = |own: &FitSettingsOwned| -> Vec<String> {
+        let made = run_with("fit", &x, &y, own).expect("it runs");
+        let names = made.findings.figures.iter().map(|figure| figure.name.clone());
+        names.filter(|name| name.contains(" over ")).collect()
+    };
+    let start = drawn(&[(116.0, 15.0, Some(80.0)), (195.0, 40.0, Some(50.0)), (260.0, 20.0, Some(1.0))]);
+    let three = FitSettingsOwned { start, ..FitSettingsOwned::default() };
+    assert_eq!(
+        ratios(&three),
+        [
+            "Area of band 2 over band 1",
+            "Height of band 2 over band 1",
+            "Area of band 3 over band 1",
+            "Height of band 3 over band 1"
+        ]
+    );
+    let second = FitSettingsOwned { reference: Some(Count::<_, u8, _>::bounded(2)), ..started() };
+    assert_eq!(ratios(&second), ["Area of band 1 over band 2", "Height of band 1 over band 2"]);
+
+    let none = Some(Count::<_, u8, _>::bounded(9));
+    for own in [
+        FitSettingsOwned { reference: none, ..started() },
+        FitSettingsOwned { reference: none, ..FitSettingsOwned::default() },
+    ] {
+        let (field, why) = refused_field(run_with("fit", &x, &y, &own));
+        assert_eq!(field, "reference");
+        assert!(why.starts_with("There is no band 9 "), "{why}");
+    }
+}
+
+#[test]
+fn a_band_as_narrow_as_a_spike_is_doubtful() {
+    let x = even(90.0, 0.993, 3435);
+    let y = over(&x, 40.0, |x| {
+        28_000.0 + 300.0 * (core::f64::consts::TAU * x / 65.0).sin() + if (519.9..521.9).contains(&x) { 400.0 } else { 0.0 }
+    });
+    let own = FitSettingsOwned {
+        start: drawn(&[(520.0, 4.0, None)]),
+        region: region(500.0, 540.0),
+        baseline: Some(Fixed::<_, _, u8, _>::bounded(4)),
+        ..FitSettingsOwned::default()
+    };
+    let made = run_with("fit", &x, &y, &own).expect("it runs");
+    let band = &made.findings.bands[0];
+    assert!(band.width.value >= 0.992 && band.height.value < 2000.0, "{band:?}");
+    let notes = notes(&made);
+    assert!(notes.contains("wide, less than 3 rows: it cannot be told from a spike."), "{notes}");
+}
+
+#[test]
+fn a_band_as_wide_as_the_region_is_doubtful() {
+    let (x, y) = wide_bands();
+    let start = drawn(&[(1325.0, 200.0, None)]);
+    let fit = |from, to| {
+        let own = FitSettingsOwned {
+            start: start.clone(),
+            region: region(from, to),
+            ..FitSettingsOwned::default()
+        };
+        notes(&run_with("fit", &x, &y, &own).expect("it runs"))
+    };
+    let narrow = fit(1200.0, 1450.0);
+    assert!(narrow.contains("it can stand in for the baseline"), "{narrow}");
+    let wide = fit(200.0, 1450.0);
+    assert!(!wide.contains("it can stand in for the baseline"), "{wide}");
 }
 
 #[test]

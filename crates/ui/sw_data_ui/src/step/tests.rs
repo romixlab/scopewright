@@ -87,7 +87,7 @@ fn a_page_that_a_run_holds_waits_for_the_end_of_a_drag() {
     h.event(egui::Event::PointerMoved(at));
     h.event(button(true));
     h.run_steps(1);
-    h.state_mut().form.set(GROUP, "stiffness", Some(json!(5000.0)));
+    h.state_mut().form.set(GROUP, "width", Some(json!(5000.0)));
     let values = h.state().form.values();
     h.state_mut().settings = values;
     h.run_steps(2);

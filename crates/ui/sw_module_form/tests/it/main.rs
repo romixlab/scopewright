@@ -37,18 +37,18 @@ fn a_value_written_reaches_the_step_and_the_reset_takes_it_back() {
     });
     harness.run();
     assert!(harness.query_by_label_contains("Left out").is_none(), "what is drawn has no row");
-    let field = harness.get_all_by_role(Role::TextInput).next().expect("the stiffness");
+    let field = harness.get_all_by_role(Role::TextInput).next().expect("the asymmetry");
     field.focus();
     harness.run();
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.run();
-    harness.get_all_by_role(Role::TextInput).next().expect("the stiffness").type_text("5000");
+    harness.get_all_by_role(Role::TextInput).next().expect("the asymmetry").type_text("5000");
     harness.run();
     let values = form.borrow().values().expect("a value");
     assert_ne!(values, defaults());
-    assert_eq!(form.borrow().own()[GROUP], json!({ "stiffness": 5000.0 }));
+    assert_eq!(form.borrow().own()[GROUP], json!({ "asymmetry": 5000.0 }));
 
-    harness.get_by_label("Reset Stiffness").click();
+    harness.get_by_label("Reset Asymmetry").click();
     harness.run();
     assert_eq!(form.borrow().values().expect("a value"), defaults());
 }
@@ -62,13 +62,13 @@ fn what_is_drawn_reaches_the_step() {
 
 #[test]
 fn a_refusal_stands_at_its_row_or_under_its_group() {
-    for field in ["stiffness", "gone"] {
+    for field in ["asymmetry", "gone"] {
         let mut form = form();
         let mut harness = Harness::new_ui(move |ui| {
-            form.ui(ui, Some(Refused { group: GROUP, field, why: "It is too stiff." }));
+            form.ui(ui, Some(Refused { group: GROUP, field, why: "It is too much." }));
         });
         harness.run();
-        assert_eq!(harness.query_all_by_label_contains("It is too stiff.").count(), 1, "{field}");
+        assert_eq!(harness.query_all_by_label_contains("It is too much.").count(), 1, "{field}");
     }
 }
 
@@ -89,20 +89,40 @@ fn a_slider_sets_its_value_while_it_is_dragged_and_leaves_a_written_one_alone() 
         shown.borrow_mut().ui(ui, None);
     });
     harness.run();
-    let module = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64).expect("a number");
-    drag(&mut harness, "Slide Stiffness", 20.0);
-    let dragged = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64).expect("a number");
+    let module = form.borrow().value(GROUP, "asymmetry").and_then(serde_json::Value::as_f64).expect("a number");
+    drag(&mut harness, "Slide Asymmetry", 20.0);
+    let dragged = form.borrow().value(GROUP, "asymmetry").and_then(serde_json::Value::as_f64).expect("a number");
     assert!(dragged > module, "{dragged} is not above {module} before the button is up");
-    assert_eq!(form.borrow().own()[GROUP], json!({ "stiffness": dragged }));
+    assert_eq!(form.borrow().own()[GROUP], json!({ "asymmetry": dragged }));
 
-    let past = json!({ GROUP: { "stiffness": module * 1e4 } });
+    let past = json!({ GROUP: { "asymmetry": module * 1e4 } });
     let past = past.as_object().expect("groups").clone().into_iter().collect();
     harness.drop_at(egui::Pos2::ZERO);
     harness.run();
     form.borrow_mut().set_own(past);
     harness.run();
-    let kept = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64);
+    let kept = form.borrow().value(GROUP, "asymmetry").and_then(serde_json::Value::as_f64);
     assert_eq!(kept, Some(module * 1e4), "a value past the ends of the slider stays");
+}
+
+#[test]
+fn an_optional_number_has_a_slider_once_it_is_set() {
+    const FIT: &str = "tech.vhrd.scopewright-steps.fit";
+    let form = Rc::new(RefCell::new(form_of("fit")));
+    let shown = Rc::clone(&form);
+    let mut harness = Harness::new_ui(move |ui| {
+        shown.borrow_mut().ui(ui, None);
+    });
+    harness.run();
+    assert!(harness.query_by_label("Slide Noise").is_none(), "there is no number to slide");
+    form.borrow_mut().set(FIT, "noise", Some(json!(50.0)));
+    harness.run();
+    let noise = |form: &RefCell<ModuleForm>| form.borrow().value(FIT, "noise").and_then(serde_json::Value::as_f64).expect("a number");
+    drag(&mut harness, "Slide Noise", 10.0);
+    let first = noise(&form);
+    assert!(first > 50.0, "{first}");
+    harness.run();
+    assert_eq!(noise(&form), first, "a pointer at rest leaves the value alone");
 }
 
 #[test]

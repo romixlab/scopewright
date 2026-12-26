@@ -70,6 +70,23 @@ fn a_curve_without_a_ripple_stays_and_the_note_says_so() {
 }
 
 #[test]
+fn too_many_periods_are_refused_with_every_way_out() {
+    let x = even(0.0, 1.0, 60_000);
+    let y = over(&x, 1.0, |x| 8.0 * (TAU * x / 73.0).sin());
+    let own = RippleSettingsOwned {
+        shortest: 5.0,
+        longest: 5000.0,
+        drift: 0.8,
+        ..RippleSettingsOwned::default()
+    };
+    let (field, why) = refused_field(run_with("ripple", &x, &y, &own));
+    assert_eq!(field, "shortest");
+    for way in ["nearer to each other", "less drift", "a shorter region"] {
+        assert!(why.contains(way), "{why}");
+    }
+}
+
+#[test]
 fn a_setting_out_of_range_is_named() {
     let (x, y) = wavy(8.0);
     let usual = periods;
