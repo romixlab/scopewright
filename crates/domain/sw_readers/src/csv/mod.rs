@@ -64,7 +64,8 @@ impl Reader for Csv {
 async fn read(request: RequestOwned, mut desk: Desk) -> Result<RestOwned> {
     let settings: CsvSettingsOwned = read_settings(&request.settings)?;
     let size = desk.size();
-    let sample = desk.bytes(0, size.min(SAMPLE_BYTES_MAX as u64)).await?;
+    let looked_at = u64::try_from(SAMPLE_BYTES_MAX).unwrap_or(u64::MAX);
+    let sample = desk.bytes(0, size.min(looked_at)).await?;
     let plan = Plan::new(&sample, sample.len() as u64 == size, &settings)?;
     drop(sample);
     desk.choose(found(&request.file.name, &plan)).await;
@@ -81,14 +82,7 @@ async fn rows(desk: &mut Desk, plan: &Plan) -> Result<RestOwned> {
     while at < size {
         let piece = desk.bytes(at, (size - at).min(PIECE_BYTES_MAX)).await?;
         at += piece.len() as u64;
-        for part in parts(&piece, plan.lines_max()) {
-            let mut blocks = Vec::new();
-            let read = reader.read(part, |block| blocks.push(block));
-            for block in blocks {
-                rows.give(desk, block).await?;
-            }
-            read.map_err(|error| refused(&error, dialect.quote))?;
-        }
+        take(desk, (&mut reader, &mut rows), &piece, plan).await?;
         desk.rest(Some(share(at, size))).await;
     }
     let (last, report) = reader.finish().map_err(|error| refused(&error, dialect.quote))?;
@@ -96,6 +90,19 @@ async fn rows(desk: &mut Desk, plan: &Plan) -> Result<RestOwned> {
         rows.give(desk, block).await?;
     }
     Ok(report::rest(&report, plan))
+}
+
+/// Reads the next `piece` of the text and gives the rows it completes.
+async fn take(desk: &mut Desk, (reader, rows): (&mut sw_import_csv::Reader, &mut Rows), piece: &[u8], plan: &Plan) -> Result<()> {
+    for part in parts(piece, plan.lines_max()) {
+        let mut blocks = Vec::new();
+        let read = reader.read(part, |block| blocks.push(block));
+        for block in blocks {
+            rows.give(desk, block).await?;
+        }
+        read.map_err(|error| refused(&error, plan.choices.dialect.quote))?;
+    }
+    Ok(())
 }
 
 /// `piece` cut behind every line end number `lines_max`: the rows of a part fill one block at most, however short they
