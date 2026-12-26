@@ -49,7 +49,7 @@ pub fn frame_start(nth: u8) -> i64 {
     i64::from(nth) * SECOND / 10
 }
 
-/// Adds the runs `first.csv`, on a tape of its own, and two named `again.csv`.
+/// Adds the runs `first.csv`, on a tape of its own, and two named `again.csv`, which show on its track after it.
 pub(crate) fn file_runs(tapes: &mut Tapes) -> Result<(), Failed> {
     let mut first = tapes.begin_file(&Joins::Own(Some(name("morning")?)), None, at(SECOND))?;
     first.name(name("first.csv")?);
@@ -61,9 +61,11 @@ pub(crate) fn file_runs(tapes: &mut Tapes) -> Result<(), Failed> {
     for nth in 0..2_i64 {
         let mut again = tapes.begin_file(&Joins::Own(None), None, at((40 + 10 * nth) * SECOND))?;
         again.name(name("again.csv")?);
-        let (_, mut writer) = again.capture().add_series(&shape("ADC", 1, Element::I16), Tick(0), TrackHints::default())?;
+        let (track, mut writer) = again.capture().add_series(&shape("ADC", 1, Element::I16), Tick(0), TrackHints::default())?;
         writer.push_samples(&[nth as i16; 100])?;
         drop(writer);
+        // as the app adds a file to an earlier one's track: without this, it would hide the runs before it
+        again.layer_of(track);
         let span = TickSpan::new(Tick(0), Tick(100 * PERIOD)).ok_or("a span in order")?;
         tapes.add_file(again, Joins::Own(None), span)?;
     }
