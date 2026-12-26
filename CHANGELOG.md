@@ -82,6 +82,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
+- Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).

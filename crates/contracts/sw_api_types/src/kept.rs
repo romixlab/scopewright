@@ -48,7 +48,7 @@ pub enum NotKept {
     OwnRule,
     /// It does not say all that it does.
     Undeclared,
-    /// It makes a permanent change.
+    /// It makes a permanent change, or weakens a protection.
     Permanent,
     /// Only Claude, Codex and Gemini in a tile of the app get a grant for always: another program could take any name.
     NoAgent,

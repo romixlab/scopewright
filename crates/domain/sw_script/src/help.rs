@@ -218,6 +218,7 @@ fn does(command: &Command) -> String {
         (Effects::OUTBOUND, "sends to the outside"),
         (Effects::ACTUATE, "switches power or outputs, or moves something"),
         (Effects::RESET, "restarts the device or drops its link"),
+        (Effects::UNPROTECT, "weakens a protection"),
         (Effects::JOB, "starts work that goes on after the call"),
     ];
     let has_unknown = !declared.unknown().is_empty();

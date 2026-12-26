@@ -57,5 +57,6 @@ firmware: list them, do not guess. The examples are a small device's; `[0]` pick
 ```
 
 The effects in `list` say what a command does. `read` and `edit` run at once. `actuate`, `outbound`, `persist`, `reset`
-and `destructive` ask the person, unless they granted it. `permanent` is refused: only a person does that, by hand.
+and `destructive` ask the person, unless they granted it. `permanent` and `unprotect` are
+refused: only a person does that, by hand.
 A role that is gone or a device that is unplugged answers an error: tell the person, do not try other roles.
