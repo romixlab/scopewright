@@ -79,7 +79,8 @@ impl Held {
         let mut open = locked(&self.open);
         open.retain(|(at, _, _)| at != path);
         open.push_front((path.to_owned(), now, Arc::clone(&opened)));
-        let gone = open.split_off(OPEN_MAX.min(open.len()));
+        let kept = OPEN_MAX.min(open.len());
+        let gone = open.split_off(kept);
         drop(open);
         // a store closes its file as it is dropped
         drop(gone);
