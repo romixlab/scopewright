@@ -35,13 +35,7 @@ pub(crate) fn named<'py>(py: Python<'py>, of: &sw_project_reader::Columns, name:
         return array(py, column);
     }
     let others = of.all().iter().map(|column| format!("{:?}", column.name)).collect();
-    let nothing = sw_project_reader::Named {
-        what: "column",
-        name: name.to_owned(),
-        count: 0,
-        others,
-        lost: sw_project_reader::Lost::default(),
-    };
+    let nothing = sw_project_reader::Named::none("column", name, others);
     Err(crate::told::to_py(py, &nothing.into()))
 }
 

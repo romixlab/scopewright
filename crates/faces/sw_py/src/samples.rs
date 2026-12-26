@@ -120,6 +120,7 @@ impl Samples {
         self.of.unit()
     }
 
+    // spirit-level: allow(exact-units-quantity) Python gets an int, its unit in the name
     #[getter]
     fn start_ns(&self) -> Option<i64> {
         self.of.start().map(|start| start.get())
