@@ -1,4 +1,4 @@
-//! A recipe (DATA-16): steps on a table in their order, each with its settings and on or off.
+//! A recipe (DATA-20): steps on a table in their order, each with its settings and on or off.
 //!
 //! A [Recipe] is the value at a path under `data/`. A table that one made holds a [RecipeResult] in the record of its run:
 //! the recipe as it ran, what it read, the version and all settings of each step, and what the steps found. So it says how
@@ -132,7 +132,7 @@ pub struct RecipeStepDone<'i> {
     pub says_version: MaxLen<&'i str, RECIPE_VERSION_MAX>,
     /// All its settings as they counted, the defaults among them: a JSON object by group and field. Empty where they are
     /// longer than there is room for.
-    pub settings: MaxLen<&'i str, RECIPE_SETTINGS_MAX>,
+    pub says_settings: MaxLen<&'i str, RECIPE_SETTINGS_MAX>,
     /// What it said: whether it converged, or found nothing.
     pub notes: MaxLen<RefVec<'i, RecipeNote<'i>>, RECIPE_FOUND_MAX>,
     /// Single numbers.
@@ -172,8 +172,11 @@ pub struct RecipeNote<'i> {
 pub enum RecipeAbout<'i> {
     /// All the step made.
     All,
-    /// The column of this name.
-    Column(MaxLen<&'i str, RECIPE_NAME_MAX>),
+    /// A column.
+    Column {
+        /// Its name.
+        says_name: MaxLen<&'i str, RECIPE_NAME_MAX>,
+    },
     /// A band the step found, 0 the first.
     Band(Index<Item, u16>),
 }
@@ -206,9 +209,9 @@ pub struct RecipeBand<'i> {
     /// Its name.
     pub says_name: MaxLen<&'i str, RECIPE_NAME_MAX>,
     /// The column with its place.
-    pub across: MaxLen<&'i str, RECIPE_NAME_MAX>,
+    pub says_across: MaxLen<&'i str, RECIPE_NAME_MAX>,
     /// The column it is a band of.
-    pub of: MaxLen<&'i str, RECIPE_NAME_MAX>,
+    pub says_of: MaxLen<&'i str, RECIPE_NAME_MAX>,
     /// Where it is highest, in the unit of the column across.
     pub place: RecipeMeasure,
     /// Its width at half its height.
@@ -225,7 +228,7 @@ pub struct RecipeMark<'i> {
     /// Its name.
     pub says_name: MaxLen<&'i str, RECIPE_NAME_MAX>,
     /// The column with its place.
-    pub across: MaxLen<&'i str, RECIPE_NAME_MAX>,
+    pub says_across: MaxLen<&'i str, RECIPE_NAME_MAX>,
     /// Where it is, or where the region begins.
     pub from: f64,
     /// Where the region ends; `None` for a place.
