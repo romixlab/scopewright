@@ -335,7 +335,7 @@ fn tell_forecast(session: &Session, ahead: Option<Secs<u32>>) {
 }
 
 /// Whether the store `captures` moved to a project file.
-fn on_disk(captures: &Captures) -> bool {
+pub(crate) fn on_disk(captures: &Captures) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     return captures.spilled_to().is_some();
     #[cfg(target_arch = "wasm32")]

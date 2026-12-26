@@ -20,5 +20,9 @@ tests:
 - Each connection is an agent actor of its own, behind the gate with its policies and approvals.
 - `scopewright mcp` carries stdio to a window's socket (`sw_serve/src/bridge.rs`). It holds no session, so it has
   no way around the gate.
+- It ends with 0 only after an agent spoke and closed stdin. A stdin that ends before a byte, no window, and a lost
+  connection are errors on stderr.
+- On Windows over ssh it is started as `cmd /c scopewright mcp`: PowerShell may not wait for a GUI program, nor hand
+  stdin on. Not yet tried on a Windows PC.
 - Bounds: 32 sessions at once, 30 s to open one, 1 MiB a message.
 - Tests: `sw_serve/tests/it`, `scopewright/tests/it/agents_socket.rs`.

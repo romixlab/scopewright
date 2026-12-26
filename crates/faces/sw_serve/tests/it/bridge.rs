@@ -78,6 +78,17 @@ async fn a_window_that_closes_ends_the_bridge_with_an_error() {
     assert!(matches!(error, BridgeError::Closed | BridgeError::Lost(_)), "{error:?}");
 }
 
+#[tokio::test]
+async fn an_agent_that_sends_nothing_ends_the_bridge_with_an_error() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    let (stdio, ended) = bridged(bench.dir(), None);
+    drop(stdio);
+    let error = ended.await.expect("no panic").expect_err("nobody was at stdin");
+    assert!(matches!(error, BridgeError::Unasked), "{error:?}");
+    assert!(error.to_string().contains("cmd /c scopewright mcp"), "what to do instead: {error}");
+}
+
 /// A program that takes everything.
 struct Quiet;
 

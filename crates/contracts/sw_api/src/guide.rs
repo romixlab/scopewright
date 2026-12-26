@@ -51,6 +51,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/analyses.md"),
     },
     Topic {
+        name: "sound",
+        about: "analyse a sound recording: presets for clicks, bursts, their statistics, samples, export to WAV, FLAC, NumPy, CSV",
+        text: include_str!("../guide/sound.md"),
+    },
+    Topic {
         name: "scripts",
         about: "write a script, check it, run it, follow what it prints, stop it",
         text: include_str!("../guide/scripts.md"),

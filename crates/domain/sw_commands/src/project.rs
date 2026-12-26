@@ -238,7 +238,7 @@ impl Project {
     /// Whether `tapes`, the project's, hold what no named project has: changes not stored, or anything at all in a
     /// scratch file, which a close removes.
     pub(crate) fn unsaved(&self, tapes: &Tapes) -> bool {
-        tapes.unstored() || (self.scratch.is_some() && (!tapes.list().is_empty() || tapes.has_items()))
+        tapes.unstored() || (self.scratch.is_some() && tapes.holds_something())
     }
 
     /// Removes the scratch file of the untitled project and its folder of files; one that stays is logged. A file a

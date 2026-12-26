@@ -118,8 +118,9 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
+| [`sw_script_engine`](crates/foundation/sw_script_engine) | foundation | The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
-| [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
+| [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
 | [`sw_agent`](crates/domain/sw_agent) | domain | Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life |
 | [`sw_areas`](crates/domain/sw_areas) | domain | The areas a person drew around in a window: their pictures, who holds and who may see one, and what a comment on one keeps of it |
@@ -136,6 +137,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind |
+| [`sw_entries`](crates/domain/sw_entries) | domain | The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state |
 | [`sw_export`](crates/domain/sw_export) | domain | The session's data as files of other programs: what can be exported to which format, the settings in force, a preview, and the sources |
 | [`sw_export_programs`](crates/domain/sw_export_programs) | domain | The export modules in use and the export programs of this PC: the folders they lie in, which the person allowed, the start and end of one for an export |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |

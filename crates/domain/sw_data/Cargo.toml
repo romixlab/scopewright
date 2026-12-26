@@ -45,6 +45,10 @@ ww_api = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
+# a file taken out appears whole
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = { workspace = true }
+
 [dev-dependencies]
 serde_json = { workspace = true }
 # the length of a reply as JSON

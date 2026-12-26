@@ -43,9 +43,19 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     Ok(left)
 }
 
-/// The bytes free on the disk `session`'s data goes to: the answer of the last seconds, or a new one, for which it waits.
-/// `None` for a session in memory, and where the system does not tell.
+/// The bytes free on the disk that `session` writes to, the answer of the last seconds or a new one, for which it waits.
+/// `None` where the system does not say, and for data in memory, which takes no disk.
 pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
+    let captures = session.tapes().captures().clone();
+    if captures.held().is_some() && !crate::memory::on_disk(&captures) {
+        return None;
+    }
+    beside(session)
+}
+
+/// The bytes free on the disk that a file of `session` would be written to, also while its data is in memory. `None` where
+/// the system does not say, and for a session without a disk.
+pub(crate) fn beside(session: &Session) -> Option<Bytes<u64>> {
     let folder = folder(session)?;
     let now = session.clock.now();
     let left = standing(session, &folder, now).unwrap_or_else(|| {

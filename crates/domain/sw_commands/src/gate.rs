@@ -606,7 +606,7 @@ fn id_of(id: &Value) -> Option<u64> {
 }
 
 /// Whether `actor` is a person; one that is not known any more counts as one.
-fn is_a_person(process: &Process, actor: ActorId) -> bool {
+pub(crate) fn is_a_person(process: &Process, actor: ActorId) -> bool {
     process.actors.get(actor).is_none_or(|info| info.kind == ActorKind::Person)
 }
 

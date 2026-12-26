@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_data_api::{
     AxisPlacesOwned, CellKindOwned, ColumnRoleOwned, ConditionOwned, ConditionSaysOwned, DataCellOwned, DataError, NewAxisOwned,
-    NewColumnOwned, NewRowOwned, QuantityOwned, TableError,
+    NewCellsOwned, NewColumnOwned, NewRowOwned, QuantityOwned, TableError,
 };
-use ww_si::Index;
+use ww_si::{Bytes, Index};
 
 /// The columns `new`, their times on `session`, the clock of the session's timeline.
 pub(super) fn columns(new: &[NewColumnOwned], session: ClockKey) -> Result<Columns, DataError> {
@@ -55,7 +55,7 @@ fn kind(asked: &CellKindOwned, session: ClockKey) -> Option<ColumnKind> {
 }
 
 /// The conditions `new`.
-pub(super) fn conditions(new: &[ConditionOwned]) -> Result<Conditions, DataError> {
+pub fn conditions(new: &[ConditionOwned]) -> Result<Conditions, DataError> {
     let condition = |new: &ConditionOwned| match &new.says {
         ConditionSaysOwned::Number { value, unit } => Ok(Condition::number(&new.name, *value, unit)),
         ConditionSaysOwned::Text(text) => Ok(Condition::text(&new.name, text)),
@@ -92,15 +92,20 @@ pub(super) fn quantity(new: &QuantityOwned) -> Quantity {
 
 /// The cells of `rows`, column by column.
 pub(super) fn cells(columns: &Columns, rows: &[NewRowOwned]) -> Result<Vec<Values>, DataError> {
+    let choices: Vec<Option<BTreeSet<&str>>> = columns.iter().map(|column| choices(&column.kind)).collect();
     let mut values: Vec<Values> = columns.iter().map(|column| Values::of(&column.kind)).collect();
     for (at, row) in rows.iter().enumerate() {
         let wrong = |cell: usize| refused(TableError::Cell { row: place(at), cell: place(cell) });
         if row.cells.len() != columns.len() {
             return Err(wrong(row.cells.len().min(columns.len())));
         }
-        for (cell_at, (cell, values)) in row.cells.iter().zip(&mut values).enumerate() {
+        for (cell_at, ((cell, values), choices)) in row.cells.iter().zip(&mut values).zip(&choices).enumerate() {
             let cell = cell_of(cell).ok_or_else(|| wrong(cell_at))?;
-            if !is_choice(columns, cell_at, cell) || !values.push(cell) {
+            let is_listed = match (choices, cell) {
+                (Some(choices), Cell::Text(text)) => choices.contains(text),
+                _ => true,
+            };
+            if !is_listed || !values.push(cell) {
                 return Err(wrong(cell_at));
             }
         }
@@ -108,12 +113,26 @@ pub(super) fn cells(columns: &Columns, rows: &[NewRowOwned]) -> Result<Vec<Value
     Ok(values)
 }
 
-/// Whether `cell` is in the list of the column at `at`, where that column has one.
-fn is_choice(columns: &Columns, at: usize, cell: Cell<'_>) -> bool {
-    match (columns.iter().nth(at).map(|column| &column.kind), cell) {
-        (Some(ColumnKind::Choice(choices)), Cell::Text(text)) => choices.iter().any(|choice| **choice == *text),
-        _ => true,
+/// The texts a column of `kind` takes, where it has a list of them.
+fn choices(kind: &ColumnKind) -> Option<BTreeSet<&str>> {
+    match kind {
+        ColumnKind::Choice(choices) => Some(choices.iter().map(|choice| &**choice).collect()),
+        _ => None,
     }
+}
+
+/// The bytes `new` takes about, for the question whether there is room: 8 a cell, and its text.
+#[must_use]
+pub fn size(new: &NewCellsOwned) -> Bytes<u64> {
+    let cell = |cell: &DataCellOwned| match cell {
+        DataCellOwned::Text(text) => 8 + text.len() as u64,
+        _ => 8,
+    };
+    Bytes::new(match new {
+        NewCellsOwned::Rows(rows) => rows.iter().flat_map(|row| row.cells.iter()).map(cell).sum(),
+        NewCellsOwned::Numbers(cells) => 8 * cells.len() as u64,
+        NewCellsOwned::Unknown(_) => 0,
+    })
 }
 
 fn cell_of(cell: &DataCellOwned) -> Option<Cell<'_>> {
@@ -135,6 +154,6 @@ pub(super) fn append_error(error: &DatasetError, columns: &Columns, first: u64) 
 }
 
 /// Place `at` of a call: a call never has as many as `u32` holds.
-pub(super) fn place<T>(at: usize) -> Index<T, u32> {
+pub(crate) fn place<T>(at: usize) -> Index<T, u32> {
     Index::new(u32::try_from(at).unwrap_or(u32::MAX))
 }

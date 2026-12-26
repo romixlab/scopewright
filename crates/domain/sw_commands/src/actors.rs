@@ -43,6 +43,11 @@ fn first<T, const MAX: usize>(mut items: Vec<T>) -> MaxLen<Vec<T>, MAX> {
     MaxLen::new(items).expect("truncated to MAX")
 }
 
+/// The actor that calls, with what it is, as `actors` knows it.
+pub(crate) fn caller(actors: &Actors, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
+    actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))
+}
+
 impl sw_actors_api::Actors for ActorsArea<'_> {
     async fn me(&self, cx: &CallContext) -> Result<ActorInfoOwned, CallError<ActorsError>> {
         self.process.actors.me(connection(cx)).map_err(CallError::Api)

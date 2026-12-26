@@ -55,7 +55,8 @@ fn run() -> ExitCode {
 fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_settings::Tool<sw_settings::Settings>, &Sources)) -> ExitCode {
     let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
     let ran: Result<(), Box<dyn Error>> = match command {
-        Command::Mcp { window } => sw_serve::stdio(*window).map_err(Into::into),
+        // as text alone: `finish` ends quietly with 0 for a closed pipe, and to an agent that is a lost connection
+        Command::Mcp { window } => sw_serve::stdio(*window).map_err(|error| error.to_string().into()),
         Command::Config { command } => config::config(tool, sources, command, out, err).map_err(Into::into),
         Command::Check => config::check(sources.layers(tool), out, err).map_err(Into::into),
         Command::Script { command } => match script_cli::run(command, out, err) {

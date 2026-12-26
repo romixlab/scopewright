@@ -11,7 +11,7 @@ use sw_api::sw_data_api::{
     Data as _, DataError, DiskError, ImportAsOwned, ImportFromOwned, NewImportOwned, PathError, RowPick, RowQueryOwned,
 };
 use sw_data::import::Importer;
-use sw_session_api::{JobId, JobStateOwned, Jobs as _, Session as _};
+use sw_session_api::{JobId, JobStateOwned, Jobs as _, Project as _, Session as _};
 use sw_session_host::{HeldTasks, Tasks};
 use wire_weaver::call::{CallError, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId};
@@ -136,11 +136,21 @@ async fn an_agent_confined_to_its_folders_imports_from_the_imports_folder_alone(
 #[tokio::test(start_paused = true)]
 async fn an_import_leaves_the_disk_what_the_setting_keeps_free() {
     let bench = bench();
+    // in memory it takes no disk
+    let saved = crate::project::at(&bench.root.path().join("one.wwt"));
+    bench.served.session().project().save_as(&Bench::person(), saved).await.expect("saved");
     bench.commands.answer_disk_left(Count::new(1 << 20));
     let id = job(&bench, &Bench::person(), new(text(TABLE))).await.expect("begun");
     let state = bench.ended(id).await;
     assert!(matches!(state, JobStateOwned::Failed { .. }), "{state:?}");
     assert_eq!(rows(&bench).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_that_drops_its_oldest_takes_no_table_in() {
+    let bench = Bench::in_memory_within(crate::memory::dropping(1 << 20));
+    let refused = job(&bench, &Bench::person(), new(text(TABLE))).await.expect_err("refused");
+    assert_eq!(refused.api(), Some(&DataError::Path { why: PathError::Dropping }));
 }
 
 #[tokio::test(start_paused = true)]
