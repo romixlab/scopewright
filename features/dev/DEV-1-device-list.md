@@ -16,5 +16,7 @@ route; identify a device by its LEDs; connect and disconnect.
 - The Devices panel, which the Devices page always holds (`sw_devices_ui`). Every action is a `hub` command
   (`sw_commands/src/hub.rs`). It follows the devices live (DEV-12).
 - The port over wire_weaver's device list (`sw_devices/src/ww_hub`). No hub is started to list or open a device.
+- Devices whose firmware speaks the WireWeaver of 0.20 connect and work. A recorded talk with one is played back in
+  `sw_devices/tests/it/older.rs`; projects recorded then open (`sw_commands_tests/tests/it/recorded_before.rs`).
 - Roles are named on arrival, `pw0`, `pw1` and on (DEV-10); an open device is mounted under the role it has then
   (`sw_devices/src/roles.rs`).
