@@ -4,6 +4,7 @@ use super::made::{allowed, found, group, shape};
 use crate::agreed::{Agreed, agree};
 use crate::judge::{One, Own, ProgramRow, rows};
 use crate::{APP, Work};
+use eventfull_module_api::{DeviceKind, DeviceOwned, PermissionKindOwned, PermissionOwned};
 use eventfull_module_host::{AllowList, Found, Place, Standing, read_module};
 use sw_modules::InUse;
 
@@ -174,4 +175,63 @@ fn a_program_of_no_known_contract_or_without_a_shape_is_listed_with_the_reason()
     assert!(unknown.works.is_empty() && unknown.refusal.is_some_and(|why| why.contains("nothing this version")));
     assert!(bare.module.is_err() && bare.works.is_empty() && !bare.waits());
     assert_eq!((bare.program.as_str(), bare.place), ("bare", Place::App));
+}
+
+/// The list has no word for "not the exports": what it says is kept apart from what the program is used for here.
+#[test]
+fn a_program_that_is_new_here_may_still_be_allowed_for_exports_by_the_list() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let why = [Some("its formats are not read".to_owned())];
+    let one = [found(root.path(), "both", &shape(MODULE, &[Work::Export, Work::Step]))];
+    let mut list = AllowList::default();
+    let [row] = judged_with(&one, &list, &why).try_into().expect("one row");
+    assert!(!row.is_listed_for_exports() && !row.is_known(), "a new one is nowhere in the list");
+
+    allow(&mut list, &one[0], &[Work::Export]);
+    let [row] = judged_with(&one, &list, &why).try_into().expect("one row");
+    assert!(!is_allowed(&row));
+    assert!(matches!(row.listed, Some(Standing::Allowed(_))), "{:?}", row.listed);
+    assert!(row.is_listed_for_exports() && row.is_known(), "so it can be forgotten");
+
+    allow(&mut list, &one[0], &[Work::Export, Work::Step]);
+    let [row] = judged_with(&one, &list, &why).try_into().expect("one row");
+    assert!(is_allowed(&row) && !row.is_listed_for_exports(), "nothing is left to say");
+}
+
+#[test]
+fn what_no_allowed_version_did_is_new() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let new = |row: &ProgramRow| -> Vec<Work> { row.works.iter().filter(|work| work.is_new).map(|work| work.work).collect() };
+    let first = found(root.path(), "first", &shape(MODULE, &[Work::Export, Work::Read]));
+    let next = [found(root.path(), "next", &shape(MODULE, &Work::ALL))];
+    let mut list = AllowList::default();
+    let [row] = judged(&next, &list).try_into().expect("one row");
+    assert_eq!(new(&row), [], "nothing was allowed, so nothing stands out");
+
+    allow(&mut list, &first, &[Work::Export, Work::Read]);
+    let [row] = judged(&next, &list).try_into().expect("one row");
+    assert!(matches!(row.listed, Some(Standing::Changed { .. })), "{:?}", row.listed);
+    assert_eq!(new(&row), [Work::Step]);
+
+    allow(&mut list, &next[0], &[Work::Export]);
+    let [row] = judged(&next, &list).try_into().expect("one row");
+    assert_eq!(new(&row), [Work::Read, Work::Step], "of these very files the person was asked about exports alone");
+}
+
+#[test]
+fn a_program_that_asks_for_a_device_is_refused_in_plain_words() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    for works in [&[Work::Export][..], &[Work::Read, Work::Step]] {
+        let mut says = shape(MODULE, works);
+        let device = DeviceOwned { kind: DeviceKind::Serial, label: "A meter".to_owned() };
+        says.needs.permissions = vec![PermissionOwned {
+            kind: PermissionKindOwned::Device(device),
+            required: true,
+            reason: "It reads the meter.".to_owned(),
+        }];
+        let one = [found(root.path(), &format!("{works:?}"), &says)];
+        let [row] = judged(&one, &AllowList::default()).try_into().expect("one row");
+        assert_eq!(row.usable(), []);
+        assert!(row.refusal.is_some_and(|why| why.contains("asks for a device of this PC")), "{works:?}");
+    }
 }

@@ -72,6 +72,8 @@ pub(crate) struct Kept {
     seen: Mutex<Option<Seen>>,
     /// What the window shows of them.
     shown: Mutex<ProgramList>,
+    /// Why the last change of the person was not made, or not whole, until they do something else.
+    failed: Mutex<Option<String>>,
     /// Those in use for steps or readers.
     usable: Mutex<Vec<Usable>>,
     /// Whether a look or a change runs. One at a time: each reads every program whole.
@@ -82,6 +84,11 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
+    /// Keeps `why` a change was not made, for the person: a look that ends soon after must not take it away unread.
+    fn fail(&self, why: String) {
+        *locked(&self.failed) = Some(why);
+    }
+
     /// Lets `change` wait for the turn; `false` where too many do.
     fn wait(&self, change: Change) -> bool {
         let mut waiting = locked(&self.waiting);
@@ -171,6 +178,24 @@ fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
     offers.filter_map(|(_, offers)| offers.as_ref().ok()).map(usable).collect()
 }
 
+/// Takes those of `candidates` out of the exports that their side does not refuse and `judged` does, each its row with why
+/// their side refuses it, and marks them in `is_left_out`. Whether there was one.
+fn leave_out<'a>(
+    candidates: &mut [Candidate],
+    is_left_out: &mut [bool],
+    judged: impl Iterator<Item = (&'a ProgramRow, &'a Option<String>)>,
+) -> bool {
+    let mut is_any = false;
+    for ((candidate, is_left_out), (row, refused)) in candidates.iter_mut().zip(is_left_out).zip(judged) {
+        if let (Ok(_), None, Some(why)) = (&candidate.module, refused, &row.refusal) {
+            candidate.module = Err(why.clone());
+            *is_left_out = true;
+            is_any = true;
+        }
+    }
+    is_any
+}
+
 /// The one look or change that runs; the next may start once it is dropped.
 struct Busy(Arc<Programs>);
 
@@ -202,7 +227,7 @@ impl Busy {
         let marks = Marks::of(&host.places);
         let found = find(&host.places.modules()).into_iter().map(One::from).collect();
         *locked(&self.0.kept.found) = found;
-        let is_changed = self.0.take(host, read_list(&host.places), None);
+        let is_changed = self.0.take(host, read_list(&host.places));
         *locked(&self.0.kept.seen) = marks.map(|marks| Seen { marks, at: host.process.clock.now() });
         is_changed
     }
@@ -231,8 +256,10 @@ impl Busy {
         let Some(host) = self.0.kept.host.get() else {
             return false;
         };
-        let changed = change.write(&host.places);
-        self.0.take(host, read_list(&host.places), changed.err())
+        if let Err(why) = change.write(&host.places) {
+            self.0.kept.fail(why);
+        }
+        self.0.take(host, read_list(&host.places))
     }
 }
 
@@ -258,11 +285,11 @@ impl Programs {
         })
     }
 
-    /// Takes what was found with the `list` as the modules in use and as what the window shows, `notice` before what the
-    /// list itself says. Whether what is listed changed.
-    fn take(&self, host: &Arc<Host>, list: Result<KeptList, String>, notice: Option<String>) -> bool {
+    /// Takes what was found with the `list` as the modules in use and as what the window shows. Whether what is listed
+    /// changed.
+    fn take(&self, host: &Arc<Host>, list: Result<KeptList, String>) -> bool {
         let found = Arc::clone(&locked(&self.kept.found));
-        let (list, of_list) = match list {
+        let (list, notice) = match list {
             Ok(KeptList { list, void }) => (list, void_notice(void.iter().map(|entry| entry.module.as_str()))),
             Err(why) => (AllowList::default(), Some(why)),
         };
@@ -276,7 +303,6 @@ impl Programs {
         in_use.waiting = Count::<Item, u32>::new(u32::try_from(rows.iter().filter(|row| row.waits()).count()).unwrap_or(u32::MAX));
         let was_waiting = core::mem::replace(&mut *locked(&self.in_use), in_use.clone()).waiting;
         let before = core::mem::replace(&mut *locked(&self.kept.usable), now.clone());
-        let notice = notice.or(of_list);
         *locked(&self.kept.shown) = ProgramList { programs: rows.into(), notice, is_looking: false };
         is_export_changed || before != now || was_waiting != in_use.waiting
     }
@@ -300,17 +326,25 @@ impl Programs {
         };
         let taken = found.iter().zip(&theirs).filter(|(_, is_theirs)| **is_theirs);
         let mut candidates: Vec<Candidate> = taken.map(|(one, _)| candidate(one)).collect();
-        let mut refusals = side.refusals(&candidates, &launch).into_iter();
-        let refused: Vec<Option<String>> =
-            theirs.iter().map(|is_theirs| if *is_theirs { refusals.next().flatten() } else { None }).collect();
-        let rows = rows(found, agreed, &own, &refused);
-        // what a program of another contract stands in the way of, their side can't know
-        let judged = rows.iter().zip(&refused).zip(&theirs).filter(|(_, is_theirs)| **is_theirs);
-        for (candidate, ((row, refused), _)) in candidates.iter_mut().zip(judged) {
-            if let (Ok(_), None, Some(why)) = (&candidate.module, refused, &row.refusal) {
-                candidate.module = Err(why.clone());
+        // those that a program of another contract stands in the way of, which their side can't know
+        let mut is_left_out = vec![false; candidates.len()];
+        let rows = loop {
+            let refusals = side.refusals(&candidates, &launch);
+            let mut refusals = refusals.into_iter().zip(&is_left_out).map(|(why, is_left_out)| why.filter(|_| !is_left_out));
+            let refused: Vec<Option<String>> =
+                theirs.iter().map(|is_theirs| if *is_theirs { refusals.next().flatten() } else { None }).collect();
+            let rows = rows(found, agreed, &own, &refused);
+            let judged = rows
+                .iter()
+                .zip(&refused)
+                .zip(&theirs)
+                .filter(|(_, is_theirs)| **is_theirs)
+                .map(|(judged, _)| judged);
+            // one left out takes no id and no setting from the others: judged again, each time with one less at least
+            if !leave_out(&mut candidates, &mut is_left_out, judged) {
+                break rows;
             }
-        }
+        };
         let is_changed = side.take(candidates, &launch);
         (rows, is_changed)
     }
@@ -354,7 +388,17 @@ impl Programs {
     /// The programs as the window shows them.
     pub fn programs(&self) -> ProgramList {
         let is_looking = self.kept.busy.load(Ordering::Acquire);
-        ProgramList { is_looking, ..locked(&self.kept.shown).clone() }
+        let shown = locked(&self.kept.shown).clone();
+        let notice = match (locked(&self.kept.failed).clone(), shown.notice) {
+            (Some(failed), Some(of_list)) if failed != of_list => Some(format!("{failed}\n{of_list}")),
+            (failed, of_list) => failed.or(of_list),
+        };
+        ProgramList { is_looking, notice, ..shown }
+    }
+
+    /// Notes that the person did something with the programs: they have read why their last change was not made.
+    pub fn acted(&self) {
+        *locked(&self.kept.failed) = None;
     }
 
     /// Looks for programs again, in the background.
@@ -398,8 +442,10 @@ impl Programs {
 
     /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
     fn change(self: &Arc<Self>, way: Way, make: Make) {
+        self.acted();
         if !self.kept.wait(Change { way, make }) {
-            locked(&self.kept.shown).notice = Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
+            self.kept
+                .fail("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
         }
         self.in_background(|_busy| false);
     }
@@ -419,7 +465,7 @@ impl Programs {
         if let Err(error) = host.process.tasks.blocking(TASK, run) {
             // told as not done, so they are not made later
             locked(&self.kept.waiting).clear();
-            locked(&self.kept.shown).notice = Some(format!("The programs are neither read nor changed: {error}"));
+            self.kept.fail(format!("The programs are neither read nor changed: {error}"));
         }
     }
 }

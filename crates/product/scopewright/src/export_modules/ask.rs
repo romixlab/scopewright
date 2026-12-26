@@ -29,14 +29,9 @@ const MEMORY: Bytes<u64> = Bytes::new(1 << 30);
 /// A question to the person about one program, half answered.
 pub(super) struct Asking {
     file: ModuleFile,
-    /// Whose folder it is in.
-    place: Place,
-    /// What it does, all of which the answer is about: also what it can't be used for now.
-    works: Vec<WorkRow>,
-    /// Those of [Self::works] the person was not asked about when they allowed these files.
-    new_works: Vec<Work>,
-    /// Whether its id begins like that of a module of the app.
-    is_like_own: bool,
+    /// The program as it was listed when the person was asked. The answer is about all it does: also what it can't be used
+    /// for now.
+    row: ProgramRow,
     /// What it asks for: what no allowed version asked for first.
     asks: Vec<Ask>,
     /// The allowed programs whose id this one's looks like.
@@ -72,7 +67,6 @@ impl Asking {
     /// program has already.
     pub(super) fn new(row: &ProgramRow) -> Option<Self> {
         let (file, standing) = row.module.as_ref().ok()?;
-        let is_allowed = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. });
         let (new, like): (&[PermissionKindOwned], &[String]) = match standing {
             Standing::Changed { new, overlapping } => (new, overlapping),
             Standing::Overlapping { allowed } => (&[], allowed),
@@ -88,7 +82,6 @@ impl Asking {
         };
         let mut asks: Vec<Ask> = file.shape.needs.permissions.iter().map(ask).collect();
         asks.sort_by_key(|ask| !ask.is_new);
-        let not_asked = row.works.iter().filter(|work| !work.is_asked).map(|work| work.work);
         let mut asking = Self {
             asks,
             like: like.to_vec(),
@@ -96,24 +89,22 @@ impl Asking {
             grants,
             open: Vec::new(),
             is_closed: closes_files(),
-            place: row.place,
-            new_works: if is_allowed { not_asked.collect() } else { Vec::new() },
-            works: row.works.clone(),
-            is_like_own: row.is_like_own,
+            row: row.clone(),
             file: file.clone(),
         };
         asking.look_what_is_open();
         Some(asking)
     }
 
-    /// Whether it is about the program of `row`, these very files and all they do.
+    /// Whether it is about the program of `row` as it is listed now: these very files, all they do and how they stand. What the
+    /// person took back since must not come back with an answer to the question before.
     pub(super) fn is_about(&self, row: &ProgramRow) -> bool {
-        row.module.as_ref().is_ok_and(|(file, _)| *file == self.file) && row.works == self.works
+        *row == self.row
     }
 
     /// The program, what the person allows it and what for.
     pub(super) fn answered(self) -> (ModuleFile, Grants, Vec<Work>) {
-        (self.file, self.grants, self.works.iter().map(|row| row.work).collect())
+        (self.file, self.grants, self.row.serves())
     }
 
     fn look_what_is_open(&mut self) {
@@ -158,15 +149,15 @@ impl Asking {
     /// What the program calls itself, where it lies, and what it does.
     fn what(&self, ui: &mut egui::Ui) {
         let shape = &self.file.shape;
-        let facts = format!("It calls itself “{}”, version {}, and lies {}.", shape.label, shape.version, lies(self.place));
+        let facts = format!("It calls itself “{}”, version {}, and lies {}.", shape.label, shape.version, lies(self.row.place));
         ui.label(facts);
         ui.muted_label("The name, the version and the reasons below are the program's own words. Nobody checked them.");
         ui.section_header("It does", "You allow all of this together");
-        for WorkRow { work, refusal, .. } in &self.works {
+        for WorkRow { work, is_new, refusal, .. } in &self.row.works {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("• {}: {}", does(*work), gets(*work)));
-                if self.new_works.contains(work) {
-                    ui.badge("New", Tone::Accent, "You were not asked about this when you allowed these files");
+                if *is_new {
+                    ui.badge("New", Tone::Accent, "You were not asked about this when you allowed a program of this id");
                 }
                 if let Some(why) = refusal {
                     ui.badge("Not usable now", Tone::Off, "Your answer holds for it too, once Scopewright can use it");
@@ -185,7 +176,7 @@ impl Asking {
                 ui.label(format!("You allowed {allowed}. This is another program, whatever its name says."));
             });
         }
-        if self.is_like_own {
+        if self.row.is_like_own {
             ui.horizontal_wrapped(|ui| {
                 ui.badge("Another program", Tone::Warn, "Its id begins like that of a module of Scopewright");
                 ui.label("Its id begins like that of a module of Scopewright. That says nothing of who made it.");

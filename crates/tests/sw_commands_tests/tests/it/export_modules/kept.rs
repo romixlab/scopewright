@@ -106,6 +106,43 @@ async fn a_program_that_does_more_than_it_was_allowed_for_is_asked_about_anew() 
     assert!(is_listed());
 }
 
+/// The older one of two programs with one id claims a setting of an allowed program of steps, which the exports alone know
+/// nothing of. It is not used, so it stands in nobody's way.
+#[tokio::test]
+async fn a_program_that_is_not_used_leaves_its_id_to_the_next_one() {
+    let bench = unread();
+    let older = install(&bench, "a-older", PROGRAM);
+    install(&bench, "b-newer", PROGRAM);
+    let steps = read_module(&install(&bench, "c-steps", STEPS_PROGRAM)).expect("its files read").shape;
+    let mut shape = read_module(&older).expect("its files read").shape;
+    let own = sw_modules::InUse::own().steps.into_iter().flat_map(|module| module.groups).next();
+    let mut group = own.expect("a step of the app has settings");
+    group.id = format!("{}.look", steps.module);
+    shape.groups.push(group);
+    let mut says = older.into_os_string();
+    says.push(".shape");
+    std::fs::write(says, shape.to_ww_bytes_owned().expect("it has a wire form")).expect("written");
+    update(&bench);
+
+    let programs = bench.commands.module_programs();
+    for row in &*programs.programs().programs {
+        let (file, _) = row.module.clone().expect("its files read");
+        programs.allow(PersonsAct::by_the_person(), file, GRANTS, row.serves());
+    }
+    let shown = programs.programs().programs;
+    let [older, newer, steps] = &*shown else {
+        panic!("three programs: {shown:?}")
+    };
+    assert!(older.refusal.as_ref().is_some_and(|why| why.contains("another program you allowed")), "{older:?}");
+    assert!(steps.is_in_use(Work::Step));
+    assert_eq!(newer.refusal, None, "the older one is not in use");
+    assert!(newer.is_in_use(Work::Export));
+
+    let what = spectrum(&bench).await;
+    let job = start(&bench, &what, "honest", &bench.root.path().join("out")).await.expect("begun");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done, "the exports use it, as the window says");
+}
+
 /// A project's folder and the settings come from others: a program or a list in them is none.
 #[tokio::test]
 async fn neither_a_projects_folder_nor_a_setting_allows_or_adds_a_program() {

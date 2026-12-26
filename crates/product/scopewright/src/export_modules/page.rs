@@ -57,10 +57,16 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
                         Across::of(ctx).wake_all();
                     }
                 }
-                Some(Answer::Not) => *asking_now = None,
+                Some(Answer::Not) => {
+                    *asking_now = None;
+                    commands.module_programs().acted();
+                }
                 None => {}
             }
         });
+    }
+    if act.is_some() {
+        commands.module_programs().acted();
     }
     match act {
         Some(Act::Look) => commands.module_programs().look_again(),
@@ -99,7 +105,8 @@ fn allow(commands: &Commands, asking: Asking) {
 fn head(ui: &mut egui::Ui, off: Option<&str>) -> Option<Act> {
     ui.muted_label(
         "A program lies in a folder of its own in “modules”, beside Scopewright or in your Scopewright folder. None is started \
-         before you allow it. No agent and no script can change this list.",
+         before you allow it. No command of Scopewright changes this list, so no agent and no script can through Scopewright. A \
+         program that runs as you, such as an agent with a terminal, can change the files of it.",
     );
     let look = ActionButton::new("Look again", "Reads the folders of module programs again").disabled_because(off);
     ui.add(look).clicked().then_some(Act::Look)
@@ -133,6 +140,9 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
     Tip::new("Program").text(row.path.as_str()).show(ui.muted_label(facts));
     if let Some(why) = &row.refusal {
         ui.label(why);
+    }
+    if row.is_listed_for_exports() {
+        ui.label("The list still allows its exports, so another version of Scopewright may use them. “Forget” takes that back.");
     }
     let is_allowed = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. });
     for work in &row.works {
@@ -171,7 +181,7 @@ fn state(standing: &Standing, is_refused: bool) -> (&'static str, Tone, &'static
         return ("Not usable", Tone::Off, "Scopewright does not use this program, whatever you allow");
     }
     match standing {
-        Standing::New | Standing::Overlapping { .. } => ("New, not started", Tone::Accent, "You have not allowed this program"),
+        Standing::New | Standing::Overlapping { .. } => ("New, not started", Tone::Accent, "You have not allowed what it does here"),
         Standing::Changed { .. } => (
             "Changed, not started",
             Tone::Warn,
@@ -233,8 +243,7 @@ fn buttons(ui: &mut egui::Ui, row: &ProgramRow, (file, standing): (&ModuleFile, 
         .clicked()
         .then(|| Asking::new(row).map(Act::Ask))
         .flatten();
-    let known = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. } | Standing::Changed { .. });
-    let why = (!known).then_some("You have not allowed it");
+    let why = (!row.is_known()).then_some("You have not allowed it");
     let forget = ActionButton::new("Forget", "Takes back all you allowed of this id; the program is new again").disabled_because(why);
     ui.add(forget).clicked().then(|| Act::Forget(file.shape.module.clone())).or(ask)
 }

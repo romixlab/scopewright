@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_export_module::api::{FilePlanOwned, FormatInfoOwned, Preview, RequestOwned, ShapeKind, Takes, VerdictOwned};
 use eventfull_export_module::{Files, Format, Module, Result as Answered, Writer, failed};
-use eventfull_module_api::{NeedsOwned, PermissionKindOwned, PermissionOwned, ShapeOwned};
+use eventfull_module_api::{DeviceKind, DeviceOwned, NeedsOwned, PermissionKindOwned, PermissionOwned, ShapeOwned};
 use eventfull_module_host::{Grants, Relay, Standing, closes_files, read_module};
 use eventfull_reader_module::Reader;
 use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned as ReadRequest, RestOwned, Sure};
@@ -436,4 +436,117 @@ fn the_list_of_programs_is_reached_from_the_page_alone() {
         panic!("one place: {files:#?}")
     };
     assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
+}
+
+/// Has the person allow the program with the network, by clicks.
+fn allow_with_network(h: &mut Harness<'static, Settled>) {
+    click(h, "Allow…");
+    click(h, NETWORK);
+    accept_the_unprotected(h);
+    click(h, "Allow");
+    until(h, "it is allowed", |h| h.query_by_label("Allowed").is_some());
+}
+
+/// The question began with what the program had then: an answer to it would give back what was taken since.
+#[test]
+fn a_question_goes_once_the_program_stands_otherwise() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, session) = page(root.path());
+    allow_with_network(&mut h);
+    click(&mut h, "Change…");
+    assert!(h.query_by_label("Allow").is_some(), "the person is asked");
+    h.get_all_by_label("Take back").next().expect("a button for the network").click();
+    until(&mut h, "it is not started any more", |h| h.query_by_label("Not started").is_some());
+    assert!(h.query_by_label("Allow").is_none(), "the old question is gone");
+    assert!(matches!(standing(&session), Standing::Lacking { .. }));
+}
+
+#[test]
+fn the_question_marks_what_no_allowed_version_did() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, _session) = page(root.path());
+    allow_with_network(&mut h);
+    install_with(root.path(), &shape_of_all());
+    click(&mut h, "Look again");
+    until(&mut h, "it is new again", |h| h.query_by_label("Changed, not started").is_some());
+    click(&mut h, "Allow…");
+    assert_eq!(
+        h.get_all_by_label("New").count(),
+        2,
+        "files and tables; it wrote formats and asked for the same before"
+    );
+}
+
+#[test]
+fn the_page_says_what_the_list_still_allows_and_forgets_it() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let mut shape = shape_of_all();
+    // the first is that of exports: its formats no longer read
+    shape.serves[0].about.clear();
+    let file = read_module(&install_with(root.path(), &shape)).expect("its files read");
+    let list = format!("{}  {MODULE}\n  network granted\n  gpu refused\n  unprotected granted\n", file.hash);
+    let own = root.path().join("export_modules");
+    std::fs::create_dir_all(&own).expect("a scratch folder");
+    std::fs::write(own.join("allowed.txt"), list).expect("written");
+
+    let (mut h, _session) = page(root.path());
+    let still = "The list still allows its exports";
+    h.get_by_label("New, not started");
+    h.get_by_label_contains(still);
+    assert!(!is_disabled(&h, "Forget"));
+    click(&mut h, "Forget");
+    until(&mut h, "the list has nothing of it", |h| h.query_by_label_contains(still).is_none());
+    assert!(is_disabled(&h, "Forget"));
+    let kept = std::fs::read_to_string(own.join("allowed.txt")).expect("the list");
+    assert!(!kept.contains(MODULE), "{kept}");
+}
+
+#[test]
+fn the_page_says_why_a_program_that_needs_a_device_can_not_be_allowed() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let mut shape = shape_of_all();
+    let device = DeviceOwned { kind: DeviceKind::Serial, label: "A meter".into() };
+    shape.needs.permissions.push(PermissionOwned {
+        kind: PermissionKindOwned::Device(device),
+        required: true,
+        reason: "Reads the meter.".into(),
+    });
+    install_with(root.path(), &shape);
+    let (h, _session) = page(root.path());
+    h.get_by_label("Not usable");
+    h.get_by_label_contains("It asks for a device of this PC");
+    assert!(is_disabled(&h, "Allow…"));
+}
+
+/// The notice comes once the wait for the other Scopewright ends, and stays through a look the person did not ask for.
+#[test]
+fn a_notice_of_a_change_stays_until_the_next_click() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, session) = page(root.path());
+    allow_with_network(&mut h);
+    let lock = std::fs::File::options().write(true).open(root.path().join("export_modules/allowed.lock"));
+    let lock = lock.expect("made by the first change");
+    lock.try_lock().expect("free");
+    h.get_all_by_label("Take back").next().expect("a button for the network").click();
+    until(&mut h, "the notice", |h| h.query_by_label_contains("Taken back, but").is_some());
+    drop(lock);
+
+    session.commands().module_programs().look_again();
+    until(&mut h, "the look ends", |_| !session.commands().module_programs().programs().is_looking);
+    h.run_steps(4);
+    h.get_by_label_contains("Taken back, but");
+    click(&mut h, "Look again");
+    until(&mut h, "it was read", |h| h.query_by_label_contains("Taken back, but").is_none());
+}
+
+/// Scopewright answers for its own commands alone, and the page says no more than that.
+#[test]
+fn the_page_says_who_can_change_the_list() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (h, _session) = page(root.path());
+    h.get_by_label_contains("No command of Scopewright changes this list");
+    h.get_by_label_contains("A program that runs as you, such as an agent with a terminal, can change");
 }

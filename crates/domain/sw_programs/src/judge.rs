@@ -2,7 +2,7 @@
 //! contract.
 
 use crate::Work;
-use crate::agreed::Agreed;
+use crate::agreed::{Agreed, asks_for_device};
 use crate::work::Offers;
 use eventfull_module_api::{ShapeOwned, is_own_group};
 use eventfull_module_host::{ModuleFile, Place, Standing};
@@ -19,6 +19,9 @@ const TAKES_OTHERS: &str = "One of its settings belongs to another program you a
 /// Why a program of contracts this version does not know is not used.
 const SERVES_NOTHING: &str = "It serves nothing this version of Scopewright uses.";
 
+/// Why a program that asks for a device is not used.
+const ASKS_FOR_DEVICE: &str = "It asks for a device of this PC. Scopewright gives none to a module program, so it can't be allowed.";
+
 /// A program found, without what the person allowed.
 #[derive(Clone)]
 pub(crate) struct One {
@@ -31,7 +34,7 @@ pub(crate) struct One {
 }
 
 /// A program found in a module folder.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProgramRow {
     /// Its file name, as it can be shown.
     pub program: String,
@@ -41,6 +44,10 @@ pub struct ProgramRow {
     pub place: Place,
     /// What its files say and how it stands with the person, or why its files do not read.
     pub module: Result<(ModuleFile, Standing), String>,
+    /// How its files stand in the list itself, whose entries are agreements to exports in every version: they may be allowed
+    /// there while [Self::module] is new, as the person was not asked about what it can be used for here. `None` where its
+    /// files do not read.
+    pub listed: Option<Standing>,
     /// What it does for Scopewright, each contract it serves that this version knows.
     pub works: Vec<WorkRow>,
     /// Why it cannot be used for anything, whatever the person allows.
@@ -56,6 +63,8 @@ pub struct WorkRow {
     pub work: Work,
     /// Whether the person was asked about it when they allowed these files.
     pub is_asked: bool,
+    /// Whether the person allowed this program or another version of it, and was never asked about this.
+    pub is_new: bool,
     /// Why the program cannot be used for it, whatever the person allows.
     pub refusal: Option<String>,
 }
@@ -77,6 +86,17 @@ impl ProgramRow {
     pub fn not_asked(&self) -> Vec<Work> {
         let is_new = |work: &Work| self.works.iter().any(|row| row.work == *work && !row.is_asked);
         self.usable().into_iter().filter(is_new).collect()
+    }
+
+    /// Whether the list still allows its exports, though it stands as new here.
+    pub fn is_listed_for_exports(&self) -> bool {
+        let is_new = matches!(self.module, Ok((_, Standing::New)));
+        is_new && matches!(self.listed, Some(Standing::Allowed(_) | Standing::Lacking { .. }))
+    }
+
+    /// Whether the list has anything of its id that can be forgotten.
+    pub const fn is_known(&self) -> bool {
+        matches!(self.listed, Some(Standing::Allowed(_) | Standing::Lacking { .. } | Standing::Changed { .. }))
     }
 
     /// Whether it is in use for `work`.
@@ -161,9 +181,16 @@ pub(crate) fn rows(found: &[One], agreed: &Agreed, own: &Own, exports: &[Option<
 
 /// The row of `one` alone, with why the exports' side refuses it.
 fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
+    let listed = one.file.as_ref().ok().map(|file| agreed.list().standing(file));
+    let is_new = |file: &ModuleFile, work: Work| match listed {
+        Some(Standing::Allowed(_) | Standing::Lacking { .. }) => !agreed.is_asked(file, work),
+        Some(Standing::Changed { .. }) => !agreed.is_known(&file.shape.module, work),
+        _ => false,
+    };
     let work = |(work, offers): &(Work, Result<Offers, String>)| WorkRow {
         work: *work,
         is_asked: one.file.as_ref().is_ok_and(|file| agreed.is_asked(file, *work)),
+        is_new: one.file.as_ref().is_ok_and(|file| is_new(file, *work)),
         refusal: match work {
             Work::Export => exports.cloned(),
             Work::Read | Work::Step => offers.as_ref().err().cloned(),
@@ -172,6 +199,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     let works: Vec<WorkRow> = one.offers.iter().map(work).collect();
     let refusal = match works.first() {
         _ if one.file.is_err() => None,
+        _ if one.file.as_ref().is_ok_and(asks_for_device) => Some(ASKS_FOR_DEVICE.to_owned()),
         None => Some(SERVES_NOTHING.to_owned()),
         Some(first) if works.iter().all(|row| row.refusal.is_some()) => first.refusal.clone(),
         Some(_) => None,
@@ -190,6 +218,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         path: one.path.clone(),
         place: one.place,
         module,
+        listed,
         works,
         refusal,
         is_like_own: false,
