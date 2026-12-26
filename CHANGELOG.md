@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
+- A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
+- An optional number in a module's settings has a slider once it is set (DATA-19).
 - Agents list steps and readers and try a step on a table, keeping nothing (AI-41).
 - A step can be tried on a table: its settings, result, rest, bands and figures beside the table's plot (DATA-17).
 - Places, regions and bands are drawn in a plot by handles, fields or keys, with their own undo (DATA-18).

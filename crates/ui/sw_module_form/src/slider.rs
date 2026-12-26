@@ -4,19 +4,21 @@ use crate::edit::{Drafts, take};
 use crate::fields::Groups;
 use crate::group::{Fields, GroupForm, Layer, Row};
 use core::ops::RangeInclusive;
-use egui::{Slider, SliderClamping, Ui, WidgetInfo};
+use egui::{Id, Slider, SliderClamping, Ui, WidgetInfo};
 use sw_tree::Field;
 use ve_theme::Tip;
 use ww_self::{ApiBundleOwned, ValueOwned};
 
-/// The widest range a slider covers whole. A wider one is too coarse, so the slider stays near the module's own value.
+/// The widest range a slider covers whole. A wider one is too coarse, so the slider stays near the module's own value, or
+/// near the one that was written where the module has none.
 const WHOLE_RANGE_MAX: f64 = 1000.0;
 /// How many times the module's own value the slider goes up, and down.
 const NEAR: f64 = 100.0;
 /// How long it is, in points: the row with its range and its reset fits beside a plot.
 const LENGTH: f32 = 64.0;
 
-/// Draws a slider for `row` where its value is a number with ends or near the module's own; it writes into `own`.
+/// Draws a slider for `row` where its value is a number with ends, near the module's own, or above 0; it writes into `own`.
+/// An optional number has one while it is set.
 ///
 /// # Errors
 ///
@@ -36,9 +38,16 @@ pub fn slide(
         return Ok(());
     };
     let modules = under.as_ref().and_then(|under| Field::of_value(&under.value, &row.ty, model).ok());
-    let Some(Slid { mut value, unit, range, is_whole }) = Slid::of(&field, modules.as_ref(), model) else {
+    let kept = Id::new(("sw_module_form.slider", &group.id, &row.path));
+    let near = ui.data(|data| data.get_temp::<f64>(kept));
+    let Some(slid) = Slid::of(inner(&mut field), modules.map(|mut field| inner(&mut field).clone()).as_ref(), near, model) else {
         return Ok(());
     };
+    let Slid { mut value, unit, range, near, is_whole } = slid;
+    // the range stays while the value is dragged through it
+    if let Some(near) = near {
+        ui.data_mut(|data| data.insert_temp(kept, near));
+    }
     let is_near = *range.start() > 0.0 && *range.end() / *range.start() > NEAR;
     let slider = Slider::new(&mut value, range.clone())
         .show_value(false)
@@ -63,13 +72,27 @@ pub fn slide(
     } else {
         short(value, &range)
     };
-    field.set_plain(&written(&number, &unit), model);
+    inner(&mut field).set_plain(&written(&number, &unit), model);
     let taken = field.value(model).map_err(|error| error.to_string())?;
     drafts.remove(&(group.id.clone(), row.path.clone()));
     take(own, (group, fields, row), &taken, under.as_ref())
 }
 
-/// What the slider covers: from end to end, else near the module's `own` value; `None` where neither can be.
+/// The field inside an optional one that is set, else `field` itself.
+fn inner(field: &mut Field) -> &mut Field {
+    match field {
+        Field::Maybe { inner: Some(inner), .. } => inner,
+        other => other,
+    }
+}
+
+/// The number the slider stays near where the module has none: the one `kept` while `value` is near it, else `value`.
+fn anchor(kept: Option<f64>, value: f64) -> Option<f64> {
+    let is_near = |kept: &f64| (kept / NEAR..=kept * NEAR).contains(&value);
+    kept.filter(is_near).or_else(|| (value > 0.0).then_some(value))
+}
+
+/// What the slider covers: from end to end, else near the `own` value of the module; `None` where neither can be.
 fn range(ends: [Option<f64>; 2], own: Option<f64>) -> Option<RangeInclusive<f64>> {
     if let [Some(least), Some(most)] = ends
         && least < most
@@ -89,13 +112,16 @@ struct Slid {
     /// What follows it in the text of the field; empty for none.
     unit: String,
     range: RangeInclusive<f64>,
+    /// The number the range is around where the module has none.
+    near: Option<f64>,
     /// Whether its type takes whole numbers alone.
     is_whole: bool,
 }
 
 impl Slid {
-    /// The number of `field`, near that of `modules` or from end to end; `None` where it has no slider.
-    fn of(field: &Field, modules: Option<&Field>, model: &ApiBundleOwned) -> Option<Self> {
+    /// The number of `field`, near that of `modules` or from end to end, else near the one `kept` from the last frame; `None`
+    /// where it has no slider.
+    fn of(field: &Field, modules: Option<&Field>, kept: Option<f64>, model: &ApiBundleOwned) -> Option<Self> {
         let Field::Text { hint, .. } = field else { return None };
         // a text may read as a number
         if matches!(field.value(model), Ok(ValueOwned::String(_))) {
@@ -112,14 +138,15 @@ impl Slid {
         if !is_of_type && ends.iter().any(Option::is_some) {
             return None;
         }
-        let range = range(ends, own)?;
+        let near = own.filter(|own| *own > 0.0).is_none().then(|| anchor(kept, value)).flatten();
+        let range = range(ends, own.filter(|own| *own > 0.0).or(near))?;
         let is_taken = |number: f64| {
             let mut other = field.clone();
             other.set_plain(&written(&number.to_string(), unit), model);
             other.value(model).is_ok()
         };
         let is_whole = is_whole(&range, [Some(value), own], is_taken);
-        Some(Self { value, unit: unit.to_owned(), range, is_whole })
+        Some(Self { value, unit: unit.to_owned(), range, near, is_whole })
     }
 }
 
@@ -156,7 +183,7 @@ fn short(value: f64, range: &RangeInclusive<f64>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Slid, is_whole, number, range, short};
+    use super::{Slid, anchor, is_whole, number, range, short};
     use crate::group::GroupForm;
     use sw_tree::Field;
     use ww_self::{TypeOwned, ValueOwned};
@@ -168,7 +195,7 @@ mod tests {
         let form = GroupForm::new((group.id.clone(), group.label.clone()), false, Ok(&group.model));
         let model = form.fields.expect("its model reads").model;
         let text = Field::of_value(&ValueOwned::String("5 V".to_owned()), &TypeOwned::String, &model).expect("a text");
-        assert!(Slid::of(&text, Some(&text), &model).is_none());
+        assert!(Slid::of(&text, Some(&text), None, &model).is_none());
     }
 
     #[test]
@@ -178,6 +205,14 @@ mod tests {
         assert_eq!(range([Some(1.0), Some(4e9)], Some(50.0)), Some(1.0..=5e3));
         assert_eq!(range([None, None], Some(0.0)), None, "near nothing there is no range");
         assert_eq!(range([None, None], None), None);
+    }
+
+    #[test]
+    fn without_a_value_of_the_module_the_slider_stays_near_the_one_written() {
+        assert_eq!(anchor(None, 50.0), Some(50.0));
+        assert_eq!(anchor(Some(50.0), 4000.0), Some(50.0), "a value on the way does not move the range");
+        assert_eq!(anchor(Some(50.0), 6000.0), Some(6000.0), "one written past its end does");
+        assert_eq!(anchor(None, 0.0), None);
     }
 
     #[test]

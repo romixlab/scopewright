@@ -14,7 +14,7 @@ The steps on curves that come with the app, each behind the step contract. A cur
 | `cut` | Keeps one drawn region | A table with the rows of the region |
 | `resample` | Reads the curve at even places or at those of another curve | A table with the new rows, and what was lost between them |
 | `find` | Lists the bands that stand out of the noise | Bands with place, height, width, and an estimated area |
-| `fit` | Fits bands and a baseline together | The fitted curves, the rest, and bands with errors, areas, and ratios |
+| `fit` | Fits bands and a baseline together | The fitted curves, the rest, and bands with errors, areas, and ratios to one of them |
 
 ## What holds for every step
 
@@ -24,6 +24,16 @@ The steps on curves that come with the app, each behind the step contract. A cur
 - A setting that cannot be used is refused with the name of its field.
 - A step that found nothing says so in a note, or refuses with a reason where nothing can come out.
 - A long step works in short turns, so it can be stopped. Its progress is held against the most rounds there can be: a step that converges early ends far below 100 %.
+
+## When a width misleads
+
+A stiff baseline bends over a width that is set in the unit of the axis. A wave of that length is followed by half. With the width counted in rows, the stiffness is `(rows / 2π)⁴`.
+
+| A band | What happens | Who warns |
+|---|---|---|
+| wider than half of the baseline's width | a part of it goes with the baseline | `baseline`, after a search of the curve |
+| wider than half of the region of the fit | it can stand in for the baseline | `fit` |
+| narrower than 3 rows | a spike looks the same | `fit` |
 
 ## Limits of the fit
 

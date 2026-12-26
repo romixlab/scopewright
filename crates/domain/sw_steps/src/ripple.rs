@@ -168,7 +168,10 @@ fn unfit_for(error: CurveError) -> JobErrorOwned {
         CurveError::Setting { .. } => refuse::<Own>(by_period(error)),
         CurveError::TooMany { what: "periods to try", .. } => refuse::<Own>((
             "shortest",
-            format!("{} Bring the two periods nearer to each other, or allow less drift.", sentence(error)),
+            format!(
+                "{} Bring the two periods nearer to each other, allow less drift, or take a shorter region.",
+                sentence(error)
+            ),
         )),
         other => refused(VALUES, other),
     }

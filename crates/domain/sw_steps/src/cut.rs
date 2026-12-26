@@ -9,6 +9,7 @@ use eventfull_step_module::tables::{CellsOwned, ColumnOwned};
 use eventfull_step_module::{Desk, Group, Result as StepResult, Step, Work, settings};
 use shrink_wrap::prelude::*;
 
+// spirit-level: allow(dead-pub) it defines the message; std code takes the owned type made from it
 /// Settings of the cut.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq, Default))]
 pub struct CutSettings<'i> {

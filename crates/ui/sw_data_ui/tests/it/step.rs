@@ -219,13 +219,13 @@ impl Window {
         Self::new(module, step)
     }
 
-    /// Writes `text` over the stiffness, the first field of the baseline.
-    fn write_stiffness(&mut self, text: &str) {
-        self.h.get_all_by_role(Widget::TextInput).next().expect("the stiffness").focus();
+    /// Writes `text` over the asymmetry, the first text field of the baseline.
+    fn write_asymmetry(&mut self, text: &str) {
+        self.h.get_all_by_role(Widget::TextInput).next().expect("the asymmetry").focus();
         self.h.run_steps(2);
         self.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         self.h.run_steps(2);
-        self.h.get_all_by_role(Widget::TextInput).next().expect("the stiffness").type_text(text);
+        self.h.get_all_by_role(Widget::TextInput).next().expect("the asymmetry").type_text(text);
         self.h.run_steps(4);
     }
 
@@ -418,7 +418,7 @@ fn a_refused_setting_keeps_the_last_result() {
     let mut window = Window::baseline();
     window.end();
     window.h.get_by_label("Done.");
-    window.write_stiffness("0");
+    window.write_asymmetry("0");
     window.end();
     window.h.get_by_label("The step made nothing of what is set.");
     assert!(window.has(OLDER));
@@ -431,7 +431,7 @@ fn the_app_s_own_baseline_follows_its_setting() {
     window.end();
     window.h.get_by_label("Show Taken away: counts baseline");
     assert!(window.has("0 drawn"), "the regions left out have a row of their own");
-    window.write_stiffness("5000");
+    window.write_asymmetry("0.02");
     assert!(window.has(OLDER));
     window.end();
     window.h.get_by_label("Done.");
