@@ -19,8 +19,7 @@ fn tapes(bench: &Bench) -> Vec<String> {
 
 #[test]
 fn a_recording_a_kill_left_is_put_on_a_tape_by_its_button() {
-    let bench = Bench::new();
-    bench.open_left_by_a_kill();
+    let bench = Bench::left_by_a_kill();
     let before = tapes(&bench);
     let mut h = panel(&bench);
     until(&mut h, "the line", |h| h.query_by_label(LINE).is_some());

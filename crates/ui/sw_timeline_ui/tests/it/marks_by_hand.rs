@@ -44,6 +44,20 @@ fn window(dir: &Path) -> (Harness<'static, State>, TestSession, TrackId, Pos2) {
     (h, commands, track, at)
 }
 
+/// Opens the editor with the entry of an open menu, and lets it take its place: its first frame measures it.
+fn choose_entry(h: &mut Harness<'_, State>) {
+    choose(h, ENTRY);
+    h.run_steps(2);
+}
+
+/// Opens the menu of the person's marker `label` on its chip.
+fn open_menu(h: &mut Harness<'_, State>, label: &str) {
+    // the lane unfolds with its first marker
+    settle(h);
+    let chip = h.get_by_label(&format!("{label}, {PERSON} (person)")).rect().center();
+    right_click(h, chip);
+}
+
 fn key(h: &mut Harness<'_, State>, modifiers: Modifiers, key: Key) {
     h.key_press_modifiers(modifiers, key);
     h.run_steps(3);
@@ -87,7 +101,7 @@ fn a_marker_of_each_kind_is_placed_from_the_menu_and_shows_with_its_author() {
         let (mut h, commands, _, at) = window(dir.path());
         let cursor = h.state().panel.cursor().expect("set");
         right_click(&mut h, at + egui::vec2(60.0, 0.0));
-        choose(&mut h, ENTRY);
+        choose_entry(&mut h);
         choose(&mut h, word);
         set(&mut h, "bells");
         let [marker] = shown(&commands).try_into().expect("one marker");
@@ -119,12 +133,13 @@ fn a_marker_of_each_kind_is_placed_by_the_key() {
 fn the_key_marks_the_selected_stretch_and_so_does_the_selections_menu() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, track, at) = window(dir.path());
-    drag(&mut h, at, at + egui::vec2(100.0, 0.0));
+    // a drag from the cursor's own line would move the cursor
+    drag(&mut h, at + egui::vec2(20.0, 0.0), at + egui::vec2(120.0, 0.0));
     h.run_steps(2);
     key(&mut h, Modifiers::NONE, Key::M);
     set(&mut h, "by key");
-    right_click(&mut h, at + egui::vec2(50.0, 0.0));
-    choose(&mut h, ENTRY);
+    right_click(&mut h, at + egui::vec2(70.0, 0.0));
+    choose_entry(&mut h);
     set(&mut h, "by menu");
     let marked = shown(&commands);
     assert_eq!(marked.len(), 2);
@@ -182,22 +197,18 @@ fn a_marker_is_renamed_made_another_kind_and_removed_from_its_own_menu() {
     let (mut h, commands, ..) = window(dir.path());
     key(&mut h, Modifiers::NONE, Key::M);
     set(&mut h, "bells");
-    let open = |h: &mut Harness<'_, State>, label: &str| {
-        let chip = h.get_by_label(&format!("{label}, {PERSON} (person)")).rect().center();
-        right_click(h, chip);
-    };
-    open(&mut h, "Note bells");
+    open_menu(&mut h, "Note bells");
     choose(&mut h, "Issue");
     h.run_steps(4);
     assert_eq!(said(&commands), [(MarkerKind::Issue, "bells".to_owned())]);
 
-    open(&mut h, "Issue bells");
+    open_menu(&mut h, "Issue bells");
     choose(&mut h, MARKER_RENAME);
     key(&mut h, Modifiers::COMMAND, Key::A);
     set(&mut h, "clip");
     assert_eq!(said(&commands), [(MarkerKind::Issue, "clip".to_owned())]);
 
-    open(&mut h, "Issue clip");
+    open_menu(&mut h, "Issue clip");
     choose(&mut h, MARKER_REMOVE);
     h.run_steps(4);
     assert!(shown(&commands).is_empty());

@@ -279,17 +279,7 @@ impl Strip {
                     end = Some(End::Set);
                 }
             }
-            let does = match &self.of {
-                Of::New(aim) => format!("Puts the marker {}. Enter does the same", aim.what),
-                Of::Name { was, .. } => format!("Gives the marker \"{was}\" this name. Enter does the same"),
-            };
-            if ui.add(ActionButton::icon(ph::CHECK, MARKER_SET, does).disabled_because(why)).clicked() {
-                end = Some(End::Set);
-            }
-            let leave = ActionButton::icon(ph::X, MARKER_LEAVE, "Changes nothing. Esc does the same");
-            if ui.add(leave).clicked() {
-                end = Some(End::Left);
-            }
+            end = self.end_buttons(ui, why).or(end);
         });
         let what = match &self.of {
             Of::New(aim) => format!("{} {}", look::word(self.kind), aim.what),
@@ -300,6 +290,20 @@ impl Strip {
             ui.colored_label(theme.colors.error, refused);
         }
         end
+    }
+
+    /// The buttons that set the marker, off with the reason `why` it cannot be, and that leave; how one ended the editor.
+    fn end_buttons(&self, ui: &mut Ui, why: Option<String>) -> Option<End> {
+        let does = match &self.of {
+            Of::New(aim) => format!("Puts the marker {}. Enter does the same", aim.what),
+            Of::Name { was, .. } => format!("Gives the marker \"{was}\" this name. Enter does the same"),
+        };
+        let set = ui.add(ActionButton::icon(ph::CHECK, MARKER_SET, does).disabled_because(why));
+        let leave = ui.add(ActionButton::icon(ph::X, MARKER_LEAVE, "Changes nothing. Esc does the same"));
+        if leave.clicked() {
+            return Some(End::Left);
+        }
+        set.clicked().then_some(End::Set)
     }
 
     /// The button of `kind` with its shape; whether it was clicked.

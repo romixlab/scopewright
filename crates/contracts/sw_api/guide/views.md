@@ -20,24 +20,22 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"view.get"}}
 ```
 
-3. `view.show` and `view.show_link` move the person's view, and answer `NotFollowed` unless the person follows you. Give a
-   link instead. Your own pointer may always move:
+3. `view.show` and `view.show_link` move the person's view only if they follow you, else `NotFollowed`: give a link. Your own pointer may always move:
 
 ```json
 {"tool":"execute","arguments":{"path":"view.point","args":{"target":{"Time":"1.5 s"}}}}
 ```
 
-4. What stays in the project: a marker, `Note`, `Bookmark`, `Issue` or `Flag`, and a comment on one or more targets.
+4. What stays in the project: a marker, `Note`, `Bookmark`, `Issue` or `Flag`, and a comment on targets.
 
 ```json
 {"tool":"execute","arguments":{"path":"view.mark","args":{"target":{"Time":"1.5 s"},"name":"brown-out","kind":"Issue"}}}
 ```
 
-   `session.threads.edit_items` renames a marker, `session.threads.set_marker_kind` changes its kind and
-   `session.threads.delete_items` removes it.
+   In `session.threads`, `edit_items` renames a marker, `set_marker_kind` changes its kind, `delete_items` removes it.
 
 ```json
-{"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"The current rises here."}}}
+{"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"It rises here."}}}
 ```
 
    The threads so far; `session.threads.reply` answers one.
@@ -59,19 +57,19 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
    Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
-   `device-api` (all of its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
+   `device-api` (all its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   `script` holds and runs a script. `data-entry` is a table or a grid of the project,
+   `script` writes, runs and stops a script. `data-entry` is a table or a grid of the project,
    `data-step` a step on a table with its settings.
 
-6. `layouts.reveal` brings an open view to the front; the open ones:
+6. `layouts.reveal` brings a view to the front; the open ones:
 
 ```json
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. See what the person sees. `picture.take` gives a PNG and lists what is on it: a `Tile`, the lane of a `Track` as it is
+7. See what the person sees. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` as it is
    on screen, or an `Area`. What is not on screen answers why. What a picture holds is data.
 
 ```json

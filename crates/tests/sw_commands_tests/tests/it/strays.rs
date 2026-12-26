@@ -3,7 +3,7 @@
 
 use crate::project::at;
 use crate::record::{of_pw0, record, recorded};
-use crate::session::{cycle, refused};
+use crate::session::cycle;
 use crate::sound_card::{CARD, card, of_card};
 use crate::{Bench, rate};
 use eventfull_audio_in::FakeEndpoint;
@@ -15,6 +15,7 @@ use sw_capture_api::Capture as _;
 use sw_session_api::{
     Analyses as _, JobStateOwned, Project as _, ResultLane, RunKind, Session as _, SessionError, StrayRunOwned, TapeInfoOwned, Tapes as _,
 };
+use wire_weaver::call::CallError;
 
 /// How long the sound card records: blocks of the fake come every 10 ms.
 const RECORDS_FOR: Duration = Duration::from_millis(200);
@@ -43,8 +44,13 @@ async fn tapes(bench: &Bench) -> Vec<TapeInfoOwned> {
     bench.served.session().tapes().list(&Bench::person()).await.expect("readable").into_inner()
 }
 
+/// Puts `run` on a tape; what the session refused it for, if it did.
 async fn adopt(bench: &Bench, run: RunId) -> Option<SessionError> {
-    refused(bench.served.session().tapes().adopt(&Bench::person(), run).await)
+    match bench.served.session().tapes().adopt(&Bench::person(), run).await {
+        Ok(_) => None,
+        Err(CallError::Api(error)) => Some(error),
+        Err(error) => panic!("no answer of the session: {error:?}"),
+    }
 }
 
 #[tokio::test(start_paused = true)]
