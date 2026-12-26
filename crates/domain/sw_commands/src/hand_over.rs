@@ -1,17 +1,13 @@
 //! A hand-over from the timeline to an agent in a tile (AI-29): a link to what it is about and a line on its prompt.
 
-use crate::Commands;
-use crate::links;
-use crate::state::Session;
 use sw_actors::clipped;
-use sw_agent::{Preset, TellError, TileId};
-use sw_api_types::{SessionId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
+use sw_agent::TellError;
+use sw_api_types::{SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{Measure, TrackInfoOwned, TrackKind};
 use sw_items::i2c::I2C_LABEL;
-use sw_track_reads as read;
-use sw_view_api::{LinkId, MARKER_NAME_MAX, ViewError};
-use ww_api::prelude::MaxLen;
+use sw_track_reads::{self as read, TrackHost};
+use sw_view_api::{MARKER_NAME_MAX, ViewError};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
@@ -73,75 +69,36 @@ impl core::fmt::Display for HandOverError {
 
 impl core::error::Error for HandOverError {}
 
-impl Commands {
-    /// The agents a hand-over can go to, from whichever project, each with its name. A shell is none.
-    pub fn agents_here(&self) -> Vec<(TileId, String)> {
-        let seats = self.agents().seats().into_iter();
-        seats.filter(|seat| seat.preset != Preset::Shell).map(|seat| (seat.tile, seat.name)).collect()
-    }
-
-    /// What to hand over of the lanes of `tracks` over `span` or whole: the link's target, and the lanes' names, the
-    /// span and how many items start in it as text. `None` when that is nothing: several whole lanes, or a lane without
-    /// data. What this process cannot read is not counted, and then no count is told; such a lane is called what
-    /// `known` says. However many `tracks` there are, `known` is asked for the first `COUNTED_MAX` at most.
-    pub fn handed(&self, tracks: &[TrackId], known: impl Fn(TrackId) -> String, span: Option<TimeRange>) -> Option<HandOver> {
-        let session = self.shown();
-        let captures = session.tapes().captures().clone();
-        let read = tracks.iter().take(COUNTED_MAX);
-        let read: Vec<Lane> = read.map(|track| Lane::of(&session, captures.store(), (*track, span), &known)).collect();
-        let target = match (read.as_slice(), span) {
-            ([Lane { at: Some(track), .. }], Some(range)) => TargetOwned::Stretch { track: *track, range },
-            ([Lane { at: Some(track), .. }], None) => TargetOwned::Track(*track),
-            (_, Some(range)) => TargetOwned::Range(range),
-            (_, None) => return None,
-        };
-        let called: Vec<&str> = read.iter().map(|lane| lane.name.as_str()).collect();
-        let name = names(&called, tracks.len());
-        let when = span.map_or_else(|| "whole lane".to_owned(), span_text);
-        let count = if tracks.len() > COUNTED_MAX { None } else { count_text(&read) };
-        let parts = [Some(name.clone()), Some(when), count];
-        let what = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
-        Some(HandOver { target, name, what })
-    }
-
-    /// Puts `what` with a link to it on the prompt of the agent in `tile`; the person presses Enter.
-    ///
-    /// # Errors
-    ///
-    /// [HandOverError] when the session has no room for a link, the agent ended or reads nothing, or `tile` holds a
-    /// shell.
-    pub fn hand_over(&self, tile: TileId, what: HandOver) -> Result<(), HandOverError> {
-        self.hand_to(self.focused(), tile, what).map(drop)
-    }
-
-    /// Puts `what` of the project of `session` with a link to it on the prompt of the agent in `tile`; the link's number.
-    ///
-    /// # Errors
-    ///
-    /// When the agent ended, the tile runs a shell, or no link could be made.
-    pub fn hand_to(&self, session: SessionId, tile: TileId, what: HandOver) -> Result<LinkId, HandOverError> {
-        let seat = self.agents().seats().into_iter().find(|seat| seat.tile == tile);
-        let seat = seat.ok_or(HandOverError::Tell(TellError::Ended))?;
-        if seat.preset == Preset::Shell {
-            return Err(HandOverError::Shell);
-        }
-        let name = MaxLen::new(link_name(&what.name)).expect("clipped to MARKER_NAME_MAX");
-        let link = links::made(&self.process, session, (what.target, name)).map_err(HandOverError::Link)?;
-        // its calls go to another project unless they name this one
-        let is_default = self.working_project(tile).session() == Some(session);
-        let what = if is_default {
-            what.what
-        } else {
-            format!("in project {}: {}", session.0, what.what)
-        };
-        let line = sw_agent::line_of(&links::short(link), &what);
-        self.agents().tell(tile, &line).map_err(HandOverError::Tell)?;
-        Ok(link)
-    }
+/// What to hand over of the lanes of `tracks` of `session` over `span` or whole: the link's target, and the lanes'
+/// names, the span and how many items start in it as text. `None` when that is nothing: several whole lanes, or a lane
+/// without data. What this process cannot read is not counted, and then no count is told; such a lane is called what
+/// `known` says. However many `tracks` there are, `known` is asked for the first `COUNTED_MAX` at most.
+pub fn handed(
+    session: &impl TrackHost,
+    tracks: &[TrackId],
+    known: impl Fn(TrackId) -> String,
+    span: Option<TimeRange>,
+) -> Option<HandOver> {
+    let captures = session.tapes().captures().clone();
+    let read = tracks.iter().take(COUNTED_MAX);
+    let read: Vec<Lane> = read.map(|track| Lane::of(session, captures.store(), (*track, span), &known)).collect();
+    let target = match (read.as_slice(), span) {
+        ([Lane { at: Some(track), .. }], Some(range)) => TargetOwned::Stretch { track: *track, range },
+        ([Lane { at: Some(track), .. }], None) => TargetOwned::Track(*track),
+        (_, Some(range)) => TargetOwned::Range(range),
+        (_, None) => return None,
+    };
+    let called: Vec<&str> = read.iter().map(|lane| lane.name.as_str()).collect();
+    let name = names(&called, tracks.len());
+    let when = span.map_or_else(|| "whole lane".to_owned(), span_text);
+    let count = if tracks.len() > COUNTED_MAX { None } else { count_text(&read) };
+    let parts = [Some(name.clone()), Some(when), count];
+    let what = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
+    Some(HandOver { target, name, what })
 }
 
 /// The name of a link called `name`: no control character, never blank, at most [MARKER_NAME_MAX] bytes.
-fn link_name(name: &str) -> String {
+pub fn link_name(name: &str) -> String {
     let name: String = name.chars().filter(|c| !c.is_control()).collect();
     match name.trim() {
         "" => "timeline".to_owned(),
@@ -170,7 +127,12 @@ const ITEMS: Noun = ("item", "items");
 impl Lane {
     /// The lane of `track` in `store`, the store of `session`, over `span` or whole; called what `known` says when it
     /// cannot be read.
-    fn of(session: &Session, store: &Store, (track, span): (TrackId, Option<TimeRange>), known: &impl Fn(TrackId) -> String) -> Self {
+    fn of(
+        session: &impl TrackHost,
+        store: &Store,
+        (track, span): (TrackId, Option<TimeRange>),
+        known: &impl Fn(TrackId) -> String,
+    ) -> Self {
         let runs = sw_jobs::runs_over(store, track).into_iter();
         let runs: Vec<_> = runs
             .map(|run| TrackRef { run, track })
@@ -190,7 +152,7 @@ impl Lane {
 
 /// What the track `at` is and how many of its items start in `span`; `None` when it cannot be read, such as in a run
 /// removed since. The reads log why; the line then goes without a count.
-fn held(session: &Session, at: TrackRef, span: TimeRange) -> Option<(TrackInfoOwned, Count<Item, u64>)> {
+fn held(session: &impl TrackHost, at: TrackRef, span: TimeRange) -> Option<(TrackInfoOwned, Count<Item, u64>)> {
     let info = read::summary(session, at, Some(INSTANT)).ok()?.info;
     let counted = read::measure(session, at, span, Measure::Count).ok()?;
     Some((info, Count::new(counted.samples.get())))
@@ -214,7 +176,7 @@ fn noun(info: &TrackInfoOwned) -> Noun {
 }
 
 /// The names of `lanes`, the first [NAMED_MAX] of `all`, and how many others there are.
-pub(crate) fn names(lanes: &[&str], all: usize) -> String {
+pub fn names(lanes: &[&str], all: usize) -> String {
     let named: Vec<String> = lanes.iter().take(NAMED_MAX).map(|lane| clipped(lane, LANE_NAME_MAX)).collect();
     let others = all.saturating_sub(named.len());
     let named = named.join(", ");
@@ -240,7 +202,7 @@ fn count_text(lanes: &[Lane]) -> Option<String> {
 
 /// `span` with both ends in one unit, that of the later time from zero, as fine as its length needs:
 /// "12.4 to 13.1 ms".
-pub(crate) fn span_text(span: TimeRange) -> String {
+pub fn span_text(span: TimeRange) -> String {
     let (start, end) = (span.start.raw(), span.end.raw());
     let (decimals, unit) = match start.unsigned_abs().max(end.unsigned_abs()) {
         0..1_000 => (0, "ns"),

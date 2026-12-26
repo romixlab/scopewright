@@ -68,7 +68,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn find(&self, cx: &CallContext, sought: SoughtOwned) -> Reply<FoundOwned> {
         let session = self.process.session(cx)?;
-        found::found(self.process, &session, &sought)
+        found::found(&**self.process, &session, &sought)
     }
 
     async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {

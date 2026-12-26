@@ -12,39 +12,37 @@
 
 mod card;
 mod followed;
+mod host;
 mod led;
 mod text;
 
-pub use card::LinkCard;
-pub use followed::Followed;
+pub use card::{LINK_TASK, LinkCard, card, place_known, session_of};
+pub use followed::{Followed, take_followed};
+pub use host::{LinkHost, LinkedSession};
 pub(crate) use led::{Led, led};
-pub(crate) use text::short;
+pub use text::short;
 
-use crate::Commands;
-use crate::process::Process;
-use crate::state::Session;
 use std::collections::HashMap;
 use std::sync::Arc;
 use sw_api_types::{
-    EntryRef, ItemRef, LimitError, LookupError, RoleOwned, RunId, SELECTION_MAX, SelectionOwned, SessionId, SessionTime, SourceRefOwned,
-    TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef, WidgetRefOwned, WidgetSourceOwned,
+    EntryRef, ItemRef, LimitError, LookupError, RunId, SELECTION_MAX, SelectionOwned, SessionId, SessionTime, SourceRefOwned,
+    TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
 };
 use sw_capture::eventfull_store::{ItemTimes, RunSnapshot};
 use sw_capture::{Captures, Tick};
-use sw_layouts::{LayoutsError, Source};
 use sw_session::{Cursor, Mover, Tapes};
 use sw_session_api::{ChangeKind, UserItemInfoOwned};
-use sw_session_host::calls::{invalid, wrong_state};
-use sw_session_host::lock::locked;
+use sw_session_host::calls::invalid;
+use sw_track_reads::TrackHost as _;
 use sw_view_api::{LINK_TEXT_MAX, LINKS_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, ViewError};
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
 /// No link has the number.
-pub(crate) const UNKNOWN: ViewError = ViewError::Lookup { lookup: LookupError::UnknownEntry };
+pub const UNKNOWN: ViewError = ViewError::Lookup { lookup: LookupError::UnknownEntry };
 
 /// The least the view shows around a point in time: 1 ms.
 const POINT_SHOWN_MIN: i64 = 1_000_000;
@@ -59,7 +57,7 @@ struct Link {
 
 /// The links given out, by session, each with its number in rising order; at most [LINKS_MAX] a session.
 #[derive(Default)]
-pub(crate) struct Links {
+pub struct Links {
     made: HashMap<SessionId, Vec<(LinkId, Link)>>,
     /// The number given out last, by any session.
     last: u32,
@@ -71,7 +69,7 @@ pub(crate) struct Links {
 
 impl Links {
     /// Forgets the links of `session`, which closed.
-    pub(crate) fn forget(&mut self, session: SessionId) {
+    pub fn forget(&mut self, session: SessionId) {
         self.made.remove(&session);
         self.again.remove(&session);
         self.followed.remove(&session);
@@ -98,6 +96,11 @@ impl Links {
         links.get(at).map(|(_, link)| link)
     }
 
+    /// How often the view of `session` was asked for a selection, and for a window, that it held already.
+    pub fn shown_again(&self, session: SessionId) -> (u64, u64) {
+        self.again.get(&session).copied().unwrap_or_default()
+    }
+
     /// The session that gave out `link`.
     fn session_of(&self, link: LinkId) -> Option<SessionId> {
         self.made.keys().copied().find(|session| self.get(*session, link).is_some())
@@ -105,8 +108,8 @@ impl Links {
 }
 
 /// Makes a link of the caller's session to `target`; its text with its name.
-pub(crate) fn link(
-    process: &Process,
+pub fn link<H: LinkHost>(
+    host: &H,
     cx: &CallContext,
     target: TargetOwned,
     name: MaxLen<String, MARKER_NAME_MAX>,
@@ -117,7 +120,7 @@ pub(crate) fn link(
     if name.trim().is_empty() {
         return Err(invalid(1, "a link's name is not blank"));
     }
-    let link = made(process, process.session(cx)?.id, (target, name.clone())).map_err(CallError::Api)?;
+    let link = made(host, host.session_of(cx)?.id(), (target, name.clone())).map_err(CallError::Api)?;
     Ok(text::long(link, name.as_str()))
 }
 
@@ -136,47 +139,47 @@ fn malformed(target: &TargetOwned) -> Option<&'static str> {
 }
 
 /// Makes a link of `session` to the target with its name.
-pub(crate) fn made(
-    process: &Process,
+pub fn made<H: LinkHost>(
+    host: &H,
     session: SessionId,
     (target, name): (TargetOwned, MaxLen<String, MARKER_NAME_MAX>),
 ) -> Result<LinkId, ViewError> {
-    let look = Look::of(process, session).ok_or(ViewError::Lookup { lookup: LookupError::NoSession })?;
+    let look = Look::of(host, session).ok_or(ViewError::Lookup { lookup: LookupError::NoSession })?;
     look.find(&target).map_err(|lookup| ViewError::Lookup { lookup })?;
-    let number = locked(&process.links).number(session, Link { name, target, looked: card::Looked::default() });
+    let number = host.links().number(session, Link { name, target, looked: card::Looked::default() });
     number.ok_or(ViewError::Limit { limit: LimitError::TooMany { max: LINKS_MAX } })
 }
 
 /// What link `link` of `session` leads to; `None` for a number not given.
-pub(crate) fn target_of(process: &Process, session: SessionId, link: LinkId) -> Option<TargetOwned> {
-    locked(&process.links).get(session, link).map(|link| link.target.clone())
+pub fn target_of<H: LinkHost>(host: &H, session: SessionId, link: LinkId) -> Option<TargetOwned> {
+    host.links().get(session, link).map(|link| link.target.clone())
 }
 
 /// Where link `link` of `session` leads; `None` for a number not given.
-pub(crate) fn linked(process: &Process, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
+pub fn linked<H: LinkHost>(host: &H, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
     let (name, target) = {
-        let links = locked(&process.links);
+        let links = host.links();
         let known = links.get(session, link)?;
         (known.name.clone(), known.target.clone())
     };
-    let is_gone = Look::of(process, session).is_none_or(|look| look.find(&target).is_err());
+    let is_gone = Look::of(host, session).is_none_or(|look| look.find(&target).is_err());
     Some(LinkInfoOwned { name, target, is_gone, area: None })
 }
 
 /// Selects and shows, as `by`, the target of `link`; for a source, opens its device's view or brings the open one to the
 /// front.
-pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId) -> Result<(), CallError<ViewError>> {
-    let session = process.session(cx)?;
-    let target = linked(process, session.id, link).ok_or(CallError::Api(UNKNOWN))?.target;
-    let look = Look::new(process, Arc::clone(&session));
+pub fn show<H: LinkHost>(host: &H, cx: &CallContext, by: Mover, link: LinkId) -> Result<(), CallError<ViewError>> {
+    let session = host.session_of(cx)?;
+    let target = linked(host, session.id(), link).ok_or(CallError::Api(UNKNOWN))?.target;
+    let look = Look::new(host, Arc::clone(&session));
     if let TargetOwned::Source(source) = target {
         look.source(&source).map_err(lookup)?;
         // Opening a view moves what the person sees: the same leave as a selection, which stays as it is.
         let may = |view: &mut sw_session::View| view.select(by, view.get().selection.clone());
         session.change_view(may).map_err(CallError::Api)?;
-        return open_device(process, cx, source.role);
+        return host.open_device(cx, source.role);
     }
-    show_place(process, &session, by, (&look, &target))
+    show_place(host, &session, by, (&look, &target))
 }
 
 /// The error of a target that is not found.
@@ -186,7 +189,12 @@ fn lookup(lookup: LookupError) -> CallError<ViewError> {
 
 /// Selects and shows, as `by`, the place of `target` on the timeline, puts the playhead at a moment, and asks the app to
 /// bring the timeline to the front.
-fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (&Look, &TargetOwned)) -> Result<(), CallError<ViewError>> {
+fn show_place<H: LinkHost>(
+    host: &H,
+    session: &H::Session,
+    by: Mover,
+    (look, target): (&Look<'_, H>, &TargetOwned),
+) -> Result<(), CallError<ViewError>> {
     look.find(target).map_err(lookup)?;
     if matches!(target, TargetOwned::Area { .. }) && look.spot(target).is_err() {
         // drawn over no timeline: there is no time to show
@@ -204,10 +212,10 @@ fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (
         let now = view.get();
         Ok((now.selection == before.selection, now.visible.range == shown.range))
     });
-    asked_again(process, session, same.map_err(CallError::Api)?);
-    let followed = Followed::new(target, &spot, session.clock.now());
-    locked(&process.links).followed.insert(session.id, followed);
-    crate::places::reveal_timeline(process, session.id);
+    asked_again(host, session, same.map_err(CallError::Api)?);
+    let followed = Followed::new(target, &spot, session.clock().now());
+    host.links().followed.insert(session.id(), followed);
+    host.reveal_timeline(session.id());
     // after it is kept: the timeline that reads the view on this finds it
     session.note(ChangeKind::View);
     session.publish_presence();
@@ -216,61 +224,18 @@ fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (
 
 /// Counts what the view of `session` was asked for though it held the `same` selection or window already: the view does
 /// not change, but a timeline that went elsewhere meanwhile, such as one that follows a recording, comes back.
-pub(crate) fn asked_again(process: &Process, session: &Session, same: (bool, bool)) {
+fn asked_again<H: LinkHost>(host: &H, session: &H::Session, same: (bool, bool)) {
     if same == (false, false) {
         return;
     }
     {
-        let mut links = locked(&process.links);
-        let (selection, window) = links.again.entry(session.id).or_default();
+        let mut links = host.links();
+        let (selection, window) = links.again.entry(session.id()).or_default();
         *selection += u64::from(same.0);
         *window += u64::from(same.1);
     }
     // after the count: who reads the view on this finds it
     session.note(ChangeKind::View);
-}
-
-/// Opens the view of the device connected as `role`, or asks the app to bring the open one to the front.
-fn open_device(process: &Process, cx: &CallContext, role: RoleOwned) -> Result<(), CallError<ViewError>> {
-    let of = Source::Device { role: role.0.as_str().to_owned(), path: String::new() };
-    let named = |instance| WidgetRefOwned {
-        kind: MaxLen::new(Commands::DEVICE_VIEW.to_owned()).expect("a short kind"),
-        source: Some(WidgetSourceOwned::Device(SourceRefOwned {
-            role: role.clone(),
-            path: MaxLen::new(String::new()).expect("empty"),
-        })),
-        instance,
-    };
-    let open = {
-        let mut current = locked(&process.layout);
-        let widgets = &current.layout().widgets;
-        let open = widgets
-            .iter()
-            .find(|widget| widget.kind == Commands::DEVICE_VIEW && widget.source.as_ref() == Some(&of));
-        let open = open.map(|widget| named(widget.instance));
-        if open.is_none() {
-            let widget = current.open_widget(Commands::DEVICE_VIEW, Some(of)).map_err(not_opened)?;
-            // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(process, cx, &named(widget.instance), (None, None, None))?;
-        }
-        open
-    };
-    if let Some(open) = open {
-        crate::places::reveal(process, cx, open)?;
-    }
-    process.note(ChangeKind::Layout);
-    Ok(())
-}
-
-/// Why the view of a device did not open.
-fn not_opened(error: LayoutsError) -> CallError<ViewError> {
-    match error {
-        LayoutsError::TooMany { max } => CallError::Api(ViewError::Limit {
-            limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
-        }),
-        LayoutsError::UnknownKind => Error::unavailable("this app has no view of a device").into(),
-        other => wrong_state(&other.to_string()),
-    }
 }
 
 /// What the view shows of `range` while it shows `shown`: all of it, and around a point as much as now.
@@ -341,22 +306,22 @@ impl Spot {
 }
 
 /// A session in which targets are looked up. A project that cannot be read holds none of them.
-struct Look<'a> {
-    process: &'a Process,
-    session: Arc<Session>,
+struct Look<'a, H: LinkHost> {
+    host: &'a H,
+    session: Arc<H::Session>,
     captures: Captures,
 }
 
-impl<'a> Look<'a> {
-    fn new(process: &'a Process, session: Arc<Session>) -> Self {
+impl<'a, H: LinkHost> Look<'a, H> {
+    fn new(host: &'a H, session: Arc<H::Session>) -> Self {
         let captures = session.tapes().captures().clone();
-        Self { process, session, captures }
+        Self { host, session, captures }
     }
 
     /// Of session `id`; `None` once it closed.
-    fn of(process: &'a Process, id: SessionId) -> Option<Self> {
-        let session = process.with_sessions(|sessions| sessions.get(id).cloned())?;
-        Some(Self::new(process, session))
+    fn of(host: &'a H, id: SessionId) -> Option<Self> {
+        let session = host.session(id)?;
+        Some(Self::new(host, session))
     }
 
     /// Whether the project, or one it compares, holds `target`, and what it lacks when not.
@@ -366,7 +331,7 @@ impl<'a> Look<'a> {
             TargetOwned::Entry(entry) => self.entry(*entry).map(drop),
             TargetOwned::Source(source) => self.source(source),
             TargetOwned::Area { area, .. } => {
-                let is_kept = locked(&self.process.areas).has(self.session.id, *area);
+                let is_kept = self.host.areas().has(self.session.id(), *area);
                 is_kept.then_some(()).ok_or(LookupError::UnknownItem)
             }
             others => self.spot(others).map(drop),
@@ -384,7 +349,9 @@ impl<'a> Look<'a> {
             TargetOwned::Items { first, count } => self.items(*first, *count),
             TargetOwned::Entry(entry) => self.entry_spot(*entry),
             TargetOwned::Source(_) => Err(LookupError::UnknownSource),
-            TargetOwned::Area { area, .. } => locked(&self.process.areas)
+            TargetOwned::Area { area, .. } => self
+                .host
+                .areas()
                 .spot(*area)
                 .map(|(range, tracks)| Spot::on(range, tracks))
                 .ok_or(LookupError::UnknownItem),
@@ -408,14 +375,12 @@ impl<'a> Look<'a> {
     /// Whether a device is or was connected as the role of `source`: one unplugged keeps its role and its view.
     fn source(&self, source: &SourceRefOwned) -> Result<(), LookupError> {
         let role = source.role.0.as_str();
-        let is_mounted = self.process.devices.index_of(role).is_some();
-        let is_known = is_mounted || crate::hub::named(self.process).iter().any(|named| named.role == role);
-        is_known.then_some(()).ok_or(LookupError::UnknownSource)
+        self.host.knows_role(role).then_some(()).ok_or(LookupError::UnknownSource)
     }
 
     /// Run `run` from its start to its end, or to now while it is written.
     fn run(&self, run: RunId) -> Result<TimeRange, LookupError> {
-        let now = self.session.clock.now();
+        let now = self.session.clock().now();
         let tapes = self.session.tapes();
         if let Some((_, own)) = tapes.run(run) {
             return Ok(span(own.start().raw(), own.end().unwrap_or(now).raw()));
@@ -500,7 +465,7 @@ impl<'a> Look<'a> {
             return Err(LookupError::UnknownEntry);
         };
         let attached = self.captures.attached(at.project).ok_or(LookupError::UnknownEntry)?;
-        if let Some(open) = crate::compare::holder(self.process, at.project) {
+        if let Some(open) = self.host.holder(at.project) {
             let theirs = note_of(&open.tapes(), entry);
             return theirs.map(Some).ok_or(LookupError::UnknownEntry);
         }
@@ -524,7 +489,7 @@ impl<'a> Look<'a> {
                 span(start.0, start.0.saturating_add(length))
             }
             // A comment on the whole session is on no time of it.
-            None => theirs.unwrap_or_else(|| span(0, self.session.clock.now().raw())),
+            None => theirs.unwrap_or_else(|| span(0, self.session.clock().now().raw())),
         };
         let mut spot = Spot::at(range);
         for target in note.iter().flat_map(|note| note.targets.iter()).flatten() {
@@ -568,28 +533,12 @@ fn note_of(tapes: &Tapes, entry: EntryRef) -> Option<UserItemInfoOwned> {
     (first.id == entry).then_some(first)
 }
 
-impl Commands {
-    /// The kind of the widget a link to a source opens: the view of a device's whole API.
-    pub const DEVICE_VIEW: &str = "device-api";
-
-    /// Where link `link` of `session` leads, looked up now, which may read the project's files; `None` for a number not given.
-    pub fn link_of(&self, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
-        linked(&self.process, session, link)
-    }
-
-    /// How often the view of `session` was asked for a selection, and for a window, that it held already. Either count
-    /// moves before the change of the view is told.
-    pub fn shown_again(&self, session: SessionId) -> (u64, u64) {
-        locked(&self.process.links).again.get(&session).copied().unwrap_or_default()
-    }
-
-    /// When `target` is in the time of `session` and the lanes it is on, looked up now, which may read the project's
-    /// files; `None` for one that is gone or, as a source, in no time.
-    pub fn target_place(&self, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
-        let look = Look::of(&self.process, session)?;
-        let spot = look.spot(target).ok()?;
-        Some((spot.range, look.labels(&spot)))
-    }
+/// When `target` is in the time of `session` and the lanes it is on, looked up now, which may read the project's files;
+/// `None` for one that is gone or, as a source, in no time.
+pub fn target_place(host: &impl LinkHost, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
+    let look = Look::of(host, session)?;
+    let spot = look.spot(target).ok()?;
+    Some((spot.range, look.labels(&spot)))
 }
 
 #[cfg(test)]

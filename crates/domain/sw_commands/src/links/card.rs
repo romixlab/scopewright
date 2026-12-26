@@ -5,19 +5,18 @@
 //! that is still written moves by itself, and one not found may be a file that could not be read: both are looked up
 //! again each second.
 
-use super::{Links, Look, Spot, linked, target_of};
-use crate::Commands;
-use crate::process::Process;
-use crate::state::Session;
+use super::{LinkHost, LinkedSession, Links, Look, Spot, linked, target_of};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use sw_api_types::{ProjectId, SessionId, SessionTime, TargetOwned, TimeRange};
-use sw_session_host::lock::locked;
+use sw_track_reads::TrackHost as _;
 use sw_view_api::{LinkId, LinkInfoOwned};
 use ww_si::Nanos;
 
 /// How long an answer is shown that may change while no project does.
 const FLEETING_MAX: Nanos<i64> = Nanos::new(1_000_000_000);
+
+/// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+pub const LINK_TASK: &str = "sw-link-look";
 
 /// What the chip of a link shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,7 +58,7 @@ struct Stamp {
 
 impl Stamp {
     /// Of the session of `look` now.
-    fn of(look: &Look<'_>) -> Self {
+    fn of(look: &Look<'_, impl LinkHost>) -> Self {
         // the own one first: a project that joins after it changes it
         let own = own(look);
         let projects: Vec<_> = look.captures.store().project().state().references.keys().copied().collect();
@@ -67,36 +66,39 @@ impl Stamp {
     }
 
     /// Whether nothing changed in the session of `look` since.
-    fn is_current(&self, look: &Look<'_>) -> bool {
+    fn is_current(&self, look: &Look<'_, impl LinkHost>) -> bool {
         self.own == own(look) && self.compared == compared(look, self.compared.iter().map(|(project, ..)| *project))
     }
 }
 
-fn own(look: &Look<'_>) -> (u64, u64) {
-    (look.session.stores.load(Ordering::Acquire), look.captures.store().project().version())
+fn own(look: &Look<'_, impl LinkHost>) -> (u64, u64) {
+    (look.session.stores(), look.captures.store().project().version())
 }
 
-fn compared(look: &Look<'_>, projects: impl Iterator<Item = ProjectId>) -> Vec<(ProjectId, Option<u64>, Option<u64>)> {
-    let open = |session: &Session| session.tapes().captures().store().project().version();
+fn compared(look: &Look<'_, impl LinkHost>, projects: impl Iterator<Item = ProjectId>) -> Vec<(ProjectId, Option<u64>, Option<u64>)> {
     projects
         .map(|project| {
             let here = look.captures.attached(project).map(|store| store.project().version());
-            (project, here, crate::compare::holder(look.process, project).map(|session| open(&session)))
+            (
+                project,
+                here,
+                look.host.holder(project).map(|session| session.tapes().captures().store().project().version()),
+            )
         })
         .collect()
 }
 
 /// A look under way. Dropped, it gives its answer to the link and lets the next look start, also when the work was never
 /// run.
-struct Looking {
-    commands: Commands,
+struct Looking<H: LinkHost> {
+    host: Arc<H>,
     at: (SessionId, LinkId),
     answer: Option<Answer>,
 }
 
-impl Drop for Looking {
+impl<H: LinkHost> Drop for Looking<H> {
     fn drop(&mut self) {
-        let mut links = locked(&self.commands.process.links);
+        let mut links = self.host.links();
         if let Some(link) = links.get_mut(self.at.0, self.at.1) {
             link.looked.is_looking = false;
             if let Some(answer) = self.answer.take() {
@@ -126,7 +128,7 @@ impl Links {
     }
 }
 
-impl Look<'_> {
+impl<H: LinkHost> Look<'_, H> {
     /// The names of the lanes `spot` is on.
     pub(super) fn labels(&self, spot: &Spot) -> Vec<String> {
         let labels = spot.tracks.iter().filter_map(|track| self.label(*track));
@@ -135,9 +137,9 @@ impl Look<'_> {
 }
 
 /// Whether the target of a link has to be looked up in `look`: never yet, or not since something changed.
-fn is_due(process: &Process, look: &Look<'_>, (session, link): (SessionId, LinkId)) -> bool {
+fn is_due<H: LinkHost>(host: &H, look: &Look<'_, H>, (session, link): (SessionId, LinkId)) -> bool {
     let answer = {
-        let links = locked(&process.links);
+        let links = host.links();
         let Some(link) = links.get(session, link) else { return false };
         if link.looked.is_looking {
             return false;
@@ -147,17 +149,17 @@ fn is_due(process: &Process, look: &Look<'_>, (session, link): (SessionId, LinkI
     };
     let Some(answer) = answer else { return true };
     let is_old = answer.fleeting.is_some_and(|since| {
-        let age = look.session.clock.now().raw().saturating_sub(since.raw());
+        let age = look.session.clock().now().raw().saturating_sub(since.raw());
         age >= FLEETING_MAX.get()
     });
     is_old || !answer.stamp.is_current(look)
 }
 
 /// What `target` of `session` is now; `None` when the session closed.
-fn answer(commands: &Commands, session: SessionId, target: &TargetOwned) -> Option<Answer> {
-    let look = Look::of(&commands.process, session)?;
+fn answer(host: &impl LinkHost, session: SessionId, target: &TargetOwned) -> Option<Answer> {
+    let look = Look::of(host, session)?;
     let stamp = Stamp::of(&look);
-    let now = look.session.clock.now();
+    let now = look.session.clock().now();
     let is_gone = look.find(target).is_err();
     let spot = look.spot(target).ok().filter(|_| !is_gone);
     // a file that cannot be read now looks like a target that is gone
@@ -171,66 +173,61 @@ fn answer(commands: &Commands, session: SessionId, target: &TargetOwned) -> Opti
     Some(Answer { stamp, fleeting: is_fleeting.then_some(now), is_gone, place })
 }
 
-impl Commands {
-    /// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-    pub const LINK_TASK: &str = "sw-link-look";
+/// The session that gave out `link`; `None` for a number not given, or once that session closed.
+pub fn session_of(host: &impl LinkHost, link: LinkId) -> Option<SessionId> {
+    host.links().session_of(link)
+}
 
-    /// The session that gave out `link`; `None` for a number not given, or once that session closed.
-    pub fn session_of_link(&self, link: LinkId) -> Option<SessionId> {
-        locked(&self.process.links).session_of(link)
-    }
-
-    /// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may
-    /// ask each frame. `None` for a number not given.
-    pub fn link_card(&self, session: SessionId, link: LinkId) -> Option<LinkCard> {
-        let target = target_of(&self.process, session, link)?;
-        if let TargetOwned::Source(_) | TargetOwned::Area { .. } = target {
-            // the devices and the areas are known without a file, and no project tells when one goes
-            let place = match target {
-                TargetOwned::Area { area, .. } => locked(&self.process.areas).spot(area).map(|(range, _)| (range, Vec::new())),
-                _ => None,
-            };
-            return linked(&self.process, session, link).map(|link| LinkCard { link, place, is_looking: false });
-        }
-        self.look_at((session, link));
-        let links = locked(&self.process.links);
-        let known = links.get(session, link)?;
-        let answer = known.looked.answer.as_ref();
-        let link = LinkInfoOwned {
-            name: known.name.clone(),
-            target: known.target.clone(),
-            is_gone: answer.is_some_and(|answer| answer.is_gone),
-            area: None,
+/// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may
+/// ask each frame. `None` for a number not given.
+pub fn card<H: LinkHost>(host: &Arc<H>, session: SessionId, link: LinkId) -> Option<LinkCard> {
+    let target = target_of(&**host, session, link)?;
+    if let TargetOwned::Source(_) | TargetOwned::Area { .. } = target {
+        // the devices and the areas are known without a file, and no project tells when one goes
+        let place = match target {
+            TargetOwned::Area { area, .. } => host.areas().spot(area).map(|(range, _)| (range, Vec::new())),
+            _ => None,
         };
-        Some(LinkCard {
-            link,
-            place: answer.and_then(|answer| answer.place.clone()),
-            is_looking: known.looked.is_looking,
-        })
+        return linked(&**host, session, link).map(|link| LinkCard { link, place, is_looking: false });
     }
+    look_at(host, (session, link));
+    let links = host.links();
+    let known = links.get(session, link)?;
+    let answer = known.looked.answer.as_ref();
+    let link = LinkInfoOwned {
+        name: known.name.clone(),
+        target: known.target.clone(),
+        is_gone: answer.is_some_and(|answer| answer.is_gone),
+        area: None,
+    };
+    Some(LinkCard {
+        link,
+        place: answer.and_then(|answer| answer.place.clone()),
+        is_looking: known.looked.is_looking,
+    })
+}
 
-    /// When the target of a link of `session` is, and the lanes it is on, as [Self::link_card] knows them; `None` while
-    /// it is looked up, and for a target of no link.
-    pub fn place_known(&self, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
-        let link = locked(&self.process.links).find(session, target)?;
-        self.link_card(session, link)?.place
+/// When the target of a link of `session` is, and the lanes it is on, as [card] knows them; `None` while
+/// it is looked up, and for a target of no link.
+pub fn place_known<H: LinkHost>(host: &Arc<H>, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
+    let link = host.links().find(session, target)?;
+    card(host, session, link)?.place
+}
+
+/// Has the target of a link looked up when what is known of it is old.
+fn look_at<H: LinkHost>(host: &Arc<H>, at: (SessionId, LinkId)) {
+    let Some(look) = Look::of(&**host, at.0) else { return };
+    if !is_due(&**host, &look, at) {
+        return;
     }
-
-    /// Has the target of a link looked up when what is known of it is old.
-    fn look_at(&self, at: (SessionId, LinkId)) {
-        let Some(look) = Look::of(&self.process, at.0) else { return };
-        if !is_due(&self.process, &look, at) {
-            return;
-        }
-        let Some(target) = locked(&self.process.links).start(at) else {
-            return;
-        };
-        let mut looking = Looking { commands: self.clone(), at, answer: None };
-        let work = move || looking.answer = answer(&looking.commands, at.0, &target);
-        // no lock is held: a host may run it at once
-        if let Err(error) = self.process.tasks.blocking(Self::LINK_TASK, Box::new(work)) {
-            let why = error.to_string();
-            logweaver_marks::warn!(name: "links.unread", "a link's target is not looked up: {why}", why: str = &why);
-        }
+    let Some(target) = host.links().start(at) else {
+        return;
+    };
+    let mut looking = Looking { host: Arc::clone(host), at, answer: None };
+    let work = move || looking.answer = answer(&*looking.host, at.0, &target);
+    // no lock is held: a host may run it at once
+    if let Err(error) = host.tasks().blocking(LINK_TASK, Box::new(work)) {
+        let why = error.to_string();
+        logweaver_marks::warn!(name: "links.unread", "a link's target is not looked up: {why}", why: str = &why);
     }
 }

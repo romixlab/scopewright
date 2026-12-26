@@ -84,14 +84,14 @@ impl Commands {
     /// Takes the area link `link` of `session` leads to back from every agent. Once nothing else holds it, its picture
     /// and what lay under it are forgotten and the link leads nowhere.
     pub fn drop_area(&self, session: SessionId, link: LinkId) {
-        if let Some(TargetOwned::Area { area, .. }) = crate::links::target_of(&self.process, session, link) {
+        if let Some(TargetOwned::Area { area, .. }) = crate::links::target_of(&*self.process, session, link) {
             locked(&self.process.areas).take_back(area, None);
         }
     }
 
     /// Whether the area link `link` of `session` leads to is still kept.
     pub fn keeps_area(&self, session: SessionId, link: LinkId) -> bool {
-        let target = crate::links::target_of(&self.process, session, link);
+        let target = crate::links::target_of(&*self.process, session, link);
         matches!(target, Some(TargetOwned::Area { area, .. }) if locked(&self.process.areas).has(session, area))
     }
 }
