@@ -4,7 +4,7 @@ use crate::calls::{codec, reads_only, size_of};
 use crate::catalogue::{self, Entry, NOT_BUILT, Named, Target};
 use crate::definitions::Definitions;
 use crate::server::tool;
-use crate::{FaceError, Root, json_text, short};
+use crate::{FaceError, Oversized, Root, json_text, short};
 use rmcp::model::{JsonObject, Tool as McpTool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use sw_settings::McpSettings;
@@ -89,7 +89,7 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
     let out = Value::Object(out);
     let size = size_of(&out);
     if size > limits.reply_max {
-        return Err(FaceError::TooBig { size, max: limits.reply_max });
+        return Err(FaceError::TooBig { what: Oversized::Reply, size, max: limits.reply_max });
     }
     Ok(out)
 }

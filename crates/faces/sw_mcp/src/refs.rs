@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 use std::borrow::Cow;
-use ww_self::{ApiBundleOwned, ArgumentOwned, FieldsOwned, TypeOwned};
+use ww_self::{ApiBundleOwned, ArgumentOwned, FieldsOwned, TypeOwned, VariantOwned};
 
 /// The crate of the ids, and each id with the field of a whole reference that holds it.
 const CRATE: &str = "eventfull_core";
@@ -28,40 +28,49 @@ fn bare(model: &ApiBundleOwned, ty: &TypeOwned, given: &Value) -> Option<Value> 
         return None;
     }
     match ty {
-        TypeOwned::OutOfLine { type_idx } => {
-            let (held, from) = model.get_ty(type_idx.0).ok()?;
-            let name = match held {
-                TypeOwned::Struct(held) => held.ident.as_str(),
-                _ => "",
-            };
-            if let Some((_, field)) = IDS.iter().find(|(id, _)| *id == name)
-                && model.crate_version(from).is_ok_and(|from| from.crate_id == CRATE)
-            {
-                return is_whole(given).then(|| given[*field].clone());
-            }
-            bare(model, held, given)
-        }
+        TypeOwned::OutOfLine { type_idx } => of_named(model, type_idx.0, given),
         TypeOwned::Struct(held) => of_fields(model, &held.fields, given),
-        TypeOwned::Enum(held) => {
-            let (name, value) = given.as_object().filter(|variants| variants.len() == 1)?.iter().next()?;
-            let variant = held.variants.iter().find(|variant| variant.ident == *name)?;
-            let bared = match &variant.fields {
-                // one unnamed field stands for the variant's value itself
-                FieldsOwned::Unnamed(fields) if fields.len() == 1 => bare(model, &fields.first()?.ty, value)?,
-                fields => of_fields(model, fields, value)?,
-            };
-            Some(Value::Object([(name.clone(), bared)].into_iter().collect()))
-        }
+        TypeOwned::Enum(held) => of_variant(model, &held.variants, given),
         TypeOwned::Option { some_ty } => bare(model, some_ty, given),
         TypeOwned::MaxLen { ty, .. } => bare(model, ty, given),
-        TypeOwned::Vec(ty) => {
-            let items = given.as_array()?;
-            let bared: Vec<_> = items.iter().map(|item| bare(model, ty, item)).collect();
-            let is_changed = bared.iter().any(Option::is_some);
-            is_changed.then(|| bared.into_iter().zip(items).map(|(bared, item)| bared.unwrap_or_else(|| item.clone())).collect())
-        }
+        TypeOwned::Vec(ty) => of_items(model, ty, given),
         _ => None,
     }
+}
+
+/// [bare] of the type at `index` of `model`: the id itself where it is one of [IDS].
+fn of_named(model: &ApiBundleOwned, index: u32, given: &Value) -> Option<Value> {
+    let (held, from) = model.get_ty(index).ok()?;
+    match id_field(held).filter(|_| model.crate_version(from).is_ok_and(|from| from.crate_id == CRATE)) {
+        Some(field) => is_whole(given).then(|| given[field].clone()),
+        None => bare(model, held, given),
+    }
+}
+
+/// The field of a whole reference that holds an id of type `ty`; `None` for a type not named in [IDS].
+fn id_field(ty: &TypeOwned) -> Option<&'static str> {
+    let TypeOwned::Struct(held) = ty else { return None };
+    IDS.iter().find(|(id, _)| *id == held.ident).map(|(_, field)| *field)
+}
+
+/// [bare] of the one of `variants` that `given` names.
+fn of_variant(model: &ApiBundleOwned, variants: &[VariantOwned], given: &Value) -> Option<Value> {
+    let (name, value) = given.as_object().filter(|variants| variants.len() == 1)?.iter().next()?;
+    let variant = variants.iter().find(|variant| variant.ident == *name)?;
+    let bared = match &variant.fields {
+        // one unnamed field stands for the variant's value itself
+        FieldsOwned::Unnamed(fields) if fields.len() == 1 => bare(model, &fields.first()?.ty, value)?,
+        fields => of_fields(model, fields, value)?,
+    };
+    Some(Value::Object([(name.clone(), bared)].into_iter().collect()))
+}
+
+/// [bare] of each item of the list `given`, of type `ty`.
+fn of_items(model: &ApiBundleOwned, ty: &TypeOwned, given: &Value) -> Option<Value> {
+    let items = given.as_array()?;
+    let bared: Vec<_> = items.iter().map(|item| bare(model, ty, item)).collect();
+    let is_changed = bared.iter().any(Option::is_some);
+    is_changed.then(|| bared.into_iter().zip(items).map(|(bared, item)| bared.unwrap_or_else(|| item.clone())).collect())
 }
 
 /// [bare] of each of `fields` that `given` holds, by name or by position.

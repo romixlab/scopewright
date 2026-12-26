@@ -4,7 +4,7 @@
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::pictures::{self, Reply};
 use crate::projects::{Fixed, PROJECT, Projects};
-use crate::{FaceError, Root, json_text, refs};
+use crate::{FaceError, Oversized, Root, json_text, refs};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp, Written};
@@ -88,7 +88,7 @@ pub(crate) async fn call(
     let json = plan.answer.read(&target.model, answer)?;
     let size = size_of(&json);
     if size > reply_max {
-        return Err(FaceError::TooBig { size, max: reply_max });
+        return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });
     }
     Ok(Reply::of(json))
 }
@@ -131,7 +131,7 @@ pub(crate) async fn batch(
         };
         size = size + size_of(&result);
         if size > limits.reply_max {
-            return Err(FaceError::TooBig { size, max: limits.reply_max });
+            return Err(FaceError::TooBig { what: Oversized::Reply, size, max: limits.reply_max });
         }
         results.push(result);
     }

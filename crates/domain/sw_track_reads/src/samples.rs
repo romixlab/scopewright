@@ -42,12 +42,7 @@ pub async fn samples(session: &impl TrackHost, spec: SamplesSpec) -> Reply<ItemS
     if channels == Count::new(0) {
         return Err(CallError::Api(CaptureError::NotMeasurable));
     }
-    if spec.channel >= channels.get() {
-        return Err(invalid(0, "the track has no such channel"));
-    }
-    if spec.after.is_some_and(|after| after.track != spec.track) {
-        return Err(invalid(0, "`after` is a sample of another track"));
-    }
+    fits(&spec, channels)?;
     let rest = Rest {
         placed,
         track: spec.track,
@@ -58,14 +53,24 @@ pub async fn samples(session: &impl TrackHost, spec: SamplesSpec) -> Reply<ItemS
     };
     let tasks = Arc::clone(session.tasks());
     let first = blocking(&*tasks, READING, move || rest.from(spec.after)?.read()).await??;
-    // numbers may still come where there is more to read
-    if spec.after.is_none() && first.blocks.is_empty() && first.any && first.rest.is_none() {
+    if spec.after.is_none() && first.is_without_numbers() {
         return Err(CallError::Api(CaptureError::NotMeasurable));
     }
     let blocks = Blocks { tasks, ready: first.blocks, rest: first.rest };
     Ok(item_stream(stream::unfold(blocks, |mut blocks| async move {
         blocks.next().await.map(|block| (block, blocks))
     })))
+}
+
+/// Refuses a `spec` that names what a track of `channels` has not.
+fn fits(spec: &SamplesSpec, channels: Count<Channel, u16>) -> Reply<()> {
+    if spec.channel >= channels.get() {
+        return Err(invalid(0, "the track has no such channel"));
+    }
+    if spec.after.is_some_and(|after| after.track != spec.track) {
+        return Err(invalid(0, "`after` is a sample of another track"));
+    }
+    Ok(())
 }
 
 /// The blocks one caller has not taken yet.
@@ -113,6 +118,13 @@ struct Read {
     /// Whether there was an item, with a number or without.
     any: bool,
     rest: Option<Rest>,
+}
+
+impl Read {
+    /// Whether all there is was read and none of it is a number: more to read may still bring one.
+    fn is_without_numbers(&self) -> bool {
+        self.any && self.blocks.is_empty() && self.rest.is_none()
+    }
 }
 
 impl Rest {

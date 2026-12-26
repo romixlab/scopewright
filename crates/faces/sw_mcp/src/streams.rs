@@ -6,7 +6,7 @@ use crate::calls::{codec, encoded_args, reads_only, size_of, told, value_json};
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::projects::{self, PROJECT};
 use crate::server::tool;
-use crate::{FaceError, Root};
+use crate::{FaceError, Oversized, Root};
 use core::num::NonZeroUsize;
 use futures_lite::StreamExt as _;
 use rmcp::model::{Tool as McpTool, ToolAnnotations};
@@ -18,7 +18,7 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_source};
 use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
-use ww_self::{ApiItemKindOwned, ApiItemOwned, Delivery, TypeOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Delivery, TypeOwned};
 use ww_si::{Millis, Nanos};
 
 /// Longest a `follow` takes items after the stream opened.
@@ -81,9 +81,14 @@ fn cursor_of(value: &Value) -> Result<Cursor, FaceError> {
     }
 }
 
-/// A stream as `follow` opens it: the request, and how its items and its open's answer read.
+/// A stream as `follow` opens it: the request, and what comes back.
 struct Opening {
     op: PathOp,
+    types: Types,
+}
+
+/// The types an opened stream's bytes are read with.
+struct Types {
     /// The type of each item's bytes: an entry of a batch for a batched stream.
     item: TypeOwned,
     /// The type of the stream function's result, `None` without one.
@@ -100,39 +105,48 @@ pub(crate) async fn follow(
 ) -> Result<Value, FaceError> {
     let follow = Follow::of(args)?;
     let target = catalogue::resolve(root, cx, follow.path).await?;
-    let opening = opening(&target, &follow)?;
-    let answer = root.request(cx, &target.ids, opening.op).await.map_err(FaceError::Call)?;
+    let Opening { op, types } = opening(&target, &follow)?;
+    let answer = root.request(cx, &target.ids, op).await.map_err(FaceError::Call)?;
     let deadline = clock.now().checked_add(span_of(follow.wait)).ok_or(FaceError::Request("`wait_ms` is too long"))?;
-    let room = Room {
-        limit: follow.limit,
-        size_max: ReplySize::new(reply_max.get().saturating_sub(ENVELOPE_ROOM.get())),
-        reply_max,
-    };
+    let until = Until { clock, deadline, room: Room::of(&follow, reply_max) };
     let model = &target.model;
-    let item = |bytes: &[u8]| value_json(model, &opening.item, bytes);
-    let (mut reply, opened) = match answer {
-        PathAnswer::Positioned { opened, items } => (positioned(items, clock, deadline, &room, item).await?, opened),
-        PathAnswer::Stream { opened, items } => (plain(items, clock, deadline, &room, item).await?, opened),
-        // a stream function that refused its open: only its error came
-        PathAnswer::Bytes(refused) if opening.opened.is_some() => {
-            let mut reply = Map::new();
-            reply.insert("items".to_owned(), json!([]));
-            ending(&mut reply, false, Some(Ok(())));
-            (reply, refused)
-        }
-        PathAnswer::Bytes(_) | PathAnswer::Observed(_) => return Err(FaceError::model("the stream answered a value, not items")),
-    };
-    if let (Some(ty), false) = (&opening.opened, opened.is_empty()) {
+    let (mut reply, opened) = taken(answer, &types, model, &until).await?;
+    if let (Some(ty), false) = (&types.opened, opened.is_empty()) {
         reply.insert("opened".to_owned(), told(model, ty, value_json(model, ty, &opened)?));
     }
     fitting(Value::Object(reply), reply_max)
+}
+
+/// The items `answer` brings `until` it stops, as the reply tells them, and the bytes its open answered.
+async fn taken(
+    answer: PathAnswer,
+    types: &Types,
+    model: &ApiBundleOwned,
+    until: &Until<'_>,
+) -> Result<(Map<String, Value>, Vec<u8>), FaceError> {
+    let item = |bytes: &[u8]| value_json(model, &types.item, bytes);
+    match answer {
+        PathAnswer::Positioned { opened, items } => Ok((positioned(items, until, item).await?, opened)),
+        PathAnswer::Stream { opened, items } => Ok((plain(items, until, item).await?, opened)),
+        // a stream function that refused its open: only its error came
+        PathAnswer::Bytes(refused) if types.opened.is_some() => Ok((nothing(), refused)),
+        PathAnswer::Bytes(_) | PathAnswer::Observed(_) => Err(FaceError::model("the stream answered a value, not items")),
+    }
+}
+
+/// The reply of a stream that ended before an item.
+fn nothing() -> Map<String, Value> {
+    let mut reply = Map::new();
+    reply.insert("items".to_owned(), json!([]));
+    ending(&mut reply, false, Some(Ok(())));
+    reply
 }
 
 /// `reply` if it is at most `reply_max` as text.
 fn fitting(reply: Value, reply_max: ReplySize) -> Result<Value, FaceError> {
     let size = size_of(&reply);
     if size > reply_max {
-        return Err(FaceError::TooBig { size, max: reply_max });
+        return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });
     }
     Ok(reply)
 }
@@ -145,7 +159,10 @@ fn opening(target: &Target, follow: &Follow<'_>) -> Result<Opening, FaceError> {
         if follow.args.is_some() || follow.from.is_some() {
             return not("a plain stream: it takes no `args` and no `from`");
         }
-        return Ok(Opening { op: PathOp::Open(Vec::new()), item: ty.clone(), opened: None });
+        return Ok(Opening {
+            op: PathOp::Open(Vec::new()),
+            types: Types { item: ty.clone(), opened: None },
+        });
     }
     let Some(stream) = item.kind.as_stream_fn() else {
         return not("no stream: call it with `query` or `execute`");
@@ -158,7 +175,7 @@ fn opening(target: &Target, follow: &Follow<'_>) -> Result<Opening, FaceError> {
         Some(cursor) => PathOp::Resume(cursor),
         None => PathOp::Open(encoded_args(&target.model, stream.args, follow.args)?),
     };
-    Ok(Opening { op, item: item_ty, opened })
+    Ok(Opening { op, types: Types { item: item_ty, opened } })
 }
 
 /// The stream `target` names, refused for anything but a stream that only reads.
@@ -193,6 +210,20 @@ struct Room {
     reply_max: ReplySize,
 }
 
+impl Room {
+    fn of(follow: &Follow<'_>, reply_max: ReplySize) -> Self {
+        let size_max = ReplySize::new(reply_max.get().saturating_sub(ENVELOPE_ROOM.get()));
+        Self { limit: follow.limit, size_max, reply_max }
+    }
+}
+
+/// When a `follow` stops: at its deadline or with its room full.
+struct Until<'a> {
+    clock: &'a dyn Clock,
+    deadline: sw_api_types::SessionTime,
+    room: Room,
+}
+
 /// What a `follow` took so far.
 struct Taken {
     entries: Vec<Value>,
@@ -210,11 +241,11 @@ impl Taken {
     ///
     /// # Errors
     ///
-    /// [FaceError::ItemTooBig] for a first entry that no reply has room for: another follow would not take it either.
+    /// [FaceError::TooBig] for a first entry that no reply has room for: another follow would not take it either.
     fn keep(&mut self, entry: Value, room: &Room) -> Result<bool, FaceError> {
         let size = size_of(&entry) + ReplySize::new(1);
         if self.entries.is_empty() && size > room.size_max {
-            return Err(FaceError::ItemTooBig { size, max: room.reply_max });
+            return Err(FaceError::TooBig { what: Oversized::Item, size, max: room.reply_max });
         }
         if self.entries.len() >= room.limit.get() || self.size + size > room.size_max {
             self.more = true;
@@ -234,8 +265,8 @@ enum Next<T> {
     Waited,
 }
 
-/// The next item of `items`, or [Next::Waited] at `deadline`; an item ready at the deadline still comes.
-async fn next<T>(items: &mut ItemStream<T>, clock: &dyn Clock, deadline: sw_api_types::SessionTime) -> Next<T> {
+/// The next item of `items`, or [Next::Waited] at the deadline of `until`; an item ready at the deadline still comes.
+async fn next<T>(items: &mut ItemStream<T>, until: &Until<'_>) -> Next<T> {
     tokio::select! {
         biased;
         item = items.next() => match item {
@@ -243,24 +274,22 @@ async fn next<T>(items: &mut ItemStream<T>, clock: &dyn Clock, deadline: sw_api_
             Some(Err(error)) => Next::Failed(error),
             None => Next::Ended,
         },
-        () = clock.sleep_until(deadline) => Next::Waited,
+        () = until.clock.sleep_until(until.deadline) => Next::Waited,
     }
 }
 
 /// The items of a plain stream: their values in order, and whether it ended.
 async fn plain(
     mut items: ItemStream<Vec<u8>>,
-    clock: &dyn Clock,
-    deadline: sw_api_types::SessionTime,
-    room: &Room,
+    until: &Until<'_>,
     read: impl Fn(&[u8]) -> Result<Value, FaceError>,
 ) -> Result<Map<String, Value>, FaceError> {
     let mut taken = Taken::new();
     let end = loop {
-        match next(&mut items, clock, deadline).await {
+        match next(&mut items, until).await {
             Next::Item(bytes) => {
                 let value = read(&bytes).unwrap_or_else(|error| unreadable(&error));
-                if !taken.keep(value, room)? {
+                if !taken.keep(value, &until.room)? {
                     break None;
                 }
             }
@@ -279,16 +308,14 @@ async fn plain(
 /// resume from.
 async fn positioned(
     mut items: ItemStream<Positioned<Vec<u8>>>,
-    clock: &dyn Clock,
-    deadline: sw_api_types::SessionTime,
-    room: &Room,
+    until: &Until<'_>,
     read: impl Fn(&[u8]) -> Result<Value, FaceError>,
 ) -> Result<Map<String, Value>, FaceError> {
     let mut taken = Taken::new();
     let mut reply = Map::new();
     let mut cursor: Option<Cursor> = None;
     let end = loop {
-        let item = match next(&mut items, clock, deadline).await {
+        let item = match next(&mut items, until).await {
             Next::Item(item) => item,
             Next::Failed(error) => break Some(Err(error)),
             Next::Ended => break Some(Ok(())),
@@ -302,13 +329,8 @@ async fn positioned(
             });
             continue;
         }
-        let Some(mut entry) = entry(&item, &read) else { continue };
-        let size = size_of(&entry);
-        // the cursor goes past it: a reader is told of it once and is not stuck before it
-        if let Some(value) = entry.get_mut("value").filter(|_| size >= room.size_max) {
-            *value = unreadable(&FaceError::ItemTooBig { size, max: room.reply_max });
-        }
-        if !taken.keep(entry, room)? {
+        let Some(entry) = entry(&item, &read) else { continue };
+        if !taken.keep(bounded(entry, &until.room), &until.room)? {
             break None;
         }
         if let (Some(cursor), Some(pos)) = (cursor.as_mut(), after(&item)) {
@@ -321,6 +343,16 @@ async fn positioned(
     }
     ending(&mut reply, taken.more, end);
     Ok(reply)
+}
+
+/// `entry`, its value replaced by the reason where no reply has room for it: the cursor goes past it, so a reader is
+/// told of it once and is not stuck before it.
+fn bounded(mut entry: Value, room: &Room) -> Value {
+    let size = size_of(&entry);
+    if let Some(value) = entry.get_mut("value").filter(|_| size >= room.size_max) {
+        *value = unreadable(&FaceError::TooBig { what: Oversized::Item, size, max: room.reply_max });
+    }
+    entry
 }
 
 /// What stands in place of an item that cannot be told, for `why`.
@@ -526,8 +558,12 @@ mod tests {
             reply_max: ReplySize::new(1012),
         };
         let read = |bytes: &[u8]| Ok(json!(String::from_utf8_lossy(bytes)));
-        let (clock, deadline) = (StillClock, SessionTime::new(Nanos::new(1)));
-        let reply = positioned(item_stream(stream::iter(all)), &clock, deadline, &room, read).await.expect("a reply");
+        let until = Until {
+            clock: &StillClock,
+            deadline: SessionTime::new(Nanos::new(1)),
+            room,
+        };
+        let reply = positioned(item_stream(stream::iter(all)), &until, read).await.expect("a reply");
         let items = reply["items"].as_array().expect("the items");
         assert_eq!((&items[0]["value"], &items[2]["value"]), (&json!("small"), &json!("after")));
         let why = items[1]["value"]["unreadable"].as_str().expect("why it is not here");
