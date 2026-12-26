@@ -15,7 +15,8 @@ type Window = Harness<'static, Settled>;
 /// Whether the project in front sets how lanes fold.
 fn is_set(h: &Window) -> bool {
     let state = h.state();
-    let commands = state.app().session().commands();
+    let app = state.app();
+    let commands = app.session().commands();
     commands.own_timeline(commands.focused()).is_some()
 }
 

@@ -56,11 +56,12 @@ fn kind_of(kind: EditKind) -> UndoKind {
 }
 
 fn told(store: &Store, step: UndoStep) -> NextStep {
+    let older = step.stepped_over.len().saturating_sub(OVER_TOLD_MAX);
     let over = step.stepped_over.iter().take(OVER_TOLD_MAX).map(|at| sw_entries::told(store, *at)).collect();
     NextStep {
         edit: sw_entries::told(store, step.edit),
         over,
-        over_older: Count::new(step.stepped_over.len().saturating_sub(OVER_TOLD_MAX) as u64),
+        over_older: Count::new(older as u64),
     }
 }
 

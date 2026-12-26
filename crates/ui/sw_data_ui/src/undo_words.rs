@@ -54,7 +54,7 @@ pub fn undo_title(way: UndoWay, edit: UndoEdit<'_>) -> String {
 }
 
 /// The tooltip of that entry: when the change was made, and the newest of those stepped over with how many older ones.
-pub fn undo_help<'a>(way: UndoWay, edit: UndoEdit<'_>, over: impl IntoIterator<Item = UndoEdit<'a>>, older: usize) -> String {
+pub fn undo_help<'a>(way: UndoWay, edit: UndoEdit<'_>, over: impl IntoIterator<Item = UndoEdit<'a>>, older: u64) -> String {
     let what = match way {
         UndoWay::Undo => "Takes back your last change",
         UndoWay::Redo => "Does again what you undid last",

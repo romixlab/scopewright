@@ -77,8 +77,8 @@ fn keep_as_before(bench: &Bench, groups: &str) {
 #[tokio::test(start_paused = true)]
 async fn a_setting_is_in_use_at_once_and_undone_at_once() {
     let bench = Bench::on_files();
-    let session = bench.served.session();
-    let (person, history) = (Bench::person(), session.history());
+    let (person, session) = (Bench::person(), bench.served.session());
+    let history = session.history();
     assert_eq!(folds(&bench), None, "the app's settings hold");
     set(&bench, &person, FOLD, Some(&other().to_string())).await.expect("set");
     assert_eq!(folds(&bench), Some(other()));

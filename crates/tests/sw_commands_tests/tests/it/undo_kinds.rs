@@ -51,8 +51,8 @@ fn next(bench: &Bench) -> (Option<String>, Option<String>) {
 #[tokio::test(start_paused = true)]
 async fn undo_leaves_the_settings_when_the_person_says_so() {
     let bench = Bench::on_files();
-    let session = bench.served.session();
-    let (person, history) = (Bench::person(), session.history());
+    let (person, session) = (Bench::person(), bench.served.session());
+    let history = session.history();
     comment(&bench, &person, "a spike").await;
     set_fold(&bench).await;
     assert_eq!(next(&bench), (Some("set timeline.fold_lanes".to_owned()), None), "nothing is stepped over at first");
