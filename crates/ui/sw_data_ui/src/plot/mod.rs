@@ -3,9 +3,11 @@
 //! What is read ([PlotData](eventfull_dataset_view::PlotData)) goes through a [Reading]; a frame only lays it out anew,
 //! so a zoom moves what is there at once and the points between come when they are read.
 
+mod card;
 mod convert;
 mod drawn;
 mod edit;
+mod fine;
 mod hands;
 mod menu;
 mod notes;
@@ -15,12 +17,12 @@ mod pointed;
 mod read;
 mod ticks;
 mod words;
-mod zoom;
 
 pub use convert::{plot_from_kept, plot_to_keep};
 pub use drawn::{Drawn, DrawnOn};
 pub use pointed::{point_at_row, pointed_row};
 
+use crate::fonts;
 use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
@@ -30,6 +32,7 @@ use edit::{AxisName, Change};
 use egui::{Popup, Rect, Sense, Ui, vec2};
 use eventfull_dataset::{RowCount, RowIndex, RowSet, TableState};
 use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Size};
+use eventfull_timeline::input::input_map;
 use hands::{Dragged, Parts};
 use paint::{Canvas, PICKED_RING, POINTED_RING};
 use pins::{Pin, Pins};
@@ -284,6 +287,7 @@ impl PlotView {
             if tip.off_because(off).show(button).clicked() {
                 changes.push(Change::FitAll);
             }
+            fine::button(ui);
         });
         // the legend names the curves that are drawn, also while those chosen are not read
         let shown = self.reads.shown(&self.tables, spec);
@@ -340,6 +344,7 @@ impl PlotView {
 
     /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
     fn plot(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) -> Vec<String> {
+        fonts::add_raised_minus(ui.ctx());
         let tokens = Tokens::of_ui(ui);
         let line = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
         let below = line * (1 + self.notes) as f32;
@@ -386,18 +391,22 @@ impl PlotView {
             ui.ctx().request_repaint();
         }
         let canvas = Canvas::new(ui.painter(), area, &scene, &tokens);
-        canvas.grid();
+        canvas.grid(fine::is_on(ui.ctx()));
         self.paint_drawn(ui, area, Layer::Under);
         canvas.curves();
         limits::lines(ui.painter(), area, &scene.plot, self.table.source.columns(), &self.table.limits);
         let picked = self.mark_picked(ui, &scene, &canvas);
-        let pointed = self.mark_pointed(ui, &scene, &canvas, &parts);
+        let pointed = self.mark_pointed(ui, &scene, &canvas, (&parts, room));
         if let Some(dragged) = parts.box_shown(ui, self.dragged) {
             canvas.picking(dragged);
         }
         self.paint_drawn(ui, area, Layer::Over);
         let boxing = self.dragged.map(|_| "Drag a box over points. Their rows are picked when you let go.".to_owned());
-        let hint = || format!("Point at a curve to see its row. Shift and drag picks rows.{}", self.drawn_hint());
+        let zoom = input_map(ui.ctx()).wheel.zoom().name();
+        let hint = || {
+            let drawn = self.drawn_hint();
+            format!("Point at a curve to see its row. Shift and drag picks rows, {zoom} and the wheel zoom.{drawn}")
+        };
         ui.label(dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked).unwrap_or_else(hint));
         self.notes_of(&scene)
     }
@@ -435,8 +444,8 @@ impl PlotView {
         (count > 0).then(|| format!("{} picked.", words::rows(RowCount::new(count))))
     }
 
-    /// Finds the row under the pointer, here or in the rows, marks it and says its values. A click picks it.
-    fn mark_pointed(&mut self, ui: &Ui, scene: &Scene, canvas: &Canvas<'_>, parts: &Parts) -> Option<String> {
+    /// Finds the row under the pointer, here or in the rows, marks it and says its values, here in a card too. A click picks it.
+    fn mark_pointed(&mut self, ui: &Ui, scene: &Scene, canvas: &Canvas<'_>, (parts, room): (&Parts, Rect)) -> Option<String> {
         let near = self.near(ui, scene, parts);
         let from_rows = || scene.tables.all().enumerate().find_map(|(at, table)| Some((at, pointed_row(ui.ctx(), &table.at)?)));
         let (table, row) = near.map(|near| (near.table, near.point.row)).or_else(from_rows)?;
@@ -450,6 +459,13 @@ impl PlotView {
         }
         if let Some(first) = marked.first() {
             canvas.upright(first.x);
+        }
+        if let Some((pin, near)) = pin.zip(near) {
+            let area = parts.area.rect;
+            let column = marked.first().map_or(near.point.at.x, |first| first.x);
+            let at = area.min + vec2(column as f32, near.point.at.y as f32);
+            let legend = (scene.tables.legend(table), pin);
+            card::show(ui, parts.area.id.with("card"), (room, area), legend, &card::About { at, curve: near.curve });
         }
         canvas.rings(marked.into_iter(), POINTED_RING);
         let legend = scene.tables.legend(table).map_or_else(String::new, |legend| format!("{legend}, "));

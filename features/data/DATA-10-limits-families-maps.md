@@ -18,5 +18,6 @@ The models are DATA-4 to DATA-6 of eventfull.
 
 - Done: a grid as a map with a scale, zoom and cuts; tables of a family in one plot or as differences to a reference.
 - Done: limits as lines in the plot, marks on rows and a count.
+- Done: the wheel over a map follows the timeline's preset; its zoom key zooms both axes.
 - Left: the limits of a project, which no table names yet.
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

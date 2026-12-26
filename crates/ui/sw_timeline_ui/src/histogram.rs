@@ -49,6 +49,8 @@ pub struct HistogramWidget {
     quantity: String,
     /// Visual: log bins and log heights.
     log_log: bool,
+    /// Visual: the fine lines between the numbers of the axes turned off.
+    no_fine_lines: bool,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
@@ -128,26 +130,35 @@ impl HistogramWidget {
     }
 }
 
-/// The settings of a histogram on log-log axes or on linear ones.
-fn settings(log_log: bool) -> Settings {
-    if log_log { Settings::log_log() } else { Settings::default() }
+/// The settings of a histogram as its widget keeps them: on log-log axes or on linear ones, with fine lines or without.
+fn settings(kept: &Kept<'_>) -> Settings {
+    let settings = if kept.log_log { Settings::log_log() } else { Settings::default() };
+    Settings { fine_lines: !kept.no_fine_lines, ..settings }
+}
+
+/// What a histogram opens with, as its widget keeps it.
+struct Kept<'a> {
+    /// The name of the quantity it counts.
+    quantity: &'a str,
+    log_log: bool,
+    no_fine_lines: bool,
 }
 
 impl Shown {
     /// The histogram of `track` in the store of `captures`, its items told by `commands`, linked to the views of
-    /// `ctx`, counting the quantity named `wanted` where the track offers it; nothing read yet.
+    /// `ctx`, counting the quantity `kept` names where the track offers it; nothing read yet.
     fn open(
         (commands, captures): (&Commands, &Captures),
         ctx: &egui::Context,
         track: TrackRef,
-        (wanted, log_log): (&str, bool),
+        kept: &Kept<'_>,
     ) -> Result<Self, TableError> {
         let reading = Reading::open(commands, captures, track)?;
         let choices = choices_of(&reading)?;
-        let quantity = choices.iter().find(|q| q.name() == wanted).or_else(|| choices.first()).cloned();
+        let quantity = choices.iter().find(|q| q.name() == kept.quantity).or_else(|| choices.first()).cloned();
         let quantity = quantity.unwrap_or(Quantity::Duration);
         let values = TrackValues::new((track.run, track.track), quantity, reading.decoder.clone(), &reading.clock);
-        let view = HistogramView::new(&reading.context(ctx), settings(log_log));
+        let view = HistogramView::new(&reading.context(ctx), settings(kept));
         Ok(Self {
             reading,
             growth: Growth::default(),
@@ -306,7 +317,11 @@ impl Widget for HistogramWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this histogram no command API.");
             return;
         };
-        let wanted = (self.quantity.as_str(), self.log_log);
+        let kept = Kept {
+            quantity: &self.quantity,
+            log_log: self.log_log,
+            no_fine_lines: self.no_fine_lines,
+        };
         let captures = self.follow.captures(commands);
         self.follow.look_for(ui.ctx(), &captures, &[bound.track()]);
         if let Some(missing) = self.follow.missing() {
@@ -314,12 +329,11 @@ impl Widget for HistogramWidget {
             missing_ui(ui, self, missing, (EVENT_HISTOGRAM, Some(WidgetSourceOwned::Track(bound.track()))));
             return;
         }
-        let shown = self
-            .shown
-            .get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track(), wanted));
+        let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track(), &kept));
         match shown {
             Ok(shown) => {
                 shown.ui(ui, &captures, &mut self.log_log);
+                self.no_fine_lines = !shown.view.settings().fine_lines;
                 shown.values.quantity().name().clone_into(&mut self.quantity);
             }
             Err(error) => {

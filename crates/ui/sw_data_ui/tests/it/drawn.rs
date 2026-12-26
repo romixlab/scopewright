@@ -309,7 +309,7 @@ fn the_wheel_zooms_over_a_handle_too() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, 80.0),
         phase: TouchPhase::Move,
-        modifiers: Modifiers::NONE,
+        modifiers: Modifiers::COMMAND,
     });
     h.run_steps(20);
     let range = across(&h).expect("the plot is zoomed");

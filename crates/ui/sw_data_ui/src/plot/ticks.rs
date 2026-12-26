@@ -3,7 +3,7 @@
 use super::read::Scene;
 use super::words;
 use egui::{Rect, Ui, pos2, vec2};
-use eventfull_dataset_view::{PlotAxis, Side};
+use eventfull_dataset_view::{Across, PlotAxis, Side};
 use ve_theme::Tokens;
 
 /// The least room beside the area, in points: an axis without labels still takes a column that is dropped.
@@ -34,7 +34,7 @@ pub(super) fn height(tokens: &Tokens) -> f32 {
 pub(super) fn draw(ui: &Ui, tokens: &Tokens, room: Rect, area: Rect, scene: &Scene) -> Gutters {
     let most = room.width() * SHARE_MAX;
     let needs = |width: f32| (width + 2.0 * tokens.space.xs).max(LEAST).min(most.max(LEAST));
-    across(ui, tokens, room, area, &scene.plot.bottom);
+    across(ui, tokens, (room, area), &scene.plot.bottom, scene.spec.across == Across::Rows);
     let holds = |side: Side| scene.spec.curves.iter().any(|curve| curve.side == side);
     let left = if holds(Side::Left) {
         beside(ui, tokens, area, &scene.plot.left, Side::Left)
@@ -49,38 +49,45 @@ pub(super) fn draw(ui: &Ui, tokens: &Tokens, room: Rect, area: Rect, scene: &Sce
 fn beside(ui: &Ui, tokens: &Tokens, area: Rect, axis: &PlotAxis, side: Side) -> f32 {
     let (font, ink) = (tokens.type_scale.small.font_id(), tokens.colors.text_muted);
     let mut widest = 0.0_f32;
-    let mut free = f32::INFINITY;
-    for tick in axis.ticks.iter().filter(|tick| (0.0..=axis.values.len_px).contains(&tick.at)) {
+    let mut free = f32::NEG_INFINITY;
+    // from the top: the unit stands at the highest number, which is never left out
+    for tick in axis.ticks.iter().rev().filter(|tick| (0.0..=axis.values.len_px).contains(&tick.at)) {
         let label = ui.painter().layout_no_wrap(words::tick(&tick.text), font.clone(), ink);
         let size = label.size();
-        // a tick of a standing axis is told from the top; the values rise, so the labels go up
-        let middle = area.top() + tick.at as f32;
-        if middle + size.y / 2.0 > free {
+        // a tick of a standing axis is told from the top
+        let top = area.top() + tick.at as f32 - size.y / 2.0;
+        if top < free {
             continue;
         }
-        free = middle - size.y / 2.0;
+        free = top + size.y;
         widest = widest.max(size.x);
         let x = match side {
             Side::Left => area.left() - tokens.space.xs - size.x,
             Side::Right => area.right() + tokens.space.xs,
         };
-        ui.painter().galley(pos2(x, free), label, ink);
+        ui.painter().galley(pos2(x, top), label, ink);
     }
     widest
 }
 
-/// The labels under the area.
-fn across(ui: &Ui, tokens: &Tokens, room: Rect, area: Rect, axis: &PlotAxis) {
+/// The labels under the area, the highest number first, which has the unit; the labels of rows from the left.
+fn across(ui: &Ui, tokens: &Tokens, (room, area): (Rect, Rect), axis: &PlotAxis, is_rows: bool) {
     let (font, ink) = (tokens.type_scale.small.font_id(), tokens.colors.text_muted);
-    let mut free = room.left();
-    for tick in axis.ticks.iter().filter(|tick| (0.0..=axis.values.len_px).contains(&tick.at)) {
+    let mut free = room.x_range();
+    let shown = axis.ticks.iter().filter(|tick| (0.0..=axis.values.len_px).contains(&tick.at));
+    let ordered: Vec<_> = if is_rows { shown.collect() } else { shown.rev().collect() };
+    for tick in ordered {
         let label = ui.painter().layout_no_wrap(words::tick(&tick.text), font.clone(), ink);
         let width = label.size().x;
         let left = (area.left() + tick.at as f32 - width / 2.0).min(room.right() - width);
-        if left < free {
+        if left < free.min || left + width > free.max {
             continue;
         }
-        free = left + width + tokens.space.s;
+        if is_rows {
+            free.min = left + width + tokens.space.s;
+        } else {
+            free.max = left - tokens.space.s;
+        }
         ui.painter().galley(pos2(left, area.bottom()) + vec2(0.0, tokens.space.xs), label, ink);
     }
 }
