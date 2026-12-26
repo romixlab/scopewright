@@ -93,14 +93,9 @@ impl ImportHost for InSession {
     }
 
     fn room(&self) -> Option<Bytes<u64>> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let keep = locked(&self.process.settings).settings_of(self.session.id).data.keep_free;
-            let free = crate::disk::free(&self.session)?;
-            Some(Bytes::new(free.get().saturating_sub(keep.get())))
-        }
-        #[cfg(target_arch = "wasm32")]
-        None
+        let keep = locked(&self.process.settings).settings_of(self.session.id).data.keep_free;
+        let free = crate::data_tables::free(&self.session)?;
+        Some(Bytes::new(free.get().saturating_sub(keep.get())))
     }
 
     fn listed(&self, path: &str) {

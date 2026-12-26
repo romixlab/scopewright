@@ -101,13 +101,13 @@ pub(crate) fn writes_as(session: &Session, actor: ActorId, kind: ActorKind) -> A
 
 /// The bytes free on the disk that `session` writes to, where it writes to one that says so.
 #[cfg(not(target_arch = "wasm32"))]
-fn free(session: &Session) -> Option<Bytes<u64>> {
+pub(crate) fn free(session: &Session) -> Option<Bytes<u64>> {
     crate::disk::free(session)
 }
 
 /// A browser keeps everything in memory.
 #[cfg(target_arch = "wasm32")]
-fn free(_session: &Session) -> Option<Bytes<u64>> {
+pub(crate) fn free(_session: &Session) -> Option<Bytes<u64>> {
     None
 }
 
