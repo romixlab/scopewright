@@ -4,7 +4,7 @@ use super::edit::AxisName;
 use super::read::Scene;
 use super::{bars, words};
 use eventfull_dataset::{RowIndex, Unit};
-use eventfull_dataset_view::{Across, CurveSpec, Drawn, PlotData, PlotSpec, Scale, Side, TableData, ValueRange};
+use eventfull_dataset_view::{Across, CurveData, CurveSpec, Drawn, PlotData, PlotSpec, Scale, Side, TableData, ValueRange};
 use std::sync::Arc;
 use ve_chart::{
     Axis, AxisOf, AxisSide, Chart, Column, Dash, Error, Gap, GapWhy, Grow, Hit, Layer, Look, Mark, Pane, Plane, Range, Role, Series, Span,
@@ -227,24 +227,15 @@ fn curve_layers(made: &Made, (table, read): (usize, &TableData), curve: usize) -
     let look = look(index);
     let bar = made.bars.filter(|_| spec.drawn == Drawn::Bars).map(|room| room.of_curve(table, curve));
     let shift = made.first() + bar.map_or(0.0, |bar| bar.shift);
-    let x: Column = read.across().iter().map(|x| x + shift).collect();
-    let y: Column = values.numbers().iter().copied().collect();
-    let gaps = read.starts().iter().map(|at| Gap { rows: *at..*at, why: GapWhy::LeftOut }).collect();
-    // so many pieces are a cloud, which has no line
-    let (series, is_line) = match Series::with_gaps(x.clone(), y.clone(), gaps) {
-        Ok(series) => (series, true),
-        Err(_) => match Series::new(x, y) {
-            Ok(series) => (series, false),
-            Err(_) => return Vec::new(),
-        },
+    let Some((series, is_line)) = series_of(read, values, shift) else {
+        return Vec::new();
     };
     let mut layers = Vec::new();
     let mut add = |mark: Mark, look: Look, is_apart: bool| {
         let layer = Layer::new(name.clone(), mark, look);
         layers.push((if spec.side == Side::Right { layer.right() } else { layer }, is_apart));
     };
-    let is_many = read.rows().len() > CLOUD;
-    let point = if is_many { look.symbol(Symbol::Dot).size(CLOUD_DOT) } else { look };
+    let point = point_look(look, read.rows().len());
     let line = if made.names.len() > 1 { look.marked() } else { look };
     match spec.drawn {
         Drawn::Bars => match made.bars.and_then(|room| room.bins(bar?, read.rows(), values.numbers())) {
@@ -258,19 +249,44 @@ fn curve_layers(made: &Made, (table, read): (usize, &TableData), curve: usize) -
         }
         Drawn::Line | Drawn::LineAndPoints | Drawn::Points => add(Mark::Points(series.clone()), point, false),
     }
-    if !values.errors().is_empty() {
-        let errors: Column = values.errors().iter().map(|error| error.abs()).collect();
-        // a bar would hide an error in its own colour
-        let ink = if spec.drawn == Drawn::Bars {
-            Look::role(Role::Outline)
-        } else {
-            look
-        };
-        if let Ok(series) = series.measured(Error::Each(errors)) {
-            add(Mark::Points(series), ink.symbol(Symbol::Dot).size(0.0).unnamed(), false);
-        }
+    // a bar would hide an error in its own colour
+    let ink = if spec.drawn == Drawn::Bars {
+        Look::role(Role::Outline)
+    } else {
+        look
+    };
+    if let Some(errors) = errors_of(series, values) {
+        add(errors, ink.symbol(Symbol::Dot).size(0.0).unnamed(), false);
     }
     layers
+}
+
+/// The look of one point of `rows`: a small dot where they are a cloud.
+fn point_look(look: Look, rows: usize) -> Look {
+    if rows > CLOUD {
+        look.symbol(Symbol::Dot).size(CLOUD_DOT)
+    } else {
+        look
+    }
+}
+
+/// The points of `values`, moved by `shift` across, and whether a line can join them: with too many pieces they are a
+/// cloud.
+fn series_of(read: &TableData, values: &CurveData, shift: f64) -> Option<(Series, bool)> {
+    let x: Column = read.across().iter().map(|x| x + shift).collect();
+    let y: Column = values.numbers().iter().copied().collect();
+    let gaps = read.starts().iter().map(|at| Gap { rows: *at..*at, why: GapWhy::LeftOut }).collect();
+    let line = Series::with_gaps(x.clone(), y.clone(), gaps).ok().map(|series| (series, true));
+    line.or_else(|| Some((Series::new(x, y).ok()?, false)))
+}
+
+/// The error bars of `values` on `series`, where they have some.
+fn errors_of(series: Series, values: &CurveData) -> Option<Mark> {
+    if values.errors().is_empty() {
+        return None;
+    }
+    let errors: Column = values.errors().iter().map(|error| error.abs()).collect();
+    series.measured(Error::Each(errors)).ok().map(Mark::Points)
 }
 
 fn unit(unit: &Unit) -> ve_chart::Unit {
