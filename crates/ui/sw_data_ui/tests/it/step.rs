@@ -1,12 +1,15 @@
 //! The view of a step (DATA-17), with runs that end only when a test ends them.
 
 use super::tiles::table;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::ops::Range;
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use egui::accesskit::Role as Widget;
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use eventfull_dataset::{Column, Columns, Conditions, HeldTable, Role, Values};
+use eventfull_dataset::{
+    Column, ColumnIndex, Columns, Conditions, DatasetError, HeldTable, Page, Role, RowCount, RowIndex, TableSource, TableState, Values,
+};
 use eventfull_step_api::StepModuleDyn;
 use eventfull_step_module::api::{
     FigureOwned, FindingsOwned, InputInfoOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
@@ -113,15 +116,48 @@ fn module(plan: Plan) -> StepModule {
     Listed::own(shape, offers, move || -> Box<dyn StepModuleDyn> { Box::new(make()) })
 }
 
-/// 40 rows of a band on a slope, and a second column of values.
 fn curve() -> OpenTable {
+    table("curve", held_curve())
+}
+
+/// The first rows of [held_curve], as many as `rows` says: more may come.
+struct Growing {
+    held: HeldTable,
+    rows: Arc<AtomicU64>,
+}
+
+impl TableSource for Growing {
+    fn columns(&self) -> &Columns {
+        self.held.columns()
+    }
+
+    fn conditions(&self) -> &Conditions {
+        self.held.conditions()
+    }
+
+    fn row_count(&self) -> RowCount {
+        RowCount::new(self.rows.load(Ordering::SeqCst))
+    }
+
+    fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
+        let end = RowIndex::new(rows.end.get().min(self.row_count().get()));
+        self.held.rows(columns, rows.start..end)
+    }
+
+    fn state(&self) -> TableState {
+        TableState::Growing
+    }
+}
+
+/// 40 rows of a band on a slope, and a second column of values.
+fn held_curve() -> HeldTable {
     let shift = Column::number("shift", "1/cm").role(Role::Independent);
     let columns = Columns::new(vec![shift, Column::number("counts", ""), Column::number("other", "")]).expect("three columns");
     let places: Vec<f64> = (0..40).map(f64::from).collect();
     let counts: Vec<f64> = places.iter().map(|at| 50.0 + at + 80.0 / (1.0 + (at - 20.0).powi(2))).collect();
     let other = counts.iter().map(|count| count / 2.0).collect();
     let cells = vec![Values::Numbers(places), Values::Numbers(counts), Values::Numbers(other)];
-    table("curve", HeldTable::new(columns, Conditions::default(), cells).expect("cells that fit"))
+    HeldTable::new(columns, Conditions::default(), cells).expect("cells that fit")
 }
 
 /// A view and what it asked of its caller.
@@ -139,10 +175,14 @@ struct Window {
 impl Window {
     /// A window whose runs and reads wait for [Self::end].
     fn new(module: StepModule, step: usize) -> Self {
+        Self::over(curve(), module, step)
+    }
+
+    fn over(table: OpenTable, module: StepModule, step: usize) -> Self {
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let held = Arc::new(HeldTasks::new("sw-data-read", Arc::new(Threads)));
         let reader = Reader::new(runtime, held.clone());
-        let view = StepView::new(curve(), module, step).expect("the module has the step");
+        let view = StepView::new(table, module, step).expect("the module has the step");
         let tile = Tile { view, reader, wishes: Vec::new() };
         let ui = |tile: &mut Tile, ui: &mut egui::Ui| tile.wishes.extend(tile.view.ui(ui, &tile.reader));
         let mut h = sw_ui_testkit::settled(vec2(1200.0, 1000.0), manual, ui, tile);
@@ -280,6 +320,26 @@ fn a_long_run_says_how_far_it_is_and_can_be_stopped() {
 
     // the second run passes the gate at once
     go.send(()).expect("the gate is there");
+    window.click("Run again");
+    window.end();
+    window.h.get_by_label("Done.");
+}
+
+#[test]
+fn new_rows_do_not_undo_a_stop() {
+    let rows = Arc::new(AtomicU64::new(30));
+    let source = Growing { held: held_curve(), rows: Arc::clone(&rows) };
+    let plan = Plan::default();
+    let begun = Arc::clone(&plan.begun);
+    let mut window = Window::over(table("curve", source), module(plan), 0);
+    window.click("Stop");
+    window.end();
+    window.h.get_by_label("Stopped.");
+    rows.store(40, Ordering::SeqCst);
+    window.h.run_steps(4);
+    window.end();
+    window.h.get_by_label("Stopped.");
+    assert_eq!(begun.load(Ordering::SeqCst), 0, "no run began by itself");
     window.click("Run again");
     window.end();
     window.h.get_by_label("Done.");
