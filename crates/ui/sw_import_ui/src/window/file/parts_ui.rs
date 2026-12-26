@@ -12,13 +12,15 @@ use sw_api_types::{DATA_PATH_MAX, DataRoot};
 use sw_data_api::CONDITIONS_MAX;
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// How many parts are in view at once.
 const PARTS_IN_VIEW: usize = 7;
 /// Widths of the cells of a part, in points.
 const TAKE_WIDTH: f32 = 24.0;
 const NAME_WIDTH: f32 = 210.0;
-const SIZE_WIDTH: f32 = 150.0;
+const SIZE_WIDTH_PT: f32 = 150.0;
 const TARGET_WIDTH: f32 = 270.0;
 
 /// What a part is called where it has no name of its own: by what it is and its place.
@@ -82,7 +84,7 @@ pub(super) fn show(ui: &mut Ui, holds: &mut Holds) -> Option<Change> {
 }
 
 /// Says what the tables taken lack, also those whose columns and notes are not shown. The person added `added` conditions.
-pub(super) fn warnings_ui(ui: &mut Ui, holds: &Holds, added: usize) {
+pub(super) fn warnings_ui(ui: &mut Ui, holds: &Holds, added: Count<Item, u64>) {
     let notes = holds.looked.found.notes.iter().filter(|note| note.level == NoteLevel::Failed);
     let failed: BTreeSet<usize> = notes.filter_map(|note| table_of(note.place)).collect();
     // the notes of the one shown stand below
@@ -168,7 +170,7 @@ fn row(ui: &mut Ui, holds: &Holds, at: usize, change: &mut Option<Change>) {
         let whole = if part.name.is_empty() { text } else { sentence(&part.name) };
         Tip::new(whole).text("Its name in the file. A click shows its columns and first rows").show(button);
     });
-    cell(ui, SIZE_WIDTH, |ui| {
+    cell(ui, SIZE_WIDTH_PT, |ui| {
         let size = size(part);
         let label = ui.add(egui::Label::new(size.as_str()).truncate());
         Tip::new(size).text("What the reader says it has").show(label);

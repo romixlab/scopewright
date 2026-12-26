@@ -29,6 +29,20 @@ const VALUE_WIDTH: f32 = 420.0;
 /// Width of a cell of the first rows, in points.
 const CELL_WIDTH: f32 = 110.0;
 
+/// The ways a file stores numbers, in words.
+const STORED: [(Stored, &str); 10] = [
+    (Stored::I8, "8 bits, signed"),
+    (Stored::U8, "8 bits"),
+    (Stored::I16, "16 bits, signed"),
+    (Stored::U16, "16 bits"),
+    (Stored::I32, "32 bits, signed"),
+    (Stored::U32, "32 bits"),
+    (Stored::I64, "64 bits, signed"),
+    (Stored::U64, "64 bits"),
+    (Stored::F32, "32-bit float"),
+    (Stored::F64, "64-bit float"),
+];
+
 /// Draws the part that is shown.
 pub(super) fn show(ui: &mut Ui, holds: &Holds) {
     let at = holds.shown;
@@ -102,16 +116,16 @@ fn text_cell(ui: &mut Ui, width: f32, text: &str, about: &str) {
     });
 }
 
-/// A list of `count` lines, each drawn when it is in view.
-fn list(ui: &mut Ui, id: &'static str, count: usize, mut line: impl FnMut(&mut Ui, usize)) {
+/// A list with a line for each of `items`, drawn when it is in view; `line` gets its place too.
+fn list<T>(ui: &mut Ui, id: &'static str, items: &[T], mut line: impl FnMut(&mut Ui, usize, &T)) {
     let height = row_height(ui);
     let gap = Tokens::of_ui(ui).space.xs;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = gap;
         let area = ScrollArea::vertical().id_salt(id).max_height((height + gap) * LIST_IN_VIEW as f32);
-        area.show_rows(ui, height, count, |ui, seen: Range<usize>| {
-            for at in seen {
-                ui.horizontal(|ui| line(ui, at));
+        area.show_rows(ui, height, items.len(), |ui, seen: Range<usize>| {
+            for (at, item) in items.iter().enumerate().take(seen.end).skip(seen.start) {
+                ui.horizontal(|ui| line(ui, at, item));
             }
         });
     });
@@ -122,10 +136,7 @@ fn columns_ui(ui: &mut Ui, holds: &Holds, table: usize, columns: &[ColumnOwned])
     Tip::new("Columns")
         .text("As the reader found them. They can be changed once the table is in the project")
         .show(caption);
-    list(ui, "sw_import_ui.file_columns", columns.len(), |ui, at| {
-        let Some(column) = columns.get(at) else {
-            return;
-        };
+    list(ui, "sw_import_ui.file_columns", columns, |ui, at, column| {
         text_cell(ui, NAME_WIDTH, &named(&column.name, at), "The name of the column");
         let unit = sw_panels::shown_name(&column.unit);
         let unit = if unit.is_empty() { "no unit" } else { unit.as_str() };
@@ -161,20 +172,8 @@ fn kind(kind: &KindOwned) -> String {
     }
 }
 
-const fn stored(stored: Stored) -> &'static str {
-    match stored {
-        Stored::I8 => "8 bits, signed",
-        Stored::U8 => "8 bits",
-        Stored::I16 => "16 bits, signed",
-        Stored::U16 => "16 bits",
-        Stored::I32 => "32 bits, signed",
-        Stored::U32 => "32 bits",
-        Stored::I64 => "64 bits, signed",
-        Stored::U64 => "64 bits",
-        Stored::F32 => "32-bit float",
-        Stored::F64 => "64-bit float",
-        Stored::Unknown(_) => "stored in an unknown way",
-    }
+fn stored(stored: Stored) -> &'static str {
+    STORED.iter().find(|(of, _)| *of == stored).map_or("stored in an unknown way", |(_, text)| *text)
 }
 
 /// What a column is for: in short, and what that means.
@@ -203,10 +202,7 @@ fn conditions_ui(ui: &mut Ui, conditions: &[ConditionOwned]) {
     Tip::new("Conditions")
         .text("What held for the whole of it. They are kept with the table")
         .show(caption);
-    list(ui, "sw_import_ui.file_conditions", conditions.len(), |ui, at| {
-        let Some(condition) = conditions.get(at) else {
-            return;
-        };
+    list(ui, "sw_import_ui.file_conditions", conditions, |ui, _, condition| {
         text_cell(ui, NAME_WIDTH, &sentence(&condition.name), "The name of the condition");
         let value = match &condition.value {
             ConditionValueOwned::Number { value, unit } => in_unit(&number(*value), unit),
@@ -290,10 +286,7 @@ fn grid_ui(ui: &mut Ui, axes: &[AxisOwned], cells: &QuantityOwned) {
             format!("{} axes", axes.len())
         },
     );
-    list(ui, "sw_import_ui.file_axes", axes.len(), |ui, at| {
-        let Some(axis) = axes.get(at) else {
-            return;
-        };
+    list(ui, "sw_import_ui.file_axes", axes, |ui, at, axis| {
         let name = sw_panels::shown_name(&axis.name);
         let name = if name.is_empty() {
             format!("axis {}", at.saturating_add(1))
