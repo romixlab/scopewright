@@ -97,8 +97,8 @@ fn told(ui: &mut egui::Ui, shown: &ProgramList) {
 
 /// Allows what the person answered with a click on the question's button: the one place that says they did.
 fn allow(commands: &Commands, asking: Asking) {
-    let (file, grants, works) = asking.answered();
-    commands.module_programs().allow(PersonsAct::by_the_person(), file, grants, works);
+    let (row, grants) = asking.answered();
+    commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);
 }
 
 /// What the page is about, and the button that reads the folders again.

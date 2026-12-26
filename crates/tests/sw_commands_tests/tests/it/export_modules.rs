@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use sw_actors::{Connection, Joining, Tile, Trust};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, TapeRun};
-use sw_export_programs::{ProgramRow, Work};
+use sw_export_programs::ProgramRow;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
     EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportTargetOwned, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _,
@@ -108,11 +108,7 @@ async fn allowed() -> (Bench, ExportWhatOwned) {
 /// [installed], and allowed by the person with `grants`.
 async fn allowed_with(grants: Grants) -> (Bench, ExportWhatOwned) {
     let (bench, what) = installed().await;
-    let (file, _) = row(&bench).module.expect("it reads");
-    bench
-        .commands
-        .module_programs()
-        .allow(PersonsAct::by_the_person(), file, grants, vec![Work::Export]);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), row(&bench), grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert!(matches!(standing, Standing::Allowed(_)), "{standing:?}");
     (bench, what)
@@ -328,14 +324,11 @@ async fn a_change_during_a_look_is_made_after_it() {
     let held = Arc::new(HeldTasks::new(PROGRAMS_TASK, rest));
     let bench = installed_on(held.clone());
     held.take().expect("the first look").await;
-    let (file, _) = row(&bench).module.expect("it reads");
+    let asked = row(&bench);
 
     bench.commands.module_programs().look_again();
     let grants = Grants { unprotected: true, ..Grants::default() };
-    bench
-        .commands
-        .module_programs()
-        .allow(PersonsAct::by_the_person(), file, grants, vec![Work::Export]);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New, "the look still runs");
     held.take().expect("the second look").await;

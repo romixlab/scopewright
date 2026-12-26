@@ -99,6 +99,14 @@ impl ProgramRow {
         matches!(self.listed, Some(Standing::Allowed(_) | Standing::Lacking { .. } | Standing::Changed { .. }))
     }
 
+    /// Whether `agreed` still says of these files what this row does. What the person answers about the row holds for nothing
+    /// else.
+    pub(crate) fn is_as_in(&self, agreed: &Agreed) -> bool {
+        let Ok((file, _)) = &self.module else { return false };
+        let is_same = |row: &WorkRow| row.is_asked == agreed.is_asked(file, row.work) && row.is_new == agreed.is_new(file, row.work);
+        self.listed.as_ref() == Some(&agreed.list().standing(file)) && self.works.iter().all(is_same)
+    }
+
     /// Whether it is in use for `work`.
     pub fn is_in_use(&self, work: Work) -> bool {
         let is_allowed = matches!(&self.module, Ok((_, Standing::Allowed(_))));
@@ -182,15 +190,10 @@ pub(crate) fn rows(found: &[One], agreed: &Agreed, own: &Own, exports: &[Option<
 /// The row of `one` alone, with why the exports' side refuses it.
 fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     let listed = one.file.as_ref().ok().map(|file| agreed.list().standing(file));
-    let is_new = |file: &ModuleFile, work: Work| match listed {
-        Some(Standing::Allowed(_) | Standing::Lacking { .. }) => !agreed.is_asked(file, work),
-        Some(Standing::Changed { .. }) => !agreed.is_known(&file.shape.module, work),
-        _ => false,
-    };
     let work = |(work, offers): &(Work, Result<Offers, String>)| WorkRow {
         work: *work,
         is_asked: one.file.as_ref().is_ok_and(|file| agreed.is_asked(file, *work)),
-        is_new: one.file.as_ref().is_ok_and(|file| is_new(file, *work)),
+        is_new: one.file.as_ref().is_ok_and(|file| agreed.is_new(file, *work)),
         refusal: match work {
             Work::Export => exports.cloned(),
             Work::Read | Work::Step => offers.as_ref().err().cloned(),

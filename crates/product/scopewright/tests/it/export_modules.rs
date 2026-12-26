@@ -417,7 +417,7 @@ fn the_persons_act_is_made_by_the_button_alone() {
         panic!("one place: {made:#?}")
     };
     assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
-    assert_eq!(line, "commands.module_programs().allow(PersonsAct::by_the_person(), file, grants, works);");
+    assert_eq!(line, "commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);");
 }
 
 /// The list and the folders are reached from the page alone. A command, a script or a setting that did would be another way
@@ -460,6 +460,30 @@ fn a_question_goes_once_the_program_stands_otherwise() {
     until(&mut h, "it is not started any more", |h| h.query_by_label("Not started").is_some());
     assert!(h.query_by_label("Allow").is_none(), "the old question is gone");
     assert!(matches!(standing(&session), Standing::Lacking { .. }));
+}
+
+/// Another Scopewright of the person took the network back while the question was open here, and no look came since.
+#[test]
+fn an_answer_gives_back_nothing_another_app_took() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    install(root.path());
+    let (mut h, session) = page(root.path());
+    allow_with_network(&mut h);
+    click(&mut h, "Change…");
+    let list = root.path().join("export_modules/allowed.txt");
+    let before = std::fs::read_to_string(&list).expect("the list");
+    let taken = before.replace("network granted", "network refused");
+    assert_ne!(taken, before);
+    std::fs::write(&list, &taken).expect("written by the other app");
+
+    click(&mut h, "Allow");
+    let why = "is no longer what it was when you were asked";
+    until(&mut h, "the person is told", |h| h.query_by_label_contains(why).is_some());
+    assert_eq!(std::fs::read_to_string(&list).expect("the list"), taken, "nothing is written");
+    assert!(matches!(standing(&session), Standing::Lacking { .. }));
+    h.get_by_label("Not started");
+    click(&mut h, "Allow…");
+    assert!(is_disabled(&h, "Allow"), "asked anew, the network is off");
 }
 
 #[test]

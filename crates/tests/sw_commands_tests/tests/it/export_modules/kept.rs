@@ -100,8 +100,7 @@ async fn a_program_that_does_more_than_it_was_allowed_for_is_asked_about_anew() 
     let is_listed = || bench.commands.modules_in_use().steps.iter().any(|module| module.id == MODULE);
     assert!(!is_listed(), "it gets no table before the person says so");
 
-    let works = found.usable();
-    bench.commands.module_programs().allow(PersonsAct::by_the_person(), file, GRANTS, works);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), found, GRANTS);
     assert!(row(&bench).is_in_use(Work::Step) && row(&bench).is_in_use(Work::Export));
     assert!(is_listed());
 }
@@ -125,9 +124,11 @@ async fn a_program_that_is_not_used_leaves_its_id_to_the_next_one() {
     update(&bench);
 
     let programs = bench.commands.module_programs();
-    for row in &*programs.programs().programs {
-        let (file, _) = row.module.clone().expect("its files read");
-        programs.allow(PersonsAct::by_the_person(), file, GRANTS, row.serves());
+    for name in ["a-older", "b-newer", "c-steps"] {
+        // as it stands once those before it are allowed
+        let shown = programs.programs().programs;
+        let asked = shown.iter().find(|row| row.program.contains(name)).expect("it is found");
+        programs.allow(PersonsAct::by_the_person(), asked.clone(), GRANTS);
     }
     let shown = programs.programs().programs;
     let [older, newer, steps] = &*shown else {

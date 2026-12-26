@@ -235,3 +235,31 @@ fn a_program_that_asks_for_a_device_is_refused_in_plain_words() {
         assert!(row.refusal.is_some_and(|why| why.contains("asks for a device of this PC")), "{works:?}");
     }
 }
+
+/// The same grants may stand for less work: an older version that allows the program again asks about exports alone.
+#[test]
+fn a_row_is_as_in_the_list_until_the_list_says_something_else_of_it() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let first = found(root.path(), "first", &shape(MODULE, &[Work::Export, Work::Read]));
+    let next = [found(root.path(), "next", &shape(MODULE, &Work::ALL))];
+    let list = |allowed: &[(&One, &[Work])]| {
+        let mut list = AllowList::default();
+        for (one, works) in allowed {
+            allow(&mut list, one, works);
+        }
+        list
+    };
+    let lists = [
+        list(&[]),
+        list(&[(&next[0], &Work::ALL)]),
+        list(&[(&next[0], &[Work::Export])]),
+        list(&[(&first, &[Work::Export])]),
+        list(&[(&first, &[Work::Export, Work::Read])]),
+    ];
+    for (at, shown) in lists.iter().enumerate() {
+        let [row] = judged(&next, shown).try_into().expect("one row");
+        for (now, list) in lists.iter().enumerate() {
+            assert_eq!(row.is_as_in(&Agreed::of(list.clone())), at == now, "shown {at}, now {now}");
+        }
+    }
+}

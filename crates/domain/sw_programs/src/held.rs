@@ -31,6 +31,10 @@ const CHANGES_MAX: usize = 64;
 /// How long a change waits for its turn while another Scopewright changes the list.
 const TURN_MAX: Duration = Duration::from_secs(2);
 
+/// Why a program is not allowed where the list says something else of it than the person saw.
+const NOT_AS_SHOWN: &str =
+    "Nothing changed: what you allowed of this program is no longer what it was when you were asked. Look again, then answer anew.";
+
 /// The programs found and what the person allowed, as the Settings window shows them.
 #[derive(Clone, Default)]
 pub struct ProgramList {
@@ -406,14 +410,22 @@ impl Programs {
         self.in_background(Busy::look);
     }
 
-    /// Allows the program of `file` what `grants` say, for the `works` the person was asked about, by their `act`. It holds
-    /// for these very files.
-    pub fn allow(self: &Arc<Self>, act: PersonsAct, file: ModuleFile, grants: Grants, works: Vec<Work>) {
+    /// Allows the program of `asked`, the row as the person was asked about it, what `grants` say for all it serves, by their
+    /// `act`. It holds for these very files. Nothing is allowed where the list says something else of the program by then: what
+    /// another Scopewright took back does not come back with an answer to an older question.
+    pub fn allow(self: &Arc<Self>, act: PersonsAct, asked: ProgramRow, grants: Grants) {
         self.change(
             Way::Gives,
             Box::new(move |list| {
-                list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))?;
-                agree(list, &file, &works).map_err(|why| format!("Not allowed: {why}"))
+                let file = match &asked.module {
+                    Ok((file, _)) => file,
+                    Err(why) => return Err(format!("Not allowed: {why}")),
+                };
+                if !asked.is_as_in(&Agreed::of(list.clone())) {
+                    return Err(NOT_AS_SHOWN.to_owned());
+                }
+                list.allow(act, file, grants).map_err(|e| format!("Not allowed: {e}"))?;
+                agree(list, file, &asked.serves()).map_err(|why| format!("Not allowed: {why}"))
             }),
         );
     }

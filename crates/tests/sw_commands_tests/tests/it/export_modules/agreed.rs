@@ -7,7 +7,6 @@ use crate::sound::path;
 use eventfull_module_host::{AllowList, Grant, Grants, PersonsAct, Standing};
 use std::fs::File;
 use sw_api::Scopewright as _;
-use sw_export_programs::Work;
 use sw_session_api::{ExportShown, ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -106,17 +105,15 @@ async fn a_program_is_taken_back_while_another_app_holds_the_list() {
 #[tokio::test]
 async fn nothing_is_allowed_while_another_app_holds_the_list() {
     let (bench, _) = allowed().await;
-    let (file, before) = row(&bench).module.expect("it reads");
+    let asked = row(&bench);
+    let before = standing(&bench);
     let turn = held_turn(&bench);
     let more = Grants { unprotected: true, network: true, ..Grants::default() };
-    bench
-        .commands
-        .module_programs()
-        .allow(PersonsAct::by_the_person(), file.clone(), more, vec![Work::Export]);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked.clone(), more);
     assert_eq!(standing(&bench), before);
     assert!(notice(&bench).starts_with("Nothing changed"), "{}", notice(&bench));
     drop(turn);
-    bench.commands.module_programs().allow(PersonsAct::by_the_person(), file, more, vec![Work::Export]);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, more);
     assert_eq!(standing(&bench), Standing::Allowed(more), "in its turn");
 }
 
@@ -140,10 +137,10 @@ async fn a_program_with_the_network_gets_no_data_for_a_look() {
 #[tokio::test]
 async fn why_a_change_was_not_made_is_told_until_the_person_does_something_else() {
     let (bench, _) = allowed().await;
-    let (file, _) = row(&bench).module.expect("it reads");
+    let asked = row(&bench);
     let programs = bench.commands.module_programs();
     let turn = held_turn(&bench);
-    let allow = || programs.allow(PersonsAct::by_the_person(), file.clone(), Grants::default(), vec![Work::Export]);
+    let allow = || programs.allow(PersonsAct::by_the_person(), asked.clone(), Grants::default());
     allow();
     drop(turn);
     programs.look_again();
@@ -156,4 +153,33 @@ async fn why_a_change_was_not_made_is_told_until_the_person_does_something_else(
     drop(turn);
     allow();
     assert_eq!(programs.programs().notice, None, "a change that was made leaves none of the one before");
+}
+
+/// Two Scopewrights of one person: this one did not look since the other changed the list, and the answer is about what this
+/// one showed.
+#[tokio::test]
+async fn an_answer_about_an_older_list_changes_nothing() {
+    let grants = Grants { unprotected: true, network: true, ..Grants::default() };
+    let less = Grants { network: false, ..grants };
+    let taken: fn(&mut AllowList) = |list| list.take_back(MODULE, Grant::Network);
+    let forgotten: fn(&mut AllowList) = |list| list.forget(MODULE);
+    for (change, after) in [(taken, Standing::Allowed(less)), (forgotten, Standing::New)] {
+        let (bench, _) = allowed_with(grants).await;
+        let asked = row(&bench);
+        let file = bench.root.path().join(OWN).join("allowed.txt");
+        let text = std::fs::read_to_string(&file).expect("the list");
+        let mut list = AllowList::parse(&text).expect("a list").list;
+        change(&mut list);
+        std::fs::write(&file, list.to_text()).expect("written by the other app");
+
+        let programs = bench.commands.module_programs();
+        programs.allow(PersonsAct::by_the_person(), asked, grants);
+        assert!(notice(&bench).contains("Look again"), "{}", notice(&bench));
+        assert_eq!(std::fs::read_to_string(&file).expect("the list"), list.to_text(), "nothing is written");
+        assert_eq!(standing(&bench), after, "and the window shows the list as it is");
+
+        programs.acted();
+        programs.allow(PersonsAct::by_the_person(), row(&bench), grants);
+        assert_eq!(standing(&bench), Standing::Allowed(grants), "asked anew, the answer holds");
+    }
 }

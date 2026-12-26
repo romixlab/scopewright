@@ -52,9 +52,7 @@ fn row(bench: &Bench, id: &str) -> ProgramRow {
 
 /// The person allows the module `id` all it does, with `grants`.
 fn allow(bench: &Bench, id: &str, grants: Grants) {
-    let row = row(bench, id);
-    let (works, (file, _)) = (row.usable(), row.module.expect("its files read"));
-    bench.commands.module_programs().allow(PersonsAct::by_the_person(), file, grants, works);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), row(bench, id), grants);
 }
 
 /// The module of steps in use, if it is.
