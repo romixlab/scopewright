@@ -8,13 +8,11 @@ use crate::state::Session;
 use crate::{data_files, data_places};
 use eventfull_dataset::OpenDataset;
 use std::sync::{Arc, Mutex};
-use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
+use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, EntryRef, SessionTime};
 use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
 use sw_data::tables::{Maker, Tables, WriterId};
-use sw_data_api::{
-    Added, BoxQueryOwned, CellBoxOwned, DataError, NewCellsOwned, NewDatasetOwned, PathError, RowPageOwned, RowQueryOwned, TableError,
-};
+use sw_data_api::{Added, BoxQueryOwned, CellBoxOwned, DataError, NewCellsOwned, NewDatasetOwned, RowPageOwned, RowQueryOwned, TableError};
 use sw_session::{Doer, Editor};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
@@ -180,11 +178,11 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
 
 /// Refuses another place than the project, for a command that works in the project alone.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn check_place(at: &DataRefOwned) -> Reply<()> {
+pub(crate) fn check_place(at: &sw_api_types::DataRefOwned) -> Reply<()> {
     if at.place == DataPlaceOwned::Project {
         Ok(())
     } else {
-        Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
+        Err(CallError::Api(DataError::Path { why: sw_data_api::PathError::NoPlace }))
     }
 }
 
