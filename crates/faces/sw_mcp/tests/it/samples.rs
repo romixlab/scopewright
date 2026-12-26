@@ -174,6 +174,22 @@ async fn a_block_no_reply_has_room_for_is_refused_with_the_limit() {
 }
 
 #[tokio::test]
+async fn a_command_that_takes_a_bare_id_takes_the_whole_reference_too() {
+    let bench = Bench::new().await;
+    let track = sound(&bench, &noise(8)).await;
+    let whole = whole_reference(track);
+    for path in ["session.exports.offers", "session.analyses.offers"] {
+        let ask = |given: &Value| json!({ "path": path, "args": { "track": given } });
+        let by_id = bench.ok("query", ask(&whole["track"])).await;
+        assert!(by_id["Ok"].is_array(), "{path}: {by_id}");
+        assert_eq!(bench.ok("query", ask(&whole)).await, by_id, "{path}");
+    }
+    let other = json!({ "track": whole["track"], "lane": 1 });
+    let refused = bench.error("query", json!({ "path": "session.exports.offers", "args": { "track": other } })).await;
+    assert!(refused.contains("track"), "anything else is no reference: {refused}");
+}
+
+#[tokio::test]
 async fn a_read_the_track_refuses_says_why() {
     let bench = Bench::new().await;
     let track = sound(&bench, &noise(8)).await;

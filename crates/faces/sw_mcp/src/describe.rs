@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use sw_settings::McpSettings;
 use wire_weaver::CallContext;
 use ww_json::schema::DIALECT;
+use ww_self::ApiItemKindOwned;
 
 /// The tool as a client lists it.
 pub(crate) fn describe_tool(limits: &McpSettings, read: ToolAnnotations) -> McpTool {
@@ -111,7 +112,12 @@ fn parts(target: &Target) -> Result<(Map<String, Value>, Parts), FaceError> {
         return Ok((out, Vec::new()));
     };
     let entry = Entry::of(target.path.clone(), item);
-    let runs = if reads_only(entry.effects) { "query" } else { "execute" };
+    let runs = match &item.kind {
+        ApiItemKindOwned::Stream { is_up: true, .. } | ApiItemKindOwned::StreamFn { .. } => "follow",
+        ApiItemKindOwned::Stream { .. } | ApiItemKindOwned::FlowSink { .. } => "send",
+        _ if reads_only(entry.effects) => "query",
+        _ => "execute",
+    };
     out.insert("kind".to_owned(), json!(entry.kind));
     out.insert("effects".to_owned(), json!(entry.effects.names().collect::<Vec<_>>()));
     out.insert("tool".to_owned(), json!(runs));
