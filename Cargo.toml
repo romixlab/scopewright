@@ -363,6 +363,7 @@ sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = 
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
 sw_producers = { path = "crates/domain/sw_producers" }
 sw_script = { path = "crates/domain/sw_script" }
+sw_script_engine = { path = "crates/foundation/sw_script_engine" }
 sw_script_process = { path = "crates/domain/sw_script_process" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
