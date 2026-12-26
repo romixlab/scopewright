@@ -129,6 +129,11 @@ impl Bench {
     /// A session with 4000 symbols of QPSK as I and Q on two channels, 1 µs a sample, Q a tenth larger than I, and a little
     /// noise; the signal stands 100 kHz above the middle for its last quarter.
     pub(crate) fn iq() -> Self {
+        Self::noisy_iq(0.0)
+    }
+
+    /// As [Self::iq], with even noise from end to end `noise` wide on the signal of the last quarter.
+    pub(crate) fn noisy_iq(noise: f64) -> Self {
         let shape = SeriesTrack {
             label: "IQ",
             dimensions: &[],
@@ -139,7 +144,7 @@ impl Bench {
         };
         Self::made(|capture| {
             let (track, mut series) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
-            series.push_samples(&iq_samples()).expect("written");
+            series.push_samples(&iq_samples(noise)).expect("written");
             series.seal().expect("what was written is final");
             (track, None)
         })
@@ -227,7 +232,7 @@ fn data_samples() -> Vec<f32> {
     (0..BITS * 20).map(|sample| value(sample) as f32).collect()
 }
 
-fn iq_samples() -> Vec<f32> {
+fn iq_samples(wide: f64) -> Vec<f32> {
     let mut random = 7_u64;
     let mut next = || {
         // xorshift64
@@ -243,7 +248,8 @@ fn iq_samples() -> Vec<f32> {
             return [i as f32, q as f32];
         }
         let (sin, cos) = (std::f64::consts::TAU * 0.1 * f64::from(n)).sin_cos();
-        [cos as f32, sin as f32]
+        let mut noise = || wide * (next() - 0.5);
+        [(cos + noise()) as f32, (sin + noise()) as f32]
     };
     (0..4_000).flat_map(sample).collect()
 }

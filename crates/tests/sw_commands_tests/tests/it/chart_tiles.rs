@@ -66,7 +66,8 @@ async fn a_chart_opens_on_its_track_is_told_and_set() {
 
 #[tokio::test]
 async fn a_chart_of_a_file_opens_where_its_caller_may_read_the_file() {
-    let bench = Bench::new();
+    let bench = Bench::on_files();
+    crate::project::reach(&bench, (false, false));
     bench.commands.set_widget_kinds([CHART_VIEW.to_owned()]);
     let projects = sw_paths::Folders::under(bench.root.path().to_owned()).projects();
     std::fs::create_dir_all(&projects).expect("the projects folder");
@@ -83,7 +84,19 @@ async fn a_chart_of_a_file_opens_where_its_caller_may_read_the_file() {
     let file = std::path::Path::new(&left.settings.network.file);
     assert!(file.is_absolute() && file.ends_with("load.s1p"), "{file:?}");
     tile.show(Shown { chart: Some(left), read: None, problem: None });
-    assert_eq!(tiles(&bench, None).await["tiles"][0]["number"], opened.number);
+    let told = tiles(&bench, None).await["tiles"][0].clone();
+    assert_eq!(told["number"], opened.number);
+    // what it is told it can set again
+    bench
+        .served
+        .charts()
+        .set(&cx, opened.number, document(&told["chart"]))
+        .await
+        .expect("its own chart");
+    let around = projects.join("..").join("outside.s1p");
+    let around = Spec::of_file(ChartKind::Smith, around.to_str().expect("text"));
+    let set = bench.served.charts().set(&cx, opened.number, document(&around.json())).await;
+    assert!(matches!(refused(set), Some(ChartErrorOwned::NotAChart { .. })), "it leads out of the folder");
 
     let hidden = Spec::of_file(ChartKind::Smith, outside.to_str().expect("text"));
     match refused(bench.served.charts().open(&cx, document(&hidden.json()), None).await) {

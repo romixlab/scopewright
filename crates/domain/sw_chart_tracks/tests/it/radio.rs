@@ -157,6 +157,14 @@ fn a_row_of_a_waterfall_is_a_time_and_a_gap_has_none() {
     assert!(number(&figure.read, "/rows_not_recorded") > 10.0, "{}", figure.read);
     assert!(is_near(number(&figure.read, "/row_s"), 1e-3, 1e-9), "two halves of 1024 samples: {}", figure.read);
 
+    let ve_chart::Plane::Xy(plane) = &figure.chart.panes[0].plane else {
+        panic!("a spectrum")
+    };
+    let ve_chart::AxisOf::Own(levels) = &plane.y else {
+        panic!("an axis of its own")
+    };
+    assert!(matches!(levels.range, ve_chart::Range::Fixed(span) if span.hi() < 3.0), "{levels:?}");
+
     // which column of the row at `tick` is the strongest
     let peak = |tick: i64| {
         let row = figure.row_at(Tick(tick))?;

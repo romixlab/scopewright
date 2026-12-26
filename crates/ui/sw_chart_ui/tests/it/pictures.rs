@@ -75,11 +75,12 @@ fn a_spectrum_over_its_mask() {
 
 #[test]
 fn a_waterfall_with_the_spectrum_of_the_row_pointed_at() {
-    let bench = Bench::iq();
+    // the noise tells each row of the steady tone from the next
+    let bench = Bench::noisy_iq(1.0);
     let mut spec = Spec::new(ChartKind::Waterfall, bench.track());
     (spec.settings.radio.quadrature, spec.settings.radio.points) = (Some(1), Some(64));
     let h = &mut bench.window(ChartWidget::of(&spec));
-    crate::bench::point(h, egui::pos2(crate::bench::SIZE.x * 0.3, crate::bench::SIZE.y * 0.85));
+    crate::bench::point(h, egui::pos2(crate::bench::SIZE.x * 0.3, crate::bench::SIZE.y * 0.72));
     h.snapshot_options("chart_waterfall", &sw_ui_testkit::snapshot_options());
 }
 

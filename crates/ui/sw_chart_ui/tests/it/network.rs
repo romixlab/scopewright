@@ -50,7 +50,10 @@ fn an_empty_tile_opens_the_file_that_is_picked() {
     assert_eq!(tile.error(), None);
     assert_eq!(tile.spec(), Some(&Spec::of_file(ChartKind::SParameters, path.to_str().expect("text"))));
     assert_eq!(tile.figure().expect("a chart").read["frequencies"], 201);
-    assert!(h.query_by_label_contains("antenna.s1p").is_some(), "the tile says what it reads");
+    assert!(
+        h.query_by_label_contains("antenna.s1p · 1 port · 201 frequencies").is_some(),
+        "the tile says what it reads"
+    );
 
     // written again meanwhile
     std::fs::write(&path, "# GHz S RI R 50\n1 0 0.5\n2 0.5 0\n").expect("written");

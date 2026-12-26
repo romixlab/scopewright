@@ -22,6 +22,10 @@ const ROWS_MAX: usize = 2_000;
 const CELLS_MAX: usize = 1 << 22;
 /// How far under the strongest level the axis of the spectrum goes at most, in decibels: silence would flatten it.
 const DEEP: f64 = 150.0;
+/// Room under the mean for the spectrum of one row, whose levels scatter about it, in decibels.
+const UNDER: f64 = 10.0;
+/// Room above the strongest level, in decibels.
+const ABOVE: f64 = 2.0;
 
 /// The rows of a waterfall.
 struct Rows {
@@ -42,13 +46,9 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, shift), progr
     let mut waterfall = Waterfall::new(frames.frequency, rows.time, rows.columns, rows.levels, unit.as_str());
     waterfall.colours = settings.colours;
     let (mut chart, got) = waterfall.draw()?;
-    let lowest = waterfall
-        .levels
-        .iter()
-        .copied()
-        .filter(|level| level.is_finite())
-        .fold(got.strongest.level, f64::min);
-    steady(&mut chart, [lowest.max(got.strongest.level - DEEP), got.strongest.level]);
+    let lowest = got.mean.iter().copied().filter(|level| level.is_finite()).fold(got.strongest.level, f64::min);
+    let lowest = (lowest - UNDER).max(got.strongest.level - DEEP);
+    steady(&mut chart, [lowest, got.strongest.level + ABOVE]);
 
     let [start, long] = rows.time;
     let count = waterfall.levels.len() / rows.columns;

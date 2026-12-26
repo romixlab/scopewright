@@ -86,7 +86,9 @@ fn file_heading(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader)) {
     let told = |name: &str| reader.figure().and_then(|figure| figure.read.get(name)?.as_u64());
     let held = told("ports").zip(told("frequencies"));
     let held = held
-        .map(|(ports, frequencies)| format!(" · {ports} ports · {frequencies} frequencies"))
+        .map(|(ports, frequencies)| {
+            format!(" · {} · {}", counted(ports, ["port", "ports"]), counted(frequencies, ["frequency", "frequencies"]))
+        })
         .unwrap_or_default();
     let about = format!(
         "What the chart reads: {path}. Then the ports of the network and the frequencies it was measured at. Read again takes in a changed file."
@@ -95,6 +97,11 @@ fn file_heading(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader)) {
         ui.add_space(ve_theme::Tokens::of_ui(ui).space.s);
         tip("Reads", &about, ve_theme::props::hint(ui, format!("{name}{held}")));
     });
+}
+
+/// `count` with the word for one or for more.
+fn counted(count: u64, [one, more]: [&str; 2]) -> String {
+    format!("{count} {}", if count == 1 { one } else { more })
 }
 
 /// The name on the head of the lane of `track`, else its number.
