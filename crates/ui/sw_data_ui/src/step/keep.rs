@@ -2,7 +2,6 @@
 //! names the table it read, the module's version, the settings and what was found, as every recipe's result does.
 
 use super::StepMade;
-use crate::reading::Reader;
 use core::time::Duration;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_data_api::{NewRecipeRunOwned, RecipeAnswerOwned, RecipeFromOwned};
