@@ -58,12 +58,17 @@ fn click(h: &Tile, at: Pos2) {
     h.drop_at(at);
 }
 
+/// Turns the wheel at `at` by `by` with the timeline's zoom key.
 fn wheel(h: &mut Tile, at: Pos2, by: f32) {
+    turn(h, at, by, egui::Modifiers::COMMAND);
+}
+
+fn turn(h: &mut Tile, at: Pos2, by: f32, modifiers: egui::Modifiers) {
     h.hover_at(at);
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
         delta: vec2(0.0, by),
-        modifiers: egui::Modifiers::NONE,
+        modifiers,
         phase: egui::TouchPhase::Move,
     });
     h.run_steps(SETTLED);
@@ -312,6 +317,20 @@ fn the_wheel_zooms_about_the_pointer_and_keeps_the_colours() {
     h.get_by_label("Show all").click();
     h.run_steps(SETTLED);
     assert_eq!((spec(&h).across_range, spec(&h).up_range), (None, None));
+}
+
+#[test]
+fn a_plain_wheel_moves_a_zoomed_map_and_leaves_a_whole_one() {
+    let mut h = tile(MemoryGrid::efficiency());
+    let middle = on_map(&h, 0.5, 0.5);
+    turn(&mut h, middle, 60.0, egui::Modifiers::NONE);
+    assert_eq!((spec(&h).across_range, spec(&h).up_range), (None, None), "the page's turn");
+    wheel(&mut h, middle, 200.0);
+    let before = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
+    turn(&mut h, middle, 30.0, egui::Modifiers::NONE);
+    let after = (spec(&h).across_range.expect("a part"), spec(&h).up_range.expect("a part"));
+    assert_eq!(after.0, before.0);
+    assert!(after.1.lo > before.1.lo, "turned up shows higher voltages: {after:?}");
 }
 
 #[test]

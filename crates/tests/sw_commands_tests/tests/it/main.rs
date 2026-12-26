@@ -15,6 +15,7 @@ mod closed;
 mod compare;
 mod data;
 mod data_steps;
+mod data_tables;
 mod decoders;
 mod defined;
 mod demo;

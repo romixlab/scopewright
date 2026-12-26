@@ -2,6 +2,8 @@
 
 use eventfull_dataset::{RowCount, Unit};
 use eventfull_dataset_view::PlotAxis;
+use eventfull_view::histogram::raised;
+use eventfull_view::series::LaneDigits;
 use std::fmt::Display;
 
 /// A table without a measured column of numbers.
@@ -18,7 +20,9 @@ const ERROR_CHARS_MAX: usize = 200;
 /// The most characters of a label along an axis.
 const TICK_CHARS_MAX: usize = 24;
 /// How many digits of a value are written.
-const DIGITS: i32 = 6;
+const DIGITS: u8 = 6;
+/// The sizes of a number that is written in its unit without a prefix.
+const PLAIN: core::ops::Range<f64> = 0.1..1000.0;
 
 /// `error` as a sentence shows it: cut where it is long, characters that do not show written out.
 pub(super) fn said(error: &impl Display) -> String {
@@ -35,23 +39,23 @@ pub(super) fn tick(text: &str) -> String {
     sw_panels::shown(&short)
 }
 
-/// `value` in six digits: `6.02`, `1000000`, `2.5e-7`.
-pub(super) fn number(value: f64) -> String {
-    let size = value.abs();
-    if size == 0.0 {
-        return "0".to_owned();
+/// `value` in six digits, `6.02` or `2.5×10⁻⁷`, and its unit with the prefix that suits it: `8` and `kHz`.
+pub(super) fn parted(value: f64, unit: &Unit) -> (String, String) {
+    let unit = sw_panels::shown_name(unit.symbol());
+    if value == 0.0 {
+        return ("0".to_owned(), unit);
     }
-    if !(1e-4..1e9).contains(&size) {
-        let text = format!("{value:.*e}", (DIGITS - 1).unsigned_abs() as usize);
-        let Some((digits, exponent)) = text.split_once('e') else {
-            return text;
-        };
-        return format!("{}e{exponent}", trimmed(digits));
+    if !value.is_finite() {
+        return (value.to_string(), unit);
     }
-    // a size between 1e-4 and 1e9 has a power of ten from -4 to 9
-    let before = size.log10().floor() as i32;
-    let decimals = (DIGITS - 1 - before).clamp(0, 9).unsigned_abs() as usize;
-    trimmed(&format!("{value:.decimals$}")).to_owned()
+    // a number that reads well keeps the unit of its table: 0.5 V beside 3 V, not 500 mV
+    let is_plain = PLAIN.contains(&value.abs());
+    let scaled = if is_plain { "" } else { unit.as_str() };
+    let text = LaneDigits::of_value(value, DIGITS, scaled).value_text(value, scaled);
+    let (number, prefixed) = text.split_once(' ').unwrap_or((&text, ""));
+    let unit = if is_plain { &unit } else { prefixed };
+    let (digits, power) = number.find('e').map_or((number, ""), |at| number.split_at(at));
+    (raised(format!("{}{power}", trimmed(digits))), unit.to_owned())
 }
 
 /// `digits` without zeros at the end of a fraction.
@@ -63,14 +67,10 @@ fn trimmed(digits: &str) -> &str {
     }
 }
 
-/// `value` with its unit: `6.02 dB`.
+/// `value` with its unit in the prefix that suits it: `6.02 dB`, `8 kHz`.
 pub(super) fn amount(value: f64, unit: &Unit) -> String {
-    let unit = sw_panels::shown_name(unit.symbol());
-    if unit.is_empty() {
-        number(value)
-    } else {
-        format!("{} {unit}", number(value))
-    }
+    let (number, unit) = parted(value, unit);
+    if unit.is_empty() { number } else { format!("{number} {unit}") }
 }
 
 /// The values of `axis` that its log scale has no place for, counted.
@@ -104,15 +104,29 @@ mod tests {
         let written = [
             (0.0, "0"),
             (6.020_599_9, "6.0206"),
-            (-0.000_25, "-0.00025"),
-            (1e6, "1000000"),
-            (123_456.789, "123457"),
-            (2.5e-7, "2.5e-7"),
-            (1e12, "1e12"),
+            (-0.002_5, "\u{2212}0.0025"),
+            (1e5, "100\u{2009}000"),
+            (123_456.789, "123\u{2009}457"),
+            (2.5e-7, "250\u{d7}10\u{207b}\u{2079}"),
+            (1e12, "1\u{d7}10\u{b9}\u{b2}"),
             (f64::INFINITY, "inf"),
         ];
         for (value, text) in written {
-            assert_eq!(number(value), text);
+            assert_eq!(amount(value, &Unit::none()), text);
+        }
+    }
+
+    #[test]
+    fn an_amount_has_the_prefix_that_suits_it() {
+        for (value, unit, text) in [
+            (8000.0, "Hz", "8 kHz"),
+            (2.5e-7, "A", "250 nA"),
+            (0.5, "V", "0.5 V"),
+            (-0.05, "V", "\u{2212}50 mV"),
+            (6.02, "dB", "6.02 dB"),
+            (0.0, "V", "0 V"),
+        ] {
+            assert_eq!(amount(value, &Unit::from(unit)), text);
         }
     }
 

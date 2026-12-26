@@ -454,6 +454,17 @@ impl Programs {
         );
     }
 
+    /// Takes back that other versions of the program of `file` may run. What these files may stays.
+    pub fn forget_others(self: &Arc<Self>, file: ModuleFile) {
+        self.change(
+            Way::Takes,
+            Box::new(move |list| {
+                list.forget_others(&file);
+                Ok(())
+            }),
+        );
+    }
+
     /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
     fn change(self: &Arc<Self>, way: Way, make: Make) {
         self.acted();

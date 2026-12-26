@@ -24,6 +24,7 @@ pub(crate) use placing::Hunt;
 
 use eframe::egui;
 use egui::TextureHandle;
+use ve_app::settings::Saved;
 use ve_app::{Shell, ShellOptions};
 use ve_basics::{BuildInfo, StartupGuard};
 use ve_native::{WindowApp, WindowCx, WindowFrame};
@@ -132,7 +133,7 @@ pub struct App {
     host: Host,
     /// How every window asks for files, and where each kind's dialog opens.
     dialogs: Dialogs,
-    settings: Settings,
+    settings: Saved<Settings>,
     /// Transient: the settings' values, read again when a window's Settings changed one.
     values: settings::Copy,
     /// Transient: the look of the other windows is followed.
@@ -268,10 +269,11 @@ impl App {
         let calls = calls.with_wake(im_promise::Wake::egui(&cc.egui_ctx));
         let shells = Shells::new(options, layered.settings().calls.slow_frame.millis().map(Duration::from));
         let (options, logo) = shells.options(&cc.egui_ctx, calls.clone());
-        let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
+        let mut settings = Saved::<Settings>::load(cc.storage, eframe::APP_KEY);
         // Every widget takes the session's commands and the render state from the shared context.
         let cx = sw_panels::context(session.commands().clone(), calls.clone(), (cc.egui_ctx.clone(), cc.render_state.clone()));
-        let shell = Shell::in_window(cc, cx, options);
+        let mut shell = Shell::in_window(cc, cx, options);
+        settings.tell(shell.chrome_mut());
         start::tell_recovered(&shell, guard.as_ref());
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
@@ -288,11 +290,11 @@ impl App {
         let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
         commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
-        let dialogs = dialogs_of(&settings);
+        let dialogs = dialogs_of(&settings.value);
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), layered.settings())
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
-        main.resume_desk(settings.desk.as_deref());
+        main.resume_desk(settings.value.desk.as_deref());
         // The app starts on an empty session: the demo loop plays on the Timeline page, whichever page was left.
         if layered.settings().start.demo_loop {
             main.show_page(Page::Timeline);
@@ -499,7 +501,7 @@ impl WindowApp for App {
         let (_, asked) = self.main.frame(ui, &self.values, waits);
         crate::areas::over(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
+        if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.value.last_release)) {
             self.main.shell.messages().push(ve_dash::Message::new(Tone::Good, news));
         }
         self.follow_settings();
@@ -527,10 +529,11 @@ impl WindowApp for App {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         WindowApp::save(&mut self.main.shell, storage);
-        self.settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
-        self.settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
-        self.settings.desk = Some(self.main.desk_to_resume());
-        eframe::set_value(storage, eframe::APP_KEY, &self.settings);
+        let settings = &mut self.settings.value;
+        settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
+        settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
+        settings.desk = Some(self.main.desk_to_resume());
+        self.settings.save(storage);
     }
 
     fn on_exit(&mut self) {

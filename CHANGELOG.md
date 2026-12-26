@@ -9,9 +9,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
+- The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
+- Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
+- A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
+- Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
 - An optional number in a module's settings has a slider once it is set (DATA-19).
+- `data.create`, `append` and `finish` make tables and grids in a project; `rows` and `cells` read them (DATA-4).
 - Agents list steps and readers and try a step on a table, keeping nothing (AI-41).
 - A step can be tried on a table: its settings, result, rest, bands and figures beside the table's plot (DATA-17).
 - Places, regions and bands are drawn in a plot by handles, fields or keys, with their own undo (DATA-18).
@@ -30,7 +35,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Viewers for pictures, text, Markdown and bytes; large pictures wait for a click, nothing loads from the web (DATA-3).
 - The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
-- `data`: commands for a project's files, tables and settings; only `list` and `settings` answer yet (DATA-1, DATA-9).
+- `data`: commands for a project's files, tables and settings; those not built say so (DATA-1, DATA-9).
 - Settings `data.ask_above`, `data.keep_free`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
@@ -40,10 +45,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Set up of a sound card offers Shared: it records beside other programs, for voice notes, not for measurements (REC-23).
 - `session.inputs.set_mode` and `ask_rates` set how a card is recorded and ask for its rates (REC-23).
 - `sw_import_labspec` reads spectra from LabSpec's `.ngs` files as tables with conditions; no window uses it yet (DATA-13).
+- A widget that does not read after an update keeps its place and data, and can be started afresh (PLAT-81).
+- A setting, panel or bar whose saved value does not read falls back alone; one message names it (PLAT-81).
+- What a newer version saved survives a save by an older one (PLAT-81).
 
 ### Changed
 
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
+- The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
+- Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
+- A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
 - An agent on another PC may do what one on this PC may, with the same settings and questions (AI-32, AI-9, FILE-15).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
@@ -77,6 +88,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A sound card stays closed after Disconnect; the Record panel connected it again (REC-13).
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
+- A saved state file that was cut short no longer resets everything (PLAT-81).
 
 ## [0.37.0-beta.2] - 2026-12-25
 

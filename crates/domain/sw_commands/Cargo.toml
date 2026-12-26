@@ -86,6 +86,9 @@ sw_picture_api = { workspace = true, features = ["local"] }
 sw_areas = { workspace = true }
 sw_areas_api = { workspace = true, features = ["local"] }
 sw_data_api = { workspace = true, features = ["local"] }
+# the tables of a project (DATA-4)
+sw_data = { workspace = true }
+eventfull_dataset = { workspace = true }
 sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)

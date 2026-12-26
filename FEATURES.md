@@ -78,6 +78,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [PLAT-78 A data folder of its own](features/plat/PLAT-78-data-folder.md): `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects in that folder.
 - ✅ [PLAT-79 Select anything](features/plat/PLAT-79-select-anything.md): A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
 - 🚧 [PLAT-80 Bug report](features/plat/PLAT-80-bug-report.md): A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
+- ✅ [PLAT-81 Saved state kept across versions](features/plat/PLAT-81-saved-state-kept.md): What a person set up survives an update; a saved part that does not read costs only itself, and its old value is kept.
 
 ## Agents and the command API (`AI`)
 
