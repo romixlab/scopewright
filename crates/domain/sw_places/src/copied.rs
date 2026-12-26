@@ -7,7 +7,7 @@ use core::ops::ControlFlow;
 use eventfull_core::{ClockKey, PathContentOwned, RunId, TypedItemOwned};
 use eventfull_dataset::stored::{DatasetOwned, StoredLimitOwned};
 use eventfull_dataset::{
-    CellBox, DatasetError, GridSource as _, NewGrid, OpenDataset, Parts, ReadPart, StoredCells, TableSource as _, write_grid,
+    CellBox, DatasetError, GridSource as _, NewGrid, OpenDataset, Parts, ReadPart, StoredCells, StoredRows, TableSource as _, write_grid,
 };
 use eventfull_store::Store;
 use std::sync::Arc;
@@ -130,27 +130,36 @@ pub(crate) fn dataset(from: &Store, at: &str, mut to: Target<'_>, shift: Shift<'
     };
     to.maker.record.application = source_item(from, run);
     match open(from, at)? {
-        OpenDataset::Table(rows) => {
-            let table = Seconds::new(&*rows, shift).map_err(|error| data_error(&error))?;
-            let place = Place {
-                path: to.path.to_owned(),
-                conditions: rows.conditions().clone(),
-                note,
-                replace: to.replace,
-            };
-            let (room, by) = (to.room.clone(), to.maker.by);
-            let sink = StoreSink::new(to.store, place, to.maker).with_room(move || Ok(room.left()));
-            let written = write_table(sink, &table, &mut |_rows| go()).map_err(|error| to.room.refusal(error))?;
-            if written.is_none() {
-                return Err(Not::Stopped);
-            }
-            if !limits.is_empty() {
-                edit::set(to.store, by, to.path, &limited(&limits))?;
-            }
-            Ok(())
-        }
+        OpenDataset::Table(rows) => table(&rows, (note, &limits), to, shift, go),
         OpenDataset::Grid(quantities) => grid(&quantities, note, to, go),
     }
+}
+
+/// Copies the table `rows` with its `note` and its `limits`.
+fn table(
+    rows: &StoredRows,
+    (note, limits): (String, &[StoredLimitOwned]),
+    to: Target<'_>,
+    shift: Shift<'_>,
+    go: Go<'_>,
+) -> Result<(), Not> {
+    let table = Seconds::new(rows, shift).map_err(|error| data_error(&error))?;
+    let place = Place {
+        path: to.path.to_owned(),
+        conditions: rows.conditions().clone(),
+        note,
+        replace: to.replace,
+    };
+    let (room, by) = (to.room.clone(), to.maker.by);
+    let sink = StoreSink::new(to.store, place, to.maker).with_room(move || Ok(room.left()));
+    let written = write_table(sink, &table, &mut |_rows| go()).map_err(|error| to.room.refusal(error))?;
+    if written.is_none() {
+        return Err(Not::Stopped);
+    }
+    if !limits.is_empty() {
+        edit::set(to.store, by, to.path, &limited(limits))?;
+    }
+    Ok(())
 }
 
 /// What the project says of the table or the grid at `at`.
