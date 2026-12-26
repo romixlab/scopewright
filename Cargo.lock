@@ -7404,6 +7404,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "egui_tabular",
+ "eventfull_core",
  "eventfull_dataset",
  "eventfull_dataset_view",
  "eventfull_image",
@@ -7411,6 +7412,7 @@ dependencies = [
  "eventfull_picture",
  "eventfull_step_api",
  "eventfull_step_module",
+ "eventfull_store",
  "eventfull_table_api",
  "eventfull_timeline",
  "eventfull_view",
@@ -7431,6 +7433,7 @@ dependencies = [
  "sw_settings",
  "sw_step_run",
  "sw_ui_testkit",
+ "tempfile",
  "typetag",
  "ve_basics",
  "ve_theme",
@@ -7438,6 +7441,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_version",
 ]
 
 [[package]]

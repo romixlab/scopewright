@@ -8,6 +8,7 @@ mod acts;
 mod bar;
 mod detail;
 mod empty;
+mod entry;
 mod family;
 mod finder;
 mod fonts;
@@ -33,6 +34,7 @@ mod ways;
 mod wish;
 
 pub use empty::EMPTY_TITLE;
+pub use entry::{EntryPanel, EntryWidget, InFront};
 pub use family::FamilyView;
 pub use limits::{Checked, lines as limit_lines};
 pub use map::MapView;

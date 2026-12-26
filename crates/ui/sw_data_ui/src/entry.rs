@@ -1,0 +1,294 @@
+//! An entry of the project in a tile beside the list: a table as its plot over its rows, a grid as its map (DATA-1).
+//!
+//! The tile holds a path, not a table. What lies there is opened off the frame and looked at again with each change of the
+//! project's data: rows that came are taken in, and a table that took the place of another is shown in its place.
+
+use crate::map::MapView;
+use crate::open::{OpenGrid, OpenTable, name_of};
+use crate::reading::Reader;
+use crate::table::TableTile;
+use egui::{Id, Ui, WidgetText};
+use eventfull_core::RunId;
+use eventfull_dataset::{GridSource, OpenDataset, StoredCells, StoredRows, TableSource as _, TableState};
+use eventfull_store::Store;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_api::sw_session_api::ChangeKind;
+use sw_panels::{Api, Changes, Failed, WidgetKind};
+use ve_basics::calls::Feed;
+use ve_theme::props::hint;
+use ve_theme::{Tip, Tone, UiExt as _};
+use ve_widget::context::Context;
+use ve_widget::{FrameSpec, Widget};
+use ww_api::prelude::MaxLen;
+use ww_si::Millis;
+
+/// The tile's kind in a layout.
+const ENTRY: &str = "data-entry";
+/// The tab's title while the tile has no entry.
+const TITLE: &str = "Data entry";
+/// How soon a look that failed is made again.
+const AGAIN: Millis<u32> = Millis::new(3_000);
+/// How soon a table that grows is looked at again when nothing tells of its rows.
+const GROWS: Millis<u32> = Millis::new(1_000);
+
+inventory::submit!(WidgetKind {
+    kind: ENTRY,
+    about: "A table or a grid of the project, with its plot and its rows or its map",
+    traits: &[],
+    spawn: |_source| Box::new(EntryWidget::default()),
+});
+
+/// Tells the store of the project in front, and a number that moves when that is another one.
+pub struct InFront {
+    /// Its store.
+    pub store: Box<dyn Fn() -> Arc<Store> + Send>,
+    /// How many times it was another one.
+    pub moves: Box<dyn Fn() -> u64 + Send>,
+}
+
+/// What lies at a path, opened.
+#[derive(Clone)]
+enum Opened {
+    Table(Arc<StoredRows>),
+    Grid(Vec<Arc<StoredCells>>),
+}
+
+/// An entry that was opened: from which store, and the runs that its path named then.
+#[derive(Clone)]
+struct Held {
+    store: std::sync::Weak<Store>,
+    runs: Vec<RunId>,
+    opened: Opened,
+}
+
+/// What a look at the path found.
+enum Look {
+    /// The entry held, its new rows taken in.
+    Same(Held),
+    Other(Held),
+    /// Nothing lies there.
+    Gone,
+}
+
+/// Looks at `path` of `store`, where `held` was opened before. It reads the disk.
+fn look(store: &Arc<Store>, path: &str, held: Option<Held>) -> Result<Look, Failed> {
+    let Some(value) = store.path_value(path) else {
+        return Ok(Look::Gone);
+    };
+    if let Some(held) = held
+        && core::ptr::eq(held.store.as_ptr(), Arc::as_ptr(store))
+        && held.runs == value.runs
+    {
+        if let Opened::Table(rows) = &held.opened {
+            rows.refresh(store).map_err(|error| Failed::new(error.to_string()))?;
+        }
+        return Ok(Look::Same(held));
+    }
+    let opened = match eventfull_dataset::open(store, path).map_err(|error| Failed::new(error.to_string()))? {
+        OpenDataset::Table(rows) => Opened::Table(Arc::from(rows)),
+        OpenDataset::Grid(quantities) => Opened::Grid(quantities.into_iter().map(Arc::new).collect()),
+    };
+    Ok(Look::Other(Held { store: Arc::downgrade(store), runs: value.runs, opened }))
+}
+
+/// What the tile shows.
+enum Shown {
+    Opening,
+    Gone,
+    Table(Box<TableTile>),
+    /// A map per quantity of the grid, by its name, and which of them shows.
+    Grid(Vec<(String, MapView)>, usize),
+}
+
+/// The entry at one path of the project in front.
+pub struct EntryPanel {
+    at: DataRefOwned,
+    reader: Reader,
+    in_front: InFront,
+    feed: Feed<Look, Failed, Changes>,
+    /// The number of [`InFront::moves`] at the last look.
+    moves: u64,
+    held: Option<Held>,
+    shown: Shown,
+    failed: Option<String>,
+}
+
+impl EntryPanel {
+    /// The entry at `path` of the project that `in_front` tells, followed through `api` and read through `reader`.
+    pub fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
+        Self {
+            at: DataRefOwned { place: DataPlaceOwned::Project, path },
+            reader,
+            moves: (in_front.moves)(),
+            in_front,
+            feed: sw_panels::following(api, |kind| matches!(kind, ChangeKind::Data)),
+            held: None,
+            shown: Shown::Opening,
+            failed: None,
+        }
+    }
+
+    /// A frame of the entry in the room `ui` has; never waits.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll(ui.ctx());
+        if let Some(why) = &self.failed {
+            let name = name_of(&self.at);
+            ve_theme::props::notice(ui, Tone::Crit, format!("{name} could not be read: {}", sw_panels::shown(why)));
+        }
+        match &mut self.shown {
+            Shown::Opening if self.failed.is_some() => {}
+            Shown::Opening => drop(hint(ui, "Opening…")),
+            Shown::Gone => {
+                let path = sw_panels::shown(&self.at.path.0);
+                drop(hint(
+                    ui,
+                    format!("The project in front has nothing at {path}. The tile shows it as soon as something lies there."),
+                ));
+            }
+            Shown::Table(table) => table.ui(ui),
+            Shown::Grid(maps, at) => {
+                if maps.len() > 1 {
+                    ui.horizontal_wrapped(|ui| {
+                        for (number, (name, _)) in maps.iter().enumerate() {
+                            let tab = ui.selectable_label(*at == number, name.as_str());
+                            let is_clicked = tab.clicked();
+                            Tip::new(name.as_str()).text("Shows the map of this quantity").show(tab);
+                            if is_clicked {
+                                *at = number;
+                            }
+                        }
+                    });
+                }
+                match maps.get_mut(*at) {
+                    Some((_, map)) => map.ui(ui),
+                    None => drop(hint(ui, "This grid holds no quantity.")),
+                }
+            }
+        }
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        let moves = (self.in_front.moves)();
+        if moves != self.moves {
+            self.moves = moves;
+            self.feed.read_within(ctx, core::time::Duration::ZERO);
+        }
+        let read = || {
+            let (store, path, held) = ((self.in_front.store)(), self.at.path.0.to_string(), self.held.clone());
+            self.reader.once("data.look", move || look(&store, &path, held))
+        };
+        let looks: Vec<Look> = self.feed.poll(ctx, read).into_iter().filter_map(Result::ok).collect();
+        for look in looks {
+            self.failed = None;
+            self.take(look);
+        }
+        if let Some(why) = sw_panels::failed_read(&mut self.feed, ctx, AGAIN) {
+            self.failed = Some(why);
+        } else if let Some(Held { opened: Opened::Table(rows), .. }) = &self.held
+            && rows.state() == TableState::Growing
+        {
+            self.feed.read_within(ctx, GROWS.into());
+        }
+    }
+
+    fn take(&mut self, look: Look) {
+        let held = match look {
+            Look::Same(held) => return self.held = Some(held),
+            Look::Gone => {
+                (self.held, self.shown) = (None, Shown::Gone);
+                return;
+            }
+            Look::Other(held) => held,
+        };
+        self.shown = match (&held.opened, core::mem::replace(&mut self.shown, Shown::Opening)) {
+            (Opened::Table(rows), shown) => {
+                let table = OpenTable::new(self.at.clone(), rows.clone());
+                Shown::Table(match shown {
+                    Shown::Table(mut tile) => {
+                        tile.set_table(self.reader.clone(), table);
+                        tile
+                    }
+                    _ => Box::new(TableTile::new(self.reader.clone(), table)),
+                })
+            }
+            (Opened::Grid(quantities), _) => {
+                let map = |cells: &Arc<StoredCells>| {
+                    let name = sw_panels::shown_name(&cells.quantity().name);
+                    (name, MapView::new(self.reader.clone(), OpenGrid::new(self.at.clone(), cells.clone())))
+                };
+                Shown::Grid(quantities.iter().map(map).collect(), 0)
+            }
+        };
+        self.held = Some(held);
+    }
+}
+
+/// An entry in a tile. The layout keeps its path, never what lies there.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EntryWidget {
+    path: Option<String>,
+    #[serde(skip)]
+    panel: Option<EntryPanel>,
+    #[serde(skip)]
+    home: sw_panels::Home,
+}
+
+impl EntryWidget {
+    /// A tile of the entry at `path`.
+    #[must_use]
+    pub fn of(path: &DataPathOwned) -> Self {
+        Self { path: Some(path.0.to_string()), ..Self::default() }
+    }
+
+    fn at(&self) -> Option<DataPathOwned> {
+        Some(DataPathOwned(MaxLen::new(self.path.clone()?).ok()?))
+    }
+}
+
+#[typetag::serde]
+impl Widget for EntryWidget {
+    fn init(&mut self, cx: &Context) {
+        self.home = sw_panels::Home::of(cx);
+        let parts = self.at().zip(sw_panels::api(cx, &self.home)).zip(sw_panels::commands(cx));
+        self.panel = parts.map(|((path, api), commands)| {
+            let reader = Reader::new(api.runtime().clone(), commands.tasks());
+            let counts = commands.clone();
+            let in_front = InFront {
+                store: Box::new(move || commands.captures().store().clone()),
+                moves: Box::new(move || counts.stores()),
+            };
+            EntryPanel::new(api, reader, in_front, path)
+        });
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
+    }
+
+    fn base_title(&self) -> &'static str {
+        TITLE
+    }
+
+    fn widget_text(&self) -> WidgetText {
+        self.panel.as_ref().map_or_else(|| TITLE.to_owned(), |panel| name_of(&panel.at)).into()
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        if self.path.is_none() {
+            sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
+            ui.muted_label("Double-click a table on the Data page to open it in a tile");
+            return;
+        }
+        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), EntryPanel::ui);
+    }
+
+    fn frame_spec(&self) -> FrameSpec {
+        FrameSpec {
+            about: "One entry of the project: a table with its plot and its rows, or a grid with its map.".to_owned(),
+            ..FrameSpec::default()
+        }
+    }
+}

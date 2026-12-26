@@ -2,7 +2,7 @@
 //!
 //! [WORDS] says it all in one place, also why an action whose part is still missing is off.
 
-use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned};
+use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
 use ve_theme::ActionButton;
 use ve_theme::icons::ph;
 
@@ -251,8 +251,13 @@ impl Act {
         let Some(entry) = entry else {
             return Some("Pick an entry in the list first");
         };
-        if self == Self::Open && !matches!(entry.kind, EntryKindOwned::Script { .. }) {
-            return Some("Not built yet: only scripts open in a tile in this version");
+        if self == Self::Open {
+            return match (&entry.kind, &entry.state) {
+                (EntryKindOwned::Script { .. }, _) => None,
+                (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
+                (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. }, _) => None,
+                _ => Some("Not built yet: only tables and scripts open in a tile in this version"),
+            };
         }
         self.words().off
     }

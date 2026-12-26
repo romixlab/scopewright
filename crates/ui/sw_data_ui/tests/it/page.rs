@@ -19,6 +19,10 @@ fn full() -> Harness<'static, DataPanel> {
     settled(PAGE, |api| DataPanel::reading(api, made::answers(made::entries(), 0)))
 }
 
+fn path(path: &str) -> DataPathOwned {
+    DataPathOwned(MaxLen::new(path.to_owned()).expect("short"))
+}
+
 fn click(h: &mut Harness<'_, DataPanel>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(6);
@@ -213,12 +217,14 @@ fn the_keyboard_walks_the_list_and_opens() {
         Some("data/ripple"),
         "the arrow down leaves the search field for the first entry"
     );
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state_mut().take_wish(), None, "a damaged table opens in no tile");
     press(&mut h, Key::ArrowDown);
     assert_eq!(h.state().picked(), Some("data/sweeps/efficiency"));
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("data/sweeps/efficiency"))));
     press(&mut h, Key::ArrowUp);
     assert_eq!(h.state().picked(), Some("data/ripple"));
-    press(&mut h, Key::Enter);
-    assert_eq!(h.state_mut().take_wish(), None, "no tile shows a table yet");
     press(&mut h, Key::End);
     assert_eq!(h.state().picked(), Some("files/first run.md"), "the last open group is Notes");
     press(&mut h, Key::ArrowUp);
@@ -235,8 +241,7 @@ fn the_page_shows_and_picks_what_the_app_made() {
     let mut h = full();
     click(&mut h, "Tables, 3");
     click(&mut h, "This PC");
-    let made = DataPathOwned(MaxLen::new("data/ripple".to_owned()).expect("short"));
-    h.state_mut().show_entry(made);
+    h.state_mut().show_entry(path("data/ripple"));
     h.run_steps(6);
     assert_eq!(h.state().picked(), Some("data/ripple"));
     h.get_by_label("ripple, 64 rows, damaged");
@@ -249,7 +254,10 @@ fn the_inspector_shows_the_entry_picked() {
     assert!(h.query_by_label(PICK).is_none());
     h.get_by_label("roman");
     h.get_by_label("stale");
-    assert!(is_off(&h.get_by_label("Open")), "a table opens in no tile yet");
+    click(&mut h, "Open");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("data/sweeps/efficiency"))));
+    click(&mut h, "limits.pdf, 302.7 KiB");
+    assert!(is_off(&h.get_by_label("Open")), "a file opens in no tile yet");
     click(&mut h, "burn-in, program");
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));

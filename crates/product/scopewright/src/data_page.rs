@@ -1,6 +1,8 @@
 //! What the Data page asks of the app: the tiles of other crates it opens beside its list (DATA-1).
 
+use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_script_api::ScriptId;
+use sw_data_ui::EntryWidget;
 use sw_script_ui::ScriptWidget;
 use ve_app::prelude::Widget;
 use ve_app::{At, Shell, Side};
@@ -11,6 +13,11 @@ const TILE_SHARE: f32 = 0.62;
 /// Opens the tile of `script`, or one that offers a new script, beside the list on the page shown.
 pub(crate) fn open_script(shell: &mut Shell, script: Option<ScriptId>) {
     open(shell, Box::new(script.map_or_else(ScriptWidget::default, ScriptWidget::of)));
+}
+
+/// Opens the tile of the entry at `path` of the project beside the list.
+pub(crate) fn open_entry(shell: &mut Shell, path: &DataPathOwned) {
+    open(shell, Box::new(EntryWidget::of(path)));
 }
 
 /// Whether `widget` is a tile the page opened, or one like it: any but the page itself.

@@ -223,7 +223,7 @@ impl DataPanel {
             detail::nothing_open(
                 ui,
                 match self.look.place {
-                    Place::Project => "Double-click a script, or press Enter on it, to open it in a tile. Tables open in no tile yet.",
+                    Place::Project => "Double-click a table or a script, or press Enter on it, to open it in a tile",
                     Place::Pc => "What this PC keeps is taken into a project before it opens in a tile",
                 },
             );
@@ -324,10 +324,13 @@ impl DataPanel {
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
             Act::Step => self.picked.clone().map(DataWish::Step),
-            Act::Open => match self.entry_picked().map(|entry| &entry.kind) {
-                Some(EntryKindOwned::Script { script, .. }) => Some(DataWish::Script(Some(*script))),
-                _ => None,
-            },
+            Act::Open => self
+                .entry_picked()
+                .filter(|entry| act.off_for(Some(entry)).is_none())
+                .map(|entry| match entry.kind {
+                    EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
+                    _ => DataWish::Entry(entry.path.clone()),
+                }),
             _ => {
                 debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");
                 None

@@ -89,6 +89,9 @@ fn a_text_picked_in_the_file_menu_becomes_a_table_of_the_project() {
     until(&mut h, "the Data page lists the table", |h| h.query_by_label("run, 2 rows").is_some());
     let is_picked = |h: &Harness<'static, Settled>| h.query_by_label("Pick an entry to see where it came from").is_none();
     until(&mut h, "it is picked", is_picked);
+    h.get_by_label("Open").click();
+    until(&mut h, "it opens beside the list", |h| h.query_by_label("Fold the rows").is_some());
+    h.get_by_label("run, 2 rows");
 }
 
 #[test]

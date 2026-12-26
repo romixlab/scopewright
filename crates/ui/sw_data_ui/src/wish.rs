@@ -10,6 +10,8 @@ use sw_api::sw_script_api::ScriptId;
 pub enum DataWish {
     /// Choose a file to import and open the import window on it.
     Import,
+    /// Open the tile of this table or grid of the project.
+    Entry(DataPathOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
     /// Open the tile of this script, or one that offers a new script.

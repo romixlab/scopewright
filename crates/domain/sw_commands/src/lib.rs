@@ -355,6 +355,11 @@ impl Commands {
         host::blocking(&*self.process.tasks, name, work).await
     }
 
+    /// Where work that blocks runs, for a widget that reads the shown project's store itself.
+    pub fn tasks(&self) -> Arc<dyn Tasks> {
+        Arc::clone(&self.process.tasks)
+    }
+
     /// The sessions' time now, on their clock.
     pub fn now(&self) -> SessionTime {
         self.process.clock.now()

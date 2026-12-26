@@ -7,9 +7,11 @@ code:
   - crates/domain/sw_entries
   - crates/domain/sw_commands/src/data_entries.rs
   - crates/ui/sw_data_ui/src/page.rs
+  - crates/ui/sw_data_ui/src/entry.rs
 tests:
   - crates/domain/sw_entries/tests/it
   - crates/ui/sw_data_ui/tests/it/page.rs
+  - crates/ui/sw_data_ui/tests/it/entry.rs
 related: [PLAT-12]
 ---
 
@@ -22,9 +24,10 @@ An empty project shows the same page, with a table's tile in outline and four st
 missing stays in sight, off, and says why.
 
 The project's tables, grids and scripts are listed as they are written, with rows, size and maker; no row is read for it.
-A search looks through paths, column names, units, conditions and notes. A damaged entry says why and the others stay. New or
-a double click opens a script beside the list. Import takes a file in as a table (DATA-6), and the page picks it. A table opens
-in no tile yet. Files, notes and settings are not kept yet, so their actions are off, and a file dropped on the page is refused
+A search looks through paths, column names, units, conditions and notes. A damaged entry says why and the others stay. New,
+a double click or Enter opens a script beside the list; a table opens as its plot over its rows, a grid as its map. The tile
+keeps the path: it takes in new rows, and shows what took the entry's place. Import takes a file in as a table (DATA-6), and the
+page picks it. Files, notes and settings are not kept yet, so their actions are off, and a file dropped on the page is refused
 with the reason. A project, a sound or a bug report dropped there opens as on any page.
 
 The page takes the place of the planned Library page.

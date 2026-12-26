@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
 - The Data page lists the project's tables and grids as they are written, and picks an imported one (DATA-1).
 - `data.list` finds tables, grids and scripts by path, column, unit, condition and note, sorted and paged (DATA-1).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
