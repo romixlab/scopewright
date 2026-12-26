@@ -109,6 +109,9 @@ impl WwClient for Wire {
 }
 
 mod api_client {
+    // the generated code names it; so its use is seen
+    use ww_keyed as _;
+
     wire_weaver::ww_codegen!(
         sw_api :: ScopewrightApi for super::Wire,
         client = "std_client",

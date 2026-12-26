@@ -12,6 +12,7 @@ use eventfull_export_module::settings::{OriginSettings, TextSettings, ValueSetti
 use eventfull_export_module::text::{NOT_RECORDED, Wording};
 use eventfull_module_host::Dropped;
 use std::io::{Cursor, Error, ErrorKind, Seek, SeekFrom, Write};
+use std::ops::ControlFlow;
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_session_api::{

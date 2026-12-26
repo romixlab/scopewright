@@ -117,9 +117,14 @@ fn stopped(step: Step, error: &CoreError) -> String {
 
 /// `error` and its causes, one after another.
 fn causes(error: &dyn StdError) -> String {
-    let first = clause(&error.to_string());
-    let rest = core::iter::successors(error.source(), |error| error.source()).take(CAUSES_MAX);
-    rest.fold(first, |told, cause| format!("{told}: {}", clause(&cause.to_string())))
+    let mut told = clause(&error.to_string());
+    let mut next = error.source();
+    for _ in 0..CAUSES_MAX {
+        let Some(cause) = next else { break };
+        told = format!("{told}: {}", clause(&cause.to_string()));
+        next = cause.source();
+    }
+    told
 }
 
 /// The first clause of `text`, without the kind of the error before it: what follows is what to type.
