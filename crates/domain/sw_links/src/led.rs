@@ -1,8 +1,6 @@
 //! What a link leads to, for the reads of tracks (AI-35).
 
-use super::{Look, linked};
-use crate::process::Process;
-use crate::state::Session;
+use super::{LinkHost, LinkedSession as _, Look, linked};
 use std::sync::Arc;
 use sw_api_types::{ItemRef, LookupError, SourceRefOwned, TargetOwned, TimeRange, TrackRef};
 use sw_view_api::LinkId;
@@ -28,9 +26,9 @@ pub(crate) enum Led {
 /// # Errors
 ///
 /// [LookupError] for a number not given, and for a target that is gone.
-pub(crate) fn led(process: &Process, session: &Arc<Session>, link: LinkId) -> Result<Led, LookupError> {
-    let target = linked(process, session.id, link).ok_or(LookupError::UnknownEntry)?.target;
-    let look = Look::new(process, Arc::clone(session));
+pub(crate) fn led<H: LinkHost>(host: &H, session: &Arc<H::Session>, link: LinkId) -> Result<Led, LookupError> {
+    let target = linked(host, session.id(), link).ok_or(LookupError::UnknownEntry)?.target;
+    let look = Look::new(host, Arc::clone(session));
     match target {
         TargetOwned::Source(source) => Ok(Led::Source(source)),
         TargetOwned::Item(first) => Ok(Led::Items { first, count: Count::new(1) }),

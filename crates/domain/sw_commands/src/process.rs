@@ -123,7 +123,7 @@ pub(crate) struct Process {
     /// What the app's windows tell of their tiles, and the agents' arrangements to undo (AI-28).
     pub(crate) tiling: Mutex<sw_tiling::Tiling>,
     /// The links given out in each session (AI-28).
-    pub(crate) links: Mutex<crate::links::Links>,
+    pub(crate) links: Mutex<sw_links::Links>,
 }
 
 impl Process {

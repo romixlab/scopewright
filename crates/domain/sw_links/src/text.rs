@@ -4,7 +4,7 @@ use sw_view_api::{LINK_PREFIX, LINK_TEXT_MAX, LinkId};
 use ww_api::prelude::MaxLen;
 
 /// The text of a link alone: `sw:12`.
-pub(crate) fn short(link: LinkId) -> MaxLen<String, LINK_TEXT_MAX> {
+pub fn short(link: LinkId) -> MaxLen<String, LINK_TEXT_MAX> {
     MaxLen::new(number(link)).expect("a prefix and at most ten digits")
 }
 

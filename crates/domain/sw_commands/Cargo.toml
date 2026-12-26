@@ -66,6 +66,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 # the items, values and signals of the tracks the read commands answer with
 sw_reader = { workspace = true }
+# where the links lead, and what is handed to an agent (AI-28, AI-29, AI-35)
+sw_links = { workspace = true }
 sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }
