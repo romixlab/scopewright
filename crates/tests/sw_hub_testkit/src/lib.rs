@@ -4,10 +4,32 @@
 //! [TestHub] runs both in the test's process. The hub also lists the USB devices of the PC, so a test looks its
 //! device up by [TestHub::key] and never counts the list.
 
+/// Lets the test's transports ask the generated server of `$server`, whose method of the same name answers.
+macro_rules! serve_generated {
+    ($server:ty) => {
+        impl tests_common::TestProcessEvents for $server {
+            type Medium = ();
+
+            fn process_request_from<'a>(
+                &mut self,
+                origin: &wire_weaver::CallContext,
+                bytes: &[u8],
+                scratch: &'a mut [u8],
+                out: &mut impl wire_weaver::BlockingEventOut,
+                medium: (),
+            ) -> Result<&'a [u8], wire_weaver::prelude::ShrinkWrapError> {
+                self.process_request_from(origin, bytes, scratch, out, medium)
+            }
+        }
+    };
+}
+pub(crate) use serve_generated;
+
 mod device;
 mod network;
 mod old_firmware;
 mod recorded;
+mod steered;
 mod supply;
 
 use core::time::Duration;
@@ -27,6 +49,7 @@ use ww_si::{Count, Secs, Timed};
 pub use network::NetworkDevice;
 pub use old_firmware::{OldDevice, OldNetworkDevice};
 pub use recorded::{RecordedDevice, Recording};
+pub use steered::SteeredNetworkDevice;
 pub use supply::{Output, SupplyHub, SupplyKind, Voltage};
 /// Finds the API snapshots the devices of this crate leave out, by the lock file of this workspace: no network.
 pub use tests_common::resolver;

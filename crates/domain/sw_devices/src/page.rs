@@ -129,6 +129,8 @@ impl Inner {
         ClientConfig::new()
             .client_meta(meta)
             .resolver(self.snapshots)
+            // no hub stands between, so this connection keeps the device's clock on UTC and its `time_map` has points
+            .clock_sync(true)
             .websocket_urls(vec![self.url.clone()])
             .link_setup_timeout(ANSWER_MAX.into())
     }
@@ -221,7 +223,7 @@ impl Inner {
         if let Some(client) = open {
             return client::identify(&client).await;
         }
-        let client = self.connect(self.config().traits_only()).await?;
+        let client = self.connect(self.config().traits_only().clock_sync(false)).await?;
         let blinked = client::identify(&client).await;
         blinked.and(client::close(Arc::new(client)).await)
     }

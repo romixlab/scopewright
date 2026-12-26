@@ -21,6 +21,7 @@ related: [PLAT-60]
   as any device: no panel knows it is a demo.
 - Its product is "portwright demo" and its role `demo0`, so a role that waits for a real dongle never takes it. Its
   serial, label, location and firmware name say demo too, and tracks recorded from it keep them.
+- One thread at a time tells the followers of the port, so the listing they hear last is the newest.
 - Only a person's `session.demo` plugs it in. An agent's demo has the scenes alone. Several demo sessions share one
   dongle; the last to close, or a quit, unplugs it and removes its role.
 - A phone on its plug charges over USB PD and is put back about once a minute. The button, the signal on H3 and the
