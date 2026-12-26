@@ -47,6 +47,7 @@ mod rate;
 mod readings;
 mod scripted;
 mod spectrogram;
+mod stray;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
 pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
@@ -77,6 +78,9 @@ pub use scripted::{DecodeRate, SCRIPT_SETTINGS_MAX, SCRIPT_TRACKS_MAX, SCRIPTED_
 #[cfg(feature = "std")]
 pub use scripted::{ScriptedInfoOwned, ScriptedSettingsOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+#[cfg(feature = "std")]
+pub use stray::StrayRunOwned;
+pub use stray::{STRAYS_MAX, StrayRun};
 pub use takes::{SourceTakes, TAKE_CHANNELS_OFF_MAX, TakeLayout, TakeOnto, TakeSpread};
 #[cfg(feature = "std")]
 pub use takes::{SourceTakesOwned, TakeLayoutOwned};
@@ -665,7 +669,7 @@ pub enum UserItemKind<'i> {
 /// A comment or marker of the project.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct UserItemInfo<'i> {
-    /// Its id, which `edit_items`, `delete_items` and a target take.
+    /// Its id, which `edit_items`, `delete_items`, `set_marker_kind` and a target take.
     pub id: EntryRef,
     /// The entry that last changed it, which `revert` takes.
     pub changed: EntryRef,

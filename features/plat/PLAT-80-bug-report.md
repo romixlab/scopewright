@@ -3,6 +3,17 @@ id: PLAT-80
 title: Bug report
 status: wip
 summary: A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
+code:
+  - crates/contracts/sw_report_api/src/lib.rs
+  - crates/contracts/sw_api/guide/report.md
+  - crates/domain/sw_commands/src/reports
+  - crates/domain/sw_report/src
+  - crates/product/scopewright/src/report
+tests:
+  - crates/product/scopewright/tests/it/report.rs
+  - crates/domain/sw_report/tests/it
+  - crates/tests/sw_commands_tests/tests/it/reports.rs
+  - crates/faces/sw_mcp/tests/it/guide.rs
 ---
 
 - Parts: the person's words, the picture, what lay under the area, the versions, the last log lines, how to reach the
@@ -25,5 +36,4 @@ summary: A window shows every part of a bug report whole; the person alone sends
 - An issue saves the file in the data folder's `reports` and shows the folder, then opens GitHub's page.
 - A saved report opens by File, Open, a drop on the window or `scopewright FILE`.
 - Missing: the private send, which waits for its inbox.
-- Tests: `scopewright/tests/it/report.rs`, `sw_report/tests/it/`, `sw_commands_tests/tests/it/reports.rs`,
-  `sw_mcp/tests/it/guide.rs`.
+- The server's first instructions tell an agent to offer a filled-in report when the app itself misbehaves.

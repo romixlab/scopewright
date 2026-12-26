@@ -50,7 +50,7 @@ fn mark(commands: &Commands, by: ActorKind, (target, name, kind): (TargetOwned, 
 }
 
 /// The person and an agent on a session with files under `dir`, held at [HELD_AT_NS].
-fn on_files(dir: &Path) -> TestSession {
+pub(crate) fn on_files(dir: &Path) -> TestSession {
     let clock = Arc::new(SteppingClock::new(HELD_AT_NS));
     let now = sw_session_host::Clock::now(clock.as_ref());
     let actors = Actors::new(PERSON, Settings::default(), now).expect("the person joins");
@@ -65,7 +65,7 @@ fn on_files(dir: &Path) -> TestSession {
 }
 
 /// Opens a quiet sound file of [SECONDS] from time 0 in `commands`: its track.
-fn sound(commands: &Commands, dir: &Path) -> TrackId {
+pub(crate) fn sound(commands: &Commands, dir: &Path) -> TrackId {
     let samples: Vec<i64> = (0..i64::from(RATE * SECONDS)).map(|k| (k % 80) * 100 - 4_000).collect();
     opened_in(commands, dir, RATE, &samples)
 }
@@ -100,7 +100,7 @@ fn all_show(h: &Harness<'_, State>, count: usize) {
 }
 
 /// Presses and lets go at the middle of the one widget called `label`.
-fn click(h: &mut Harness<'_, State>, label: &str) {
+pub(crate) fn click(h: &mut Harness<'_, State>, label: &str) {
     let at: Pos2 = h.get_by_label(label).rect().center();
     drag(h, at, at);
     h.run_steps(2);

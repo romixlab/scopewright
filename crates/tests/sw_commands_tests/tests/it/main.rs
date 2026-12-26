@@ -88,6 +88,7 @@ mod span;
 mod spectrogram;
 mod spilling;
 mod split;
+mod strays;
 mod tabs;
 mod tapes;
 mod threads;

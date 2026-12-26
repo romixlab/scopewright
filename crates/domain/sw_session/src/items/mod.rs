@@ -141,6 +141,19 @@ impl Tapes {
         })
     }
 
+    /// Makes the marker `marker` one of `kind`; its name, place and author stay.
+    ///
+    /// # Errors
+    ///
+    /// [ItemError::Lookup] for an item that is no marker of the project.
+    pub fn set_marker_kind(&mut self, by: Editor<'_>, marker: EntryRef, kind: MarkerKind) -> Result<EntryRef, ItemError> {
+        self.edit(by, |model, _| {
+            let (item, mut note) = noted(model, marker)?;
+            note.set_kind(kind)?;
+            edit_call(vec![ItemEditOwned::Put(UserItemOwned { payload: note.payload()?, ..item.clone() })])
+        })
+    }
+
     /// Deletes the comments and markers `items`, a comment with its replies. All of them in one entry, or none.
     ///
     /// # Errors

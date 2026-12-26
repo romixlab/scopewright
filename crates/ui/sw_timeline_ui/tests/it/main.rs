@@ -23,6 +23,7 @@ mod linked;
 mod live;
 mod live_light;
 mod marks;
+mod marks_by_hand;
 mod not_recording;
 mod past_lane;
 mod pictures;

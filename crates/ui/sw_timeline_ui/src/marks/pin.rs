@@ -141,7 +141,7 @@ fn pick(ui: &Ui, theme: &Theme, (view, viewport): (&ViewState, Viewport), (place
 }
 
 /// Draws the dashed line at `px` along the lanes.
-fn line(painter: &Painter, theme: &Theme, (places, px): (&Places, f32)) {
+pub(super) fn line(painter: &Painter, theme: &Theme, (places, px): (&Places, f32)) {
     let lanes = places.lanes;
     let ends = match places.orientation {
         Orientation::Horizontal => [pos2(lanes.left() + px, lanes.top()), pos2(lanes.left() + px, lanes.bottom())],

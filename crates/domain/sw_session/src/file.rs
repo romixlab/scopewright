@@ -202,6 +202,10 @@ impl Tapes {
         joins: Joins,
         name: Option<MaxLen<String, FILE_NAME_MAX>>,
     ) -> Result<TapeRun, TapeError> {
+        // closed a moment ago, it may have been put on a tape of its own already ([Self::adopt])
+        if let Some(placed) = self.tape_run(recorded.run) {
+            return Ok(placed);
+        }
         let room = self.room_for(&joins)?;
         let Recorded { run: id, tracks, clock, span } = recorded;
         let mut run = file_run(self.captures(), (id, clock), span)?;

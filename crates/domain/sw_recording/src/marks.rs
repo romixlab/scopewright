@@ -113,3 +113,12 @@ pub(crate) fn tracks_apart(card: &str, error: &eventfull_audio_record::RecordErr
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }
+
+/// A run on no tape does not read, so it is not listed among the recordings on no tape (REC-24), because of `error`.
+pub(crate) fn stray_not_read(error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "record.stray_not_read",
+        "a run on no tape does not read: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}

@@ -2,6 +2,7 @@
 
 use super::{ArgumentError, ItemError};
 use sw_api_types::eventfull_core::{CommentOwned, MarkerOwned, TypeRefOwned, TypedItemOwned, is_comment, type_ref_owned};
+use sw_api_types::{LookupError, MarkerKind};
 use sw_view_api::MARKER_NAME_MAX;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
@@ -59,6 +60,17 @@ impl Note {
             Self::Marker(marker) => marker.name = text.to_owned(),
         }
         Ok(())
+    }
+
+    /// Makes the marker one of `kind`; a comment has no kind and is refused as no marker of the project.
+    pub(crate) fn set_kind(&mut self, kind: MarkerKind) -> Result<(), ItemError> {
+        match self {
+            Self::Comment(_) => Err(ItemError::Lookup(LookupError::UnknownEntry)),
+            Self::Marker(marker) => {
+                marker.kind = kind;
+                Ok(())
+            }
+        }
     }
 }
 

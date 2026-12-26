@@ -1,8 +1,8 @@
 //! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
 use crate::{
-    EXTRACT_TRACKS_MAX, FileOpened, FilePath, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrack, OpenedFile, SessionError,
-    Spill, TAPES_MAX, TapeInfo,
+    EXTRACT_TRACKS_MAX, FileOpened, FilePath, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrack, OpenedFile, STRAYS_MAX,
+    SessionError, Spill, StrayRun, TAPES_MAX, TapeInfo,
 };
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
 use ww_api::prelude::*;
@@ -75,6 +75,18 @@ pub trait TapesApi {
     /// Removes a tape and its tracks from the session.
     #[effect(destructive)]
     fn remove(tape: TapeId) -> Result<(), SessionError>;
+
+    /// The recordings the project holds that are on no tape, at most [STRAYS_MAX], the earliest first (REC-24): a crash
+    /// or a full disk leaves one. The results of analyses, decoders and scripts lie on no tape by design and are not
+    /// listed.
+    #[effect(read)]
+    fn on_no_tape() -> Result<MaxLen<RefVec<'i, StrayRun<'i>>, STRAYS_MAX>, SessionError>;
+
+    /// Puts recording `run`, one `on_no_tape` lists, on a tape of its own named after its source, and gives the tape. It
+    /// stands where it was recorded, or now where nothing tells when that was; a sound's can be moved after. Refused
+    /// with `UnknownTape` for any other run.
+    #[effect(edit)]
+    fn adopt(run: RunId) -> Result<TapeId, SessionError>;
 }
 
 #[cfg(feature = "local")]

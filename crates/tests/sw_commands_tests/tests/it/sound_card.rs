@@ -38,7 +38,7 @@ const TAKE: u32 = 15;
 const ROLE: &str = "mic0";
 
 /// The product of the card, which names its tracks.
-const CARD: &str = "UMC202HD 192k";
+pub(crate) const CARD: &str = "UMC202HD 192k";
 
 /// What the UMC202HD delivers at 192 kHz.
 const AT_192K: Format = Format::int(192_000, 2, Container::bounded(32), 24).with_mask(0x3);
@@ -47,7 +47,7 @@ const AT_192K: Format = Format::int(192_000, 2, Container::bounded(32), 24).with
 const RECORDS_FOR: Duration = Duration::from_millis(200);
 
 /// `endpoint` as a sound card of the bench's hub, bound to [ROLE] and mounted; the index of its slot.
-async fn card(bench: &Bench, endpoint: FakeEndpoint) -> u32 {
+pub(crate) async fn card(bench: &Bench, endpoint: FakeEndpoint) -> u32 {
     card_of(bench, FakeInput::new(endpoint)).await
 }
 
@@ -93,7 +93,7 @@ async fn take(bench: &Bench, index: u32) -> Option<TakeOwned> {
 }
 
 /// A recording of the card's samples onto a tape of its own.
-fn of_card() -> RecordSpecOwned {
+pub(crate) fn of_card() -> RecordSpecOwned {
     RecordSpecOwned {
         sources: Some(sources(ROLE, &["samples"])),
         onto: RecordOntoOwned::Own { name: None },

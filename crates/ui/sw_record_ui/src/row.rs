@@ -418,7 +418,7 @@ fn later(heard: Option<InputRecording>, told: Option<InputRecording>) -> Option<
 }
 
 /// `length` as minutes and seconds: "1:15".
-fn length(length: SessionSpan) -> String {
+pub(crate) fn length(length: SessionSpan) -> String {
     let whole: Secs<i64> = length.to_saturating(Rounding::Floor);
     ve_basics::countdown(0, whole.get().max(0))
 }

@@ -12,6 +12,7 @@ mod meter;
 mod missing;
 mod setup;
 mod states;
+mod strays;
 mod wide;
 
 use egui::vec2;

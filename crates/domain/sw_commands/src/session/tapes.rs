@@ -4,11 +4,11 @@ use super::{Reply, SessionArea, tape_info};
 use crate::process::Process;
 use crate::reaching;
 use std::sync::Arc;
-use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
+use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
 use sw_session::TapeError;
 use sw_session_api::{
     EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile,
-    SessionError, Spill, TAPES_MAX, TapeInfoOwned,
+    STRAYS_MAX, SessionError, Spill, StrayRunOwned, TAPES_MAX, TapeInfoOwned,
 };
 use sw_session_host::calls::{invalid, tape_error};
 use wire_weaver::CallContext;
@@ -143,5 +143,20 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
         let runs = runs.map_err(tape_error)?;
         sw_jobs::drop_of_runs(&*session, &runs);
         Ok(())
+    }
+
+    async fn on_no_tape(&self, cx: &CallContext) -> Reply<MaxLen<Vec<StrayRunOwned>, STRAYS_MAX>> {
+        let found = sw_recording::stray::listed(&*self.area.session(cx)?).map_err(tape_error)?;
+        Ok(MaxLen::new(found).expect("at most STRAYS_MAX are listed"))
+    }
+
+    async fn adopt(&self, cx: &CallContext, run: RunId) -> Reply<TapeId> {
+        sw_recording::stray::adopt(&*self.area.session(cx)?, run).map_err(|error| match error {
+            TapeError::TooMany { max } => {
+                let max = u32::try_from(max).expect("the limit fits u32");
+                CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
+            }
+            other => tape_error(other),
+        })
     }
 }

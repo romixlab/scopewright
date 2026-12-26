@@ -37,6 +37,7 @@ mod record;
 mod run;
 pub mod scripts;
 mod stored;
+mod stray;
 mod tape;
 mod tape_error;
 #[cfg(test)]
@@ -62,6 +63,7 @@ pub use layout::ProjectLayoutError;
 pub use made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewKind, NewMade, NewSeries, Unfit, made_shape};
 pub use made_values::{Unmade, new_made, payloads};
 pub use run::{DeviceTrack, Run, RunKind};
+pub use stray::Adopted;
 pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{AddedFull, TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};

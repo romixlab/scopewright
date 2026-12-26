@@ -2,18 +2,29 @@
 //! its shape on the ruler and in the overview. A click on any of them goes there.
 //!
 //! The markers are read from the project, whoever put them and through whatever: every timeline of the session shows
-//! each at once.
+//! each at once. A person places one from a menu or by a key and changes it from its own menu (TL-377).
 
+mod aim;
+mod calls;
+mod edit;
+mod key;
 mod lane;
 mod look;
+mod menu;
 mod pin;
 
+pub(crate) use aim::Session;
+pub use edit::{MARKER_LEAVE, MARKER_NAME, MARKER_SET};
 use egui::{Pos2, Rect, Sense, Ui, WidgetInfo, WidgetType};
+use eventfull_timeline::active;
 use eventfull_timeline::card::Card;
 use eventfull_timeline::theme::Theme;
-use eventfull_timeline::widget::Timeline;
+use eventfull_timeline::widget::{LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::{Orientation, ViewState, Viewport};
+pub use key::give_marker_key;
 use lane::MarksLane;
+pub(crate) use menu::on_selection;
+pub use menu::{MARKER_ENTRY, MARKER_REMOVE, MARKER_RENAME};
 pub use pin::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub(crate) use pin::{Places, show as show_pin};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -140,6 +151,10 @@ struct Left {
     go: Option<Go>,
     /// The shapes in the overview, with the indexes of the markers each stands for.
     overview: Vec<(Rect, Vec<usize>)>,
+    /// What the person chose in a marker's menu.
+    asked: Option<menu::Asked>,
+    /// What a lane's menu says of placing a marker.
+    offered: menu::Offered,
 }
 
 /// [Left], shared by the lane and the panel.
@@ -157,9 +172,93 @@ pub(crate) struct Marks {
     /// In order of time.
     all: Arc<[Mark]>,
     left: Shared,
+    /// The editor of a marker, and the changes on their way.
+    editing: edit::Editing,
+    /// What was under the pointer at the last right click on the lanes, whose menu may be open.
+    clicked: Option<aim::Pointed>,
 }
 
+/// Where a new marker is aimed at: the timeline as last drawn, its view, its lanes and which way they run.
+pub(crate) type Aimed<'a> = (&'a Timeline, &'a ViewState, Rect, Orientation);
+
 impl Marks {
+    /// The entries `rest` of a lane's menu and the one that places a marker.
+    pub(crate) fn on_lanes(&self, rest: Option<LaneActions>) -> LaneActions {
+        menu::on_lanes(Arc::clone(&self.left), rest)
+    }
+
+    /// Sends the changes of markers over `api` and takes their answers.
+    pub(crate) fn send(&mut self, ctx: &egui::Context, api: Option<&sw_panels::Api>) {
+        self.editing.pump(ctx, api);
+    }
+
+    /// Before the timeline draws in `ui`: takes Esc for the open editor and the key that places a marker, and notes
+    /// what a right click is on.
+    pub(crate) fn before(&mut self, ui: &Ui, session: Session<'_>, (timeline, view, lanes, o): Aimed<'_>) {
+        let ctx = ui.ctx();
+        self.editing.escape(ui);
+        let pointed = || aim::pointed(ui, timeline, (view, lanes, o));
+        if ctx.input(|input| input.pointer.secondary_clicked()) {
+            self.clicked = pointed();
+        }
+        // asked for only while a menu may show it
+        if ctx.input(|input| input.pointer.secondary_clicked()) || egui::Popup::is_any_open(ctx) {
+            let offered = menu::offer_on_lane(ctx, session, view, self.clicked);
+            lock(&self.left).offered = offered;
+        }
+        let is_free =
+            active::takes_keys(ctx, timeline.id()) && ctx.memory(|memory| memory.focused().is_none()) && !egui::Popup::is_any_open(ctx);
+        if is_free && key::take(ctx, key::key(ctx)) {
+            self.open(ctx, aim::by_key(session, view, pointed()));
+        }
+    }
+
+    /// Opens the editor when the entry that places a marker was `picked` in the selection's menu or `on_lane`; gives
+    /// back what was chosen else.
+    pub(crate) fn chosen(
+        &mut self,
+        ctx: &egui::Context,
+        (session, view): (Session<'_>, &ViewState),
+        (picked, on_lane): (Option<String>, Option<LaneActionChosen>),
+    ) -> (Option<String>, Option<LaneActionChosen>) {
+        if picked.as_deref() == Some(menu::PLACE) {
+            if let Some(aim) = aim::on_selection(session, view.selection()) {
+                self.open(ctx, aim);
+            }
+            return (None, on_lane);
+        }
+        if on_lane.as_ref().is_some_and(|chosen| chosen.id == menu::PLACE) {
+            let aim = aim::by_lane(session, view, self.clicked);
+            self.open(ctx, aim);
+            return (picked, None);
+        }
+        (picked, on_lane)
+    }
+
+    /// Opens the editor at `aim`, or tells why there is no place.
+    fn open(&mut self, ctx: &egui::Context, aim: Result<aim::Aim, &'static str>) {
+        match aim {
+            Ok(aim) => self.editing.open(aim),
+            Err(why) => sw_panels::notice::raise(ctx, "No marker placed", why),
+        }
+        ctx.request_repaint();
+    }
+
+    /// Does what was chosen in a marker's menu, and draws the editor on `places` while it is open.
+    pub(crate) fn edit(&mut self, ui: &Ui, theme: &Theme, view: &ViewState, places: &Places) {
+        let asked = lock(&self.left).asked.take();
+        match asked {
+            Some(menu::Asked::Rename(id)) => {
+                if let Some(mark) = self.all.iter().find(|mark| mark.id == id) {
+                    self.editing.rename(id, (mark.kind, &mark.name, mark.hull.start()));
+                }
+            }
+            Some(menu::Asked::Change(change)) => self.editing.change(change.into()),
+            None => {}
+        }
+        self.editing.show(ui, theme, view, places);
+    }
+
     /// Reads the markers of `captures` if its project changed since, and gives `timeline` their lane: none without a
     /// marker.
     pub(crate) fn follow(&mut self, captures: &Captures, timeline: &mut Timeline) {
@@ -232,6 +331,7 @@ impl Marks {
         // a click only: a drag that starts here stays the ruler's or the overview's
         let response = ui.interact(rect, ui.id().with(("sw-marker", place, first.id)), Sense::click());
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+        menu::of_marks(&response, &marks, &self.left);
         if response.on_hover_ui(|ui| tooltip(ui, theme, &marks)).clicked() {
             lock(&self.left).go = Go::to(&marks);
         }
@@ -254,7 +354,7 @@ fn tooltip(ui: &mut Ui, theme: &Theme, marks: &[&Mark]) {
         card.title(&mark.name, eventfull_view::card::Mark::None, look::word(mark.kind));
         card.text(&format!("by {}", mark.author));
         card.line(&format!("{}, {}", mark.when(), mark.on));
-        card.note("click to go there");
+        card.note("click to go there, right click to change it");
         return;
     }
     card.title(&format!("{} markers", marks.len()), eventfull_view::card::Mark::None, "");
@@ -265,7 +365,7 @@ fn tooltip(ui: &mut Ui, theme: &Theme, marks: &[&Mark]) {
     if marks.len() > LISTED_MAX {
         card.note(&format!("and {} later ones", marks.len() - LISTED_MAX));
     }
-    card.note("click to zoom to them");
+    card.note("click to zoom to them, right click to change one");
 }
 
 /// The coordinate of `at` along time.

@@ -138,7 +138,10 @@ pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_reco
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
 pub use looked::{Look, Looked, Shows, look_at, looked};
-pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
+pub use marks::{
+    MARKER_ENTRY, MARKER_LEAVE, MARKER_NAME, MARKER_REMOVE, MARKER_RENAME, MARKER_SET, PICK_LABEL, PIN_LABEL, TimeAsk, ask_time,
+    give_marker_key, take_time_picked,
+};
 pub use onto::{Onto, Zone, onto_at};
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::Portrait;
@@ -488,6 +491,7 @@ impl Widget for TimelinePanel {
         let session = self.demo_session(&commands, now, key);
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
+        drawn.marks.send(ui.ctx(), self.api.as_ref());
         let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)));
         if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
             hints::tell_start(ui.ctx(), session.id);

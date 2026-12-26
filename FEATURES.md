@@ -177,6 +177,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-21 One panel in place of two](features/rec/REC-21-one-record-panel.md): The Record panel replaces the Sources panel and the audio panel on the Devices page.
 - ✅ [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
 - ✅ [REC-23 Sound cards beside other programs](features/rec/REC-23-beside-other-programs.md): Preview shares a sound card with other programs; a card's recordings are exclusive unless a person sets them to Shared.
+- ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording that a crash or a full disk left on no tape is one line in the Record panel, with a button that puts it on a tape of its own.
 
 ## Power (`PWR`)
 
@@ -293,6 +294,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-367 Long XY paths](features/tl/TL-367-long-xy-paths.md): An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.
 - ✅ [TL-368 Views of removed tracks](features/tl/TL-368-views-of-removed-tracks.md): An XY view, spectrum, table or histogram whose tracks left the project says so, offers Remove, and shows them again once they are back.
 - 🚧 [TL-375 Charts of recorded tracks](features/tl/TL-375-charts-of-tracks.md): A tile draws messages, bus load, timing and spectrum of a lane, linked with the timeline, or a network from its Touchstone file.
+- ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
 
 ## Decoding (`DEC`)
 

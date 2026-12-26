@@ -373,6 +373,16 @@ async fn the_guide_lists_its_topics_and_gives_one() {
     assert!(extra.contains("`topic`"), "{extra}");
 }
 
+/// An agent that reads nothing but the server's instructions knows that it can offer a bug report (PLAT-80).
+#[test]
+fn the_start_text_says_when_to_offer_a_bug_report() {
+    let offer = START.lines().find(|line| line.contains("`report`")).expect("a line on bug reports");
+    assert!(
+        offer.contains("itself misbehaves") && offer.contains("offer to open a filled-in bug report"),
+        "{offer}"
+    );
+}
+
 /// What an agent pays at the start, and per topic, stays small.
 #[tokio::test(start_paused = true)]
 async fn the_start_and_the_topics_stay_small() {
