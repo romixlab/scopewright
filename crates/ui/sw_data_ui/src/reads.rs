@@ -1,13 +1,14 @@
 //! What the page reads: the entries of a place, page after page, and one entry in full.
 
 use crate::finder::{Look, Place};
+use crate::settings;
 use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
     COLUMNS_PAGE_MAX, ColumnInfoOwned, Data as _, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort,
-    VERSIONS_PAGE_MAX, VersionInfoOwned,
+    OldItems, VERSIONS_PAGE_MAX, VersionInfoOwned,
 };
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
@@ -31,6 +32,10 @@ pub(crate) struct Shown {
     pub(crate) entries: Vec<EntryInfoOwned>,
     /// How many more there are.
     pub(crate) left_out: Count<Entry, u64>,
+    /// What the settings among them say.
+    pub(crate) settings: settings::Said,
+    /// What the project keeps in the way of an older version, and does not use.
+    pub(crate) old: OldItems,
 }
 
 /// What is asked for.
@@ -67,12 +72,21 @@ impl ListAsked {
 
 /// Reads what is `asked` through `read_entries`, page after page.
 pub(crate) async fn read(api: Caller, read_entries: ReadEntries, asked: ListAsked) -> Result<Shown, Failed> {
-    let mut shown = Shown { entries: Vec::new(), left_out: Count::new(0) };
+    let settings = match asked.place {
+        Place::Project => settings::read(&api).await?,
+        Place::Pc => settings::Said::default(),
+    };
+    let mut shown = Shown {
+        entries: Vec::new(),
+        left_out: Count::new(0),
+        settings,
+        old: OldItems::default(),
+    };
     let mut after: Option<DataPathOwned> = None;
     loop {
-        let EntryPageOwned { entries, left_out, next, .. } = read_entries(api.clone(), asked.query()?, after).await?;
+        let EntryPageOwned { entries, left_out, next, old } = read_entries(api.clone(), asked.query()?, after).await?;
         shown.entries.extend(entries.into_inner());
-        shown.left_out = left_out;
+        (shown.left_out, shown.old) = (left_out, old);
         after = next;
         if after.is_none() || shown.entries.len() >= asked.entries_max {
             break;

@@ -11,6 +11,7 @@ mod made;
 mod map;
 mod page;
 mod plot;
+mod settings;
 mod step;
 mod table;
 mod tiles;

@@ -14,6 +14,8 @@ pub enum DataWish {
     Entry(DataPathOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
+    /// Open the settings of the project, in the Settings window.
+    Settings,
     /// Open the tile of this script, or one that offers a new script.
     Script(Option<ScriptId>),
 }

@@ -5,6 +5,7 @@ use crate::edit::Editor;
 use crate::finder::{self, Look, Place};
 use crate::inspect::Inspector;
 use crate::list::{self, Group};
+use crate::settings::Said;
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::wish::{self, DataWish};
 use crate::{bar, detail, empty};
@@ -131,7 +132,7 @@ impl DataPanel {
             text: String::new(),
             entries_max: LISTED_MAX,
             shown: None,
-            groups: list::arranged(&[], list::By::default()),
+            groups: list::arranged(&[], &Said::default(), list::By::default()),
             failed: None,
             picked: None,
             reveals: false,
@@ -199,12 +200,14 @@ impl DataPanel {
         }
         let picked = self.entry_picked().cloned();
         self.inspector.poll(ui.ctx(), picked.as_ref());
+        let none = Said::default();
+        let said = self.shown.as_ref().map_or(&none, |shown| &shown.settings);
         act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
             // a narrow page has no middle: the starts stand here until there is an entry to look at
             if parts.middle.is_none() && is_empty && !self.editor.is_open() {
                 empty::ui(ui)
             } else {
-                detail::ui(ui, &mut self.editor, &mut self.inspector, picked.as_ref())
+                detail::ui(ui, &mut self.editor, &mut self.inspector, picked.as_ref().map(|entry| (entry, said)))
             }
         }));
         lines(ui, area, &parts);
@@ -269,6 +272,7 @@ impl DataPanel {
         let draw = list::Draw {
             picked: self.picked.as_ref().map(|path| path.0.as_str()),
             reveals: std::mem::take(&mut self.reveals),
+            old: self.shown.as_ref().map(|shown| shown.old).unwrap_or_default(),
             says: self.says(),
         };
         let (groups, folds) = (&self.groups, &mut self.look.folds);
@@ -355,6 +359,11 @@ impl DataPanel {
                 self.change(act);
                 None
             }
+            Act::BringInOld => {
+                self.editor.bring_in_old();
+                None
+            }
+            Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
             Act::Step => self.picked.clone().map(DataWish::Step),
@@ -363,6 +372,7 @@ impl DataPanel {
                 .filter(|entry| act.off_for(Some(entry)).is_none())
                 .map(|entry| match entry.kind {
                     EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
+                    EntryKindOwned::Setting => DataWish::Settings,
                     _ => DataWish::Entry(entry.path.clone()),
                 }),
             _ => {
@@ -378,8 +388,10 @@ impl DataPanel {
     }
 
     fn arrange(&mut self) {
-        let entries = self.shown.as_ref().map_or(&[][..], |shown| &shown.entries);
-        self.groups = list::arranged(entries, self.look.by);
+        self.groups = match &self.shown {
+            Some(shown) => list::arranged(&shown.entries, &shown.settings, self.look.by),
+            None => list::arranged(&[], &Said::default(), self.look.by),
+        };
     }
 
     fn poll(&mut self, ctx: &egui::Context) {

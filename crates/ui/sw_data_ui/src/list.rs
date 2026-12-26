@@ -2,16 +2,18 @@
 
 use crate::acts::Act;
 use crate::row::{self, Line, Mark};
-use crate::{bar, settings};
+use crate::settings::{self, Said};
+use crate::bar;
 use egui::{Color32, Ui};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_api_types::DataRoot;
-use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned, OldItems};
 use sw_api::sw_script_api::ScriptUse;
 use ve_basics::trim::bytes_text;
 use ve_theme::icons::ph;
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::props::notice;
+use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 use ww_si::Count;
 
 /// Most groups whose fold is remembered.
@@ -202,20 +204,20 @@ pub(crate) fn marks(entry: &EntryInfoOwned) -> Vec<Mark> {
     state.into_iter().chain(stale).chain(outside).collect()
 }
 
-fn line(entry: &EntryInfoOwned, name: String) -> Line {
+fn line(entry: &EntryInfoOwned, name: String, said: &Said) -> Line {
     Line {
         path: entry.path.clone(),
         name,
         kind: Kind::of(entry),
-        fact: fact(entry),
-        marks: marks(entry),
+        fact: said.fact(entry).unwrap_or_else(|| fact(entry)),
+        marks: marks(entry).into_iter().chain(said.mark(entry)).collect(),
     }
 }
 
-/// `entries` in groups, in the order they came in. Grouped by kind, each kind has its group, also without an entry.
-pub(crate) fn arranged(entries: &[EntryInfoOwned], by: By) -> Vec<Group> {
+/// `entries`, of which `said` is what the settings say, in groups, in the order they came in. Grouped by kind, each kind has its group, also without an entry.
+pub(crate) fn arranged(entries: &[EntryInfoOwned], said: &Said, by: By) -> Vec<Group> {
     if by == By::Kind {
-        let of = |kind| entries.iter().filter(move |entry| Kind::of(entry) == kind).map(|entry| line(entry, name(entry)));
+        let of = |kind| entries.iter().filter(move |entry| Kind::of(entry) == kind).map(|entry| line(entry, name(entry), said));
         return Kind::ALL
             .map(|kind| Group {
                 key: kind.title().to_owned(),
@@ -232,7 +234,7 @@ pub(crate) fn arranged(entries: &[EntryInfoOwned], by: By) -> Vec<Group> {
             (By::Folder, None) => ("Not in a folder".to_owned(), name(entry)),
             _ => (maker(entry), name(entry)),
         };
-        groups.entry(title).or_default().push(line(entry, name));
+        groups.entry(title).or_default().push(line(entry, name, said));
     }
     let group = |(title, lines): (String, Vec<Line>)| Group { key: format!("{by:?} {title}"), title, kind: None, lines };
     groups.into_iter().map(group).collect()
@@ -252,8 +254,20 @@ pub(crate) struct Draw<'a> {
     pub(crate) picked: Option<&'a str>,
     /// The line picked is to be scrolled to.
     pub(crate) reveals: bool,
+    /// What the project keeps in the way of an older version.
+    pub(crate) old: OldItems,
     /// What an empty group says in place of what goes there.
     pub(crate) says: Option<&'static str>,
+}
+
+/// Says what of an older version the project keeps unused, with the button that brings it in; nothing where there is none.
+fn old_ui(ui: &mut Ui, old: OldItems) -> Option<Act> {
+    if !old.has_export_settings {
+        return None;
+    }
+    notice(ui, Tone::Warn, "Export settings from an older version. They do not hold from there.");
+    let button = ActionButton::new(Act::BringInOld.label(), Act::BringInOld.help()).disabled_because(Act::BringInOld.off());
+    ui.add(button).clicked().then_some(Act::BringInOld)
 }
 
 /// Draws `groups` one below the other.
@@ -261,6 +275,7 @@ pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'
     let mut did = Did::default();
     ui.spacing_mut().item_spacing.y = 0.0;
     let gap = ui.tokens().space.s;
+    did.act = old_ui(ui, draw.old);
     for group in groups {
         let is_open = folds.is_open(group);
         let plus = group.kind.map(|kind| {
@@ -287,9 +302,9 @@ pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'
         }
         if let (true, Some(kind)) = (group.lines.is_empty(), group.kind) {
             row::faint(ui, draw.says.unwrap_or_else(|| kind.hint()));
-            if kind == Kind::Settings && draw.says.is_none() {
-                settings::keys(ui);
-            }
+        }
+        if group.kind == Some(Kind::Settings) && draw.says.is_none() {
+            settings::keys(ui, &group.lines);
         }
         ui.add_space(gap);
     }
