@@ -16,6 +16,8 @@ use sw_script_api::{
     TextChangeOwned,
 };
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// Most removed scripts whose last revision is remembered, for one that an undo brings back.
 const GONE_MAX: usize = 1024;
@@ -196,6 +198,12 @@ impl Store {
     pub fn get(&self, script: ScriptId, known: &Known) -> Result<ScriptTextOwned, ScriptsError> {
         let kept = self.kept(script)?;
         Ok(ScriptTextOwned { info: kept.info(script, known), text: kept.text.clone() })
+    }
+
+    /// The bytes of the text of `script`; 0 for one that is not there.
+    #[must_use]
+    pub fn size_of(&self, script: ScriptId) -> Count<Byte, u64> {
+        Count::new(self.scripts.get(&script).map_or(0, |kept| kept.text.len() as u64))
     }
 
     /// Whether a script, a program too, has a text that nobody wrote or ran on this PC.

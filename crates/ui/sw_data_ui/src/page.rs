@@ -104,6 +104,8 @@ pub struct DataPanel {
     picked: Option<DataPathOwned>,
     /// The keyboard moved the pick: the list scrolls to it.
     reveals: bool,
+    /// Transient: the entry picked by the app, not listed yet. The list scrolls to it once it is.
+    awaited: Option<DataPathOwned>,
     wish: Option<DataWish>,
 }
 
@@ -127,6 +129,7 @@ impl DataPanel {
             failed: None,
             picked: None,
             reveals: false,
+            awaited: None,
             wish: None,
         }
     }
@@ -144,6 +147,32 @@ impl DataPanel {
     /// What was asked of the app since the last call.
     pub fn take_wish(&mut self) -> Option<DataWish> {
         self.wish.take()
+    }
+
+    /// Picks the entry at `path` of the project, and scrolls to it as soon as it is listed. What hides it goes: the other
+    /// place, the search and the fold of its group.
+    pub fn show_entry(&mut self, path: DataPathOwned) {
+        if self.look.place != Place::Project || !self.text.is_empty() {
+            self.look.place = Place::Project;
+            self.text.clear();
+            self.entries_max = LISTED_MAX;
+            self.ask_again();
+        }
+        self.picked = Some(path.clone());
+        self.awaited = Some(path);
+        self.reveal_awaited();
+    }
+
+    /// Scrolls to the entry awaited where it is listed.
+    fn reveal_awaited(&mut self) {
+        let Some(path) = &self.awaited else { return };
+        let is_there = |group: &&Group| group.lines.iter().any(|line| line.path == *path);
+        let Some(group) = self.groups.iter().find(is_there) else { return };
+        if !self.look.folds.is_open(group) {
+            self.look.folds.turn(group);
+        }
+        self.reveals = true;
+        self.awaited = None;
     }
 
     /// A frame of the page: reads when something changed, and draws; never blocks.
@@ -194,9 +223,7 @@ impl DataPanel {
             detail::nothing_open(
                 ui,
                 match self.look.place {
-                    Place::Project => {
-                        "Double-click a script, or press Enter on it, to open it in a tile. Tables, pictures and files open in no tile yet."
-                    }
+                    Place::Project => "Double-click a table or a script, or press Enter on it, to open it in a tile",
                     Place::Pc => "What this PC keeps is taken into a project before it opens in a tile",
                 },
             );
@@ -297,10 +324,13 @@ impl DataPanel {
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
             Act::Step => self.picked.clone().map(DataWish::Step),
-            Act::Open => match self.entry_picked().map(|entry| &entry.kind) {
-                Some(EntryKindOwned::Script { script, .. }) => Some(DataWish::Script(Some(*script))),
-                _ => None,
-            },
+            Act::Open => self
+                .entry_picked()
+                .filter(|entry| act.off_for(Some(entry)).is_none())
+                .map(|entry| match entry.kind {
+                    EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
+                    _ => DataWish::Entry(entry.path.clone()),
+                }),
             _ => {
                 debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");
                 None
@@ -330,6 +360,7 @@ impl DataPanel {
             self.shown = Some(shown);
             self.failed = None;
             self.arrange();
+            self.reveal_awaited();
         }
         if let Some(why) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             // What was listed is no longer known to be true.
@@ -413,6 +444,11 @@ impl Widget for DataWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        if let (Some(panel), Some(in_front)) = (&mut self.panel, &self.in_front)
+            && let Some(made) = wish::take_made(ui.ctx(), in_front())
+        {
+            panel.show_entry(made);
+        }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DataPanel::ui);
         let Some(panel) = &mut self.panel else { return };
         if self.look != panel.look {

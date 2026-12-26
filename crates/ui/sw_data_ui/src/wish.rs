@@ -1,4 +1,5 @@
-//! What the page asks the app to open: a file dialog, a window and another crate's tile are the app's.
+//! What the page asks the app to open: a file dialog, a window and another crate's tile are the app's. And what the app made,
+//! for the page to pick.
 
 use sw_across::Across;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
@@ -9,10 +10,26 @@ use sw_api::sw_script_api::ScriptId;
 pub enum DataWish {
     /// Choose a file to import and open the import window on it.
     Import,
+    /// Open the tile of this table or grid of the project.
+    Entry(DataPathOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
     /// Open the tile of this script, or one that offers a new script.
     Script(Option<ScriptId>),
+}
+
+/// The entry the app made last in a session, for the page there to pick.
+#[derive(Default)]
+struct Made(Option<(SessionId, DataPathOwned)>);
+
+/// Tells the Data page of `session` that the app put an entry at `path`: the page shows and picks it, now or once it is open.
+pub fn show_entry(ctx: &egui::Context, session: SessionId, path: DataPathOwned) {
+    Across::of(ctx).change(|Made(held)| *held = Some((session, path)));
+}
+
+/// The entry to pick in `session`, told since the last call.
+pub(crate) fn take_made(ctx: &egui::Context, session: SessionId) -> Option<DataPathOwned> {
+    Across::of(ctx).show(ctx, |Made(held)| held.take_if(|(of, _)| *of == session).map(|(_, path)| path))
 }
 
 /// The last wish no window took yet, with the session it was made in.

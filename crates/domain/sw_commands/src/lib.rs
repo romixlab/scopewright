@@ -22,6 +22,7 @@ mod compare;
 mod counting_updater;
 mod data;
 mod data_asks;
+mod data_entries;
 mod data_import;
 mod data_steps;
 mod data_tables;
@@ -352,6 +353,11 @@ impl Commands {
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, wire_weaver::call::Error> {
         host::blocking(&*self.process.tasks, name, work).await
+    }
+
+    /// Where work that blocks runs, for a widget that reads the shown project's store itself.
+    pub fn tasks(&self) -> Arc<dyn Tasks> {
+        Arc::clone(&self.process.tasks)
     }
 
     /// The sessions' time now, on their clock.
