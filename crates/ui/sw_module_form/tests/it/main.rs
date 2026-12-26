@@ -106,6 +106,26 @@ fn a_slider_sets_its_value_while_it_is_dragged_and_leaves_a_written_one_alone() 
 }
 
 #[test]
+fn an_optional_number_has_a_slider_once_it_is_set() {
+    const FIT: &str = "tech.vhrd.scopewright-steps.fit";
+    let form = Rc::new(RefCell::new(form_of("fit")));
+    let shown = Rc::clone(&form);
+    let mut harness = Harness::new_ui(move |ui| {
+        shown.borrow_mut().ui(ui, None);
+    });
+    harness.run();
+    assert!(harness.query_by_label("Slide Noise").is_none(), "there is no number to slide");
+    form.borrow_mut().set(FIT, "noise", Some(json!(50.0)));
+    harness.run();
+    let noise = |form: &RefCell<ModuleForm>| form.borrow().value(FIT, "noise").and_then(serde_json::Value::as_f64).expect("a number");
+    drag(&mut harness, "Slide Noise", 10.0);
+    let first = noise(&form);
+    assert!(first > 50.0, "{first}");
+    harness.run();
+    assert_eq!(noise(&form), first, "a pointer at rest leaves the value alone");
+}
+
+#[test]
 fn a_count_with_a_unit_has_a_slider() {
     const SMOOTH: &str = "tech.vhrd.scopewright-steps.smooth";
     let form = Rc::new(RefCell::new(form_of("smooth")));
