@@ -47,7 +47,8 @@ enum By {
     Player(Player),
 }
 
-/// Reads tables out of texts, each in a process of its own that has no files and no network.
+/// Reads tables out of files and texts, each in a process of its own. What that process can still reach differs by system:
+/// see [the module](super).
 #[derive(Clone)]
 pub struct Importer {
     by: By,

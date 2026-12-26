@@ -6,7 +6,7 @@
 //! [Answer::Failed] and [Answer::Refused] may stand in the place of any answer, and end it all.
 //!
 //! A file for any reader goes another way (DATA-15): each [Request::Reader] is one call of the reader contract, and
-//! [Answer::Reader] is what the call gave. The process has no files. Where a reader needs bytes, its step says so as
+//! [Answer::Reader] is what the call gave. The process does not get the file. Where a reader needs bytes, its step says so as
 //! `Next::Give`, with an offset and a length; the app checks them against the file's size, reads them from the one file
 //! of the job and sends them with [ReaderCall::Give]. One such question is open at a time, of at most [GIVEN_MAX] bytes.
 

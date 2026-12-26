@@ -1,4 +1,7 @@
-//! Taking a file or a pasted table in, in a process of its own that has no files and no network (DATA-6).
+//! Taking a file or a pasted table in, in a process of its own (DATA-6).
+//!
+//! On Linux that process has no files and no network, as far as the kernel can take them away. Windows and macOS do not take
+//! them away: there it is the time of each answer that is limited, and on Windows the memory too. `sw_process` has the table.
 //!
 //! The text comes from a stranger, so the app never looks into it. It reads the bytes, sends them to the worker's
 //! program in pieces, checks what comes back and hands it to a [TableSink].
@@ -12,7 +15,8 @@
 //!
 //! - [Importer::offers] says who may take a file, [Importer::look] what is in it, [Importer::read] takes parts of it in.
 //! - [FileBytes]: the file. Whoever reads it asks the app for bytes at an offset, and gets them from this file alone.
-//! - The app's own readers run in the worker's process too, a program runs in its own. Neither has files.
+//! - The app's own readers run in the worker's process too, a program runs in its own. Neither is told where the file is.
+//! - What is taken in is what the person [saw](Seen): another version of the file, or other parts in it, are refused.
 //! - A module that ends, hangs, gives too much or breaks its contract ends that import with a [ModuleError].
 //!
 //! The app asks, and the process answers all of it before the next question. So neither side writes while the other

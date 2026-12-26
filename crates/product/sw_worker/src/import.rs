@@ -4,7 +4,8 @@
 use std::error::Error;
 use std::io;
 
-/// Gives up files, network and more memory than a decoder may take, then reads one import.
+/// Gives up what the system can take away, then reads one import: files and network on Linux, and more memory than a decoder
+/// may take on Linux and Windows. On macOS nothing is taken away.
 ///
 /// # Errors
 ///
