@@ -96,7 +96,7 @@ async fn an_agent_of_another_pc_and_its_script_work_in_every_open_project() {
     }
     let listed = ask(&client, "query", "session.list", json!({})).await.1;
     assert!(listed.contains("\"first\"") && listed.contains("other project"), "both by name: {listed}");
-    assert!(!listed.contains("first.wwt"), "no path of this PC: {listed}");
+    assert!(listed.contains("first.wwt"), "and by path, as an agent of this PC: {listed}");
 
     let run = script(&client, &format!("session.attach({}); print(session.threads.user_items((), 10));", other.0)).await;
     let (seen, output) = ended(&client, &run).await;
@@ -160,7 +160,7 @@ pub(crate) async fn saved(bench: &Bench, file: &std::path::Path) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_script_of_a_tiles_agent_opens_no_project_file() {
+async fn a_script_of_a_tiles_agent_opens_no_project_file_elsewhere_unless_the_setting_lets_it() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let file = folder.path().join("private.wwt");
     {
@@ -179,21 +179,29 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file() {
         saved(&theirs, &file).await;
     }
     let bench = on_files();
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: false, write_anywhere: false });
     let (client, _host, _shown, _door) = far(&bench).await;
     let path = json!({ "path": file.to_str() });
-    let (direct, ()) = tokio::join!(ask(&client, "execute", "session.open", path), says_yes(&bench));
-    let text = format!("session.open({:?}); print(session.threads.user_items((), 10));", file.to_str().expect("UTF-8"));
+    let direct = ask(&client, "execute", "session.open", path).await;
+    let text = format!(
+        "session.attach(session.open({:?})); print(session.threads.user_items((), 10));",
+        file.to_str().expect("UTF-8")
+    );
     let run = script(&client, &text).await;
-    says_yes(&bench).await;
     let (status, output) = ended(&client, &run).await;
     assert!(direct.1.contains("PathRefused"), "{direct:?}");
     assert!(!output.contains("private words"), "direct {direct:?}\n{output}\n{status}");
+
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: false });
+    let run = named_script(&client, ("again", &text)).await;
+    let (status, output) = ended(&client, &run).await;
+    assert!(output.contains("private words"), "{output}\n{status}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_no_file_of_this_one() {
+async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it() {
     let bench = on_files();
-    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: true });
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: false, write_anywhere: false });
     let (client, _host, _shown, _door) = far(&bench).await;
     let (there, missing) = (bench.folder.path().join("voice.wav"), bench.folder.path().join("none.wav"));
     sw_sound_testkit::Clip { rate: 48_000, bytes: 2 }.wav(&there, &[1, 2, 3, 4]).expect("written");
@@ -221,26 +229,33 @@ async fn an_agent_of_another_pc_opens_no_file_of_this_one() {
     let import = json!({ "path": there.to_str() });
     let ((_, text), ()) = tokio::join!(ask(&client, "execute", "layouts.import", import), says_yes(&bench));
     assert!(text.contains("PathRefused"), "layouts.import: {text}");
+
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: false });
+    for (tool, path, args) in calls(&there) {
+        let (_, text) = ask(&client, tool, path, args).await;
+        assert!(!text.contains("PathRefused"), "{path}: {text}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_a_project_with_the_persons_yes() {
+async fn an_agent_of_another_pc_opens_projects_unasked_and_asks_to_compare_them() {
     let bench = on_files();
     let (client, _host, _shown, _door) = far(&bench).await;
     let folder = bench.folder.path().join("app").join("projects");
     std::fs::create_dir_all(&folder).expect("made");
     saved(&bench, &folder.join("bench.wwt")).await;
-    let sneaks = json!({ "path": "bench.wwt", "at": null, "spill": "Later" });
-    let sneaked = ask(&client, "execute", "session.tapes.open_file", sneaks).await;
-    assert!(sneaked.1.contains("NotOpenable"), "{}", sneaked.1);
     let own = bench.commands.focused();
     let other = MaxLen::new("other project".to_owned()).expect("short");
     let other = bench.commands.clone().served().session().new(&CallContext::local(), other).await.expect("made");
     let compares = json!({ "sessions": [own.0, other.0], "alignment": "Wall" });
-    for (path, args) in [("session.open", json!({ "path": "bench.wwt" })), ("session.compare", compares)] {
-        let ((_, answer), ()) = tokio::join!(ask(&client, "execute", path, args), says_yes(&bench));
-        assert!(answer.contains("\"Ok\""), "{path}: {answer}");
+    let as_a_file = json!({ "path": "bench.wwt", "at": null, "spill": "Later" });
+    for call in [
+        ("session.open", json!({ "path": "bench.wwt" })),
+        ("session.tapes.open_file", as_a_file),
+    ] {
+        crate::asks::runs(&bench, &client, call).await;
     }
+    crate::acts::is_asked(&bench, &client, ("session.compare", compares)).await;
     let tab = ask(&client, "execute", "session.tab", json!({ "session": other.0 })).await;
     assert!(tab.0, "a tab on another project: {}", tab.1);
 }

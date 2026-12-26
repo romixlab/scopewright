@@ -58,7 +58,7 @@ pub use started::{STARTED_MAX, Started};
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use unknown::unknown_parts;
 pub use view::{DeviceView, ViewPanel};
-pub use whole::{approve, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
+pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
 
 /// For [role_panel!].
 #[doc(hidden)]

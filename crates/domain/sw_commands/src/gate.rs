@@ -110,7 +110,7 @@ impl Gate {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
-        let effects = crate::data_steps::judged(&self.process, cx, (effects, &asked.path), || args.whole());
+        let effects = crate::data_steps::judged(&self.process, (effects, &asked.path), || args.whole());
         let sent_to = crate::data_recipes::sent_to(&self.process, session.as_deref(), &asked.path, || args.full());
         let effects = crate::data_recipes::judged(effects, sent_to.as_deref());
         asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
@@ -186,7 +186,7 @@ impl Asked {
     /// # Errors
     ///
     /// The project it names closed, or it needs one, names none and its caller's default closed; or [data_asks::ruled]
-    /// or [refused_far](crate::session::refused_far) refuses it.
+    /// refuses it.
     fn of(
         process: &Arc<Process>,
         cx: &CallContext,
@@ -198,9 +198,6 @@ impl Asked {
         // Whatever the call reads of its project from here on, up to the command, is of this one.
         let (project, session) = project_of(process, cx, is_free)?.unzip();
         let cx = &works::fixed_to(cx, project);
-        if let Some(why) = crate::session::refused_far(process, cx, &path, || args.whole()) {
-            return Err(Error::denied(why.to_string()));
-        }
         let is_on_a_persons_run = role.is_none() && is_on_a_persons_run(process, cx, (&path, args));
         let declared = declared(resource, is_on_a_persons_run);
         let effects = counted(declared);
@@ -210,12 +207,16 @@ impl Asked {
         let instructions = reaching::instructions(process, cx, (&path, args));
         let bound = is_bound(on_device.then_some(declared), &path, &instructions);
         let asks = asks(process, cx, (resource, &path, args));
+        let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
+            Rights::Policy if reaching::is_harmless(process, cx, &path) => Rights::Settled,
+            rights => rights,
+        };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
             device: device.flatten(),
-            rights: on_data.rights(rights_here(resource, asks != Asks::No, is_on_a_persons_run)),
+            rights: on_data.rights(by_itself),
             once: asks == Asks::Once,
             args: args.kept(bound),
             acting,

@@ -1,15 +1,18 @@
 //! The gate's question to the actors: may this call run, and on whose authority.
 
 use crate::approvals::{Opening, Waiter};
+use crate::kept::{self, Entry, Scope, Store};
 use crate::policy::{self, Device};
 use crate::project::Named;
 use crate::refusals::Question;
 use crate::registry::Connection;
+use crate::tile::Tile;
 use crate::{Actors, State, fit, scripts};
+use std::sync::Arc;
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
-    DeviceKeyOwned, DeviceMatchOwned, Effects, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, PATH_MAX, RoleOwned,
-    SESSION_NAME_MAX, SessionSpan, SessionTime,
+    DeviceKeyOwned, DeviceMatchOwned, Effects, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, NotKept, PATH_MAX,
+    PC_MAX, RoleOwned, SESSION_NAME_MAX, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -70,7 +73,7 @@ pub enum Rights {
     /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
     /// the policy allows it, and each time: no grant covers it.
     Asks,
-    /// A setting of the person says when it asks, and it does not ask now: where a rule of the built-in policy asks before
+    /// A setting of the person says when it asks, and it does not ask now, or it only adds a file of the app: where a rule of the built-in policy asks before
     /// it for persisting alone, it runs. A rule a person wrote holds, and so does a refusal and a question for any other
     /// effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
     Settled,
@@ -80,7 +83,7 @@ pub enum Rights {
 
 impl Call<'_> {
     /// Whether it asks each time, so no grant covers it.
-    fn asks_each_time(&self) -> bool {
+    pub(crate) fn asks_each_time(&self) -> bool {
         self.rights == Rights::Asks || !self.instructions.is_empty()
     }
 
@@ -225,41 +228,23 @@ fn asked_first(decided: policy::Decided, each_time: bool, (kind, effects): (Acto
 
 impl Actors {
     /// Decides a call: allowed by the policy or a grant, held for a person's answer, or refused.
+    ///
+    /// Where a grant kept on this PC could answer a question, its list is read, a small file, with the actors free meanwhile;
+    /// then all is decided anew. A call that would not ask reads nothing.
     pub fn rule(&self, call: &Call<'_>, now: SessionTime) -> Ruling {
         let wait = self.settings.approval_wait;
-        self.change(|state| {
-            let Some(actor) = state.registry.on(call.connection).cloned() else {
-                return Ruling::Refuse {
-                    actor: None,
-                    why: Refusal::NoActor { connection: call.connection },
-                };
-            };
-            let refuse = |why| Ruling::Refuse { actor: Some(actor.id), why };
-            match call.rights {
-                Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
-                Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
-                Rights::Policy | Rights::Asks | Rights::Settled => {}
+        let mut kept: Option<Vec<Entry>> = None;
+        loop {
+            match self.change(|state| ruled(state, call, kept.as_deref(), (now, wait))) {
+                // one that does not read grants nothing; the page of the kept grants says why
+                Step::Reads(store) => kept = Some(store.read().unwrap_or_default()),
+                Step::Done(ruling) => return ruling,
+                Step::Used(ruling, used) => {
+                    used.store.used(&used.entry, used.at);
+                    return ruling;
+                }
             }
-            let effects = policy::counted_for(actor.kind, call.effects);
-            let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
-            let is_stopped = script.as_ref().map_or(actor.stopped, |script| script.stopped);
-            if is_stopped && effects != Effects::READ {
-                return refuse(Refusal::Stopped);
-            }
-            let of = script.as_ref().map_or(actor.id, |script| script.of);
-            let takes_back = script.as_ref().is_some_and(|script| script.takes_back);
-            // A script keeps the questions of the policy: the setting is about agents themselves.
-            let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
-            let decided = script.map_or_else(by_itself, |script| script.decided);
-            let decided = asked_first(decided, call.asks_each_time(), (actor.kind, effects));
-            let unseen = unseen(state, &actor, call, effects, decided.asked);
-            match decided.decision {
-                Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
-                Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
-                Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-                Decision::Ask => ask(state, call, (&actor, of, takes_back), (effects, decided.asked), (now, wait)),
-            }
-        })
+        }
     }
 
     /// Settles a held call as expired: its wait ran out.
@@ -273,29 +258,110 @@ impl Actors {
     }
 }
 
-/// Decides the call of `actor`, made for `of`, that counts as `effects`, of which `asked` ask: a grant covers it, unless it
-/// asks each time, or it waits for a person at most `wait` from `now`. One of a script that `takes_back` what its run did
-/// goes out where no question may be put, but for one that the person refused.
-fn ask(
-    state: &mut State,
-    call: &Call<'_>,
-    (actor, of, takes_back): (&ActorInfoOwned, ActorId, bool),
-    (effects, asked): (Effects, Effects),
-    (now, wait): (SessionTime, SessionSpan),
-) -> Ruling {
+/// How far a call is decided.
+enum Step {
+    /// It is.
+    Done(Ruling),
+    /// It is, by a kept grant whose use is to be written.
+    Used(Ruling, kept::Use),
+    /// It would ask, unless the kept grants of this list answer it: they are read first.
+    Reads(Arc<Store>),
+}
+
+/// Decides `call` at `now`, whose question waits at most `wait`. `kept` are the grants kept on this PC, once read.
+fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait): (SessionTime, SessionSpan)) -> Step {
+    let Some(actor) = state.registry.on(call.connection).cloned() else {
+        return Step::Done(Ruling::Refuse {
+            actor: None,
+            why: Refusal::NoActor { connection: call.connection },
+        });
+    };
+    let refuse = |why| Step::Done(Ruling::Refuse { actor: Some(actor.id), why });
+    let allow = || Step::Done(Ruling::Allow { actor: actor.id, via: Authority::Policy });
+    match call.rights {
+        Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
+        Rights::Gives | Rights::TakesAway => return allow(),
+        Rights::Policy | Rights::Asks | Rights::Settled => {}
+    }
+    let effects = policy::counted_for(actor.kind, call.effects);
+    let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
+    let is_stopped = script.as_ref().map_or(actor.stopped, |script| script.stopped);
+    if is_stopped && effects != Effects::READ {
+        return refuse(Refusal::Stopped);
+    }
+    let of = script.as_ref().map_or(actor.id, |script| script.of);
+    let takes_back = script.as_ref().is_some_and(|script| script.takes_back);
+    // A script keeps the questions of the policy: the setting is about agents themselves.
+    let by_itself = || settled(policy::decide(&state.rules, &actor, call.device, effects), call.rights);
+    let decided = script.map_or_else(by_itself, |script| script.decided);
+    let decided = asked_first(decided, call.asks_each_time(), (actor.kind, effects));
+    let unseen = unseen(state, &actor, call, effects, decided.asked);
+    match decided.decision {
+        Decision::Allow => allow(),
+        Decision::Ask if unseen => allow(),
+        Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
+        Decision::Ask => {
+            let scope = kept::scope_of(state, call, of, (decided.asked, decided.written));
+            let asking = Asking {
+                actor: &actor,
+                of,
+                takes_back,
+                effects,
+                asked: decided.asked,
+                scope,
+                kept,
+            };
+            ask(state, call, asking, (now, wait))
+        }
+    }
+}
+
+/// A call that asks, and whose it is.
+struct Asking<'a> {
+    actor: &'a ActorInfoOwned,
+    /// On whose behalf it is made: the script's starter, else the actor.
+    of: ActorId,
+    /// It is one of a script that takes back what its run did.
+    takes_back: bool,
+    /// The effects it counts as.
+    effects: Effects,
+    /// Those that ask.
+    asked: Effects,
+    /// For whom and what a yes for always is kept, or why it is not.
+    scope: Result<Scope, NotKept>,
+    /// The grants kept on this PC, once read.
+    kept: Option<&'a [Entry]>,
+}
+
+/// Decides `call` that asks: a grant covers it, unless it asks each time, or it waits for a person at most `wait` from
+/// `now`. One of a script that takes back what its run did goes out where no question may be put, but for one that the
+/// person refused.
+fn ask(state: &mut State, call: &Call<'_>, asking: Asking<'_>, (now, wait): (SessionTime, SessionSpan)) -> Step {
+    let (actor, of) = (asking.actor, asking.of);
+    let allow = |via| Ruling::Allow { actor: actor.id, via };
     if !call.asks_each_time()
         && let Some(project) = call.project
-        && let Some(grant) = state.grants.cover_either((actor.id, of), (project.key, call.device), asked, now)
+        && let Some(grant) = state.grants.cover_either((actor.id, of), (project.key, call.device), asking.asked, now)
     {
-        return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
+        return Step::Done(allow(Authority::Grant(grant)));
+    }
+    if let (Ok(scope), Some(store)) = (&asking.scope, state.kept.store()) {
+        let Some(list) = asking.kept else { return Step::Reads(store) };
+        if let Some((grant, used)) = kept::cover(state, (list, scope), asking.asked, now) {
+            let ruling = allow(Authority::Grant(grant));
+            return match used {
+                Some(used) => Step::Used(ruling, used),
+                None => Step::Done(ruling),
+            };
+        }
     }
     let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
-    match unheard(state, (actor, of), &question, now) {
+    Step::Done(match unheard(state, (actor, of), &question, now) {
         // nobody would hear the question, so what the run did is taken back all the same; a refusal was heard, and holds
-        Some(_) if takes_back && !state.refusals.is_refused(&question) => Ruling::Allow { actor: actor.id, via: Authority::Policy },
+        Some(_) if asking.takes_back && !state.refusals.is_refused(&question) => allow(Authority::Policy),
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
-        None => hold(state, call, (question, actor.id, effects, asked), now, wait),
-    }
+        None => hold(state, call, (question, asking), now, wait),
+    })
 }
 
 /// Why the person is not asked `question` of `actor`, made for `of`, at `now`; `None` when they are, as always about their
@@ -316,14 +382,9 @@ fn unheard(state: &State, (actor, of): (&ActorInfoOwned, ActorId), question: &Qu
     })
 }
 
-/// Opens an approval for the call of `actor`, which asks `question`, counting as `effects`, of which `asked` asked.
-fn hold(
-    state: &mut State,
-    call: &Call<'_>,
-    (question, actor, effects, asked): (Question, ActorId, Effects, Effects),
-    now: SessionTime,
-    wait: SessionSpan,
-) -> Ruling {
+/// Opens an approval for `call`, which asks `question`.
+fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Asking<'_>), now: SessionTime, wait: SessionSpan) -> Ruling {
+    let (actor, asked) = (asking.actor.id, asking.asked);
     let refuse = |why| Ruling::Refuse { actor: Some(actor), why };
     let Some(expires) = now.checked_add(wait) else {
         return refuse(Refusal::Clock);
@@ -340,13 +401,14 @@ fn hold(
     let (instructions, unnamed) = call.shown_instructions();
     let cut = u32::try_from(whole.len() - args.len() + unnamed).unwrap_or(u32::MAX);
     let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
+    let pc = state.registry.tile_of(asking.of).and_then(Tile::pc);
     let approval = ApprovalOwned {
         id: ApprovalId(0),
         actor,
         path,
         args: MaxLen::new(args).expect("clipped to APPROVAL_ARGS_MAX"),
         args_hidden: call.args.hidden().saturating_add(Bytes::new(cut)),
-        effects,
+        effects: asking.effects,
         role,
         device: key.and_then(fit).map(DeviceKeyOwned),
         session: call.project.map(|project| project.key.session),
@@ -357,6 +419,8 @@ fn hold(
         grants: (!call.asks_each_time()).then_some(asked),
         instructions,
         once: call.once,
+        runs_on: pc.map(|pc| MaxLen::new(clipped(pc, PC_MAX)).expect("clipped to PC_MAX")),
+        keeps: kept::shown(&asking.scope),
     };
     let opening = Opening {
         approval,
@@ -365,6 +429,7 @@ fn hold(
         device,
         key: key.map(str::to_owned),
         asked,
+        scope: asking.scope,
         question,
     };
     match state.approvals.open(opening, now) {

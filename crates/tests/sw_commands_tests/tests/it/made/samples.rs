@@ -5,12 +5,13 @@ use super::{finish, item, make, name, one, refused, track, tracks, volts, when};
 use crate::Bench;
 use crate::analyses::{analysed, known};
 use crate::bursts::ended;
+use crate::samples::starts;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SeriesChannel, SessionTime, TimeRange, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_capture_api::{
-    Appended, BlockTimesOwned, Capture as _, CaptureError, KindStatsOwned, MADE_NUMBERS_MAX, Measure, NewTrackOwned, SampledOwned,
-    SamplesSpec, TrackFilterOwned, TrackKind,
+    Appended, Capture as _, CaptureError, KindStatsOwned, MADE_NUMBERS_MAX, Measure, NewTrackOwned, SampledOwned, SamplesSpec,
+    TrackFilterOwned, TrackKind,
 };
 use sw_jobs::spectrum::SPECTRUM_VIEW;
 use sw_jobs::views::{EVENT_HISTOGRAM, EVENT_TABLE};
@@ -54,20 +55,12 @@ async fn fill(bench: &Bench, track: TrackRef, values: &[f64], at: Option<Session
 /// The numbers and times of `track`, channel `channel`.
 async fn read(bench: &Bench, track: TrackRef, channel: u16) -> Vec<(i64, f64)> {
     let range = TimeRange::new(when(0), when(1_000_000_000_000)).expect("a range");
-    let spec = SamplesSpec { track, range, channel };
+    let spec = SamplesSpec { track, range, channel, after: None };
     let ((), mut blocks) = bench.served.capture().samples(&Bench::agent(), spec).await.expect("it reads").expect("numbers");
     let mut all = Vec::new();
     while let Some(block) = futures_lite::StreamExt::next(&mut blocks).await {
         let block = block.expect("a block");
-        let times: Vec<i64> = match &block.times {
-            BlockTimesOwned::Even { start, step } => {
-                let step = i64::try_from(step.get()).expect("short");
-                (0..block.values.len()).map(|nth| start.raw() + step * i64::try_from(nth).expect("a few")).collect()
-            }
-            BlockTimesOwned::Each(times) => times.iter().map(|at| at.raw()).collect(),
-            other @ BlockTimesOwned::Unknown(_) => panic!("{other:?}"),
-        };
-        all.extend(times.into_iter().zip(block.values.iter().copied()));
+        all.extend(starts(&block).into_iter().zip(block.values.iter().copied()));
     }
     all
 }

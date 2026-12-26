@@ -4048,7 +4048,7 @@
       }
     },
     "session.exports.preview": {
-      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself. An agent on another PC starts no program of this one: a format of one is denied, here and in `targets` and `start`.",
+      "description": "`what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold exactly. With a format of a program that has the network it counts as outbound too: the program learns the names of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.",
       "effects": [
         "read"
       ],
@@ -8170,7 +8170,7 @@
       }
     },
     "actors.revoke": {
-      "description": "Ends a grant.",
+      "description": "Ends a grant. One kept on this PC only a person takes back.",
       "effects": [
         "edit"
       ],
@@ -8482,6 +8482,46 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ActorsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "actors.kept_grants": {
+      "description": "The grants kept on this PC, which hold in every project until taken back with `revoke`; a person only.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/KeptGrants"
               }
             },
             "required": [
@@ -12115,7 +12155,7 @@
       }
     },
     "data.steps.try_step": {
-      "description": "Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound too. A caller on another PC starts no program.",
+      "description": "Runs a step on tables given with the call and keeps nothing. A small table and a step of the app are answered at once unless the step lasts, anything else runs as a job. With a program that has the network it counts as outbound too.",
       "effects": [
         "read"
       ],
@@ -12861,6 +12901,29 @@
           "description": "The actor has no project of its own now, and a grant counts in one: answer one of its calls with a grant."
         },
         {
+          "type": "object",
+          "properties": {
+            "NotKept": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NotKept",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotKept"
+          ],
+          "additionalProperties": false,
+          "description": "The yes cannot be kept on this PC: {why}"
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -13341,6 +13404,10 @@
           "description": "Refuse the call."
         },
         {
+          "const": "Always",
+          "description": "Allow this call, and from now on every call with the same effects on the same device or the app that an agent of the same program on the same PC makes, in every project and after a restart, until a person takes it back."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -13482,6 +13549,23 @@
         "once": {
           "type": "boolean",
           "description": "A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again."
+        },
+        "runs_on": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 253,
+              "description": "At most 253 bytes of UTF-8."
+            }
+          ],
+          "description": "The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to start it there; `None` for this PC."
+        },
+        "keeps": {
+          "$ref": "#/$defs/Keeps",
+          "description": "Whether `Answer::Always` can be given to it."
         }
       },
       "required": [
@@ -13496,7 +13580,8 @@
         "expires",
         "state",
         "instructions",
-        "once"
+        "once",
+        "keeps"
       ],
       "additionalProperties": false,
       "description": "A call held until a person answers.",
@@ -14312,10 +14397,21 @@
                 },
                 "step": {
                   "type": "string",
-                  "description": "The time between two. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "description": "The time between two, to the nearest nanosecond where `rate` is given. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
                   "x-quantity": "fixed",
                   "x-unit": "ns",
                   "x-storage": "u64"
+                },
+                "rate": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/Ratio64"
+                    }
+                  ],
+                  "description": "Samples per second, exact: 48000/1. Sample `n` lies at `start` + `n` / `rate`, to the nanosecond. `None` for items that only happen to lie evenly: their `step` is exact."
                 }
               },
               "required": [
@@ -21796,6 +21892,64 @@
       "description": "A JSON document as text. The MCP face shows and takes the document itself.",
       "title": "JsonText"
     },
+    "Keeps": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "For": {
+              "type": "object",
+              "properties": {
+                "program": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "The program's name. At most 32 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "program"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "For"
+          ],
+          "additionalProperties": false,
+          "description": "It can, for this program: every agent of it on the PC the caller runs on."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Not": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/NotKept",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Not"
+          ],
+          "additionalProperties": false,
+          "description": "It cannot."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether a person's yes to a call can be kept on this PC.",
+      "title": "Keeps"
+    },
     "Kept": {
       "oneOf": [
         {
@@ -21848,6 +22002,122 @@
       ],
       "description": "Where a session's data lies (PLAT-8).",
       "title": "Kept"
+    },
+    "KeptGrant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/GrantId",
+          "description": "Its id until the app ends; `actors.revoke` takes it back by this."
+        },
+        "program": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The program's name: \"Claude\". At most 32 bytes of UTF-8."
+        },
+        "pc": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 253,
+              "description": "At most 253 bytes of UTF-8."
+            }
+          ],
+          "description": "The other PC the program runs on, as the person started it there; `None` for this one. A grant for one PC does not hold for the program on another."
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceKey"
+            }
+          ],
+          "description": "The hub's key of the only device it covers, under any role; `None` for commands of the app."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Role"
+            }
+          ],
+          "description": "The role that device had when it was granted."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "The effects it covers."
+        },
+        "given": {
+          "type": "string",
+          "description": "When a person gave it. A position in UnixEpoch, written as text with its symbol (`25 s UTC`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "UnixEpoch",
+          "x-unit": "s UTC"
+        },
+        "used": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in UnixEpoch, written as text with its symbol (`25 s UTC`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "UnixEpoch",
+              "x-unit": "s UTC"
+            }
+          ],
+          "description": "When a call last ran on it, to about an hour; `None` for one never used."
+        }
+      },
+      "required": [
+        "id",
+        "program",
+        "effects",
+        "given"
+      ],
+      "additionalProperties": false,
+      "description": "A grant kept on this PC: the program runs calls with these effects unasked, in every project, until a person takes it back.",
+      "title": "KeptGrant"
+    },
+    "KeptGrants": {
+      "type": "object",
+      "properties": {
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptGrant"
+          },
+          "maxItems": 64,
+          "description": "The grants, the oldest first."
+        },
+        "trouble": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "At most 1024 bytes of UTF-8."
+            }
+          ],
+          "description": "Why none counts although there may be some, with the file; `None` while the list reads."
+        }
+      },
+      "required": [
+        "grants"
+      ],
+      "additionalProperties": false,
+      "description": "What this PC keeps.",
+      "title": "KeptGrants"
     },
     "KeptRelease": {
       "type": "object",
@@ -23663,6 +23933,53 @@
       "description": "The newest release, not installed yet.",
       "title": "NewestRelease"
     },
+    "NotKept": {
+      "oneOf": [
+        {
+          "const": "EachTime",
+          "description": "It asks each time."
+        },
+        {
+          "const": "OwnRule",
+          "description": "A rule of the policy that a person wrote asks about it."
+        },
+        {
+          "const": "Undeclared",
+          "description": "It does not say all that it does."
+        },
+        {
+          "const": "Permanent",
+          "description": "It makes a permanent change."
+        },
+        {
+          "const": "NoAgent",
+          "description": "Only Claude, Codex and Gemini in a tile of the app get a grant for always: another program could take any name."
+        },
+        {
+          "const": "Device",
+          "description": "The device has no serial number, so another one could take its place."
+        },
+        {
+          "const": "NoFiles",
+          "description": "The app keeps no files here."
+        },
+        {
+          "const": "Busy",
+          "description": "Another Scopewright is writing the list; try again."
+        },
+        {
+          "const": "Disk",
+          "description": "The list could not be written."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a yes is not kept on this PC.",
+      "title": "NotKept"
+    },
     "OldItems": {
       "type": "object",
       "properties": {
@@ -24322,6 +24639,10 @@
           "description": "No place of that name is attached, or its drive is not here; `data.places` lists them."
         },
         {
+          "const": "Dropping",
+          "description": "The session keeps its data in memory and drops the oldest, so it keeps no entry: `session.project.spill` moves it to disk, or save the project."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -24601,7 +24922,7 @@
               "$ref": "#/$defs/FilePath"
             }
           ],
-          "description": "Its folder or project file on this PC; `None` for the project, and for a caller on another PC."
+          "description": "Its folder or project file on this PC; `None` for the project."
         },
         "is_here": {
           "type": "boolean",
@@ -25283,6 +25604,54 @@
       "additionalProperties": false,
       "description": "How the rate of an events track is counted.  While the track still grows, a window is counted once its events are stored for good, so the result ends some windows before the track does. The end of the recording, or of the script that fills the track, counts the rest.",
       "title": "RateSettings"
+    },
+    "Ratio64": {
+      "type": "object",
+      "properties": {
+        "num": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "The numerator, at least 1, coprime to `den`. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        },
+        "den": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "The denominator, at least 1. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "num",
+        "den"
+      ],
+      "additionalProperties": false,
+      "description": "A positive fraction `num / den` of two `u64`s in lowest terms: a fitted slope, such as a clock map's 1000000007/999999931, that a [Magnitude] can't hold (a prime past 2³², more than 16 primes) and a [RunScale](crate::RunScale) can't either (odd parts past `u32`). One form per value, so `==`, `Hash` and `Ord` are those of the value.  [apply](Self::apply) and [apply_rounded](Self::apply_rounded) rescale an `i64` with one `i128` multiply and one division: `|x| · num` is below 2⁶³ · 2⁶⁴ = 2¹²⁷, so the intermediate never overflows, and only a result past `i64` is refused.  ``` use exact_units::{Ratio64, Rounding};  let slope = Ratio64::new(1_000_000_007, 999_999_931).unwrap(); assert_eq!(slope, Ratio64::new(2_000_000_014, 1_999_999_862).unwrap()); assert_eq!(slope.parts(), (1_000_000_007, 999_999_931)); // 10⁹ ticks of one clock in the other: 1000000076.000005776.., not whole assert_eq!(slope.apply(1_000_000_000), None); assert_eq!(slope.apply_rounded(1_000_000_000, Rounding::Floor), Some(1_000_000_076)); assert_eq!(slope.apply_rounded(1_000_000_000, Rounding::Ceil), Some(1_000_000_077)); assert_eq!(slope.apply(999_999_931), Some(1_000_000_007)); // past i64 the rescale is refused assert_eq!(slope.apply_rounded(i64::MAX, Rounding::Floor), None); assert_eq!(Ratio64::new(3, 0), None); ```  On the wire (`final_structure`): `num` and `den` as [UVlq64]; a form that isn't the canonical one (a part of 0, a common factor) doesn't decode, so a value has one encoding.",
+      "title": "Ratio64"
     },
     "ReaderEntry": {
       "type": "object",
@@ -27238,6 +27607,17 @@
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u64"
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemPlace"
+            }
+          ],
+          "description": "Its last sample: as `after` it goes on with the next one. `None` only from a version before this field."
         }
       },
       "required": [
@@ -27325,6 +27705,17 @@
         "range": {
           "$ref": "#/$defs/TimeRange",
           "description": "The time to read."
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemPlace"
+            }
+          ],
+          "description": "Only the samples after this one: the `last` of the last block taken, to go on where a reader stopped."
         }
       },
       "required": [
@@ -28421,7 +28812,7 @@
               "$ref": "#/$defs/ProjectPath"
             }
           ],
-          "description": "Where its project was opened or last saved; `None` for an agent on another PC, which cannot read it."
+          "description": "Where its project was opened or last saved."
         },
         "unsaved": {
           "type": "boolean",

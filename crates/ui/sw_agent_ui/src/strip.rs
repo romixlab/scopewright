@@ -168,6 +168,13 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
             answer: AnswerOwned::Grant { ends: GrantEnd::SessionEnd },
         },
         Offer {
+            text: Waiting::always(call),
+            name: "Always on this PC",
+            about: Waiting::always_help(call),
+            fill: None,
+            answer: AnswerOwned::Always,
+        },
+        Offer {
             text: "Refuse".to_owned(),
             name: "Refuse",
             about: "Refuses this call. The Agents panel also gives the agent a reason, or silences it".to_owned(),
@@ -175,7 +182,7 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
             answer: Waiting::refusal(),
         },
     ];
-    let (not_whole, no_grant) = (sw_panels::refusal_only(call), sw_panels::no_grant(call));
+    let (not_whole, no_grant, no_always) = (sw_panels::refusal_only(call), sw_panels::no_grant(call), sw_panels::no_always(call));
     // A press that began on another call's button, or on a sleeping one, is no click on these: they are other widgets.
     ui.push_id((call.id.0, off.is_some()), |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -186,6 +193,7 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
                 let why_not = match offer.answer {
                     AnswerOwned::Refuse { .. } => None,
                     AnswerOwned::Grant { .. } => no_grant.as_deref(),
+                    AnswerOwned::Always => no_always.as_deref(),
                     AnswerOwned::Once | AnswerOwned::Unknown(_) => not_whole.as_deref(),
                 };
                 if is_taken(ui, &offer, off.or(why_not)) {

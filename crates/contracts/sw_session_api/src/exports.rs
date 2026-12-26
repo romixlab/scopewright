@@ -478,7 +478,6 @@ pub trait ExportsApi {
     /// `what` as `start` would write it: how the file starts, what it says of itself, and what `format` does not hold
     /// exactly. With a format of a program that has the network it counts as outbound too: the program learns the names
     /// of the columns, never the title, the facts or a value. One without the network writes the first lines of a text itself.
-    /// An agent on another PC starts no program of this one: a format of one is denied, here and in `targets` and `start`.
     #[effect(read)]
     fn preview(
         what: ExportWhat<'i>,

@@ -8,6 +8,9 @@ use ww_self::Effects;
 use crate::ids::{DeviceKey, Role, SESSION_NAME_MAX, SessionId};
 #[cfg(feature = "std")]
 use crate::ids::{DeviceKeyOwned, RoleOwned};
+#[cfg(feature = "std")]
+use crate::kept::KeepsOwned;
+use crate::kept::{Keeps, PC_MAX};
 use crate::time::{SessionTime, TimeRange};
 use ww_si::Bytes;
 
@@ -290,6 +293,11 @@ pub struct Approval<'i> {
     pub instructions: MaxLen<RefVec<'i, InstructionFile<'i>>, INSTRUCTION_FILES_MAX>,
     /// A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again.
     pub once: bool,
+    /// The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to
+    /// start it there; `None` for this PC.
+    pub runs_on: Option<MaxLen<&'i str, PC_MAX>>,
+    /// Whether `Answer::Always` can be given to it.
+    pub keeps: Keeps<'i>,
 }
 
 /// A person's answer to an approval.
@@ -307,4 +315,7 @@ pub enum Answer<'i> {
         /// Why, shown to the caller.
         why: MaxLen<&'i str, REASON_MAX>,
     },
+    /// Allow this call, and from now on every call with the same effects on the same device or the app that an agent of the
+    /// same program on the same PC makes, in every project and after a restart, until a person takes it back.
+    Always,
 }

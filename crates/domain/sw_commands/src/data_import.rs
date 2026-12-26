@@ -14,7 +14,6 @@ use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_data_jobs::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use sw_imports::{ImportHost, Imports, NewText, NotBegun, SourceFile};
-use sw_session::{Doer, Editor};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::Tasks;
 use sw_session_host::calls::connection;
@@ -92,13 +91,7 @@ impl ImportHost for InSession {
     fn maker(&self, actor: ActorId) -> Maker {
         // one that left counts as a tool, as its acts do
         let kind = self.process.actors.get(actor).map_or(ActorKind::Tool, |info| info.kind);
-        let name = self.session.kept_name(actor);
-        let editor = Editor {
-            actor,
-            doer: Doer { name: &name, kind },
-            now: self.session.clock.now(),
-        };
-        let by = self.session.change_tapes(|tapes| tapes.writes_as(editor));
+        let by = crate::data_tables::writes_as(&self.session, actor, kind);
         Maker { by, record: sw_capture::run_record() }
     }
 
@@ -107,14 +100,9 @@ impl ImportHost for InSession {
     }
 
     fn room(&self) -> Option<Bytes<u64>> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let keep = locked(&self.process.settings).settings_of(self.session.id).data.keep_free;
-            let free = crate::disk::free(&self.session)?;
-            Some(Bytes::new(free.get().saturating_sub(keep.get())))
-        }
-        #[cfg(target_arch = "wasm32")]
-        None
+        let keep = locked(&self.process.settings).settings_of(self.session.id).data.keep_free;
+        let free = crate::data_tables::free(&self.session)?;
+        Some(Bytes::new(free.get().saturating_sub(keep.get())))
     }
 
     fn listed(&self, path: &str) {

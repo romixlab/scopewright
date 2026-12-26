@@ -1,7 +1,7 @@
-//! What an agent asks the person about data, and what one on another PC may not do (DATA-9).
+//! What an agent asks the person about data (DATA-9).
 
 use super::{AGENT, ARGS, BENCH, at, bench, refusal};
-use crate::data::{DataCall, DataFrom, DataReason, DataRules, FarRefusal, asks, is_decided, is_settled, makers, question, refused_far};
+use crate::data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question};
 use crate::{Actors, Call, Connection, Device, Refusal, Rights, Ruling, Trust, default_policy};
 use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RuleOwned};
 use ww_api::prelude::MaxLen;
@@ -108,7 +108,6 @@ fn a_command_nobody_decided_on_asks_under_any_rule() {
     ] {
         assert_eq!(asks(call("later", &[]), rules, ActorKind::Agent), Some(reason));
     }
-    assert_eq!(refused_far(call("later", &[])), Some(FarRefusal::Undecided));
     assert!(!is_settled("later"), "the policy asks about it");
 }
 
@@ -161,30 +160,6 @@ fn a_pasted_text_is_no_read_of_a_file() {
 fn the_setting_stands_in_for_the_policy_only_where_a_call_writes_to_this_pc() {
     let settled: Vec<&str> = COMMANDS.into_iter().map(|(command, _)| command).filter(|command| is_settled(command)).collect();
     assert_eq!(settled, ["take_out", "keep_on_pc"]);
-}
-
-#[test]
-fn a_caller_on_another_pc_names_no_path_and_writes_no_file_here() {
-    let refused: Vec<(&str, FarRefusal)> = COMMANDS
-        .into_iter()
-        .filter_map(|(command, _)| Some((command, refused_far(call(command, &[]))?)))
-        .collect();
-    let expected = [
-        ("preview_import", FarRefusal::NamesAPath),
-        ("import", FarRefusal::NamesAPath),
-        ("take_out", FarRefusal::WritesHere),
-        ("keep_on_pc", FarRefusal::WritesHere),
-        ("attach", FarRefusal::NamesAPath),
-        ("open_outside", FarRefusal::StartsAProgram),
-    ];
-    assert_eq!(refused, expected);
-    for from in [DataFrom::Kept, DataFrom::Text] {
-        assert_eq!(refused_far(DataCall { from, ..call("import", &[]) }), None, "{from:?} names no path of this PC");
-    }
-    let from = DataFrom::Disk;
-    assert_eq!(refused_far(DataCall { from, ..call("import", &[]) }), Some(FarRefusal::NamesAPath));
-    let why = FarRefusal::WritesHere.to_string();
-    assert_eq!(why, "the call writes a file on this PC, and an agent on another PC may write none");
 }
 
 #[test]

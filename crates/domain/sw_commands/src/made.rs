@@ -7,11 +7,11 @@ use crate::memory::{Room, room_for};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
+use sw_api_types::{ActorId, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
 use sw_capture::TrackShape;
 use sw_capture_api::{Appended, CaptureError, MADE_OPEN_MAX, MADE_TRACKS_MAX, MadeItemOwned, NewTrackOwned, NewTracksOwned};
 use sw_session::{AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewMade, Tape, TapeError, Tapes, Unfit, Unmade};
-use sw_session_host::calls::{connection, invalid};
+use sw_session_host::calls::invalid;
 use sw_session_host::lock::locked;
 use sw_settings::Bytes;
 use sw_track_reads::too_many;
@@ -58,7 +58,7 @@ pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTrack
 /// Appends `items` to `track`: none when one does not fit the track, or all of them the session's memory.
 pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, items: &[MadeItemOwned]) -> Reply<Appended> {
     let session = process.session(cx)?;
-    let caller = me(&session, cx)?;
+    let caller = crate::actors::caller(&session.actors, cx)?;
     let actor = caller.id;
     let (shape, unit) = {
         let tapes = session.tapes();
@@ -87,7 +87,7 @@ pub(crate) fn append_samples(
         return Err(invalid(1, &format!("value {nth} (from 0) is no finite number: `at` leaves a gap")));
     }
     let session = process.session(cx)?;
-    let caller = me(&session, cx)?;
+    let caller = crate::actors::caller(&session.actors, cx)?;
     let samples = MadeSamples { values, at };
     fits(&session, samples.size())?;
     let added = (added_by(caller.kind), locked(&session.limits).added_max);
@@ -131,12 +131,7 @@ fn fits(session: &Session, size: Count<Byte, u64>) -> Reply<()> {
 
 /// The actor that calls.
 fn caller(session: &Session, cx: &CallContext) -> Reply<ActorId> {
-    Ok(me(session, cx)?.id)
-}
-
-/// The actor that calls, with what it is.
-fn me(session: &Session, cx: &CallContext) -> Reply<ActorInfoOwned> {
-    Ok(session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?)
+    Ok(crate::actors::caller(&session.actors, cx)?.id)
 }
 
 /// Whose use of the limit of what is added the calls of an actor of `kind` are told as.

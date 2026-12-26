@@ -286,17 +286,6 @@ async fn a_recipe_changed_after_the_question_does_not_run() {
     assert_eq!(*started.lock().expect("all ended"), 0);
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_agent_of_another_pc_runs_the_steps_of_the_app_alone() {
-    let bench = bench_with(vec![hostile(Does::Finds, |_| {}) as StepModule]);
-    put_table(&bench, SAMPLES[0]).await;
-    let far = crate::ended::far(&bench);
-    let tried = async |id: Value| recipes(&bench, far, "try_recipe", trying_on(&json!({"Given": recipe(&[id])}), SAMPLES[0])).await;
-    let refused = tried(step(HOSTILE, "pose")).await.expect_err("it is refused");
-    assert!(refused.to_string().contains("starts a program of this PC"), "{refused}");
-    assert!(tried(step(OWN, "spikes")).await.expect("it reaches the command")["Ok"]["Tried"].is_object());
-}
-
 /// The project may close while a run is under way: what it comes to is for no other project.
 #[tokio::test(start_paused = true)]
 async fn a_run_ends_with_its_project() {

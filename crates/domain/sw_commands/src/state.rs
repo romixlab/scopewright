@@ -361,7 +361,7 @@ impl Session {
         locked(&self.project).as_ref().is_some_and(Project::read_only)
     }
 
-    /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers, which the
+    /// Whether the session holds nothing to keep: an untitled project without tapes, comments, markers and entries, which the
     /// person gave no name and no colour, and no comparison.
     pub(crate) fn pristine(&self) -> bool {
         if self.named.load(Ordering::Acquire) || self.coloured.load(Ordering::Acquire) || self.compares() {
@@ -369,7 +369,7 @@ impl Session {
         }
         let untitled = locked(&self.project).as_ref().is_none_or(Project::untitled_now);
         let tapes = self.tapes();
-        untitled && tapes.list().is_empty() && !tapes.has_items() && !tapes.unstored()
+        untitled && !tapes.holds_something() && !tapes.unstored()
     }
 
     /// Runs `change` on the tapes, and notes what it changed of them.

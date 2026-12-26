@@ -85,6 +85,15 @@ impl Token {
     }
 }
 
+/// Another PC on which the person started an agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherPc {
+    /// Its name in the name of the agent: `build-1`.
+    pub short: String,
+    /// Its whole address, as `ssh` takes it: `ann@build-1.example.org`. What is allowed there holds for this address alone.
+    pub address: String,
+}
+
 /// Who runs in a tile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
@@ -96,14 +105,19 @@ pub struct Seat {
     pub name: String,
     /// What it runs.
     pub preset: Preset,
-    /// The other PC it runs on, in short; `None` for this one. Only such a program is let in from outside (AI-32).
-    pub host: Option<String>,
+    /// The other PC it runs on; `None` for this one. Only such a program is let in from outside (AI-32).
+    pub host: Option<OtherPc>,
 }
 
 impl Seat {
+    /// The short name of the other PC it runs on.
+    pub fn short_host(&self) -> Option<&str> {
+        self.host.as_ref().map(|pc| pc.short.as_str())
+    }
+
     /// Its name as the project keeps it: without the other PC, which is nobody else's business.
     pub fn kept_name(&self) -> String {
-        kept_name(&self.name, self.host.as_deref())
+        kept_name(&self.name, self.short_host())
     }
 }
 

@@ -1,6 +1,6 @@
 //! A whole table on its way into a project: of an import, or the result of a chain of steps.
 
-use super::{Maker, check_path};
+use super::{Maker, check_kept, check_path};
 use crate::import::{SinkError, TableSink};
 use crate::rows::cut;
 use core::fmt;
@@ -121,7 +121,8 @@ impl TableSink for StoreSink {
         if !matches!(self.now, Now::New) {
             return Err(out_of_turn());
         }
-        check_path(&self.place.path).map_err(|error| SinkError::Failed(Box::new(error)))?;
+        let checked = check_path(&self.place.path).and_then(|_| check_kept(&self.store));
+        checked.map_err(|error| SinkError::Failed(Box::new(error)))?;
         let new = NewTable {
             path: self.place.path.clone(),
             columns: columns.clone(),
@@ -245,10 +246,19 @@ pub fn fill_table(
     Ok(true)
 }
 
+/// The bytes `values` take at most, but for what the store adds: 8 a cell, and its text.
+fn bytes_of(values: &Values) -> u64 {
+    let texts = match values {
+        Values::Texts(texts) => texts.iter().flatten().map(|text| text.len() as u64).sum(),
+        _ => 0,
+    };
+    (values.len() as u64).saturating_mul(8).saturating_add(texts)
+}
+
 /// Adds the rows of `page`, once there is room for their numbers.
 fn copy(sink: &mut StoreSink, page: &Page) -> Result<(), SinkError> {
     let cells: Vec<Values> = page.columns().iter().map(|(_, values)| values.clone()).collect();
-    let needs = Bytes::new(cells.iter().map(|values| values.len() as u64).sum::<u64>().saturating_mul(8));
+    let needs = Bytes::new(cells.iter().map(bytes_of).sum());
     if let Some(room) = sink.room()?.filter(|room| *room < needs) {
         return Err(SinkError::Full { needs, room });
     }

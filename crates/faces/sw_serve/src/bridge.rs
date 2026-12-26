@@ -27,7 +27,7 @@ const CONNECT_WAIT_MAX: Secs<u32> = Secs::new(10);
 ///
 /// # Errors
 ///
-/// When no window answers, or it closes before the agent does; when a variable of the environment is not what the app set.
+/// When no window answers, or it closes before the agent does; when stdin ends before a byte came; when a variable of the environment is not what the app set.
 pub fn stdio(window: Option<Window>) -> Result<(), BridgeError> {
     let own = variable(WINDOW_VARIABLE, |text| text.parse().ok())?;
     let token = variable(TILE_VARIABLE, Token::parse)?;
@@ -118,7 +118,10 @@ where
         to_app.write_all(&greeting::line(&token)).await.map_err(BridgeError::Lost)?;
     }
     tokio::select! {
-        sent = copy(&mut input, &mut to_app) => sent.map(drop).map_err(BridgeError::Lost),
+        sent = copy(&mut input, &mut to_app) => match sent.map_err(BridgeError::Lost)? {
+            0 => Err(BridgeError::Unasked),
+            _ => Ok(()),
+        },
         answered = copy(&mut from_app, &mut output) => Err(answered.map_or_else(BridgeError::Lost, |_| BridgeError::Closed)),
     }
 }
@@ -152,6 +155,8 @@ pub enum BridgeError {
     Far(SocketAddr, io::Error),
     /// What answers at this address is not the app that started the agent. It was told nothing of the agent.
     Stranger(SocketAddr),
+    /// Stdin ended before a byte came: this process was started without the agent's end of it.
+    Unasked,
     /// The window closed.
     Closed,
     /// A read or a write failed.
@@ -173,6 +178,11 @@ impl core::fmt::Display for BridgeError {
                 )
             }
             Self::Stranger(address) => write!(f, "what answers at {address} is not the Scopewright that started this agent"),
+            Self::Unasked => write!(
+                f,
+                "stdin ended before the agent sent anything: start this with a pipe on its input. PowerShell over ssh \
+                 may hand none on: there use `cmd /c scopewright mcp`"
+            ),
             Self::Closed => write!(f, "Scopewright closed the connection"),
             Self::Lost(error) => write!(f, "the connection to Scopewright was lost: {error}"),
         }
@@ -183,7 +193,7 @@ impl core::error::Error for BridgeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Folder(error) | Self::Connect(error) | Self::Far(_, error) | Self::Lost(error) => Some(error),
-            Self::Variable(_) | Self::NoWindow(_) | Self::Stranger(_) | Self::Closed => None,
+            Self::Variable(_) | Self::NoWindow(_) | Self::Stranger(_) | Self::Unasked | Self::Closed => None,
         }
     }
 }

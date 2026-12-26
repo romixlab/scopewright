@@ -12,6 +12,9 @@ use ww_si::{Count, Index};
 /// Most cells read at once: the memory a reduced box of any size takes.
 const READ_MAX: u64 = 1 << 18;
 
+/// Most cells one answer is made of: a larger box is asked for in parts.
+pub const CELLS_READ_MAX: u32 = 1 << 24;
+
 /// The places of one axis that a box takes, `each` of them reduced to one.
 #[derive(Debug, Clone)]
 struct Span {
@@ -41,7 +44,8 @@ impl Span {
 /// # Errors
 ///
 /// [TableError::Axis] for another number of spans than the grid has axes, [TableError::Empty] for a span with nothing in it,
-/// [LimitError::TooMany] where the axes after the first alone ask for more than a reply holds, [DataError::Damaged] for
+/// [LimitError::TooMany] where the axes after the first alone ask for more than a reply holds, and for a box of more than
+/// [CELLS_READ_MAX] cells, [DataError::Damaged] for
 /// cells that do not read.
 pub fn answer(grid: &dyn GridSource, query: &BoxQueryOwned) -> Result<CellBoxOwned, DataError> {
     let axes = grid.axes();
@@ -56,6 +60,10 @@ pub fn answer(grid: &dyn GridSource, query: &BoxQueryOwned) -> Result<CellBoxOwn
     let asked: u64 = product(&spans);
     let next = cut_first(&mut spans, room)?;
     let places = axes.iter().zip(&spans).map(|(axis, span)| places(axis, span)).collect::<Result<Vec<_>, _>>()?;
+    let reads = spans.iter().fold(1, |all: u64, span| all.saturating_mul(u64::from(span.to - span.from)));
+    if reads > u64::from(CELLS_READ_MAX) {
+        return Err(DataError::Limit { limit: LimitError::TooMany { max: CELLS_READ_MAX } });
+    }
     let cells = means(grid, &spans)?;
     let left_out = asked.saturating_sub(product(&spans));
     Ok(CellBoxOwned {
@@ -149,7 +157,26 @@ fn places(axis: &Axis, span: &Span) -> Result<BoxAxisOwned, DataError> {
 #[derive(Debug, Clone, Copy, Default)]
 struct Mean {
     sum: f64,
+    /// The mean so far, less exact: it stands in where the sum passes the largest number.
+    so_far: f64,
     of: u64,
+}
+
+impl Mean {
+    fn add(&mut self, cell: f64) {
+        self.sum += cell;
+        let before = self.of as f64;
+        self.of += 1;
+        let now = self.of as f64;
+        self.so_far = self.so_far * (before / now) + cell / now;
+    }
+
+    /// `None` where no cell is, and where one has no end: a reply holds no such number.
+    fn get(self) -> Option<f64> {
+        let exact = self.sum / self.of as f64;
+        let mean = if exact.is_finite() { exact } else { self.so_far };
+        (self.of > 0 && mean.is_finite()).then_some(mean)
+    }
 }
 
 /// The cells of the answer, the last axis the fastest.
@@ -166,16 +193,12 @@ fn means(grid: &dyn GridSource, spans: &[Span]) -> Result<Vec<Option<f64>>, Data
         let mut at: Vec<u32> = part.iter().map(|side| side.start).collect();
         for cell in cells {
             if !cell.is_nan() {
-                let mean = all.get_mut(place_of(spans, &at)).ok_or(DataError::Damaged)?;
-                mean.sum += cell;
-                mean.of += 1;
+                all.get_mut(place_of(spans, &at)).ok_or(DataError::Damaged)?.add(cell);
             }
             step(&mut at, &part);
         }
     }
-    // the mean of a few numbers of one axis is as exact as a reply needs
-    let mean = |mean: Mean| (mean.of > 0).then(|| mean.sum / mean.of as f64).filter(|mean| mean.is_finite());
-    Ok(all.into_iter().map(mean).collect())
+    Ok(all.into_iter().map(Mean::get).collect())
 }
 
 /// `part` in two along its longest side; `None` for one that is small enough to be read at once.

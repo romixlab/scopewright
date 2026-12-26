@@ -14,8 +14,9 @@ mod writing;
 
 pub use error::data_error;
 pub(crate) use error::refused;
+pub use new::size;
 pub use sink::{Place, StoreSink, StoredAt, fill_table, write_table};
-pub use writing::{Gone, TABLES_MAX, Tables, WriterId};
+pub use writing::{Gone, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId};
 
 use eventfull_core::{Actor, RunRecordOwned};
 use eventfull_dataset::{Conditions, OpenDataset};
@@ -46,6 +47,15 @@ pub fn open(store: &Store, path: &str) -> Result<OpenDataset, DataError> {
     eventfull_dataset::open(store, path).map_err(|error| data_error(&error))
 }
 
+/// Refuses a project in memory that drops its oldest data: what a path names stays, with all that came after it, so one
+/// table would take the room of a recording.
+pub(crate) fn check_kept(store: &Store) -> Result<(), DataError> {
+    if store.drops_oldest() {
+        return Err(DataError::Path { why: PathError::Dropping });
+    }
+    Ok(())
+}
+
 /// The conditions `named` by a call, as a table keeps them.
 ///
 /// # Errors
@@ -61,9 +71,11 @@ pub fn conditions(named: &[ConditionOwned]) -> Result<Conditions, DataError> {
 ///
 /// # Errors
 ///
-/// [PathError::WrongRoot], [PathError::Malformed] and [PathError::Taken].
+/// [PathError::WrongRoot], [PathError::Malformed], [PathError::Taken], and [PathError::Dropping] in a session that drops its
+/// oldest.
 pub fn check_new(store: &Store, path: &str, replace: bool) -> Result<(), DataError> {
     check_path(path)?;
+    check_kept(store)?;
     if !replace && store.path_value(path).is_some() {
         return Err(DataError::Path { why: PathError::Taken });
     }

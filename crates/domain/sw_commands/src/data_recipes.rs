@@ -14,7 +14,7 @@ use core::ops::ControlFlow;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use sw_actors::{FarRefusal, Refusal};
+use sw_actors::Refusal;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, DataPathOwned, DataRefOwned, Effects};
 use sw_capture::eventfull_store::Store;
 use sw_data_api::{
@@ -195,9 +195,6 @@ impl<'a> RecipesLevel<'a> {
         let is_judged_so = is_let(self.process, &key, !sent_to.is_empty());
         let ready = ready.map_err(CallError::Api)?;
         let table = in_project(table).map_err(CallError::Api)?;
-        if ready.starts_a_program() && self.process.actors.is_far(connection(cx)) {
-            return Err(Error::denied(FarRefusal::StartsAProgram.to_string()).into());
-        }
         if !sent_to.is_empty() && !is_judged_so {
             return Err(Error::denied(SENDS_NOW.to_owned()).into());
         }

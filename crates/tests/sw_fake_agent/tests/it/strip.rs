@@ -13,6 +13,8 @@ const APPROVE: &str = "Approve once";
 const REFUSE: &str = "Refuse";
 const GRANT: &str = "Grant pw0 actuate for this session";
 
+const ALWAYS: &str = "Always on this PC: pw0 actuate";
+
 /// The frames of a quarter second each after which the buttons are awake.
 const AWAKE_STEPS: usize = 3;
 
@@ -26,6 +28,8 @@ struct Asking {
     /// The name of the tile's agent.
     name: String,
     tile: Tile,
+    /// The hub's key of the device under pw0.
+    key: Option<&'static str>,
     /// The connection the next call comes on.
     next: u32,
 }
@@ -36,8 +40,8 @@ impl Asking {
         let mut h = bench.tile();
         crate::tile::start_fake(&mut h);
         let seat = bench.commands.agents().seats().first().expect("the program runs").clone();
-        let (name, tile) = (seat.name, Tile::here(seat.tile.0));
-        Self { bench, h, name, tile, next: 900 }
+        let (name, tile) = (seat.name, Tile::here(seat.tile.0).running("Claude"));
+        Self { bench, h, name, tile, key: None, next: 900 }
     }
 
     /// The tile's agent calls `path` on pw0, which the policy asks the person about.
@@ -56,10 +60,10 @@ impl Asking {
             face: Face::Mcp,
             client: None,
         };
-        actors.join_named(connection, (&joining, self.tile), now).expect("the tile's agent joins");
+        actors.join_named(connection, (&joining, self.tile.clone()), now).expect("the tile's agent joins");
         let call = Call {
             connection,
-            device: Device::Role { name: "pw0", key: None },
+            device: Device::Role { name: "pw0", key: self.key },
             path,
             args: &(r#"{"off_ms":250}"#, Bytes::new(hidden)),
             project: Some(Named {
@@ -298,4 +302,42 @@ fn a_second_call_folds_and_sleeps_when_it_takes_the_place_of_the_first() {
     assert!(asking.is_off(APPROVE), "the buttons sleep again");
     asking.click_at_once(APPROVE);
     assert_eq!(settled(&mut second), None, "a click meant for the first call answers nothing");
+}
+
+#[test]
+fn always_is_kept_by_a_click_alone() {
+    let mut asking = Asking::new();
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let zero = sw_api::sw_api_types::WallTime::new(sw_api::sw_api_types::ww_si::Nanos::new(0));
+    asking.bench.commands.actors().keep_in(folder.path(), zero);
+    asking.key = Some("usb:c0de:cafe:A1");
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(AWAKE_STEPS);
+    assert!(!asking.is_off(ALWAYS));
+    for _ in 0..8 {
+        asking.h.key_press(Key::Tab);
+        asking.h.key_press(Key::Enter);
+        asking.h.step();
+    }
+    assert!(!folder.path().join("grants.json").exists(), "no key keeps it");
+    if settled(&mut call).is_none() {
+        asking.click_at_once(ALWAYS);
+        assert!(matches!(asking.answer(&mut call), Settled::Approved { grant: Some(_), .. }));
+        assert!(folder.path().join("grants.json").exists());
+    } else {
+        panic!("a key answered the call");
+    }
+}
+
+#[test]
+fn always_is_off_for_a_device_without_a_serial_number() {
+    let mut asking = Asking::new();
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let zero = sw_api::sw_api_types::WallTime::new(sw_api::sw_api_types::ww_si::Nanos::new(0));
+    asking.bench.commands.actors().keep_in(folder.path(), zero);
+    asking.key = Some("usb:c0de:cafe@3-1");
+    let _call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(AWAKE_STEPS);
+    assert!(asking.is_off(ALWAYS));
+    assert!(!asking.is_off(APPROVE));
 }
