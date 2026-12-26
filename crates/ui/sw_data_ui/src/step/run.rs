@@ -15,7 +15,7 @@ use eventfull_table_api::{JobErrorOwned, NoteOwned, Place};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use sw_data::steps::{GoesIn, Made, Progress, RunError, StepError};
-use sw_modules::StepModule;
+use sw_modules::{StartedBy, StepModule, Stopping};
 
 /// The progress of a run that said none.
 const UNKNOWN: u32 = u32::MAX;
@@ -189,12 +189,16 @@ impl Runner {
 }
 
 /// The run itself. It takes as long as the step does.
-fn work(subject: &Subject, question: &Question, signs: &Signs) -> End {
-    if signs.is_stopped.load(Ordering::Relaxed) {
+fn work(subject: &Subject, question: &Question, signs: &Arc<Signs>) -> End {
+    let told = Arc::clone(signs);
+    let stopping: Stopping = Arc::new(move || told.is_stopped.load(Ordering::Relaxed));
+    if stopping() {
         return End::Stopped;
     }
-    let module = match subject.module.start() {
+    // the person tries it by hand, and may stop it while a program starts
+    let module = match subject.module.start_for(StartedBy::Person, Arc::clone(&stopping)) {
         Ok(module) => module,
+        Err(_) if stopping() => return End::Stopped,
         Err(error) => return End::Failed(Fault::of_step(&format!("The module did not start: {error}."))),
     };
     match made(&*module, subject, question, signs) {
@@ -227,6 +231,8 @@ fn fault(error: &StepError, question: &Question) -> Fault {
         return Fault::of_step(&format!("The step made nothing: {error}."));
     };
     match refusal {
+        // the form has no place for a group that did not go in
+        JobErrorOwned::Setting { group, reason, .. } if !question.settings.iter().any(|set| set.group == *group) => Fault::of_step(reason),
         JobErrorOwned::Setting { group, field, reason } => Fault {
             about: About::Setting { group: group.clone(), field: field.clone() },
             text: words::said(reason),
@@ -256,7 +262,7 @@ mod tests {
         let columns = [(1, 0), (3, 1)].map(|(column, need)| (ColumnIndex::new(column), need));
         Question {
             given: vec![Given { input: 2, columns: columns.to_vec() }],
-            settings: Vec::new(),
+            settings: vec![GroupValueOwned { group: "g".into(), value: Vec::new() }],
             rows: RowCount::new(5),
         }
     }
@@ -282,6 +288,12 @@ mod tests {
         assert_eq!(unfit.about, About::Step, "a table that did not go in");
         let setting = refused(JobErrorOwned::Setting { group: "g".into(), field: "f".into(), reason: "No.".into() });
         assert_eq!(setting.about, About::Setting { group: "g".into(), field: "f".into() });
+    }
+
+    #[test]
+    fn a_refusal_of_a_group_that_did_not_go_in_is_one_of_the_step() {
+        let setting = refused(JobErrorOwned::Setting { group: "x".into(), field: "f".into(), reason: "No.".into() });
+        assert_eq!(setting, Fault::of_step("No."));
     }
 
     #[test]

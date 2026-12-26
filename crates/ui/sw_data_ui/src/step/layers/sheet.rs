@@ -61,8 +61,10 @@ impl Sheet {
     /// The columns of `axes` as they went in, with their errors.
     pub(super) fn new(source: &dyn TableSource, axes: &Axes) -> Result<Self, DatasetError> {
         let columns = source.columns();
+        // counted once: a table that grows has more rows at the next column
+        let rows = source.all_rows();
         let across = match axes.across {
-            Some(at) => Some((columns.get(at)?.clone(), numbers(source, at)?)),
+            Some(at) => Some((columns.get(at)?.clone(), numbers(source, at, rows.clone())?)),
             None => None,
         };
         let mut sheet = Self {
@@ -76,9 +78,9 @@ impl Sheet {
         };
         for at in &axes.values {
             let column = columns.get(*at)?;
-            sheet.put(Kind::Input, Some(*at), column, numbers(source, *at)?, true);
+            sheet.put(Kind::Input, Some(*at), column, numbers(source, *at, rows.clone())?, true);
             if let Some(at) = columns.error_of(&column.name) {
-                sheet.put(Kind::Input, None, columns.get(at)?, numbers(source, at)?, true);
+                sheet.put(Kind::Input, None, columns.get(at)?, numbers(source, at, rows.clone())?, true);
             }
         }
         let longest = sheet.held.iter().map(|held| held.cells.len()).max().unwrap_or(0);

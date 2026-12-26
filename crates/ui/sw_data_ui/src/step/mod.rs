@@ -248,8 +248,8 @@ impl StepView {
             ui.ctx().request_repaint_after(LOOK_AGAIN);
         }
         let asked = self.asked.as_ref();
-        // a table that grows faster than the step runs would stop every run
-        let is_growth = asked.is_some_and(|asked| wanted.is_grown_from(asked)) && runner.is_running();
+        // a table that grows faster than the step runs would stop every run, and new rows do not undo a stop
+        let is_growth = asked.is_some_and(|asked| wanted.is_grown_from(asked)) && (runner.is_running() || self.is_stopped);
         let is_held = !self.follows_drag && ui.input(|input| input.pointer.any_down());
         if asked == Some(&wanted) || is_growth || is_held {
             return;

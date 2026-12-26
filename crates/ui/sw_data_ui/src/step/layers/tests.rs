@@ -1,10 +1,11 @@
 //! How what a step made is laid beside what went in.
 
 use super::*;
-use eventfull_dataset::{Columns, Conditions, HeldTable, Values};
+use eventfull_dataset::{Columns, Conditions, HeldTable, Page, RowCount, Values};
 use eventfull_step_api::{FindingsOwned, InputInfoOwned, KindNeeded, NeedOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, Region};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use ww_api::prelude::MaxLen;
 
@@ -78,7 +79,10 @@ fn names(layers: &Layers) -> Vec<&str> {
 /// The cells of the column `name`, written as text so that a missing one equals another.
 fn cells(layers: &Layers, name: &str) -> String {
     let source = &*layers.table.source;
-    format!("{:?}", numbers(source, source.columns().find(name).expect("the layer is there")).expect("it reads"))
+    format!(
+        "{:?}",
+        numbers(source, source.columns().find(name).expect("the layer is there"), source.all_rows()).expect("it reads")
+    )
 }
 
 fn counts(name: &str) -> Column {
@@ -145,6 +149,50 @@ fn a_table_with_rows_of_its_own_lies_along_the_same_axis() {
     assert_eq!(cells(&layers, "shift"), "[1.0, 2.0, 3.0, 4.0, 1.5, 2.5]");
     assert_eq!(cells(&layers, "Result: counts"), "[NaN, NaN, NaN, NaN, 15.0, 30.0]");
     assert_ne!(layers.table.at, table().at, "a row of the step is none of the table");
+}
+
+/// A table that has a row more after each read.
+struct Grows {
+    held: HeldTable,
+    rows: AtomicU64,
+}
+
+impl TableSource for Grows {
+    fn columns(&self) -> &Columns {
+        self.held.columns()
+    }
+
+    fn conditions(&self) -> &Conditions {
+        self.held.conditions()
+    }
+
+    fn row_count(&self) -> RowCount {
+        RowCount::new(self.rows.load(Ordering::SeqCst))
+    }
+
+    fn rows(&self, columns: &[ColumnIndex], rows: Range<RowIndex>) -> Result<Page, DatasetError> {
+        self.rows.fetch_add(1, Ordering::SeqCst);
+        self.held.rows(columns, rows)
+    }
+}
+
+#[test]
+fn rows_that_come_while_the_input_is_read_move_nothing() {
+    let shift = || Column::number("shift", "1/cm").role(Role::Independent);
+    let places: Vec<f64> = (1..=8).map(f64::from).collect();
+    let held = held(vec![(shift(), places.clone()), (counts("counts"), places)]);
+    let source = Grows { held, rows: AtomicU64::new(4) };
+    let grows = OpenTable::new(table().at, Arc::new(source));
+    let made = made(
+        Rows::Own { rows: None },
+        vec![
+            (shift(), vec![1.5, 2.5], Relation::Replaces(ACROSS)),
+            (counts("counts"), vec![15.0, 30.0], Relation::Replaces(VALUES)),
+        ],
+    );
+    let layers = laid(&grows, &info(), &given(), &made).expect("a table in memory reads");
+    assert_eq!(cells(&layers, "shift"), "[1.0, 2.0, 3.0, 4.0, 1.5, 2.5]");
+    assert_eq!(cells(&layers, "Result: counts"), "[NaN, NaN, NaN, NaN, 15.0, 30.0]");
 }
 
 #[test]

@@ -12,11 +12,16 @@ use sw_module_form::{ModuleForm, Refused};
 const GROUP: &str = "tech.vhrd.scopewright-steps.baseline";
 
 fn form() -> ModuleForm {
+    form_of("baseline").drawn(GROUP, "left_out")
+}
+
+/// The form of the step `id` of the app.
+fn form_of(id: &str) -> ModuleForm {
     let module = sw_steps::built_in();
     let shape = module.shape().expect("the module describes itself");
     let steps = module.steps().steps;
-    let ids = &steps.iter().find(|step| step.id == "baseline").expect("the step").settings;
-    ModuleForm::new(&shape.groups, ids).drawn(GROUP, "left_out")
+    let ids = &steps.iter().find(|step| step.id == id).expect("the step").settings;
+    ModuleForm::new(&shape.groups, ids)
 }
 
 fn defaults() -> Vec<GroupValueOwned> {
@@ -98,4 +103,19 @@ fn a_slider_sets_its_value_while_it_is_dragged_and_leaves_a_written_one_alone() 
     harness.run();
     let kept = form.borrow().value(GROUP, "stiffness").and_then(serde_json::Value::as_f64);
     assert_eq!(kept, Some(module * 1e4), "a value past the ends of the slider stays");
+}
+
+#[test]
+fn a_count_with_a_unit_has_a_slider() {
+    const SMOOTH: &str = "tech.vhrd.scopewright-steps.smooth";
+    let form = Rc::new(RefCell::new(form_of("smooth")));
+    let shown = Rc::clone(&form);
+    let mut harness = Harness::new_ui(move |ui| {
+        shown.borrow_mut().ui(ui, None);
+    });
+    harness.run();
+    let before = form.borrow().values().expect("its own values");
+    drag(&mut harness, "Slide Window", 10.0);
+    assert!(form.borrow().own()[SMOOTH].get("window").is_some(), "the rows of the window are set");
+    assert_ne!(form.borrow().values().expect("a value of the type"), before);
 }
