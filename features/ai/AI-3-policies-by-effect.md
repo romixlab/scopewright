@@ -12,7 +12,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it
   - crates/ui/sw_actors_ui/tests/it
   - crates/faces/sw_serve/tests/it/asks.rs
-related: [PLAT-72]
+related: [PLAT-72, AI-42]
 ---
 
 A person may approve one action, grant a device for the session, or let an agent run fully on its own.
@@ -28,6 +28,7 @@ A person may approve one action, grant a device for the session, or let an agent
 - An approval names its project and carries the call's whole arguments, up to 1 MiB. One that shows less can only be
   refused. It is for the project the call was fixed to as it was asked, whatever its caller does since; a close of that
   project withdraws it. A grant counts in the project it was given for alone, and ends with it.
+  One that is kept on this PC counts in all (AI-42).
 - Whatever the policy allows, an agent or a script asks before it cuts a recording (`sw_commands/src/reaching.rs`): when
   it closes a project that records or deletes a tape of it, takes, moves or opens anew a device that another project
   records, or ends the wait of its unplugged input. A restart of the app and the deletion of a recovered project always ask.
@@ -38,8 +39,10 @@ A person may approve one action, grant a device for the session, or let an agent
   project the gate checked or nowhere (`reaching::checked`).
 - What all projects share (how an input is recorded and laid out, a device's name and pin, a loaded layout) is asked about
   once: the yes holds in every project until the caller's program ends, for the scripts it starts from then on too.
-- No grant covers such a call, and its question offers none. The same holds for an agent of another PC that opens or
-  compares projects, which asks each time. Every other question names the device and the
+- What only adds a file of the app on this PC is not asked about: a new saved layout, a picture as a PNG that replaces none,
+  the move of a project's data from RAM to disk, and a save of a project that the caller itself made as above
+  (`reaching::is_harmless`). A rule written by a person still asks, and a script asks as before.
+- No grant covers such a call, and its question offers none. Every other question names the device and the
   effects that a grant covers. A test walks the API: a destructive command asks each time or is listed with the reason
   why a grant may cover it.
 - A question the person refused waits 10 s before the same actor may put it again, twice as long after each further

@@ -1,4 +1,4 @@
-//! What an agent of another PC sees of the app and may stop: every open project without its path, itself and its scripts.
+//! What an agent of another PC sees of the app and may stop: the projects as an agent of this PC does, of the actors itself and its scripts.
 
 use crate::reach::{ask, far, named_script, on_files, saved, within};
 use crate::{Bench, connect, me};
@@ -38,7 +38,7 @@ async fn persons_script(bench: &Bench, text: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_sees_every_open_project_and_no_path() {
+async fn an_agent_of_another_pc_sees_the_projects_as_one_of_this_pc() {
     let bench = on_files();
     let projects = bench.folder.path().join("app").join("projects");
     std::fs::create_dir_all(&projects).expect("made");
@@ -47,15 +47,12 @@ async fn an_agent_of_another_pc_sees_every_open_project_and_no_path() {
     let name = MaxLen::new("other project".to_owned()).expect("short");
     bench.commands.clone().served().session().new(&CallContext::local(), name).await.expect("made");
     let local = connect(&host).await;
-    let count = |answer: &(bool, String)| json_of(answer).as_array().map_or(usize::MAX, Vec::len);
-    for (path, here) in [("session.list", 2), ("session.recent", 1)] {
-        let seen = ask(&local, "query", path, json!({})).await;
-        assert_eq!(count(&seen), here, "{path} for an agent of this PC: {}", seen.1);
-    }
-    for (path, there) in [("session.list", 2), ("session.recent", 0), ("session.untitled", 0)] {
-        let seen = ask(&client, "query", path, json!({})).await;
-        assert_eq!(count(&seen), there, "{path}: {}", seen.1);
-        assert!(!seen.1.contains(".wwt"), "{path}: {}", seen.1);
+    for (path, count) in [("session.list", 2), ("session.recent", 1), ("session.untitled", 0)] {
+        let here = ask(&local, "query", path, json!({})).await;
+        let there = ask(&client, "query", path, json!({})).await;
+        assert_eq!(json_of(&there).as_array().map(Vec::len), Some(count), "{path}: {}", there.1);
+        assert_eq!(there, here, "{path}");
+        assert_eq!(there.1.contains("bench.wwt"), count > 0, "{path}: {}", there.1);
     }
 }
 

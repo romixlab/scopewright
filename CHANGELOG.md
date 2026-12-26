@@ -10,6 +10,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - A map has lines of equal value at a button, and Shift and a drag zoom to a box (DATA-10).
 - In plots and maps the arrow keys read the marks; P pins a card (DATA-5, DATA-10).
+- An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
+- Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
+- `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
+- Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
+- Commands that take a bare track id take the whole track reference from an agent too (AI-40).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
@@ -40,7 +45,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The import window shows how a text is read and why; columns, names and conditions can be corrected (DATA-6).
 - The Data page takes the empty Library page's place; it lists what a project keeps beside its recordings (DATA-1).
 - `data`: commands for a project's files, tables and settings; those not built say so (DATA-1, DATA-9).
-- Settings `data.ask_above`, `data.keep_free`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
+- A table takes no rows that would leave less than `data.keep_free` on the project's drive (DATA-12).
+- Settings `data.ask_above`, `data.paths_max` and `undo.step_over`, which nothing reads yet (DATA-12).
 - `agents.data_asks`: an agent asks before it removes a person's data, takes data out or reads a file (DATA-9).
 - Agents and scripts take no data out to hidden files, over a project or among the person's own files (DATA-9).
 - A script declares safe values with `safe(#{ .. })`; the app sets those it wrote at any end (SCR-9).
@@ -56,11 +62,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
+- An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
-- An agent on another PC exports with the formats of the app alone, starting no program of this PC (FILE-15).
+- An agent on another PC may do the same as one on this PC, with the same questions (AI-32, AI-9).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).
 - An agent does not join under the name of a script that ended (AI-27).
 - The Settings page Module programs lists and allows programs of every kind: exports, readers and steps (DATA-14).
@@ -71,6 +78,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).
+- A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
+- Saving a project under another name ends a table being filled, with the rows it has (DATA-4).
+- Tables of long texts are read in smaller replies; a grid refuses infinite cells (DATA-4).
+- `capture.samples` over MCP gives any range whole; an item too large for a reply is told, not dropped (AI-11).
+- `scopewright mcp` ends with an error when stdin closes before the agent spoke or the connection is lost (AI-12).
+- `describe` names `follow` for a stream and `send` for a sink (AI-40).
 - A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).
 - A module program that is not used no longer blocks another one with the same id (DATA-14).

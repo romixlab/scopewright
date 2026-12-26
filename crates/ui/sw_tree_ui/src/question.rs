@@ -168,7 +168,7 @@ pub(crate) fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api::sw_api_types::{ApprovalId, ApprovalOwned, ApprovalStateOwned, SessionId, SessionTime};
+    use sw_api::sw_api_types::{ApprovalId, ApprovalOwned, ApprovalStateOwned, KeepsOwned, NotKept, SessionId, SessionTime};
 
     fn person_asks(effects: Effects) -> PolicyOwned {
         let rule = RuleOwned {
@@ -210,6 +210,8 @@ mod tests {
             grants: Some(Effects::RESET),
             instructions: MaxLen::new(Vec::new()).expect("none"),
             once: false,
+            runs_on: None,
+            keeps: KeepsOwned::Not { why: NotKept::NoAgent },
         }
     }
 

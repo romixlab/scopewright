@@ -115,6 +115,21 @@ async fn a_quit_keeps_an_untitled_project_in_a_closed_file() {
     assert_eq!(written, yesterday, "a look does not make it newer, so it still ages");
 }
 
+/// A table alone is something to keep: a quit writes it to a closed file, and the next start offers it back.
+#[tokio::test(start_paused = true)]
+async fn a_quit_keeps_an_untitled_project_that_holds_only_a_table() {
+    let bench = Bench::on_files();
+    crate::data_tables::fill(&bench, &Bench::person(), false, &[1.0, 2.0]).await.expect("whole");
+    bench.commands.quit();
+    let [file] = scratch(&bench).try_into().expect("one scratch file");
+    let Bench { commands, served, device, hub, root, .. } = bench;
+    drop((commands, served, device, hub));
+    let again = Bench::on_files_again(root, [7; 16], WALL_ZERO, Limits::default());
+    let found = again.served.session().untitled(&Bench::person()).await.expect("readable");
+    assert_eq!(found.len(), 1, "offered back: {found:?}");
+    assert_eq!(scratch(&again), [file]);
+}
+
 /// An untitled project with nothing in it leaves no file.
 #[tokio::test(start_paused = true)]
 async fn a_quit_leaves_no_file_of_an_empty_untitled_project() {

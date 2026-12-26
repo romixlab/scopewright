@@ -32,7 +32,7 @@ pub(crate) fn limits(max: u64) -> Limits {
 }
 
 /// [limits] of `max` bytes in RAM, its oldest data dropped there.
-fn dropping(max: u64) -> Limits {
+pub(crate) fn dropping(max: u64) -> Limits {
     Limits { memory_full: MemoryFull::DropOldest, ..limits(max) }
 }
 

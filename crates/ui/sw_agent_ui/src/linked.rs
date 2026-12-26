@@ -118,7 +118,7 @@ impl Linked {
         let (now, agents) = (commands.now(), commands.agents());
         let link = agents.link(seat.tile, now, self.waker(ctx))?;
         let takes_agents = agents.host().window.is_some();
-        let (state, why) = state(link, (seat.preset, seat.host.as_deref()), (now, takes_agents))?;
+        let (state, why) = state(link, (seat.preset, seat.short_host()), (now, takes_agents))?;
         if let Some(rest) = rest(link, now) {
             ctx.request_repaint_after(rest);
         }

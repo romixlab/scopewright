@@ -1,8 +1,8 @@
 //! A picture command's answer as an MCP image (AI-33): the PNG goes beside the JSON as an image of its own, under the
 //! picture's own limit, and the JSON holds what is on it, cut to the reply's limit.
 
-use crate::FaceError;
 use crate::calls::{size_of, value_json};
+use crate::{FaceError, Oversized};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use rmcp::model::ContentBlock;
@@ -57,7 +57,7 @@ impl Reply {
                 return Ok(Self { json, picture: Some(png.into_inner()) });
             }
             if !answer.as_mut().is_ok_and(|picture| shorten(&mut picture.about)) {
-                return Err(FaceError::TooBig { size, max: reply_max });
+                return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });
             }
         }
     }

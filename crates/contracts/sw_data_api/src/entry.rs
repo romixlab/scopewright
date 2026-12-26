@@ -15,7 +15,7 @@ use sw_session_api::FilePath;
 use sw_session_api::FilePathOwned;
 use ww_api::prelude::*;
 use ww_si::units::{Entry, Item, Row};
-use ww_si::{Bytes, Count, Index, Nanos, Point, origins::UnixEpoch};
+use ww_si::{Bytes, Count, Index};
 
 /// Most entries one page lists.
 pub const ENTRIES_PAGE_MAX: usize = 100;
@@ -38,8 +38,7 @@ pub const PLACES_MAX: usize = 64;
 /// Longest excerpt of a line a search inside files shows, in bytes.
 pub const EXCERPT_MAX: usize = 256;
 
-/// A moment of the calendar in UTC, as the clock of the PC that wrote it had it.
-pub type WallTime = Point<UnixEpoch, Nanos<i64>>;
+pub use sw_api_types::WallTime;
 
 /// What an entry is.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
@@ -295,7 +294,7 @@ pub struct EntryChange<'i> {
 pub struct PlaceInfo<'i> {
     /// The place, as `data.list` takes it.
     pub place: DataPlace<'i>,
-    /// Its folder or project file on this PC; `None` for the project, and for a caller on another PC.
+    /// Its folder or project file on this PC; `None` for the project.
     pub path: Option<FilePath<'i>>,
     /// Whether it can be read now; a drive that is unplugged is not here.
     pub is_here: bool,

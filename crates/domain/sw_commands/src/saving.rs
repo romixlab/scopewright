@@ -15,6 +15,7 @@
 //! A project kept as a folder of pieces, saved by 0.28 and earlier, is joined into one file under its name first
 //! ([crate::joining]): at a save once no recording runs, and before a copy.
 
+use crate::data_tables;
 use crate::joining;
 use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
@@ -246,6 +247,7 @@ async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
 async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64) -> Reply<()> {
     let now = session.clock.now();
     let recipes = Recipes::of(session);
+    data_tables::end_all(session);
     let captures = session.change_tapes(|tapes| closed(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
@@ -259,6 +261,7 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     if tapes.unstored() || tapes.recording().is_some() {
         // Written to during the copy: the copy misses it.
         drop(copy);
+        data_tables::end_all(session);
         copy = copied_again(&mut tapes, (session.clock.now(), &recipes), to, app_session)?;
     }
     let mut copied = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
