@@ -12,7 +12,9 @@ use eventfull_export_host::api::{
     ColumnOwned, DataOwned, FactOwned, Kind, LossKind, LossOwned, Place, Role, ScalarOwned, ShapeOwned, TrackOwned,
 };
 use eventfull_export_host::{Cell, RowError, Rows, Source, SourceError};
-use sw_capture::{Captures, END_ESTIMATED, RunId, Tick, TickSpan};
+use eventfull_store::describe::Described;
+use std::sync::Arc;
+use sw_capture::{Captures, END_ESTIMATED, RunId, Tick, TickSpan, TrackId};
 use sw_describe::Describers;
 use sw_reader::{FieldColumn, ItemColumns, ItemDecoder, PlacedItem};
 use sw_session_api::{ExportRefused, ItemsExport};
@@ -33,32 +35,36 @@ pub(super) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     let track = asked.track.track;
     let span = about::span(asked.span)?;
     let defined = defined(captures, track)?;
-    let (newest, newest_def, _) = defined.first().ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
+    let (newest, ..) = defined.first().ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
     let mut shown = lane::run_spans(captures, track, span).map_err(OpenError::Lane)?;
     if shown.is_empty() {
         shown.push((*newest, span.unwrap_or(TickSpan::instant(Tick(0)))));
     }
-    let source = |(run, shows): (RunId, TickSpan)| {
-        let own = defined.iter().find(|(id, ..)| *id == run);
-        let def = own.map_or(newest_def, |(_, def, _)| def);
-        let decoder = own.map(|(_, def, described)| ItemDecoder::stored(def, &described.bundles, describers));
-        let (decoder, unread) = match decoder {
-            Some(Ok(decoder)) => (decoder, None),
-            Some(Err(error)) => (ItemDecoder::untyped(), Some(causes(&error))),
-            None => (ItemDecoder::untyped(), Some("The run does not define it.".to_owned())),
-        };
-        let lane = || {
-            // an instant at the end of what a run shows lies past it
-            let end = Tick(shows.end().0.saturating_add(1));
-            let end = span.map_or(end, |span| end.min(span.end())).max(shows.end());
-            let wide = TickSpan::new(shows.start(), end).unwrap_or(shows);
-            lane::lane(captures, track, Some(wide)).map_err(OpenError::Lane)
-        };
-        let known = Known::of(lane()?, Some((run, shows)))?;
-        let origin = origin.of_run(run);
-        let clock = about::run_clock(captures, origin.run(run), known.first.unwrap_or(shows.start().0))?;
-        let name = about::name(captures, track, def);
-        let mut facts = about::facts(core::slice::from_ref(&name), span, &origin);
+    let lane = Lane { captures, track, span, defined: &defined, origin, describers };
+    shown.into_iter().map(|shown| Ok(Box::new(lane.of_run(shown)?) as Box<dyn Source>)).collect()
+}
+
+/// A lane whose runs are read apart.
+struct Lane<'a> {
+    captures: &'a Captures,
+    track: TrackId,
+    /// What is asked of it; all for `None`.
+    span: Option<TickSpan>,
+    /// The runs that define the track, the newest first.
+    defined: &'a [(RunId, TrackDefOwned, Arc<Described>)],
+    origin: &'a Origin,
+    describers: &'a Describers,
+}
+
+impl Lane<'_> {
+    /// The items of `run`, which the lane shows over `shows`.
+    fn of_run(&self, (run, shows): (RunId, TickSpan)) -> Result<RunItems, OpenError> {
+        let (def, decoder, unread) = self.decoder(run)?;
+        let known = Known::of(self.read(shows)?, Some((run, shows)))?;
+        let origin = self.origin.of_run(run);
+        let clock = about::run_clock(self.captures, origin.run(run), known.first.unwrap_or(shows.start().0))?;
+        let name = about::name(self.captures, self.track, def);
+        let mut facts = about::facts(core::slice::from_ref(&name), self.span, &origin);
         facts.extend(known.facts());
         facts.extend(known.each());
         facts.extend(unread.map(|why| about::text("Fields", &format!("{UNKNOWN_TYPE} {why}"))));
@@ -67,19 +73,39 @@ pub(super) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
         let has = Columns::of(def);
         let columns = has.columns(fields.columns());
         let shape = ShapeOwned::Table { columns: columns.clone(), rows: None };
-        let source = RunItems {
+        Ok(RunItems {
             track: TrackOwned { name, source: origin.source(def), clock, facts, shape },
             run,
-            lane: lane()?,
+            lane: self.read(shows)?,
             decoder,
             fields,
             has,
             large: known.large,
             rows: Rows::new(&columns),
+        })
+    }
+
+    /// How `run` defines the track, what decodes its items, and why they stay bytes where they do. A run that does not
+    /// define it has the newest definition.
+    fn decoder(&self, run: RunId) -> Result<(&TrackDefOwned, ItemDecoder, Option<String>), OpenError> {
+        let Some((_, def, described)) = self.defined.iter().find(|(id, ..)| *id == run) else {
+            let (_, newest, _) = self.defined.first().ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
+            return Ok((newest, ItemDecoder::untyped(), Some("The run does not define it.".to_owned())));
         };
-        Ok(Box::new(source) as Box<dyn Source>)
-    };
-    shown.into_iter().map(source).collect()
+        Ok(match ItemDecoder::stored(def, &described.bundles, self.describers) {
+            Ok(decoder) => (def, decoder, None),
+            Err(error) => (def, ItemDecoder::untyped(), Some(causes(&error))),
+        })
+    }
+
+    /// Reads the lane where a run `shows`.
+    fn read(&self, shows: TickSpan) -> Result<LaneReader, OpenError> {
+        // an instant at the end of what a run shows lies past it
+        let end = Tick(shows.end().0.saturating_add(1));
+        let end = self.span.map_or(end, |span| end.min(span.end())).max(shows.end());
+        let wide = TickSpan::new(shows.start(), end).unwrap_or(shows);
+        lane::lane(self.captures, self.track, Some(wide)).map_err(OpenError::Lane)
+    }
 }
 
 impl Known {

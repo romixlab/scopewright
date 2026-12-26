@@ -125,13 +125,23 @@ impl Wanted {
         Exit::BAD_ARGS.error(format!("there is no format {}: the formats are {known}", Untrusted(short(&self.format))))
     }
 
+    /// The lane of `lanes` asked for, each with the name that `name` gives.
+    pub(super) fn lane<'l, L>(&self, lanes: &'l [L], name: impl Fn(&'l L) -> &'l str) -> Result<&'l L, ExitError> {
+        let mut named = lanes.iter().filter(|lane| name(lane) == self.track);
+        let lane = named.next().ok_or_else(|| self.no_track(lanes.iter().map(&name)))?;
+        if named.next().is_some() {
+            return Err(self.twice());
+        }
+        Ok(lane)
+    }
+
     /// The error for a track that is none of `known`.
-    pub(super) fn no_track<'k>(&self, known: impl Iterator<Item = &'k str>) -> ExitError {
+    fn no_track<'k>(&self, known: impl Iterator<Item = &'k str>) -> ExitError {
         Exit::BAD_ARGS.error(format!("there is no track {}: {}", Untrusted(&self.track), tracks(known)))
     }
 
     /// The error for a name that several lanes have.
-    pub(super) fn twice(&self) -> ExitError {
+    fn twice(&self) -> ExitError {
         let why = format!("several tracks are called {}: rename one in the app", Untrusted(&self.track));
         Exit::BAD_ARGS.error(why)
     }
