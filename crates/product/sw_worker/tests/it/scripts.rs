@@ -387,3 +387,35 @@ session.new(texts);"#;
     assert!(lines.len() == 3 && lines[0].contains("too much at once"), "{lines:?}");
     assert_eq!(lines[1..], ["goes on", "off"]);
 }
+
+/// Makes `text`, 640,000 bytes long.
+const LONG_TEXT: &str = r#"let text = "0123456789"; while text.len() < 600_000 { text += text; }"#;
+
+#[test]
+fn many_arguments_longer_than_a_message_are_an_error_and_on_end_runs() {
+    let arguments = ["text"; 60].join(", ");
+    let text = format!(r#"on_end(|| print("off")); {LONG_TEXT} session.new({arguments}); print("goes on");"#);
+    let host = Arc::new(FakeHost::default());
+    let fault = run(&text, &host).expect_err("the call is too long");
+    assert_eq!(fault.kind, FaultKind::Script, "{fault}");
+    assert_eq!(host.lines(), ["off"]);
+}
+
+#[test]
+fn a_long_call_within_a_message_goes_through() {
+    let text =
+        format!("{LONG_TEXT} let list = []; list.pad(20, 0); for i in 0..20 {{ list[i] = text; }} session.new(list); print(\"goes on\");");
+    let host = Arc::new(FakeHost::default());
+    run(&text, &host).expect("it runs");
+    assert_eq!(host.lines(), ["goes on"]);
+}
+
+#[test]
+fn settings_longer_than_a_value_may_be_are_an_error() {
+    let text = format!(
+        "fn settings() {{ {LONG_TEXT} let list = []; list.pad(60, 0); for i in 0..60 {{ list[i] = text; }} #{{ all: list }} }} fn analyse(input, settings) {{ }}"
+    );
+    let told = processes().settings(&text, &Limits::default(), Arc::new(|| Go::On));
+    let fault = told.map(drop).expect_err("they are too long");
+    assert_eq!(fault.kind, FaultKind::Limit, "{fault}");
+}

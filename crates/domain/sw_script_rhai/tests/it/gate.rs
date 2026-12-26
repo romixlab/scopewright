@@ -10,8 +10,10 @@ use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, ActorKind, AnswerOwned, Face, SessionTime, TimeRange};
 use sw_commands::{Commands, Limits, Served};
+use sw_decode_api::DecoderKind;
 use sw_mock_portwright::MockPortwright;
 use sw_paths::Folders;
+use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits as ScriptLimits, MadeTrack, Samples, Table, Value};
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned,
     ScriptUse, Scripts as _, ScriptsError,
@@ -504,4 +506,61 @@ fn a_call_that_nobody_allowed_leaves_nothing_to_take_back() {
     let lines = bench.lines(run);
     assert!(!lines.iter().any(|line| line == "off"), "a stopped agent switches nothing: {lines:?}");
     assert!(ended.left_on.is_empty(), "nothing was switched on: {:?}", ended.left_on);
+}
+
+/// Rhai in a process that ends once the script is through, before any `on_end`.
+struct Dies;
+
+impl Language for Dies {
+    fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked {
+        Rhai.check(text, used_as, table)
+    }
+
+    fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &ScriptLimits) -> Result<(), Fault> {
+        Rhai.run(text, host, limits)?;
+        // as the app does when the output of the process closes
+        host.lost();
+        let message = "the process ended".to_owned();
+        Err(Fault { kind: FaultKind::Died, at: None, message })
+    }
+
+    fn analyse(
+        &self,
+        text: &str,
+        input: &Arc<dyn Samples>,
+        settings: &Value,
+        limits: &ScriptLimits,
+        go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        Rhai.analyse(text, input, settings, limits, go)
+    }
+
+    fn decoder(&self, name: &str, text: &str, limits: &ScriptLimits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
+        Rhai.decoder(name, text, limits, go)
+    }
+}
+
+#[test]
+fn a_run_whose_process_ended_is_put_back_whatever_the_settings_say() {
+    for at_end in [ScriptEnd::ListLeftOn, ScriptEnd::Nothing] {
+        let settings = ScriptsSettings { at_end, ..ScriptsSettings::default() };
+        let bench = Bench::with(settings);
+        bench.commands.use_scripts(Arc::new(Dies), settings);
+        let ended = bench.ended(bench.start(&person(), LEAVE_ON, true).expect("it starts"));
+        assert!(matches!(ended.state, ScriptRunStateOwned::Failed { .. }), "{:?}", ended.state);
+        assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
+        assert!(ended.left_on.is_empty(), "nothing is left on: {:?}", ended.left_on);
+    }
+}
+
+#[test]
+fn a_variable_keeps_its_value_when_a_device_of_its_name_connects() {
+    let bench = Bench::new();
+    let text = r#"let volts = 5; print("waits"); loop { try { print(pw1.plug.vbus); break; } catch { sleep(q("10 ms")); } } print(volts);"#;
+    let run = bench.goes_on(text);
+    let (one, other) = (MockPortwright::start(), MockPortwright::start());
+    bench.commands.mount("volts", other.api()).expect("volts is a role");
+    bench.commands.mount("pw1", one.api()).expect("pw1 is a role");
+    bench.ended(run);
+    assert_eq!(bench.lines(run).last().map(String::as_str), Some("5"), "the script's own variable");
 }
