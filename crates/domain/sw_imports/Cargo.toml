@@ -14,6 +14,7 @@ eventfull_dataset = { workspace = true }
 # conditions as a reader gives them
 eventfull_dataset_blocks = { workspace = true }
 eventfull_reader_api = { workspace = true }
+eventfull_core = { workspace = true, features = ["std"] }
 eventfull_store = { workspace = true }
 eventfull_table_api = { workspace = true, features = ["std"] }
 futures-channel = { workspace = true }
@@ -21,15 +22,17 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_data = { workspace = true }
 sw_data_api = { workspace = true, features = ["std"] }
 sw_import_csv = { workspace = true }
+# the name of the file a table was read from, kept with its run
+sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 sw_modules = { workspace = true }
 sw_readers = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
-eventfull_core = { workspace = true }
 # the values of a reader's settings
 eventfull_reader_module = { workspace = true }
 # a reader of files with several tables
@@ -37,7 +40,6 @@ eventfull_table_trial = { workspace = true }
 sw_data = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
-ww_api = { workspace = true }
 ww_version = { workspace = true }
 
 [lints]

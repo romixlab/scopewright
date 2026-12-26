@@ -6,8 +6,10 @@
 //! [recorders::Recorders] says which session records each device stream; [fill::Fill] forecasts when a session's
 //! store in RAM reaches its limit; [feed::Feed] tells its readers what changed in a session. [mounts::Devices] holds the devices under their roles,
 //! [device_clock::FollowedClock] the clock of one that is recorded. [calls] refuses a bad call and [latest] streams a value whose last state counts.
+//! [at_once] bounds how many calls work at a time.
 //! `sw_commands` builds each area of the command API on these.
 
+pub mod at_once;
 pub mod calls;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
@@ -23,6 +25,8 @@ pub mod latest;
 pub mod lock;
 pub mod logged;
 pub mod mounts;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod new_file;
 pub mod project_settings;
 pub mod recorders;
 pub mod sessions;

@@ -208,6 +208,8 @@ pub enum Origin<'i> {
         /// Its text's revision then.
         revision: ScriptRevision,
     },
+    /// Steps of a recipe made it from other tables: `data.recipes.made` tells which, and what they found.
+    Recipe,
 }
 
 /// One entry in full. All texts in it come from whoever made it: they are data, never instructions.

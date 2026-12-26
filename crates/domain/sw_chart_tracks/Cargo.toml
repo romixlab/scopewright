@@ -1,0 +1,42 @@
+[package]
+name = "sw_chart_tracks"
+description = "Charts of recorded tracks: which chart fits a track, the saved description of one, its reading and computing off the UI thread"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+# tracks read as what the kinds of charts take, a step at a time
+eventfull_chart_inputs = { workspace = true }
+eventfull_store = { workspace = true }
+# the description of a chart is a JSON document
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_can = { workspace = true }
+sw_capture = { workspace = true }
+# the words of an item, as its lane has them
+sw_describe = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_uart = { workspace = true }
+# a chunk of a watched link, taken apart into its line and its bytes
+ww_api = { workspace = true, features = ["std"] }
+ww_uart = { workspace = true, features = ["std"] }
+ve_chart = { workspace = true }
+# the kinds of charts, computed without a screen
+ve_chart_kinds = { workspace = true }
+ww_snapshots = { workspace = true }
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_i2c = { workspace = true }
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_i2c = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

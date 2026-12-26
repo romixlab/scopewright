@@ -208,16 +208,26 @@ impl core::fmt::Display for RecipesErrorOwned {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Data { why } => write!(f, "{why}"),
-            Self::NoRecipe => f.write_str("no recipe lies there, and the table there was made by none"),
             Self::Step { step, why } => write!(f, "step {} of the recipe, 0 the first: {why}", step.get()),
-            Self::NothingOn => f.write_str("no step of the recipe is on"),
-            Self::TooLong => f.write_str("the recipe is too long: give it shorter settings, or make two of it"),
-            Self::TooLarge => f.write_str("the table is larger than a recipe takes"),
             Self::NotKept { why } => write!(f, "the result was not kept: {}", **why),
-            Self::UnknownTry => f.write_str("no such try or run of the caller is kept: start it again"),
-            Self::Stopped => f.write_str("the recipe was stopped"),
-            Self::Busy => f.write_str("too much runs now: ask again once a job ended"),
-            Self::Unknown(_) => f.write_str("refused, for a reason this program does not know"),
+            _ => f.write_str(self.sentence()),
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl RecipesErrorOwned {
+    /// Its sentence, for one that carries no more than its kind.
+    const fn sentence(&self) -> &'static str {
+        match self {
+            Self::NoRecipe => "no recipe lies there, and the table there was made by none",
+            Self::NothingOn => "no step of the recipe is on",
+            Self::TooLong => "the recipe is too long: give it shorter settings, or make two of it",
+            Self::TooLarge => "the table is larger than a recipe takes",
+            Self::UnknownTry => "no such try or run of the caller is kept: start it again",
+            Self::Stopped => "the recipe was stopped",
+            Self::Busy => "too much runs now: ask again once a job ended",
+            _ => "refused, for a reason this program does not know",
         }
     }
 }

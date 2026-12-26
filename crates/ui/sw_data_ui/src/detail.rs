@@ -1,6 +1,7 @@
 //! The Inspector's place at the right of the page: the entry picked, its headings and what can be done with it.
 
 use crate::acts::Act;
+use crate::inspect::Inspector;
 use crate::list::{self, Kind};
 use egui::{ScrollArea, Ui};
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned};
@@ -11,17 +12,8 @@ use ve_theme::{ActionButton, Tip, UiExt as _};
 /// What the place says while no entry is picked.
 pub(crate) const PICK: &str = "Pick an entry to see where it came from";
 
-/// The headings, with what each will hold.
-const HEADINGS: [(&str, &str); 5] = [
-    ("Conditions", "What held while it was measured: a supply, a temperature, a board"),
-    ("Columns", "Each column with its unit and its range"),
-    ("Where it came from", "The file, the script or the span of a recording it was made from"),
-    ("Versions", "Each change with its time and who made it, to go back to"),
-    ("Notes", "What a person or an agent wrote about it"),
-];
-
-/// Draws the place for `picked`; what was clicked.
-pub(crate) fn ui(ui: &mut Ui, picked: Option<&EntryInfoOwned>) -> Option<Act> {
+/// Draws the place for `picked`, of which `inspector` tells the rest; what was clicked.
+pub(crate) fn ui(ui: &mut Ui, inspector: &mut Inspector, picked: Option<&EntryInfoOwned>) -> Option<Act> {
     ScrollArea::vertical()
         .id_salt("data.inspector")
         .auto_shrink(false)
@@ -30,13 +22,11 @@ pub(crate) fn ui(ui: &mut Ui, picked: Option<&EntryInfoOwned>) -> Option<Act> {
                 Some(entry) => about(ui, entry),
                 None => drop(ui.muted_label(PICK)),
             }
-            for (title, about) in HEADINGS {
-                ui.section_header(title, about);
-                let says = if picked.is_some() { "Not read yet in this version" } else { about };
-                ui.muted_label(says);
-            }
+            // before the headings, whose length changes with the entry: the buttons stay in sight and in one place
             ui.section_header("Actions", "What can be done with the entry picked");
-            actions(ui, picked)
+            let clicked = actions(ui, picked);
+            inspector.ui(ui, picked);
+            clicked
         })
         .inner
 }

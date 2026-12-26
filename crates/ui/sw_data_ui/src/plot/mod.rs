@@ -3,7 +3,8 @@
 //! What is read ([PlotData](eventfull_dataset_view::PlotData)) goes through a [Reading]; a frame only lays it out anew,
 //! so a zoom moves what is there at once and the points between come when they are read.
 
-mod card;
+mod bars;
+mod chart;
 mod convert;
 mod drawn;
 mod edit;
@@ -11,50 +12,38 @@ mod fine;
 mod hands;
 mod menu;
 mod notes;
-mod paint;
 mod pins;
 mod pointed;
 mod read;
-mod ticks;
+mod shown;
 mod words;
 
 pub use convert::{plot_from_kept, plot_to_keep};
 pub use drawn::{Drawn, DrawnOn};
 pub use pointed::{point_at_row, pointed_row};
 
-use crate::fonts;
-use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
-use drawn::{Drawing, Layer};
+use chart::PlotChart;
+use drawn::Drawing;
 use edit::{AxisName, Change};
-use egui::{Popup, Rect, Sense, Ui, vec2};
-use eventfull_dataset::{RowCount, RowIndex, RowSet, TableState};
-use eventfull_dataset_view::{Area, Near, Place, PlotSpec, Size};
-use eventfull_timeline::input::input_map;
-use hands::{Dragged, Parts};
-use paint::{Canvas, PICKED_RING, POINTED_RING};
-use pins::{Pin, Pins};
+use egui::{Ui, Vec2, vec2};
+use eventfull_dataset::{RowSet, TableState};
+use eventfull_dataset_view::{Area, PlotSpec};
+use pins::Pins;
 use read::{Reads, Scene, Tables};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_api_types::DataRefOwned;
-use ticks::Gutters;
-use ve_theme::{Tip, Tokens};
+use ve_chart::{AxisSide, View};
+use ve_chart_ui::{ChartView, Drag};
+use ve_theme::Tip;
 
 /// How often a table that grows is looked at for new rows.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
-/// How far from a point the pointer still means it, in points.
-const REACH: f64 = 12.0;
-/// The most rows picked that are marked by their own cells; of more, those among the points drawn are.
-const MARKED_MAX: u64 = 512;
 /// The curves a legend names before the rest goes under a fold.
 const LEGEND: usize = 8;
-/// The least width and height of the plot with its labels, in points.
-const LEAST: egui::Vec2 = vec2(120.0, 80.0);
-/// The height of a plot in a place without an end of its own, in points.
-const HEIGHT: f32 = 320.0;
 
 /// Another table drawn under a plot's own.
 #[derive(Debug, Clone)]
@@ -63,6 +52,16 @@ pub struct Overlay {
     pub legend: String,
     /// The table; its columns have the names of the plot's own.
     pub table: OpenTable,
+}
+
+/// The size of the marks taken for the first frame, in points.
+const MARKS: Vec2 = vec2(400.0, 200.0);
+
+/// The view of a plot: a drag moves it, Shift draws a box, the wheel zooms what lies across.
+fn chart_view() -> ChartView {
+    let mut view = ChartView::new("plot").without_controls().zooms(&[AxisSide::Across]).on_drag(Drag::Pan);
+    view.set_view(View::open());
+    view
 }
 
 /// The rows a box held in one table.
@@ -118,11 +117,14 @@ pub struct PlotView {
     /// The cells of the row under the pointer, and of the rows picked.
     pointed: Pins,
     picked: Pins,
-    dragged: Option<Dragged>,
+    view: ChartView,
+    /// The chart of what was shown last.
+    chart: Option<PlotChart>,
+    /// The size of the area of the marks in the last frame, in points.
+    marks: Vec2,
     /// What a person draws on the axis across; `None` where nothing is to be drawn.
     drawing: Option<Drawing>,
-    /// The room the labels took in the last frame, and how many lines the notes.
-    gutters: Gutters,
+    /// How many lines the notes took in the last frame.
     notes: usize,
 }
 
@@ -145,9 +147,10 @@ impl PlotView {
             counted: (Vec::new(), 0),
             pointed: Pins::new(reader.clone()),
             picked: Pins::new(reader),
-            dragged: None,
+            view: chart_view(),
+            chart: None,
+            marks: MARKS,
             drawing: None,
-            gutters: Gutters::default(),
             notes: 0,
         }
     }
@@ -314,23 +317,14 @@ impl PlotView {
     /// The curves `shown` of the legend, the own table's first; a click opens the menu of the curve.
     fn legend(&self, ui: &mut Ui, legend: &Legend<'_>, shown: std::ops::Range<usize>, changes: &mut Vec<Change>) {
         let Legend { tables, spec, is_older } = *legend;
-        let tokens = Tokens::of_ui(ui);
         let columns = self.table.source.columns();
         for index in shown {
             // a spec that fits has a curve
             let (table, at) = (index / spec.curves.len().max(1), index % spec.curves.len().max(1));
-            let Some(curve) = spec.curves.get(at) else {
-                continue;
-            };
-            let column = sw_panels::shown_name(&curve.column);
-            let name = match tables.legend(table) {
-                None => column,
-                Some(legend) if spec.curves.len() == 1 => legend,
-                Some(legend) => format!("{legend}, {column}"),
-            };
+            let name = tables.curve_name(spec, table, at);
             ui.push_id(("plot-curve", index), |ui| {
                 ui.horizontal(|ui| {
-                    paint::swatch(ui, &tokens, ww_si::Index::new(index as u64));
+                    ve_chart_ui::swatch(ui, &chart::look(index));
                     let button = ui.add_enabled_ui(!is_older, |ui| {
                         ui.menu_button(name.as_str(), |ui| menu::curve(ui, spec, columns, at, changes)).response
                     });
@@ -340,155 +334,6 @@ impl PlotView {
                 });
             });
         }
-    }
-
-    /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
-    fn plot(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) -> Vec<String> {
-        fonts::add_raised_minus(ui.ctx());
-        let tokens = Tokens::of_ui(ui);
-        let line = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-        let below = line * (1 + self.notes) as f32;
-        let room = ui.available_size();
-        let height = if room.y.is_finite() { room.y - below } else { HEIGHT };
-        let (room, _) = ui.allocate_exact_size(vec2(room.x, height).max(LEAST), Sense::hover());
-        let area = Rect::from_min_max(
-            room.min + vec2(self.gutters.left, tokens.space.xs),
-            room.max - vec2(self.gutters.right, ticks::height(&tokens)),
-        );
-        self.reads.update(&self.tables, spec, area.width());
-        let parts = Parts::new(ui, &self.table.name(), room, area);
-        let size = Size { width: f64::from(area.width()), height: f64::from(area.height()) };
-        let scene = match self.reads.scene(&self.tables, spec, size) {
-            Ok(Some(scene)) => scene,
-            Ok(None) => {
-                let text = if self.reads.is_reading() {
-                    "Reading the table."
-                } else {
-                    "Nothing was read."
-                };
-                ui.label(text);
-                return Vec::new();
-            }
-            Err(why) => {
-                ui.label(format!("{}.", words::said(&why)));
-                return Vec::new();
-            }
-        };
-        let boxed = parts.boxed(ui, &mut self.dragged);
-        if let Some(boxed) = boxed {
-            self.pick_box(ui, &scene, boxed.area, boxed.adds);
-        }
-        // the axes of a scene of other columns are not those a zoom would set
-        if scene.has_columns_of(spec) {
-            parts.moves(ui, &scene, self.dragged.is_some(), changes);
-        }
-        let dropped = parts.dropped(ui, (&self.table.at, self.table.source.columns()), spec, changes);
-
-        self.draw_hands(ui, &parts.area, &scene);
-        let gutters = ticks::draw(ui, &tokens, room, area, &scene);
-        if gutters != self.gutters {
-            self.gutters = gutters;
-            ui.ctx().request_repaint();
-        }
-        let canvas = Canvas::new(ui.painter(), area, &scene, &tokens);
-        canvas.grid(fine::is_on(ui.ctx()));
-        self.paint_drawn(ui, area, Layer::Under);
-        canvas.curves();
-        limits::lines(ui.painter(), area, &scene.plot, self.table.source.columns(), &self.table.limits);
-        let picked = self.mark_picked(ui, &scene, &canvas);
-        let pointed = self.mark_pointed(ui, &scene, &canvas, (&parts, room));
-        if let Some(dragged) = parts.box_shown(ui, self.dragged) {
-            canvas.picking(dragged);
-        }
-        self.paint_drawn(ui, area, Layer::Over);
-        let boxing = self.dragged.map(|_| "Drag a box over points. Their rows are picked when you let go.".to_owned());
-        let zoom = input_map(ui.ctx()).wheel.zoom().name();
-        let hint = || {
-            let drawn = self.drawn_hint();
-            format!("Point at a curve to see its row. Shift and drag picks rows, {zoom} and the wheel zoom.{drawn}")
-        };
-        ui.label(dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked).unwrap_or_else(hint));
-        self.notes_of(&scene)
-    }
-
-    /// Marks the rows picked, and counts them in words.
-    fn mark_picked(&mut self, ui: &Ui, scene: &Scene, canvas: &Canvas<'_>) -> Option<String> {
-        let picks: Vec<_> = scene.tables.all().map(|table| Picked::of(ui.ctx(), &table.at)).collect();
-        // counted once: a box over noise picks a stretch for each few rows
-        if self.counted.0 != picks {
-            let stretches = picks.iter().flat_map(|picked| picked.rows());
-            let count = stretches.map(|rows| rows.end.get().saturating_sub(rows.start.get())).fold(0, u64::saturating_add);
-            self.counted = (picks.clone(), count);
-        }
-        let count = self.counted.1;
-        let mut rows = Vec::new();
-        if count <= MARKED_MAX {
-            for (table, picked) in picks.iter().enumerate().filter(|(_, picked)| !picked.rows().is_empty()) {
-                let mut set = RowSet::new();
-                picked.rows().iter().for_each(|stretch| set.insert(stretch.clone()));
-                rows.push((table, set));
-            }
-        }
-        let pins = self.picked.of(scene, rows);
-        canvas.rings(pins.iter().flat_map(|pin| places(scene, pin)), PICKED_RING);
-        if count > MARKED_MAX {
-            for curve in &scene.plot.curves {
-                let Some(picked) = picks.get(curve.table).filter(|picked| !picked.rows().is_empty()) else {
-                    continue;
-                };
-                let shift = paint::shift(scene, curve.table, curve.curve);
-                let points = curve.strokes.iter().flatten().filter(|point| picked.has_row(point.row));
-                canvas.rings(points.map(|point| Place { x: point.at.x + shift, y: point.at.y }), PICKED_RING);
-            }
-        }
-        (count > 0).then(|| format!("{} picked.", words::rows(RowCount::new(count))))
-    }
-
-    /// Finds the row under the pointer, here or in the rows, marks it and says its values, here in a card too. A click picks it.
-    fn mark_pointed(&mut self, ui: &Ui, scene: &Scene, canvas: &Canvas<'_>, (parts, room): (&Parts, Rect)) -> Option<String> {
-        let near = self.near(ui, scene, parts);
-        let from_rows = || scene.tables.all().enumerate().find_map(|(at, table)| Some((at, pointed_row(ui.ctx(), &table.at)?)));
-        let (table, row) = near.map(|near| (near.table, near.point.row)).or_else(from_rows)?;
-        let mut rows = RowSet::new();
-        rows.insert(row..after(row));
-        let pin = self.pointed.of(scene, vec![(table, rows)]).iter().find(|pin| pin.table == table && pin.row == row);
-        let mut marked = pin.map(|pin| places(scene, pin)).unwrap_or_default();
-        if let Some(near) = near.filter(|_| marked.is_empty()) {
-            let shift = paint::shift(scene, near.table, near.curve);
-            marked.push(Place { x: near.point.at.x + shift, y: near.point.at.y });
-        }
-        if let Some(first) = marked.first() {
-            canvas.upright(first.x);
-        }
-        if let Some((pin, near)) = pin.zip(near) {
-            let area = parts.area.rect;
-            let column = marked.first().map_or(near.point.at.x, |first| first.x);
-            let at = area.min + vec2(column as f32, near.point.at.y as f32);
-            let legend = (scene.tables.legend(table), pin);
-            card::show(ui, parts.area.id.with("card"), (room, area), legend, &card::About { at, curve: near.curve });
-        }
-        canvas.rings(marked.into_iter(), POINTED_RING);
-        let legend = scene.tables.legend(table).map_or_else(String::new, |legend| format!("{legend}, "));
-        let values = pin.map_or_else(String::new, |pin| format!(": {}", pin.text()));
-        Some(first_upper(&format!("{legend}row {}{values}", row.get().saturating_add(1))))
-    }
-
-    /// The point nearest to the pointer, told to the other tiles of its table; a click picks its row.
-    fn near(&self, ui: &Ui, scene: &Scene, parts: &Parts) -> Option<Near> {
-        let is_free = parts.area.hovered() && !parts.area.dragged() && !Popup::is_any_open(ui.ctx());
-        let at = parts.area.hover_pos().filter(|_| is_free).map(|at| hands::place(parts.area.rect, at));
-        let near = at.and_then(|at| paint::bar_at(scene, at).or_else(|| scene.plot.row_at(at, REACH)));
-        let own = near.and_then(|near| Some((scene.tables.get(near.table)?, near)));
-        point_at_row(
-            ui.ctx(),
-            parts.area.id,
-            own.map_or(&self.table.at, |(table, _)| &table.at),
-            near.map(|near| near.point.row),
-        );
-        if let Some((table, near)) = own.filter(|_| parts.area.clicked()) {
-            pick_row(ui, &table.at, near.point.row);
-        }
-        near
     }
 
     /// Reads which rows of each table have a point in `area`: the points drawn are not all there are.
@@ -527,33 +372,4 @@ impl PlotView {
             None => {}
         }
     }
-}
-
-/// Where the points of `pin` are drawn.
-fn places(scene: &Scene, pin: &Pin) -> Vec<Place> {
-    let places = pin.places(scene).into_iter();
-    places
-        .map(|(curve, at)| Place { x: at.x + paint::shift(scene, pin.table, curve), y: at.y })
-        .collect()
-}
-
-/// Picks `row` of the table at `at` alone, or beside the others with the command key.
-fn pick_row(ui: &Ui, at: &DataRefOwned, row: RowIndex) {
-    let mut picked = Picked::of(ui.ctx(), at);
-    if !ui.input(|i| i.modifiers.command) {
-        picked.clear_rows();
-    }
-    picked.add_rows(row..after(row));
-    picked.give(ui.ctx(), at);
-}
-
-/// The row after `row`.
-fn after(row: RowIndex) -> RowIndex {
-    RowIndex::new(row.get().saturating_add(1))
-}
-
-/// `text` with a capital at its start.
-fn first_upper(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }

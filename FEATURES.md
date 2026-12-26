@@ -116,6 +116,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-40 Commands told in short](features/ai/AI-40-describe-in-short.md): Describe tells commands in short, several at once and each shared type once, the whole schema on request; an error says what it means.
 - 🚧 [AI-41 Agents and modules](features/ai/AI-41-agents-and-modules.md): An agent lists readers and steps and runs those in use. It can never allow a module.
 - ✅ [AI-42 Always on this PC](features/ai/AI-42-always-on-this-pc.md): A person's yes to an agent's question can be kept on this PC, in every project, until taken back.
+- 🚧 [AI-43 Charts by command](features/ai/AI-43-charts-by-command.md): An agent, a script or the command line draws a chart of numbers for a report and gets the values read from it.
 
 ## Devices (`DEV`)
 
@@ -268,7 +269,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): The spectrogram of a series with several channels reads the channel picked in its lane's head or menu.
 - ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, two plays, pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
-- ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, averaged over the selected span.
+- ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, with tones, harmonics, cursors and limits.
 - ✅ [TL-296 Tracks of a sound card's recording](features/tl/TL-296-recording-tracks.md): A sound card's chosen channels go onto one track or a track each, continuing its last tracks or starting new ones.
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
@@ -291,6 +292,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-366 Markers on the timeline](features/tl/TL-366-markers-on-the-timeline.md): The project's markers show in a lane, on the ruler and in the overview, with kind, name and author; a click goes there.
 - ✅ [TL-367 Long XY paths](features/tl/TL-367-long-xy-paths.md): An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.
 - ✅ [TL-368 Views of removed tracks](features/tl/TL-368-views-of-removed-tracks.md): An XY view, spectrum, table or histogram whose tracks left the project says so, offers Remove, and shows them again once they are back.
+- 🚧 [TL-375 Charts of recorded tracks](features/tl/TL-375-charts-of-tracks.md): A tile beside the timeline draws a message ladder, answer times or the load of a bus from a lane, linked both ways.
 
 ## Decoding (`DEC`)
 
@@ -352,7 +354,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-17 View of a step](features/data/DATA-17-view-of-a-step.md): A step is tried on a table, with input, what it takes away, result and rest in one plot, following a slider.
 - ✅ [DATA-18 Bands and regions in a plot](features/data/DATA-18-bands-and-regions.md): Places, regions and bands are drawn on the axis across of a plot, moved, resized and removed, with undo.
 - 🚧 [DATA-19 Form of a module's settings](features/data/DATA-19-form-of-a-module.md): The settings of any module are a form made from the model it gives, for exports, readers and steps alike.
-- 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, each on or off, kept in the project, tried and run on any table; a result knows its recipe.
+- 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, kept in the project, tried and run on any table; a result knows its recipe.
 
 ## Network (`NET`)
 

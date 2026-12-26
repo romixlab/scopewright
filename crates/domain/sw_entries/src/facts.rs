@@ -1,14 +1,14 @@
 //! What only the run of an entry says: how much it holds, what it takes and what it was made from.
 
 use crate::index::{Index, Known, Shape};
-use eventfull_core::RunId;
+use eventfull_core::{RunId, TrackId};
 use eventfull_dataset::stored::DatasetOwned;
 use eventfull_dataset::{DatasetError, GridSource as _, OpenDataset, TableSource as _};
 use eventfull_store::Store;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_data_api::{EntryKindOwned, EntryStateOwned};
-use ww_si::units::{Byte, Item, Row};
+use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count};
 
 /// The facts of one entry.
@@ -136,25 +136,30 @@ fn measure(store: &Store, path: &str, run: RunId) -> Result<Closed, DatasetError
             Holds::Cells(Count::new(cells), Count::new(along))
         }
     };
-    let reader = store.read_run(run)?;
-    let mut size = 0_u64;
-    for track in tracks(store, path) {
-        let taken = reader.track_bytes(track)?;
-        size = size.saturating_add(taken.disk.unwrap_or_else(|| taken.ram()));
-    }
+    let size = match store.path_value(path).map(|value| crate::index::described(&value)) {
+        Some(Ok(said)) => bytes_of(store, run, &said)?,
+        _ => Bytes::new(0),
+    };
     let inputs = store.run_record(run)?.inputs;
     Ok(Closed {
         holds,
-        size: Count::<Byte, u64>::new(size),
+        size,
         sources: inputs.iter().map(|input| input.run).collect(),
     })
 }
 
-/// The tracks with the cells of the entry at `path`.
-fn tracks(store: &Store, path: &str) -> Vec<eventfull_core::TrackId> {
-    match store.path_value(path).map(|value| crate::index::described(&value)) {
-        Some(Ok(DatasetOwned::Table(table))) => table.columns.iter().map(|column| column.track).collect(),
-        Some(Ok(DatasetOwned::Grid(grid))) => grid.quantities.iter().map(|of| of.track).collect(),
-        _ => Vec::new(),
+/// What the cells that `said` describes, in `run`, take.
+pub(crate) fn bytes_of(store: &Store, run: RunId, said: &DatasetOwned) -> Result<Bytes<u64>, DatasetError> {
+    let tracks: Vec<TrackId> = match said {
+        DatasetOwned::Table(table) => table.columns.iter().map(|column| column.track).collect(),
+        DatasetOwned::Grid(grid) => grid.quantities.iter().map(|of| of.track).collect(),
+        DatasetOwned::Unknown(_) => Vec::new(),
+    };
+    let reader = store.read_run(run)?;
+    let mut size = 0_u64;
+    for track in tracks {
+        let taken = reader.track_bytes(track)?;
+        size = size.saturating_add(taken.disk.unwrap_or_else(|| taken.ram()));
     }
+    Ok(Bytes::new(size))
 }

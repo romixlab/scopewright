@@ -8,7 +8,7 @@ use sw_panels::shown_name;
 const FIGURES: i32 = 6;
 
 /// `v` with six figures at most and no zeros at its end: `0.375`, `93.2318`, `1.5e12`.
-pub(super) fn number(v: f64) -> String {
+pub(crate) fn number(v: f64) -> String {
     if v.is_infinite() {
         return if v > 0.0 { "infinite" } else { "\u{2212}infinite" }.to_owned();
     }
@@ -51,16 +51,6 @@ pub(super) fn span((low, high): (f64, f64), unit: &Unit) -> String {
         with_unit(&low, unit)
     } else {
         with_unit(&format!("{low} to {high}"), unit)
-    }
-}
-
-/// A name with its unit, as an axis is titled: `load current (A)`.
-pub(super) fn titled(name: &str, unit: &Unit) -> String {
-    let name = shown_name(name);
-    if unit.is_none() {
-        name
-    } else {
-        format!("{name} ({})", shown_name(unit.symbol()))
     }
 }
 
@@ -110,20 +100,25 @@ pub(super) fn cells(map: &Map) -> String {
 /// The cell under the pointer with its places: `91.3 % at load current 0.25 A, input voltage 8 V`. A block of several
 /// says its least and its greatest number and how many cells it is. `across` and `up` are the names of the axes.
 pub(super) fn cell(map: &Map, cell: &MapCell, (across, up): (&str, &str)) -> String {
+    format!(
+        "{} at {} {}, {} {}",
+        value(map, cell),
+        shown_name(across),
+        span(cell.across.values, &map.across.unit),
+        shown_name(up),
+        span(cell.up.values, &map.up.unit)
+    )
+}
+
+/// The number of a cell: `91.3 %`, `8 to 9 V in 4 cells`, `Missing`.
+pub(super) fn value(map: &Map, cell: &MapCell) -> String {
     let count = cell.count().get();
     let value = match (cell.ends, cell.value) {
         (Some(ends), _) => span(ends, &map.unit),
         (None, Some(value)) => number(value),
         (None, None) => "Missing".to_owned(),
     };
-    let block = if count > 1 { format!(" in {count} cells") } else { String::new() };
-    format!(
-        "{value}{block} at {} {}, {} {}",
-        shown_name(across),
-        span(cell.across.values, &map.across.unit),
-        shown_name(up),
-        span(cell.up.values, &map.up.unit)
-    )
+    if count > 1 { format!("{value} in {count} cells") } else { value }
 }
 
 #[cfg(test)]
@@ -150,6 +145,5 @@ mod tests {
     #[test]
     fn a_unit_that_hides_its_end_is_written_out() {
         assert_eq!(span((1.0, 1.0), &Unit::from("V\u{202e}")), "1 V\\u{202e}");
-        assert_eq!(titled("gain", &Unit::none()), "gain");
     }
 }

@@ -4,29 +4,28 @@
 //! among the tries of steps.
 
 use crate::data_import::InSession;
-use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, is_let};
+use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, is_let, me, not_begun, stands};
 use crate::data_tables::{TABLE_TASK, check_place};
 use crate::gate::BindingKey;
 use crate::process::Process;
 use crate::sending::SENDS_NOW;
 use crate::state::Session;
 use core::ops::ControlFlow;
+use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use sw_actors::Refusal;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, DataPathOwned, DataRefOwned, Effects};
 use sw_capture::eventfull_store::Store;
 use sw_data_api::{
     NewRecipeRunOwned, NewRecipeTryOwned, RecipeAnswerOwned, RecipeFromOwned, RecipeMadeOwned, RecipesErrorOwned, TRY_ROWS_SHOWN_MAX,
 };
-use sw_data_jobs::{NewTry, NotBegun, Stands, caller_of};
+use sw_data_jobs::{NewTry, Stands, caller_of};
 use sw_imports::ImportHost;
 use sw_items::recipe::RecipeOwned;
 use sw_modules::{InUse, StartedBy, Stopping};
 use sw_recipes::{NewResult, Ready, Runs};
 use sw_session_api::JobId;
-use sw_session_host::calls::connection;
 use sw_session_host::host::blocking;
 use sw_step_tries::{Caller, Done, Room, Tell};
 use wire_weaver::CallContext;
@@ -89,17 +88,26 @@ fn with_network(modules: &InUse, is_meant: impl Fn(&str) -> bool) -> String {
 
 /// The modules whose steps the recipe that `args` name would run; `None` where they do not say it.
 fn modules_named(session: Option<&Session>, args: &str) -> Option<BTreeSet<String>> {
-    let args: serde_json::Value = serde_json::from_str(args).ok()?;
+    let args: Value = serde_json::from_str(args).ok()?;
     let from = args.get("new")?.get("recipe")?;
     if let Some(at) = from.get("Kept") {
-        let store = Arc::clone(session?.tapes().captures().store());
-        // one that is not there runs nothing, and one put there meanwhile is compared again before it runs
-        let recipe = sw_recipes::get(&store, at.get("path")?.as_str()?).ok();
-        let steps = recipe.iter().flat_map(|recipe| recipe.steps.iter()).filter(|step| step.is_on);
-        return Some(steps.map(|step| step.module.as_str().to_owned()).collect());
+        return Some(modules_kept(session?, at.get("path")?.as_str()?));
     }
-    let steps = from.get("Given")?.get("steps")?.as_array()?.iter();
-    let steps = steps.filter(|step| step.get("is_on").and_then(serde_json::Value::as_bool) != Some(false));
+    modules_given(from.get("Given")?)
+}
+
+/// The modules of the steps that are on in the recipe at `path`: none where none lies there, as that runs nothing. One put
+/// there meanwhile is compared again before it runs.
+fn modules_kept(session: &Session, path: &str) -> BTreeSet<String> {
+    let recipe = sw_recipes::get(session.tapes().captures().store(), path).ok();
+    let steps = recipe.iter().flat_map(|recipe| recipe.steps.iter()).filter(|step| step.is_on);
+    steps.map(|step| step.module.as_str().to_owned()).collect()
+}
+
+/// The modules of the steps that are on in `recipe`, given with the call.
+fn modules_given(recipe: &Value) -> Option<BTreeSet<String>> {
+    let steps = recipe.get("steps")?.as_array()?.iter();
+    let steps = steps.filter(|step| step.get("is_on").and_then(Value::as_bool) != Some(false));
     steps.map(|step| Some(step.get("module")?.as_str()?.to_owned())).collect()
 }
 
@@ -114,14 +122,6 @@ fn answer(stands: Stands<Tried>) -> Reply<RecipeAnswerOwned> {
         }
         // `data.steps.tried` answers that one
         Stands::Came(Tried::Step(_)) => Err(CallError::Api(RecipesErrorOwned::UnknownTry)),
-    }
-}
-
-fn not_begun(error: &NotBegun) -> CallError<RecipesErrorOwned> {
-    match error {
-        NotBegun::Busy => CallError::Api(RecipesErrorOwned::Busy),
-        NotBegun::Stopped => Error::denied(Refusal::Stopped.to_string()).into(),
-        NotBegun::Thread(_) => Error::unavailable(error.to_string()).into(),
     }
 }
 
@@ -164,12 +164,6 @@ impl<'a> RecipesLevel<'a> {
         Self { process }
     }
 
-    /// Who the caller of `cx` is.
-    fn me(&self, cx: &CallContext) -> Reply<ActorInfoOwned> {
-        let me = self.process.actors.me(connection(cx));
-        Ok(me.map_err(|unknown| Error::denied(unknown.to_string()))?)
-    }
-
     /// Runs `work` on the project of the caller of `cx` where it may wait for the disk.
     async fn on_disk<T: Send + 'static>(
         &self,
@@ -183,7 +177,7 @@ impl<'a> RecipesLevel<'a> {
 
     /// The recipe `from` names, once the caller of `cx` may run it by the command `path` on `table`.
     fn let_run(&self, cx: &CallContext, path: &str, (from, table): (RecipeFromOwned, DataRefOwned)) -> Reply<LetRun> {
-        let me = self.me(cx)?;
+        let me = me(self.process, cx)?;
         let session = self.process.session(cx)?;
         let store = Arc::clone(session.tapes().captures().store());
         let modules = self.process.modules_in_use();
@@ -257,7 +251,7 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     }
 
     async fn put(&self, cx: &CallContext, path: DataPathOwned, recipe: RecipeOwned, replace: bool) -> Reply<()> {
-        let me = self.me(cx)?;
+        let me = me(self.process, cx)?;
         let session = self.process.session(cx)?;
         let by = InSession::new(self.process, Arc::clone(&session)).maker(me.id).by;
         let modules = self.process.modules_in_use();
@@ -282,7 +276,7 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
         } else {
             process.tries.begin(&session, &new, work)
         };
-        answer(stands.map_err(|error| not_begun(&error))?)
+        answer(stands.map_err(|error| not_begun(&error, RecipesErrorOwned::Busy))?)
     }
 
     async fn run(&self, cx: &CallContext, new: NewRecipeRunOwned) -> Reply<JobId> {
@@ -313,14 +307,14 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
             kept.iter().for_each(|kept| project.host.listed(&kept.path));
             Ok(RecipeAnswerOwned::Kept(sw_recipes::stored(&kept)))
         });
-        process.tries.begin_job(&session, &new, work).map_err(|error| not_begun(&error))
+        process
+            .tries
+            .begin_job(&session, &new, work)
+            .map_err(|error| not_begun(&error, RecipesErrorOwned::Busy))
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<RecipeAnswerOwned> {
-        let me = self.me(cx)?;
-        let session = self.process.session(cx)?;
-        let stands = self.process.tries.answer(&session, job, &me);
-        answer(stands.ok_or(CallError::Api(RecipesErrorOwned::UnknownTry))?)
+        answer(stands(self.process, cx, job, RecipesErrorOwned::UnknownTry)?)
     }
 
     async fn made(&self, cx: &CallContext, at: DataRefOwned, from: Option<Index<Item, u32>>) -> Reply<RecipeMadeOwned> {

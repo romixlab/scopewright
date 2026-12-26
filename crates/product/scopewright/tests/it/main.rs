@@ -15,6 +15,8 @@ mod apart;
 mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
+mod chart_cli;
+mod charts;
 mod closed_tiles;
 mod data_import;
 mod dated;

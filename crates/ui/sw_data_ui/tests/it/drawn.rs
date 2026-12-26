@@ -101,7 +101,7 @@ fn near_ends(h: &Window, meant: &[(f64, f64)]) {
 }
 
 fn area(h: &Window) -> Rect {
-    h.get_by_label("Plot of line").rect()
+    crate::tiles::area(h, "line")
 }
 
 /// How many points of `area` one of a value takes, across and up: 0 to 9 with a twentieth of room at each side.
@@ -569,7 +569,7 @@ fn a_shade_shows_where_a_region_lies() {
         let ends = (shape.rect.left() - left).abs() < 1.0 && (shape.rect.right() - right).abs() < 1.0;
         ends && (shape.rect.height() - high).abs() < 1.0
     };
-    assert!(h.output().shapes.iter().any(|clipped| is_shade(&clipped.shape)));
+    assert!(crate::tiles::shapes(&h).iter().any(is_shade));
 }
 
 #[test]

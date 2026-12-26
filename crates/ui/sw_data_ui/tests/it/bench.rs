@@ -31,7 +31,12 @@ impl Clock for StillClock {
 
 /// The command API of a new session of the person "roman", on a runtime that runs when it is settled.
 pub(crate) fn api() -> (Api, Manual) {
-    let commands = commands(Arc::new(Threads));
+    api_on(Arc::new(Threads))
+}
+
+/// [api], its session's work on `tasks`.
+pub(crate) fn api_on(tasks: Arc<dyn Tasks>) -> (Api, Manual) {
+    let commands = commands(tasks);
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
     (commands.caller().promises(runtime), manual)
 }

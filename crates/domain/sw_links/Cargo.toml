@@ -1,0 +1,37 @@
+[package]
+name = "sw_links"
+description = "The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a look at a target that could not start, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_actors = { workspace = true }
+# why an agent takes no line of a hand-over
+sw_agent = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the areas a link leads to (PLAT-79)
+sw_areas = { workspace = true }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
+sw_items = { workspace = true, features = ["std"] }
+# the runs a stretch lies over
+sw_jobs = { workspace = true }
+sw_reader = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true }
+sw_session_host = { workspace = true }
+sw_track_reads = { workspace = true }
+sw_view_api = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

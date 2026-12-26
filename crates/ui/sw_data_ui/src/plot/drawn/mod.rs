@@ -19,7 +19,7 @@ mod state;
 
 use super::PlotView;
 use super::read::Scene;
-use egui::{Rect, Response, Ui};
+use egui::{Rect, Response, Shape, Ui};
 use eventfull_table_api::{DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned};
 pub(super) use state::Drawing;
 use ve_theme::Tokens;
@@ -38,13 +38,6 @@ pub enum Drawn {
     Regions(DrawnRegionsOwned),
     /// Bands, such as those a fit starts from.
     Bands(DrawnBandsOwned),
-}
-
-/// What of the drawing is painted: the shades under the curves, or the handles over them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Layer {
-    Under,
-    Over,
 }
 
 /// What is drawn on a plot, and how many there may be.
@@ -112,15 +105,16 @@ impl PlotView {
         }
     }
 
-    /// Paints what is drawn, that of `layer`.
-    pub(super) fn paint_drawn(&self, ui: &Ui, area: Rect, layer: Layer) {
-        let Some(drawing) = &self.drawing else {
-            return;
-        };
-        let tokens = Tokens::of_ui(ui);
-        match layer {
-            Layer::Under => drawing.paint_under(ui.painter(), area, &tokens),
-            Layer::Over => drawing.paint_over(ui.painter(), area, &tokens),
+    /// The shades of what is drawn over `area`, for under the curves.
+    pub(super) fn drawn_under(&self, ui: &Ui, area: Rect) -> Shape {
+        let shades = self.drawing.as_ref().map(|drawing| drawing.shades(ui.painter(), area, &Tokens::of_ui(ui)));
+        Shape::Vec(shades.unwrap_or_default())
+    }
+
+    /// Paints the handles, over the curves.
+    pub(super) fn paint_handles(&self, ui: &Ui, area: Rect) {
+        if let Some(drawing) = &self.drawing {
+            drawing.paint_handles(ui.painter(), area, &Tokens::of_ui(ui));
         }
     }
 

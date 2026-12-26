@@ -247,3 +247,23 @@ async fn a_table_on_disk_takes_no_rows_past_the_room_to_keep() {
     let full = data.append(&person, path(), None, cells(&[2.0])).await;
     assert!(matches!(api_error(full), DataError::Disk { why: DiskError::NoRoom { .. } }));
 }
+
+/// The way back is one step of the caller's undo.
+#[tokio::test(start_paused = true)]
+async fn an_entry_is_described_and_goes_back_to_a_version_by_an_undoable_edit() {
+    let bench = Bench::on_files();
+    let (data, cx) = (bench.served.data(), Bench::agent());
+    fill(&bench, &cx, false, &[1.0, 2.0]).await.expect("whole");
+    fill(&bench, &cx, true, &[5.0]).await.expect("replaced");
+    let most = async || data.describe(&cx, at(), None).await.expect("described").columns[0].most;
+    assert_eq!(most().await, Some(5.0));
+    let versions = data.versions(&cx, path(), None).await.expect("versions").versions;
+    assert_eq!(versions.len(), 2, "each filling is one");
+    data.go_back(&cx, path(), versions[1].version).await.expect("back");
+    assert_eq!(most().await, Some(2.0));
+    bench.served.session().history().undo(&cx).await.expect("undone");
+    assert_eq!(most().await, Some(5.0));
+    let nothing = DataPathOwned(len("scripts/none"));
+    let script = data.describe(&cx, DataRefOwned { path: nothing, ..at() }, None).await;
+    assert_eq!(api_error(script), DataError::Path { why: PathError::NothingThere });
+}

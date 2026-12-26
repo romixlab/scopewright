@@ -59,8 +59,8 @@ impl sw_data_api::Data for DataArea<'_> {
         data_entries::list(self.process, cx, query, after).await
     }
 
-    async fn describe(&self, _cx: &CallContext, _at: DataRefOwned, _from_column: Option<Index<Item, u32>>) -> Reply<EntryDetailOwned> {
-        refused_unbuilt!("data.describe", None)
+    async fn describe(&self, cx: &CallContext, at: DataRefOwned, from_column: Option<Index<Item, u32>>) -> Reply<EntryDetailOwned> {
+        data_entries::describe(self.process, cx, at, from_column).await
     }
 
     async fn rows(&self, cx: &CallContext, query: RowQueryOwned) -> Reply<RowPageOwned> {
@@ -148,12 +148,12 @@ impl sw_data_api::Data for DataArea<'_> {
         refused_unbuilt!("data.plot", None)
     }
 
-    async fn versions(&self, _cx: &CallContext, _path: DataPathOwned, _before: Option<EntryRef>) -> Reply<VersionPageOwned> {
-        refused_unbuilt!("data.versions", None)
+    async fn versions(&self, cx: &CallContext, path: DataPathOwned, before: Option<EntryRef>) -> Reply<VersionPageOwned> {
+        data_entries::versions(self.process, cx, path, before).await
     }
 
-    async fn go_back(&self, _cx: &CallContext, _path: DataPathOwned, _version: EntryRef) -> Reply<()> {
-        refused_unbuilt!("data.go_back", None)
+    async fn go_back(&self, cx: &CallContext, path: DataPathOwned, version: EntryRef) -> Reply<()> {
+        data_entries::go_back(self.process, cx, path, version).await
     }
 
     async fn take_out(&self, cx: &CallContext, what: TakeOutOwned) -> Reply<JobId> {

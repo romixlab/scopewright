@@ -6,7 +6,7 @@ use crate::ready::{Ready, ReadyStep};
 use crate::{data, saved};
 use core::ops::ControlFlow;
 use eventfull_core::RunId;
-use eventfull_dataset::{ColumnIndex, Columns, DatasetError, HeldTable, OpenDataset, RowCount, TableSource as _, Values, scan};
+use eventfull_dataset::{ColumnIndex, Columns, DatasetError, HeldTable, OpenDataset, RowCount, TableSource, Values, scan};
 use eventfull_store::Store;
 use std::sync::Arc;
 use sw_data::tables::data_error;
@@ -83,9 +83,9 @@ impl Ready {
             references: Vec::new(),
             reads: vec![read],
         };
-        let count = self.steps.len();
-        let mut done = Vec::with_capacity(count);
-        for (at, step) in self.steps.iter().enumerate() {
+        let count = count_of(self.steps.len());
+        let mut done = Vec::with_capacity(self.steps.len());
+        for (at, step) in (0..).map(Index::new).zip(&self.steps) {
             let tell_all = |own: Done, phase: &'static str| tell(share(at, count, own), phase);
             done.push(chain.step(step, stopping, &tell_all)?);
         }
@@ -108,8 +108,8 @@ impl Ready {
 }
 
 /// How much of `count` steps is done where the one at `at` is so far.
-fn share(at: usize, count: usize, own: Done) -> Done {
-    let all = at.saturating_mul(1_000).saturating_add(usize::from(own.get())) / count.max(1);
+fn share(at: Index<Item, u32>, count: Count<Item, u32>, own: Done) -> Done {
+    let all = at.get().saturating_mul(1_000).saturating_add(u32::from(own.get())) / count.get().max(1);
     Done::try_new(u16::try_from(all).unwrap_or(1_000)).unwrap_or(Done::bounded(1_000))
 }
 
@@ -269,13 +269,20 @@ fn read(runs: &Runs<'_>, path: &str, stopping: &Stopping) -> Result<(HeldTable, 
         return Err(data(DataError::Table { why: TableError::OtherKind }));
     };
     let run: RunId = saved::run_of(&value).ok_or(data(DataError::Damaged))?;
-    let all = table.all_rows();
-    let rows = Count::new(all.end.get());
+    let rows = Count::new(table.all_rows().end.get());
+    let cells = cells_of(&*table, runs.room, stopping)?;
+    let held = HeldTable::new(table.columns().clone(), table.conditions().clone(), cells).map_err(failed)?;
+    let path = MaxLen::new(path.to_owned()).map_err(|_too_long| data(DataError::Damaged))?;
+    Ok((held, RecipeReadOwned { path, run, rows }))
+}
+
+/// The cells of all rows of `table`, by column, as far as `room` takes them.
+fn cells_of(table: &dyn TableSource, room: &Room, stopping: &Stopping) -> Result<Vec<Values>, RecipesErrorOwned> {
     let mut cells: Vec<Values> = table.columns().iter().map(|column| Values::of(&column.kind)).collect();
     let mut has_room = true;
-    scan(&*table, &table.columns().places(), all, |page| {
+    scan(table, &table.columns().places(), table.all_rows(), |page| {
         let more = page.columns().iter().map(|(_, values)| bytes(values)).fold(Bytes::new(0), Bytes::saturating_add);
-        has_room = runs.room.takes(more);
+        has_room = room.takes(more);
         if !has_room || stopping() {
             return ControlFlow::Break(());
         }
@@ -285,19 +292,17 @@ fn read(runs: &Runs<'_>, path: &str, stopping: &Stopping) -> Result<(HeldTable, 
         }
         ControlFlow::Continue(())
     })
-    .map_err(failed)?;
+    .map_err(|error| data(data_error(&error)))?;
     if stopping() {
         return Err(RecipesErrorOwned::Stopped);
     }
     if !has_room {
-        return Err(match runs.room.over() {
+        return Err(match room.over() {
             Some(Over::All) => RecipesErrorOwned::Busy,
             Some(Over::One) | None => RecipesErrorOwned::TooLarge,
         });
     }
-    let held = HeldTable::new(table.columns().clone(), table.conditions().clone(), cells).map_err(failed)?;
-    let path = MaxLen::new(path.to_owned()).map_err(|_too_long| data(DataError::Damaged))?;
-    Ok((held, RecipeReadOwned { path, run, rows }))
+    Ok(cells)
 }
 
 impl Ran {

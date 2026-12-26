@@ -103,6 +103,12 @@
       "value": {
         "$ref": "#/$defs/RecipeResult"
       }
+    },
+    "sw_items::table_source::TableSource": {
+      "description": "What a table of the project was read from. The application item of the record of the table's run.",
+      "value": {
+        "$ref": "#/$defs/TableSource"
+      }
     }
   },
   "$defs": {
@@ -3732,6 +3738,22 @@
       "additionalProperties": false,
       "description": "How a table came to be that a recipe made.",
       "title": "RecipeResult"
+    },
+    "TableSource": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The file's name, without its folder. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "description": "What a table was read from. Since w1.18.",
+      "title": "TableSource"
     }
   }
 }

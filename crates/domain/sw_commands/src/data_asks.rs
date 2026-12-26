@@ -387,18 +387,20 @@ mod tests {
         let area = api.root.items.iter().find(|item| item.ident.as_str() == "data").expect("the area data");
         let level = area.get_as_level(&api).expect("an area's level is in the bundle");
         assert!(!level.items.is_empty());
+        let mut all = Vec::new();
         for item in &level.items {
             let area = item.get_as_level(&api);
             let names = area.map_or_else(
                 |_| vec![item.ident.to_string()],
                 |area| area.items.iter().map(|inner| format!("{}.{}", item.ident, inner.ident)).collect(),
             );
-            for name in names {
-                assert!(sw_actors::is_decided(&name), "data.{name} needs a line in sw_actors::data");
-            }
+            all.extend(names);
+        }
+        for name in &all {
+            assert!(sw_actors::is_decided(name), "data.{name} needs a line in sw_actors::data");
         }
         for command in NAMING {
-            assert!(level.items.iter().any(|item| item.ident.as_str() == command), "data.{command} is gone");
+            assert!(all.iter().any(|name| name == command), "data.{command} is gone");
         }
     }
 
@@ -412,6 +414,11 @@ mod tests {
             assert_eq!(taken(command, &new(true)), one, "{command}");
             assert_eq!(taken(command, &new(false)), none, "{command}");
         }
+        assert_eq!(taken("recipes.run", &new(true)), one);
+        assert_eq!(taken("recipes.run", &new(false)), none);
+        let recipe = |replace| json!({"path": "data/gain", "recipe": {}, "replace": replace});
+        assert_eq!(taken("recipes.put", &recipe(true)), one);
+        assert_eq!(taken("recipes.put", &recipe(false)), none);
         assert_eq!(taken("put_file", &part(true)), one);
         assert_eq!(taken("put_file", &part(false)), none, "the parts before the last take no place");
         for command in ["set", "go_back"] {

@@ -50,8 +50,8 @@ pub fn shows_pair(store: &Store, kind: &str, pair: TrackPair) -> Result<(), NotS
     })
 }
 
-/// Whether a view of `kind` shows `track` of `store`: the spectrum a series of samples, the table and the histogram
-/// events. A kind that is none of these takes any track.
+/// Whether a view of `kind` shows `track` of `store`: the spectrum a series of samples, the table, the histogram and
+/// the chart events. A kind that is none of these takes any track.
 ///
 /// # Errors
 ///
@@ -63,7 +63,7 @@ pub fn shows(store: &Store, kind: &str, track: TrackRef) -> Result<(), NotShown>
             let series = Series::of_numbers(store, (track.run, track.track));
             series.map(drop).ok_or(NotShown::NoSamples(track))
         }
-        EVENT_TABLE | EVENT_HISTOGRAM => match def_of(store, track)?.kind {
+        EVENT_TABLE | EVENT_HISTOGRAM | sw_chart_tracks::CHART_VIEW => match def_of(store, track)?.kind {
             TrackKindOwned::Events(EventsDef { .. }) => Ok(()),
             _ => Err(NotShown::NoEvents(track)),
         },
