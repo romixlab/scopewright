@@ -22,6 +22,8 @@ egui = { version = "0.36", default-features = false }
 egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
 wgpu = { version = "30", default-features = false }
+# The chunks of a series decoded side by side (SCR-11); the version eventfull uses, pure Rust
+rayon = { version = "1", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 # a picture in an MCP answer (AI-33)
 base64 = { version = "0.23", default-features = false, features = ["alloc"] }
