@@ -1,6 +1,6 @@
 //! Finds the bands of a curve.
 
-use crate::line::{ACROSS, Field, Line, VALUES, at, columns, curve_in, refuse, through};
+use crate::line::{ACROSS, Field, Line, VALUES, at, columns, on_curve, refuse, through};
 use crate::words::{digits, doubtful, many, measure, told, with_unit};
 use eventfull_curve::{FindSettings as Method, Found, FoundBand, find_bands_in_turns};
 use eventfull_step_module::api::{FindingsOwned, PlanOwned, RequestOwned, StepInfoOwned};
@@ -82,17 +82,14 @@ pub(crate) struct Find;
 
 impl Step for Find {
     fn info(&self) -> StepInfoOwned {
-        StepInfoOwned {
-            id: "find".into(),
-            label: "Find bands".into(),
-            about: "Lists the bands that stand out of the noise, with place, height and width. It misleads where bands overlap: two \
-                    can show as one, and widths come out too large. A fit tells them apart."
-                .into(),
-            menu: "Bands".into(),
-            settings: vec![FindSettings::ID.into()],
-            inputs: vec![curve_in()],
-            drawn: vec![],
-        }
+        on_curve::<FindSettings>(
+            "find",
+            "Find bands",
+            "Bands",
+            "Lists the bands that stand out of the noise, with place, height and width. It misleads where bands overlap: two \
+             can show as one, and widths come out too large. A fit tells them apart.",
+            vec![],
+        )
     }
 
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {

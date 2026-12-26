@@ -51,7 +51,7 @@ pub(crate) fn told(text: impl Into<String>) -> NoteOwned {
     NoteOwned { level: NoteLevel::Told, place: Place::All, text: text.into() }
 }
 
-/// A note that says to look before the numbers are relied on.
+/// A warning to look before the numbers are relied on.
 pub(crate) fn doubtful(text: impl Into<String>) -> NoteOwned {
     NoteOwned { level: NoteLevel::Doubtful, ..told(text) }
 }

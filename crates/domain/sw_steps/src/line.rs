@@ -3,7 +3,9 @@
 use crate::words::{named, sentence};
 use core::fmt::Display;
 use eventfull_curve::{Curve, CurveError, Run, Turn};
-use eventfull_step_module::api::{InputInfoOwned, NeedOwned, OutputColumnOwned, OutputOwned, Relation, RequestOwned, RoleNeeded, Rows};
+use eventfull_step_module::api::{
+    DrawnOwned, InputInfoOwned, NeedOwned, OutputColumnOwned, OutputOwned, Relation, RequestOwned, RoleNeeded, Rows, StepInfoOwned,
+};
 use eventfull_step_module::tables::{ColumnAt, ColumnOwned, JobErrorOwned, KindOwned, Place, Role, Stored};
 use eventfull_step_module::{Desk, Group, Refused, Result, column, need, share, unfit};
 
@@ -24,6 +26,19 @@ pub(crate) fn curve_in() -> InputInfoOwned {
         tables_min: 1,
         tables_max: 1,
         needs: needs(),
+    }
+}
+
+/// A step on one curve with the settings `G`, of which a person draws those in `drawn`.
+pub(crate) fn on_curve<G: Group>(id: &str, label: &str, menu: &str, about: &str, drawn: Vec<DrawnOwned>) -> StepInfoOwned {
+    StepInfoOwned {
+        id: id.into(),
+        label: label.into(),
+        about: about.into(),
+        menu: menu.into(),
+        settings: vec![G::ID.into()],
+        inputs: vec![curve_in()],
+        drawn,
     }
 }
 
