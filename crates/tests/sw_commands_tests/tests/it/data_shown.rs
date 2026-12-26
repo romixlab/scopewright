@@ -99,7 +99,7 @@ async fn a_yes_to_take_a_file_out_is_for_the_bytes_it_was_asked_for() {
     };
     let (asked, job) = let_after(&bench, call, swap).await;
     let real = out.parent().expect("a folder").canonicalize().expect("there").join("CLAUDE.md");
-    let says = format!("wants to write CLAUDE.md to this PC's disk: 3 bytes, version 1, to {}", real.display());
+    let says = format!("wants to write \"CLAUDE.md\" to this PC's disk: 3 bytes, version 1, to \"{}\"", real.display());
     assert_eq!(asked.says.as_str(), says);
     assert_eq!(api_error(job), DataError::Path { why: PathError::Changed });
     assert!(!out.exists());
@@ -121,11 +121,11 @@ async fn a_yes_to_remove_is_for_the_entries_it_was_asked_for() {
         served.data().remove(&Bench::agent(), paths).await
     };
     let (asked, removed) = let_after(&bench, call, put(&bench, &person, "files/tmp/new", "2")).await;
-    assert_eq!(asked.says.as_str(), "wants to remove tmp, which you put in: 1 entry");
+    assert_eq!(asked.says.as_str(), "wants to remove \"tmp\", which you put in: 1 entry");
     assert_eq!(api_error(removed), DataError::Path { why: PathError::Changed });
     assert_eq!(read(&bench, &person, "files/tmp/one").await.expect("readable"), "1");
     let (asked, removed) = let_after(&bench, call, nothing()).await;
-    assert_eq!(asked.says.as_str(), "wants to remove tmp, which you put in: 2 entries");
+    assert_eq!(asked.says.as_str(), "wants to remove \"tmp\", which you put in: 2 entries");
     removed.expect("as it was shown");
     assert_eq!(
         api_error(read(&bench, &person, "files/tmp/new").await),
@@ -149,7 +149,7 @@ async fn the_size_of_a_part_is_that_of_its_bytes_whatever_their_kind() {
         let part = NewPartOwned { content, ..part(to, 0, "", true) };
         let call = async move |served: Arc<Served>| served.data().put_file(&Bench::agent(), part).await;
         let (asked, done) = let_after(&bench, call, nothing()).await;
-        assert_eq!(asked.says.as_str(), format!("wants to put in {}: 7 bytes, more than 6 bytes", &to[6..]));
+        assert_eq!(asked.says.as_str(), format!("wants to put in \"{}\": 7 bytes, more than 6 bytes", &to[6..]));
         done.expect("let");
     }
 }
@@ -163,13 +163,13 @@ async fn files_begun_and_not_finished_count_as_large_ones() {
     data.put_file(&agent, part(NOTES, 0, "12", false)).await.expect("begun again");
     let call = async |served: Arc<Served>| served.data().put_file(&Bench::agent(), part(NOTES, 2, "3", false)).await;
     let (asked, done) = let_after(&bench, call, nothing()).await;
-    let says = "wants to put in notes.md: 3 bytes, after 4 bytes it began and did not finish, more than 6 bytes";
+    let says = "wants to put in \"notes.md\": 3 bytes so far, its whole size not said, after 4 bytes it began and did not finish, more than 6 bytes";
     assert_eq!(asked.says.as_str(), says);
     done.expect("let");
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_asks_once_for_a_file_that_goes_into_the_room_to_keep() {
+async fn an_agent_asks_again_for_a_file_of_no_known_size_that_goes_into_the_room_to_keep() {
     let bench = Bench::on_files();
     use_limits(&bench, 1000, 100);
     save(&bench, 102).await;
@@ -177,11 +177,181 @@ async fn an_agent_asks_once_for_a_file_that_goes_into_the_room_to_keep() {
     data.put_file(&agent, part("files/fits", 0, "12", true)).await.expect("100 bytes stay free");
     let call = async |served: Arc<Served>| served.data().put_file(&Bench::agent(), part(NOTES, 0, "123", false)).await;
     let (asked, done) = let_after(&bench, call, nothing()).await;
-    let says = "wants to put in notes.md: 3 bytes, which leaves less than 100 bytes free on the drive";
+    let says = "wants to put in \"notes.md\": 3 bytes so far, its whole size not said, which leaves less than 100 bytes free on the \
+                drive; a yes lets it take half of what is left";
     assert_eq!(asked.says.as_str(), says);
     done.expect("let");
-    data.put_file(&agent, part(NOTES, 3, "456", true)).await.expect("nobody is asked again");
-    assert_eq!(read(&bench, &agent, NOTES).await.expect("readable"), "123456");
+    data.put_file(&agent, part(NOTES, 3, "456", false))
+        .await
+        .expect("nobody is asked again below half of the 102 bytes");
+    let call = async |served: Arc<Served>| served.data().put_file(&Bench::agent(), part(NOTES, 6, &"7".repeat(50), true)).await;
+    let (asked, done) = let_after(&bench, call, nothing()).await;
+    let says = "wants to put in \"notes.md\": 56 bytes, which leaves less than 100 bytes free on the drive";
+    assert_eq!(asked.says.as_str(), says);
+    done.expect("let");
+    bench.commands.answer_disk_left(Count::new(2));
+    let full = data.put_file(&agent, part("files/more", 0, "123", true)).await;
+    let keep = Bytes::new(100);
+    assert_eq!(
+        api_error(full),
+        DataError::Disk { why: DiskError::NoRoom { keep } },
+        "nobody is asked for room that is not there"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_of_a_size_that_is_said_asks_once_and_keeps_to_it() {
+    let bench = Bench::on_files();
+    use_limits(&bench, 60, 100);
+    save(&bench, 120).await;
+    let (data, agent) = (bench.served.data(), Bench::agent());
+    let of_80 = |at, content: &str, is_last| NewPartOwned { whole: Some(Bytes::new(80)), ..part(NOTES, at, content, is_last) };
+    let call = async move |served: Arc<Served>| served.data().put_file(&Bench::agent(), of_80(0, "123", false)).await;
+    let (asked, done) = let_after(&bench, call, nothing()).await;
+    let says = "wants to put in \"notes.md\": 80 bytes, more than 60 bytes, which leaves less than 100 bytes free on the drive";
+    assert_eq!(asked.says.as_str(), says);
+    done.expect("let");
+    bench.commands.answer_disk_left(Count::new(90));
+    let more = data.put_file(&agent, part(NOTES, 3, &"4".repeat(78), true)).await;
+    assert_eq!(api_error(more), DataError::Disk { why: DiskError::OtherSize });
+    data.put_file(&agent, part(NOTES, 3, &"4".repeat(77), true)).await.expect("nobody is asked again");
+    assert_eq!(read(&bench, &agent, NOTES).await.expect("readable").len(), 80);
+}
+
+#[tokio::test(start_paused = true)]
+async fn files_that_are_open_count_together_and_a_yes_counts_for_them() {
+    let bench = Bench::on_files();
+    use_limits(&bench, 100, 0);
+    let (data, agent) = (bench.served.data(), Bench::agent());
+    let x = |n: usize| "x".repeat(n);
+    data.put_file(&agent, part("files/a", 0, &x(60), false)).await.expect("begun");
+    let call = async |served: Arc<Served>| served.data().put_file(&Bench::agent(), part("files/b", 0, &"x".repeat(90), false)).await;
+    let (asked, done) = let_after(&bench, call, nothing()).await;
+    let says = "wants to put in \"b\": 90 bytes so far, its whole size not said, after 60 bytes it began and did not finish, more \
+                than 100 bytes";
+    assert_eq!(asked.says.as_str(), says);
+    done.expect("let");
+    data.put_file(&agent, part("files/b", 90, &x(90), false)).await.expect("all of it is let");
+    data.put_file(&agent, part("files/a", 60, &x(30), false))
+        .await
+        .expect("what was asked about counts no more");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_one_caller_gives_up_asks_nothing_of_another() {
+    let bench = Bench::on_files();
+    use_limits(&bench, 100, 0);
+    let data = bench.served.data();
+    for _ in 0..2 {
+        let large = part("files/theirs", 0, &"x".repeat(101), false);
+        data.put_file(&Bench::person(), large).await.expect("a person's");
+    }
+    data.put_file(&Bench::agent(), part("files/one", 0, "1", true))
+        .await
+        .expect("the agent gave up nothing");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_take_a_file_out_is_for_the_place_as_it_was_shown() {
+    let bench = Bench::on_files();
+    put(&bench, &Bench::agent(), "files/CLAUDE.md", "text").await;
+    std::fs::create_dir_all(projects(&bench)).expect("a folder");
+    let file = projects(&bench).join("CLAUDE.md");
+    let call = async |served: Arc<Served>| served.data().take_out(&Bench::agent(), take(&["files/CLAUDE.md"], "CLAUDE.md", true)).await;
+    let write = async { std::fs::write(&file, "theirs").expect("written") };
+    let (asked, job) = let_after(&bench, call, write).await;
+    assert!(!asked.says.contains("over the file"), "{}", asked.says.as_str());
+    assert_eq!(api_error(job), DataError::Path { why: PathError::Changed });
+    assert_eq!(on_disk(&file), "theirs");
+    let (asked, job) = let_after(&bench, call, nothing()).await;
+    assert!(asked.says.ends_with("over the file there"), "{}", asked.says.as_str());
+    assert_eq!(bench.ended(job.expect("let")).await, JobStateOwned::Done);
+    assert_eq!(on_disk(&file), "text");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_that_comes_to_the_place_of_a_file_stays() {
+    let bench = Bench::on_files();
+    let (data, agent) = (bench.served.data(), Bench::agent());
+    put(&bench, &agent, NOTES, "no project").await;
+    std::fs::create_dir_all(projects(&bench)).expect("a folder");
+    let file = projects(&bench).join("new.wwt");
+    let made = file.clone();
+    // asked for once the place was looked at, before the file is written
+    bench.commands.use_drives(move |_folder| std::fs::write(&made, "a project").map(|()| 1 << 50));
+    let job = data.take_out(&agent, take(&[NOTES], "new.wwt", true)).await.expect("nothing is there yet");
+    assert!(matches!(bench.ended(job).await, JobStateOwned::Failed { .. }));
+    assert_eq!(on_disk(&file), "a project");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_replace_or_change_an_entry_is_for_the_version_there() {
+    let bench = Bench::on_files();
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let (data, person) = (bench.served.data(), Bench::person());
+    put(&bench, &person, NOTES, "old").await;
+    let newer = async |text: &str| {
+        data.put_file(&person, over(part(NOTES, 0, text, true))).await.expect("their own");
+    };
+    let changed = DataError::Path { why: PathError::Changed };
+
+    let call = async |served: Arc<Served>| served.data().put_file(&Bench::agent(), over(part(NOTES, 0, "agent's", true))).await;
+    let (asked, done) = let_after(&bench, call, newer("newer")).await;
+    assert_eq!(asked.says.as_str(), "wants to replace \"notes.md\", which you put in");
+    assert_eq!(api_error(done), changed);
+
+    let moved = || EntryChangeOwned {
+        path: Some(path("files/b")),
+        note: None,
+        conditions: None,
+        limits: None,
+    };
+    let call = async move |served: Arc<Served>| served.data().set(&Bench::agent(), path(NOTES), moved()).await;
+    let (_, done) = let_after(&bench, call, newer("newer still")).await;
+    assert_eq!(api_error(done), changed);
+
+    let all = data.versions(&person, path(NOTES), None).await.expect("three");
+    let first = all.versions.last().expect("the oldest").version;
+    let call = async move |served: Arc<Served>| served.data().go_back(&Bench::agent(), path(NOTES), first).await;
+    let (_, done) = let_after(&bench, call, newer("the newest")).await;
+    assert_eq!(api_error(done), changed);
+    assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "the newest");
+
+    let (_, done) = let_after(&bench, call, nothing()).await;
+    done.expect("as it was shown");
+    assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "old");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_import_replaces_only_what_lay_there_as_it_was_let() {
+    let bench = Bench::on_files();
+    bench.commands.use_importer(sw_data::import::Importer::in_place());
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let person = Bench::person();
+    put(&bench, &person, NOTES, "old").await;
+    let new = |becomes, to: &str| NewImportOwned {
+        from: ImportFromOwned::Text(MaxLen::new("a,b\n1,2\n".to_owned()).expect("short")),
+        becomes,
+        path: path(to),
+        conditions: MaxLen::default(),
+        note: MaxLen::default(),
+        replace: true,
+    };
+    let call = async move |served: Arc<Served>| served.data().import(&Bench::agent(), new(ImportAsOwned::File, NOTES)).await;
+    let swap = async {
+        bench.served.data().put_file(&person, over(part(NOTES, 0, "newer", true))).await.expect("their own");
+    };
+    let (asked, job) = let_after(&bench, call, swap).await;
+    assert_eq!(asked.says.as_str(), "wants to replace \"notes.md\", which you put in");
+    assert_eq!(api_error(job), DataError::Path { why: PathError::Changed });
+    let (_, job) = let_after(&bench, call, nothing()).await;
+    assert_eq!(bench.ended(job.expect("let")).await, JobStateOwned::Done);
+    assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "a,b\n1,2\n");
+    for _ in 0..2 {
+        let table = new(ImportAsOwned::Table(None), "data/a");
+        let job = bench.served.data().import(&Bench::agent(), table).await.expect("its own is replaced unasked");
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -203,7 +373,7 @@ async fn an_agent_asks_for_an_import_that_goes_into_the_room_to_keep() {
     };
     let call = async move |served: Arc<Served>| served.data().import(&Bench::agent(), new).await;
     let (asked, job) = let_after(&bench, call, nothing()).await;
-    let says = "wants to put in notes.md: 4 bytes, which leaves less than 100 bytes free on the drive";
+    let says = "wants to put in \"notes.md\": 4 bytes, which leaves less than 100 bytes free on the drive";
     assert_eq!(asked.says.as_str(), says);
     assert_eq!(bench.ended(job.expect("let")).await, JobStateOwned::Done);
     assert_eq!(read(&bench, &Bench::agent(), NOTES).await.expect("readable"), "text");

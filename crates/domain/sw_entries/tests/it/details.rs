@@ -135,7 +135,7 @@ fn each_version_says_what_was_done_and_a_table_filled_is_one() {
 fn a_way_back_is_a_new_version_and_the_current_one_needs_none() {
     let project = Project::new();
     let actor = Actor { id: ActorId(1), session: 0 };
-    let go_back = |at: &str, version| sw_entries::go_back(&project.store, actor, at, version);
+    let go_back = |at: &str, version| sw_entries::go_back(&project.store, actor, at, version, |_| Ok(()));
     project.whole(GAIN, 2);
     project.whole(GAIN, 4);
     put(&project, (GAIN, "data/old"), |_| {});

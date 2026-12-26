@@ -4,6 +4,7 @@
 
 use crate::actors::caller;
 use crate::data_files;
+use crate::data_shown::{self, CREATING};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex};
@@ -140,7 +141,12 @@ pub(crate) async fn create(process: &Process, cx: &CallContext, new: NewDatasetO
     let actor = writes_as(&session, me.id, me.kind);
     let maker = Maker { by: actor, record: sw_capture::run_record() };
     let path = new.path.clone();
-    on_disk(&session, move |tables| tables.create(by, maker, &new)).await?;
+    let seen = if new.replace {
+        data_shown::held(process, cx, &session, (CREATING, path.0.as_str())).await?
+    } else {
+        None
+    };
+    on_disk(&session, move |tables| tables.create(by, maker, &new, seen)).await?;
     changed(&session, path.0.as_str());
     // the caller may have gone before the table was there
     end_left(process, &session);

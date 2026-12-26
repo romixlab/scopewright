@@ -3,9 +3,9 @@
 use crate::facts::bytes_of;
 use crate::index::described;
 use crate::page::short;
-use eventfull_core::{Actor, PathEditOwned, PathValueOwned, PutPathOwned, RemovePathOwned, RunId};
+use eventfull_core::{Actor, CallOwned, EditPathsOwned, PathEditOwned, PathValueOwned, ProjectModel, PutPathOwned, RemovePathOwned, RunId};
 use eventfull_dataset::stored::DatasetOwned;
-use eventfull_store::{PathStep, Refused, Store, StoreError};
+use eventfull_store::{CallMadeError, PathStep, Refused, Store, StoreError};
 use std::collections::BTreeMap;
 use sw_api_types::{DataPathOwned, EntryRef};
 use sw_data_api::{DataError, DiskError, PathError, VERSIONS_PAGE_MAX, VersionInfoOwned, VersionPageOwned, VersionWhatOwned, WallTime};
@@ -64,25 +64,44 @@ pub fn versions(store: &Store, path: &str, before: Option<EntryRef>) -> Result<V
 ///
 /// # Errors
 ///
-/// [DataError::UnknownVersion] for a version the entry never had, or whose rows are gone, and what the store refuses.
-pub fn go_back(store: &Store, actor: Actor, path: &str, version: EntryRef) -> Result<(), DataError> {
+/// [DataError::UnknownVersion] for a version the entry never had, or whose rows are gone, what `check` says of the
+/// project as the edit is made, and what the store refuses.
+pub fn go_back(
+    store: &Store,
+    actor: Actor,
+    path: &str,
+    version: EntryRef,
+    check: impl FnOnce(&ProjectModel) -> Result<(), DataError>,
+) -> Result<(), DataError> {
     let steps = store.path_trail(path, TRAIL_MAX).steps;
     let at = steps.iter().position(|step| step.version.by.at == version).ok_or(DataError::UnknownVersion)?;
     if at == 0 {
         return Ok(());
     }
     // the value is put here, also where the version lay at another path before a move
-    let path = path.to_owned();
+    let at_path = path.to_owned();
     let edit = match &steps[at].version.value {
-        Some(value) => PathEditOwned::Put(PutPathOwned { path, value: value.clone(), moved_from: None }),
-        None => PathEditOwned::Remove(RemovePathOwned { path }),
+        Some(value) => PathEditOwned::Put(PutPathOwned { path: at_path, value: value.clone(), moved_from: None }),
+        None => PathEditOwned::Remove(RemovePathOwned { path: at_path }),
     };
-    store.edit_paths_as(actor, vec![edit]).map(|_| ()).map_err(|error| match error {
+    let made = store.call_made_as(actor, |model, _| {
+        check(model)?;
+        Ok(CallOwned::EditPaths(EditPathsOwned { edits: vec![edit] }))
+    });
+    made.map(|_| ()).map_err(|error| match error {
+        CallMadeError::Maker(error) => error,
+        CallMadeError::Store(error) => refused(&error),
+    })
+}
+
+/// Why the store makes no such edit.
+fn refused(error: &StoreError) -> DataError {
+    match error {
         StoreError::Refused(Refused::ReadOnly) => DataError::Path { why: PathError::ReadOnly },
         StoreError::Refused(_) => DataError::Path { why: PathError::TooMany },
         StoreError::Project(_) => DataError::UnknownVersion,
         _ => DataError::Disk { why: DiskError::Io },
-    })
+    }
 }
 
 /// The steps told, each with what it did. One that only began a table which the next step made whole is the same version.

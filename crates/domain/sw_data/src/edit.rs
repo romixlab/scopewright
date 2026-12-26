@@ -1,7 +1,7 @@
 //! What is said of an entry changed, and entries removed, whatever they are (DATA-2, DATA-4).
 
 use crate::files::check_new;
-use crate::seen::{Mark, Removing};
+use crate::seen::{Lying, Mark, outermost};
 use crate::tables::{conditions, data_error, refused, store_error};
 use core::ops::Bound;
 use eventfull_core::{
@@ -22,8 +22,8 @@ use sw_data_api::{DataError, EntryChangeOwned, LimitOwned, PathError, TableError
 /// Nothing is changed then: [PathError::NothingThere], [PathError::Taken] for a new path in use, [PathError::WrongRoot] for one
 /// of another root, [PathError::Malformed] for one with a name no entry may have, [PathError::TooMany] for a folder of more
 /// than one entry of the project holds; [TableError::OtherKind] for what the entry cannot say, [TableError::Condition] and
-/// [TableError::Limit].
-pub fn set(store: &Store, by: Actor, path: &str, change: &EntryChangeOwned) -> Result<Option<EntryRef>, DataError> {
+/// [TableError::Limit], [PathError::Changed] where something else lies there than `seen` tells.
+pub fn set(store: &Store, by: Actor, (path, seen): (&str, Option<Mark>), change: &EntryChangeOwned) -> Result<Option<EntryRef>, DataError> {
     let to = new_path(path, change)?;
     let says = says_more(change);
     if to == path && !says {
@@ -34,6 +34,7 @@ pub fn set(store: &Store, by: Actor, path: &str, change: &EntryChangeOwned) -> R
         };
     }
     made(store.call_made_as(by, |model, _| {
+        Lying::check(model, &[path], seen)?;
         let mut moved = below(model, path);
         if moved.is_empty() {
             return Err(why(PathError::NothingThere));
@@ -98,16 +99,14 @@ pub fn remove<'a>(
         return Ok(None);
     }
     made(store.call_made_as(by, |model, _| {
-        if seen.is_some_and(|seen| Removing::within(model, &paths).mark != seen) {
-            return Err(why(PathError::Changed));
+        Lying::check(model, &paths, seen)?;
+        if paths.iter().any(|path| names_below(model, path).next().is_none()) {
+            return Err(why(PathError::NothingThere));
         }
-        let mut gone = BTreeSet::new();
-        for path in &paths {
-            let before = gone.len();
-            gone.extend(names_below(model, path).map(str::to_owned));
-            if gone.len() == before && !gone.iter().any(|gone| lies_at(gone, path)) {
-                return Err(why(PathError::NothingThere));
-            }
+        let mut gone = Vec::new();
+        for path in outermost(&paths) {
+            let more = (EDIT_PATHS_MAX + 1).saturating_sub(gone.len());
+            gone.extend(names_below(model, path).take(more).map(str::to_owned));
         }
         call(gone.into_iter().map(|path| PathEditOwned::Remove(RemovePathOwned { path })).collect())
     }))
@@ -151,11 +150,6 @@ fn call(edits: Vec<PathEditOwned>) -> Result<CallOwned, DataError> {
 /// The root of `path`, an entry's or a folder's.
 fn root_of(path: &str) -> Result<DataRoot, DataError> {
     DataRoot::split(path).map(|(root, _)| root).ok_or(why(PathError::Malformed))
-}
-
-/// Whether the entry `entry` is the one at `path`, or lies in a folder of that name.
-fn lies_at(entry: &str, path: &str) -> bool {
-    entry.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// The paths of the entry at `path` and of those in a folder of that name.

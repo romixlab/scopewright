@@ -13621,7 +13621,7 @@
         "says": {
           "type": "string",
           "maxLength": 2048,
-          "description": "What it asks, to stand after the name of who asks: `wants to remove bench, which you put in: 3 entries`. A name in it comes from a stranger. Empty where the command and its arguments say it all. At most 2048 bytes of UTF-8."
+          "description": "What it asks, to stand after the name of who asks: `wants to remove \"bench\", which you put in: 3 entries`. A name in it comes from a stranger, so it is in quotes. Empty where the command and its arguments say it all. At most 2048 bytes of UTF-8."
         }
       },
       "required": [
@@ -17642,6 +17642,10 @@
         {
           "const": "OtherReplace",
           "description": "Every part of a file says the same for `replace` as its first."
+        },
+        {
+          "const": "OtherSize",
+          "description": "A file is as large as its first part said in `whole`; a later part says the same or nothing."
         },
         {
           "type": "string",
@@ -23766,6 +23770,21 @@
         "replace": {
           "type": "boolean",
           "description": "Take the place of what lies there, which stays as an older version; off, a path in use is refused."
+        },
+        "whole": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "How large the file is once it is whole, said with its first part: the person is asked for all of it once, and a file of another size is refused. Without it a file that takes much room may ask more than once."
         }
       },
       "required": [

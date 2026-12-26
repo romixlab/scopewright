@@ -199,8 +199,8 @@ const NAME_SHOWN_MAX: usize = 64;
 /// in`. `command` is the call's name, `remove` for `data.remove`.
 ///
 /// `entries` are the paths the reason is about: for [DataReason::RemovesAPersons] those a person put in. The first is
-/// named and the others are counted, as the question shows the whole call beside this text. A name comes from a stranger:
-/// what would not show in it is written out.
+/// named and the others are counted, as the question shows the whole call beside this text. A name comes from a stranger: it
+/// stands in quotes, and what would not show in it or end them is written out.
 #[must_use]
 pub fn question(reason: DataReason, command: &str, entries: &[&str]) -> String {
     let names = named(entries);
@@ -238,25 +238,32 @@ fn named(entries: &[&str]) -> String {
     }
 }
 
-/// The path of an entry without its root, or another path whole, on one line.
+/// `text` in quotes on one line, with what would not show in it or end them written out.
+#[must_use]
+pub fn quoted(text: &str) -> String {
+    format!("\"{}\"", written_out(text.chars()))
+}
+
+/// The path of an entry without its root, or another path whole, in quotes on one line.
 fn legible(path: &str) -> String {
     let name = DataRoot::split(path).map_or(path, |(_, name)| name);
     let count = name.chars().count();
     if count <= NAME_SHOWN_MAX {
-        return written_out(name.chars());
+        return quoted(name);
     }
     // One place goes to the mark of what is left out.
     let start = NAME_SHOWN_MAX / 2;
     let end = NAME_SHOWN_MAX - start - 1;
     let (head, tail) = (name.chars().take(start), name.chars().skip(count - end));
-    format!("{}…{}", written_out(head), written_out(tail))
+    format!("\"{}…{}\"", written_out(head), written_out(tail))
 }
 
-/// `text` with the number of each character that does not show, or that changes how what stands around it reads.
+/// `text` with the number of each character that does not show, or that changes how what stands around it reads, as a quote
+/// does.
 fn written_out(text: impl Iterator<Item = char>) -> String {
     let mut out = String::new();
     for c in text {
-        if c != ' ' && (c.is_control() || c.is_whitespace() || is_hidden(c)) {
+        if c != ' ' && (c == '"' || c.is_control() || c.is_whitespace() || is_hidden(c)) {
             out.extend(c.escape_unicode());
         } else {
             out.push(c);

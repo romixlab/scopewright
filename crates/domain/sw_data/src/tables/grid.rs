@@ -4,6 +4,7 @@
 //! listed once it is finished.
 
 use super::{Maker, data_error, refused};
+use crate::seen::{Lying, Mark};
 use core::ops::Range;
 use eventfull_dataset::{Axis, CellBox, Conditions, DatasetError, NewGrid, Parts, Quantity, write_grid};
 use eventfull_store::Store;
@@ -20,6 +21,8 @@ pub(super) struct HeldGrid {
     cells: Vec<f64>,
     /// The cells it has once it is full.
     of: usize,
+    /// What lay at its path as the person was asked: it takes the place of that alone.
+    seen: Option<Mark>,
 }
 
 impl HeldGrid {
@@ -46,7 +49,12 @@ impl HeldGrid {
             by: maker.by,
             record: maker.record,
         };
-        Ok(Self { new, cells: Vec::new(), of })
+        Ok(Self { new, cells: Vec::new(), of, seen: None })
+    }
+
+    /// The same, for the place of what was `seen` alone.
+    pub(super) fn held_to(self, seen: Option<Mark>) -> Self {
+        Self { seen, ..self }
     }
 
     /// The cells it has now.
@@ -73,6 +81,7 @@ impl HeldGrid {
         if self.cells.len() < self.of {
             return Err(refused(TableError::NotNext { now: Index::new(self.len()) }));
         }
+        Lying::check_now(store, &self.new.path, self.seen)?;
         let counts: Vec<u32> = self.new.axes.iter().map(Axis::count).collect();
         let written = write_grid(store, self.new.clone(), |_, asked| self.of_box(&counts, asked));
         written.map(|_entry| ()).map_err(|error| data_error(&error))

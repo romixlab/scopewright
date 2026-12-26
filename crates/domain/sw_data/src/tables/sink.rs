@@ -3,6 +3,7 @@
 use super::{Maker, check_kept, check_path};
 use crate::import::{SinkError, TableSink};
 use crate::rows::cut;
+use crate::seen::{Lying, Mark};
 use core::fmt;
 use core::ops::ControlFlow;
 use eventfull_core::RunId;
@@ -51,6 +52,7 @@ pub struct StoreSink {
     place: Place,
     maker: Maker,
     room: Option<Room>,
+    seen: Option<Mark>,
     said: Vec<String>,
     now: Now,
 }
@@ -74,7 +76,21 @@ impl StoreSink {
     #[must_use]
     pub fn new(store: &Arc<Store>, place: Place, maker: Maker) -> Self {
         let store = Arc::clone(store);
-        Self { store, place, maker, room: None, said: Vec::new(), now: Now::New }
+        Self {
+            store,
+            place,
+            maker,
+            room: None,
+            seen: None,
+            said: Vec::new(),
+            now: Now::New,
+        }
+    }
+
+    /// Ends the import with [PathError::Changed](sw_data_api::PathError::Changed) where something else than was `seen` lies at the path as the table is listed.
+    #[must_use]
+    pub fn held_to(self, seen: Option<Mark>) -> Self {
+        Self { seen, ..self }
     }
 
     /// Ends the import with [SinkError::Full] at a block larger than what `room` answers. Without it only the store refuses.
@@ -177,6 +193,10 @@ impl TableSink for StoreSink {
                 }
                 _ => return Err(out_of_turn()),
             }
+        }
+        for table in &*tables {
+            let checked = Lying::check_now(&table.store, &table.place.path, table.seen);
+            checked.map_err(|error| SinkError::Failed(Box::new(error)))?;
         }
         list_tables(whole)?;
         for (table, run) in tables.iter_mut().zip(runs) {

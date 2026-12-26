@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
 use sw_api_types::{ActorId, ActorKind, DataRoot};
 #[cfg(not(target_arch = "wasm32"))]
-use sw_data_api::{DataError, DiskError, TakeOutOwned};
+use sw_data_api::{DataError, DiskError};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -131,8 +131,8 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
         return paths.iter().map(|_path| None).collect();
     };
     let store = std::sync::Arc::clone(session.tapes().captures().store());
-    let of = |path: &String| sw_data::edit::makers(&store, path);
-    let makers: std::collections::BTreeSet<_> = paths.iter().flat_map(of).collect();
+    let paths = sw_data::seen::outermost(&paths.iter().map(String::as_str).collect::<Vec<_>>());
+    let makers: std::collections::BTreeSet<_> = paths.iter().flat_map(|path| sw_data::edit::makers(&store, path)).collect();
     // an actor of another day may be anyone
     makers
         .into_iter()
@@ -361,17 +361,16 @@ pub(crate) fn instructions(process: &Process, cx: &CallContext, args: &Args<'_>)
     args.as_ref().and_then(Out::of).map(|out| out.followed(process)).unwrap_or_default()
 }
 
-/// Where the call of [TAKING_OUT] with `what` writes for the caller of `cx`: as [ruled] and [instructions] judged it, looked
+/// Where a call of [TAKING_OUT] writes `entries` for the caller of `cx` who names `to`: as [ruled] and [instructions] judged it, looked
 /// at again as it runs.
 ///
 /// # Errors
 ///
 /// The caller may not write one of the files.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn targets(process: &Process, cx: &CallContext, what: &TakeOutOwned) -> Result<Goes, DataError> {
+pub(crate) fn targets(process: &Process, cx: &CallContext, (to, entries): (&str, &[&str])) -> Result<Goes, DataError> {
     let refused = || DataError::Disk { why: DiskError::Refused };
-    let paths = what.entries.iter().map(|entry| entry.path.0.as_str());
-    let out = Out::new(what.to.0.to_string(), paths).ok_or_else(refused)?;
+    let out = Out::new(to.to_owned(), entries.iter().copied()).ok_or_else(refused)?;
     let folders = locked(&process.folders).clone().ok_or_else(refused)?;
     if process.is_person(connection(cx)) {
         // a relative path never means the folder the app was started in

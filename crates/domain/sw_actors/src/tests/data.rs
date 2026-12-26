@@ -159,30 +159,33 @@ fn the_setting_stands_in_for_the_policy_only_where_a_call_writes_to_this_pc() {
 #[test]
 fn a_question_says_what_happens_to_which_entry() {
     let removes = |command, entries: &[&str]| question(DataReason::RemovesAPersons, command, entries);
-    assert_eq!(removes("remove", &["data/efficiency"]), "wants to remove efficiency, which you put in");
+    assert_eq!(removes("remove", &["data/efficiency"]), "wants to remove \"efficiency\", which you put in");
     let several = ["data/sweeps/gain", "files/setup.jpg", "scripts/burn-in"];
-    assert_eq!(removes("remove", &several), "wants to remove sweeps/gain and 2 more, which you put in");
+    assert_eq!(removes("remove", &several), "wants to remove \"sweeps/gain\" and 2 more, which you put in");
     assert_eq!(
         removes("set", &["settings/timeline.fold_lanes"]),
-        "wants to change timeline.fold_lanes, which you put in"
+        "wants to change \"timeline.fold_lanes\", which you put in"
     );
-    assert_eq!(removes("import", &["data/gain"]), "wants to replace gain, which you put in");
+    assert_eq!(removes("import", &["data/gain"]), "wants to replace \"gain\", which you put in");
     assert_eq!(
         removes("go_back", &["data/gain"]),
-        "wants to put an older version in the place of gain, which you put in"
+        "wants to put an older version in the place of \"gain\", which you put in"
     );
     let gain: &[&str] = &["data/gain"];
-    assert_eq!(question(DataReason::TakesOut, "take_out", gain), "wants to write gain to this PC's disk");
+    assert_eq!(question(DataReason::TakesOut, "take_out", gain), "wants to write \"gain\" to this PC's disk");
     assert_eq!(
         question(DataReason::TakesOut, "keep_on_pc", gain),
-        "wants to keep gain on this PC, for every project"
+        "wants to keep \"gain\" on this PC, for every project"
     );
     let notes: &[&str] = &["files/notes.md"];
-    assert_eq!(question(DataReason::ReadsAFile, "read_file", notes), "wants to read the file notes.md");
-    assert_eq!(question(DataReason::ReadsAFile, "import", &["/lab/run.csv"]), "wants to read the file /lab/run.csv");
+    assert_eq!(question(DataReason::ReadsAFile, "read_file", notes), "wants to read the file \"notes.md\"");
+    assert_eq!(
+        question(DataReason::ReadsAFile, "import", &["/lab/run.csv"]),
+        "wants to read the file \"/lab/run.csv\""
+    );
     assert_eq!(
         question(DataReason::ReadsAFile, "search_files", &["files/logs"]),
-        "wants to search the text of the files in logs"
+        "wants to search the text of the files in \"logs\""
     );
     assert_eq!(question(DataReason::ReadsAFile, "search_files", &[]), "wants to search the text of every file");
     assert_eq!(
@@ -194,13 +197,19 @@ fn a_question_says_what_happens_to_which_entry() {
 #[test]
 fn a_strangers_name_cannot_hide_its_ending_or_fill_the_question() {
     let asked = |path: &str| question(DataReason::ReadsAFile, "read_file", &[path]);
-    assert_eq!(asked("files/a\u{202e}gpj.exe"), "wants to read the file a\\u{202e}gpj.exe");
-    assert_eq!(asked("files/a\nAllowed"), "wants to read the file a\\u{a}Allowed", "it stays on one line");
+    assert_eq!(asked("files/a\u{202e}gpj.exe"), "wants to read the file \"a\\u{202e}gpj.exe\"");
+    assert_eq!(asked("files/a\nAllowed"), "wants to read the file \"a\\u{a}Allowed\"", "it stays on one line");
+    let quote = "files/x\" to a safe place, \"y";
+    assert_eq!(
+        asked(quote),
+        "wants to read the file \"x\\u{22} to a safe place, \\u{22}y\"",
+        "its quotes end no name"
+    );
     let long = format!("files/{}.jpg.exe", "ä".repeat(400));
-    let expected = format!("wants to read the file {}…{}.jpg.exe", "ä".repeat(32), "ä".repeat(23));
+    let expected = format!("wants to read the file \"{}…{}.jpg.exe\"", "ä".repeat(32), "ä".repeat(23));
     assert_eq!(asked(&long), expected, "64 characters, with both ends");
     let fits = format!("files/{}", "x".repeat(64));
-    assert_eq!(asked(&fits), format!("wants to read the file {}", "x".repeat(64)));
+    assert_eq!(asked(&fits), format!("wants to read the file \"{}\"", "x".repeat(64)));
 }
 
 /// A call of `connection` that takes data out and that the person's setting lets go on, with `effects`.

@@ -300,8 +300,8 @@ pub struct Approval<'i> {
     pub runs_on: Option<MaxLen<&'i str, PC_MAX>>,
     /// Whether `Answer::Always` can be given to it.
     pub keeps: Keeps<'i>,
-    /// What it asks, to stand after the name of who asks: `wants to remove bench, which you put in: 3 entries`. A name in
-    /// it comes from a stranger. Empty where the command and its arguments say it all.
+    /// What it asks, to stand after the name of who asks: `wants to remove "bench", which you put in: 3 entries`. A name
+    /// in it comes from a stranger, so it is in quotes. Empty where the command and its arguments say it all.
     pub says: MaxLen<&'i str, SAYS_MAX>,
 }
 

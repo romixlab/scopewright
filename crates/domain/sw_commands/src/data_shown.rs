@@ -4,23 +4,40 @@
 //! what changed in between runs on no yes.
 
 use crate::data_asks::{self, OnData, REMOVING, TAKING_OUT};
+use crate::data_tables::{Reply, TABLE_TASK};
 use crate::gate::{Args, Binding, BindingKey};
 use crate::process::Process;
+use crate::state::Session;
 use serde_json::Value;
 use std::sync::Arc;
 use sw_actors::DataReason;
+use sw_api_types::{ActorInfoOwned, ActorKind};
 use sw_capture::eventfull_store::Store;
-use sw_data::seen::{Mark, Removing, TakingOut, told};
+use sw_data::files::{Giver, Leave, PartSize, Room, Weighed};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_data::seen::TakingOut;
+use sw_data::seen::{Coming, Let, Lying, Mark, outermost, told};
+use sw_data_api::{DataError, NewPartOwned, PathError};
 use sw_session_host::calls::connection;
+use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
+use wire_weaver::call::CallError;
 use ww_si::Bytes;
 
 /// The command that puts a file into the project, part by part.
 pub(crate) const PUTTING: &str = "data.put_file";
 /// Takes a file on disk in, which may be as large.
 pub(crate) const IMPORTING: &str = "data.import";
+/// Changes what is said of an entry, or its path.
+pub(crate) const SETTING: &str = "data.set";
+/// Makes a table or a grid.
+pub(crate) const CREATING: &str = "data.create";
+/// Puts an older version in the place of the one there.
+pub(crate) const GOING_BACK: &str = "data.go_back";
+/// Those that look for what let them run.
+const LOOKED_AT: [&str; 7] = [TAKING_OUT, REMOVING, PUTTING, IMPORTING, SETTING, CREATING, GOING_BACK];
 
 /// What the gate shows of a call on data, and what it leaves for its command.
 #[derive(Debug, Default)]
@@ -42,15 +59,9 @@ impl Shown {
         let Some(command) = path.strip_prefix("data.") else {
             return Self::default();
         };
-        let is_looked_at = matches!(path, TAKING_OUT | REMOVING | PUTTING | IMPORTING) || matches!(on_data, OnData::Asks(_));
+        let is_looked_at = LOOKED_AT.contains(&path) || matches!(on_data, OnData::Asks(_));
         if !is_looked_at || process.is_person(connection(cx)) {
             return Self::default();
-        }
-        if matches!(path, PUTTING | IMPORTING) {
-            let weight = Weight::of(process, cx, (path, args));
-            if weight.asks() {
-                return weight.shown();
-            }
         }
         let reason = match on_data {
             OnData::Asks(reason) => Some(reason),
@@ -60,10 +71,15 @@ impl Shown {
         let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok()).unwrap_or(Value::Null);
         let store = store(process, cx);
         match (path, store) {
-            (TAKING_OUT, Some(store)) => taking_out(process, &store, &args).unwrap_or_default(),
+            (TAKING_OUT, Some(store)) => taking_out(process, cx, &store, &args).unwrap_or_default(),
             (REMOVING, Some(store)) => removing(&store, &args, reason).unwrap_or_default(),
-            _ => Self {
-                mark: Vec::new(),
+            (PUTTING | IMPORTING, Some(store)) => {
+                let over = over(process, &store, command, &args);
+                let asks = reason.map(|reason| says(reason, command, &args));
+                Weight::of(process, cx, (path, &args)).map(|weight| weight.shown(over, asks)).unwrap_or_default()
+            }
+            (_, store) => Self {
+                mark: store.and_then(|store| over(process, &store, command, &args)).map(bytes_of).unwrap_or_default(),
                 says: reason.map(|reason| says(reason, command, &args)).unwrap_or_default(),
             },
         }
@@ -75,6 +91,21 @@ impl Shown {
     }
 }
 
+fn bytes_of(mark: Mark) -> Vec<u8> {
+    mark.as_bytes().to_vec()
+}
+
+/// Whether a call of one who is no person takes the place of an entry only as it lay there when the call was let.
+fn is_held(process: &Process) -> bool {
+    locked(&process.data_rules).remove
+}
+
+/// What lies where the call `command` with `args` takes a place, where it is held to that.
+fn over(process: &Process, store: &Store, command: &str, args: &Value) -> Option<Mark> {
+    let paths = data_asks::taken(command, args).filter(|paths| !paths.is_empty() && is_held(process))?;
+    Some(Lying::at(store, &paths.iter().map(String::as_str).collect::<Vec<_>>()).mark)
+}
+
 /// The store of the project of the caller of `cx`.
 fn store(process: &Process, cx: &CallContext) -> Option<Arc<Store>> {
     let session = process.session(cx).ok()?;
@@ -83,37 +114,43 @@ fn store(process: &Process, cx: &CallContext) -> Option<Arc<Store>> {
 
 fn removing(store: &Store, args: &Value, reason: Option<DataReason>) -> Option<Shown> {
     let paths = data_asks::taken("remove", args)?;
-    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-    let there = Removing::of(store, &paths);
+    let paths = outermost(&paths.iter().map(String::as_str).collect::<Vec<_>>());
+    let there = Lying::at(store, &paths);
     let asks = reason.map_or_else(|| sw_actors::removes(&paths), |reason| sw_actors::question(reason, "remove", &paths));
     let entries = match there.entries.get() {
         1 => "1 entry".to_owned(),
         entries => format!("{entries} entries"),
     };
-    Some(Shown {
-        mark: there.mark.as_bytes().to_vec(),
-        says: format!("{asks}: {entries}"),
-    })
+    Some(Shown { mark: bytes_of(there.mark), says: format!("{asks}: {entries}") })
 }
 
-fn taking_out(process: &Process, store: &Store, args: &Value) -> Option<Shown> {
+#[cfg(not(target_arch = "wasm32"))]
+fn taking_out(process: &Process, cx: &CallContext, store: &Arc<Store>, args: &Value) -> Option<Shown> {
     let what = args.get("what")?;
     let (to, replace) = (what.get("to")?.as_str()?, what.get("replace")?.as_bool()?);
     let entries = paths(what)?;
-    // what is no file is refused as the command runs
-    let there = TakingOut::of(store, &entries, (to, replace)).ok()?;
+    // what is no file, or goes where none may, is refused as the command runs
+    let places = data_asks::targets(process, cx, (to, &entries)).ok()?.places(&entries).ok()?;
+    let there = TakingOut::of(store, &entries, &crate::data_files::taking(store, (&entries, places), replace).ok()?);
     let version = match (entries.len(), there.version.get()) {
         (1, version) => format!(", version {version}"),
         _ => String::new(),
     };
     let asks = sw_actors::question(DataReason::TakesOut, "take_out", &entries);
     Some(Shown {
-        mark: there.mark.as_bytes().to_vec(),
+        mark: bytes_of(there.mark),
         says: format!("{asks}: {}{version}, {}", told(there.size), place(process, to, replace)),
     })
 }
 
+/// The browser writes no files by path.
+#[cfg(target_arch = "wasm32")]
+fn taking_out(_process: &Process, _cx: &CallContext, _store: &Arc<Store>, _args: &Value) -> Option<Shown> {
+    None
+}
+
 /// The paths of the entries that `what` takes out.
+#[cfg(not(target_arch = "wasm32"))]
 fn paths(what: &Value) -> Option<Vec<&str>> {
     let entries = what.get("entries")?.as_array()?.iter();
     entries.map(|entry| entry.get("path")?.as_str()).collect()
@@ -130,12 +167,7 @@ fn place(process: &Process, to: &str, replace: bool) -> String {
     } else {
         ", over the file there"
     };
-    format!("to {}{over}", file.display())
-}
-
-#[cfg(target_arch = "wasm32")]
-fn place(_process: &Process, to: &str, _replace: bool) -> String {
-    format!("to {to}")
+    format!("to {}{over}", sw_actors::quoted(&file.to_string_lossy()))
 }
 
 /// What `command` with `args` asks for `reason`.
@@ -159,103 +191,114 @@ fn read(args: &Value) -> Option<Vec<String>> {
 }
 
 /// How much a call takes into the project, against the settings data.ask_above and data.keep_free.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Weight {
-    /// Its arguments do not say.
-    is_unknown: bool,
     /// The path in the project.
     path: String,
-    /// The file with this call.
-    size: Bytes<u64>,
-    /// What was begun and not finished before it, where it counts.
-    given_up: Bytes<u64>,
-    /// What data.ask_above says, where the call passes it: a file is asked for once.
-    passes: Option<Bytes<u64>>,
-    /// What data.keep_free says, where the call leaves less.
-    leaves_less: Option<Bytes<u64>>,
+    /// The part that comes, all of a file for an import.
+    part: PartSize,
+    /// Whether it is one of [PUTTING], not a file at once.
+    is_part: bool,
+    /// What it comes to.
+    weighed: Weighed,
+    ask_above: Bytes<u64>,
+    keep_free: Bytes<u64>,
 }
 
 impl Weight {
-    /// Of the call at `path`, [PUTTING] or [IMPORTING], of the caller of `cx` with `args`.
-    pub(crate) fn of(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Self {
-        let Ok(session) = process.session(cx) else {
-            return Self::default();
-        };
-        let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
-        let unknown = Self { is_unknown: true, ..Self::default() };
+    /// Of the call at `path`, [PUTTING] or [IMPORTING], of the caller of `cx` with `args`; `None` where they do not say.
+    fn of(process: &Process, cx: &CallContext, (path, args): (&str, &Value)) -> Option<Self> {
+        let session = process.session(cx).ok()?;
         let data = locked(&process.settings).settings_of(session.id).data;
+        let room = Room { free: crate::data_tables::free(&session), keep: data.keep_free };
         let is_import = path == IMPORTING;
-        let of = args.as_ref().and_then(|args| args.get(if is_import { "new" } else { "part" }));
-        let Some(to) = of.and_then(|of| of.get("path")?.as_str()) else {
-            return unknown;
-        };
-        let puts = session.moving.puts(session.tapes().captures().store());
-        let coming = if is_import {
-            crate::data_import::size(process, cx, of).ok().map(|size| (0, size.unwrap_or(0)))
+        let of = args.get(if is_import { "new" } else { "part" })?;
+        let to = of.get("path")?.as_str()?;
+        let (part, weighed) = if is_import {
+            let size = Bytes::new(crate::data_import::size(process, cx, Some(of)).ok()?.unwrap_or(0));
+            let part = PartSize { at: Bytes::new(0), adds: size, whole: None };
+            (part, Weighed::alone(size, room, data.ask_above))
         } else {
-            of.and_then(part)
+            let (part, is_last) = part(of)?;
+            let me = process.actors.me(connection(cx)).ok()?;
+            let puts = session.moving.puts(session.tapes().captures().store());
+            let weighed = puts.weigh(giver(cx, &me), (to, part), room, data.ask_above);
+            (part, Weighed { is_whole: weighed.is_whole || is_last, ..weighed })
         };
-        let Some((at, adds)) = coming else {
-            return unknown;
-        };
-        let may_fill = !is_import && puts.may_fill(u64::from(connection(cx).0), to);
-        let given_up = if is_import { Bytes::new(0) } else { puts.given_up() };
-        let free = crate::data_tables::free(&session);
-        let is_short = !may_fill && sw_data::disk::room(free, data.keep_free, Bytes::new(adds)).is_err();
-        Self {
-            is_unknown: false,
+        Some(Self {
             path: to.to_owned(),
-            size: Bytes::new(at.saturating_add(adds)),
-            given_up,
-            passes: passes((at, adds), given_up.get(), data.ask_above.get()).then_some(data.ask_above),
-            leaves_less: is_short.then_some(data.keep_free),
-        }
+            part,
+            is_part: !is_import,
+            weighed,
+            ask_above: data.ask_above,
+            keep_free: data.keep_free,
+        })
     }
 
-    /// Whether it asks the person.
-    pub(crate) const fn asks(&self) -> bool {
-        self.is_unknown || self.passes.is_some() || self.leaves_less.is_some()
+    /// Whether the call at `path` of the caller of `cx` with `args` asks the person for how much it takes; one that does not say
+    /// does.
+    pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
+        let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
+        let weight = args.and_then(|args| Self::of(process, cx, (path, &args)));
+        weight.is_none_or(|weight| weight.weighed.is_large || weight.weighed.fills)
     }
 
-    fn shown(&self) -> Shown {
-        if self.is_unknown {
-            return Shown::default();
-        }
-        let mut says = format!("{}: {}", sw_actors::takes_in(&self.path), told(self.size));
-        if let Some(limit) = self.passes {
-            if self.given_up.get() > 0 {
-                says.push_str(&format!(", after {} it began and did not finish", told(self.given_up)));
-            }
-            says.push_str(&format!(", more than {}", told(limit)));
-        }
-        if let Some(keep) = self.leaves_less {
-            says.push_str(&format!(", which leaves less than {} free on the drive", told(keep)));
-        }
-        let mark = if self.leaves_less.is_some() {
-            filling(&self.path)
-        } else {
-            Vec::new()
+    /// What it shows, with what the call takes the place of and what it `asks` besides.
+    fn shown(&self, over: Option<Mark>, asks: Option<String>) -> Shown {
+        let Weighed { is_large, fills, .. } = self.weighed;
+        let says: Vec<String> = (is_large || fills).then(|| self.says()).into_iter().chain(asks).collect();
+        let coming = Coming {
+            path: &self.path,
+            at: self.part.at,
+            end: self.part.end(),
+            whole: self.part.whole,
+            over,
         };
-        Shown { mark, says }
+        // a part that asks nothing and takes no place needs no leave: there are many of them
+        let is_free = self.is_part && !is_large && !fills && over.is_none();
+        Shown {
+            mark: if is_free {
+                Vec::new()
+            } else {
+                bytes_of(coming.mark(Let { is_large, fills }))
+            },
+            says: says.join("; it "),
+        }
+    }
+
+    fn says(&self) -> String {
+        let Weighed { size, is_whole, others, is_large, fills } = self.weighed;
+        let mut says = format!("{}: {}", sw_actors::takes_in(&self.path), told(size));
+        if !is_whole {
+            says.push_str(" so far, its whole size not said");
+        }
+        if is_large && others > Bytes::new(0) {
+            says.push_str(&format!(", after {} it began and did not finish", told(others)));
+        }
+        if is_large {
+            says.push_str(&format!(", more than {}", told(self.ask_above)));
+        }
+        if fills {
+            says.push_str(&format!(", which leaves less than {} free on the drive", told(self.keep_free)));
+        }
+        if fills && !is_whole {
+            says.push_str("; a yes lets it take half of what is left");
+        }
+        says
     }
 }
 
-/// Whether the bytes `adds` of a file at `at` take it past `limit`: alone, or with the bytes `given_up` before.
-const fn passes((at, adds): (u64, u64), given_up: u64, limit: u64) -> bool {
-    let before = at.saturating_add(given_up);
-    let alone = at <= limit && limit < at.saturating_add(adds);
-    let with_them = before <= limit && limit < before.saturating_add(adds);
-    // nothing of it was asked for yet
-    let from_the_start = at == 0 && given_up > limit;
-    alone || with_them || from_the_start
-}
-
-/// Where the `part` of a file begins and how many bytes it adds; `None` where it does not say.
-fn part(part: &Value) -> Option<(u64, u64)> {
-    let at: Bytes<u64> = ww_si::exact_units::serde::with_unit::deserialize(part.get("at")?).ok()?;
+/// How much the `part` of a file gives, and whether it is the last; `None` where it does not say.
+fn part(part: &Value) -> Option<(PartSize, bool)> {
+    let size = |name: &str| -> Option<Bytes<u64>> { ww_si::exact_units::serde::with_unit::deserialize(part.get(name)?).ok() };
     let content = part.get("content")?;
     let text = || content.get("Text")?.as_str().map(str::len);
-    Some((at.get(), content.get("Bytes").map_or_else(text, bytes)? as u64))
+    let whole = match part.get("whole") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(size("whole")?),
+    };
+    let adds = Bytes::new(content.get("Bytes").map_or_else(text, bytes)? as u64);
+    Some((PartSize { at: size("at")?, adds, whole }, part.get("is_last")?.as_bool()?))
 }
 
 /// How many bytes `value` is, two digits each or a list of numbers.
@@ -263,14 +306,88 @@ fn bytes(value: &Value) -> Option<usize> {
     value.as_str().map(|digits| digits.len().div_ceil(2)).or_else(|| value.as_array().map(Vec::len))
 }
 
-/// The mark of a call that puts a file at `path` into the room to keep.
-fn filling(path: &str) -> Vec<u8> {
-    format!("fills {path}").into_bytes()
+/// Who gives a part of a file: the caller of `cx`, who is `me`.
+pub(crate) fn giver(cx: &CallContext, me: &ActorInfoOwned) -> Giver {
+    Giver {
+        connection: u64::from(connection(cx).0),
+        actor: me.id,
+        is_person: me.kind == ActorKind::Person,
+    }
 }
 
-/// Whether the person let the call at `command` of the caller of `cx`, which puts a file at `path`, have the room to keep.
-pub(crate) fn may_fill(process: &Process, cx: &CallContext, command: &str, path: &str) -> bool {
-    leave(process, cx, command, (&filling(path), &[])).is_some_and(|left| left.is_a_persons())
+/// What let the caller of `cx` give `part`.
+pub(crate) async fn put_leave(process: &Process, cx: &CallContext, session: &Session, part: &NewPartOwned) -> Reply<Leave> {
+    let path = part.path.0.as_str();
+    let over = if part.replace && part.is_last {
+        seen(process, cx, session, path).await?
+    } else {
+        None
+    };
+    let end = part.at.saturating_add(sw_data::files::adds(part));
+    let coming = Coming { path, at: part.at, end, whole: part.whole, over };
+    came(process, cx, PUTTING, coming)
+}
+
+/// What let the caller of `cx` import a file of `size` to `path`.
+pub(crate) async fn import_leave(
+    process: &Process,
+    cx: &CallContext,
+    session: &Session,
+    (path, replace, size): (&str, bool, Bytes<u64>),
+) -> Reply<Leave> {
+    let over = if replace { seen(process, cx, session, path).await? } else { None };
+    came(process, cx, IMPORTING, Coming { path, at: Bytes::new(0), end: size, whole: None, over })
+}
+
+/// What let the caller of `cx` have `coming` in by the call at `command`. A person needs no leave.
+fn came(process: &Process, cx: &CallContext, command: &str, coming: Coming<'_>) -> Reply<Leave> {
+    if process.is_person(connection(cx)) {
+        return Ok(Leave::default());
+    }
+    for (is_large, fills) in [(true, true), (true, false), (false, true), (false, false)] {
+        let lets = Let { is_large, fills };
+        if let Some(left) = leave(process, cx, command, (coming.mark(lets).as_bytes(), &[])) {
+            let is_a_persons = left.is_a_persons();
+            // the room to keep is the person's alone to give
+            return Ok(Leave {
+                lets: Let { is_large, fills: fills && is_a_persons },
+                over: coming.over,
+            });
+        }
+    }
+    if command == PUTTING && coming.over.is_none() {
+        // the gate asked nothing about it
+        return Ok(Leave::default());
+    }
+    Err(changed())
+}
+
+fn changed() -> CallError<DataError> {
+    CallError::Api(DataError::Path { why: PathError::Changed })
+}
+
+/// What lies at `path` now, for a caller of `cx` who takes its place only as it lay there when the call was let.
+async fn seen(process: &Process, cx: &CallContext, session: &Session, path: &str) -> Reply<Option<Mark>> {
+    if process.is_person(connection(cx)) || !is_held(process) {
+        return Ok(None);
+    }
+    let store = Arc::clone(session.tapes().captures().store());
+    let path = path.to_owned();
+    let look = move || Lying::at(&store, &[&path]).mark;
+    Ok(Some(blocking(&*session.tasks, TABLE_TASK, look).await?))
+}
+
+/// What lies at `path`, whose place the call at `command` of the caller of `cx` takes, where the call was let run on that.
+///
+/// # Errors
+///
+/// [PathError::Changed].
+pub(crate) async fn held(process: &Process, cx: &CallContext, session: &Session, (command, path): (&str, &str)) -> Reply<Option<Mark>> {
+    let seen = seen(process, cx, session, path).await?;
+    if seen.is_some() && leave_of(process, cx, command, (seen.as_ref(), &[])).is_none() {
+        return Err(changed());
+    }
+    Ok(seen)
 }
 
 /// What let the call at `path` of the caller of `cx` run, on the state of this mark and with these files of instructions; taken

@@ -10,6 +10,7 @@ use futures_channel::oneshot::Receiver;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::import::{FileBytes, ImportError, Importer};
+use sw_data::seen::Mark;
 use sw_data::tables::{Place, check_new, conditions};
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
 use sw_import_csv::SAMPLE_BYTES_MAX;
@@ -50,6 +51,8 @@ pub struct NewText {
     pub choices: Option<CsvChoicesOwned>,
     /// Where the table goes.
     pub place: Place,
+    /// What the person let it take the place of; `None` for one that asks nobody.
+    pub seen: Option<Mark>,
 }
 
 impl NewText {
@@ -67,7 +70,13 @@ impl NewText {
             note: new.note.as_str().to_owned(),
             replace: new.replace,
         };
-        Ok(Self { store: Arc::clone(store), file, choices, place })
+        Ok(Self { store: Arc::clone(store), file, choices, place, seen: None })
+    }
+
+    /// The same, for the place of what was `seen` at its path alone.
+    #[must_use]
+    pub fn held_to(self, seen: Option<Mark>) -> Self {
+        Self { seen, ..self }
     }
 }
 
@@ -87,13 +96,14 @@ pub(crate) fn begin_text(
     importer: Importer,
     new: NewText,
 ) -> Result<(JobId, Receiver<Outcome>), NotBegun> {
-    let NewText { store, file, choices, place } = new;
+    let NewText { store, file, choices, place, seen } = new;
     begin((host, &Arc::clone(&store)), actor, told, move |host, go| {
         let choices = match choices {
             Some(choices) => choices,
             None => read_so(&importer, &file, None, &|| go(NOTHING))?.choices,
         };
-        let import = importer.start(file.reader(), file.size(), choices, sink((host, &store), actor, file.name(), place))?;
+        let sink = sink((host, &store), actor, file.name(), place).held_to(seen);
+        let import = importer.start(file.reader(), file.size(), choices, sink)?;
         Ok(vec![import.run(go)?.kept.path])
     })
 }

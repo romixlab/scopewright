@@ -107,7 +107,7 @@ fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>
             !process.session(cx).is_ok_and(is_quiet)
         }
         WAITING => cuts(process, cx, args),
-        PUTTING | IMPORTING => Weight::of(process, cx, (path, args)).asks(),
+        PUTTING | IMPORTING => Weight::asks(process, cx, (path, args)),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => !recorded_elsewhere(process, cx).is_empty(),
         _ => false,

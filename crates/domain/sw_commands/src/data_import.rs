@@ -5,13 +5,15 @@
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
 
 use crate::Commands;
-use crate::data_shown::{self, IMPORTING};
+use crate::data_shown;
 use crate::data_steps::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use crate::process::Process;
 use crate::state::Session;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
+use sw_data::import::FileBytes as _;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_imports::{ImportHost, Imports, NewFile, NewText, NotBegun, SourceFile};
@@ -34,8 +36,8 @@ struct InSession {
     session: Arc<Session>,
     /// The place of the command that began it, taken as long as its work runs; `None` for a window of the app.
     _place: Option<Taken>,
-    /// The person let it have the room to keep.
-    may_fill: bool,
+    /// The person let it have the room to keep, once that is known.
+    may_fill: AtomicBool,
 }
 
 /// The places of the imports and previews that commands began: each has a process of its own, so there are only so many. The
@@ -97,7 +99,11 @@ impl ImportHost for InSession {
 
     fn room(&self) -> Option<Bytes<u64>> {
         let keep = locked(&self.process.settings).settings_of(self.session.id).data.keep_free;
-        let keep = if self.may_fill { Bytes::new(0) } else { keep };
+        let keep = if self.may_fill.load(Ordering::Relaxed) {
+            Bytes::new(0)
+        } else {
+            keep
+        };
         let free = crate::data_tables::free(&self.session)?;
         Some(Bytes::new(free.get().saturating_sub(keep.get())))
     }
@@ -111,9 +117,8 @@ impl ImportHost for InSession {
     }
 }
 
-/// The session the caller of `cx` is on, as an import sees it, and who that is. A place is taken for it. With `may_fill` it
-/// may have the room to keep too.
-fn host(process: &Arc<Process>, cx: &CallContext, may_fill: bool) -> Result<(Arc<dyn ImportHost>, ActorId), Error> {
+/// The session the caller of `cx` is on, as an import sees it, and who that is. A place is taken for it.
+fn host(process: &Arc<Process>, cx: &CallContext) -> Result<(Arc<InSession>, ActorId), Error> {
     let session = process.session(cx)?;
     let me = process.actors.me(connection(cx)).map_err(|unknown| Error::denied(unknown.to_string()))?;
     let place = process.imports_running.take(caller_of(&process.actors, &me));
@@ -122,7 +127,7 @@ fn host(process: &Arc<Process>, cx: &CallContext, may_fill: bool) -> Result<(Arc
         process: Arc::clone(process),
         session,
         _place: Some(place),
-        may_fill,
+        may_fill: AtomicBool::new(false),
     };
     Ok((Arc::new(host), me.id))
 }
@@ -196,8 +201,9 @@ pub(crate) async fn preview(
     from: ImportFromOwned,
     choices: Option<CsvChoicesOwned>,
 ) -> Reply<ImportPreviewOwned> {
-    let (host, me) = host(process, cx, false)?;
+    let (host, me) = host(process, cx)?;
     let file = source(process, cx, &*host, from).await?;
+    let host: Arc<dyn ImportHost> = host;
     let importer = locked(&process.importer).clone();
     // a caller that hangs up drops this, which ends the work
     let came = sw_imports::preview_text(&host, me, importer, (file, choices)).ended().await;
@@ -208,20 +214,24 @@ pub(crate) async fn preview(
 }
 
 pub(crate) async fn import(process: &Arc<Process>, cx: &CallContext, mut new: NewImportOwned) -> Reply<JobId> {
-    let may_fill = data_shown::may_fill(process, cx, IMPORTING, new.path.0.as_str());
-    let (host, me) = host(process, cx, may_fill)?;
+    let (host, me) = host(process, cx)?;
     let choices = match core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None)) {
         ImportAsOwned::Table(choices) => Some(choices),
         ImportAsOwned::File => None,
         ImportAsOwned::Unknown(_) => return Err(Error::unimplemented("this version cannot make that of a file").into()),
     };
     let from = core::mem::replace(&mut new.from, ImportFromOwned::Text(MaxLen::default()));
+    let is_on_disk = matches!(from, ImportFromOwned::Disk(_));
     let file = source(process, cx, &*host, from).await?;
+    let size = if is_on_disk { file.size() } else { Bytes::new(0) };
+    let leave = data_shown::import_leave(process, cx, &host.session, (new.path.0.as_str(), new.replace, size)).await?;
+    host.may_fill.store(leave.lets.fills, Ordering::Relaxed);
+    let host: Arc<dyn ImportHost> = host;
     let Some(choices) = choices else {
-        let new = NewFile::of(&host.store(), file, &new).map_err(CallError::Api)?;
+        let new = NewFile::of(&host.store(), file, &new).map_err(CallError::Api)?.held_to(leave.over);
         return sw_imports::import_file(&host, me, new).map_err(|error| not_begun(&error).into());
     };
-    let new = NewText::of(&host.store(), file, choices, &new).map_err(CallError::Api)?;
+    let new = NewText::of(&host.store(), file, choices, &new).map_err(CallError::Api)?.held_to(leave.over);
     let importer = locked(&process.importer).clone();
     sw_imports::import_text(&host, me, importer, new).map_err(|error| not_begun(&error).into())
 }
@@ -251,7 +261,7 @@ impl Commands {
             process: Arc::clone(&self.process),
             session: self.shown(),
             _place: None,
-            may_fill: false,
+            may_fill: AtomicBool::new(false),
         });
         let (process, importer) = (Arc::clone(&self.process), locked(&self.process.importer).clone());
         Ok(Imports::new(host, me.id, importer, move || process.modules_in_use().readers))

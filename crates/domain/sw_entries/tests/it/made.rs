@@ -94,7 +94,7 @@ impl Project {
     }
 
     fn begin_from(&self, at: &str, rows: usize, from: &[RunId]) {
-        self.tables.create(ANNE, maker(from), &gain(at, "", "")).expect("made");
+        self.tables.create(ANNE, maker(from), &gain(at, "", ""), None).expect("made");
         self.add(at, rows);
     }
 
@@ -118,7 +118,7 @@ impl Project {
 
     /// A whole table without rows at `at`, measured at `board`, with `note`.
     pub(crate) fn told(&self, at: &str, board: &str, note: &str) {
-        self.tables.create(ANNE, maker(&[]), &gain(at, board, note)).expect("made");
+        self.tables.create(ANNE, maker(&[]), &gain(at, board, note), None).expect("made");
         self.tables.finish(ANNE, at).expect("whole");
     }
 

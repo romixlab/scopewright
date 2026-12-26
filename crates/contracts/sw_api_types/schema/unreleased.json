@@ -411,7 +411,7 @@
         "says": {
           "type": "string",
           "maxLength": 2048,
-          "description": "What it asks, to stand after the name of who asks: `wants to remove bench, which you put in: 3 entries`. A name in it comes from a stranger. Empty where the command and its arguments say it all. At most 2048 bytes of UTF-8."
+          "description": "What it asks, to stand after the name of who asks: `wants to remove \"bench\", which you put in: 3 entries`. A name in it comes from a stranger, so it is in quotes. Empty where the command and its arguments say it all. At most 2048 bytes of UTF-8."
         }
       },
       "required": [

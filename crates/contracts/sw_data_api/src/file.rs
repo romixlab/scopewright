@@ -41,6 +41,9 @@ pub struct NewPart<'i> {
     pub is_last: bool,
     /// Take the place of what lies there, which stays as an older version; off, a path in use is refused.
     pub replace: bool,
+    /// How large the file is once it is whole, said with its first part: the person is asked for all of it once, and a file of
+    /// another size is refused. Without it a file that takes much room may ask more than once.
+    pub whole: Option<Bytes<u64>>,
 }
 
 /// What a read of a file wants.
