@@ -38,7 +38,7 @@ impl Series {
         series.axes.is_empty().then(|| Self {
             label: def.label.clone(),
             channels: Count::new(series.channels.0),
-            rate: clock.and_then(|clock| clock.ticks_per_second().checked_div(series.period)),
+            rate: clock.and_then(|clock| clock.ticks_per_second()?.checked_div(series.period)),
             element: *element,
             held: series.media.is_none(),
         })

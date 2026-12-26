@@ -14,7 +14,8 @@ use ww_tape::ItemNum;
 
 /// A producer over an events track whose result is complete up to a fixed time before the last event it read.
 pub trait Behind: EventsProducer {
-    /// The ticks of `clock` from the last item complete to the last event read; `None` for settings the clock refuses.
+    /// The ticks of `clock` from the last item complete to the last event read; `None` for settings the clock refuses,
+    /// and for a clock that counts no time.
     fn behind(settings: &Self::Settings, clock: &Clock) -> Option<Ticks>;
 }
 
@@ -28,7 +29,7 @@ impl Behind for eventfull_filter::Producer {
 impl Behind for eventfull_rate::Producer {
     /// A window is written at its start, once an event starts at or after its end.
     fn behind(settings: &Self::Settings, clock: &Clock) -> Option<Ticks> {
-        let windows = Windows::new(settings.window, settings.step, clock.ticks_per_second()).ok()?;
+        let windows = Windows::new(settings.window, settings.step, clock.ticks_per_second()?).ok()?;
         i64::try_from(windows.window()).ok().map(Ticks)
     }
 }
@@ -36,7 +37,7 @@ impl Behind for eventfull_rate::Producer {
 impl Behind for eventfull_histogram::Producer {
     /// A window is written at its middle, once an event starts at or after its end.
     fn behind(settings: &Self::Settings, clock: &Clock) -> Option<Ticks> {
-        let window = settings.windows(clock.ticks_per_second()).ok()?.window();
+        let window = settings.windows(clock.ticks_per_second()?).ok()?.window();
         i64::try_from(window - window / 2).ok().map(Ticks)
     }
 }

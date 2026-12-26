@@ -42,7 +42,7 @@ impl Captures {
         Ok(Capture {
             writer,
             clock: number,
-            ticks_per_second: clock.ticks_per_second(),
+            ticks_per_second: clock.ticks_per_second().expect("a clock of nanoseconds counts time"),
             bundles: self.hashes(),
         })
     }
