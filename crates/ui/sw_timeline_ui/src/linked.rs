@@ -299,6 +299,14 @@ impl Reading {
         held.chain_of(self.track.track).event_reads(self.track.track)
     }
 
+    /// The seconds from tick `from` of the track to `to`; `None` for a clock that counts no time.
+    pub(crate) fn seconds_between(&self, from: i64, to: i64) -> Option<f64> {
+        let (ticks, seconds) = self.clock.ticks_per_second()?.parts();
+        #[expect(clippy::cast_precision_loss, reason = "a time for drawing, to an f64's digits")]
+        let apart = to.checked_sub(from)? as f64 * seconds as f64 / ticks as f64;
+        Some(apart)
+    }
+
     /// The context the views of `ctx` share, on the session's clock.
     pub(crate) fn context(&self, ctx: &egui::Context) -> ViewContext {
         view_context(ctx, self.clock.key())

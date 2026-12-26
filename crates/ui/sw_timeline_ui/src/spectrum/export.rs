@@ -2,7 +2,7 @@
 //! through the export window or to the clipboard. The export computes the spectrum again from the series, so another
 //! span is a choice of the window. The window offers all else of the track too, and a picture of the view (TL-61).
 
-use super::{Shown, picture::Picture};
+use super::{compute::Read, compute::Shown, picture::Picture};
 use crate::exporting::{Windows, other_project, range, source, spans};
 use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned, SpectrumWindow};
 use sw_capture::Captures;
@@ -11,7 +11,6 @@ use sw_export_ui::{ExportRequest, First};
 use sw_panels::{Api, Failed, Home, notice};
 use sw_sound::WindowKind;
 use ve_basics::calls::im_promise::Promise;
-use ve_theme::menu::LinkButton;
 use ww_api::prelude::MaxLen;
 
 /// A way out of the view.
@@ -91,7 +90,7 @@ impl Export {
 /// Why what is `shown` cannot be taken out by `take` now, if it cannot: `other` where it is of another project than the one
 /// in front, whose commands reach that one alone.
 pub(super) fn off(take: Take, shown: Option<&Shown>, other: Option<&'static str>) -> Option<&'static str> {
-    if shown.is_none_or(|shown| shown.spectrum.is_none()) {
+    if shown.is_none_or(|shown| shown.read.is_none()) {
         return Some("No spectrum is shown yet: select a span on the timeline");
     }
     match take {
@@ -101,44 +100,26 @@ pub(super) fn off(take: Take, shown: Option<&Shown>, other: Option<&'static str>
     }
 }
 
-/// The menu of the `plot`; what was clicked in it. `off` says why an entry cannot be taken.
-pub(super) fn menu(plot: &egui::Response, off: Off<'_>) -> Option<Take> {
-    let mut taken = None;
-    plot.context_menu(|ui| {
-        for take in [Take::Export, Take::Copy] {
-            if ui.add(LinkButton::new(take.name()).tooltip(take.about()).disabled_because(off(take))).clicked() {
-                taken = Some(take);
-                ui.close();
-            }
-        }
-    });
-    taken
-}
-
-/// The spectrum `shown`, as computed.
-pub(super) fn what(shown: &Shown) -> SpectrumExportOwned {
-    let target = shown.ask.target;
+/// The spectrum `read`, as computed.
+pub(super) fn what(read: &Read) -> SpectrumExportOwned {
+    let target = read.target();
     SpectrumExportOwned {
         track: target.track,
         span: Some(range(target.span)),
-        fft: shown.ask.settings.fft,
-        window: window_of(shown.ask.settings.window),
+        fft: read.ask.settings.fft,
+        window: window_of(read.ask.settings.window),
         channels: MaxLen::default(),
     }
 }
 
-/// What the view offers to export of what it has `shown` and of the track it is of, over the span shown at first. `view` is
+/// What the view offers to export of what it has `read` and of the track it is of, over the span shown at first. `view` is
 /// its picture.
-pub(super) fn request(
-    ctx: &egui::Context,
-    (commands, captures): (&Commands, &Captures),
-    (shown, view): (&Shown, &Picture),
-) -> ExportRequest {
-    let target = shown.ask.target;
+pub(super) fn request(ctx: &egui::Context, (commands, captures): (&Commands, &Captures), (read, view): (&Read, &Picture)) -> ExportRequest {
+    let target = read.target();
     let mut source = source(commands, captures, target.track.track);
     // with the settings the view shows it with
     source.whats.retain(|what| !matches!(what, ExportWhatOwned::Spectrum(_)));
-    source.whats.insert(0, ExportWhatOwned::Spectrum(what(shown)));
+    source.whats.insert(0, ExportWhatOwned::Spectrum(what(read)));
     ExportRequest {
         sources: vec![source],
         picture: view.request(),

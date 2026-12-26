@@ -8,6 +8,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
+- Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
+- Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
+- A spectrum can be compared with a kept trace; its 0 dB reference is a choice (TL-291).
+- The frequency under the pointer is marked on spectrogram and spectrum alike (TL-291).
+- A histogram shows the mean, the standard deviation and named percentiles over its bars (TL-19).
+- A histogram can stand beside the trace of its values, on one value axis (TL-19).
+- Events another view points at, selects or marks light their bars in a histogram (TL-19).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
 - Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
@@ -66,6 +74,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
@@ -82,6 +91,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).
 - An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).
 - A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
 - Saving a project under another name ends a table being filled, with the rows it has (DATA-4).

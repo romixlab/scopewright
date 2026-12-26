@@ -39,12 +39,13 @@ pub(crate) use span::Window;
 
 use crate::jobs::Stop;
 use crate::work::{Host, Reply, Work, locked};
-use eventfull_core::ClockSpan;
+use eventfull_core::{ClockSpan, TrackKindOwned};
 use run::close;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
-use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::eventfull_store::describe::track_def_id;
+use sw_capture::eventfull_store::{RunOptions, RunSnapshot, Store};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session_api::{ChangeKind, JobId, ResultLane, SessionError};
@@ -474,6 +475,20 @@ pub(crate) fn failed<S>(kind: &Kind<S>, error: &dyn core::error::Error) {
     );
 }
 
+/// The tracks that `written`, a run this process writes in `store`, draws. Its series are read from what it defines: one
+/// whose samples are all sealed has no open frames, and its writer goes on.
+pub(crate) fn writes(store: &Store, written: &RunSnapshot) -> BTreeSet<TrackId> {
+    let mut tracks: BTreeSet<TrackId> = written.tracks.keys().copied().collect();
+    if !written.kept_back
+        && let Ok(described) = store.described(written.run)
+    {
+        let own: BTreeSet<TrackId> = described.own_tracks().collect();
+        let series = described.tracks.values().filter(|track| matches!(track.kind, TrackKindOwned::Series(_)));
+        tracks.extend(series.map(track_def_id).filter(|track| !own.contains(track)));
+    }
+    tracks
+}
+
 /// The runs that draw on the lane of `track` in `store`, each once: those its puts show, the oldest put first, then
 /// those this process writes that hold it, such as a recording that runs.
 pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
@@ -484,7 +499,7 @@ pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
     let written = shown
         .runs
         .iter()
-        .filter(|(run, written)| !seen.contains(run) && written.tracks.contains_key(&track));
+        .filter(|(run, written)| !seen.contains(run) && writes(store, written).contains(&track));
     runs.extend(written.map(|(run, _)| *run));
     runs
 }

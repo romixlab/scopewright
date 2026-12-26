@@ -2,7 +2,7 @@
 //! what each shows of a span. The menus, the Spectrum view and the XY view all ask here, so a lane is taken by what it
 //! holds, never by what wrote it.
 
-use crate::analysis::runs_over;
+use crate::analysis::{runs_over, writes};
 use eventfull_core::{RunId, TrackId};
 use eventfull_store::{Store, StoreError};
 use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
@@ -19,6 +19,11 @@ pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     Some(TrackRef { run, track })
 }
 
+/// The runs that draw the lane of `track`, the oldest first, those being written last.
+pub fn runs_of(store: &Store, track: TrackId) -> Vec<RunId> {
+    runs_over(store, track)
+}
+
 /// The first series of numbers of `store` among `tracks`, or among every track it shows when `None`.
 pub fn series_in(store: &Store, tracks: Option<&[TrackId]>) -> Option<TrackRef> {
     match tracks {
@@ -30,8 +35,8 @@ pub fn series_in(store: &Store, tracks: Option<&[TrackId]>) -> Option<TrackRef> 
 /// Every track of `store` a lane draws: those put on the timeline and those being written.
 pub(crate) fn tracks_of(store: &Store) -> BTreeSet<TrackId> {
     let Ok(shown) = store.snapshot() else { return BTreeSet::new() };
-    let written = shown.runs.values().flat_map(|run| run.tracks.keys());
-    shown.layers.keys().chain(written).copied().collect()
+    let written = shown.runs.values().flat_map(|run| writes(store, run));
+    shown.layers.keys().copied().chain(written).collect()
 }
 
 /// The runs that draw the lane of `track` over `span` of the session's clock, each with the parts of it that the run
