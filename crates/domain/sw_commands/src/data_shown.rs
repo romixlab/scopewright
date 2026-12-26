@@ -137,9 +137,7 @@ fn removing(store: &Store, args: &Value, reason: Option<DataReason>) -> Option<S
 
 #[cfg(not(target_arch = "wasm32"))]
 fn taking_out(process: &Process, cx: &CallContext, store: &Arc<Store>, args: &Value) -> Option<Shown> {
-    let what = args.get("what")?;
-    let (to, replace) = (what.get("to")?.as_str()?, what.get("replace")?.as_bool()?);
-    let entries = paths(what)?;
+    let (entries, (to, replace)) = wanted(args)?;
     // what is no file, or goes where none may, is refused as the command runs
     let places = data_asks::targets(process, cx, (to, &entries)).ok()?.places(&entries).ok()?;
     let there = TakingOut::of(store, &entries, &crate::data_files::taking(store, (&entries, places), replace).ok()?);
@@ -160,11 +158,13 @@ fn taking_out(_process: &Process, _cx: &CallContext, _store: &Arc<Store>, _args:
     None
 }
 
-/// The paths of the entries that `what` takes out.
+/// The paths of the entries that a call with `args` takes out, with where to and whether it replaces what lies there.
 #[cfg(not(target_arch = "wasm32"))]
-fn paths(what: &Value) -> Option<Vec<&str>> {
+fn wanted(args: &Value) -> Option<(Vec<&str>, (&str, bool))> {
+    let what = args.get("what")?;
     let entries = what.get("entries")?.as_array()?.iter();
-    entries.map(|entry| entry.get("path")?.as_str()).collect()
+    let entries = entries.map(|entry| entry.get("path")?.as_str()).collect::<Option<_>>()?;
+    Some((entries, (what.get("to")?.as_str()?, what.get("replace")?.as_bool()?)))
 }
 
 /// Where a call writes, in words.
@@ -230,11 +230,7 @@ impl Weight {
             let part = PartSize { at: Bytes::new(0), adds: size, whole: None };
             (part, Weighed::alone(size, room, data.ask_above))
         } else {
-            let (part, is_last) = part(of)?;
-            let me = process.actors.me(connection(cx)).ok()?;
-            let puts = session.moving.puts(session.tapes().captures().store());
-            let weighed = puts.weigh(giver(cx, &me), (to, part), room, data.ask_above);
-            (part, Weighed { is_whole: weighed.is_whole || is_last, ..weighed })
+            weigh(process, cx, &session, (to, of), (room, data.ask_above))?
         };
         Some(Self {
             path: to.to_owned(),
@@ -297,6 +293,21 @@ impl Weight {
         }
         says
     }
+}
+
+/// The part `of` a file at `to`, and what it comes to in `room` and against `limit`; `None` where it does not say.
+fn weigh(
+    process: &Process,
+    cx: &CallContext,
+    session: &Session,
+    (to, of): (&str, &Value),
+    (room, limit): (Room, Bytes<u64>),
+) -> Option<(PartSize, Weighed)> {
+    let (part, is_last) = part(of)?;
+    let me = process.actors.me(connection(cx)).ok()?;
+    let puts = session.moving.puts(session.tapes().captures().store());
+    let weighed = puts.weigh(giver(cx, &me), (to, part), room, limit);
+    Some((part, Weighed { is_whole: weighed.is_whole || is_last, ..weighed }))
 }
 
 /// How much the `part` of a file gives, and whether it is the last; `None` where it does not say.

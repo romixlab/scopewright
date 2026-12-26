@@ -31,26 +31,28 @@ pub fn set(store: &Store, by: Actor, (path, seen): (&str, Option<Mark>), change:
     let to = new_path(path, change)?;
     let says = says_more(change);
     if to == path && !says {
-        return if is_there(store, path) {
-            Ok(None)
-        } else {
-            Err(why(PathError::NothingThere))
-        };
+        let nothing = is_there(store, path).then_some(None);
+        return nothing.ok_or(why(PathError::NothingThere));
     }
     made(store.call_made_as(by, |model, _| {
         Lying::check(model, &[path], seen)?;
-        let mut moved = below(model, path);
-        if moved.is_empty() {
-            return Err(why(PathError::NothingThere));
-        }
-        if says {
-            say_at(&mut moved, path, change)?;
-        }
-        if to == path {
-            moved.retain(|(at, _)| at == path);
-        }
-        call(edits(model, moved, (path, to))?)
+        call(edits(model, changed(model, (path, to), change)?, (path, to))?)
     }))
+}
+
+/// The entries at and below `path` as `change` makes them on their way to `to`; the one at `path` alone where it stays.
+fn changed(model: &ProjectModel, (path, to): (&str, &str), change: &EntryChangeOwned) -> Result<Vec<(String, PathValueOwned)>, DataError> {
+    let mut moved = below(model, path);
+    if moved.is_empty() {
+        return Err(why(PathError::NothingThere));
+    }
+    if says_more(change) {
+        say_at(&mut moved, path, change)?;
+    }
+    if to == path {
+        moved.retain(|(at, _)| at == path);
+    }
+    Ok(moved)
 }
 
 /// Says what `change` does of the entry at `path` among `entries`.
