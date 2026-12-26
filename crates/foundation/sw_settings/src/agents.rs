@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentsSettings {
     /// Whether an agent opens any file the user can read: a project, a sound file, a layout to import. Off, it reads
-    /// only inside the app's folders.
+    /// only inside the app's folders. An agent on another PC asks before each file outside them, also while this is on.
     pub read_anywhere: bool,
     /// Whether an agent writes any file the user can write: a project saved as, a layout exported. Off, it writes
     /// only inside the app's folders, which no link and no `..` leave.

@@ -260,10 +260,40 @@ pub fn lies_in(folder: &Path, path: &Path) -> Result<bool, PathRefused> {
     Ok(resolved(path)?.starts_with(resolved(folder)?))
 }
 
+/// Where a path leads, its links resolved.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// To this file in one of the folders.
+    Inside(PathBuf),
+    /// Out of them, to this file; to the path as named where it cannot be resolved.
+    Outside(PathBuf),
+}
+
+/// Where `path`, whole and without `..`, leads: inside one of `folders` only where both the path as named and what its links
+/// lead to are.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn leads_to(folders: &[PathBuf], path: &Path) -> Place {
+    let Ok(file) = resolved(path) else {
+        return Place::Outside(path.to_owned());
+    };
+    let real: Vec<PathBuf> = folders.iter().filter_map(|folder| resolved(folder).ok()).collect();
+    let is_named_inside = folders.iter().chain(&real).any(|folder| path.starts_with(folder));
+    if is_named_inside && real.iter().any(|folder| file.starts_with(folder)) {
+        Place::Inside(file)
+    } else {
+        Place::Outside(file)
+    }
+}
+
 /// `path` with the longest part of it that exists resolved, links included, and the rest joined to it as named. A
 /// rest that holds `..` cannot be resolved, and leads out of any folder.
+///
+/// # Errors
+///
+/// [PathRefused] when a part of it cannot be resolved.
 #[cfg(not(target_arch = "wasm32"))]
-fn resolved(path: &Path) -> Result<PathBuf, PathRefused> {
+pub fn resolved(path: &Path) -> Result<PathBuf, PathRefused> {
     let mut existing = path;
     let mut rest = Vec::new();
     while !present(existing)? {
@@ -431,6 +461,32 @@ mod tests {
             std::os::unix::fs::symlink(&untitled, dir.path().join("link")).expect("link");
             assert!(lies_in(&untitled, &dir.path().join("link/a")).expect("resolves"), "through a link");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_leads_inside_only_by_its_name_and_its_links() {
+        use super::{Place, leads_to};
+        let dir = tempfile::tempdir().expect("scratch");
+        let root = dir.path().canonicalize().expect("exists");
+        let (projects, other) = (root.join("projects"), root.join("other"));
+        std::fs::create_dir_all(&projects).expect("folder");
+        std::fs::create_dir_all(&other).expect("folder");
+        std::os::unix::fs::symlink(&other, projects.join("out")).expect("link");
+        std::os::unix::fs::symlink(&projects, root.join("in")).expect("link");
+        std::os::unix::fs::symlink(other.join("none"), projects.join("nowhere")).expect("link");
+        let folders = [projects.clone()];
+        let leads = |path: PathBuf| leads_to(&folders, &path);
+        assert_eq!(leads(projects.join("a.wwt")), Place::Inside(projects.join("a.wwt")));
+        assert_eq!(leads(projects.join("out/key")), Place::Outside(other.join("key")), "through a link");
+        assert_eq!(leads(root.join("in/a.wwt")), Place::Outside(projects.join("a.wwt")), "named from outside");
+        assert_eq!(leads(projects.join("nowhere")), Place::Outside(projects.join("nowhere")), "a link to nothing");
+        assert_eq!(leads(root.join("projects2/a")), Place::Outside(root.join("projects2/a")));
+        assert_eq!(
+            leads_to(&[root.join("in")], &root.join("in/a")),
+            Place::Inside(projects.join("a")),
+            "a folder by its link"
+        );
     }
 
     #[cfg(unix)]

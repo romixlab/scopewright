@@ -176,6 +176,9 @@ impl Waiting {
 
     /// What a yes to `approval` that is kept on this PC is for, as its button says it: "Always on this PC: pw0 actuate".
     pub fn always(approval: &ApprovalOwned) -> String {
+        if approval.reads.is_some() {
+            return "Always on this PC: read files".to_owned();
+        }
         match approval.grants {
             Some(effects) => format!("Always on this PC: {} {effects}", Self::device(approval)),
             None => "Always on this PC".to_owned(),
@@ -189,6 +192,13 @@ impl Waiting {
             KeepsOwned::Not { .. } | KeepsOwned::Unknown(_) => "the agent's program".to_owned(),
         };
         let pc = approval.runs_on.as_ref().map_or_else(|| "this PC".to_owned(), |pc| sw_panels::shown_name(pc));
+        if approval.reads.is_some() {
+            return format!(
+                "Runs this call, and from now on lets every {program} that runs on {pc} read any file of this PC that you can \
+                 read, private ones too: in every project and after a restart. What else such a call does still asks. Take it \
+                 back in Settings, Agents"
+            );
+        }
         let (device, effects) = (Self::device(approval), approval.grants.unwrap_or(approval.effects));
         let loses = if effects.contains(Effects::DESTRUCTIVE) {
             ". Such calls can lose data"

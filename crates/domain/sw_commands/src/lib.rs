@@ -43,6 +43,7 @@ mod fake_photographer;
 mod fake_report_desk;
 #[cfg(feature = "test-support")]
 mod fake_tiler;
+mod far_reads;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 mod following;

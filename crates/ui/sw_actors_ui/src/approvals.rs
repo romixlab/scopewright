@@ -210,7 +210,10 @@ fn always(ui: &mut Ui, approval: &ApprovalOwned, who: &str, asks: &mut Vec<Ask>)
     if tip.show(button).clicked() {
         asks.push(Ask {
             command: Command::Answer(approval.id, AnswerOwned::Always),
-            what: format!("Always allow {} for {who}", Waiting::device(approval)),
+            what: match &approval.reads {
+                Some(_) => format!("Always let {who} read files"),
+                None => format!("Always allow {} for {who}", Waiting::device(approval)),
+            },
         });
     }
 }

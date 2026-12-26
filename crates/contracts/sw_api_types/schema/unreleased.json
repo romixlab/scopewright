@@ -269,7 +269,7 @@
         },
         {
           "const": "Always",
-          "description": "Allow this call, and from now on every call with the same effects on the same device or the app that an agent of the same program on the same PC makes, in every project and after a restart, until a person takes it back."
+          "description": "Allow this call, and from now on every call with the same effects on the same device or the app that an agent of the same program on the same PC makes, in every project and after a restart, until a person takes it back. Of a call that `reads` a file it keeps the reading of files of this PC alone, any file."
         },
         {
           "type": "string",
@@ -386,6 +386,19 @@
           },
           "maxItems": 32,
           "description": "The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an agent started in such a folder will follow the file. Such a call asks each time."
+        },
+        "reads": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "At most 1024 bytes of UTF-8."
+            }
+          ],
+          "description": "The whole path, links resolved, of the file outside the app's folders that it reads for an agent on another PC, where that asks. No grant but one kept for reading files covers it. Only a person is told."
         },
         "once": {
           "type": "boolean",
@@ -1470,6 +1483,10 @@
           ],
           "description": "The role that device had when it was granted."
         },
+        "files": {
+          "type": "boolean",
+          "description": "It covers the reading of any file of this PC, for the program on another one, and nothing else: it has no effects."
+        },
         "effects": {
           "$ref": "#/$defs/Effects",
           "description": "The effects it covers."
@@ -1500,11 +1517,12 @@
       "required": [
         "id",
         "program",
+        "files",
         "effects",
         "given"
       ],
       "additionalProperties": false,
-      "description": "A grant kept on this PC: the program runs calls with these effects unasked, in every project, until a person takes it back.",
+      "description": "A grant kept on this PC: the program runs calls with these effects unasked, or reads files, in every project, until a person takes it back.",
       "title": "KeptGrant"
     },
     "KeptGrants": {
@@ -1677,6 +1695,10 @@
         {
           "const": "Disk",
           "description": "The list could not be written."
+        },
+        {
+          "const": "Guarded",
+          "description": "It shows what is private, or puts another release in place, so a yes to it is never for always."
         },
         {
           "type": "string",

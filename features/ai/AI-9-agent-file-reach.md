@@ -17,7 +17,8 @@ An agent's relative path lies in the app's folder for the command. Two settings 
 reach (`sw_settings/src/agents.rs`), also those of an agent on another PC (AI-32):
 
 - `agents.read_anywhere`, on by default: an agent opens any file the user can read, a project, a sound file or a
-  layout to import. Off, it reads only inside the app's folders.
+  layout to import. Off, it reads only inside the app's folders. An agent on another PC asks the person before each file
+  outside them also while it is on (AI-32).
 - `agents.write_anywhere`, off by default: a save as and an export stay inside the app's folders. An absolute
   path, a `..` or a link out of the folder, also one that leads nowhere, is refused. On, it writes anywhere.
 - A project, an export, a layout or a picture that an agent or a script writes has the extension of its format, and no

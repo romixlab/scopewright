@@ -103,6 +103,46 @@ fn a_yes_that_cannot_be_kept_shows_its_button_off() {
 }
 
 #[test]
+fn a_question_about_a_file_names_it_and_keeps_the_reading_of_files() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let bench = Bench::alone();
+    let actors = bench.commands.actors();
+    actors.keep_in(folder.path(), WallTime::new(Nanos::new(0)));
+    let joining = Joining {
+        name: "Claude",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let tile = Tile::far(3, "ann@build").running("Claude");
+    actors.join_named(Connection(5), (&joining, tile), bench.commands.now()).expect("it joins");
+    let call = sw_actors::Call {
+        connection: Connection(5),
+        device: Device::App,
+        path: "data.preview_import",
+        args: &("", Bytes::new(0)),
+        project: None,
+        once: false,
+        effects: Effects::READ,
+        rights: Rights::Policy,
+        instructions: &[],
+        reads: Some(std::path::Path::new("/lab/notes.csv")),
+    };
+    let Ruling::Held { mut waiter, .. } = actors.rule(&call, bench.commands.now()) else {
+        panic!("it asks")
+    };
+    let mut h = bench.harness();
+    h.run_steps(2);
+    h.get_by_label_contains("Reads /lab/notes.csv of this PC for an agent on ann@build");
+    h.snapshot_options("agents_reads_file", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Always on this PC: read files").click();
+    h.run_steps(3);
+    assert!(matches!(waiter.try_recv(), Ok(Some(sw_actors::Settled::Approved { .. }))), "the call runs");
+    let kept = actors.kept_grants(Connection::LOCAL).expect("the person reads them");
+    assert!(kept.grants.iter().any(|grant| grant.files), "{kept:?}");
+}
+
+#[test]
 fn a_yes_for_always_is_kept_by_a_click_alone() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let bench = Bench::alone();
@@ -126,6 +166,7 @@ fn a_yes_for_always_is_kept_by_a_click_alone() {
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
         instructions: &[],
+        reads: None,
     };
     let Ruling::Held { mut waiter, .. } = actors.rule(&call, bench.commands.now()) else {
         panic!("it asks")

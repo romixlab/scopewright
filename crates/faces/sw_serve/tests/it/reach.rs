@@ -196,12 +196,13 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file_elsewhere_unless_the_se
 
     bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: false });
     let run = named_script(&client, ("again", &text)).await;
+    says_yes(&bench).await;
     let (status, output) = ended(&client, &run).await;
     assert!(output.contains("private words"), "{output}\n{status}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it() {
+async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_and_the_person_let_it() {
     let bench = on_files();
     bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: false, write_anywhere: false });
     let (client, _host, _shown, _door) = far(&bench).await;
@@ -234,7 +235,7 @@ async fn an_agent_of_another_pc_opens_a_file_elsewhere_where_the_setting_lets_it
 
     bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: false });
     for (tool, path, args) in calls(&there) {
-        let (_, text) = ask(&client, tool, path, args).await;
+        let ((_, text), ()) = tokio::join!(ask(&client, tool, path, args), says_yes(&bench));
         assert!(!text.contains("PathRefused"), "{path}: {text}");
     }
 }

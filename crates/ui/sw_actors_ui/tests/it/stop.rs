@@ -77,6 +77,7 @@ fn a_stop_says_that_what_is_kept_still_counts_for_the_next_agent() {
         effects: Effects::PERSIST,
         rights: Rights::Policy,
         instructions: &[],
+        reads: None,
     };
     let Ruling::Held { approval, .. } = actors.rule(&call, now) else {
         panic!("it asks")

@@ -154,8 +154,8 @@ pub(crate) fn untitled(process: &Process, record: [u8; 16], carrying: fn(Capture
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
-    let file = project::file_for(&folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
-    let references_in = project::references_in(&folders, &process.actors, cx)?;
+    let file = named(process, cx, &folders, path)?;
+    let references_in = project::references_in(process, &folders, cx)?;
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let left = leaving(process, cx);
     let (id, fresh) = session_for((process, cx), &folders, (&file, references_in.as_deref()))?;
@@ -177,12 +177,19 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     Ok(id)
 }
 
+/// The project file that `path` names for the caller of `cx`, who may read it.
+#[cfg(not(target_arch = "wasm32"))]
+fn named(process: &Process, cx: &CallContext, folders: &sw_paths::Folders, path: &str) -> Reply<std::path::PathBuf> {
+    let file = project::file_for(folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
+    crate::far_reads::given(process, cx, path, file).ok_or(CallError::Api(SessionError::PathRefused))
+}
+
 /// The session that has the project `file` open, or a new one that opens it, and whether it is new.
 #[cfg(not(target_arch = "wasm32"))]
 fn session_for(
     (process, cx): (&Process, &CallContext),
     folders: &sw_paths::Folders,
-    (file, references_in): (&std::path::Path, Option<&std::path::Path>),
+    (file, references_in): (&std::path::Path, Option<&[std::path::PathBuf]>),
 ) -> Reply<(SessionId, bool)> {
     let holder = process
         .sessions()
@@ -208,7 +215,7 @@ pub(crate) fn replace_empty(process: &Process, left: Option<Arc<Session>>, id: S
 fn open_new(
     (process, cx): (&Process, &CallContext),
     folders: &sw_paths::Folders,
-    (file, references_in): (&std::path::Path, Option<&std::path::Path>),
+    (file, references_in): (&std::path::Path, Option<&[std::path::PathBuf]>),
 ) -> Reply<SessionId> {
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
     let id = make((process, cx), name, |record| {

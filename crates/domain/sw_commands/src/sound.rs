@@ -214,6 +214,7 @@ pub(crate) fn named_file(process: &Process, cx: &CallContext, folder: fn(&Folder
     if me.kind != sw_api_types::ActorKind::Person && is_closed {
         return Err(CallError::Api(SessionError::PathRefused));
     }
+    let file = crate::far_reads::given(process, cx, path, file).ok_or(CallError::Api(SessionError::PathRefused))?;
     if !file.is_file() {
         return Err(CallError::Api(SessionError::NotFound));
     }

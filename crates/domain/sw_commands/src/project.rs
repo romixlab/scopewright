@@ -174,6 +174,11 @@ impl Project {
         saved.into_iter().chain(self.scratch.as_deref()).any(|held| same_file(held, file))
     }
 
+    /// The file the project was opened from or last saved to.
+    pub(crate) fn saved_file(&self) -> Option<&Path> {
+        self.saved.as_ref().map(Saved::file)
+    }
+
     /// The scratch file the untitled project lies in, spilled or recovered.
     pub(crate) fn scratch(&self) -> Option<&Path> {
         self.scratch.as_deref()
@@ -330,26 +335,39 @@ fn not_named(refused: &sw_actors::PathRefused, arg: u8) -> CallError<SessionErro
     }
 }
 
-/// The folder the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder
-/// for an agent or a tool that does not read anywhere, none for anyone else.
+/// The places the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder for an
+/// agent or a tool that does not read anywhere, those of [crate::far_reads] for an agent on another PC that would ask, none
+/// for anyone else.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
+pub(crate) fn references_in(
+    process: &crate::process::Process,
+    folders: &Folders,
+    cx: &wire_weaver::CallContext,
+) -> Reply<Option<Vec<PathBuf>>> {
+    let actors = &process.actors;
     let me_on = sw_session_host::calls::connection(cx);
     let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
     let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach().read_anywhere;
-    Ok(confined.then(|| folders.projects()))
+    if confined {
+        return Ok(Some(vec![folders.projects()]));
+    }
+    Ok(crate::far_reads::references_in(process, folders, cx))
 }
 
-/// Refuses `captures` when a project it refers to, at any depth, was found outside `folder`.
+/// Refuses `captures` when a project it refers to, at any depth, was found in none of `places`, folders or files.
 #[cfg(not(target_arch = "wasm32"))]
-fn references_inside(captures: &Captures, folder: &Path) -> Reply<()> {
+fn references_inside(captures: &Captures, places: &[PathBuf]) -> Reply<()> {
     let refused = |refused: &sw_actors::PathRefused| {
         marks::path_refused(refused);
         CallError::Api(SessionError::PathRefused)
     };
     for reference in captures.store().references() {
         let Some(found) = reference.found else { continue };
-        if !sw_actors::lies_in(folder, &found).map_err(|e| refused(&e))? {
+        let mut is_inside = false;
+        for place in places {
+            is_inside = is_inside || sw_actors::lies_in(place, &found).map_err(|e| refused(&e))?;
+        }
+        if !is_inside {
             return Err(refused(&sw_actors::PathRefused::Reference));
         }
     }
@@ -374,12 +392,12 @@ pub(crate) fn untitled(
 }
 
 /// The project at `file` for a new session with `record` whose time 0 is `wall_zero` in UTC, its tapes as stored
-/// there. A project it refers to must lie in `references_in`, when given.
+/// there. A project it refers to must lie in one of `references_in`, when given, or among its own files.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn opened(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    (file, references_in): (PathBuf, Option<&Path>),
+    (file, references_in): (PathBuf, Option<&[PathBuf]>),
 ) -> Reply<(Tapes, Project)> {
     if !file.try_exists().map_err(|e| io("read", &e))? {
         return Err(CallError::Api(SessionError::NotFound));
@@ -391,8 +409,8 @@ pub(crate) fn opened(
         opened => (opened, false),
     };
     let captures = captures.map(carrying_channels).map_err(|e| open_error(&e))?;
-    if let Some(folder) = references_in {
-        references_inside(&captures, folder)?;
+    if let Some(places) = references_in {
+        references_inside(&captures, &[places, &[project_file::files_dir(&saved.file)]].concat())?;
     }
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
     project.keep_in(saved, read_only)?;

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- An agent on another PC asks before it reads a file outside the app's folders; the question names the file (AI-32).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
 - Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).

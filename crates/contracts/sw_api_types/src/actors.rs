@@ -291,6 +291,9 @@ pub struct Approval<'i> {
     /// The whole paths of the files it writes that programs of agents read as their instructions, `CLAUDE.md` for one: an
     /// agent started in such a folder will follow the file. Such a call asks each time.
     pub instructions: MaxLen<RefVec<'i, InstructionFile<'i>>, INSTRUCTION_FILES_MAX>,
+    /// The whole path, links resolved, of the file outside the app's folders that it reads for an agent on another PC, where
+    /// that asks. No grant but one kept for reading files covers it. Only a person is told.
+    pub reads: Option<MaxLen<&'i str, INSTRUCTION_PATH_MAX>>,
     /// A yes counts for the calls like it that the caller makes later too, until its program ends: it is not asked again.
     pub once: bool,
     /// The other PC the caller's program runs on, or that of the agent that started the script, as the person named it to
@@ -316,6 +319,7 @@ pub enum Answer<'i> {
         why: MaxLen<&'i str, REASON_MAX>,
     },
     /// Allow this call, and from now on every call with the same effects on the same device or the app that an agent of the
-    /// same program on the same PC makes, in every project and after a restart, until a person takes it back.
+    /// same program on the same PC makes, in every project and after a restart, until a person takes it back. Of a call that
+    /// `reads` a file it keeps the reading of files of this PC alone, any file.
     Always,
 }

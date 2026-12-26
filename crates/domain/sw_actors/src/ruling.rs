@@ -8,11 +8,12 @@ use crate::refusals::Question;
 use crate::registry::Connection;
 use crate::tile::Tile;
 use crate::{Actors, State, fit, scripts};
+use std::path::Path;
 use std::sync::Arc;
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
-    DeviceKeyOwned, DeviceMatchOwned, Effects, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, NotKept, PATH_MAX,
-    PC_MAX, RoleOwned, SESSION_NAME_MAX, SessionSpan, SessionTime,
+    DeviceKeyOwned, DeviceMatchOwned, Effects, GrantId, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, NotKept,
+    PATH_MAX, PC_MAX, RoleOwned, SESSION_NAME_MAX, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -39,6 +40,9 @@ pub struct Call<'a> {
     /// The whole paths of the files it writes that an agent's program follows as instructions; with any, a call of
     /// anyone but a person asks as [Rights::Asks] does.
     pub instructions: &'a [String],
+    /// The file outside the app's folders, its links resolved, that it reads for an agent on another PC: it asks unless a
+    /// kept grant covers the reading of files, whatever else lets the call run.
+    pub reads: Option<&'a Path>,
 }
 
 /// The arguments of a call as an approval shows them. The gate asks for them only as it holds a call for a person: a
@@ -85,6 +89,14 @@ impl Call<'_> {
     /// Whether it asks each time, so no grant covers it.
     pub(crate) fn asks_each_time(&self) -> bool {
         self.rights == Rights::Asks || !self.instructions.is_empty()
+    }
+
+    /// What an approval shows of the file it `reads`, and how many bytes it leaves out where that is no text or too long.
+    fn shown_file(&self) -> (Option<MaxLen<String, INSTRUCTION_PATH_MAX>>, usize) {
+        let Some(file) = self.reads else { return (None, 0) };
+        let shown = file.to_str().and_then(fit);
+        let hidden = if shown.is_some() { 0 } else { file.as_os_str().len().max(1) };
+        (shown, hidden)
     }
 
     /// What an approval shows of its `instructions`, and how many bytes of them it leaves out.
@@ -242,8 +254,8 @@ impl Actors {
                 // one that does not read grants nothing; the page of the kept grants says why
                 Step::Reads(store) => kept = Some(store.read().unwrap_or_default()),
                 Step::Done(ruling) => return ruling,
-                Step::Used(ruling, used) => {
-                    used.store.used(&used.entry, used.at);
+                Step::Used(ruling, uses) => {
+                    uses.iter().for_each(|used| used.store.used(&used.entry, used.at));
                     return ruling;
                 }
             }
@@ -265,8 +277,8 @@ impl Actors {
 enum Step {
     /// It is.
     Done(Ruling),
-    /// It is, by a kept grant whose use is to be written.
-    Used(Ruling, kept::Use),
+    /// It is, by kept grants whose uses are to be written.
+    Used(Ruling, Vec<kept::Use>),
     /// It would ask, unless the kept grants of this list answer it: they are read first.
     Reads(Arc<Store>),
 }
@@ -289,7 +301,7 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     let effects = policy::counted_for(actor.kind, call.effects);
     let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
     let is_stopped = script.as_ref().map_or(actor.stopped, |script| script.stopped);
-    if is_stopped && effects != Effects::READ {
+    if is_stopped && (effects != Effects::READ || call.reads.is_some()) {
         return refuse(Refusal::Stopped);
     }
     let of = script.as_ref().map_or(actor.id, |script| script.of);
@@ -300,23 +312,34 @@ fn ruled(state: &mut State, call: &Call<'_>, kept: Option<&[Entry]>, (now, wait)
     let decided = asked_first(decided, call.asks_each_time(), (actor.kind, effects));
     let unseen = unseen(state, &actor, call, effects, decided.asked);
     match decided.decision {
-        Decision::Allow => allow(),
+        Decision::Allow if call.reads.is_none() => allow(),
         Decision::Ask if unseen => allow(),
         Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-        Decision::Ask => {
+        Decision::Allow | Decision::Ask => {
+            let asks = decided.decision == Decision::Ask;
             let scope = kept::scope_of(state, call, of, (decided.asked, decided.written));
+            let files = call.reads.map(|_file| for_files(state, of, asks && call.asks_each_time()));
             let asking = Asking {
                 actor: &actor,
                 of,
                 takes_back,
                 effects,
-                asked: decided.asked,
+                asked: asks.then_some(decided.asked),
                 scope,
+                files,
                 kept,
             };
             ask(state, call, asking, (now, wait))
         }
     }
+}
+
+/// The scope of a yes to reading files, made for `of`; none is kept for a call that asks `each_time`.
+fn for_files(state: &State, of: ActorId, each_time: bool) -> Result<Scope, NotKept> {
+    if each_time {
+        return Err(NotKept::EachTime);
+    }
+    kept::files_scope(state, of)
 }
 
 /// A call that asks, and whose it is.
@@ -328,43 +351,72 @@ struct Asking<'a> {
     takes_back: bool,
     /// The effects it counts as.
     effects: Effects,
-    /// Those that ask.
-    asked: Effects,
-    /// For whom and what a yes for always is kept, or why it is not.
+    /// Those that ask; `None` where the policy lets the call run, and only the file it reads asks.
+    asked: Option<Effects>,
+    /// For whom and what a yes for always to them is kept, or why it is not.
     scope: Result<Scope, NotKept>,
+    /// The same of a yes to reading the file, while that asks.
+    files: Option<Result<Scope, NotKept>>,
     /// The grants kept on this PC, once read.
     kept: Option<&'a [Entry]>,
 }
 
-/// Decides `call` that asks: a grant covers it, unless it asks each time, or it waits for a person at most `wait` from
-/// `now`. One of a script that takes back what its run did goes out where no question may be put, but for one that the
-/// person refused.
-fn ask(state: &mut State, call: &Call<'_>, asking: Asking<'_>, (now, wait): (SessionTime, SessionSpan)) -> Step {
+/// Decides `call` that asks for its effects, for the file it reads, or for both: grants cover all of that, or it waits for a
+/// person at most `wait` from `now`. None covers effects that ask each time, and none for effects covers a file. One of a
+/// script that takes back what its run did goes out where no question may be put, but for one that the person refused.
+fn ask(state: &mut State, call: &Call<'_>, mut asking: Asking<'_>, (now, wait): (SessionTime, SessionSpan)) -> Step {
     let (actor, of) = (asking.actor, asking.of);
     let allow = |via| Ruling::Allow { actor: actor.id, via };
-    if !call.asks_each_time()
+    let mut by = None;
+    if let Some(asked) = asking.asked
+        && !call.asks_each_time()
         && let Some(project) = call.project
-        && let Some(grant) = state.grants.cover_either((actor.id, of), (project.key, call.device), asking.asked, now)
     {
-        return Step::Done(allow(Authority::Grant(grant)));
+        by = state.grants.cover_either((actor.id, of), (project.key, call.device), asked, now);
+        asking.asked = by.is_none().then_some(asked);
     }
-    if let (Ok(scope), Some(store)) = (&asking.scope, state.kept.store()) {
-        let Some(list) = asking.kept else { return Step::Reads(store) };
-        if let Some((grant, used)) = kept::cover(state, (list, scope), asking.asked, now) {
-            let ruling = allow(Authority::Grant(grant));
-            return match used {
-                Some(used) => Step::Used(ruling, used),
-                None => Step::Done(ruling),
-            };
-        }
+    let (kept, uses) = match by_kept(state, &mut asking, now) {
+        Ok(covered) => covered,
+        Err(unread) => return Step::Reads(unread),
+    };
+    if let (None, None, Some(grant)) = (asking.asked, &asking.files, by.or(kept)) {
+        return Step::Used(allow(Authority::Grant(grant)), uses);
     }
     let question = Question { asker: state.registry.asker(of), path: call.path.to_owned() };
     Step::Done(match unheard(state, (actor, of), &question, now) {
         // nobody would hear the question, so what the run did is taken back all the same; a refusal was heard, and holds
-        Some(_) if asking.takes_back && !state.refusals.is_refused(&question) => allow(Authority::Policy),
+        Some(_) if asking.takes_back && asking.files.is_none() && !state.refusals.is_refused(&question) => allow(Authority::Policy),
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, asking), now, wait),
     })
+}
+
+/// Takes out of `asking` what the grants kept on this PC cover at `now`: one of them, and the uses to write.
+///
+/// # Errors
+///
+/// Their list, which must be read first.
+fn by_kept(state: &mut State, asking: &mut Asking<'_>, now: SessionTime) -> Result<(Option<GrantId>, Vec<kept::Use>), Arc<Store>> {
+    let mut uses = Vec::new();
+    let effects = asking.asked.zip(asking.scope.as_ref().ok());
+    let files = asking.files.as_ref().and_then(|scope| scope.as_ref().ok()).map(|scope| (Effects::NONE, scope));
+    let Some(store) = state.kept.store().filter(|_| effects.is_some() || files.is_some()) else {
+        return Ok((None, uses));
+    };
+    let list = asking.kept.ok_or(store)?;
+    let mut covered = |of: Option<(Effects, &Scope)>| {
+        let (grant, used) = of.and_then(|(asked, scope)| kept::cover(state, (list, scope), asked, now))?;
+        uses.extend(used);
+        Some(grant)
+    };
+    let (effects, files) = (covered(effects), covered(files));
+    if effects.is_some() {
+        asking.asked = None;
+    }
+    if files.is_some() {
+        asking.files = None;
+    }
+    Ok((effects.or(files), uses))
 }
 
 /// Why the person is not asked `question` of `actor`, made for `of`, at `now`; `None` when they are, as always about their
@@ -385,9 +437,12 @@ fn unheard(state: &State, (actor, of): (&ActorInfoOwned, ActorId), question: &Qu
     })
 }
 
-/// Opens an approval for `call`, which asks `question`.
+/// Opens an approval for `call`, which asks `question`: about the file it reads while that asks, and then about its effects
+/// too, for this call alone.
 fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Asking<'_>), now: SessionTime, wait: SessionSpan) -> Ruling {
-    let (actor, asked) = (asking.actor.id, asking.asked);
+    let (actor, asked) = (asking.actor.id, asking.asked.unwrap_or(Effects::NONE));
+    let asks_for_file = asking.files.is_some();
+    let scope = asking.files.unwrap_or(asking.scope);
     let refuse = |why| Ruling::Refuse { actor: Some(actor), why };
     let Some(expires) = now.checked_add(wait) else {
         return refuse(Refusal::Clock);
@@ -402,7 +457,8 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
     let whole = call.args.text();
     let args = clipped(whole, APPROVAL_ARGS_MAX);
     let (instructions, unnamed) = call.shown_instructions();
-    let cut = u32::try_from(whole.len() - args.len() + unnamed).unwrap_or(u32::MAX);
+    let (reads, unread) = if asks_for_file { call.shown_file() } else { (None, 0) };
+    let cut = u32::try_from(whole.len() - args.len() + unnamed + unread).unwrap_or(u32::MAX);
     let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
     let pc = state.registry.tile_of(asking.of).and_then(Tile::pc);
     let approval = ApprovalOwned {
@@ -419,11 +475,12 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
         asked: now,
         expires,
         state: ApprovalStateOwned::Pending,
-        grants: (!call.asks_each_time()).then_some(asked),
+        grants: (!call.asks_each_time() && !asks_for_file).then_some(asked),
         instructions,
+        reads,
         once: call.once,
         runs_on: pc.map(|pc| MaxLen::new(clipped(pc, PC_MAX)).expect("clipped to PC_MAX")),
-        keeps: kept::shown(&asking.scope),
+        keeps: kept::shown(&scope),
     };
     let opening = Opening {
         approval,
@@ -432,7 +489,7 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
         device,
         key: key.map(str::to_owned),
         asked,
-        scope: asking.scope,
+        scope,
         question,
     };
     match state.approvals.open(opening, now) {

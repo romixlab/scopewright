@@ -65,8 +65,8 @@ pub enum NotKept {
 }
 ww_api::api_error!(NotKept);
 
-/// A grant kept on this PC: the program runs calls with these effects unasked, in every project, until a person takes it
-/// back.
+/// A grant kept on this PC: the program runs calls with these effects unasked, or reads files, in every project, until a
+/// person takes it back.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct KeptGrant<'i> {
     /// Its id until the app ends; `actors.revoke` takes it back by this.
@@ -80,6 +80,8 @@ pub struct KeptGrant<'i> {
     pub device: Option<DeviceKey<'i>>,
     /// The role that device had when it was granted.
     pub role: Option<Role<'i>>,
+    /// It covers the reading of any file of this PC, for the program on another one, and nothing else: it has no effects.
+    pub files: bool,
     /// The effects it covers.
     pub effects: Effects,
     /// When a person gave it.

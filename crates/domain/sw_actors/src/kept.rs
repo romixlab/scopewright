@@ -43,13 +43,15 @@ pub(crate) struct Scope {
     pub(crate) pc: Option<String>,
     /// The device by the hub's key, and the role it had; `None` for the app.
     pub(crate) device: Option<(String, String)>,
+    /// It is for the reading of files of this PC, which has no effects, and for nothing else.
+    pub(crate) files: bool,
 }
 
 impl Scope {
-    /// Whether both are for the same program on the same PC and the same device, whatever its role.
+    /// Whether both are for the same program on the same PC and the same device, whatever its role, or both for files.
     fn is_same(&self, other: &Self) -> bool {
         let key = |scope: &Self| scope.device.as_ref().map(|(key, _)| key.clone());
-        self.program == other.program && self.pc == other.pc && key(self) == key(other)
+        self.program == other.program && self.pc == other.pc && self.files == other.files && key(self) == key(other)
     }
 }
 
@@ -180,6 +182,23 @@ pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, asks: (Effec
         program: program.to_owned(),
         pc: tile.pc().map(str::to_owned),
         device,
+        files: false,
+    })
+}
+
+/// The scope in which a yes to reading files of this PC can be kept for the actor `of`, an agent on another PC.
+pub(crate) fn files_scope(state: &State, of: ActorId) -> Result<Scope, NotKept> {
+    let tile = state.registry.tile_of(of).ok_or(NotKept::NoAgent)?;
+    let program = tile.program().ok_or(NotKept::NoAgent)?;
+    let pc = tile.pc().ok_or(NotKept::NoAgent)?;
+    if state.kept.store.is_none() {
+        return Err(NotKept::NoFiles);
+    }
+    Ok(Scope {
+        program: program.to_owned(),
+        pc: Some(pc.to_owned()),
+        device: None,
+        files: true,
     })
 }
 
@@ -231,6 +250,7 @@ fn told(entry: &Entry, id: GrantId) -> Option<KeptGrantOwned> {
         pc,
         device,
         role,
+        files: entry.scope.files,
         effects: entry.effects,
         given: entry.given,
         used: entry.used,
@@ -249,6 +269,23 @@ impl Actors {
     pub fn keep_in(&self, folder: &std::path::Path, wall_zero: WallTime) {
         let store = Arc::new(Store::new(folder, wall_zero));
         self.lock().kept.store = Some(store);
+    }
+
+    /// Whether the caller on `connection` asks before it reads a file outside the app's folders: an agent on another PC or
+    /// its script, unless a person said always. It reads a file.
+    pub fn asks_to_read(&self, connection: Connection) -> bool {
+        let (scope, store) = {
+            let state = self.lock();
+            if !crate::is_far(&state, connection) {
+                return false;
+            }
+            let Some(caller) = state.registry.on(connection) else { return true };
+            let of = state.scripts.starter_of(caller.id).unwrap_or(caller.id);
+            (files_scope(&state, of), state.kept.store())
+        };
+        let (Ok(scope), Some(store)) = (scope, store) else { return true };
+        let list = store.read().unwrap_or_default();
+        !list.iter().any(|entry| entry.covers(&scope, Effects::NONE))
     }
 
     /// Whether `grant` is one kept on this PC, so [Self::revoke] writes a file.
@@ -290,7 +327,8 @@ impl Actors {
             let scope = taken.scope.map_err(not_kept)?;
             let store = state.kept.store().ok_or(not_kept(NotKept::NoFiles))?;
             let given = store.wall(now);
-            Ok((Entry { scope, effects: taken.asked, given, used: Some(given) }, store))
+            let effects = if scope.files { Effects::NONE } else { taken.asked };
+            Ok((Entry { scope, effects, given, used: Some(given) }, store))
         })?;
         let written = store.add(&entry, TURN_MAX);
         self.change(|state| {

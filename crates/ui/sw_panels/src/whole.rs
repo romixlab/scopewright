@@ -27,7 +27,9 @@ pub fn refusal_only(approval: &ApprovalOwned) -> Option<String> {
 
 /// Why no grant can be made with the answer to `approval`; `None` when one can.
 pub fn no_grant(approval: &ApprovalOwned) -> Option<String> {
-    let why = if approval.once {
+    let why = if approval.reads.is_some() {
+        "It reads a file outside the app's folders for an agent on another PC: allow this file once, or the reading of files always"
+    } else if approval.once {
         "It changes what all projects share: one yes lets the agent do so until its program ends, and no grant is needed"
     } else {
         "It asks each time: no grant covers a call that may cut a recording, open or delete a project, delete a tape, \
@@ -38,7 +40,13 @@ pub fn no_grant(approval: &ApprovalOwned) -> Option<String> {
 
 /// Why the answer to `approval` cannot be kept on this PC; `None` when it can.
 pub fn no_always(approval: &ApprovalOwned) -> Option<String> {
-    no_grant(approval).or_else(|| match &approval.keeps {
+    // a yes to reading a file is kept, though no grant for the session covers it
+    let no_grant = if approval.reads.is_some() {
+        refusal_only(approval)
+    } else {
+        no_grant(approval)
+    };
+    no_grant.or_else(|| match &approval.keeps {
         KeepsOwned::For { .. } => None,
         KeepsOwned::Not { why } => Some(why.to_string()),
         KeepsOwned::Unknown(_) => Some("This build does not know whether it can be kept".to_owned()),
@@ -52,6 +60,8 @@ pub fn approve(approval: &ApprovalOwned) -> (&'static str, &'static str) {
             "Approve until it ends",
             "Runs this call. Calls like it run unasked, in every project, until the agent's program ends",
         )
+    } else if approval.reads.is_some() {
+        ("Approve once", "Runs this call only and lets it read this one file; the next one asks again")
     } else {
         ("Approve once", "Runs this call only; the next one like it asks again")
     }
@@ -81,6 +91,10 @@ pub fn whole(ui: &mut Ui, approval: &ApprovalOwned, text: &str) {
         }
         for file in approval.instructions.iter() {
             notice(ui, Tone::Warn, format!("Writes {}: {FOLLOWED}", shown(&file.0)));
+        }
+        if let Some(file) = &approval.reads {
+            let pc = approval.runs_on.as_ref().map_or_else(|| "another PC".to_owned(), |pc| shown_name(pc));
+            notice(ui, Tone::Warn, format!("Reads {} of this PC for an agent on {pc}", shown(file)));
         }
         if let Some(why) = refusal_only(approval) {
             notice(ui, Tone::Crit, why);

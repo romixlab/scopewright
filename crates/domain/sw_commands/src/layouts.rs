@@ -180,7 +180,10 @@ impl<'a> LayoutsArea<'a> {
         if me.kind != sw_api_types::ActorKind::Person && sw_export_programs::closed(&files.folders, &file) {
             return Err(CallError::Api(LayoutError::PathRefused));
         }
-        Ok(file)
+        if access == Access::Write {
+            return Ok(file);
+        }
+        crate::far_reads::given(&self.process, cx, path, file).ok_or(CallError::Api(LayoutError::PathRefused))
     }
 
     /// Notes that the layouts changed, and tells the view of each session the name of the current one.

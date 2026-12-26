@@ -10,6 +10,7 @@ code:
   - crates/domain/sw_agent/src/remote_end.rs
   - crates/domain/sw_agent/src/life/door.rs
   - crates/domain/sw_actors/src/seen.rs
+  - crates/domain/sw_commands/src/far_reads.rs
   - crates/faces/sw_serve/src/handshake.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs
@@ -18,6 +19,7 @@ code:
 tests:
   - crates/faces/sw_serve/tests/it/outside.rs
   - crates/faces/sw_serve/tests/it/reach.rs
+  - crates/faces/sw_serve/tests/it/reads.rs
   - crates/tests/sw_fake_agent/tests/it/remote.rs
 ---
 
@@ -67,8 +69,14 @@ What bounds the agent there:
 
 - A script it starts sits in its tile and ends with the project it started in, also after the agent left.
 - It and its scripts may do here what an agent of this PC may: the same questions (AI-3), the same settings `agents.*` and
-  `exports.*` (AI-9), the same programs (FILE-15), files of this PC by their whole path. The policy refuses it what it refuses
-  that one, and only a person grants.
+  `exports.*` (AI-9), the same programs (FILE-15). The policy refuses it what it refuses that one, and only a person grants.
+- Before it reads a file of this PC outside the app's folders it asks, whatever `agents.read_anywhere` says; with that off
+  the file is refused, as for every agent. Free are the projects, sounds, imports and layouts folders and the projects that
+  are open. The question names the PC, the agent and the whole path, links resolved, and the command reads the file that was
+  judged. A yes is for one call; "Always on this PC" keeps the reading of files for that program on that PC (AI-42).
+- A missing file asks as one that is there. A list of questions shows the path to a person alone.
+- A project that refers to one outside those folders opens for it only once a person has that one open, or keeps a yes to
+  reading files. All of this has one place, `sw_commands/src/far_reads.rs`: a command it does not know reads nothing outside.
 - A question names its PC. A grant for the agent of this PC does not hold for it, nor the other way round.
 - It keeps a tab on the project of the call alone, as every agent in a tile.
 - It works in every open project as an agent of this PC does (AI-27) and sees the recent and the unsaved ones. Of

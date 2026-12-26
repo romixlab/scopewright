@@ -88,6 +88,8 @@ pub(crate) struct Process {
     /// The roles, the project's labels of devices, and the devices last found.
     pub(crate) roles: Mutex<Bench>,
     pub(crate) bindings: Mutex<Bindings>,
+    /// The files that calls of agents on another PC may read (AI-32).
+    pub(crate) far_reads: Mutex<crate::far_reads::Leaves>,
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
     /// What is remembered of each device over restarts and projects (REC-22).
@@ -165,6 +167,7 @@ impl Process {
             demo: Mutex::default(),
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
+            far_reads: Mutex::default(),
             lines: Arc::default(),
             keeper: crate::keeper::Keeper::new(common.tasks.clone()),
             inputs: crate::sources::Inputs::default(),

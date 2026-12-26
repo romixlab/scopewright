@@ -8725,6 +8725,7 @@ dependencies = [
  "sw_agent",
  "sw_api",
  "sw_commands",
+ "sw_data",
  "sw_devices",
  "sw_fake_device",
  "sw_link",

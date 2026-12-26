@@ -33,6 +33,8 @@ the yes: it holds in every project and after a restart.
 - A picture of the window or of a private tile and the switch to another release have none either, and no kept yes to another
   command covers them (`is_guarded`). A test walks the API: a command that saves or sends is in that list or in the list of
   those a kept yes covers.
+- The reading of files outside the app's folders, which an agent on another PC asks for (AI-32), is a kind of its own: for any
+  file, for that program on that PC. No other kept yes covers it, it covers nothing else, and no grant for the session does.
 - A destructive call may have one; the button names the device and the effects. No key takes the button: it needs a click.
 - Only a person gives, reads or takes back one. `actors.answer` with `Always` gives it, `actors.kept_grants` reads them,
   `actors.revoke` takes one back. A policy that refuses, a stop and a rule written by a person go before it.

@@ -422,3 +422,97 @@ fn without_a_folder_no_yes_is_kept() {
     assert_eq!(why_not(&actors, &sends(agent)), NotKept::NoFiles);
     assert!(kept(&actors).trouble.is_some(), "the page says so");
 }
+
+/// The agent on `connection` looks into `file`, which lies outside the app's folders.
+fn looks(connection: Connection, file: &Path) -> Call<'_> {
+    Call {
+        path: "data.preview_import",
+        effects: Effects::READ,
+        reads: Some(file),
+        ..sends(connection)
+    }
+}
+
+/// The question `approval` as it is shown.
+fn question(actors: &Actors, approval: ApprovalId) -> sw_api_types::ApprovalOwned {
+    let all = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(1));
+    all.into_iter().find(|a| a.id == approval).expect("it waits")
+}
+
+#[test]
+fn a_yes_to_reading_files_is_a_kind_of_its_own() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let far = |id| Tile::far(id, "ann@build").running("Claude");
+    let agent = joins(&actors, (20, "Claude"), far(1));
+    let (one, other) = (Path::new("/lab/a.csv"), Path::new("/lab/b.csv"));
+
+    // kept yeses to send and to save do not cover it, nor does it cover them
+    always(&actors, &sends(agent));
+    let asked = question(&actors, held(&actors, &looks(agent, one), 1));
+    assert_eq!(asked.reads.as_ref().map(|file| file.as_str()), Some("/lab/a.csv"));
+    assert!(asked.grants.is_none(), "no grant for the session: {asked:?}");
+    actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Once, at(1)).expect("answered");
+    assert!(actors.asks_to_read(agent), "once is once");
+    always(&actors, &looks(agent, one));
+    let grant = granted(&actors, &looks(agent, other), 2);
+    assert!(!actors.asks_to_read(agent));
+    let saves = Call {
+        effects: Effects::PERSIST,
+        path: "layouts.import",
+        ..looks(agent, one)
+    };
+    let left = question(&actors, held(&actors, &saves, 2));
+    assert!(left.reads.is_none(), "only its effects still ask: {left:?}");
+    assert_eq!(left.grants, Some(Effects::PERSIST));
+
+    let shown = kept(&actors);
+    let files = shown.grants.iter().find(|grant| grant.files).expect("one for files");
+    assert_eq!((files.id, files.effects, files.device.is_none()), (grant, Effects::NONE, true));
+    assert_eq!(shown.grants.len(), 2);
+
+    // after a restart, for the program on that PC alone
+    let again = app(folder.path());
+    let same = joins(&again, (30, "Claude"), far(5));
+    granted(&again, &looks(same, one), 3);
+    let elsewhere = joins(&again, (31, "Claude 2"), Tile::far(6, "ann@lab").running("Claude"));
+    held(&again, &looks(elsewhere, one), 3);
+    let files = kept(&again).grants.iter().find(|grant| grant.files).expect("still there").id;
+    again.revoke(Connection::LOCAL, files).expect("taken back");
+    held(&again, &looks(same, one), 4);
+}
+
+#[test]
+fn one_question_asks_for_the_file_and_the_effects_and_keeps_the_file_alone() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let agent = joins(&actors, (20, "Claude"), Tile::far(1, "ann@build").running("Claude"));
+    let file = Path::new("/lab/a.json");
+    let saves = Call {
+        effects: Effects::PERSIST,
+        path: "layouts.import",
+        ..looks(agent, file)
+    };
+    always(&actors, &saves);
+    let [grant] = &**kept(&actors).grants else { panic!("one") };
+    assert!(grant.files && grant.effects.is_empty(), "{grant:?}");
+    let left = question(&actors, held(&actors, &saves, 2));
+    assert!(left.reads.is_none(), "{left:?}");
+    actors.answer(Connection::LOCAL, left.id, AnswerOwned::Always, at(2)).expect("kept");
+    granted(&actors, &saves, 3);
+}
+
+#[test]
+fn a_stopped_agent_reads_no_file_elsewhere_and_a_path_too_long_is_only_refused() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let actors = app(folder.path());
+    let agent = joins(&actors, (20, "Claude"), Tile::far(1, "ann@build").running("Claude"));
+    let long = PathBuf::from(format!("/{}", "a/".repeat(600)));
+    let asked = question(&actors, held(&actors, &looks(agent, &long), 1));
+    assert!(asked.args_hidden.get() > 0, "{asked:?}");
+    let yes = actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Always, at(1));
+    assert!(yes.is_err(), "{yes:?}");
+    let id = actors.me(agent).expect("it is here").id;
+    actors.stop(Connection::LOCAL, Some(id)).expect("stopped");
+    assert!(matches!(actors.rule(&looks(agent, Path::new("/lab/a.csv")), at(2)), Ruling::Refuse { .. }));
+}
