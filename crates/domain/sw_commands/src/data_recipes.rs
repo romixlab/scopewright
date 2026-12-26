@@ -5,11 +5,12 @@
 
 use crate::actors::caller;
 use crate::data_import::InSession;
-use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, is_let, not_begun, stands};
+use crate::data_shown::{self, KEEPING_A_RECIPE, RUNNING_A_RECIPE as RUNNING};
+use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, not_begun, stands};
 use crate::data_tables::{self, TABLE_TASK};
 use crate::gate::BindingKey;
 use crate::process::Process;
-use crate::sending::SENDS_NOW;
+use crate::sending::{SENDS_NOW, carried};
 use crate::state::Session;
 use core::ops::ControlFlow;
 use serde_json::Value;
@@ -18,8 +19,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, DataPathOwned, DataRefOwned, Effects};
 use sw_capture::eventfull_store::Store;
+use sw_data::seen::Mark;
 use sw_data_api::{
-    NewRecipeRunOwned, NewRecipeTryOwned, RecipeAnswerOwned, RecipeFromOwned, RecipeMadeOwned, RecipesErrorOwned, TRY_ROWS_SHOWN_MAX,
+    DataError, NewRecipeRunOwned, NewRecipeTryOwned, PathError, RecipeAnswerOwned, RecipeFromOwned, RecipeMadeOwned, RecipesErrorOwned,
+    TRY_ROWS_SHOWN_MAX,
 };
 use sw_data_jobs::{NewTry, Stands, caller_of};
 use sw_imports::ImportHost;
@@ -28,6 +31,7 @@ use sw_modules::{InUse, StartedBy, Stopping};
 use sw_recipes::{NewResult, Ready, Runs};
 use sw_session_api::JobId;
 use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 use sw_step_tries::{Caller, Done, Room, Tell};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
@@ -42,7 +46,6 @@ type Reply<T> = Result<T, CallError<RecipesErrorOwned>>;
 pub(crate) type Outcome = Result<RecipeAnswerOwned, RecipesErrorOwned>;
 
 const TRYING: &str = "data.recipes.try_recipe";
-const RUNNING: &str = "data.recipes.run";
 /// The name of the work of either, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-recipe";
 /// Why the job failed; the words of a module are in `data.recipes.tried` alone.
@@ -145,6 +148,27 @@ fn recipe(store: &Store, from: RecipeFromOwned) -> Result<(RecipeOwned, Option<S
     }
 }
 
+/// `error` of what lies at a path, as `data.recipes` answers it.
+fn of_data(error: CallError<DataError>) -> CallError<RecipesErrorOwned> {
+    error.map_api(|why| RecipesErrorOwned::Data { why })
+}
+
+/// Takes what let the call of `key` run, also where that goes no further, so that no later one finds it. It has to be for what
+/// is `seen` to lie where the result goes, and for a call that `sends` its data away if this one does.
+fn check_leave(process: &Process, key: &BindingKey, seen: Option<&Mark>, sends: bool) -> Reply<()> {
+    let mut lets = seen.map_or_else(Vec::new, |seen| seen.as_bytes().to_vec());
+    lets.extend_from_slice(carried(sends));
+    let left = locked(&process.bindings).take_like(key, &lets, &[]);
+    if seen.is_some_and(|seen| !left.as_ref().is_some_and(|left| left.is_on(seen))) {
+        let why = DataError::Path { why: PathError::Changed };
+        return Err(CallError::Api(RecipesErrorOwned::Data { why }));
+    }
+    if sends && !left.is_some_and(|left| left.carries(&lets)) {
+        return Err(Error::denied(SENDS_NOW.to_owned()).into());
+    }
+    Ok(())
+}
+
 /// A recipe that its caller may run.
 struct LetRun {
     session: Arc<Session>,
@@ -176,8 +200,14 @@ impl<'a> RecipesLevel<'a> {
         blocking(&*session.tasks, TABLE_TASK, move || work(&store)).await?.map_err(CallError::Api)
     }
 
-    /// The recipe `from` names, once the caller of `cx` may run it by the command `path` on `table`.
-    fn let_run(&self, cx: &CallContext, path: &str, (from, table): (RecipeFromOwned, DataRefOwned)) -> Reply<LetRun> {
+    /// The recipe `from` names, once the caller of `cx` may run it by the command `path` on `table`, its result in the place of
+    /// what was `seen`.
+    fn let_run(
+        &self,
+        cx: &CallContext,
+        (path, seen): (&str, Option<&Mark>),
+        (from, table): (RecipeFromOwned, DataRefOwned),
+    ) -> Reply<LetRun> {
         let me = caller(&self.process.actors, cx)?;
         let session = self.process.session(cx)?;
         let store = Arc::clone(session.tapes().captures().store());
@@ -186,13 +216,10 @@ impl<'a> RecipesLevel<'a> {
         let ids: BTreeSet<&str> = ready.iter().flat_map(|ready| ready.modules()).map(|module| module.id.as_str()).collect();
         let sent_to = with_network(&modules, |id| ids.contains(id));
         let key = BindingKey::of(cx, Access::Call, path).with_module(&sent_to);
-        // taken for every call, so that no later one finds the leave of one that went no further
-        let is_judged_so = is_let(self.process, &key, !sent_to.is_empty());
+        let is_let = check_leave(self.process, &key, seen, !sent_to.is_empty());
         let ready = ready.map_err(CallError::Api)?;
         let table = in_project(table).map_err(CallError::Api)?;
-        if !sent_to.is_empty() && !is_judged_so {
-            return Err(Error::denied(SENDS_NOW.to_owned()).into());
-        }
+        is_let?;
         let by = if me.kind == ActorKind::Person {
             StartedBy::Person
         } else {
@@ -257,13 +284,19 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
         let by = InSession::new(self.process, Arc::clone(&session)).maker(me.id).by;
         let modules = self.process.modules_in_use();
         let at = path.0.as_str().to_owned();
-        self.on_disk(cx, move |store| sw_recipes::put(store, (&at, replace), &recipe, &modules, by)).await?;
+        let seen = if replace {
+            data_shown::held(self.process, cx, &session, (KEEPING_A_RECIPE, &at)).await.map_err(of_data)?
+        } else {
+            None
+        };
+        self.on_disk(cx, move |store| sw_recipes::put(store, (&at, replace, seen), &recipe, &modules, by))
+            .await?;
         crate::data_tables::changed(&session, path.0.as_str());
         Ok(())
     }
 
     async fn try_recipe(&self, cx: &CallContext, new: NewRecipeTryOwned) -> Reply<RecipeAnswerOwned> {
-        let let_run = self.let_run(cx, TRYING, (new.recipe, new.table))?;
+        let let_run = self.let_run(cx, (TRYING, None), (new.recipe, new.table))?;
         let (process, session) = (self.process, Arc::clone(&let_run.session));
         let is_awaited = !let_run.ready.starts_a_program();
         let rows = usize::from(new.rows.get()).min(TRY_ROWS_SHOWN_MAX);
@@ -281,11 +314,17 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     }
 
     async fn run(&self, cx: &CallContext, new: NewRecipeRunOwned) -> Reply<JobId> {
-        let let_run = self.let_run(cx, RUNNING, (new.recipe, new.table))?;
-        let (process, session) = (self.process, Arc::clone(&let_run.session));
+        let (process, session) = (self.process, self.process.session(cx)?);
+        let seen = if new.replace {
+            data_shown::seen(process, cx, &session, new.path.0.as_str()).await.map_err(of_data)?
+        } else {
+            None
+        };
+        let let_run = self.let_run(cx, (RUNNING, seen.as_ref()), (new.recipe, new.table))?;
         let result = NewResult {
             path: new.path.0.into_inner(),
             replace: new.replace,
+            seen,
             note: new.note.into_inner(),
             maker: InSession::new(process, Arc::clone(&session)).maker(let_run.me.id),
         };

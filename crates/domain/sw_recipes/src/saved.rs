@@ -1,9 +1,12 @@
 //! A recipe as the value at a path, and the record of a result.
 
 use crate::data;
-use eventfull_core::{Actor, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, RunId, TypedItemOwned};
+use eventfull_core::{
+    Actor, CallOwned, EditPathsOwned, EntryRef, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, RunId, TypedItemOwned,
+};
 use eventfull_dataset::DatasetError;
-use eventfull_store::{Store, StoreError};
+use eventfull_store::{CallMadeError, Store, StoreError};
+use sw_data::seen::{Lying, Mark};
 use sw_data::tables::{check_new, data_error};
 use sw_data_api::{DataError, PathError, RecipesErrorOwned};
 use sw_items::ITEMS_CRATE;
@@ -11,15 +14,16 @@ use sw_items::recipe::{RECIPE_PATH, RECIPE_RESULT_PATH, RecipeOwned, RecipeResul
 use sw_modules::InUse;
 use ww_api::prelude::*;
 
-/// Keeps `recipe` at `path` of `store`, as one step of undo of `by`. Without `replace` a path in use is refused.
+/// Keeps `recipe` at `path` of `store`, as one step of undo of `by`. Without `replace` a path in use is refused, and so is one
+/// where something else lies than was `seen`.
 ///
 /// # Errors
 ///
-/// No table could lie there either, a step that is on is not in use or has a setting that does not count, or the project does
-/// not take it.
+/// No table could lie there either, [PathError::Changed] for what was not `seen`, a step that is on is not in use or has a
+/// setting that does not count, or the project does not take it.
 pub fn put(
     store: &Store,
-    (path, replace): (&str, bool),
+    (path, replace, seen): (&str, bool, Option<Mark>),
     recipe: &RecipeOwned,
     modules: &InUse,
     by: Actor,
@@ -37,7 +41,17 @@ pub fn put(
         },
         moved_from: None,
     };
-    store.edit_paths_as(by, vec![PathEditOwned::Put(put)]).map_err(|error| data(store_error(error)))
+    let made = store.call_made_as(by, |model, _| {
+        if !replace && model.state.paths.contains_key(path) {
+            return Err(DataError::Path { why: PathError::Taken });
+        }
+        Lying::check(model, &[path], seen)?;
+        Ok(CallOwned::EditPaths(EditPathsOwned { edits: vec![PathEditOwned::Put(put)] }))
+    });
+    made.map_err(|error| match error {
+        CallMadeError::Maker(error) => data(error),
+        CallMadeError::Store(error) => data(store_error(error)),
+    })
 }
 
 fn store_error(error: StoreError) -> DataError {
