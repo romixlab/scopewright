@@ -538,14 +538,22 @@ fn silent_programs_have_one_time_together_to_say_whether_a_file_is_theirs() {
     let silent = stalling(Call::Recognise);
     // more than are asked at once: each by itself could be silent for half a minute
     let in_use: Vec<_> = (0..9).map(|_| silent.module.clone()).collect();
-    let importer = Importer::in_place().offers_within(SHORT);
+    let (start, started) = (Instant::now(), Arc::clone(&silent.started));
+    // the time stands still until as many run as are asked at once, then it is over
+    let now = move || {
+        if started.load(Ordering::Relaxed) < 4 {
+            start
+        } else {
+            start + Duration::from(SHORT)
+        }
+    };
+    let importer = Importer::in_place().offers_within(SHORT).clock(now);
     let offered = importer.offers(&in_use, &Memory::two_curves().head(), &unhurried).expect("a head");
     assert_eq!(offered.readers.len(), 9);
-    for offer in &offered.readers {
-        assert_eq!(offer.sure, Sure::No);
-        assert!(offer.reason.contains("gave no answer for 40ms"), "{}", offer.reason);
-    }
-    assert!(silent.started.load(Ordering::Relaxed) < 9, "one was asked after the other");
+    assert!(offered.readers.iter().all(|offer| offer.sure == Sure::No));
+    let say = |what: &str| offered.readers.iter().filter(|offer| offer.reason.contains(what)).count();
+    assert_eq!((say("gave no answer"), say("was not asked")), (4, 5));
+    assert_eq!(silent.started.load(Ordering::Relaxed), 4, "one was asked after the other");
     assert_eq!(silent.alive.load(Ordering::Relaxed), 0, "one still runs");
 }
 
