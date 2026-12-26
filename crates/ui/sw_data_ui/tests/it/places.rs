@@ -1,13 +1,16 @@
-//! This PC and what is attached, over the real commands: copies both ways, and a folder shown and let go (DATA-8).
+//! This PC and what is attached, over the real commands: copies both ways, and a folder shown and let go (DATA-8). And a file
+//! of the project written to disk (DATA-2).
 
 use crate::bench::api_in;
 use crate::edit::{click, enter, is_off, page_of};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_commands::SettledTasks;
 use sw_data_ui::DataPanel;
+use sw_export_ui::SavePicker;
+use wire_weaver::call::BoxFuture;
 
 /// The page of a project saved in `folder`.
 fn page_in(folder: &Path) -> Harness<'static, DataPanel> {
@@ -91,4 +94,32 @@ fn a_path_that_leads_nowhere_is_not_attached() {
     click(&mut h, "Attach");
     assert!(h.query_by_label("stick").is_none(), "no such place");
     assert!(!is_off(&h, "Attach"), "it can be corrected and tried again");
+}
+
+/// Answers the save dialog with one path, or with none.
+struct Answers(Option<PathBuf>);
+
+impl SavePicker for Answers {
+    fn save(&self, suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Option<PathBuf>> {
+        assert_eq!(suggested, Path::new("run.txt"));
+        let answer = self.0.clone();
+        Box::pin(async move { answer })
+    }
+}
+
+#[test]
+fn a_file_is_taken_out_to_where_the_person_says() {
+    let (root, folder) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("a folder"));
+    let mut h = with_lab(root.path(), folder.path());
+    click(&mut h, "run.txt, 3 B");
+    copies(&mut h, "Put into the project");
+    sw_export_ui::set_picker(&h.ctx, Arc::new(Answers(None)));
+    copies(&mut h, "Take out");
+    assert!(h.query_by_label("The file is written").is_none(), "the dialog was closed");
+    let to = folder.path().join("out.txt");
+    std::fs::write(&to, "what the person said may go").expect("written");
+    sw_export_ui::set_picker(&h.ctx, Arc::new(Answers(Some(to.clone()))));
+    copies(&mut h, "Take out");
+    h.get_by_label("The file is written");
+    assert_eq!(std::fs::read_to_string(&to).expect("written"), "one");
 }

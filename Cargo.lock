@@ -7742,6 +7742,7 @@ dependencies = [
  "sw_chart_tables",
  "sw_commands",
  "sw_data",
+ "sw_export_ui",
  "sw_module_form",
  "sw_modules",
  "sw_panels",

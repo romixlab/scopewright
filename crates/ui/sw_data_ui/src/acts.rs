@@ -121,8 +121,8 @@ const WORDS: [Words; 23] = [
         act: Act::KeepFile,
         label: "Keep a file",
         icon: ph::FILE_PLUS,
-        help: "Takes a photo, a PDF or any other file in as it is",
-        off: Some("Not built yet here: an agent can put a file into the project"),
+        help: "Takes a photo, a PDF or any other file in as it is, byte for byte",
+        off: None,
     },
     Words {
         act: Act::FromSelection,
@@ -185,14 +185,14 @@ const WORDS: [Words; 23] = [
         label: "Take out",
         icon: ph::PLUS,
         help: "Writes the entry to a file outside the project",
-        off: Some("Not built yet here: an agent can write a file of the project to disk"),
+        off: None,
     },
     Words {
         act: Act::OpenOutside,
         label: "Open outside",
         icon: ph::PLUS,
-        help: "Opens a copy in the program this PC has for such a file",
-        off: Some("Not built yet: entries cannot be opened in another program in this version"),
+        help: "Opens a copy in the program this PC has for such a file. What is changed there does not come back",
+        off: None,
     },
     Words {
         act: Act::KeepOnPc,
@@ -315,6 +315,9 @@ impl Act {
             (Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc, EntryKindOwned::Script { is_old: true, .. }) => {
                 Some("It is from an older version: press Bring them in, above the list, first")
             }
+            (Self::TakeOut | Self::OpenOutside, EntryKindOwned::File { .. }) => None,
+            (Self::OpenOutside, EntryKindOwned::Script { .. }) => Some("Another program could run it: open it in its tile"),
+            (Self::TakeOut | Self::OpenOutside, _) => Some("Not built yet: in this version only a file leaves the project so"),
             (Self::TakeIn, _) => Some("It is in the project already"),
             (Self::KeepOnPc, EntryKindOwned::Setting) => Some("A setting holds for one project"),
             (Self::KeepOnPc, EntryKindOwned::Unknown(_)) => Some("Not built yet: this version only lists such an entry"),
@@ -327,7 +330,7 @@ impl Act {
             (Self::Note, EntryKindOwned::File { .. }) => Some("Only a table or a grid has one: New, then Note, writes a note of its own"),
             _ => None,
         };
-        own.or(self.words().off)
+        own.or(self.off())
     }
 
     /// Why it is off for `entry` of `place`, another than the project.
@@ -346,7 +349,17 @@ impl Act {
 
     /// Why it is off now, for an action that needs no entry.
     pub(crate) fn off(self) -> Option<&'static str> {
-        self.words().off
+        self.words().off.or(self.off_on_web())
+    }
+
+    /// Why the web page has it off: a browser gives a page no folder and no program of this PC.
+    const fn off_on_web(self) -> Option<&'static str> {
+        match self {
+            Self::Attach | Self::Detach | Self::KeepOnPc | Self::TakeOut | Self::OpenOutside if cfg!(target_arch = "wasm32") => {
+                Some("A browser gives a page no folder of this PC. The app on this PC does it")
+            }
+            _ => None,
+        }
     }
 
     /// Its button, labelled `label` with its icon before it.

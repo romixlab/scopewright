@@ -3,9 +3,11 @@
 use super::{Done, PlaceName, Sent};
 use crate::finder::Place;
 use egui::Ui;
-use sw_api::sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataRefOwned};
-use sw_api::sw_data_api::{Data as _, DataError, NewPlaceOwned, PathError};
+use sw_api::Caller;
+use sw_api::sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_api::sw_data_api::{Data as _, DataError, NewPlaceOwned, PathError, TakeOutOwned};
 use sw_api::sw_session_api::{FilePathOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _};
+use sw_export_ui::SavePicker;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ve_theme::{ActionButton, UiExt as _};
@@ -23,13 +25,15 @@ pub(crate) enum Copy {
     ToPc(DataPathOwned),
     /// Of this entry of another place, into the project.
     IntoProject(DataRefOwned),
+    /// Of the project's file at `path`, to the file `to` of this PC, which the person said may be written over.
+    ToFile { path: DataPathOwned, to: FilePathOwned },
 }
 
 impl Copy {
     /// The path of the entry, which is that of its copy too.
     pub(super) const fn path(&self) -> &DataPathOwned {
         match self {
-            Self::ToPc(path) => path,
+            Self::ToPc(path) | Self::ToFile { path, .. } => path,
             Self::IntoProject(of) => &of.path,
         }
     }
@@ -39,6 +43,7 @@ impl Copy {
         match self {
             Self::ToPc(_) => "This PC has one of that name",
             Self::IntoProject(_) => "The project has one of that name",
+            Self::ToFile { .. } => "A file of that name is there",
         }
     }
 
@@ -47,6 +52,7 @@ impl Copy {
         match self {
             Self::ToPc(_) => "Puts the copy in the place of the one on this PC, for every project. Undo does not take that back",
             Self::IntoProject(_) => "Puts the copy in the place of the project's entry; undo brings that one back",
+            Self::ToFile { .. } => "Writes over the file. Undo does not take that back",
         }
     }
 
@@ -54,6 +60,7 @@ impl Copy {
         match self {
             Self::ToPc(_) => "Copying to this PC",
             Self::IntoProject(_) => "Copying into the project",
+            Self::ToFile { .. } => "Writing the file",
         }
     }
 
@@ -63,29 +70,37 @@ impl Copy {
         let command = match self {
             Self::ToPc(_) => "data.keep_on_pc",
             Self::IntoProject(_) => "data.take_from_pc",
+            Self::ToFile { .. } => "data.take_out",
         };
-        sw_panels::run(api, Spec::command(command), move |caller| {
-            let copy = copy.clone();
-            async move {
-                let (data, cx) = (caller.data(), caller.cx());
-                let started = match &copy {
-                    Self::ToPc(path) => data.keep_on_pc(&cx, MaxLen::new(vec![path.clone()]).expect("one path"), replace).await,
-                    Self::IntoProject(of) => data.take_from_pc(&cx, MaxLen::new(vec![of.clone()]).expect("one entry"), replace).await,
-                };
-                match started {
-                    Ok(job) => Ok(Done::Goes(copy, job)),
-                    Err(CallError::Api(DataError::Path { why: PathError::Taken })) if !replace => Ok(Done::IsThere(copy)),
-                    Err(why) => Err(why.into()),
-                }
+        sw_panels::run(api, Spec::command(command), move |caller| copy.clone().start(caller, replace))
+    }
+
+    async fn start(self, caller: Caller, replace: bool) -> Result<Done, Failed> {
+        let copy = self;
+        let (data, cx) = (caller.data(), caller.cx());
+        let started = match &copy {
+            Self::ToPc(path) => data.keep_on_pc(&cx, MaxLen::new(vec![path.clone()]).expect("one path"), replace).await,
+            Self::IntoProject(of) => data.take_from_pc(&cx, MaxLen::new(vec![of.clone()]).expect("one entry"), replace).await,
+            Self::ToFile { path, to } => {
+                let at = DataRefOwned { place: DataPlaceOwned::Project, path: path.clone() };
+                let entries = MaxLen::new(vec![at]).expect("one entry");
+                data.take_out(&cx, TakeOutOwned { entries, to: to.clone(), format: None, replace }).await
             }
-        })
+        };
+        match started {
+            Ok(job) => Ok(Done::Goes(copy, job)),
+            Err(CallError::Api(DataError::Path { why: PathError::Taken })) if !replace => Ok(Done::IsThere(copy)),
+            Err(why) => Err(why.into()),
+        }
     }
 }
 
 /// What a copy came to.
 pub(super) enum Ended {
-    /// It is made: the entry to pick, where it is one of the project.
-    Made(Option<DataPathOwned>),
+    /// It is made, and is this entry of the project.
+    Taken(DataPathOwned),
+    /// It is made, as this says.
+    Made(&'static str),
     Stopped,
     Failed(String),
 }
@@ -125,10 +140,11 @@ impl Copying {
         (self.look, self.next) = (None, now.saturating_add(LOOK_EVERY));
         match answer?.map(|info| info.state) {
             Ok(JobStateOwned::Running) => None,
-            Ok(JobStateOwned::Done) => Some(Ended::Made(match &self.copy {
-                Copy::ToPc(_) => None,
-                Copy::IntoProject(of) => Some(of.path.clone()),
-            })),
+            Ok(JobStateOwned::Done) => Some(match &self.copy {
+                Copy::ToPc(_) => Ended::Made("This PC keeps it now, for every project"),
+                Copy::IntoProject(of) => Ended::Taken(of.path.clone()),
+                Copy::ToFile { .. } => Ended::Made("The file is written"),
+            }),
             Ok(JobStateOwned::Cancelled) => Some(Ended::Stopped),
             Ok(JobStateOwned::Failed { error }) => Some(Ended::Failed(error.to_string())),
             // the copy may go on unseen, as when another project is in front now
@@ -150,6 +166,33 @@ impl Copying {
             }
         });
     }
+}
+
+/// Asks the person where the project's file at `path` goes, and writes it there. The dialog asks before it answers a file that
+/// is there.
+pub(super) fn take_out(api: &Api, picker: &dyn SavePicker, path: DataPathOwned) -> Sent {
+    let name = path.0.rsplit('/').next().unwrap_or_default();
+    // the name may come from a stranger's project
+    let name = if sw_data::names::check(name).is_ok() { name } else { "file" };
+    let asked = picker.save(name.into(), "All files".to_owned(), "*".to_owned());
+    sw_panels::spawn(api, "data.take_out", move |caller| async move {
+        let Some(to) = asked.await else { return Ok(Done::Changed) };
+        let to = to
+            .into_os_string()
+            .into_string()
+            .map_err(|_path| Failed::new("The path of that file is no text: pick another"))?;
+        let to = MaxLen::new(to).map_err(|_long| Failed::new(format!("A path has at most {PROJECT_PATH_MAX} bytes")))?;
+        Copy::ToFile { path, to: FilePathOwned(to) }.start(caller, true).await
+    })
+}
+
+/// Opens a copy of the project's file at `path` in the program this PC has for it.
+pub(super) fn open_outside(api: &Api, path: DataPathOwned) -> Sent {
+    sw_panels::spawn(api, "data.open_outside", move |caller| async move {
+        let at = DataRefOwned { place: DataPlaceOwned::Project, path };
+        caller.data().open_outside(&caller.cx(), at).await?;
+        Ok(Done::Changed)
+    })
 }
 
 /// The place `name` at `path` as typed, or what is missing of it.

@@ -135,6 +135,7 @@ impl Window {
         };
         match wish {
             DataWish::Import => self.files.ask_data(),
+            DataWish::KeepFile => self.files.ask_file(),
             DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
             DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),

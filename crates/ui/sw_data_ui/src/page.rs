@@ -233,18 +233,20 @@ impl DataPanel {
         lines(ui, area, &parts);
         ui.advance_cursor_after_rect(area);
         if let Some(act) = act {
-            self.follow(act);
+            self.follow(ui.ctx(), act);
         }
     }
 
     /// Does `act` of the entry picked, where it is on for it.
-    fn change(&mut self, act: Act) {
+    fn change(&mut self, ctx: &egui::Context, act: Act) {
         let Some((entry, place)) = self.picked_for(act) else { return };
         match act {
             Act::Rename => self.editor.rename(&entry),
             Act::Note => self.editor.note(&entry, self.inspector.note()),
             Act::KeepOnPc => self.editor.copy(&Copy::ToPc(entry.path)),
             Act::TakeIn => self.editor.copy(&Copy::IntoProject(DataRefOwned { place: place.asked(), path: entry.path })),
+            Act::TakeOut => self.editor.take_out(ctx, entry.path),
+            Act::OpenOutside => self.editor.open_outside(entry.path),
             _ => self.editor.remove(entry.path),
         }
     }
@@ -371,7 +373,7 @@ impl DataPanel {
     }
 
     /// Does `act`, or keeps it as a wish for the app.
-    fn follow(&mut self, act: Act) {
+    fn follow(&mut self, ctx: &egui::Context, act: Act) {
         self.wish = match act {
             Act::NewNote => {
                 self.editor.new_note();
@@ -381,8 +383,8 @@ impl DataPanel {
                 self.editor.new_table();
                 None
             }
-            Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn => {
-                self.change(act);
+            Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn | Act::TakeOut | Act::OpenOutside => {
+                self.change(ctx, act);
                 None
             }
             Act::BringInOld => {
@@ -402,6 +404,7 @@ impl DataPanel {
             Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
+            Act::KeepFile => Some(DataWish::KeepFile),
             Act::Step => self.picked.clone().map(DataWish::Step),
             Act::Open => self.picked_for(act).map(|(entry, _)| match entry.kind {
                 EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),

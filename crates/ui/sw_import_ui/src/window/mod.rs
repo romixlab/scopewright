@@ -124,6 +124,17 @@ impl ImportWindow {
         }
     }
 
+    /// The window with "Keep as it is" picked; the person may still pick the table.
+    #[must_use]
+    pub fn kept(self) -> Self {
+        let becomes = if self.source.no_file().is_none() {
+            Becomes::File
+        } else {
+            self.becomes
+        };
+        Self { becomes, ..self }
+    }
+
     /// Takes the answer to the last [ImportWish::Preview]; the error is a sentence. What the person corrected stays.
     pub fn previewed(&mut self, preview: Result<ImportPreviewOwned, String>) {
         let asked = self.waiting.take().unwrap_or(Due::Rows);

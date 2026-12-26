@@ -44,6 +44,8 @@ serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
+# the dialog that asks where a file goes
+sw_export_ui = { workspace = true }
 # the charts of the sciences a table has, and the document a tile saves (DATA-21)
 sw_chart_tables = { workspace = true }
 # the tile as the commands charts.set and charts.tiles reach it

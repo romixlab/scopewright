@@ -182,34 +182,58 @@ impl Editor {
 
     /// Makes `copy`; where an entry lies there already, it asks first.
     pub(crate) fn copy(&mut self, copy: &Copy) {
+        if self.may_copy() {
+            self.sent = Some(copy.send(&self.api, false));
+        }
+    }
+
+    /// Whether a copy may begin; if not, it is said.
+    fn may_copy(&mut self) -> bool {
         if self.copying.is_some() {
             self.refused = Some("A copy goes on: wait for its end, or stop it".to_owned());
-        } else if self.may_send() {
-            self.sent = Some(copy.send(&self.api, false));
+            return false;
+        }
+        self.may_send()
+    }
+
+    /// Asks where the file at `path` goes, and writes it there.
+    pub(crate) fn take_out(&mut self, ctx: &egui::Context, path: DataPathOwned) {
+        let Some(picker) = sw_export_ui::picker(ctx) else {
+            self.refused = Some("This window can ask for no file".to_owned());
+            return;
+        };
+        if self.may_copy() {
+            self.sent = Some(places::take_out(&self.api, picker.as_ref(), path));
+        }
+    }
+
+    /// Opens a copy of the file at `path` in another program.
+    pub(crate) fn open_outside(&mut self, path: DataPathOwned) {
+        if self.may_send() {
+            self.sent = Some(places::open_outside(&self.api, path));
         }
     }
 
     /// Takes the answer of the command sent and what a copy came to; what to show, once it is there.
     pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<Show> {
-        self.poll_copy(ctx).or_else(|| self.poll_sent(ctx))
+        self.poll_copy(ctx).or_else(|| self.poll_sent())
     }
 
     fn poll_copy(&mut self, ctx: &egui::Context) -> Option<Show> {
         let ended = self.copying.as_mut()?.poll(&self.api, ctx)?;
         self.copying = None;
         match ended {
-            Ended::Made(Some(path)) => return Some(Show::Entry(path)),
-            Ended::Made(None) => self.says = Some("This PC keeps it now, for every project"),
+            Ended::Taken(path) => return Some(Show::Entry(path)),
+            Ended::Made(says) => self.says = Some(says),
             Ended::Stopped => self.says = Some("The copy was stopped"),
             Ended::Failed(why) => self.refused = Some(why),
         }
         None
     }
 
-    fn poll_sent(&mut self, ctx: &egui::Context) -> Option<Show> {
+    fn poll_sent(&mut self) -> Option<Show> {
         let sent = self.sent.as_mut()?;
         if sent.is_waiting() {
-            ctx.request_repaint();
             return None;
         }
         let answer = sent.take();

@@ -280,14 +280,11 @@ fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
         ("Paste", "cannot keep what the clipboard holds"),
-        ("Keep a file", "an agent can put a file into the project"),
         ("From selection", "select a span on the timeline first"),
         ("Make a table from a selection", "select a span on the timeline first"),
         ("Put in example data", "cannot keep the example"),
         ("Let go", "Pick an attached place first"),
         ("In files", "the text inside files is not"),
-        ("Add a picture", "an agent can put a file into the project"),
-        ("Add a file", "an agent can put a file into the project"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),
@@ -320,6 +317,28 @@ fn the_bar_and_the_first_start_ask_for_a_file_to_import() {
     for label in ["Import", "Import a table"] {
         click(&mut h, label);
         assert_eq!(h.state_mut().take_wish(), Some(DataWish::Import), "{label}");
+    }
+}
+
+#[test]
+fn a_file_is_kept_from_the_bar_the_starts_and_two_groups() {
+    let mut h = panel();
+    for label in ["Keep a file", "Add a picture", "Add a file"] {
+        h.get_all_by_label(label).last().expect("the control").click();
+        h.run_steps(6);
+        assert_eq!(h.state_mut().take_wish(), Some(DataWish::KeepFile), "{label}");
+    }
+}
+
+/// A script and a table do not leave for another program, a file does.
+#[test]
+fn only_a_file_is_taken_out_or_opened_outside() {
+    let mut h = full();
+    click(&mut h, "limits.pdf, 302.7 KiB");
+    assert!(!is_off(&h.get_by_label("Take out")) && !is_off(&h.get_by_label("Open outside")));
+    for line in ["burn-in, program", "sweeps/efficiency, 401 rows, stale"] {
+        click(&mut h, line);
+        assert!(is_off(&h.get_by_label("Take out")) && is_off(&h.get_by_label("Open outside")), "{line}");
     }
 }
 
