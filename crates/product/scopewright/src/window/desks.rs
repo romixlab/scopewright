@@ -2,7 +2,7 @@
 
 use super::Window;
 use crate::agent_tiles::{self, Lifted, Which};
-use crate::own_tabs::{self, Desks, Spot};
+use crate::own_tabs::{self, Spot};
 use sw_agent_ui::is_agent;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
@@ -18,7 +18,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// As [`Desks::lay_out`].
+    /// As [`own_tabs::Desks::lay_out`].
     pub(crate) fn lay_out(&mut self, id: SessionId, kept: Vec<serde_json::Value>) -> Result<(), ve_app::ArrangementError> {
         self.desks.lay_out(&mut self.shell, id, kept)
     }
@@ -27,7 +27,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// As [`Desks::lay_out_whole`].
+    /// As [`own_tabs::Desks::lay_out_whole`].
     pub(crate) fn lay_out_whole(&mut self, id: SessionId, kept: serde_json::Value) -> Result<(), ve_app::ArrangementError> {
         self.desks.lay_out_whole(&mut self.shell, id, vec![kept])
     }

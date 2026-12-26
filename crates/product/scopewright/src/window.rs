@@ -27,12 +27,12 @@ use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs::{BESIDE_SHARE, Desks};
 use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
-use crate::project_settings::{self, ProjectSettingsPage};
+use crate::project_settings::ProjectSettingsPage;
 use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings;
 use crate::starts::Starts;
-use crate::tiler::{self, Tiler};
+use crate::tiler::Tiler;
 use crate::undo::UndoMenu;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
