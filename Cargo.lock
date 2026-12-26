@@ -7340,6 +7340,7 @@ dependencies = [
  "eventfull_field",
  "eventfull_follow",
  "eventfull_store",
+ "libm",
  "serde_json",
  "sw_api_types",
  "sw_can",

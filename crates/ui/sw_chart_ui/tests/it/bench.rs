@@ -126,6 +126,25 @@ impl Bench {
         })
     }
 
+    /// A session with 4000 symbols of QPSK as I and Q on two channels, 1 µs a sample, Q a tenth larger than I, and a little
+    /// noise; the signal stands 100 kHz above the middle for its last quarter.
+    pub(crate) fn iq() -> Self {
+        let shape = SeriesTrack {
+            label: "IQ",
+            dimensions: &[],
+            channels: NonZeroU16::new(2).expect("two"),
+            element: Element::F32,
+            rate: NonZeroU32::new(1_000_000).expect("a rate"),
+            scale: Magnitude::ONE,
+        };
+        Self::made(|capture| {
+            let (track, mut series) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+            series.push_samples(&iq_samples()).expect("written");
+            series.seal().expect("what was written is final");
+            (track, None)
+        })
+    }
+
     /// Adds items as `[start, end]` in microseconds and bytes, and seals them.
     pub(crate) fn push(&mut self, items: impl IntoIterator<Item = ([i64; 2], Vec<u8>)>) {
         let writer = self.writer.as_mut().expect("a lane of items");
@@ -206,6 +225,27 @@ fn data_samples() -> Vec<f32> {
         }
     };
     (0..BITS * 20).map(|sample| value(sample) as f32).collect()
+}
+
+fn iq_samples() -> Vec<f32> {
+    let mut random = 7_u64;
+    let mut next = || {
+        // xorshift64
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        (random >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    let sample = |n: u32| {
+        let mut part = || if next() < 0.5 { -0.7 } else { 0.7 } + 0.08 * (next() - 0.5);
+        let (i, q) = (part(), 1.1 * part());
+        if n < 3_000 {
+            return [i as f32, q as f32];
+        }
+        let (sin, cos) = (std::f64::consts::TAU * 0.1 * f64::from(n)).sin_cos();
+        [cos as f32, sin as f32]
+    };
+    (0..4_000).flat_map(sample).collect()
 }
 
 /// Steps until the chart is computed.

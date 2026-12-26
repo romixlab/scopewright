@@ -29,8 +29,10 @@ pub(crate) struct Link {
     skim: Option<Tick>,
     /// The item this chart told as hovered.
     told: Option<ItemRef>,
-    /// The chart with its rings, of which figure and items.
-    drawn: Option<(Arc<Figure>, Vec<ItemRef>, Arc<Marked>)>,
+    /// The row of a waterfall pointed at last: its spectrum stays while the pointer reads it.
+    row: Option<usize>,
+    /// The chart with its rings and the spectrum of a row, of which figure, items and row.
+    drawn: Option<(Arc<Figure>, (Vec<ItemRef>, Option<usize>), Arc<Marked>)>,
 }
 
 impl Link {
@@ -38,8 +40,8 @@ impl Link {
     /// to show; what is selected as the tile opens changes no saved chart.
     pub(crate) fn look(&mut self, ctx: &egui::Context, captures: &Captures, spec: &Spec) -> Option<TickSpan> {
         if !spec.linked {
-            let drawn = self.drawn.take();
-            *self = Self { drawn, ..Self::default() };
+            let (drawn, row) = (self.drawn.take(), self.row);
+            *self = Self { drawn, row, ..Self::default() };
             return None;
         }
         let context = view_context(ctx, captures.clock().key());
@@ -76,22 +78,30 @@ impl Link {
         Some(at.0.saturating_sub(origin.0) as f64 / TICKS_A_SECOND)
     }
 
-    /// `figure` with the marks of the items to ring ringed; made anew only when one of the two changed.
+    /// `figure` with the marks of the items to ring ringed, and the spectrum of the row pointed at here or, by its time,
+    /// in another view; made anew only when one of them changed.
     pub(crate) fn marked(&mut self, figure: &Arc<Figure>) -> Arc<Marked> {
-        if let Some((of, items, marked)) = &self.drawn
+        self.row = self.skim.and_then(|at| figure.row_at(at)).or(self.row);
+        if let Some((of, (items, row), marked)) = &self.drawn
             && Arc::ptr_eq(of, figure)
             && *items == self.ringed
+            && *row == self.row
         {
             return Arc::clone(marked);
         }
-        let marked = Arc::new(figure.marked(&self.ringed));
-        self.drawn = Some((Arc::clone(figure), self.ringed.clone(), Arc::clone(&marked)));
+        let marked = Arc::new(figure.marked_with(&self.ringed, self.row));
+        self.drawn = Some((Arc::clone(figure), (self.ringed.clone(), self.row), Arc::clone(&marked)));
         marked
     }
 
     /// Tells the other views what is `read` on the chart: the first item of its mark, and its time where time runs
     /// across.
     pub(crate) fn point(&mut self, chart: (&Figure, &Marked), read: Option<&Hit>, is_on_time: bool) {
+        let row = read.and_then(|hit| {
+            let (at, row) = chart.1.own(hit);
+            chart.0.row_of(at, row?)
+        });
+        self.row = row.or(self.row);
         let Some(view) = &mut self.view else { return };
         let item = read.and_then(|hit| first(chart, hit)).map(|(item, _)| item);
         // a distribution beside the first pane has no time across

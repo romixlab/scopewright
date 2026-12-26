@@ -19,6 +19,8 @@ eventfull_dsp = { workspace = true }
 eventfull_edges = { workspace = true }
 eventfull_field = { workspace = true }
 eventfull_follow = { workspace = true }
+# the levels of a spectrum, the same on every platform
+libm = { workspace = true }
 # the description of a chart is a JSON document
 serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }

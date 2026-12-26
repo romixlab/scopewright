@@ -15,15 +15,17 @@ mod offers;
 mod pairing;
 mod preset;
 mod protocol;
+mod radio;
 mod spec;
 mod timing;
 mod words;
 
-pub use error::{NoChart, SpecError};
+pub use error::{NoChart, RadioError, SpecError};
 pub use figure::{Figure, Lead, Marked, Moments};
 pub use job::{Asked, Job, Progress, READ_A_STEP, start_of};
 pub use kind::ChartKind;
 pub use offers::{CHART_VIEW, ChartOffer, clocks_of, holds_samples, lane_of, lanes_of, offers_of, shows};
 pub use preset::Preset;
+pub use radio::{MASK_POINTS_MAX, MODULATIONS, MaskReference, Modulation, POINTS, RadioSettings};
 pub use spec::{Fields, From, SPEC_JSON_MAX, Settings, Spec, TRACKS_MAX, VERSION};
 pub use timing::{EDGES_TAKEN, EdgesTaken, EyeMask, Hexagon, QUANTITIES, SAMPLES_MAX, TimingSettings};

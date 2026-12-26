@@ -55,6 +55,7 @@ pub(crate) fn draw(lanes: &Lanes, (kind, settings): (ChartKind, &TimingSettings)
         read,
         leads: led.items,
         moments: led.moments,
+        rows: None,
         is_of_samples: edges.ordinals.is_empty(),
     })
 }
@@ -160,7 +161,7 @@ impl Rows<'_> {
         if self.edges.ordinals.is_empty() {
             let times = rows.iter().filter_map(|row| self.edges.times.get(*row));
             let spans = times.map(|time| stretch(self.origin, [time - period, *time])).collect();
-            led.moments.insert(at, Moments { track: self.track, spans });
+            led.moments.insert(at, Moments { track: self.track, spans, marks_a_span: 1 });
         } else {
             let ordinal = |row: &usize| self.edges.ordinals.get(*row).map(|ordinal| ItemAt { track: self.track, ordinal: *ordinal });
             led.items.insert(at, Lead::new(rows.iter().map(|row| ordinal(row).into_iter().collect())));

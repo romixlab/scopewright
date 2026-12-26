@@ -5,10 +5,12 @@ use eventfull_core::ItemRef;
 use std::collections::{BTreeSet, HashMap};
 use sw_api_types::{RunId, TrackId};
 use sw_capture::{Tick, TickSpan};
-use ve_chart::{Chart, Hit, Layer, Look, Mark, Role, Series, Symbol};
+use ve_chart::{Chart, Column, Hit, Layer, Look, Mark, Role, Series, Symbol, Unit};
 
 /// Most marks of selected items ringed in one layer: past them the chart is all rings.
 const RINGED_MAX: usize = 1_000;
+/// Ticks of the session's clock in a second.
+const TICKS_A_SECOND: f64 = 1e9;
 
 /// A chart of tracks, computed.
 ///
@@ -27,6 +29,8 @@ pub struct Figure {
     pub leads: HashMap<[usize; 2], Lead>,
     /// The stretches of samples its rows lead to, per pane and layer: samples are no items.
     pub moments: HashMap<[usize; 2], Moments>,
+    /// The pane and layer of cells whose rows are spectra: the one pointed at is drawn in the first pane too.
+    pub rows: Option<[usize; 2]>,
     /// Whether samples were read, not items.
     pub is_of_samples: bool,
 }
@@ -36,8 +40,10 @@ pub struct Figure {
 pub struct Moments {
     /// The track.
     pub track: TrackId,
-    /// The stretch of each row, on the session's time.
+    /// The stretches, on the session's time.
     pub spans: Vec<TickSpan>,
+    /// How many marks after each other lead to one stretch: 1, or the columns of a picture of cells.
+    pub marks_a_span: usize,
 }
 
 /// The items the rows of a layer lead to.
@@ -132,19 +138,63 @@ impl Figure {
     /// to nothing.
     pub fn moment(&self, at: [usize; 2], row: usize) -> Option<(TrackId, TickSpan)> {
         let moments = self.moments.get(&at)?;
-        Some((moments.track, *moments.spans.get(row)?))
+        Some((moments.track, *moments.spans.get(row.checked_div(moments.marks_a_span)?)?))
+    }
+
+    /// The row of [Self::rows] that the mark `row` of layer `at` is in.
+    pub fn row_of(&self, at: [usize; 2], row: usize) -> Option<usize> {
+        self.rows.filter(|rows| *rows == at)?;
+        row.checked_div(self.moments.get(&at)?.marks_a_span)
+    }
+
+    /// The row of [Self::rows] that `tick` of the session lies in.
+    pub fn row_at(&self, tick: Tick) -> Option<usize> {
+        let spans = &self.moments.get(&self.rows?)?.spans;
+        let row = spans.partition_point(|span| span.start() <= tick).checked_sub(1)?;
+        spans.get(row).filter(|span| tick < span.end()).map(|_| row)
+    }
+
+    /// The values of `row` of [Self::rows] as a line of the first pane; `None` for a row without any.
+    fn line_of(&self, row: usize) -> Option<Layer> {
+        let [pane, layer] = self.rows?;
+        let Mark::Cells { cells, .. } = &self.chart.panes.get(pane)?.layers.get(layer)?.mark else {
+            return None;
+        };
+        let [columns, rows] = cells.size();
+        let [Column::Even { start, step, .. }, _] = cells.edges() else {
+            return None;
+        };
+        let values: Vec<f64> = (0..columns).map(|column| cells.value(column, row)).collect();
+        if row >= rows || !values.iter().any(|value| value.is_finite()) {
+            return None;
+        }
+        // the edges of a column are half a step beside its frequency
+        let x = Column::Even { start: start + step / 2.0, step: *step, len: columns };
+        let span = self.moments.get(&[pane, layer])?.spans.get(row)?;
+        let middle = span.start().0.midpoint(span.end().0) as f64 / TICKS_A_SECOND;
+        let name = format!("at {}", Unit::new("s").text((middle * 1e4).round() / 1e4));
+        let look = Look::role(Role::Outline).width(1.0);
+        Some(Layer::new(name, Mark::Line(Series::new(x, Column::from(values)).ok()?), look))
     }
 
     /// The chart with the marks that lead to one of `selected` ringed.
     pub fn marked(&self, selected: &[ItemRef]) -> Marked {
+        self.marked_with(selected, None)
+    }
+
+    /// As [Self::marked], with `row` of [Self::rows] drawn in the first pane.
+    pub fn marked_with(&self, selected: &[ItemRef], row: Option<usize>) -> Marked {
         let own = selected.iter().filter(|item| item.run == self.run);
         let items: BTreeSet<(TrackId, u64)> = own.map(|item| (item.track, item.ordinal)).collect();
         let mut marked = Marked { chart: self.chart.clone(), rings: HashMap::new() };
+        if let Some((line, pane)) = row.and_then(|row| self.line_of(row)).zip(marked.chart.panes.first_mut()) {
+            pane.layers.push(line);
+        }
         if items.is_empty() {
             return marked;
         }
         for (at, pane) in marked.chart.panes.iter_mut().enumerate() {
-            for layer in 0..pane.layers.len() {
+            for layer in 0..self.chart.panes[at].layers.len() {
                 let Some(lead) = self.leads.get(&[at, layer]) else { continue };
                 let rows = lead.rows_of(&items);
                 if let Some(ring) = ring(&pane.layers[layer], &rows) {

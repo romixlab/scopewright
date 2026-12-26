@@ -6,7 +6,7 @@ use crate::pairing::Pairing;
 use crate::preset::{Preset, field, item_type};
 use crate::protocol::{self, Said, Words};
 use crate::timing::{self, Lanes};
-use crate::{ChartKind, Fields, From, NoChart, Spec, words};
+use crate::{ChartKind, Fields, From, NoChart, Spec, radio, words};
 use core::time::Duration;
 use eventfull_chart_inputs::{BusRead, BusSource, ExchangeRead, ItemAt, MESSAGES_MAX, Receiver, Source, Step, When};
 use eventfull_core::ItemRef;
@@ -99,6 +99,8 @@ enum Reading {
     Frames(Box<BusRead>),
     /// A signal, and the clock line of an eye.
     Timing(Box<Lanes>),
+    /// A radio signal.
+    Radio(Box<radio::Lanes>),
 }
 
 impl core::fmt::Debug for Job {
@@ -153,7 +155,8 @@ impl Job {
     pub fn take(&mut self, spec: &Spec) -> bool {
         let own = &self.asked.spec;
         let is_same = (own.kind, own.span, &own.from) == (spec.kind, spec.span, &spec.from)
-            && own.settings.timing.reads() == spec.settings.timing.reads();
+            && own.settings.timing.reads() == spec.settings.timing.reads()
+            && own.settings.radio.reads() == spec.settings.radio.reads();
         if is_same {
             self.asked.spec = spec.clone();
         }
@@ -204,6 +207,7 @@ impl Job {
                 Reading::Messages { read, .. } => read.step(chain, READ_A_STEP)?,
                 Reading::Frames(read) => read.step(chain, READ_A_STEP)?,
                 Reading::Timing(lanes) => return lanes.read(held, progress),
+                Reading::Radio(lanes) => return lanes.read(held, progress),
             };
             progress.add(read);
             if ahead == 0 {
@@ -231,6 +235,7 @@ impl Job {
                 _ => protocol::ladder(Said::to_all(read.bus(), track), &spec.settings, (place, &mut words)),
             },
             Reading::Timing(lanes) => timing::draw(lanes, (spec.kind, &spec.settings.timing), place),
+            Reading::Radio(lanes) => radio::draw(lanes, (spec.kind, &spec.settings.radio), (place, progress)),
         }
     }
 }
@@ -318,6 +323,9 @@ fn reading(asked: &Asked, held: &HeldRun, span: Option<TickSpan>) -> Result<Read
     let first = spec.from.first().ok_or(NoChart::NoTrack)?;
     if spec.kind.is_of_timing() {
         return Ok(Reading::Timing(Box::new(Lanes::new(held, spec, span, &resolve)?)));
+    }
+    if spec.kind.is_of_radio() {
+        return Ok(Reading::Radio(Box::new(radio::Lanes::new(held, spec, span)?)));
     }
     let chain = held.chain_of(first.track.track);
     if spec.from.iter().any(|from| !std::ptr::eq(held.chain_of(from.track.track), chain)) {

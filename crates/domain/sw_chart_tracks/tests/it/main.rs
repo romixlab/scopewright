@@ -3,6 +3,7 @@
 mod frames;
 mod lanes;
 mod messages;
+mod radio;
 mod spec;
 mod timing;
 

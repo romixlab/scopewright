@@ -59,7 +59,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &TimingSettings, (run, shift): Place
     let moments = if spans.is_empty() {
         HashMap::new()
     } else {
-        HashMap::from([([0, last], Moments { track: *track, spans })])
+        HashMap::from([([0, last], Moments { track: *track, spans, marks_a_span: 1 })])
     };
     let read = eye_json(&got, (&held.symbol(), origin));
     Ok(Figure {
@@ -70,6 +70,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &TimingSettings, (run, shift): Place
         read,
         leads: HashMap::new(),
         moments,
+        rows: None,
         is_of_samples: true,
     })
 }

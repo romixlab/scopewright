@@ -52,6 +52,38 @@ fn the_bathtub_of_data() {
 }
 
 #[test]
+fn a_constellation_of_which_q_is_larger() {
+    let bench = Bench::iq();
+    let mut spec = Spec::new(ChartKind::Constellation, bench.track());
+    // the symbols alone, without the carrier after them
+    spec.span = sw_capture::TickSpan::new(sw_capture::Tick(0), sw_capture::Tick(2_900_000));
+    let h = &mut bench.window(ChartWidget::of(&spec));
+    h.snapshot_options("chart_constellation", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn a_spectrum_over_its_mask() {
+    let bench = Bench::iq();
+    let mut spec = Spec::new(ChartKind::SpectralMask, bench.track());
+    let radio = &mut spec.settings.radio;
+    (radio.quadrature, radio.points) = (Some(1), Some(256));
+    radio.mask = vec![[0.0, -15.0], [300_000.0, -15.0], [300_000.0, -20.0], [500_000.0, -20.0]];
+    radio.mirrored = true;
+    let h = &mut bench.window(ChartWidget::of(&spec));
+    h.snapshot_options("chart_spectral_mask", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn a_waterfall_with_the_spectrum_of_the_row_pointed_at() {
+    let bench = Bench::iq();
+    let mut spec = Spec::new(ChartKind::Waterfall, bench.track());
+    (spec.settings.radio.quadrature, spec.settings.radio.points) = (Some(1), Some(64));
+    let h = &mut bench.window(ChartWidget::of(&spec));
+    crate::bench::point(h, egui::pos2(crate::bench::SIZE.x * 0.3, crate::bench::SIZE.y * 0.85));
+    h.snapshot_options("chart_waterfall", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
 fn a_chart_its_lane_lacks() {
     let bench = Bench::can();
     let h = &mut bench.window(ChartWidget::of(&Spec::new(ChartKind::AnswerTimes, bench.track())));

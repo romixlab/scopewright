@@ -1,7 +1,7 @@
 //! Which charts a track has, and why it lacks the others.
 
 use crate::preset::Preset;
-use crate::{ChartKind, Fields, NoChart, timing};
+use crate::{ChartKind, Fields, NoChart, radio, timing};
 use eventfull_core::TrackKindOwned;
 use eventfull_store::Store;
 use std::collections::BTreeSet;
@@ -94,6 +94,9 @@ pub(crate) fn def_of(store: &Store, track: TrackRef) -> Option<TrackDefOwned> {
 fn lacks(def: &TrackDefOwned, (kind, fields): (ChartKind, &Fields)) -> Option<&'static str> {
     if kind.is_of_timing() {
         return timing::lacks(def, kind);
+    }
+    if kind.is_of_radio() {
+        return radio::lacks(def, kind);
     }
     let TrackKindOwned::Events(events) = &def.kind else {
         return Some("This chart is of messages, and this lane holds samples: a decoder makes messages of them.");

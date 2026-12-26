@@ -167,6 +167,7 @@ pub(crate) fn ladder(mut said: Said, settings: &Settings, ((run, shift), words):
         read,
         leads: leads.collect(),
         moments: HashMap::new(),
+        rows: None,
         is_of_samples: false,
     })
 }
@@ -250,6 +251,7 @@ pub(crate) fn answer_times(said: Said, settings: &Settings, ((run, shift), words
         read,
         leads,
         moments: HashMap::new(),
+        rows: None,
         is_of_samples: false,
     })
 }
@@ -336,6 +338,7 @@ pub(crate) fn bus_load(
         read,
         leads,
         moments: HashMap::new(),
+        rows: None,
         is_of_samples: false,
     })
 }

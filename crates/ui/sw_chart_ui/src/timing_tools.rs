@@ -15,6 +15,8 @@ const PLACE_STEP: f64 = 0.002;
 const DECADES: core::ops::RangeInclusive<i32> = 2..=30;
 /// Most periods without an edge before the clock starts anew.
 const PAUSES: core::ops::RangeInclusive<f64> = 1.0..=1e6;
+/// The most channels of a lane.
+pub(crate) const CHANNELS_MAX: u32 = 1_024;
 /// The tips and the sides of a new mask, in the bit.
 const HEXAGON: [[f64; 2]; 2] = [[0.25, 0.75], [0.4, 0.6]];
 /// Its lower and upper side, from the level of 0 to that of 1.
@@ -51,7 +53,7 @@ pub(crate) fn ui(ui: &mut egui::Ui, wanted: &mut Spec, (figure, lanes): (Option<
     level(ui, ("Level", about), (&mut settings.threshold, middle));
     if kind == ChartKind::Eye {
         mask(ui, (&mut settings.mask, figure));
-        channel(ui, settings);
+        channel(ui, &mut settings.channel);
         return;
     }
     let about = "Only for samples: how far past the level the signal goes before an edge counts, so that noise makes none. Off: a tenth \
@@ -67,7 +69,7 @@ pub(crate) fn ui(ui: &mut egui::Ui, wanted: &mut Spec, (figure, lanes): (Option<
     if kind == ChartKind::Bathtub {
         target(ui, settings);
     }
-    channel(ui, settings);
+    channel(ui, &mut settings.channel);
 }
 
 /// Which lane is the clock line of an eye: none, or one of the same recording.
@@ -151,13 +153,13 @@ fn target(ui: &mut egui::Ui, settings: &mut TimingSettings) {
 }
 
 /// The channel that is read, counted from 1 as the menus of lanes do.
-fn channel(ui: &mut egui::Ui, settings: &mut TimingSettings) {
+pub(crate) fn channel(ui: &mut egui::Ui, channel: &mut u32) {
     ui.horizontal(|ui| {
         let about = "Only for samples: which channel of the lane is read. A mono lane has channel 1 alone.";
         let _name = ui.label("Channel");
-        let mut channel = settings.channel.saturating_add(1);
-        if tip("Channel", about, ui.add(egui::DragValue::new(&mut channel).range(1..=1_024))).changed() {
-            settings.channel = channel.saturating_sub(1);
+        let mut number = channel.saturating_add(1);
+        if tip("Channel", about, ui.add(egui::DragValue::new(&mut number).range(1..=CHANNELS_MAX))).changed() {
+            *channel = number.saturating_sub(1);
         }
     });
 }
@@ -220,7 +222,7 @@ fn mask(ui: &mut egui::Ui, (mask, figure): (&mut Option<EyeMask>, Option<&Figure
 }
 
 /// Two numbers from `least` to `most`, the first under the second; a change that breaks the order is not taken.
-fn pair(ui: &mut egui::Ui, (name, about): (&str, &str), (value, speed): (&mut [f64; 2], f64), [least, most]: [f64; 2]) {
+pub(crate) fn pair(ui: &mut egui::Ui, (name, about): (&str, &str), (value, speed): (&mut [f64; 2], f64), [least, most]: [f64; 2]) {
     let mut wanted = *value;
     ui.horizontal(|ui| {
         let _name = ui.label(name);

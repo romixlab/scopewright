@@ -188,12 +188,13 @@ const fn bit_name(kind: ChartKind) -> &'static str {
     }
 }
 
-fn name_of<T: Copy + PartialEq>(names: &[(T, &'static str, &str)], value: T) -> Option<&'static str> {
+/// The name of `value` in a document, by the table `names`.
+pub(crate) fn name_of<T: Copy + PartialEq>(names: &[(T, &'static str, &str)], value: T) -> Option<&'static str> {
     names.iter().find(|(of, ..)| *of == value).map(|(_, name, _)| *name)
 }
 
 /// The value of `names` that field `field` names.
-fn named<T: Copy>(input: &Fielded<'_>, field: &str, names: &[(T, &str, &str)]) -> Result<Option<T>, SpecError> {
+pub(crate) fn named<T: Copy>(input: &Fielded<'_>, field: &str, names: &[(T, &str, &str)]) -> Result<Option<T>, SpecError> {
     let Some(name) = input.text(field)? else { return Ok(None) };
     let found = names.iter().find(|(_, known, _)| *known == name).map(|(value, ..)| *value);
     let known = || names.iter().map(|(_, name, _)| *name).collect::<Vec<_>>().join(", ");

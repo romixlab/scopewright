@@ -1,4 +1,4 @@
-//! A lane of samples held as numbers: its stretches, its level and its edges.
+//! A lane of samples held as numbers: its stretches, its level and its edges. The charts of radio signals read it too.
 
 use crate::NoChart;
 use crate::job::Progress;
@@ -14,7 +14,7 @@ use ve_chart::Unit;
 use ve_chart_kinds::timing::TimingError;
 use ww_tape::{SeriesGrid, SeriesStretch, SeriesTimeline};
 
-/// Most samples a chart holds: 16 MB of them.
+/// Most samples of a channel a chart holds: 16 MB of them, twice that of complex ones.
 pub const SAMPLES_MAX: usize = 4_000_000;
 /// Most edges it takes from them.
 const EDGES_MAX: usize = 1_000_000;
@@ -33,7 +33,10 @@ pub(crate) struct Signal {
 
 /// The samples read so far, in the unit of the lane.
 pub(crate) struct Held {
+    /// The samples, or their I.
     values: Vec<f32>,
+    /// Their Q, as many; empty for real ones.
+    imaginary: Vec<f32>,
     /// The stretches without a gap, in order.
     pieces: Vec<Piece>,
     /// What a value at full scale 1 is worth in the stretch being read.
@@ -81,18 +84,25 @@ impl From<StoreError> for Halt {
 }
 
 impl Signal {
-    /// A read of channel `channel` of `track` over `span` of its clock, which has read nothing yet.
-    pub(crate) fn new<P: PieceSources>(
+    /// A read of channel `channel` of `track` over `span` of its clock, which has read nothing yet: its samples are real.
+    pub(crate) fn new<P: PieceSources>(chain: &ChainReader<P>, channel: (TrackId, u32), span: Option<TickSpan>) -> Result<Self, NoChart> {
+        let signal = Self::of_any(chain, channel, span)?;
+        if signal.held.is_complex() {
+            return Err(NoChart::Signal(eventfull_follow::InputError::Parts));
+        }
+        Ok(signal)
+    }
+
+    /// As [Self::new], of complex samples too.
+    pub(crate) fn of_any<P: PieceSources>(
         chain: &ChainReader<P>,
         (track, channel): (TrackId, u32),
         span: Option<TickSpan>,
     ) -> Result<Self, NoChart> {
         let input = SeriesInput::of_numbers_or_bits(chain, track, channel).map_err(NoChart::Signal)?;
-        if input.complex {
-            return Err(NoChart::Signal(eventfull_follow::InputError::Parts));
-        }
         let held = Held {
             values: Vec::new(),
+            imaginary: Vec::new(),
             pieces: Vec::new(),
             gain: 1.0,
             is_bits: input.is_bits(),
@@ -169,8 +179,16 @@ impl Sink for Taking<'_> {
         }
     }
 
-    fn complex(&mut self, _values: impl Iterator<Item = Complex>) {
-        // a complex lane is refused at the start
+    fn complex(&mut self, values: impl Iterator<Item = Complex>) {
+        let held = &mut *self.held;
+        for value in values {
+            if held.values.len() < SAMPLES_MAX {
+                held.values.push((f64::from(value.re) * held.gain) as f32);
+                held.imaginary.push((f64::from(value.im) * held.gain) as f32);
+                held.next += 1;
+                self.told += 1;
+            }
+        }
     }
 
     fn read(&mut self, _timeline: &SeriesTimeline) -> Result<(), Halt> {
@@ -192,6 +210,9 @@ impl Held {
             let room = SAMPLES_MAX - self.values.len();
             let lost = usize::try_from(lost).unwrap_or(usize::MAX).min(room);
             self.values.extend(core::iter::repeat_n(f32::NAN, lost));
+            if self.is_complex() {
+                self.imaginary.resize(self.values.len(), f32::NAN);
+            }
         } else if let Some(grid) = self.grid {
             let origin = *self.origin.get_or_insert(grid.grid_tick);
             let ticks = i128::from(grid.grid_tick) - i128::from(origin);
@@ -199,6 +220,11 @@ impl Held {
             self.pieces.push(Piece { at: self.values.len(), start: self.seconds(ticks) + into });
         }
         self.next = first;
+    }
+
+    /// Whether its samples have a Q.
+    pub(crate) const fn is_complex(&self) -> bool {
+        self.input.complex
     }
 
     /// From one sample to the next, in seconds.
@@ -241,11 +267,21 @@ impl Held {
         self.values.len()
     }
 
+    /// Where the samples of piece `n` are.
+    fn range(&self, n: usize) -> core::ops::Range<usize> {
+        let at = |n: usize| self.pieces.get(n).map_or(self.values.len(), |piece| piece.at);
+        at(n)..at(n + 1)
+    }
+
     /// The samples of piece `n`.
     fn samples(&self, n: usize) -> &[f32] {
-        let from = self.pieces.get(n).map_or(self.values.len(), |piece| piece.at);
-        let to = self.pieces.get(n + 1).map_or(self.values.len(), |piece| piece.at);
-        self.values.get(from..to).unwrap_or_default()
+        self.values.get(self.range(n)).unwrap_or_default()
+    }
+
+    /// Stretch `n`, its samples and, of complex ones, their Q.
+    pub(crate) fn stretch(&self, n: usize) -> Option<(Piece, &[f32], Option<&[f32]>)> {
+        let imaginary = self.imaginary.get(self.range(n)).filter(|_| self.is_complex());
+        Some((*self.pieces.get(n)?, self.samples(n), imaginary))
     }
 
     /// The longest stretch without a gap, with its samples.

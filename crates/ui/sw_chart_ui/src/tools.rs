@@ -1,7 +1,7 @@
 //! The toolbar of a chart tile: the kind of chart, its settings, the link, the span, and the computation.
 
 use crate::reader::Reader;
-use crate::{timing_tools, tip};
+use crate::{radio_tools, timing_tools, tip};
 use sw_api_types::TrackRef;
 use sw_chart_tracks::{ChartKind, ChartOffer, Spec};
 use ve_theme::segments::{self, Segment, Segments};
@@ -134,6 +134,10 @@ fn settings(ui: &mut egui::Ui, wanted: &mut Spec, (reader, lanes): (&Reader, &La
     let kind = wanted.kind;
     if kind.is_of_timing() {
         timing_tools::ui(ui, wanted, (reader.figure(), lanes));
+        return;
+    }
+    if kind.is_of_radio() {
+        radio_tools::ui(ui, wanted, reader.figure());
         return;
     }
     let settings = &mut wanted.settings;

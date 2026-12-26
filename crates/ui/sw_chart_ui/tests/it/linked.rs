@@ -57,6 +57,23 @@ fn a_click_on_a_hit_of_the_mask_selects_its_bit_and_leaves_the_span_of_the_chart
 }
 
 #[test]
+fn a_click_on_a_cell_of_a_waterfall_selects_the_time_of_its_row() {
+    let bench = Bench::iq();
+    let mut spec = Spec::new(ChartKind::Waterfall, bench.track());
+    spec.settings.radio.points = Some(64);
+    let mut h = bench.window(ChartWidget::of(&spec));
+    let at = pos2(SIZE.x * 0.3, SIZE.y * 0.75);
+    point(&mut h, at);
+    let told = bench.shared(&h).skim.expect("the time of the row").at;
+    click(&mut h, at);
+    let selected = bench.shared(&h).selection;
+    let row = selected.range().expect("a stretch of the lane");
+    assert_eq!((row.start(), row.len().map(|len| len.0)), (told, Some(32_000)), "half a frame of 64 samples");
+    settle(&mut h);
+    assert_eq!(h.state().tile.spec().expect("a chart").span, None, "the waterfall stays that of all");
+}
+
+#[test]
 fn a_span_selected_on_the_timeline_is_the_span_of_the_chart_until_the_whole_is_asked_for() {
     let bench = Bench::i2c();
     let mut h = bench.window(ChartWidget::of(&Spec::new(ChartKind::MessageLadder, bench.track())));

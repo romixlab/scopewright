@@ -46,13 +46,14 @@ lane. A click on a mark selects its item there.
 ```
 
 2. `charts.tiles` with the answer's `number` reads it: `read` has the values, `null` while it is computed. Without a number
-   it lists every open chart.
-3. `charts.set` with that `number` and a whole `chart` changes it, such as its span. `"linked":false` keeps it from following
+   it lists all.
+3. `charts.set` with that `number` and a whole `chart` changes it. `"linked":false` keeps it from following
    the person's selection.
 
 - Items of a type the app does not know: add `sender`, `receiver`, `name` to the entry of `from`, each the path of a field.
 - `edge_timing`, `bathtub` and `eye` read a lane of samples; the first two also items that are instants. `input` has `bit`
-  (`period` in `edge_timing`), about the seconds of one bit of data. A second entry of `from` is the clock line of an eye.
+  (`period` in `edge_timing`), about the seconds of one bit. A second entry of `from` is the clock line of an eye.
+- `waterfall`, `spectral_mask`, `constellation` read samples, the last I and Q. `mask`: `[[Hz, dB], ...]`.
 - One chart reads one clock. Bus load counts a stretch that was not recorded as free: say so in your answer.
 
 ## What to know

@@ -203,9 +203,22 @@ fn tile(offer: &Offer, holds: LaneInput) -> (LaneInput, LanePicture) {
         let input = if kind == ChartKind::Eye { LaneInput::Samples } else { holds };
         return (input, EYE);
     }
+    if let Some(picture) = offer.id.strip_prefix(sw_jobs::charts::PREFIX).and_then(ChartKind::named).and_then(of_radio) {
+        return (LaneInput::Samples, picture);
+    }
     match of_events(&offer.id) {
         Some(picture) => (LaneInput::Events, picture),
         None => (LaneInput::Samples, of_samples(&offer.id)),
+    }
+}
+
+/// The picture of a chart of a radio signal; `None` for another kind.
+const fn of_radio(kind: ChartKind) -> Option<LanePicture> {
+    match kind {
+        ChartKind::Constellation => Some(LanePicture::XY),
+        ChartKind::SpectralMask => Some(LanePicture::SPECTRUM),
+        ChartKind::Waterfall => Some(LanePicture::SPECTROGRAM),
+        _ => None,
     }
 }
 
@@ -308,6 +321,7 @@ mod tests {
         for holds in [LaneInput::Samples, LaneInput::Events] {
             assert_eq!(taken(ChartKind::EdgeTiming, holds), LaneActionControl::Tile(holds));
             assert_eq!(taken(ChartKind::Eye, holds), LaneActionControl::Tile(LaneInput::Samples));
+            assert_eq!(taken(ChartKind::Waterfall, holds), LaneActionControl::Tile(LaneInput::Samples));
             assert_eq!(taken(ChartKind::MessageLadder, holds), LaneActionControl::Tile(LaneInput::Events));
         }
     }

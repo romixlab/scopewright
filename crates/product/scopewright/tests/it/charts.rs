@@ -31,7 +31,15 @@ fn every_chart_the_lanes_of_the_demo_offer_is_drawn() {
             had.map(move |offer| Spec::new(offer.kind, lane)).collect::<Vec<_>>()
         })
         .collect();
-    for kind in [ChartKind::MessageLadder, ChartKind::BusLoad, ChartKind::EdgeTiming, ChartKind::Eye] {
+    let had = [
+        ChartKind::MessageLadder,
+        ChartKind::BusLoad,
+        ChartKind::EdgeTiming,
+        ChartKind::Eye,
+        ChartKind::SpectralMask,
+        ChartKind::Waterfall,
+    ];
+    for kind in had {
         assert!(charts.iter().any(|chart| chart.kind == kind), "the demo has a lane for {kind:?}");
     }
     let served = session.served();
@@ -43,8 +51,9 @@ fn every_chart_the_lanes_of_the_demo_offer_is_drawn() {
             told.map_or(Value::Null, |told| serde_json::from_str(&told.json).expect("JSON"))["tiles"][0].clone()
         };
         until(&mut h, "the chart is read", |_| !told()["read"].is_null() || !told()["problem"].is_null());
-        // a lane may hold no clock and no data: a chart of timing then says why
-        let is_drawn = told()["problem"].is_null() || chart.kind.is_of_timing();
+        // a lane may hold no clock, no data and no symbols: a chart of them then says why
+        let may_lack = chart.kind.is_of_timing() || chart.kind == ChartKind::Constellation;
+        let is_drawn = told()["problem"].is_null() || may_lack;
         assert!(is_drawn, "{chart:?}: {}", told()["problem"]);
     }
 }

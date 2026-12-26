@@ -10,7 +10,7 @@
 //!  "linked": true}
 //! ```
 
-use crate::{ChartKind, Preset, SpecError, TimingSettings};
+use crate::{ChartKind, Preset, RadioSettings, SpecError, TimingSettings};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use sw_api_types::{RunId, TrackId, TrackRef};
@@ -94,6 +94,8 @@ pub struct Settings {
     pub window: Option<f64>,
     /// Those of edge timing, eye and bathtub.
     pub timing: TimingSettings,
+    /// Those of constellation, spectral mask and waterfall.
+    pub radio: RadioSettings,
 }
 
 impl Default for Settings {
@@ -106,6 +108,7 @@ impl Default for Settings {
             named: 5,
             window: None,
             timing: TimingSettings::default(),
+            radio: RadioSettings::default(),
         }
     }
 }
@@ -192,6 +195,7 @@ impl Settings {
             }
             ChartKind::BusLoad => put("window", self.window.map(Value::from)),
             ChartKind::EdgeTiming | ChartKind::Eye | ChartKind::Bathtub => return self.timing.json(kind),
+            ChartKind::Constellation | ChartKind::SpectralMask | ChartKind::Waterfall => return self.radio.json(kind),
         }
         input
     }
@@ -277,6 +281,9 @@ fn settings(kind: ChartKind, input: Option<&Value>) -> Result<Settings, SpecErro
             timing: TimingSettings::read(kind, input)?,
             ..Settings::default()
         }),
+        ChartKind::Constellation | ChartKind::SpectralMask | ChartKind::Waterfall => {
+            Ok(Settings { radio: RadioSettings::read(kind, input)?, ..Settings::default() })
+        }
     }
 }
 

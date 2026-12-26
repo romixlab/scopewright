@@ -24,10 +24,10 @@ const JITTER: f64 = 5e-9;
 const START: i64 = 7_000;
 
 /// Numbers that look random and are the same in every run.
-struct Random(u64);
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         // xorshift64
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
@@ -36,7 +36,7 @@ impl Random {
     }
 
     /// About normal with a deviation of 1: twelve even numbers from 0 to 1 less their mean.
-    fn normal(&mut self) -> f64 {
+    pub(crate) fn normal(&mut self) -> f64 {
         (0..12).map(|_| (self.next() >> 11) as f64 / (1_u64 << 53) as f64).sum::<f64>() - 6.0
     }
 }
@@ -75,13 +75,13 @@ fn samples(changes: &[f64], count: usize) -> Vec<f32> {
 }
 
 /// A run of lanes of samples.
-struct Signals {
-    captures: Captures,
+pub(crate) struct Signals {
+    pub(crate) captures: Captures,
     capture: Capture,
 }
 
 impl Signals {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let capture = captures.begin(1).expect("a run");
         Self { captures, capture }
@@ -89,12 +89,17 @@ impl Signals {
 
     /// Adds a lane of `stretches`, each from its tick on.
     fn lane(&mut self, label: &str, stretches: &[(i64, &[f32])]) -> TrackRef {
+        self.lane_of(label, (1, RATE), stretches)
+    }
+
+    /// As [Self::lane], of `channels` whose samples are in turn, and `rate` samples a second.
+    pub(crate) fn lane_of(&mut self, label: &str, (channels, rate): (u16, u32), stretches: &[(i64, &[f32])]) -> TrackRef {
         let shape = SeriesTrack {
             label,
             dimensions: &[],
-            channels: NonZeroU16::MIN,
+            channels: NonZeroU16::new(channels).expect("a channel"),
             element: Element::F32,
-            rate: NonZeroU32::new(RATE).expect("a rate"),
+            rate: NonZeroU32::new(rate).expect("a rate"),
             scale: Magnitude::ONE,
         };
         let first = stretches.first().expect("a stretch").0;
@@ -109,18 +114,18 @@ impl Signals {
         TrackRef { run: self.capture.id(), track }
     }
 
-    fn figure(&self, spec: Spec) -> Result<Figure, NoChart> {
+    pub(crate) fn figure(&self, spec: Spec) -> Result<Figure, NoChart> {
         job(&self.captures, spec)?.run(&Progress::default())
     }
 }
 
 /// The number at `at` of what was read.
-fn number(read: &Value, at: &str) -> f64 {
+pub(crate) fn number(read: &Value, at: &str) -> f64 {
     read.pointer(at).and_then(Value::as_f64).unwrap_or_else(|| panic!("no {at} in {read}"))
 }
 
 /// Whether two numbers differ by less than `share` of the second.
-fn is_near(a: f64, b: f64, share: f64) -> bool {
+pub(crate) fn is_near(a: f64, b: f64, share: f64) -> bool {
     (a - b).abs() <= share * b.abs()
 }
 
@@ -302,7 +307,16 @@ fn a_lane_offers_the_charts_it_has_samples_or_items_for() {
     let lane = signals.lane("flat", &[(START, &[1.0; 100])]);
     let offers = offers_of(signals.captures.store(), lane);
     let has: Vec<ChartKind> = offers.iter().filter(|offer| offer.off.is_none()).map(|offer| offer.kind).collect();
-    assert_eq!(has, [ChartKind::EdgeTiming, ChartKind::Eye, ChartKind::Bathtub]);
+    assert_eq!(
+        has,
+        [
+            ChartKind::EdgeTiming,
+            ChartKind::Eye,
+            ChartKind::Bathtub,
+            ChartKind::SpectralMask,
+            ChartKind::Waterfall
+        ]
+    );
     let why = signals.figure(Spec::new(ChartKind::EdgeTiming, lane)).expect_err("nothing moves").to_string();
     assert!(why.contains("two levels"), "{why}");
 
